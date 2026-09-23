@@ -283,6 +283,12 @@ public final class EditorAssetBridge {
             return prefabs.template(ref);
         }
 
+        /** The same files, for an Apply to write back into — see {@link PrefabLoader.Cache#write}. */
+        @Override
+        public com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility.Library prefabLibrary() {
+            return prefabs;
+        }
+
         @Override
         public String displayName(String ref) {
             ensureLibrary();

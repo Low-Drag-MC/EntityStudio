@@ -113,6 +113,16 @@ public final class PrefabAssets {
         ESObject prefabTemplate(ResourceLocation ref);
 
         /**
+         * The same prefabs as files that can be written back — what an Apply writes into and what
+         * dropping one prefab into another reads (doc 42 §6). Null where there is nothing to write
+         * to: a server, a test's library of trees.
+         */
+        @Nullable
+        default com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility.Library prefabLibrary() {
+            return null;
+        }
+
+        /**
          * An input action asset, as its stored tag — {@code InputCodecs.readAction} decodes it.
          *
          * <p><b>A {@code default} returning null, unlike every asset type above it, and the
@@ -506,6 +516,12 @@ public final class PrefabAssets {
                 // no blank filter: a ResourceLocation has no empty value, which is one of the
                 // reasons for having made it one
                 return ref == null ? null : inner.prefabTemplate(ref);
+            }
+
+            @Nullable
+            @Override
+            public com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility.Library prefabLibrary() {
+                return inner.prefabLibrary();
             }
 
             @Override

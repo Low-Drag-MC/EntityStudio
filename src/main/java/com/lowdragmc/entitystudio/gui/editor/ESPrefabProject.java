@@ -190,6 +190,16 @@ public class ESPrefabProject implements IProject {
             if (id == null) {
                 throw new IllegalArgumentException(PrefabLoader.NAMING_RULE);
             }
+            // through the library when there is one: it drops every template built from this file as
+            // it writes, so a document holding this prefab sees the save at once rather than when the
+            // file's time has moved — which may be a second later (doc 42 §6.5)
+            var library = com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.client().prefabLibrary();
+            if (library != null && project instanceof ESPrefabProject prefab) {
+                if (!library.write(id, prefab.serializeNBT(com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry()))) {
+                    throw new java.io.IOException("could not write " + file);
+                }
+                return;
+            }
             super.saveProjectToFile(project, file);
         }
     }

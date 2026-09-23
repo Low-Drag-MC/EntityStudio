@@ -355,14 +355,14 @@ public final class PrefabUtility {
      * What an Apply did: the occurrence's top once it was placed again from what it was applied to,
      * or why nothing was written. Refused means refused whole — no prefab was saved.
      */
-    public record ApplyResult(@Nullable ESObject root, @Nullable String refused) {
+    public record ApplyResult(@Nullable ESObject root, @Nullable String refused, Map<ESObject, ESObject> replaced) {
 
         public boolean applied() {
             return refused == null;
         }
 
         static ApplyResult refusal(String why) {
-            return new ApplyResult(null, why);
+            return new ApplyResult(null, why, Map.of());
         }
     }
 
@@ -528,9 +528,13 @@ public final class PrefabUtility {
         ESObject now = library.template(prefab);
         ESObject placed = now == null ? null
                 : replace(occurrence.handle, target.withoutApplied(changes), id -> id.equals(prefab) ? now : library.template(id));
+        Map<ESObject, ESObject> replaced = new java.util.LinkedHashMap<>();
+        if (placed != null) {
+            replaced.put(occurrence.root, placed);
+        }
         // and every other occurrence whose source that changed, as any edit to a source reaches them
-        refreshInstances(document, library);
-        return new ApplyResult(placed != null ? placed : occurrence.root, null);
+        replaced.putAll(refreshInstances(document, library));
+        return new ApplyResult(placed != null ? placed : occurrence.root, null, java.util.Collections.unmodifiableMap(replaced));
     }
 
     /** A template object's steps seen from the occurrence placing its template: its own occurrence first. */
@@ -633,6 +637,14 @@ public final class PrefabUtility {
             }
             ESObject now = templates.template(handle.prefab());
             if (now == null || now == handle.template()) {
+                continue;
+            }
+            ESObject placedFrom = handle.template();
+            if (placedFrom != null && now.serialize().equals(placedFrom.serialize())) {
+                // built again, but to the same thing — a file written back as it was (an undone
+                // Apply), or saved with nothing changed. Placing again would swap every object for an
+                // identical one, and whatever held the old ones would be left holding nothing
+                handle.setTemplate(now);
                 continue;
             }
             ESObject placed = replace(handle, PrefabWriter.recordOf(handle), id -> id.equals(handle.prefab()) ? now : templates.template(id));

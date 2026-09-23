@@ -6,6 +6,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabOverrides;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
 import com.lowdragmc.lowdraglib2.configurator.EditAction;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
@@ -73,19 +75,38 @@ public class ESObjectInspector implements IConfigurable {
 
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
-        father.addConfigurators(new StringConfigurator("name",
-                object::name, object::setName, "Object", true));
+        ownRows.clear();
+        componentRows.clear();
+        if (editor != null && PrefabUtility.isOutermostInstanceRoot(object)) {
+            father.addConfigurators(createPrefabHeader());
+        }
+        var nameRow = new StringConfigurator("name", object::name, object::setName, "Object", true);
+        father.addConfigurators(nameRow);
+        ownRows.put(nameRow, List.of("name"));
         // The object's two saved switches, above the transform, where Unity and Unreal both put
         // them. NOT the Hierarchy's eye — that one is this session's and writes EditorVisibility;
         // these two go into the .esprefab, which is why they are here rather than on a row you can
         // hit while looking for something behind a mesh.
-        father.addConfigurators(new BooleanConfigurator("es.object.enabled",
-                object::isEnabled, object::setEnabled, true, true));
-        father.addConfigurators(new BooleanConfigurator("es.object.visible",
-                object::isVisible, object::setVisible, true, true));
+        var enabledRow = new BooleanConfigurator("es.object.enabled",
+                object::isEnabled, object::setEnabled, true, true);
+        var visibleRow = new BooleanConfigurator("es.object.visible",
+                object::isVisible, object::setVisible, true, true);
+        father.addConfigurators(enabledRow, visibleRow);
+        ownRows.put(enabledRow, List.of("enabled"));
+        ownRows.put(visibleRow, List.of("visible"));
         if (proxy != null) {
+            int before = father.getConfigurators().size();
             proxy.data().transform().buildConfigurator(father);   // the object's own local TRS
+            // each by the field it edits, which is what the transform is saved as among the own
+            // properties — the key an override of it is written under
+            for (Configurator row : List.copyOf(father.getConfigurators().subList(before, father.getConfigurators().size()))) {
+                String key = row.getSourceField() == null ? null : TRANSFORM_KEYS.get(row.getSourceField().getName());
+                if (key != null) {
+                    ownRows.put(row, List.of(key));
+                }
+            }
         }
+        father.addMenuContributor(this::ownPropertyMenu);
         detailsEpochs.clear();
         for (ESComponent component : object.components()) {
             var group = new ConfiguratorGroup(component.type());
@@ -96,8 +117,324 @@ public class ESObjectInspector implements IConfigurable {
             group.setCollapse(!UNFOLDED.contains(foldKey(component)));
             father.addConfigurators(group);
             detailsEpochs.put(component, component.detailsEpoch());
+            componentRows.put(component, new ComponentRows(group, pathsUnder(group)));
+            group.addMenuContributor((clicked, menu) -> componentPropertyMenu(component, group, clicked, menu));
         }
+        addRemovedComponentRows(father);
         father.addConfigurators(createAddComponentRow());
+        // what differs from the nested prefab this object came from, kept marked as values change
+        father.addEventListener(UIEvents.TICK, e -> markOverrides());
+        // capture, so it runs before the row the pointer went down on changes anything
+        father.addEventListener(UIEvents.MOUSE_DOWN, e -> remember(), true);
+        remember();
+    }
+
+    // ---- nested prefabs: what differs from the source, and what can be done about it (doc 42 §6.2) ----
+
+    /** The transform's fields, by the own-property key each is saved as. */
+    private static final Map<String, String> TRANSFORM_KEYS =
+            Map.of("localPosition", "t", "localRotation", "r", "localScale", "s");
+
+    /** The rows of the object's own properties, each with its path among them. */
+    private final Map<Configurator, List<String>> ownRows = new java.util.IdentityHashMap<>();
+
+    /** A component's group, and each of its rows made from a field with that field's path in the component's data. */
+    private record ComponentRows(ConfiguratorGroup group, Map<Configurator, List<String>> rows) {
+    }
+
+    private final Map<ESComponent, ComponentRows> componentRows = new java.util.IdentityHashMap<>();
+
+    /**
+     * Every row under {@code group} that edits a field, with the path to that field's value in the
+     * component's saved data: the saved key of each field on the way down, a flattened one adding
+     * none. A row built by hand has no field and so no path — its component is still marked.
+     */
+    private static Map<Configurator, List<String>> pathsUnder(ConfiguratorGroup group) {
+        Map<Configurator, List<String>> paths = new java.util.IdentityHashMap<>();
+        collectPaths(group, List.of(), paths);
+        return paths;
+    }
+
+    private static void collectPaths(ConfiguratorGroup group, List<String> at, Map<Configurator, List<String>> into) {
+        for (Configurator row : group.getConfigurators()) {
+            List<String> path = at;
+            java.lang.reflect.Field field = row.getSourceField();
+            if (field != null) {
+                String key = com.lowdragmc.lowdraglib2.utils.PersistedParser.persistedKey(field);
+                if (key == null) {
+                    continue;   // not saved, so never overridden
+                }
+                if (!com.lowdragmc.lowdraglib2.utils.PersistedParser.isPersistedFlat(field)) {
+                    List<String> longer = new ArrayList<>(at);
+                    longer.add(key);
+                    path = List.copyOf(longer);
+                }
+                into.put(row, path);
+            }
+            if (row instanceof ConfiguratorGroup inner) {
+                collectPaths(inner, path, into);
+            }
+        }
+    }
+
+    /** Sets every marker to what the object's occurrence says now — cheap: the answer is the editor's, kept a few frames. */
+    private void markOverrides() {
+        PrefabOverrides overrides = editor == null ? null : editor.prefabs.overridesOf(object);
+        boolean linked = overrides != null && object.prefabLink() != null;
+        ownRows.forEach((row, path) -> row.setOverridden(linked && overrides.isOverridden(object, null, path)));
+        componentRows.forEach((component, rows) -> {
+            boolean added = overrides != null && overrides.isAdded(component);
+            rows.group().setOverridden(added || linked && overrides.isOverridden(object, component, List.of()));
+            rows.rows().forEach((row, path) -> row.setOverridden(linked && !added
+                    && overrides.isOverridden(object, component, path)));
+        });
+    }
+
+    /** Revert and Apply beside an own-property row that differs from the source. */
+    private void ownPropertyMenu(Configurator clicked, TreeBuilder.Menu menu) {
+        List<String> path = ownRows.get(clicked);
+        if (path == null || editor == null) {
+            return;
+        }
+        PrefabOverrides overrides = editor.prefabs.overridesOf(object);
+        if (object.prefabLink() == null || overrides == null || !overrides.isOverridden(object, null, path)) {
+            return;
+        }
+        addRevertAndApply(menu, () -> editor.prefabs.revertProperty(object, null, path),
+                level -> editor.prefabs.applyProperty(object, null, path, level));
+    }
+
+    /**
+     * Revert and Apply beside a component row that differs from the source — or, on the component's
+     * own bar, for the whole component; and for a component the occurrence added, applying the
+     * component itself or taking it off.
+     */
+    private void componentPropertyMenu(ESComponent component, ConfiguratorGroup group, Configurator clicked,
+                                       TreeBuilder.Menu menu) {
+        if (editor == null) {
+            return;
+        }
+        PrefabOverrides overrides = editor.prefabs.overridesOf(object);
+        if (overrides == null) {
+            return;
+        }
+        if (overrides.isAdded(component)) {
+            if (clicked == group) {
+                addAddedComponentEntries(menu, component);
+            }
+            return;
+        }
+        ComponentRows rows = componentRows.get(component);
+        List<String> path = clicked == group ? List.of() : rows == null ? null : rows.rows().get(clicked);
+        if (path == null || object.prefabLink() == null || !overrides.isOverridden(object, component, path)) {
+            return;
+        }
+        addRevertAndApply(menu, () -> editor.prefabs.revertProperty(object, component, path),
+                level -> editor.prefabs.applyProperty(object, component, path, level));
+    }
+
+    private void addRevertAndApply(TreeBuilder.Menu menu, Runnable revert, java.util.function.IntConsumer apply) {
+        List<net.minecraft.resources.ResourceLocation> levels = PrefabUtility.applyTargets(object);
+        menu.crossLine();
+        menu.leaf(Icons.REPLAY, Component.translatable("entitystudio.prefab.revert"), revert);
+        for (int level = 0; level < levels.size(); level++) {
+            int at = level;
+            menu.leaf(com.lowdragmc.entitystudio.gui.editor.view.HierarchyView.applyLabel(levels, level),
+                    () -> apply.accept(at));
+        }
+    }
+
+    private void addAddedComponentEntries(TreeBuilder.Menu menu, ESComponent component) {
+        List<net.minecraft.resources.ResourceLocation> levels = PrefabUtility.applyTargets(object);
+        menu.crossLine();
+        for (int level = 0; level < levels.size(); level++) {
+            int at = level;
+            menu.leaf(com.lowdragmc.entitystudio.gui.editor.view.HierarchyView.applyLabel(
+                            "entitystudio.prefab.apply_added_component", "entitystudio.prefab.apply_added_component.override",
+                            levels, level),
+                    () -> editor.prefabs.applyAddedComponent(component, at));
+        }
+        menu.leaf(Icons.REPLAY, Component.translatable("entitystudio.prefab.revert_added_component"),
+                () -> editor.prefabs.revertAddedComponent(component));
+    }
+
+    /**
+     * A row per component the occurrence took off its source — Unity's greyed "(Removed)" header — with
+     * putting it back and applying the removal to a level.
+     */
+    private void addRemovedComponentRows(ConfiguratorGroup father) {
+        PrefabOverrides overrides = editor == null ? null : editor.prefabs.overridesOf(object);
+        if (overrides == null || object.prefabLink() == null) {
+            return;
+        }
+        for (java.util.UUID id : overrides.removedComponents(object)) {
+            ESComponent source = overrides.sourceComponent(object, id);
+            if (source == null) {
+                continue;
+            }
+            var row = new Configurator();
+            row.setLabel(Component.translatable("entitystudio.prefab.removed_component",
+                    Component.translatable(source.componentType().displayName())));
+            row.label.textStyle(style -> style.textColor(com.lowdragmc.lowdraglib2.gui.ColorPattern.LIGHT_GRAY.color));
+            var revert = new Button().setText("entitystudio.prefab.revert");
+            revert.setId("es_revert_removed_" + source.type());
+            revert.setOnClick(e -> editor.prefabs.revertRemovedComponent(object, id));
+            var apply = new Button().setText("entitystudio.prefab.apply_removal");
+            apply.setId("es_apply_removed_" + source.type());
+            apply.setOnClick(e -> showMenu(apply, e.x, e.y, levelsMenu(level -> editor.prefabs.applyRemovedComponent(object, id, level))));
+            row.addInlineChildren(revert, apply);
+            father.addConfigurators(row);
+        }
+    }
+
+    /** One entry per level an Apply can go to. */
+    private TreeBuilder.Menu levelsMenu(java.util.function.IntConsumer apply) {
+        List<net.minecraft.resources.ResourceLocation> levels = PrefabUtility.applyTargets(object);
+        var menu = TreeBuilder.Menu.start();
+        for (int level = 0; level < levels.size(); level++) {
+            int at = level;
+            menu.leaf(com.lowdragmc.entitystudio.gui.editor.view.HierarchyView.applyLabel(levels, level),
+                    () -> apply.accept(at));
+        }
+        return menu;
+    }
+
+    /** The top of an occurrence says which prefab it is, with the way into it and into what it overrides. */
+    private Configurator createPrefabHeader() {
+        var handle = PrefabUtility.instanceOf(object);
+        var header = new Configurator();
+        header.setLabel(Component.translatable("entitystudio.prefab.header", handle.prefab().toString()));
+        var open = new Button().setText("entitystudio.prefab.header.open");
+        open.setId("es_prefab_open");
+        open.setOnClick(e -> editor.openPrefab(handle.prefab()));
+        var overrides = new Button().setText("entitystudio.prefab.header.overrides");
+        overrides.setId("es_prefab_overrides");
+        overrides.setOnClick(e -> PrefabOverridesPanel.show(editor, object, overrides, e.x, e.y));
+        header.addInlineChildren(open, overrides);
+        return header;
+    }
+
+    private void showMenu(UIElement host, float x, float y, TreeBuilder.Menu menu) {
+        var mui = host.getModularUI();
+        if (mui == null || menu.isEmpty()) {
+            return;
+        }
+        var root = mui.ui.rootElement;
+        var offset = root.worldToLocalLayoutOffset(new Vector2f(x, y));
+        root.addChild(new Menu<>(menu.build(), key -> {
+                    var ui = TreeBuilder.Menu.uiProvider(key);
+                    ui.setId(TreeBuilder.Menu.isCrossLine(key) ? "es_menu_separator" : menuId(key.getB()));
+                    return ui;
+                })
+                .setHoverTextureProvider(TreeBuilder.Menu::hoverTextureProvider)
+                .setOnNodeClicked(TreeBuilder.Menu::handle)
+                .layout(layout -> {
+                    layout.left(offset.x);
+                    layout.top(offset.y);
+                }));
+    }
+
+    // ---- undo for what is typed into a row ----
+
+    /**
+     * The object as it was the last time the panel knew it — what an edit made in a row is undone
+     * back to. Taken when the panel is built and after every recorded edit, and again whenever the
+     * pointer goes down in the panel: something else may have changed the object in between (the
+     * gizmo, a script, a Revert), and an undo of the next row edit must not undo that too.
+     */
+    @Nullable
+    private ObjectSnapshot known;
+
+    private void remember() {
+        known = ObjectSnapshot.of(object);
+    }
+
+    /**
+     * <b>Row edits are undoable</b> (doc 42 §6.4). LDLib2 asks the inspected configurable for a
+     * recorder and this one used to have none, because it is not an {@code INBTSerializable} — so
+     * nothing typed into this panel ever went on the History stack, while its structural edits did.
+     * Each edit is recorded as the object before and after it: own properties and each component's
+     * data, by id.
+     */
+    @Override
+    public com.lowdragmc.lowdraglib2.configurator.IConfigurableHistory createHistoryRecorder() {
+        return (stack, name, source) -> {
+            if (source == this) {
+                // LDLib2 records the inspection itself too; selecting an object is not an edit
+                return new NoHandle();
+            }
+            ObjectSnapshot before = known != null ? known : ObjectSnapshot.of(object);
+            ObjectSnapshot after = ObjectSnapshot.of(object);
+            known = after;
+            Runnable[] onExecute = {null};
+            Runnable[] onUndo = {null};
+            stack.pushHistory(name, EditAction.of(
+                    () -> {
+                        after.restore(object);
+                        known = after;
+                        if (onExecute[0] != null) {
+                            onExecute[0].run();
+                        }
+                    },
+                    () -> {
+                        before.restore(object);
+                        known = before;
+                        if (onUndo[0] != null) {
+                            onUndo[0].run();
+                        }
+                    }), source, false);
+            if (editor != null) {
+                editor.prefabs.overridesChanged();
+            }
+            return new com.lowdragmc.lowdraglib2.configurator.IConfigurableHistory.Handle() {
+                @Override
+                public com.lowdragmc.lowdraglib2.configurator.IConfigurableHistory.Handle setOnExecute(@Nullable Runnable run) {
+                    onExecute[0] = run;
+                    return this;
+                }
+
+                @Override
+                public com.lowdragmc.lowdraglib2.configurator.IConfigurableHistory.Handle setOnUndo(@Nullable Runnable run) {
+                    onUndo[0] = run;
+                    return this;
+                }
+            };
+        };
+    }
+
+    /** What the inspection's own record gets: nothing to wire. */
+    private static final class NoHandle implements com.lowdragmc.lowdraglib2.configurator.IConfigurableHistory.Handle {
+        @Override
+        public com.lowdragmc.lowdraglib2.configurator.IConfigurableHistory.Handle setOnExecute(@Nullable Runnable onExecute) {
+            return this;
+        }
+
+        @Override
+        public com.lowdragmc.lowdraglib2.configurator.IConfigurableHistory.Handle setOnUndo(@Nullable Runnable onUndo) {
+            return this;
+        }
+    }
+
+    /** An object's own properties and each component's data, by component id. */
+    private record ObjectSnapshot(CompoundTag own, Map<java.util.UUID, CompoundTag> components) {
+
+        static ObjectSnapshot of(ESObject object) {
+            Map<java.util.UUID, CompoundTag> components = new HashMap<>();
+            for (ESComponent component : object.components()) {
+                components.put(component.id(), component.serialize());
+            }
+            return new ObjectSnapshot(object.ownProperties(), components);
+        }
+
+        void restore(ESObject object) {
+            object.applyOwnProperties(own);
+            for (ESComponent component : object.components()) {
+                CompoundTag data = components.get(component.id());
+                if (data != null && !data.equals(component.serialize())) {
+                    component.deserialize(data);
+                }
+            }
+        }
     }
 
     /** What each component's rows were built from — see {@link #detailsChanged()}. */
@@ -309,13 +646,24 @@ public class ESObjectInspector implements IConfigurable {
         }
         int index = object.components().indexOf(component);
         var menu = TreeBuilder.Menu.start();
-        if (index > 0) {
+        PrefabOverrides overrides = editor == null ? null : editor.prefabs.overridesOf(object);
+        // a nested prefab's own component stays where its prefab put it, as in Unity; one the
+        // occurrence added goes where it likes, and is saved after the source component before it
+        boolean movable = object.prefabLink() == null || overrides == null || overrides.isAdded(component);
+        if (movable && index > 0) {
             menu.leaf(Icons.UP, Component.translatable("entitystudio.inspector.move_up"),
                     () -> moveComponent(component, -1));
         }
-        if (index >= 0 && index < object.components().size() - 1) {
+        if (movable && index >= 0 && index < object.components().size() - 1) {
             menu.leaf(Icons.DOWN, Component.translatable("entitystudio.inspector.move_down"),
                     () -> moveComponent(component, 1));
+        }
+        if (overrides != null && overrides.isAdded(component)) {
+            addAddedComponentEntries(menu, component);
+        } else if (overrides != null && object.prefabLink() != null
+                && overrides.isOverridden(object, component, List.of())) {
+            addRevertAndApply(menu, () -> editor.prefabs.revertProperty(object, component, List.of()),
+                    level -> editor.prefabs.applyProperty(object, component, List.of(), level));
         }
         menu.crossLine();
         menu.leaf(Icons.REMOVE, Component.translatable("entitystudio.inspector.remove_component"),

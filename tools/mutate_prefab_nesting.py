@@ -426,11 +426,13 @@ MUTATIONS = [
      "        baked.entrySet().removeIf(entry -> entry.getKey().equals(id) || entry.getValue().stamps().containsKey(id));",
      "        baked.remove(id);"),
 
+    # (the identity check before it is a shortcut: without it the content check gives the same answer,
+    # so a mutation of it alone would be an equivalent mutant and survive for no fault of the tests)
     ("*PrefabEditingTest*",
-     "an occurrence whose source did not change is placed again anyway",
+     "a source built again to the same thing counts as changed, and its occurrences are swapped for copies",
      NESTING + "PrefabUtility.java",
-     "            if (now == null || now == handle.template()) {",
-     "            if (now == null) {"),
+     "            if (placedFrom != null && now.serialize().equals(placedFrom.serialize())) {",
+     "            if (false) {"),
 
     ("*PrefabEditingTest*",
      "an unpacked inner occurrence keeps its id inside the outer, so its objects answer to other ids",

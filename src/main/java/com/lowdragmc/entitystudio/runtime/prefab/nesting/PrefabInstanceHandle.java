@@ -141,6 +141,28 @@ public final class PrefabInstanceHandle {
         unusedAddedObjects.clear();
     }
 
+    /** Everything that did not apply, as it stands — what an undo of {@link #clearUnused} puts back. */
+    public record Unused(List<PrefabInstanceRecord.Modification> modified, List<UUID> removedObjects,
+                         List<PrefabInstanceRecord.ComponentKey> removedComponents,
+                         List<PrefabInstanceRecord.AddedComponent> addedComponents,
+                         List<PrefabInstanceRecord.AddedObject> addedObjects) {
+    }
+
+    public Unused unused() {
+        return new Unused(unusedModified(), unusedRemovedObjects(), unusedRemovedComponents(),
+                unusedAddedComponents(), unusedAddedObjects());
+    }
+
+    /** Puts back what {@link #unused()} said — replacing, not adding to, what is kept now. */
+    public void restoreUnused(Unused unused) {
+        clearUnused();
+        unusedModified.addAll(unused.modified());
+        unusedRemovedObjects.addAll(unused.removedObjects());
+        unusedRemovedComponents.addAll(unused.removedComponents());
+        unusedAddedComponents.addAll(unused.addedComponents());
+        unusedAddedObjects.addAll(unused.addedObjects());
+    }
+
     void addUnused(PrefabInstanceRecord.Modification modification) {
         unusedModified.add(modification);
     }

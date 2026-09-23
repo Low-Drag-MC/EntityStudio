@@ -138,12 +138,36 @@ public final class PrefabOverrides {
 
     /** Whether anything under {@code key} — a row's top-level key — is changed there. */
     public boolean isOverridden(ESObject object, @Nullable ESComponent component, String key) {
+        return isOverridden(object, component, List.of(key));
+    }
+
+    /**
+     * Whether anything at or under {@code path} of {@code component}'s data — or, for null, of
+     * {@code object}'s own properties — is changed there. An empty path is anything at all. What an
+     * Inspector row is marked by: the path is the row's.
+     */
+    public boolean isOverridden(ESObject object, @Nullable ESComponent component, List<String> path) {
         for (PrefabInstanceRecord.Modification modification : modificationsOf(object, component)) {
-            if (!modification.change().path().isEmpty() && modification.change().path().getFirst().equals(key)) {
+            List<String> at = modification.change().path();
+            // a list's size is a change of the list it is the size of
+            List<String> of = !at.isEmpty() && NbtPatch.SIZE.equals(at.getLast()) ? at.subList(0, at.size() - 1) : at;
+            if (of.size() >= path.size() ? of.subList(0, path.size()).equals(path) : path.subList(0, of.size()).equals(of)) {
                 return true;
             }
         }
         return false;
+    }
+
+    /**
+     * {@code object}'s source's component with that id — for naming one the occurrence took off.
+     * The source's own: look, never change.
+     */
+    @Nullable
+    public ESComponent sourceComponent(ESObject object, UUID id) {
+        UUID source = sourceId(object);
+        ESObject template = handle.template();
+        ESObject sourceObject = source == null || template == null ? null : template.findByUuid(source);
+        return sourceObject == null ? null : Occurrence.component(sourceObject, id);
     }
 
     /** Whether {@code component} is one the occurrence added — Unity's {@code IsAddedComponentOverride}. */
@@ -208,6 +232,20 @@ public final class PrefabOverrides {
     /** Whether anything the record says could not be applied this time. */
     public boolean hasUnused() {
         return handle.hasUnused();
+    }
+
+    /** The object of the occurrence placed from the source's object {@code source}; null when it was left out. */
+    @Nullable
+    public ESObject liveObject(UUID source) {
+        Occurrence occurrence = Occurrence.of(handle);
+        return occurrence == null ? null : occurrence.liveOf(source);
+    }
+
+    /** The source's own object {@code source} — for naming one the occurrence left out. Look, never change. */
+    @Nullable
+    public ESObject sourceObject(UUID source) {
+        ESObject template = handle.template();
+        return template == null ? null : template.findByUuid(source);
     }
 
     @Nullable

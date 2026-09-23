@@ -43,6 +43,11 @@ public class ESEditor extends Editor {
 
     public final PreviewSceneView sceneView = new PreviewSceneView();
     public final HierarchyView hierarchyView = new HierarchyView();
+    /** Nested prefabs: placing, reverting, applying, unpacking — each on the History stack (doc 42 §6). */
+    public final com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing prefabs =
+            new com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing(this);
+    /** Ticks since the document's nested prefabs were last checked against their files. */
+    private int sinceSourcesChecked;
 
     /** Last object shown in the inspector — what {@link InspectorRefresh} re-inspects. */
     @Nullable
@@ -180,6 +185,36 @@ public class ESEditor extends Editor {
                 && inspectorView.inspector.getInspectedConfigurable() instanceof ESObjectInspector shown
                 && shown.object() == lastSelected && shown.detailsChanged()) {
             InspectorRefresh.request();
+        }
+        // A nested prefab saved in another tab — or re-imported, or written by an Apply from
+        // somewhere else — reaches this document here, keeping what the document overrides (doc 42
+        // §6.5). Once a second and only while on screen: the check is a stamp per file each
+        // occurrence was built from, cheap but not free, and a document nobody looks at can wait.
+        if (++sinceSourcesChecked >= 20 && isOnScreen()) {
+            sinceSourcesChecked = 0;
+            prefabs.refreshFromSources();
+        }
+    }
+
+    /**
+     * Opens a prefab in an editor of its own, in this window — Unity's Open Prefab. Saving it there
+     * reaches this document through {@link #screenTick}.
+     */
+    public void openPrefab(ResourceLocation prefab) {
+        File file = PrefabLoader.fileFor(prefab);
+        if (!file.isFile()) {
+            return;
+        }
+        try {
+            var project = ESPrefabProject.TYPE.loadProjectFromFile(file);
+            var window = getWindow();
+            if (window != null) {
+                window.createNewEditor(ESEditor::new).loadProject(project, file);
+            } else {
+                loadProject(project, file);
+            }
+        } catch (Exception e) {
+            EntityStudio.LOGGER.error("could not open the prefab {}", file, e);
         }
     }
 

@@ -1,12 +1,20 @@
 package com.lowdragmc.entitystudio.gui.editor.view;
 
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
+import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabOverrides;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
 import com.lowdragmc.entitystudio.client.prefab.ComponentIcons;
 import com.lowdragmc.lowdraglib2.configurator.EditAction;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
+import com.lowdragmc.lowdraglib2.editor.ui.browser.AssetBrowser;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.resources.ResourceLocation;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
@@ -67,10 +75,16 @@ public class HierarchyView extends View {
         // right-click anywhere (row or empty space) opens the context menu; capture phase so we
         // see it before the TreeList's own row handling.
         scroller.addEventListener(UIEvents.MOUSE_DOWN, this::onMouseDown, true);
-        // drop a Source Model on empty space -> instantiate under the prefab root
+        // drop a Source Model on empty space -> instantiate under the prefab root; a prefab from the
+        // asset browser -> an occurrence of it under the root (doc 42 §6.1)
         addEventListener(UIEvents.DRAG_PERFORM, e -> {
-            if (root != null && e.dragHandler.getDraggingObject() instanceof SourceModel source) {
+            if (root == null) {
+                return;
+            }
+            if (e.dragHandler.getDraggingObject() instanceof SourceModel source) {
                 instantiate(root, source);
+            } else {
+                dropPrefabs(root, e.dragHandler.getDraggingObject());
             }
         });
         scroller.addScrollViewChild(treeList
@@ -124,6 +138,10 @@ public class HierarchyView extends View {
                         layout.setAspectRatio(1);
                         layout.heightPercent(100);
                     }).style(style -> style.backgroundTexture(DynamicTexture.of(() -> {
+                        // the top of a nested prefab reads as the prefab it is, as Unity's does
+                        if (PrefabUtility.isOutermostInstanceRoot(node.getKey())) {
+                            return ESIcons.PREFAB;
+                        }
                         var componentIcon = ComponentIcons.ofFirstComponent(node.getKey());
                         return componentIcon == null ? Icons.MODEL : componentIcon;
                     })));
@@ -135,14 +153,13 @@ public class HierarchyView extends View {
                         layout.flex(1);
                     }).setOverflowVisible(false).addEventListener(UIEvents.TICK, e -> {
                         // name edits in the inspector + visibility state reflect live
-                        label.setText(Component.literal(node.getKey().name()));
+                        label.setText(rowText(node.getKey()));
                         // greyed for any of the three reasons it is not on screen, because a row
                         // that reads normal while the object is switched off is the whole problem
                         boolean showing = node.getKey().isEnabledInTree()
                                 && node.getKey().isVisibleInTree()
                                 && !EditorVisibility.isHiddenInTree(node.getKey());
-                        label.getTextStyle().textColor(showing
-                                ? ColorPattern.WHITE.color : ColorPattern.LIGHT_GRAY.color);
+                        label.getTextStyle().textColor(showing ? rowColor(node.getKey()) : ColorPattern.LIGHT_GRAY.color);
                     });
                     return container.addChildren(icon, label);
                 })
@@ -174,14 +191,78 @@ public class HierarchyView extends View {
                     // rewired it back to the saved flag
                     eyeButton.setId("es_eye_" + node.getKey().name().replaceAll("[^A-Za-z0-9_]", "_"));
                     nodeUI.addChildAt(eyeButton, 0);
-                    // drop a Source Model on a row -> instantiate under that object
+                    // drop a Source Model on a row -> instantiate under that object; a prefab ->
+                    // an occurrence of it under that object
                     nodeUI.addEventListener(UIEvents.DRAG_PERFORM, e -> {
                         if (e.dragHandler.getDraggingObject() instanceof SourceModel source) {
                             instantiate(node.getKey(), source);
                             e.stopPropagation();
+                        } else if (!isStandIn(node.getKey()) && dropPrefabs(node.getKey(), e.dragHandler.getDraggingObject())) {
+                            e.stopPropagation();
                         }
                     });
                 }));
+    }
+
+    // ------------------------------------------------------------------ nested prefabs (doc 42 §6.1)
+
+    /** The blue Unity draws a prefab occurrence's objects in, and the red of one it cannot find. */
+    private static final int PREFAB_COLOR = 0xFF8CB4FF;
+    private static final int MISSING_PREFAB_COLOR = 0xFFFF6B6B;
+
+    /** A row's name: bold when the object differs from its source, "+" in front of an added one. */
+    private Component rowText(ESObject object) {
+        MutableComponent text = Component.literal(object.name());
+        if (editor == null) {
+            return text;
+        }
+        if (object.prefabLink() != null) {
+            PrefabOverrides own = editor.prefabs.overridesOf(object);
+            if (own != null && own.isOverridden(object, false)) {
+                text = text.withStyle(ChatFormatting.BOLD);
+            }
+        }
+        // added is a question for the occurrence it hangs in, which for the top of another prefab
+        // added in there is not its own
+        ESObject parent = object.parent();
+        PrefabOverrides around = parent == null ? null : editor.prefabs.overridesOf(parent);
+        return around != null && around.isAdded(object) ? Component.literal("+ ").append(text) : text;
+    }
+
+    private static int rowColor(ESObject object) {
+        var link = object.prefabLink();
+        if (link == null) {
+            return ColorPattern.WHITE.color;
+        }
+        return link.instance().isPlaced() ? PREFAB_COLOR : MISSING_PREFAB_COLOR;
+    }
+
+    /**
+     * Places an occurrence of every prefab a drag from the asset browser carries under {@code parent}.
+     *
+     * @return whether the drag carried any prefab at all
+     */
+    private boolean dropPrefabs(ESObject parent, @Nullable Object payload) {
+        if (editor == null || !(payload instanceof AssetBrowser.DraggedAssets assets)) {
+            return false;
+        }
+        boolean any = false;
+        ESObject last = null;
+        for (java.io.File file : assets.files()) {
+            ResourceLocation prefab = PrefabLoader.idFor(file);
+            if (prefab == null) {
+                continue;
+            }
+            any = true;
+            ESObject placed = editor.prefabs.instantiate(parent, prefab);
+            if (placed != null) {
+                last = placed;
+            }
+        }
+        if (last != null) {
+            select(last);
+        }
+        return any;
     }
 
     public void setEditor(@Nullable ESEditor editor) {
@@ -297,12 +378,12 @@ public class HierarchyView extends View {
     private void instantiate(ESObject parent, SourceModel source) {
         ESObject created = PrefabBuilder.instantiate(parent, source);
         if (created != null) {
-            selectObject(created);
+            select(created);
         }
     }
 
     /** Expands down to and selects the given object (notifying the editor). */
-    private void selectObject(ESObject object) {
+    public void select(ESObject object) {
         var node = findNode(rootNode, object);
         if (node != null) {
             treeList.expandNodeAlongPath(node);
@@ -347,18 +428,94 @@ public class HierarchyView extends View {
         // NOTE: no component menu here — components are added and removed in the Inspector, on the
         // component's own header bar (Unity-style: the "..." menu, and the "Add Component" row that
         // opens the searchable library). See ESObjectInspector.
-        var menu = TreeBuilder.Menu.start()
-                .leaf(Icons.ADD_FILE, "entitystudio.hierarchy.add_child", () -> {
-                    object.addChild(new ESObject("Object"));
-                    treeList.expandNodeAlongPath(node);
-                    treeList.expandNode(node);
-                });
-        if (object != root) {
-            menu.leaf(Icons.REMOVE_FILE, "entitystudio.hierarchy.remove", () -> {
-                // the TreeList's live child sync drops the rows (and their selection) next tick
-                object.setParent(null, false);
+        ESEditor owner = editor;
+        var menu = TreeBuilder.Menu.start();
+        if (!isStandIn(object)) {
+            // under one of a nested prefab's own objects, that is an object the occurrence adds
+            menu.leaf(Icons.ADD_FILE, "entitystudio.hierarchy.add_child", () -> {
+                owner.prefabs.addChild(object);
+                treeList.expandNodeAlongPath(node);
+                treeList.expandNode(node);
             });
         }
+        if (object != root) {
+            // one of a nested prefab's own objects taken out is one the occurrence leaves out (Unity
+            // 2022.2+); the top of one taken out is the whole occurrence gone. The TreeList's live
+            // child sync drops the rows (and their selection) next tick
+            menu.leaf(Icons.REMOVE_FILE, "entitystudio.hierarchy.remove", () -> owner.prefabs.remove(object));
+        }
+        addPrefabMenu(menu, object);
         editor.openMenu(event.x, event.y, menu);
+    }
+
+    /**
+     * The Prefab entries for {@code object} — Unity's, by what the row is: the top of an occurrence
+     * (open it, revert or apply everything, unpack it), one of its objects (revert it, apply it to a
+     * level), or one it added (apply it to a level, or take it out).
+     */
+    private void addPrefabMenu(TreeBuilder.Menu menu, ESObject object) {
+        if (editor == null) {
+            return;
+        }
+        ESEditor owner = editor;
+        var nested = owner.prefabs;
+        PrefabOverrides overrides = nested.overridesOf(object);
+        List<ResourceLocation> levels = PrefabUtility.applyTargets(object);
+        if (PrefabUtility.isOutermostInstanceRoot(object)) {
+            ResourceLocation prefab = PrefabUtility.instanceOf(object).prefab();
+            menu.crossLine();
+            menu.branch(ESIcons.PREFAB, "entitystudio.prefab.menu", sub -> {
+                sub.leaf(Component.translatable("entitystudio.prefab.open", prefab.toString()),
+                        () -> owner.openPrefab(prefab));
+                if (overrides != null && overrides.hasAnyOverrides(false)) {
+                    sub.leaf("entitystudio.prefab.revert_all", () -> nested.revertAll(object));
+                    sub.leaf(Component.translatable("entitystudio.prefab.apply_all", prefab.toString()),
+                            () -> nested.applyAll(object));
+                }
+                if (overrides != null && overrides.hasUnused()) {
+                    sub.leaf("entitystudio.prefab.remove_unused", () -> nested.removeUnused(object));
+                }
+                sub.crossLine();
+                sub.leaf("entitystudio.prefab.unpack", () -> nested.unpack(object, false));
+                sub.leaf("entitystudio.prefab.unpack_completely", () -> nested.unpack(object, true));
+            });
+        } else if (object.prefabLink() != null && overrides != null) {
+            if (!overrides.isOverridden(object, true)) {
+                return;
+            }
+            menu.crossLine();
+            menu.branch(ESIcons.PREFAB, "entitystudio.prefab.menu", sub -> {
+                sub.leaf("entitystudio.prefab.revert", () -> nested.revertObject(object));
+                for (int level = 0; level < levels.size(); level++) {
+                    int at = level;
+                    sub.leaf(applyLabel(levels, level), () -> nested.applyObject(object, at));
+                }
+            });
+        } else if (overrides != null && overrides.isAdded(object)) {
+            menu.crossLine();
+            menu.branch(ESIcons.PREFAB, "entitystudio.prefab.menu", sub -> {
+                for (int level = 0; level < levels.size(); level++) {
+                    int at = level;
+                    sub.leaf(applyLabel("entitystudio.prefab.apply_added", "entitystudio.prefab.apply_added.override",
+                                    levels, level),
+                            () -> nested.applyAddedObject(object, at));
+                }
+                sub.leaf("entitystudio.prefab.revert_added", () -> nested.revertAddedObject(object));
+            });
+        }
+    }
+
+    /**
+     * Unity's two wordings: "Apply to Prefab 'x'" for the prefab the object comes from — the
+     * innermost level — and "Apply as Override in Prefab 'x'" for each prefab around that one, where
+     * applying writes an override of the inner prefab rather than the inner prefab itself.
+     */
+    public static Component applyLabel(List<ResourceLocation> levels, int level) {
+        return applyLabel("entitystudio.prefab.apply", "entitystudio.prefab.apply.override", levels, level);
+    }
+
+    /** The same, with the two wordings given — each a literal key, so the lang coverage check can see it. */
+    public static Component applyLabel(String toPrefab, String asOverride, List<ResourceLocation> levels, int level) {
+        return Component.translatable(level == levels.size() - 1 ? toPrefab : asOverride, levels.get(level).toString());
     }
 }
