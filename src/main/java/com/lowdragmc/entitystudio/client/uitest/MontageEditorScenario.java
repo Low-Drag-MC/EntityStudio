@@ -69,6 +69,12 @@ import java.util.List;
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MontageEditorScenario implements UIScenario {
 
+    /**
+     * Per-channel slack when counting the rig's blue — 4, not the 8 it was, because the scene grid's
+     * Z axis is seven off {@code BONE_COLOR} on red. See {@code ClipAuthoringScenario.BONE_TOLERANCE}.
+     */
+    private static final int BONE_TOLERANCE = 4;
+
     private static final String PATH = "montage_path";
     private static final String CLIP_A = "clip_a";
     private static final String CLIP_B = "clip_b";
@@ -441,14 +447,14 @@ public class MontageEditorScenario implements UIScenario {
                 .settleMs(300)
                 // clicking a bone puts the viewport on it: the rig is drawn through the body with
                 // that bone white, the way the clip editor's tree focuses a joint — and the top bar's
-                // Bones switch takes the drawing away and brings it back. Counted in pixels: the bone
-                // colour is drawn by nothing else in this viewport, and the switch has to be pressed,
-                // not only exist.
-                // ⚠️ "none" is a handful, not zero: three to five pixels of the model's own shading
-                // fall within the colour tolerance. A drawn rig is a couple of thousand.
+                // Bones switch takes the drawing away and brings it back. Counted in pixels: within
+                // BONE_TOLERANCE the bone colour is drawn by nothing else in this viewport, and the
+                // switch has to be pressed, not only exist.
+                // ⚠️ "none" is a bound, not zero, for whatever of the model's own shading lands in
+                // the colour. A drawn rig is a few thousand.
                 .check("no rig is drawn while no bone is focused", ctx -> {
                     int bone = EsUiTest.countPixels(view(ctx).preview(),
-                            com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.BONE_COLOR, 8);
+                            com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.BONE_COLOR, BONE_TOLERANCE);
                     ctx.log("bone-coloured pixels before any click: " + bone + ", focused " + state(ctx).focusedBone());
                     return bone < 20 && state(ctx).focusedBone() == null;
                 })
@@ -460,7 +466,7 @@ public class MontageEditorScenario implements UIScenario {
                 })
                 .timeoutMs(5_000).waitUntil("and the viewport draws the rig", ctx -> {
                     int bone = EsUiTest.countPixels(view(ctx).preview(),
-                            com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.BONE_COLOR, 8);
+                            com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.BONE_COLOR, BONE_TOLERANCE);
                     ctx.log("bone-coloured pixels: " + bone);
                     return bone > 100;
                 });
@@ -471,7 +477,7 @@ public class MontageEditorScenario implements UIScenario {
                 .check("the option is off", ctx -> !state(ctx).showSkeleton())
                 .timeoutMs(5_000).waitUntil("and the rig is gone from the viewport", ctx -> {
                     int bone = EsUiTest.countPixels(view(ctx).preview(),
-                            com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.BONE_COLOR, 8);
+                            com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.BONE_COLOR, BONE_TOLERANCE);
                     ctx.log("bone-coloured pixels with the option off: " + bone);
                     return bone < 20;
                 });
@@ -479,7 +485,7 @@ public class MontageEditorScenario implements UIScenario {
         s.settleMs(200)
                 .timeoutMs(5_000).waitUntil("and the rig is back", ctx -> state(ctx).showSkeleton()
                         && EsUiTest.countPixels(view(ctx).preview(),
-                        com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.BONE_COLOR, 8) > 100)
+                        com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.BONE_COLOR, BONE_TOLERANCE) > 100)
                 .step("remember the history depth before the drop", ctx ->
                         ctx.put(HISTORY_BEFORE_DROP, EsUiTest.editor(ctx).historyView.getUndoStack().size()));
         EsUiTest.drag(s, "drag the root bone's row onto the effect's Bone field",

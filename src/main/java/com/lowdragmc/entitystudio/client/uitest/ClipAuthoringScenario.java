@@ -112,6 +112,16 @@ public class ClipAuthoringScenario implements UIScenario {
     private static final String ROWS_HERE = "bone_rows_here";
     /** The joint clicked in the skeleton tree — the rig's root, the row certain to be on screen. */
     private static final String TREE_JOINT = "tree_joint";
+    /**
+     * Per-channel slack when counting the rig's blue.
+     *
+     * <p>⚠️ Not 8, which it was: the scene grid's Z axis is drawn in {@code (117, 138, 196)}, seven off
+     * {@code BONE_COLOR} on red, and 8 counted it as rig. It stayed under the "gone" bound only while
+     * LDLib2 drew every scene line too thin across (its {@code ScreenSize} was the window's, not the
+     * viewport's — fixed in LDLib2 2.2.41.3), and came back as 22 pixels of "rig" once lines had their
+     * real width. The rig itself is drawn in the exact colour: 3108 pixels at every slack from 2 to 5.
+     */
+    private static final int BONE_TOLERANCE = 4;
     /** A euler far outside the range a decomposition would hand back unchanged. See the check. */
     private static final float AWKWARD_YAW = 100f;
     private static final String POSE_VERSION = "pose_history_size";
@@ -640,13 +650,14 @@ public class ClipAuthoringScenario implements UIScenario {
                 .screenshot("94_clip_bone_selected")
                 // the focused joint is also drawn: the rig through the body, that joint white, as the
                 // montage editor and the skeleton editor draw it — and the top bar's Bones switch,
-                // pressed, takes it away and brings it back. Pixels, because the bone colour is
-                // drawn by nothing else in this viewport.
-                // ⚠️ "gone" is a handful of pixels, not zero: a few of the model's own shading fall
-                // within the colour tolerance. A drawn rig is a couple of thousand.
+                // pressed, takes it away and brings it back. Pixels, because within BONE_TOLERANCE
+                // the bone colour is drawn by nothing else in this viewport — the grid's Z axis is
+                // the nearest thing, and the reason the slack is not wider.
+                // ⚠️ "gone" is a bound, not zero, for whatever of the model's own shading lands in
+                // the colour. A drawn rig is a few thousand.
                 .timeoutMs(5_000).waitUntil("the viewport draws the rig for the focused joint", ctx -> {
                     int bone = EsUiTest.countPixels(view(ctx).preview(),
-                            com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.BONE_COLOR, 8);
+                            com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.BONE_COLOR, BONE_TOLERANCE);
                     ctx.log("bone-coloured pixels: " + bone);
                     return bone > 100;
                 });
@@ -657,7 +668,7 @@ public class ClipAuthoringScenario implements UIScenario {
                 .check("the option is off", ctx -> !view(ctx).state().showSkeleton())
                 .timeoutMs(5_000).waitUntil("and the rig is gone from the viewport", ctx -> {
                     int bone = EsUiTest.countPixels(view(ctx).preview(),
-                            com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.BONE_COLOR, 8);
+                            com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.BONE_COLOR, BONE_TOLERANCE);
                     ctx.log("bone-coloured pixels with the option off: " + bone);
                     return bone < 20;
                 });
@@ -665,7 +676,7 @@ public class ClipAuthoringScenario implements UIScenario {
         s.settleMs(200)
                 .timeoutMs(5_000).waitUntil("and the rig is back", ctx -> view(ctx).state().showSkeleton()
                         && EsUiTest.countPixels(view(ctx).preview(),
-                        com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.BONE_COLOR, 8) > 100)
+                        com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.BONE_COLOR, BONE_TOLERANCE) > 100)
                 // ⚠️ The gizmo is on a JointPoseHandle, not on the bone's own ESTransform, and
                 // that is the whole adaptation to LDLib2's ITransform: ESTransform REFUSES a
                 // world-space write while an animation drives the bone, so aiming the gizmo at it
@@ -1780,7 +1791,7 @@ public class ClipAuthoringScenario implements UIScenario {
             }).settleMs(400)
                     .check("it is focused and its rig is drawn", ctx -> {
                         int bone = EsUiTest.countPixels(view(ctx).preview(),
-                                com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.BONE_COLOR, 8);
+                                com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.BONE_COLOR, BONE_TOLERANCE);
                         ctx.log("focused " + view(ctx).state().focusedJoint() + ", bone pixels " + bone);
                         return view(ctx).state().focusedJoint() != null && bone > 100;
                     });
@@ -1798,7 +1809,7 @@ public class ClipAuthoringScenario implements UIScenario {
                     })
                     .timeoutMs(5_000).waitUntil("and the viewport stopped drawing the rig", ctx -> {
                         int bone = EsUiTest.countPixels(view(ctx).preview(),
-                                com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.BONE_COLOR, 8);
+                                com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.BONE_COLOR, BONE_TOLERANCE);
                         ctx.log("bone pixels after deselecting: " + bone);
                         return bone < 20;
                     });
@@ -1830,7 +1841,7 @@ public class ClipAuthoringScenario implements UIScenario {
                         ctx.put(WHITE_BEFORE, EsUiTest.countPixels(scene(ctx),
                                 com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.FOCUS_COLOR, 8));
                         ctx.put(BLUE_WITH_LONG_THIN, EsUiTest.countPixels(scene(ctx),
-                                com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.BONE_COLOR, 8));
+                                com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.BONE_COLOR, BONE_TOLERANCE));
                     })
                     .step("now select the longest bone in the rig", ctx ->
                             view(ctx).state().setFocusedJoint(longestBone(ctx)))
@@ -1839,7 +1850,7 @@ public class ClipAuthoringScenario implements UIScenario {
                         int white = EsUiTest.countPixels(scene(ctx),
                                 com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.FOCUS_COLOR, 8);
                         int blue = EsUiTest.countPixels(scene(ctx),
-                                com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.BONE_COLOR, 8);
+                                com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.BONE_COLOR, BONE_TOLERANCE);
                         int thick = white - ctx.<Integer>get(WHITE_BEFORE);
                         int thin = ctx.<Integer>get(BLUE_WITH_LONG_THIN) - blue;
                         ctx.log("'" + view(ctx).state().focusedJoint() + "' drawn thin = " + thin
