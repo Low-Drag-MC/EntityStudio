@@ -253,4 +253,22 @@ public final class PrefabLoader {
         }
         return new PrefabFile(file).write(root);
     }
+
+    /**
+     * Writes what an <b>import</b> produced for {@code id} — unless a person has saved that file,
+     * which is never overwritten ({@link PrefabFile#mayBeRegenerated}).
+     *
+     * <p>{@code build} runs only once the answer is yes, because building a character's tree is the
+     * expensive half of an import and most imports of a known model end here with "no".
+     *
+     * @return true when a file was written
+     */
+    public static boolean writeGenerated(ResourceLocation id, java.util.function.Supplier<ESObject> build) {
+        PrefabFile prefab = new PrefabFile(fileFor(id));
+        if (!prefab.mayBeRegenerated()) {
+            return false;
+        }
+        ESObject root = build.get();
+        return root != null && prefab.writeGenerated(root);
+    }
 }

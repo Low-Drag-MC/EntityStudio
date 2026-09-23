@@ -102,8 +102,10 @@ public final class SourceCache {
      * can reference" true without any special-case code downstream.
      *
      * <p>Only when absent: re-importing must not discard whatever the author has since done to it.
-     * The one exception is a file written by an older format version, which the importer can
-     * reproduce exactly — see {@link PrefabFile#VERSION}.
+     * The one exception is a file an import wrote with an older format version <b>and nobody has
+     * saved since</b>, which the importer can reproduce exactly — see
+     * {@link PrefabFile#mayBeRegenerated}. ⚠️ It used to be any older file at this path, which is
+     * how a version bump would have overwritten the prefab an author built on top of the import.
      */
     private static void ensureDefaultPrefab(SourceModel source) {
         String raw = ModelImporter.baseName(source.fileName());
@@ -118,22 +120,20 @@ public final class SourceCache {
         }
         var id = PrefabLoader.defaultId(base);
         File target = PrefabLoader.fileFor(id);
-        var prefab = new PrefabFile(target);
-        boolean outdated = target.isFile() && prefab.version() < PrefabFile.VERSION;
-        if (target.isFile() && !outdated) {
-            return;
-        }
-        // the builder parents what it makes under the object it is given; the prefab's root IS that
-        // model root, so the unit height and the animation component are on the root an entity sees
-        var container = new ESObject(base);
-        var modelRoot = PrefabBuilder.instantiate(container, source);
-        if (modelRoot == null) {
-            return;   // nothing renderable in this source; not an error
-        }
-        modelRoot.setParent(null, false);
-        if (PrefabLoader.write(id, modelRoot)) {
+        boolean existed = target.isFile();
+        boolean written = PrefabLoader.writeGenerated(id, () -> {
+            // the builder parents what it makes under the object it is given; the prefab's root IS
+            // that model root, so the unit height and the animation component are on the root an
+            // entity sees. Null = nothing renderable in this source, which is not an error
+            var modelRoot = PrefabBuilder.instantiate(new ESObject(base), source);
+            if (modelRoot != null) {
+                modelRoot.setParent(null, false);
+            }
+            return modelRoot;
+        });
+        if (written) {
             EntityStudio.LOGGER.info("[studio] {} default prefab {}",
-                    outdated ? "regenerated outdated" : "generated", target.getName());
+                    existed ? "regenerated outdated" : "generated", target.getName());
         }
     }
 

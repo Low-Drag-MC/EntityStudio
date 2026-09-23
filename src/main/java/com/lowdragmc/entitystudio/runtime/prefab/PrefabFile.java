@@ -24,6 +24,17 @@ public record PrefabFile(File file) {
     private static final String VERSION_KEY = "version";
     private static final String ROOT_KEY = "root";
     /**
+     * Present, and true, only on a file an import wrote and nobody has saved since.
+     *
+     * <p>It is what makes "regenerate an outdated import" safe. That rule used to be decided by the
+     * file's <b>path</b> — anything at a source's default id with an older version was rewritten from
+     * the model — and a path cannot tell an import's output from the prefab the author has spent a week
+     * on under the same name. So bumping {@link #VERSION} would have overwritten every one of those the
+     * next time its source was opened. The editor writes {@link #toTag}, which never carries this key,
+     * so the first save by a person is also what takes the file out of the importer's hands.
+     */
+    private static final String GENERATED_KEY = "generated";
+    /**
      * 7 — every distance in a tree is in blocks, because the import scale is baked <b>through</b> the
      * skeleton, the vertices and the clips rather than left on the rig's root joint. So a bone is a
      * fifth of a block long, a collider radius of 0.3 is 0.3 blocks, and nothing needs a conversion.
@@ -33,8 +44,9 @@ public record PrefabFile(File file) {
      *
      * <p>An older tree still loads. Its name references still resolve while nothing collides, and
      * unbound bones show as unbound in the inspector with a warning to match. An older file that an
-     * <i>import</i> generated is regenerated instead, since re-deriving it costs nothing and
-     * leaving it would mean a character in its bind pose — or, worse, another model's geometry.
+     * import generated <b>and nobody has saved since</b> ({@link #GENERATED_KEY}) is regenerated
+     * instead, since re-deriving it costs nothing and leaving it would mean a character in its bind
+     * pose — or, worse, another model's geometry. A file a person saved is never regenerated.
      */
     public static final int VERSION = 7;
 
@@ -47,11 +59,37 @@ public record PrefabFile(File file) {
 
     /** The version this file was written with, or 0 when it is missing or unreadable. */
     public int version() {
+        CompoundTag tag = readQuietly();
+        return tag == null ? 0 : tag.getInt(VERSION_KEY);
+    }
+
+    /** Whether an import wrote this file and nobody has saved it since. See {@link #GENERATED_KEY}. */
+    public boolean isGenerated() {
+        CompoundTag tag = readQuietly();
+        return tag != null && tag.getBoolean(GENERATED_KEY);
+    }
+
+    /**
+     * <b>Whether an import may write this file</b>: when it does not exist, or when an import wrote it
+     * with an older {@link #VERSION} and nobody has saved it since.
+     *
+     * <p>Never a file a person saved, however old — that one is read and migrated instead
+     * ({@link #fromTag}), because it may be the only copy of their work.
+     */
+    public boolean mayBeRegenerated() {
+        if (!file.isFile()) {
+            return true;
+        }
+        CompoundTag tag = readQuietly();
+        return tag != null && tag.getBoolean(GENERATED_KEY) && tag.getInt(VERSION_KEY) < VERSION;
+    }
+
+    @Nullable
+    private CompoundTag readQuietly() {
         try {
-            CompoundTag tag = NbtIo.read(file.toPath());
-            return tag == null ? 0 : tag.getInt(VERSION_KEY);
+            return file.isFile() ? NbtIo.read(file.toPath()) : null;
         } catch (Exception e) {
-            return 0;
+            return null;
         }
     }
 
@@ -72,12 +110,27 @@ public record PrefabFile(File file) {
     }
 
     public boolean write(ESObject root) {
+        return writeTag(toTag(root));
+    }
+
+    /**
+     * Writes a tree <b>as an import's output</b>, which an import may later regenerate
+     * ({@link #mayBeRegenerated}). Only the importer calls this; anything a person saves goes
+     * through {@link #write} and loses the mark.
+     */
+    public boolean writeGenerated(ESObject root) {
+        CompoundTag tag = toTag(root);
+        tag.putBoolean(GENERATED_KEY, true);
+        return writeTag(tag);
+    }
+
+    private boolean writeTag(CompoundTag tag) {
         try {
             File parent = file.getParentFile();
             if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
                 throw new java.io.IOException("cannot create " + parent);
             }
-            NbtIo.write(toTag(root), file.toPath());
+            NbtIo.write(tag, file.toPath());
             return true;
         } catch (Exception e) {
             EntityStudio.LOGGER.error("Failed to write prefab {}", file, e);
