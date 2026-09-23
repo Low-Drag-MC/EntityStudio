@@ -835,6 +835,15 @@ public final class PrefabUtility {
      * @return each replaced occurrence's old top → its new one, for a caller holding on to objects
      */
     public static Map<ESObject, ESObject> refreshInstances(ESObject root, PrefabBaker.Templates templates) {
+        return refreshInstances(root, templates, handle -> false);
+    }
+
+    /**
+     * As {@link #refreshInstances(ESObject, PrefabBaker.Templates)}, leaving as it is every occurrence
+     * {@code leave} names — one an author put back as it was, by undoing its being placed again.
+     */
+    public static Map<ESObject, ESObject> refreshInstances(ESObject root, PrefabBaker.Templates templates,
+                                                           java.util.function.Predicate<PrefabInstanceHandle> leave) {
         List<PrefabInstanceHandle> handles = new ArrayList<>();
         root.forEachInSubtree(object -> {
             PrefabLink link = object.prefabLink();
@@ -847,6 +856,9 @@ public final class PrefabUtility {
             ESObject top = handle.root();
             if (top == null || !handle.isPlaced() || (top != root && !top.isDescendantOf(root))) {
                 continue;   // gone with an occurrence around it that was placed again
+            }
+            if (leave.test(handle)) {
+                continue;
             }
             ESObject now = templates.template(handle.prefab());
             if (now == null || now == handle.template()) {

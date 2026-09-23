@@ -201,6 +201,10 @@ public class HierarchyView extends View {
                     // it is supposed to be wired to — which would pass just as happily if somebody
                     // rewired it back to the saved flag
                     eyeButton.setId("es_eye_" + node.getKey().name().replaceAll("[^A-Za-z0-9_]", "_"));
+                    // hiding a row is not choosing it: the row selects on the click this would bubble into
+                    // (Unity's visibility toggle leaves the selection as it is)
+                    eyeButton.addEventListener(UIEvents.CLICK, UIEvent::stopPropagation);
+                    eyeButton.addEventListener(UIEvents.DOUBLE_CLICK, UIEvent::stopPropagation);
                     nodeUI.addChildAt(eyeButton, 0);
                     // the row itself, by the name it had when it was made — what a UI test clicks,
                     // right-clicks and drops onto, the way an author does
@@ -347,6 +351,36 @@ public class HierarchyView extends View {
         treeList.setRoot(rootNode);
         if (rootNode != null) {
             treeList.expandNode(rootNode);
+        }
+    }
+
+    /**
+     * The ids of the objects whose rows are unfolded. A row's fold belongs to its object, so a subtree
+     * placed again — other objects, answering to the same ids — would come up folded; this is what
+     * unfolds it as it was ({@link #unfold}), as Unity's Hierarchy keeps its folds when a prefab changes
+     * under it.
+     */
+    public java.util.Set<java.util.UUID> unfoldedIds() {
+        java.util.Set<java.util.UUID> ids = new java.util.HashSet<>();
+        if (rootNode != null) {
+            collectUnfolded(rootNode, ids);
+        }
+        return ids;
+    }
+
+    private void collectUnfolded(ESObjectTreeNode node, java.util.Set<java.util.UUID> into) {
+        if (treeList.isNodeExpanded(node)) {
+            into.add(node.getKey().uuid());
+            for (ESObjectTreeNode child : node.getChildren()) {
+                collectUnfolded(child, into);
+            }
+        }
+    }
+
+    /** Unfolds the rows of the objects answering to {@code ids} and folds the others — the root always open. */
+    public void unfold(java.util.Set<java.util.UUID> ids) {
+        if (rootNode != null) {
+            treeList.expandAllNodesIf(rootNode, node -> node.equals(rootNode) || ids.contains(node.getKey().uuid()));
         }
     }
 

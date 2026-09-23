@@ -790,6 +790,17 @@ class PrefabConversionTest {
         assertEquals("sabre", PrefabUtility.replacePrefabAssetOfPrefabInstance(sword, SABRE, library).root().name());
     }
 
+    /** Kept even when it is the old prefab's own name, which the occurrence never changed. */
+    @Test
+    void anUnrenamedTopKeepsItsNameWhenTheSettingsKeepNames() {
+        ESObject sword = knightWithASword();
+
+        ConversionResult result = PrefabUtility.replacePrefabAssetOfPrefabInstance(sword, SABRE,
+                PrefabReplacingSettings.DEFAULT.withChangeRootNameToAssetName(false), library);
+
+        assertEquals("sword", result.root().name());
+    }
+
     @Test
     void theTopCanKeepItsName() {
         ESObject sword = knightWithASword();

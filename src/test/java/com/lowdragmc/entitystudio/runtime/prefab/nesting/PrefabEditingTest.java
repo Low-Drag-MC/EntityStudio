@@ -1062,6 +1062,21 @@ class PrefabEditingTest {
         assertTrue(PrefabUtility.refreshInstances(placed, library).isEmpty(), "and nothing in the new one stale");
     }
 
+    /** An occurrence the caller says to leave stays as it was placed, stale or not — an author who undid its placing again. */
+    @Test
+    void anOccurrenceToLeaveIsNotPlacedAgain() {
+        ESObject knight = knightWithSword();
+        ESObject sword = sword(knight);
+        stats(swordBlade).speed = 8;
+        save(SWORD, swordRoot);
+
+        assertTrue(PrefabUtility.refreshInstances(knight, library, handle -> true).isEmpty(), "left as it is");
+        assertSame(sword, sword(knight));
+        assertEquals(5f, stats(sword.findByName("blade")).speed, "the value it was placed with");
+        assertEquals(1, PrefabUtility.refreshInstances(knight, library, handle -> false).size(), "and placed again when not");
+        assertEquals(8f, stats(sword(knight).findByName("blade")).speed);
+    }
+
     /** Apply All from a variant's root: the base gets it, and the document's root is placed again — once. */
     @Test
     void applyingAVariantsRootPlacesTheDocumentAgainOnce() {

@@ -144,7 +144,8 @@ public class ESEditor extends Editor {
      * Makes {@code newRoot} the document's root, in place of the one there — a variant's root placed
      * again (doc 42 §8), and undoing that. The old root is kept whole for the undo; the Hierarchy and
      * the viewport are built again, which is what they do for any other document. What was on show
-     * about the old tree is found again in the new one by id: the selection, and the eye toggles.
+     * about the old tree is found again in the new one by id: the selection, the Hierarchy's folds and
+     * the eye toggles.
      */
     public void swapDocumentRoot(ESObject newRoot) {
         if (!(getCurrentProject() instanceof ESPrefabProject prefab) || documentTree == null
@@ -164,8 +165,10 @@ public class ESEditor extends Editor {
         EditorVisibility.forget(old);
         ESObject selected = lastSelected != null && (lastSelected == old || lastSelected.isDescendantOf(old))
                 ? lastSelected : null;
+        java.util.Set<java.util.UUID> unfolded = hierarchyView.unfoldedIds();
         sceneView.showPrefab(documentTree);
         hierarchyView.showPrefab(newRoot);
+        hierarchyView.unfold(unfolded);
         if (selected != null) {
             ESObject now = newRoot.findByUuid(selected.uuid());
             hierarchyView.select(now != null ? now : newRoot);

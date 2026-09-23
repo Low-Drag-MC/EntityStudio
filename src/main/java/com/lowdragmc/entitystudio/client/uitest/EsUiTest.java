@@ -1241,6 +1241,12 @@ public final class EsUiTest {
         ctx.log(label + " drag source armed with " + file);
     }
 
+    /** A drag of a source model, as its tile in the source library starts one. */
+    public static void armSourceDrag(TestContext ctx, com.lowdragmc.entitystudio.gui.editor.importer.SourceModel source, String label) {
+        armDrag(ctx, source, label);
+        ctx.log(label + " drag source armed with " + source.fileName());
+    }
+
     private static void armDrag(TestContext ctx, Object payload, String label) {
         ModularUI ui = ctx.requireUI();
         var window = ctx.mc().getWindow();

@@ -879,6 +879,18 @@ MUTATIONS = [
      "                if (true) {\n                    own.add(List.of(\"name\"));"),
 
     ("*PrefabConversionTest*",
+     "a replaced top the occurrence never renamed takes the new prefab's name though the settings keep names",
+     NESTING + "PrefabConversion.java",
+     "                if (!settings.changeRootNameToAssetName()) {\n                    own.add(List.of(\"name\"));\n                }\n",
+     ""),
+
+    ("*PrefabEditingTest*",
+     "an occurrence the caller says to leave is placed again anyway",
+     NESTING + "PrefabUtility.java",
+     "            if (leave.test(handle)) {\n                continue;\n            }\n",
+     ""),
+
+    ("*PrefabConversionTest*",
      "clearing the overrides clears nothing",
      NESTING + "PrefabConversion.java",
      "        boolean keepValues = !settings.clears(PrefabOverridesOption.CLEAR_NON_DEFAULT_PROPERTY_OVERRIDES);",
@@ -1023,6 +1035,21 @@ UITEST_MUTATIONS = [
      "                    ESComponent restored = ESObject.readComponent(envelope[0], object.uuid(), 0);",
      "                    ESComponent restored = com.lowdragmc.entitystudio.runtime.prefab.ESComponents.create(envelope[0].getString(\"type\"));\n"
      "                    restored.deserialize(envelope[0].getCompound(\"data\"));"),
+
+    ("a subtree placed again comes up folded",
+     GUI + "prefab/NestedPrefabEditing.java",
+     "        editor.hierarchyView.unfold(unfolded);\n",
+     ""),
+
+    ("an undone refresh is placed again a second later, taking the redo away",
+     GUI + "prefab/NestedPrefabEditing.java",
+     "            return was != null && was.template() == library.template(handle.prefab());",
+     "            return false;"),
+
+    ("an occurrence put back by undoing its refresh never follows its source again",
+     GUI + "prefab/NestedPrefabEditing.java",
+     "        declined.values().removeIf(was -> !redoable.contains(was.entry()));\n",
+     ""),
 ]
 
 # (label, path, old, new) — each killable in es_inspector
@@ -1116,6 +1143,51 @@ VARIANT_UITEST_MUTATIONS = [
      GUI + "importer/SourceCache.java",
      "        boolean written = PrefabLoader.writeGenerated(id, () -> defaultVariant(source, modelId, library));",
      "        boolean written = false;"),
+
+    ("clicking a row's eye also selects the row",
+     GUI + "view/HierarchyView.java",
+     "                    eyeButton.addEventListener(UIEvents.CLICK, UIEvent::stopPropagation);\n",
+     ""),
+
+    ("an Apply into a model prefab is offered live from an Inspector row",
+     GUI + "prefab/ESObjectInspector.java",
+     "        if (NestedPrefabEditing.isModel(levels.get(level))) {\n            menu.disabledLeaf(label);",
+     "        if (false) {\n            menu.disabledLeaf(label);"),
+
+    ("a prefab dropped on a stand-in's row falls through to the document's root",
+     GUI + "view/HierarchyView.java",
+     "                        if (isStandIn(node.getKey()) && (payload instanceof SourceModel || carriesPrefab(payload))) {",
+     "                        if (false) {"),
+
+    ("the eye toggles of a subtree swapped out stay on it, pinning it",
+     GUI + "prefab/NestedPrefabEditing.java",
+     "            EditorVisibility.forget(out);\n",
+     ""),
+
+    ("the eye toggles do not follow a document root swap",
+     GUI + "ESEditor.java",
+     "            ESObject now = EditorVisibility.isHidden(object) ? newRoot.findByUuid(object.uuid()) : null;",
+     "            ESObject now = null;"),
+
+    ("a document root placed again comes up folded",
+     GUI + "ESEditor.java",
+     "        hierarchyView.unfold(unfolded);\n",
+     ""),
+
+    ("Open Model with no model file to open says nothing",
+     GUI + "prefab/NestedPrefabEditing.java",
+     "        if (!openModel(modelPrefab)) {",
+     "        if (!openModel(modelPrefab) && false) {"),
+
+    ("a source dragged in before its model prefab exists is placed as a frozen copy",
+     GUI + "view/HierarchyView.java",
+     "            if (PrefabLoader.fileFor(model).isFile() || SourceCache.ensureModelPrefab(source)) {",
+     "            if (PrefabLoader.fileFor(model).isFile()) {"),
+
+    ("Create Prefab Variant stops at a file it cannot read, writing nothing",
+     GUI + "prefab/NestedPrefabEditing.java",
+     "        for (int n = 1; library.exists(id); n++) {",
+     "        for (int n = 1; library.read(id) != null; n++) {"),
 
     ("Replace... on an occurrence with overrides keeps them",
      GUI + "view/HierarchyView.java",

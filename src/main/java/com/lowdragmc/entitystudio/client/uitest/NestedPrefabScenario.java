@@ -57,6 +57,7 @@ public class NestedPrefabScenario implements UIScenario {
     private static final String GEM = "es.nested.gem";
     private static final String SWORD_TOP = "es.nested.sword_top";
     private static final String RENDERER_ID = "es.nested.renderer_id";
+    private static final String SINCE = "es.nested.since";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -233,6 +234,8 @@ public class NestedPrefabScenario implements UIScenario {
         // ---- 8. Revert All, from the Overrides list on the sword's Inspector header
         s.step("select the sword", ctx -> EsUiTest.editor(ctx).hierarchyView.select(swordTopByName(ctx)))
                 .waitUntil("the Inspector shows its prefab header", ctx -> ctx.query().select("#es_prefab_overrides").count() == 1);
+        s.step("unfold the sword's row, as an author looking into it would", ctx ->
+                EsUiTest.editor(ctx).hierarchyView.treeList.expandNode(treeNode(ctx, swordTopByName(ctx))));
         // both open a dialog as they are pressed, over themselves: raw clicks, not the builder's
         // occlusion-checked ones
         EsUiTest.clickPoint(s, "open the Overrides list", EsUiTest.at("#es_prefab_overrides"));
@@ -241,7 +244,9 @@ public class NestedPrefabScenario implements UIScenario {
         s.waitUntil("the gem is back and the blade holds nothing of the knight's", ctx -> {
             ESObject sword = swordTopByName(ctx);
             return sword.findByName("Gem") != null && sword.findByName("Blade").childObjects().isEmpty();
-        }).check("and the occurrence overrides nothing", ctx -> !PrefabOverrides.of(swordTopByName(ctx)).hasAnyOverrides(false));
+        }).check("and the occurrence overrides nothing", ctx -> !PrefabOverrides.of(swordTopByName(ctx)).hasAnyOverrides(false))
+                .check("its row is still unfolded: the same object by id, placed again", ctx ->
+                        EsUiTest.editor(ctx).hierarchyView.treeList.isNodeExpanded(treeNode(ctx, swordTopByName(ctx))));
         s.step("close the list", ctx -> {
             for (var dialog : ctx.query().type(Dialog.class).list()) {
                 ((Dialog) dialog.element()).close();
@@ -290,6 +295,28 @@ public class NestedPrefabScenario implements UIScenario {
             library.write(ctx.get(SWORD), PrefabFile.toTag(sword));
         });
         s.waitUntil("the knight's sword has a longblade now", ctx -> swordTopByName(ctx).findByName("Longblade") != null);
+
+        // ---- 12. undoing that goes back to what was on screen, and stays there while it can be redone: the
+        // sword is not placed again a second later, which would also take the redo away
+        s.blur();
+        s.key(GLFW.GLFW_KEY_Z, Keys.MOD_CONTROL)
+                .waitUntil("Ctrl+Z puts the sword back as it was on screen", ctx -> swordTopByName(ctx).findByName("Blade") != null);
+        s.step("from now", ctx -> ctx.put(SINCE, System.currentTimeMillis()));
+        s.waitUntil("two seconds pass — two chances to place it again", ctx -> {
+            long since = ctx.get(SINCE);
+            return System.currentTimeMillis() - since > 2000;
+        }).check("it stays as it was put back", ctx -> swordTopByName(ctx).findByName("Blade") != null)
+                .check("and the placing again is still there to redo", ctx ->
+                        !EsUiTest.editor(ctx).historyView.getRedoStack().isEmpty());
+        s.key(GLFW.GLFW_KEY_Y, Keys.MOD_CONTROL)
+                .waitUntil("Ctrl+Y places it again", ctx -> swordTopByName(ctx).findByName("Longblade") != null);
+        s.key(GLFW.GLFW_KEY_Z, Keys.MOD_CONTROL)
+                .waitUntil("Ctrl+Z puts it back once more", ctx -> swordTopByName(ctx).findByName("Blade") != null);
+        // a new edit takes the placing again off the redo stack: from then on the sword follows its source
+        EsUiTest.rightClickPoint(s, "right-click the hand's row", EsUiTest.at("#es_hier_Hand"));
+        EsUiTest.clickMenuLeaf(s, "add a child to the hand", "Add Child Object");
+        s.waitUntil("with nothing to redo, the sword follows its source again", ctx ->
+                swordTopByName(ctx).findByName("Longblade") != null);
 
         s.teardown("delete the prefabs this wrote", ctx -> {
             for (String key : List.of(SWORD, KNIGHT)) {
@@ -418,6 +445,28 @@ public class NestedPrefabScenario implements UIScenario {
 
     private static Configurator configurator(TestContext ctx, String selector) {
         return (Configurator) ctx.query().select(selector).one().element();
+    }
+
+    /** The Hierarchy's row for {@code object}, as the Hierarchy builds its rows from the root. */
+    private static com.lowdragmc.entitystudio.gui.editor.view.ESObjectTreeNode treeNode(TestContext ctx, ESObject object) {
+        var found = findNode(new com.lowdragmc.entitystudio.gui.editor.view.ESObjectTreeNode(root(ctx)), object);
+        ctx.require("the Hierarchy has a row for " + object.name(), found != null);
+        return found;
+    }
+
+    @Nullable
+    private static com.lowdragmc.entitystudio.gui.editor.view.ESObjectTreeNode findNode(
+            com.lowdragmc.entitystudio.gui.editor.view.ESObjectTreeNode node, ESObject object) {
+        if (node.getKey() == object) {
+            return node;
+        }
+        for (var child : node.getChildren()) {
+            var found = findNode(child, object);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
     }
 
     /** The Inspector row made from the field called {@code name}. */
