@@ -129,9 +129,11 @@ public final class EsCollisionNodes {
      * reports a <b>state</b>, which is what standing in fire, holding a beam on a target and being
      * inside a trigger all are. Anything that has to stop when the body leaves needs the other half.
      *
-     * <p>⚠️ The volume has to have <b>Overlap Events</b> switched on. Off is the default here —
-     * unlike Unreal, whose physics scene walks the pairs anyway — because ours is a query per volume
-     * per tick and almost no volume wants it.
+     * <p>⚠️ The volume has to have <b>Overlap Events</b> switched on. Off is the default here, unlike
+     * Unreal's, and the reason is not that Box3D cannot produce the pairs — it can, and our volumes
+     * are already sensors. It is that a pig carries no volume of ours and so is not in that world at
+     * all, which makes the sweep over ordinary entities the part that costs, and that part is per
+     * volume per tick whatever the backend does. See {@code ColliderComponent}.
      *
      * <p>⚠️ Fires on <b>both sides</b>, like every other collision event: colliders are placed on
      * the client too. Gate anything the server owns with {@code Switch Has Authority}.

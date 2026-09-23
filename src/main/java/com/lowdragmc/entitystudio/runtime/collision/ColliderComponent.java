@@ -114,12 +114,21 @@ public class ColliderComponent extends ESComponent {
      *
      * <h2>⚠️⚠️ Off by default, where Unreal's is on</h2>
      *
-     * <p>A deliberate inversion, and the reason is the backend rather than taste. Unreal's overlap
-     * set is a by-product of the physics scene's broadphase, which is walking those pairs anyway, so
-     * on-by-default costs nothing and {@code bGenerateOverlapEvents} exists to turn it <i>off</i>.
-     * Ours is an <b>explicit query per volume per tick</b> ({@code CollisionWorld} has casts and
-     * overlaps and no contact pairs at all) — so on by default would make every hurt box on every
-     * body in the world pay, every tick, for something almost none of them use.
+     * <p>A deliberate inversion, and the reason is <b>not</b> that the backend cannot do it. Box3D
+     * can: the binding ships {@code B3SensorEvents} with begin/end touch, our volumes are already
+     * kinematic sensors ({@code Box3DBackend}: {@code SetType(KinematicBody)},
+     * {@code SetIsSensor(true)}), and the pairs would fall out of one broadphase — exactly Unreal's
+     * arrangement. We simply never {@code Step()} the world; it is used as a static query structure.
+     *
+     * <p>The reason is that <b>the half that costs is the half Box3D cannot give</b>. A pig, a
+     * zombie, a villager carries no volume of ours, so it is not in that world at all — and in
+     * Minecraft that is nearly everything a trigger will ever notice. So the expensive pass is the
+     * sweep over ordinary entities below, which has to happen per volume per tick whatever the
+     * backend does, and turning this on for every hurt box in the world would buy a feature almost
+     * none of them use at exactly that price.
+     *
+     * <p>⚠️ Written down because the first version of this note said the backend had no contact
+     * pairs, which was a claim about our own wrapper's method list rather than about Box3D.
      *
      * <p>⚠️ Both sides must opt in, as Unreal requires: this volume <i>and</i> whatever it is asking
      * about. That falls out of the query rather than being a second check — the target channel this

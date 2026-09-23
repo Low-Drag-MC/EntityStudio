@@ -739,10 +739,11 @@ public final class ColliderGameTest {
     }
 
     /**
-     * ⚠️ <b>A volume reports nothing until it is asked to.</b> Off is the default here — unlike
-     * Unreal, whose physics scene is walking the pairs anyway — because ours is a query per volume
-     * per tick, and a default that quietly turned itself on would put that query on every hurt box
-     * in the world.
+     * ⚠️ <b>A volume reports nothing until it is asked to.</b> Off is the default here, unlike
+     * Unreal's — not because Box3D cannot produce the pairs (it can; our volumes are already
+     * sensors) but because a pig carries no volume of ours and is not in that world at all, so the
+     * pass that costs is the sweep over ordinary entities. A default that quietly turned itself on
+     * would put that sweep on every hurt box in the world.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
