@@ -712,6 +712,16 @@ def sweep(table, run, label_of):
         if old not in original:
             print(f"SKIPPED    {label}  <- mutation no longer applies, update this script")
             continue
+        # ⚠️ An anchor found more than once used to be replaced at its FIRST occurrence, which is
+        # wherever the file happens to repeat the line first — another method, as often as not. The
+        # mutation then lands somewhere the tests have no reason to notice, survives, and reads
+        # exactly like a test that does not test (doc 42 P2: a loop header ESObject has six of).
+        occurrences = original.count(old)
+        if occurrences > 1:
+            print(f"AMBIGUOUS  {label}  <- the anchor is in the file {occurrences} times; "
+                  "anchor it on something only the intended place has")
+            survived.append(label + " (ambiguous)")
+            continue
         target.write_text(original.replace(old, new, 1), encoding="utf-8")
         try:
             fails = run(entry)

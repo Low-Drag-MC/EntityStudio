@@ -20,6 +20,13 @@ _notify.loader.exec_module(_mod)
 PREFAB = "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/"
 NESTING = PREFAB + "nesting/"
 
+# getComponentInParent's walk, and the same walk stopping at the top of a nested prefab
+SEARCH_UP = ("    public <T> T getComponentInParent(Class<T> type, Predicate<? super T> accept) {\n"
+             "        for (ESObject object = this; object != null; object = object.parent) {")
+SEARCH_UP_STOPPING = ("    public <T> T getComponentInParent(Class<T> type, Predicate<? super T> accept) {\n"
+                      "        for (ESObject object = this; object != null; object = object.prefabLink() != null "
+                      "&& object.prefabLink().isRootOf(object) ? null : object.parent) {")
+
 # (suites, label, path, old, new)
 MUTATIONS = [
     # ---- P0.1: an import may only ever overwrite its own output --------------------------------
@@ -312,11 +319,14 @@ MUTATIONS = [
      "            children.get(i).getComponentsInChildren(type, out);",
      "            if (children.get(i).prefabLink() == null || !children.get(i).prefabLink().isRootOf(children.get(i))) children.get(i).getComponentsInChildren(type, out);"),
 
+    # ⚠️ Anchored on the signature as well: the loop line alone is in ESObject six times, the runner
+    # replaces the first, and the first is another method — a mutation that lands somewhere else and
+    # survives looks exactly like a test that does not test (it did, once: the GameTest entry below).
     ("*ESObjectTest*",
      "the search up stops at the top of a nested prefab again",
      PREFAB + "ESObject.java",
-     "        for (ESObject object = this; object != null; object = object.parent) {",
-     "        for (ESObject object = this; object != null; object = object.prefabLink() != null && object.prefabLink().isRootOf(object) ? null : object.parent) {"),
+     SEARCH_UP,
+     SEARCH_UP_STOPPING),
 ]
 
 # (label, path, old, new)
@@ -357,8 +367,8 @@ GAMETEST_MUTATIONS = [
     # ---- P2: the composition, on a tree that still has its links (an editor document's) ----
     ("the search up stops at the top of a nested prefab again, so a nested model's graph reads no mover",
      PREFAB + "ESObject.java",
-     "        for (ESObject object = this; object != null; object = object.parent) {",
-     "        for (ESObject object = this; object != null; object = object.prefabLink() != null && object.prefabLink().isRootOf(object) ? null : object.parent) {"),
+     SEARCH_UP,
+     SEARCH_UP_STOPPING),
 
     # ⚠️ No entry for the Animation Blueprint override bug (ReferenceVariableGameTest
     # .anObjectOverrideReachesTheGraphOfEveryInstance): it needs "new ids AND a component that does

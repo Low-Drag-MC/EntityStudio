@@ -378,6 +378,19 @@ class ESObjectTest {
         public String type() {
             return TYPE;
         }
+
+        // ⚠️ Written by hand. Placing a nested prefab copies every component through its data, and
+        // the inherited writer is LDLib2's, which needs an accessor registry this class does not
+        // install — green in the full suite, because some other class had installed it first, and
+        // red run on its own.
+        @Override
+        public CompoundTag serialize() {
+            return new CompoundTag();
+        }
+
+        @Override
+        public void deserialize(CompoundTag tag) {
+        }
     }
 
     /**

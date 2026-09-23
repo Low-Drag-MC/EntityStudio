@@ -191,10 +191,14 @@ MUTATIONS = [
      "            RigValidation.report(graphModel, logger);",
      "            if (false) RigValidation.report(graphModel, logger);"),
 
+    # re-anchored 2026-09-24 on the line after: the condition alone is in AbpRig twice (nameOf asks
+    # it too), and this is about resolve() — which the runner happened to pick, being first
     (UITEST, "the skeleton pane resolves the preview model's rig even when a target is named",
      "src/main/java/com/lowdragmc/entitystudio/gui/editor/animgraph/AbpRig.java",
-     "        if (!blueprint.targetSkeleton().isEmpty()) {",
-     "        if (false) {"),
+     "        if (!blueprint.targetSkeleton().isEmpty()) {\n"
+     "            return AssetLookup.findByRef(SkeletonResource.INSTANCE, blueprint.targetSkeleton());",
+     "        if (false) {\n"
+     "            return AssetLookup.findByRef(SkeletonResource.INSTANCE, blueprint.targetSkeleton());"),
 
     # re-anchored 2026-09-07: the bone tree is the shared SkeletonTreePanel now, so this is where
     # every editor's bone rows become a drag source

@@ -18,6 +18,9 @@ It reports three things:
     <b>fails the build</b> for a pattern that selects nothing, and a sweep reads a failed build as
     the mutation having been killed — so a renamed test class turns every mutation that named it
     into a false "killed" without a single assertion running.
+  * AMBIGUOUS ANCHOR — the `old` text is in the file more than once. The runner refuses those now;
+    it used to mutate the first occurrence, wherever that was, and a mutation landing in another
+    method survives exactly as if the tests did not test.
 """
 import fnmatch
 import importlib.util
@@ -110,6 +113,7 @@ def main():
     stuck = []
     drifted = []
     unknown = []
+    ambiguous = []
     for script in SCRIPTS:
         for entry in table(script):
             # the scripts differ in whether a suite is named first
@@ -123,6 +127,8 @@ def main():
                 stuck.append((script, label, path))
             elif old not in text:
                 drifted.append((script, label, path))
+            elif text.count(old) > 1:
+                ambiguous.append((script, label, path, text.count(old)))
             for pattern in suite_patterns(entry):
                 if not matched_by(pattern, classes):
                     unknown.append((script, label, pattern))
@@ -132,7 +138,7 @@ def main():
         for pattern in HARDCODED_PATTERN.findall(pathlib.Path(script).read_text(encoding="utf-8")):
             if not matched_by(pattern, classes):
                 unknown.append((script, "(a --tests pattern written into the runner)", pattern))
-    if not stuck and not drifted and not unknown:
+    if not stuck and not drifted and not unknown and not ambiguous:
         print("clean — no mutation is left in the source")
         return 0
     if stuck:
@@ -148,6 +154,11 @@ def main():
               "build and the sweep would read that as a kill):")
         for script, label, pattern in unknown:
             print(f"  - [{script}] {label}\n      {pattern}")
+    if ambiguous:
+        print("AMBIGUOUS ANCHORS (the anchor is in the file more than once, so the sweep refuses it — "
+              "anchor it on something only the intended place has):")
+        for script, label, path, count in ambiguous:
+            print(f"  - [{script}] {label}  ({count}x)\n      {path}")
     return 1
 
 
