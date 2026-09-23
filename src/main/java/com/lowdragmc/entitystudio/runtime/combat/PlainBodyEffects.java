@@ -23,7 +23,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * instant effect and leaves nothing at all to hold a lasting one. For one round that was written
  * down as a limitation — and it meant that a damage-over-time authored in this system worked against
  * other authored characters and <b>silently did nothing to every mob in the game</b>. That is the
- * same mistake {@code PlainBodies} exists to have already not made one layer down: a feature that
+ * same mistake the collision layer's bodies exist to have already not made one layer down: a feature that
  * only works against our own bodies looks broken the first time anybody points it at a cow.
  *
  * <p>So a lasting effect parks its target here instead of being refused. The parked object is the

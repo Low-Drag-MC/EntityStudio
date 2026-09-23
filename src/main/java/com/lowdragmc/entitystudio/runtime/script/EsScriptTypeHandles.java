@@ -38,6 +38,15 @@ public final class EsScriptTypeHandles {
     public static final TypeHandle TARGET = TypeHandleHelpers.fromType(ESTarget.class, "ES Target");
     /** A timer on the tree, by handle — what {@code Set Timer by Event} returns and {@code Clear Timer} takes. */
     public static final TypeHandle TIMER = TypeHandleHelpers.fromType(ESTimers.Handle.class, "Timer Handle");
+    /** One thing a trace or a sweep met — Unreal's {@code FHitResult} (doc 41 §5.2). */
+    public static final TypeHandle HIT_RESULT = TypeHandleHelpers.fromType(
+            com.lowdragmc.entitystudio.runtime.collision.HitResult.class, "Hit Result");
+    /** One thing an overlap found — Unreal's {@code FOverlapResult}. */
+    public static final TypeHandle OVERLAP_RESULT = TypeHandleHelpers.fromType(
+            com.lowdragmc.entitystudio.runtime.collision.OverlapResult.class, "Overlap Result");
+    /** A borrowed collision switch — what {@code Borrow Collision} hands back and {@code Return Collision} takes (doc 41 §4.3). */
+    public static final TypeHandle COLLISION_LEASE = TypeHandleHelpers.fromType(
+            com.lowdragmc.entitystudio.runtime.collision.CollisionLease.class, "Collision Lease");
     /** One playing FX — what {@code Spawn FX} returns and {@code Stop FX Instance} takes; null on a server. */
     public static final TypeHandle FX = TypeHandleHelpers.fromType(
             com.lowdragmc.entitystudio.runtime.fx.FxHandle.class, "FX Instance");
@@ -66,6 +75,9 @@ public final class EsScriptTypeHandles {
                 group.addConfigurator(new HeaderConfigurator(
                         Component.translatable("es.node.target.owner"), 0))));
         TypeHandleHelpers.setCustomColor(TIMER, 0xFFD9B36F);
+        TypeHandleHelpers.setCustomColor(HIT_RESULT, 0xFF6FD1C8);
+        TypeHandleHelpers.setCustomColor(OVERLAP_RESULT, 0xFF6FC0D1);
+        TypeHandleHelpers.setCustomColor(COLLISION_LEASE, 0xFF8FD16F);
         TypeHandleHelpers.setCustomColor(FX, 0xFFC79BFF);
         TypeHandleHelpers.setCustomColor(SWITCH_OFF_CONDITION, 0xFFE0A66B);
     }

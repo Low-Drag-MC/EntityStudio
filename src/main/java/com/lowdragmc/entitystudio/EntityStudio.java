@@ -22,6 +22,7 @@ public class EntityStudio {
         com.lowdragmc.entitystudio.runtime.prefab.ESAccessors.registerAll();
         com.lowdragmc.entitystudio.runtime.entity.ESEntities.register(modEventBus);
         com.lowdragmc.entitystudio.runtime.entity.ESAttachments.register(modEventBus);
+        modEventBus.addListener(com.lowdragmc.entitystudio.runtime.collision.BodyProfiles::register);
         modEventBus.addListener(net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent.class,
                 event -> event.enqueueWork(() -> {
                     com.lowdragmc.entitystudio.runtime.prefab.ESCommonComponents.register();
@@ -76,8 +77,9 @@ public class EntityStudio {
                     // channel's BIT is its position in the sorted list of registered ids, so a
                     // channel that registers lazily renumbers every channel after it on one machine
                     // and not the other — and a mask travels as a number. Until this line, the only
-                    // callers were tests. See CollisionChannels.bootstrap.
-                    com.lowdragmc.entitystudio.core.collision.CollisionChannels.bootstrap();
+                    // callers were tests. See CollisionChannels.bootstrap. The presets come with them:
+                    // a preset's table is built against the registered channels.
+                    com.lowdragmc.entitystudio.core.collision.CollisionProfiles.bootstrap();
                     // And the notify types both sides have — not for a wire, for the asset files: a
                     // type that is not registered when a clip is read loads as an unknown notify
                     // that never fires. The client adds its sound and effect types on its own side.

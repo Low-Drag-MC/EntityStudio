@@ -3,10 +3,13 @@ package com.lowdragmc.entitystudio.test.gametest;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.ChannelResponse;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
+import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionBackend;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionEvents;
+import com.lowdragmc.entitystudio.runtime.collision.CollisionLease;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import net.minecraft.core.BlockPos;
@@ -329,7 +332,8 @@ public final class ColliderGameTest {
 
         ESGameTestHelpers.buildFloor(helper);
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
-        mounted(helper, pig, c -> c.setResponse(CollisionChannels.TRIGGER_ID, ChannelResponse.IGNORE));
+        ColliderComponent collider = mounted(helper, pig, c -> {
+        });
         ESGameTestHelpers.tick(pig);
         ESGameTestHelpers.tick(pig);
 
@@ -339,8 +343,14 @@ public final class ColliderGameTest {
         long hurt = hurt();
         assertTrue(helper, "an attack-flavoured query finds it",
                 rayAt(pig, 1.0, attack, hurt) != null);
-        assertTrue(helper, "a trigger-flavoured one does not, because the table ignores triggers",
+        assertTrue(helper, "a trigger-flavoured one does not, because a hurt box ignores triggers",
                 rayAt(pig, 1.0, trigger, hurt) == null);
+
+        // and the other way round: the table is what decides, so changing it changes the answer
+        collider.setResponse(CollisionChannels.TRIGGER_ID, ChannelResponse.OVERLAP);
+        ESGameTestHelpers.tick(pig);
+        assertTrue(helper, "a trigger finds it once the table stops ignoring triggers",
+                rayAt(pig, 1.0, trigger, hurt) != null);
         helper.succeed();
     }
 
@@ -478,37 +488,124 @@ public final class ColliderGameTest {
     }
 
     /**
-     * <b>The masks are the response table, read out.</b> No natives and no level — this is the
-     * arithmetic every query filter is built from, and it is worth asserting where a failure names
-     * itself rather than as "the ray missed".
+     * ⭐⭐ <b>A volume follows its profile until it is edited</b> — Unreal's profile rules
+     * ({@code BodyInstance.cpp:564–611}): picking a profile writes its three values; changing any of
+     * them makes the volume Custom, <i>even onto exactly another profile's values</i>; writing the same
+     * answer changes nothing. And the masks the backend filters on are the table, read out. No natives
+     * and no level — a failure here names itself rather than as "the ray missed".
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
-    public static void theMasksComeFromTheTable(GameTestHelper helper) {
-        CollisionChannels.bootstrap();
+    public static void aVolumeFollowsItsProfileUntilItIsEdited(GameTestHelper helper) {
+        CollisionProfiles.bootstrap();
         long attack = CollisionChannels.bit(CollisionChannels.ATTACK_ID);
         long trigger = CollisionChannels.bit(CollisionChannels.TRIGGER_ID);
         long hurt = CollisionChannels.bit(CollisionChannels.HURT_ID);
 
         ColliderComponent collider = new ColliderComponent();
-        assertEq(helper, "its own channel is what it IS", hurt, collider.channelBit());
-        assertTrue(helper, "by default everything can find it",
-                (collider.queryMask() & attack) != 0 && (collider.queryMask() & trigger) != 0);
-        assertEq(helper, "and nothing is blocked by default", 0L, collider.blockMask());
+        assertEq(helper, "a new volume is a hurt box", CollisionProfiles.HURT_BOX, collider.profile());
+        assertEq(helper, "its own channel is what it IS", hurt, collider.objectTypeBit());
+        assertTrue(helper, "an attack can find it", (collider.responses().anyMask() & attack) != 0);
+        assertEq(helper, "a trigger cannot", 0L, collider.responses().anyMask() & trigger);
+        assertEq(helper, "and it stops no attack", 0L, collider.responses().blockMask() & attack);
 
         collider.setResponse(CollisionChannels.TRIGGER_ID, ChannelResponse.IGNORE);
-        assertEq(helper, "an ignored channel leaves the query mask",
-                0L, collider.queryMask() & trigger);
-        assertTrue(helper, "and the others stay", (collider.queryMask() & attack) != 0);
+        assertEq(helper, "the answer it already gives changes nothing", CollisionProfiles.HURT_BOX, collider.profile());
 
         collider.setResponse(CollisionChannels.ATTACK_ID, ChannelResponse.BLOCK);
-        assertEq(helper, "a blocking channel is in both masks", attack, collider.blockMask());
-        assertTrue(helper, "including the query mask, which is what the broad phase filters on",
-                (collider.queryMask() & attack) != 0);
+        assertEq(helper, "a blocking channel is in the block mask", attack, collider.responses().blockMask() & attack);
+        assertTrue(helper, "and in the any-mask, which is what the broad phase filters on",
+                (collider.responses().anyMask() & attack) != 0);
+        assertEq(helper, "an edit makes it Custom — though these are exactly the shield's values",
+                CollisionProfiles.CUSTOM, collider.profile());
 
-        collider.setDefaultResponse(ChannelResponse.IGNORE);
-        assertEq(helper, "with an ignoring default only the named rows remain",
-                attack, collider.queryMask());
+        collider.setProfile(CollisionProfiles.TRIGGER);
+        assertEq(helper, "picking a profile takes it", CollisionProfiles.TRIGGER, collider.profile());
+        assertEq(helper, "and its type", CollisionChannels.TRIGGER_ID, collider.objectType());
+        assertEq(helper, "and its whole table", CollisionProfiles.get(CollisionProfiles.TRIGGER).responses(),
+                collider.responses());
+
+        collider.setObjectType(CollisionChannels.TRIGGER_ID);
+        assertEq(helper, "naming the type is an edit even when it is the same one, as in Unreal",
+                CollisionProfiles.CUSTOM, collider.profile());
+
+        collider.setProfile(CollisionProfiles.ATTACK_VOLUME);
+        assertTrue(helper, "a blade's profile starts it off", !collider.isCollisionEnabled());
+        collider.setCollisionEnabled(true);
+        assertEq(helper, "and switching it is an edit too", CollisionProfiles.CUSTOM, collider.profile());
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>Borrowing the switch</b> (doc 41 §4.3): two windows swinging one blade cannot switch each
+     * other off; the last one closed puts back what the switch says; a write during a lease wins for
+     * good; and borrowing writes nothing, so the blade stays on its profile.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void leasesHoldABladeOnAndAWriteDuringThemWins(GameTestHelper helper) {
+        CollisionProfiles.bootstrap();
+        ColliderComponent blade = ColliderComponent.attackVolume(EsShape.sphere(0.2f));
+        assertTrue(helper, "a blade starts off", !blade.isCollisionEnabled());
+
+        CollisionLease first = blade.lease();
+        CollisionLease second = blade.lease();
+        assertTrue(helper, "borrowed, it is on", blade.isCollisionEnabled());
+        first.close();
+        assertTrue(helper, "one window closing does not switch it off under the other", blade.isCollisionEnabled());
+        first.close();
+        assertEq(helper, "closing twice is harmless", 1, blade.leaseCount());
+        second.close();
+        assertTrue(helper, "the last one closed puts back what the switch says", !blade.isCollisionEnabled());
+        assertEq(helper, "and borrowing wrote nothing", CollisionProfiles.ATTACK_VOLUME, blade.profile());
+
+        CollisionLease held = blade.lease();
+        blade.setCollisionEnabled(false);
+        assertTrue(helper, "a write during a lease wins at once", !blade.isCollisionEnabled());
+        CollisionLease another = blade.lease();
+        assertTrue(helper, "a second window opening meanwhile does not undo it", !blade.isCollisionEnabled());
+        another.close();
+        held.close();
+        assertTrue(helper, "nor does closing them", !blade.isCollisionEnabled());
+
+        CollisionLease fresh = blade.lease();
+        assertTrue(helper, "a borrow starting from none lights it again — the write lasted as long as the "
+                + "borrows it was made under", blade.isCollisionEnabled());
+        fresh.close();
+
+        blade.setCollisionEnabled(true);
+        CollisionLease last = blade.lease();
+        last.close();
+        assertTrue(helper, "a switch that is on stays on when a lease ends", blade.isCollisionEnabled());
+        helper.succeed();
+    }
+
+    /**
+     * <b>A volume that is off has nothing to ask with</b> — Unreal's component with no collision
+     * (doc 41 §5): asked as itself it finds nothing, and in particular not what stood where it was
+     * last placed.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aVolumeThatIsOffFindsNothing(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        Pig body = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        Pig walker = ESGameTestHelpers.pig(helper, new BlockPos(11, 2, 11));
+        ColliderComponent volume = watcher(helper, body);
+        walker.moveTo(body.getX(), body.getY(), body.getZ());
+        for (int i = 0; i < 3; i++) {
+            ESGameTestHelpers.tick(body);
+        }
+        assertTrue(helper, "on, it finds the body standing in it", Collision.overlapVolume(volume).ignore(body)
+                .world(false).multi().stream().anyMatch(found -> found.entity() == walker));
+
+        volume.setCollisionEnabled(false);
+        assertTrue(helper, "off, it finds nothing", Collision.overlapVolume(volume).ignore(body).world(false)
+                .multi().isEmpty());
         helper.succeed();
     }
 
@@ -595,12 +692,17 @@ public final class ColliderGameTest {
      * <p>⚠️ Radius 1.5 and no offset, so a pig on the same block is inside and one six blocks away
      * is not — the two places the tests below move between. Wide enough that a tick of settling
      * cannot carry a body across the boundary by accident.
+     *
+     * <p>⚠️ A <b>trigger</b>, not the hurt box a new volume is: a hurt box and a body ignore each
+     * other (doc 41 §3.3), so a hurt box reporting overlaps would report nothing, and every test
+     * below would be asserting silence for the wrong reason.
      */
     private static ColliderComponent watcher(GameTestHelper helper, Pig body) {
         return mounted(helper, body, c -> {
             c.shape().kind = EsShape.Kind.SPHERE;
             c.shape().radius = 1.5f;
             c.offset().set(0f, 0f, 0f);
+            c.setProfile(CollisionProfiles.TRIGGER);
             c.setGenerateOverlapEvents(true);
         });
     }
@@ -739,11 +841,14 @@ public final class ColliderGameTest {
     }
 
     /**
-     * ⚠️ <b>A volume reports nothing until it is asked to.</b> Off is the default here, unlike
-     * Unreal's — not because Box3D cannot produce the pairs (it can; our volumes are already
-     * sensors) but because a pig carries no volume of ours and is not in that world at all, so the
-     * pass that costs is the sweep over ordinary entities. A default that quietly turned itself on
-     * would put that sweep on every hurt box in the world.
+     * ⚠️ <b>A volume reports nothing until it is asked to.</b> A volume made bare starts with its
+     * events off, as Unreal's skeletal mesh does ({@code SkeletalMeshComponent.cpp:449}) — a hurt box
+     * is the commonest volume there is, and one reporting by default would put an overlap query on
+     * every one of them every tick. The presets that exist to report (a trigger, a blade) are made
+     * with it on ({@code ColliderComponent.trigger}).
+     *
+     * <p>⚠️ On the trigger preset, which pairs with a body: on a hurt box — which ignores bodies —
+     * the silence below would say nothing about the flag.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -760,6 +865,7 @@ public final class ColliderGameTest {
             c.shape().kind = EsShape.Kind.SPHERE;
             c.shape().radius = 1.5f;
             c.offset().set(0f, 0f, 0f);
+            c.setProfile(CollisionProfiles.TRIGGER);
         });
         assertTrue(helper, "off by default", !volume.isGeneratingOverlapEvents());
 

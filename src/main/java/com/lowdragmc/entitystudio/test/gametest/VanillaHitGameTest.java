@@ -133,8 +133,8 @@ public final class VanillaHitGameTest {
     }
 
     /**
-     * <b>A volume that ignores {@code es:vanilla_hit} is invisible to Minecraft's aiming</b> — the
-     * field that used to be a boolean, now a row of the response table.
+     * <b>A volume that ignores {@code es:vanilla_aim} is invisible to Minecraft's aiming</b> — a row of
+     * the response table.
      *
      * <p>The other direction of the same assertion, and the one that stops "always hits" from
      * passing the two above.
@@ -147,11 +147,11 @@ public final class VanillaHitGameTest {
             return;
         }
         Scene scene = scene(helper);
-        assertTrue(helper, "by default a hurt volume is exposed", scene.volume().visibleToVanillaHits());
+        assertTrue(helper, "by default a hurt volume is aimed at",
+                scene.volume().responseTo(CollisionChannels.VANILLA_AIM_ID) != ChannelResponse.IGNORE);
 
-        scene.volume().setResponse(CollisionChannels.VANILLA_HIT_ID, ChannelResponse.IGNORE);
+        scene.volume().setResponse(CollisionChannels.VANILLA_AIM_ID, ChannelResponse.IGNORE);
         ESGameTestHelpers.tick(scene.target());
-        assertTrue(helper, "and it says so", !scene.volume().visibleToVanillaHits());
 
         Vec3 from = from(scene);
         Vec3 to = to(scene);
@@ -159,6 +159,37 @@ public final class VanillaHitGameTest {
                 scene.shooter(), from, to, new AABB(from, to).inflate(1.0), PICKABLE, 100.0);
 
         assertTrue(helper, "an opted-out volume is not aimed at", hit == null);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐⭐ <b>Precise first, for vanilla's aim too</b> (doc 41 §18 #5): while a volume answers the aim,
+     * the body's own box is not aimed at — a line through the pig's box and nowhere near its volume
+     * meets nothing — and once no volume answers, the box does, rather than the entity becoming
+     * unhittable. The second half is what a server not posing a rig relies on.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void theBodysBoxIsAimedAtOnlyWhenNoVolumeAnswers(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        Scene scene = scene(helper);
+        Pig target = scene.target();
+        Vec3 from = new Vec3(target.getX(), target.getY() + 3.0, target.getZ());
+        Vec3 to = new Vec3(target.getX(), target.getY() + 0.2, target.getZ());
+        AABB search = new AABB(from, to).inflate(1.0);
+        assertTrue(helper, "the line runs through the pig's box, which is the premise",
+                search.intersects(target.getBoundingBox()));
+
+        assertTrue(helper, "with a volume answering the aim, the box is not aimed at",
+                ProjectileUtil.getEntityHitResult(scene.shooter(), from, to, search, PICKABLE, 100.0) == null);
+
+        scene.volume().setResponse(CollisionChannels.VANILLA_AIM_ID, ChannelResponse.IGNORE);
+        EntityHitResult hit = ProjectileUtil.getEntityHitResult(scene.shooter(), from, to, search, PICKABLE, 100.0);
+        assertTrue(helper, "with none answering, the box is", hit != null);
+        assertEq(helper, "and it is the pig", target, hit.getEntity());
         helper.succeed();
     }
 

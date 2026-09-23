@@ -1411,11 +1411,8 @@ public final class SwordCharacterExample {
             throw new IllegalStateException("no joint called '" + bladeJoint + "' to hang the blade's "
                     + "attack volume on; the rig under '" + upperBodyRoot + "' has " + byName.keySet());
         }
-        ColliderComponent blade = new ColliderComponent();
-        blade.setChannel(CollisionChannels.ATTACK_ID);
-        blade.shape().kind = EsShape.Kind.SPHERE;
-        blade.shape().radius = BLADE_REACH;
-        joint.addComponent(blade);
+        // an attack volume: dark until one of the sword's attack windows borrows it (doc 41 §7.1)
+        joint.addComponent(ColliderComponent.attackVolume(EsShape.sphere(BLADE_REACH)));
     }
 
     /**

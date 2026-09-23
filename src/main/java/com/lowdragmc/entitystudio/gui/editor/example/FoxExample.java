@@ -258,9 +258,6 @@ public final class FoxExample {
         if (bone == null) {
             return;
         }
-        var collider = new ColliderComponent();
-        collider.shape().kind = EsShape.Kind.SPHERE;
-        collider.shape().radius = radius;
-        bone.addComponent(collider);
+        bone.addComponent(ColliderComponent.hurtBox(EsShape.sphere(radius)));
     }
 }

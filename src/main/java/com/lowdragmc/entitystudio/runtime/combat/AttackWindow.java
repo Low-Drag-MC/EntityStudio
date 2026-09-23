@@ -3,7 +3,7 @@ package com.lowdragmc.entitystudio.runtime.combat;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.combat.HitLedger;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
-import com.lowdragmc.entitystudio.runtime.collision.CollisionQueries.Contact;
+import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
@@ -98,28 +98,19 @@ public final class AttackWindow {
         }
     }
 
-    /** The questions, so the window can be driven against anything that answers them. */
+    /**
+     * The questions, so the window can be driven against anything that answers them — the level's
+     * collision layer in the game ({@link LevelSweepQuery}), a script in a unit test. Both answer in
+     * {@link HitResult}s: volumes, bodies and blocks alike (doc 41 §5).
+     */
     public interface Query {
 
         /** Everything a shape travelling from one point to another meets, nearest first, cut at the first blocker. */
-        List<Contact> cast(EsShape shape, double fromX, double fromY, double fromZ, Quaternionf rotation,
-                           double toX, double toY, double toZ);
+        List<HitResult> cast(EsShape shape, double fromX, double fromY, double fromZ, Quaternionf rotation,
+                             double toX, double toY, double toZ);
 
-        /** Everything a shape standing at a point overlaps, as contacts at fraction zero. */
-        List<Contact> overlap(EsShape shape, double x, double y, double z, Quaternionf rotation);
-
-        /**
-         * The <b>plain</b> bodies the same travel meets — entities with no volume of ours, hit as
-         * the box Minecraft gives them ({@link PlainBodies}). Empty when the window was told not to
-         * hit them, and empty for an implementation that has no level to ask.
-         *
-         * <p>Asked with the same two points as {@link #cast}, and with {@code from == to} for a
-         * window that does not sweep, so one method covers both.
-         */
-        default List<PlainBodies.PlainHit> plain(EsShape shape, double fromX, double fromY, double fromZ,
-                                                double toX, double toY, double toZ) {
-            return List.of();
-        }
+        /** Everything a shape standing at a point overlaps, at time zero; nothing is cut. */
+        List<HitResult> overlap(EsShape shape, double x, double y, double z, Quaternionf rotation);
     }
 
     /** Where the hits go. */
@@ -187,15 +178,47 @@ public final class AttackWindow {
         this.maxHits = Math.max(0, maxHits);
     }
 
-    /** Unreal's {@code NotifyBegin}: an empty ledger, and every source primed where it stands. */
+    /**
+     * Unreal's {@code NotifyBegin}: an empty ledger, every volume it swings <b>borrowed on</b>
+     * (doc 41 §7.1 — a blade is lit exactly while a window swings it), and every source primed where
+     * it stands.
+     */
     public void begin() {
         ledger.reset();
+        hold();
         for (int i = 0; i < sources.size(); i++) {
             Tracked tracked = sources.get(i);
             tracked.primed = false;
             prime(tracked);
         }
     }
+
+    /**
+     * Borrows the switch of every volume this window swings (doc 41 §4.3) — what {@link #begin()}
+     * does first; a caller that sweeps with {@link #sweepBetween} and never begins calls it itself.
+     */
+    public void hold() {
+        close();
+        for (int i = 0; i < sources.size(); i++) {
+            ColliderComponent volume = sources.get(i).source.collider();
+            if (volume != null) {
+                leases.add(volume.lease());
+            }
+        }
+    }
+
+    /**
+     * Unreal's {@code NotifyEnd}: gives back every switch this window borrowed. Harmless to call twice,
+     * and the owner must call it on every way a window ends — an interrupted montage included.
+     */
+    public void close() {
+        for (int i = 0; i < leases.size(); i++) {
+            leases.get(i).close();
+        }
+        leases.clear();
+    }
+
+    private final List<com.lowdragmc.entitystudio.runtime.collision.CollisionLease> leases = new ArrayList<>(1);
 
     /** Unreal's {@code NotifyTick}: {@code seconds} of window time, and one sweep per source. */
     public void tick(float seconds) {
@@ -218,13 +241,9 @@ public final class AttackWindow {
             }
             if (sweep) {
                 sweep(tracked);
-                reportPlain(query.plain(current.shape, tracked.previous.x, tracked.previous.y,
-                        tracked.previous.z, current.x, current.y, current.z), tracked);
             } else {
                 report(query.overlap(current.shape, current.x, current.y, current.z, current.rotation),
                         tracked, 0f, 1f);
-                reportPlain(query.plain(current.shape, current.x, current.y, current.z,
-                        current.x, current.y, current.z), tracked);
             }
             tracked.previous.set(current);
         }
@@ -259,7 +278,6 @@ public final class AttackWindow {
             current.z = toZ;
             tracked.primed = true;
             sweep(tracked);
-            reportPlain(query.plain(current.shape, fromX, fromY, fromZ, toX, toY, toZ), tracked);
             from.set(current);
         }
     }
@@ -318,8 +336,6 @@ public final class AttackWindow {
         tracked.primed = true;
         report(query.overlap(current.shape, current.x, current.y, current.z, current.rotation),
                 tracked, 0f, 1f);
-        reportPlain(query.plain(current.shape, current.x, current.y, current.z,
-                current.x, current.y, current.z), tracked);
     }
 
     private void sweep(Tracked tracked) {
@@ -379,45 +395,26 @@ public final class AttackWindow {
      * @param fractionOffset where along the tick's whole sweep this query started
      * @param fractionScale  how much of it this query covered
      */
-    private void report(List<Contact> contacts, Tracked tracked, float fractionOffset, float fractionScale) {
-        for (int i = 0; i < contacts.size(); i++) {
-            Contact contact = contacts.get(i);
+    private void report(List<HitResult> results, Tracked tracked, float fractionOffset, float fractionScale) {
+        for (int i = 0; i < results.size(); i++) {
+            HitResult result = results.get(i);
+            if (result.isBlock()) {
+                continue;   // a wall stops the sweep (the query cut the list there) and is nobody to hit
+            }
             // the target is the body; a volume on a tree riding nothing is its own target
-            Object target = contact.entity() != null ? contact.entity() : contact.collider();
+            Object target = result.entity() != null ? result.entity() : result.volume();
+            if (target == null) {
+                continue;
+            }
             boolean first = !ledger.hasHit(target);
             if (!ledger.admit(target, reHitSeconds, maxHits)) {
                 continue;
             }
             sink.onHit(new Hit(context.attacker(), context.attackerTree(),
                     tracked.source.collider(), tracked.source.bone(),
-                    contact.entity(), contact.collider(),
-                    contact.point(), contact.normal(),
-                    fractionOffset + contact.fraction() * fractionScale, contact.blocking(),
-                    context.payload(), context.name(), context.windowId(), context.montageInstanceId(),
-                    first, context.authority()));
-        }
-    }
-
-    /**
-     * The same for the plain bodies of a tick — a cow, a zombie — which have no part and cannot
-     * block.
-     *
-     * <p>⚠️ <b>After the volumes, not before.</b> The ledger hits a body once, so whichever pass
-     * reaches it first is the one that decides what the hit says; the precise answer is worth more
-     * than the approximate one. In practice they never compete — a body that declares volumes is
-     * left out of the plain pass entirely ({@link PlainBodies}) — and the order is what makes that
-     * true rather than something to rely on.
-     */
-    private void reportPlain(List<PlainBodies.PlainHit> hits, Tracked tracked) {
-        for (int i = 0; i < hits.size(); i++) {
-            PlainBodies.PlainHit hit = hits.get(i);
-            boolean first = !ledger.hasHit(hit.entity());
-            if (!ledger.admit(hit.entity(), reHitSeconds, maxHits)) {
-                continue;
-            }
-            sink.onHit(new Hit(context.attacker(), context.attackerTree(),
-                    tracked.source.collider(), tracked.source.bone(),
-                    hit.entity(), null, hit.point(), hit.normal(), hit.fraction(), false,
+                    result.entity(), result.volume(),
+                    result.impactPoint(), result.normal(),
+                    fractionOffset + result.time() * fractionScale, result.blocking(),
                     context.payload(), context.name(), context.windowId(), context.montageInstanceId(),
                     first, context.authority()));
         }

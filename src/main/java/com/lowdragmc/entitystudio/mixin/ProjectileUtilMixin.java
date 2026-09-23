@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.lowdragmc.entitystudio.runtime.collision.VanillaHits;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
@@ -72,6 +74,36 @@ public class ProjectileUtilMixin {
             Predicate<Entity> filter, double distance,
             CallbackInfoReturnable<EntityHitResult> callback) {
         entitystudio$refine(shooter, startVec, endVec, filter, callback, -1f);
+    }
+
+    /** Where an entity answered by its volumes is, as far as vanilla's box test knows: nowhere. */
+    private static final AABB ENTITYSTUDIO$NOWHERE = new AABB(0, -1.0E9, 0, 0, -1.0E9, 0);
+
+    /**
+     * <b>Precise first</b> (doc 41 §18 #5): an entity whose live volumes answer the aim is not tested
+     * as a box — its volumes are, through the RETURN hook. Without this vanilla's box around a
+     * humanoid always wins (it is met before any limb inside it) and the part is never known.
+     */
+    @WrapOperation(
+            method = "getEntityHitResult(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/phys/Vec3;"
+                    + "Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/AABB;"
+                    + "Ljava/util/function/Predicate;D)Lnet/minecraft/world/phys/EntityHitResult;",
+            at = @At(value = "INVOKE",
+                    target = "Lnet/minecraft/world/entity/Entity;getBoundingBox()Lnet/minecraft/world/phys/AABB;"))
+    private static AABB entitystudio$boxUnlessPrecise(Entity entity, Operation<AABB> original) {
+        return VanillaHits.aimsAtVolumes(entity) ? ENTITYSTUDIO$NOWHERE : original.call(entity);
+    }
+
+    /** The same for the thrown overload. */
+    @WrapOperation(
+            method = "getEntityHitResult(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/Entity;"
+                    + "Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/Vec3;"
+                    + "Lnet/minecraft/world/phys/AABB;Ljava/util/function/Predicate;F)"
+                    + "Lnet/minecraft/world/phys/EntityHitResult;",
+            at = @At(value = "INVOKE",
+                    target = "Lnet/minecraft/world/entity/Entity;getBoundingBox()Lnet/minecraft/world/phys/AABB;"))
+    private static AABB entitystudio$boxUnlessPreciseThrown(Entity entity, Operation<AABB> original) {
+        return VanillaHits.aimsAtVolumes(entity) ? ENTITYSTUDIO$NOWHERE : original.call(entity);
     }
 
     /** The thrown overload — arrows, snowballs, tridents, anything through {@code getHitResult}. */

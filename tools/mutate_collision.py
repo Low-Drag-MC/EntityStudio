@@ -31,6 +31,12 @@ _notify = importlib.util.spec_from_file_location(
 _mod = importlib.util.module_from_spec(_notify)
 _notify.loader.exec_module(_mod)
 
+#: doc 41 — the query layer.
+QUERY = "src/main/java/com/lowdragmc/entitystudio/runtime/collision/CollisionQuery.java"
+TRACE = "src/main/java/com/lowdragmc/entitystudio/runtime/collision/TraceQuery.java"
+COLLISION = "src/main/java/com/lowdragmc/entitystudio/runtime/collision/Collision.java"
+BODY = "src/main/java/com/lowdragmc/entitystudio/runtime/collision/Body.java"
+
 # (suites, label, path, old, new)
 MUTATIONS = [
     ("*CollisionChannelsTest*",
@@ -42,14 +48,57 @@ MUTATIONS = [
     ("*CollisionChannelsTest*",
      "a new channel does not renumber the ones already registered",
      "src/main/java/com/lowdragmc/entitystudio/core/collision/CollisionChannels.java",
-     "        for (int i = 0; i < ids.size(); i++) {\n            BITS.put(ids.get(i), 1L << i);\n        }",
-     "        BITS.put(id, 1L << (ids.size() - 1));"),
+     "                    : new Channel(each, old.kind, old.defaultResponse, 1L << i));",
+     "                    : old);"),
 
     ("*CollisionChannelsTest*",
      "an unregistered name answers with a bit instead of zero",
      "src/main/java/com/lowdragmc/entitystudio/core/collision/CollisionChannels.java",
-     "        return BITS.getOrDefault(id, 0L);",
-     "        return BITS.getOrDefault(id, 1L);"),
+     "        return channel == null ? 0L : channel.bit;",
+     "        return channel == null ? 1L : channel.bit;"),
+
+    # ---- doc 41: response tables and presets ----
+    ("*ResponseTableTest*",
+     "a table's fallback is skipped, so 'every channel' leaves a later channel at its own default",
+     "src/main/java/com/lowdragmc/entitystudio/core/collision/ResponseTable.java",
+     "        return fallback != null ? fallback : CollisionChannels.defaultResponse(id);",
+     "        return CollisionChannels.defaultResponse(id);"),
+
+    ("*ResponseTableTest*",
+     "a table's masks outlive a renumbering, so it filters on another channel's bit",
+     "src/main/java/com/lowdragmc/entitystudio/core/collision/ResponseTable.java",
+     "        if (cached != null && cached.version == version) {",
+     "        if (cached != null) {"),
+
+    ("*ResponseTableTest*",
+     "an overlap lands in the block mask, so a cape stops an arrow",
+     "src/main/java/com/lowdragmc/entitystudio/core/collision/ResponseTable.java",
+     "            if (response == ChannelResponse.BLOCK) {\n                block |= bit;",
+     "            if (response != ChannelResponse.IGNORE) {\n                block |= bit;"),
+
+    (["*ResponseTableTest*", "*CollisionProfilesTest*"],
+     "two sides agree on the stronger answer, so a trigger blocks a sword",
+     "src/main/java/com/lowdragmc/entitystudio/core/collision/ChannelResponse.java",
+     "        return a.ordinal() <= b.ordinal() ? a : b;",
+     "        return a.ordinal() >= b.ordinal() ? a : b;"),
+
+    ("*CollisionProfilesTest*",
+     "the first registration of a preset wins, so a settings table cannot override Java's",
+     "src/main/java/com/lowdragmc/entitystudio/core/collision/CollisionProfiles.java",
+     "        return entries == null || entries.isEmpty() ? null : entries.get(entries.size() - 1).profile;",
+     "        return entries == null || entries.isEmpty() ? null : entries.get(0).profile;"),
+
+    ("*CollisionProfilesTest*",
+     "removing a table leaves what it registered in effect",
+     "src/main/java/com/lowdragmc/entitystudio/core/collision/CollisionProfiles.java",
+     "            kept.removeIf(entry -> entry.source.equals(source));",
+     "            kept.removeIf(entry -> false);"),
+
+    ("*CollisionProfilesTest*",
+     "Custom can be registered as a preset, so a volume named Custom follows somebody's table",
+     "src/main/java/com/lowdragmc/entitystudio/core/collision/CollisionProfiles.java",
+     "        if (profile.id().isEmpty() || CUSTOM.equals(profile.id())) {",
+     "        if (profile.id().isEmpty()) {"),
 
     ("*ColliderShapeAndRuleTest*",
      "a box's bounding radius is its longest half-extent, not its diagonal",
@@ -91,18 +140,17 @@ MUTATIONS = [
 # (label, path, old, new)
 GAMETEST_MUTATIONS = [
     # ---- the two defects this round fixed ----
-    # ⚠️ Both re-anchored when doc 32's attack window moved the sink onto a reusable collector — the
+    # ⚠️ Re-anchored twice — onto doc 32's reusable collector, then onto doc 41's TraceQuery. The
     # rules did not change, only where they are written.
     ("the sink steers the cast again, so BLOCK is decided by tree order rather than distance",
-     "src/main/java/com/lowdragmc/entitystudio/runtime/collision/CollisionQueries.java",
-     "            // ⚠️⚠️ NEVER stops the traversal, however blocking this one is — see upToTheFirstBlocker.\n"
-     "            return false;\n",
-     "            return blocks;\n"),
+     TRACE,
+     "                    return false;   // never stop the traversal: the tree's order is not the ray's",
+     "                    return response == ChannelResponse.BLOCK;"),
 
     ("nothing is truncated, so volumes behind a blocker stay in the answer",
-     "src/main/java/com/lowdragmc/entitystudio/runtime/collision/CollisionQueries.java",
-     "        upToTheFirstBlocker(found);\n        return found;",
-     "        return found;"),
+     TRACE,
+     "                    out.subList(i + 1, out.size()).clear();",
+     "                    out.size();"),
 
     ("a thrown projectile's vanilla hit is measured to the target's FEET again",
      "src/main/java/com/lowdragmc/entitystudio/mixin/ProjectileUtilMixin.java",
@@ -119,10 +167,12 @@ GAMETEST_MUTATIONS = [
      "            queryFilter.SetCategoryBits(queryChannel);",
      "            queryFilter.SetCategoryBits(~0L);"),
 
-    ("every volume is visible to vanilla's aiming, whatever its table says",
-     "src/main/java/com/lowdragmc/entitystudio/runtime/collision/ColliderComponent.java",
-     "        return responseTo(CollisionChannels.VANILLA_HIT_ID) != ChannelResponse.IGNORE;",
-     "        return true;"),
+    # ⚠️ Was "every volume is visible to vanilla's aiming": a flag of its own once, a row of the table
+    # now, and the table is asked in one place for every query there is.
+    ("a volume's own table is never asked, so every volume answers every query whatever it says",
+     QUERY,
+     "            result = ChannelResponse.min(responses.get(channel), queryResponses.get(objectType));",
+     "            result = queryResponses.get(objectType);"),
 
     ("vanilla's aiming is never refined, so a collider outside the body's box is unhittable",
      "src/main/java/com/lowdragmc/entitystudio/mixin/ProjectileUtilMixin.java",
@@ -144,9 +194,9 @@ GAMETEST_MUTATIONS = [
      "        if (false) {\n            return false;\n        }"),
 
     ("a script's overlap asks against last tick's blade",
-     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsCollisionNodes.java",
-     "                volume.syncNow();",
-     "                ;"),
+     COLLISION,
+     "    public static OverlapQuery overlapVolume(ColliderComponent volume) {\n        volume.syncNow();",
+     "    public static OverlapQuery overlapVolume(ColliderComponent volume) {\n        volume.isInWorld();"),
 
     ("the filter is not rebuilt when the response table changes",
      "src/main/java/com/lowdragmc/entitystudio/runtime/collision/ColliderComponent.java",
@@ -169,15 +219,89 @@ GAMETEST_MUTATIONS = [
      "        volume = world.add(scaledShape(wantScale), wantChannel, wantMask, this);",
      "        volume = world.add(shape, wantChannel, wantMask, this);"),
 
-    ("an overlap reports a body once per volume it carries",
-     "src/main/java/com/lowdragmc/entitystudio/runtime/collision/CollisionQueries.java",
-     "            if (entity != null && entity != except && !found.contains(entity)) {",
-     "            if (entity != null && entity != except) {"),
+    # ⚠️ Was "an overlap reports a body once per volume": the query now answers per volume, as
+    # Unreal's OverlapMulti does, and "each entity once" is the node's Actors pin.
+    ("Sphere Overlap Actors names an entity once per volume it carries",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/collision/OverlapResult.java",
+     "            if (each.entity() != null && !out.contains(each.entity())) {",
+     "            if (each.entity() != null) {"),
 
     ("a part entity is left behind when its volume leaves the world",
      "src/main/java/com/lowdragmc/entitystudio/runtime/collision/ColliderComponent.java",
-     "        boolean wanted = exposePartEntity && isActive() && inWorld && host != null;",
-     "        boolean wanted = exposePartEntity && isActive() && host != null;"),
+     "        boolean wanted = exposePartEntity && isActive() && inWorld && host != null && !level.isClientSide();",
+     "        boolean wanted = exposePartEntity && isActive() && host != null && !level.isClientSide();"),
+
+    # ---- doc 41: one set of rules for volumes, bodies and blocks ----
+    # ⭐⭐⭐ Precise first, both halves. A volume switched off (or unposed) still counting would leave
+    # its entity unhittable exactly when a server is not posing it — the case the rule exists for.
+    ("a volume that is out of the world still hides its entity's box",
+     BODY,
+     "                    if (volume.isActive() && volume.isInWorld()) {",
+     "                    if (volume.isActive()) {"),
+    ("precise first yields to volumes the query ignores, so an entity goes invisible to it",
+     QUERY,
+     "        if (mode != Mode.OBJECT_TYPES && Body.answersByVolumes(entity, channel, meetableTypes())) {",
+     "        if (mode != Mode.OBJECT_TYPES && Body.answersByVolumes(entity, channel, ~0L)) {"),
+    ("an entity switched off is met as its box anyway",
+     QUERY,
+     "        if (excluded(entity) || !Body.enabled(entity)) {",
+     "        if (excluded(entity)) {"),
+    ("a query for objects is cut at its first hit, though every hit of one blocks",
+     TRACE,
+     "        if (mode != Mode.OBJECT_TYPES) {\n            for (int i = 0; i < out.size(); i++) {",
+     "        if (true) {\n            for (int i = 0; i < out.size(); i++) {"),
+    ("a query for objects asks the volume's table, so a volume ignoring a channel hides from it",
+     QUERY,
+     "            result = (CollisionChannels.bit(objectType) & objectMask) != 0L ? ChannelResponse.BLOCK\n",
+     "            result = (CollisionChannels.bit(objectType) & objectMask) != 0L ? responses.get(channel)\n"),
+    ("Only Object Types limits nothing, so a hurt-boxes-only attack cuts a plain pig",
+     QUERY,
+     "        } else if (typeLimit != 0L && (CollisionChannels.bit(objectType) & typeLimit) == 0L) {",
+     "        } else if (false) {"),
+    ("a wall does not stop a trace, so a blade cuts through it",
+     TRACE,
+     "        ChannelResponse response = worldResponse();",
+     "        ChannelResponse response = ChannelResponse.IGNORE;"),
+    ("a trace never meets an entity's own box, so a vanilla mob cannot be traced",
+     TRACE,
+     "        if (bodies) {\n            collectBodies(out);",
+     "        if (false) {\n            collectBodies(out);"),
+    ("a volume that is off asks from where it was last placed",
+     COLLISION,
+     "        Level level = host == null || !volume.isInWorld() ? null : host.level();\n"
+     "        return new OverlapQuery(",
+     "        Level level = host == null ? null : host.level();\n"
+     "        return new OverlapQuery("),
+    ("vanilla's aim is never precise, so it hits a body's box between its hurt boxes",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/collision/VanillaHits.java",
+     "        return Body.answersByVolumes(entity, CollisionChannels.VANILLA_AIM_ID, ~0L);",
+     "        return false;"),
+
+    # ---- doc 41 §3.3 / §4.3: presets and borrowing ----
+    ("an edit leaves the volume on its preset, so a changed preset later overwrites the edit",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/collision/ColliderComponent.java",
+     "        applyValues(collisionEnabled, objectType(), responses);\n        becomeCustom();",
+     "        applyValues(collisionEnabled, objectType(), responses);"),
+    ("borrowing is not counted, so one window closing switches the blade off under another",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/collision/ColliderComponent.java",
+     "        leases++;",
+     "        leases = 1;"),
+    ("a write during a borrow does not win, so a disarm mid-swing is ignored",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/collision/ColliderComponent.java",
+     "        if (leases > 0) {\n            overridden = true;\n        }",
+     "        if (false) {\n            overridden = true;\n        }"),
+    ("a disarm outlives its borrows, so the blade stays dark through every later window",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/collision/ColliderComponent.java",
+     "        if (leases == 0) {\n            overridden = false;\n        }",
+     "        if (false) {\n            overridden = false;\n        }"),
+    ("a window does not borrow its blades, so an Attack Volume is never lit",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/combat/AttackWindow.java",
+     "                leases.add(volume.lease());",
+     "                leases.size();"),
+    ("a window never gives its blades back, so they stay lit after it ends",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/combat/AttackWindow.java",
+     "            leases.get(i).close();",
+     "            leases.get(i).isOpen();"),
 ]
 
 # Mutations only the MULTI-PROCESS suite can judge: they are about a decision taken on one machine

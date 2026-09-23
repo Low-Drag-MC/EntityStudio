@@ -1190,8 +1190,10 @@ public final class EsFixtures {
             shape.kind = com.lowdragmc.entitystudio.core.collision.EsShape.Kind.SPHERE;
             shape.radius = 0.5f;
         });
+        // ⚠️ The type changed and the switch left on — Custom — rather than the AttackVolume preset,
+        // which starts dark: this fixture is about the colour of an attack volume that is in the world.
         blade.getComponent(com.lowdragmc.entitystudio.runtime.collision.ColliderComponent.class)
-                .setChannel(com.lowdragmc.entitystudio.core.collision.CollisionChannels.ATTACK_ID);
+                .setObjectType(com.lowdragmc.entitystudio.core.collision.CollisionChannels.ATTACK_ID);
         root.addChild(blade);
         return writePrefab("ColliderSubject", root);
     }

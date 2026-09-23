@@ -39,7 +39,6 @@ _notify.loader.exec_module(_mod)
 LEDGER = "src/main/java/com/lowdragmc/entitystudio/core/combat/HitLedger.java"
 WINDOW = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/AttackWindow.java"
 PAYLOAD = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/HitPayload.java"
-PLAIN = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/PlainBodies.java"
 NODES = "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsCombatNodes.java"
 SCRIPT = "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java"
 SWORD = "src/main/java/com/lowdragmc/entitystudio/gui/editor/example/SwordCharacterExample.java"
@@ -51,7 +50,6 @@ SOURCE = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/ColliderAttack
 DAMAGE_SOURCES = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/DamageSources.java"
 BONE_SOURCE = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/BoneAttackSource.java"
 EXCLUSION = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/AttackExclusion.java"
-QUERIES = "src/main/java/com/lowdragmc/entitystudio/runtime/collision/CollisionQueries.java"
 ABP = "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/AnimationBlueprintComponent.java"
 OUTLINE = "src/main/java/com/lowdragmc/entitystudio/core/collision/ShapeOutline.java"
 INTERACTION = "src/main/java/com/lowdragmc/entitystudio/runtime/input/VanillaInteraction.java"
@@ -172,15 +170,15 @@ MUTATIONS = [
     ("*AttackWindowTest*",
      "a blocking contact is reported as an ordinary one",
      WINDOW,
-     "                    fractionOffset + contact.fraction() * fractionScale, contact.blocking(),",
-     "                    fractionOffset + contact.fraction() * fractionScale, false,"),
+     "                    fractionOffset + result.time() * fractionScale, result.blocking(),",
+     "                    fractionOffset + result.time() * fractionScale, false,"),
 
     ("*AttackWindowTest*",
      "the hit names the volume that swung rather than the one that was hit",
      WINDOW,
-     "                    contact.entity(), contact.collider(),",
-     "                    contact.entity(), tracked.source.collider() == null\n"
-     "                            ? contact.collider() : tracked.source.collider(),"),
+     "                    result.entity(), result.volume(),",
+     "                    result.entity(), tracked.source.collider() == null\n"
+     "                            ? result.volume() : tracked.source.collider(),"),
 
     # ---- what the author wrote on the window ----
     ("*AttackNotifyTest*",
@@ -301,7 +299,7 @@ GAMETEST_MUTATIONS = [
 
     ("every collider on the attacker swings, whatever channel it is on",
      NOTIFY,
-     "            if (collider.isActive() && channel.equals(collider.channel())) {",
+     "            if (collider.isActive() && channel.equals(collider.objectType())) {",
      "            if (collider.isActive()) {"),
 
     ("the window swings the whole prefab, ignoring the object it was scoped under",
@@ -313,8 +311,8 @@ GAMETEST_MUTATIONS = [
 
     ("a window that has closed stays in the list, so the debug view draws a sword swinging for ever",
      NOTIFY,
-     "        if (window != null) {\n            OpenAttackWindows.closed(window);\n        }",
-     "        if (false && window != null) {\n            OpenAttackWindows.closed(window);\n        }"),
+     "            window.close();\n            OpenAttackWindows.closed(window);",
+     "            window.close();\n            OpenAttackWindows.opened(window);"),
 
     ("a volume is drawn three blocks above where it was sampled, so the outline is not the volume",
      WINDOW,
@@ -327,14 +325,14 @@ GAMETEST_MUTATIONS = [
      "        if (entity == attacker) {\n            return false;\n        }"),
 
     ("an overlap does not leave anybody out, so the window opens on the attacker's own body",
-     QUERIES,
-     "            if (exclude != null && exclude.excludes(entity)) {\n                continue;\n            }",
-     "            if (false) {\n                continue;\n            }"),
+     LEVEL_QUERY,
+     "        if (exclude != null) {\n            query.filter(entity -> !exclude.excludes(entity));\n        }",
+     "        if (false) {\n            query.filter(entity -> !exclude.excludes(entity));\n        }"),
 
     ("each volume of a body is its own target, so one swing hits a body once per part",
      WINDOW,
-     "            Object target = contact.entity() != null ? contact.entity() : contact.collider();",
-     "            Object target = contact.collider();"),
+     "            Object target = result.entity() != null ? result.entity() : result.volume();",
+     "            Object target = result.volume() != null ? result.volume() : result.entity();"),
 
     ("a shape on a bone the pose does not have falls back to the body",
      BONE_SOURCE,
@@ -355,29 +353,31 @@ GAMETEST_MUTATIONS = [
      "            if (!sweep) {\n                sweep(tracked);"),
 
     # ---- plain Minecraft bodies: the targets almost every fight is against ----
+    # ⚠️ Bodies are met by the one query now (doc 41 §5), so these three are anchored in the query
+    # layer and the attack's use of it rather than in a second pass of their own.
     ("a body with no volume of ours cannot be hit at all",
      LEVEL_QUERY,
-     "        if (plainBodies) {",
-     "        if (false) {"),
+     "        query.byChannel(channel.isEmpty() ? CollisionChannels.ATTACK_ID : channel);",
+     "        query.byChannel(channel.isEmpty() ? CollisionChannels.ATTACK_ID : channel).bodies(false);"),
 
     ("a body that declares hurt volumes is ALSO hit through its bounding box",
-     PLAIN,
-     "                        && !declaresVolumes(entity, targetChannel));",
-     "                        );"),
+     "src/main/java/com/lowdragmc/entitystudio/runtime/collision/CollisionQuery.java",
+     "        if (mode != Mode.OBJECT_TYPES && Body.answersByVolumes(entity, channel, meetableTypes())) {",
+     "        if (false) {"),
 
     ("a plain body's hit is reported as though it had a part",
      WINDOW,
-     "                    hit.entity(), null, hit.point(), hit.normal(), hit.fraction(), false,",
-     "                    hit.entity(), tracked.source.collider(), hit.point(), hit.normal(),\n"
-     "                    hit.fraction(), false,"),
+     "                    result.entity(), result.volume(),",
+     "                    result.entity(), result.volume() != null ? result.volume() : tracked.source.collider(),"),
 
     # ⚠️ Shrunk rather than grown, and the first version of this taught the lesson: growing the
     # per-entity box changes nothing, because the candidate list is already bounded by the swept box.
     # A mutation that cannot be observed is a mutation that says nothing about the tests.
     ("the attack volume's own size is ignored, so only its centre can touch a plain body",
-     PLAIN,
-     "            AABB box = entity.getBoundingBox().inflate(grow);",
-     "            AABB box = entity.getBoundingBox();"),
+     "src/main/java/com/lowdragmc/entitystudio/runtime/collision/OverlapQuery.java",
+     "                    || !Narrowphase.overlaps(shape, rotation, at.x, at.y, at.z, entity.getBoundingBox())) {",
+     "                    || !Narrowphase.overlaps(EsShape.sphere(0.01f), rotation, at.x, at.y, at.z,\n"
+     "                    entity.getBoundingBox())) {"),
 
     # ---- who is left out ----
     ("an ally is hit like anybody else",
@@ -433,14 +433,15 @@ GAMETEST_MUTATIONS = [
 
     ("Attack Sweep and Attack Overlap are the same call",
      NODES,
-     "        if (swept) {\n"
-     "            // ⚠️ Not begin(): that overlaps where the volume happens to be, which for a sweep\n"
-     "            // between two points the author chose is somewhere else entirely.\n"
-     "            window.sweepBetween(fromX, fromY, fromZ, toX, toY, toZ);\n"
-     "        } else {\n"
-     "            window.begin();   // primes every source where it stands, which IS the overlap\n"
-     "        }",
-     "        window.begin();"),
+     "            if (swept) {\n"
+     "                // ⚠️ Not begin(): that overlaps where the volume happens to be, which for a sweep\n"
+     "                // between two points the author chose is somewhere else entirely.\n"
+     "                window.hold();\n"
+     "                window.sweepBetween(fromX, fromY, fromZ, toX, toY, toZ);\n"
+     "            } else {\n"
+     "                window.begin();   // primes every source where it stands, which IS the overlap\n"
+     "            }",
+     "            window.begin();   // the same call either way"),
 
     ("every On Hit entry hears every window, whatever its filter says",
      SCRIPT,

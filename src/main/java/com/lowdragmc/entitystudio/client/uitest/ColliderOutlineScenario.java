@@ -118,12 +118,12 @@ public class ColliderOutlineScenario implements UIScenario {
             g.check("a capsule, a box and two spheres, one of which hurts", ctx -> {
                 List<ColliderComponent> found = colliders(ctx);
                 ctx.log("colliders on the client = " + found.stream()
-                        .map(c -> c.shape().kind.name() + "/" + c.channel()).toList());
+                        .map(c -> c.shape().kind.name() + "/" + c.objectType()).toList());
                 return found.size() == 4
                         && found.stream().anyMatch(c -> c.shape().kind == EsShape.Kind.CAPSULE)
                         && found.stream().anyMatch(c -> c.shape().kind == EsShape.Kind.BOX)
                         && found.stream().anyMatch(c -> c.shape().kind == EsShape.Kind.SPHERE)
-                        && found.stream().filter(c -> CollisionChannels.ATTACK_ID.equals(c.channel()))
+                        && found.stream().filter(c -> CollisionChannels.ATTACK_ID.equals(c.objectType()))
                                 .count() == 1;
             });
             // ⚠️ In the world, not merely constructed. A collider whose volume never reached the
@@ -195,8 +195,8 @@ public class ColliderOutlineScenario implements UIScenario {
                 var tree = blade.owner().tree();
                 AttackWindow window = new AttackWindow(
                         List.of(new ColliderAttackSource(blade, "Damage")),
-                        new LevelSweepQuery(subject.level(), subject, CollisionChannels.ATTACK_ID,
-                                CollisionChannels.HURT_ID, null, false),
+                        new LevelSweepQuery(subject.level(), CollisionChannels.ATTACK_ID,
+                                List.of(CollisionChannels.HURT_ID), null),
                         HitEvents.sinkFor(tree),
                         new AttackWindow.Context(subject, tree, HitPayload.EMPTY, "Damage", 1, 0, false),
                         true, 0f, 0);
@@ -261,7 +261,7 @@ public class ColliderOutlineScenario implements UIScenario {
     @Nullable
     private static ColliderComponent channelled(TestContext ctx, String channel) {
         return colliders(ctx).stream()
-                .filter(c -> channel.equals(c.channel()))
+                .filter(c -> channel.equals(c.objectType()))
                 .findFirst().orElse(null);
     }
 

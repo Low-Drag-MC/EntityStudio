@@ -1,0 +1,38 @@
+package com.lowdragmc.entitystudio.core.collision;
+
+import com.mojang.serialization.Codec;
+
+/**
+ * <b>The name of a collision profile</b>, as a field type — so a field holding one is drawn as a
+ * choice among the registered profiles (doc 41 §3.3), the same move {@link ChannelName} makes for
+ * channels. The editor calls them presets, as Unreal's Details panel does.
+ *
+ * <p>Persists as the bare string. A name nothing registered is kept and shown rather than rewritten:
+ * an asset outliving the mod that defined its profile should go quiet, not be edited by the editor
+ * that opened it.
+ *
+ * @param id a profile id, {@code namespace:path}, or {@link CollisionProfiles#CUSTOM}
+ */
+public record ProfileName(String id) {
+
+    public static final Codec<ProfileName> CODEC = Codec.STRING.xmap(ProfileName::of, ProfileName::id);
+
+    public ProfileName {
+        id = id == null ? "" : id;
+    }
+
+    public static ProfileName of(String id) {
+        return new ProfileName(id);
+    }
+
+    /** The lang key an editor shows for a profile: {@code es.collision.preset.<path>}. */
+    public static String labelKey(String id) {
+        int colon = id.indexOf(':');
+        return "es.collision.preset." + (colon < 0 ? id : id.substring(colon + 1));
+    }
+
+    @Override
+    public String toString() {
+        return id;
+    }
+}

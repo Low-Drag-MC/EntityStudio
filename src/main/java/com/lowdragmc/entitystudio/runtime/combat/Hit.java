@@ -19,7 +19,7 @@ import org.joml.Vector3f;
  * the object it is mounted on says what the author called it ({@link #targetPartName()}).
  *
  * <p>⚠️ <b>And it is null for a plain Minecraft entity</b> — a cow, a zombie, a boat. Those carry no
- * volume of ours and are met as the box Minecraft gives them ({@link PlainBodies}), so there is no
+ * volume of ours and are met as the box Minecraft gives them (their body, doc 41 §3.4), so there is no
  * part to name and {@link #targetPartName()} is empty. A script that multiplies damage by the part
  * has to cope with a body that has none, which is most bodies in the game.
  *

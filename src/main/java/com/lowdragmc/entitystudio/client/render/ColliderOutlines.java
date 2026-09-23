@@ -186,7 +186,7 @@ public final class ColliderOutlines {
         // amber for a volume that hurts, green for one that can be hurt — and the faded red stays the
         // answer to "why did that go straight through", whichever it is
         int colour = live
-                ? (CollisionChannels.ATTACK_ID.equals(collider.channel()) ? ATTACK : IN_WORLD)
+                ? (CollisionChannels.ATTACK_ID.equals(collider.objectType()) ? ATTACK : IN_WORLD)
                 : OUT_OF_WORLD;
         // ⚠️ Absolute minus camera, subtracted as doubles and narrowed once — the same rule the
         // collision world's origin follows, and for the same reason. Taking the relative position

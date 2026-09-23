@@ -30,7 +30,7 @@ import java.util.List;
  * somewhere to land; in Minecraft <b>almost nothing does</b> — a character authored here is
  * surrounded by mobs that know nothing about any of this. An attack window that named an effect and
  * silently did nothing to a zombie would be a feature that only works against other authored
- * characters, which is the same mistake {@link PlainBodies} exists to have already not made one
+ * characters, which is the same mistake the collision layer's bodies (doc 41 §3.4) exist to have already not made one
  * layer down ("a window that could only hit our own bodies would look broken the first time anybody
  * tried it").
  *

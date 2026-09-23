@@ -22,5 +22,14 @@ public enum ChannelResponse {
     OVERLAP,
 
     /** Reported, and the query stops here. What a shield wants from an arrow. */
-    BLOCK
+    BLOCK;
+
+    /**
+     * <b>What two sides agree on: the weaker of the two</b> — Unreal's rule for a pair and for a
+     * query against a shape ({@code SceneComponent.cpp:3070–3096}, {@code CollisionFilterData.cpp:467–502}).
+     * The declaration order is the order of strength.
+     */
+    public static ChannelResponse min(ChannelResponse a, ChannelResponse b) {
+        return a.ordinal() <= b.ordinal() ? a : b;
+    }
 }

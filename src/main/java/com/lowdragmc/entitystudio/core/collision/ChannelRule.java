@@ -1,25 +1,20 @@
 package com.lowdragmc.entitystudio.core.collision;
 
-import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.mojang.serialization.Codec;
 
 /**
- * <b>One row of a collider's response table</b>: what this volume does about one channel.
+ * <b>One row of a response table as a file stores it</b>: what a volume does about one channel, or
+ * — under {@link ResponseTable#ALL_CHANNELS} — about every channel it does not name
+ * ({@link ResponseTable#rules()}).
  *
- * <p>Unreal's Collision Responses grid, as a list of the rows an author actually changed rather
- * than a full matrix. The reason it is a list and not a grid is that the channels are a registry —
- * a mod can add one — so a fixed grid would either have to be rebuilt whenever the registry changes
+ * <p>The editor draws a full grid over the registered channels; the file keeps only the rows the
+ * table states. The reason it is a list and not a matrix is that the channels are a registry — a mod
+ * can add one — so a stored matrix would either have to be rewritten whenever the registry changes
  * or would silently lose the rows of a mod that was uninstalled and put back.
  *
  * <p>A row naming a channel nothing registered is inert rather than an error, the same as
  * {@link CollisionChannels#bit}: an asset outliving the mod whose channel it names should go quiet,
  * not take a body's combat with it.
- *
- * <p>⚠️ {@link #channel} carries no {@code @Configurable}, and that is not an omission: the row's
- * editor picks it from the <i>registered</i> ids with a dropdown ({@code ColliderComponent
- * .responseRow}), so a second free-text field for the same value would be a way to type a channel
- * that does not exist. It still persists — through {@link #CODEC}, which is what the list's accessor
- * uses and has nothing to do with the editor.
  */
 public final class ChannelRule {
 
@@ -38,7 +33,6 @@ public final class ChannelRule {
 
     public String channel = CollisionChannels.ATTACK_ID;
 
-    @Configurable(name = "es.collider.rule_response", tips = "es.collider.rule_response.tips")
     public ChannelResponse response = ChannelResponse.OVERLAP;
 
     public ChannelRule() {

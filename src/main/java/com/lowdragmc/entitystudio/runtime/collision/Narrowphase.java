@@ -1,0 +1,190 @@
+package com.lowdragmc.entitystudio.runtime.collision;
+
+import com.lowdragmc.entitystudio.core.collision.EsShape;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix3f;
+import org.joml.Quaternionf;
+
+import java.util.Arrays;
+import java.util.Optional;
+
+/**
+ * <b>A shape against an axis-aligned box</b> — the narrow phase for what is not in the collision
+ * world: an entity's own box and a block's collision box (doc 41 §5.3).
+ *
+ * <p>Overlaps are <b>exact</b> for all three shapes: a sphere by its closest point, a capsule by the
+ * exact distance from its segment to the box, a box by the separating axis test. Sweeps are
+ * <b>conservative</b>: the box is grown by the shape's bounding radius and the centre's path is
+ * clipped against it — biased towards hitting, by at most the difference between the shape and its
+ * bounding sphere plus the box's corners.
+ */
+public final class Narrowphase {
+
+    private static final double EPSILON = 1.0E-9;
+
+    private Narrowphase() {
+    }
+
+    /** Whether {@code shape}, turned by {@code rotation} and centred at {@code (cx, cy, cz)}, overlaps {@code box}. */
+    public static boolean overlaps(EsShape shape, Quaternionf rotation, double cx, double cy, double cz, AABB box) {
+        return switch (shape.kind) {
+            case SPHERE -> pointDistanceSqr(cx, cy, cz, box) <= (double) shape.radius * shape.radius;
+            case CAPSULE -> {
+                Matrix3f turn = new Matrix3f().rotation(rotation);
+                double ax = turn.m10() * shape.halfHeight;
+                double ay = turn.m11() * shape.halfHeight;
+                double az = turn.m12() * shape.halfHeight;
+                yield segmentDistanceSqr(cx - ax, cy - ay, cz - az, cx + ax, cy + ay, cz + az, box)
+                        <= (double) shape.radius * shape.radius;
+            }
+            case BOX -> obbOverlaps(shape, rotation, cx, cy, cz, box);
+        };
+    }
+
+    /**
+     * How far along {@code from → to} the shape first meets {@code box}: 0 when it starts inside,
+     * empty when it never does. A null shape is a ray.
+     */
+    public static Optional<Double> sweep(EsShape shape, Quaternionf rotation, Vec3 from, Vec3 to, AABB box) {
+        if (shape != null && overlaps(shape, rotation, from.x, from.y, from.z, box)) {
+            return Optional.of(0.0);
+        }
+        AABB grown = shape == null ? box : box.inflate(shape.boundingRadius());
+        if (grown.contains(from)) {
+            return Optional.of(0.0);
+        }
+        double length = from.distanceTo(to);
+        if (length < EPSILON) {
+            return Optional.empty();
+        }
+        return grown.clip(from, to).map(point -> Math.min(1.0, from.distanceTo(point) / length));
+    }
+
+    /** Squared distance from a point to a box; zero inside. */
+    public static double pointDistanceSqr(double x, double y, double z, AABB box) {
+        double dx = Math.max(Math.max(box.minX - x, 0.0), x - box.maxX);
+        double dy = Math.max(Math.max(box.minY - y, 0.0), y - box.maxY);
+        double dz = Math.max(Math.max(box.minZ - z, 0.0), z - box.maxZ);
+        return dx * dx + dy * dy + dz * dz;
+    }
+
+    /**
+     * <b>Exact</b> squared distance from the segment {@code a → b} to a box.
+     *
+     * <p>The squared distance along the segment is convex and piecewise quadratic, and its pieces
+     * change only where the point crosses one of the box's six planes. So: find those crossings,
+     * and on each piece minimise the quadratic in closed form.
+     */
+    public static double segmentDistanceSqr(double ax, double ay, double az, double bx, double by, double bz,
+                                            AABB box) {
+        double[] a = {ax, ay, az};
+        double[] d = {bx - ax, by - ay, bz - az};
+        double[] lo = {box.minX, box.minY, box.minZ};
+        double[] hi = {box.maxX, box.maxY, box.maxZ};
+        double[] cuts = new double[8];
+        int count = 0;
+        cuts[count++] = 0.0;
+        cuts[count++] = 1.0;
+        for (int i = 0; i < 3; i++) {
+            if (Math.abs(d[i]) < EPSILON) {
+                continue;
+            }
+            double t0 = (lo[i] - a[i]) / d[i];
+            double t1 = (hi[i] - a[i]) / d[i];
+            if (t0 > 0.0 && t0 < 1.0) {
+                cuts[count++] = t0;
+            }
+            if (t1 > 0.0 && t1 < 1.0) {
+                cuts[count++] = t1;
+            }
+        }
+        Arrays.sort(cuts, 0, count);
+        double best = Double.MAX_VALUE;
+        for (int k = 0; k + 1 < count; k++) {
+            double from = cuts[k];
+            double to = cuts[k + 1];
+            double mid = (from + to) * 0.5;
+            // on this piece each axis is below, inside or above, and its distance is linear in t
+            double sumAB = 0.0;
+            double sumBB = 0.0;
+            double[] alpha = new double[3];
+            double[] beta = new double[3];
+            for (int i = 0; i < 3; i++) {
+                double p = a[i] + d[i] * mid;
+                if (p < lo[i]) {
+                    alpha[i] = lo[i] - a[i];
+                    beta[i] = -d[i];
+                } else if (p > hi[i]) {
+                    alpha[i] = a[i] - hi[i];
+                    beta[i] = d[i];
+                }
+                sumAB += alpha[i] * beta[i];
+                sumBB += beta[i] * beta[i];
+            }
+            double t = sumBB < EPSILON ? mid : Math.max(from, Math.min(to, -sumAB / sumBB));
+            double f = 0.0;
+            for (int i = 0; i < 3; i++) {
+                double v = alpha[i] + beta[i] * t;
+                f += v * v;
+            }
+            best = Math.min(best, f);
+        }
+        return best;
+    }
+
+    /** The separating axis test between the shape's oriented box and an axis-aligned one: fifteen axes. */
+    private static boolean obbOverlaps(EsShape shape, Quaternionf rotation, double cx, double cy, double cz,
+                                       AABB box) {
+        Matrix3f turn = new Matrix3f().rotation(rotation);
+        // B's axes in A's (world) frame: the matrix's columns
+        double[][] r = {
+                {turn.m00(), turn.m10(), turn.m20()},
+                {turn.m01(), turn.m11(), turn.m21()},
+                {turn.m02(), turn.m12(), turn.m22()}};
+        double[] ea = {(box.maxX - box.minX) * 0.5, (box.maxY - box.minY) * 0.5, (box.maxZ - box.minZ) * 0.5};
+        double[] eb = {shape.halfExtents.x, shape.halfExtents.y, shape.halfExtents.z};
+        double[] t = {cx - (box.minX + box.maxX) * 0.5, cy - (box.minY + box.maxY) * 0.5,
+                cz - (box.minZ + box.maxZ) * 0.5};
+        double[][] abs = new double[3][3];
+        for (int i = 0; i < 3; i++) {
+            for (int j = 0; j < 3; j++) {
+                abs[i][j] = Math.abs(r[i][j]) + 1.0E-6;
+            }
+        }
+        for (int i = 0; i < 3; i++) {
+            double rb = eb[0] * abs[i][0] + eb[1] * abs[i][1] + eb[2] * abs[i][2];
+            if (Math.abs(t[i]) > ea[i] + rb) {
+                return false;
+            }
+        }
+        for (int j = 0; j < 3; j++) {
+            double ra = ea[0] * abs[0][j] + ea[1] * abs[1][j] + ea[2] * abs[2][j];
+            double tj = t[0] * r[0][j] + t[1] * r[1][j] + t[2] * r[2][j];
+            if (Math.abs(tj) > ra + eb[j]) {
+                return false;
+            }
+        }
+        for (int i = 0; i < 3; i++) {
+            int i1 = (i + 1) % 3;
+            int i2 = (i + 2) % 3;
+            for (int j = 0; j < 3; j++) {
+                int j1 = (j + 1) % 3;
+                int j2 = (j + 2) % 3;
+                double ra = ea[i1] * abs[i2][j] + ea[i2] * abs[i1][j];
+                double rb = eb[j1] * abs[i][j2] + eb[j2] * abs[i][j1];
+                double tl = t[i2] * r[i1][j] - t[i1] * r[i2][j];
+                if (Math.abs(tl) > ra + rb) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /** The world-space box around a shape, for asking a broad phase. */
+    public static AABB bounds(EsShape shape, double cx, double cy, double cz) {
+        double r = shape.boundingRadius();
+        return new AABB(cx - r, cy - r, cz - r, cx + r, cy + r, cz + r);
+    }
+}

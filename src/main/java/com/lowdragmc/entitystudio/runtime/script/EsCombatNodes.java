@@ -342,14 +342,14 @@ public final class EsCombatNodes {
             return 0;
         }
         ColliderComponent volume = wiredCollider(ctx);
-        String sourceChannel = string(ctx, "sourceChannel", CollisionChannels.ATTACK_ID);
+        String sourceChannel = CollisionChannels.canonical(string(ctx, "sourceChannel", CollisionChannels.ATTACK_ID));
         List<AttackWindow.Source> sources = new ArrayList<>(2);
         if (volume != null) {
             sources.add(new ColliderAttackSource(volume, node));
         } else {
             for (ColliderComponent collider : tree.root()
                     .getComponentsInChildren(ColliderComponent.class, new ArrayList<>(4))) {
-                if (collider.isActive() && sourceChannel.equals(collider.channel())) {
+                if (collider.isActive() && sourceChannel.equals(collider.objectType())) {
                     sources.add(new ColliderAttackSource(collider, node));
                 }
             }
@@ -360,11 +360,11 @@ public final class EsCombatNodes {
                             + "collider pin, or put one on the prefab", node, sourceChannel);
             return 0;
         }
-        String targetChannel = string(ctx, "targetChannel", CollisionChannels.HURT_ID);
         boolean hitSelf = flag(ctx, "hitSelf");
-        AttackWindow.Query query = new LevelSweepQuery(host.level(), host, sourceChannel, targetChannel,
-                new AttackExclusion(host, hitSelf, flag(ctx, "hitOwnMount"), flag(ctx, "hitAllies")),
-                !flag(ctx, "volumesOnly"));
+        String only = string(ctx, "onlyObjectTypes", "").trim();
+        AttackWindow.Query query = new LevelSweepQuery(host.level(), sourceChannel,
+                only.isEmpty() ? List.of() : List.of(only.split("\\s*,\\s*")),
+                new AttackExclusion(host, hitSelf, flag(ctx, "hitOwnMount"), flag(ctx, "hitAllies")));
         String name = string(ctx, "window", node);
         HitPayload payload = HitPayload.of(name, List.of());
         int[] hits = {0};
@@ -377,12 +377,17 @@ public final class EsCombatNodes {
             sink.onHit(hit);
         }, new AttackWindow.Context(host, tree, payload, name, 0, 0, !host.level().isClientSide()),
                 swept, 0f, maxHits(ctx));
-        if (swept) {
-            // ⚠️ Not begin(): that overlaps where the volume happens to be, which for a sweep
-            // between two points the author chose is somewhere else entirely.
-            window.sweepBetween(fromX, fromY, fromZ, toX, toY, toZ);
-        } else {
-            window.begin();   // primes every source where it stands, which IS the overlap
+        try {
+            if (swept) {
+                // ⚠️ Not begin(): that overlaps where the volume happens to be, which for a sweep
+                // between two points the author chose is somewhere else entirely.
+                window.hold();
+                window.sweepBetween(fromX, fromY, fromZ, toX, toY, toZ);
+            } else {
+                window.begin();   // primes every source where it stands, which IS the overlap
+            }
+        } finally {
+            window.close();
         }
         return hits[0];
     }
@@ -411,10 +416,10 @@ public final class EsCombatNodes {
      * <b>Everything the volume is touching right now becomes a hit</b> — an explosion's area, a
      * stomp on landing, a shockwave. One call, one answer; no notify anywhere.
      *
-     * <p>The difference from {@code Overlap Collider} (doc 28's query node) is what comes out: that
-     * one answers a list of entities and stops there, this one produces real {@link Hit}s, so
-     * {@link OnHit} and {@link ApplyDamage} and everything else downstream work exactly as they do
-     * for a montage's window.
+     * <p>The difference from {@code Component Overlap Actors} (a query node) is what comes out: that
+     * one answers what is there and stops, this one produces real {@link Hit}s, so {@link OnHit} and
+     * {@link ApplyDamage} and everything else downstream work exactly as they do for a montage's
+     * window.
      */
     @NodeAttribute(name = "es_attack_overlap", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class AttackOverlap extends AnnotatedNode {
@@ -425,10 +430,9 @@ public final class EsCombatNodes {
         /** The volume to attack with; unwired, every collider on this prefab on the attack channel. */
         @InputPort
         public ESComponent collider;
+        /** The object type of the volumes to swing, and what the swing asks as — whoever answers it is hit. */
         @InputPort
         public String sourceChannel = CollisionChannels.ATTACK_ID;
-        @InputPort
-        public String targetChannel = CollisionChannels.HURT_ID;
         /** What the hits are called, so {@code On Hit} can filter them. */
         @InputPort
         public String window = "";
@@ -440,9 +444,13 @@ public final class EsCombatNodes {
         public boolean hitOwnMount = false;
         @InputPort
         public boolean hitAllies = false;
-        /** On: only bodies carrying our own volumes are hit, never a plain entity's box. */
+        /**
+         * The object types the swing may hit, separated by commas — {@code es:hurt} for authored hurt
+         * boxes only; empty for whoever answers the attack, bodies included. The notify's setting of
+         * the same name.
+         */
         @InputPort
-        public boolean volumesOnly = false;
+        public String onlyObjectTypes = "";
         /** How many hits this call produced. */
         @OutputPort
         public int hits;
@@ -481,8 +489,6 @@ public final class EsCombatNodes {
         @InputPort
         public String sourceChannel = CollisionChannels.ATTACK_ID;
         @InputPort
-        public String targetChannel = CollisionChannels.HURT_ID;
-        @InputPort
         public String window = "";
         @InputPort
         public int maxHits = 0;
@@ -493,7 +499,7 @@ public final class EsCombatNodes {
         @InputPort
         public boolean hitAllies = false;
         @InputPort
-        public boolean volumesOnly = false;
+        public String onlyObjectTypes = "";
         @OutputPort
         public int hits;
         @OutputPort

@@ -27,7 +27,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * <p>⚠️ <b>Both sides publish.</b> The client sweeps its own windows for what it may do on its
  * own — a spark, a sound. A listener that deals damage, or does anything else the server owns,
  * checks {@link Hit#authority()} first; nothing here does it for them, because the query is not
- * the decision (the same rule {@code CollisionQueries} states).
+ * the decision (the same rule {@code Collision} states).
  */
 public final class HitEvents {
 

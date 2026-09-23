@@ -41,6 +41,11 @@ java  -cp ".;shared-jni.jar;core.jar;desktop-jni.jar;loader-core.jar;api-core.ja
 | `Bench2.java` | the JNI boundary alone (`B3.MinFloat` vs `Math.min`) and a heavier op (`CollideCapsules`) |
 | `Bench3.java` | whether a query loop grows native memory (inconclusive: `B3.GetByteCount()` reports 0) |
 | `Worlds.java` | `B3.GetMaxWorldCount()` — decides whether a physics-bone chain can own a world (returned 0, unresolved) |
+| `Sensors.java` | sensor events (doc 41, 2026-09-22): when a pair is reported, both directions, begin/end, no repeats |
+| `SensorFilter.java` | whether sensor events respect category/mask both ways (they do) |
+| `SensorStepCost.java` | one `Step` with N reporting volumes, laid out as a crowd of 12-part bodies |
+| `SensorDestroy.java` | whether destroying either body of a pair ends it (both directions; the shape id may already be invalid) |
+| `MixedCost.java` | the cost model doc 41 §13 rests on: hurt boxes moved every tick, blades, triggers, queries — `SetTransform` dominates |
 
 ## Results on this machine (Windows x64, JBR 21.0.7)
 

@@ -408,7 +408,7 @@ public final class CollisionWorld {
      * Every volume in the way, reported to the sink, which says per hit whether the cast stops.
      *
      * <p>What {@code BLOCK} needs — see {@link CollisionBackend.World#castAll}. {@code shape} may be
-     * null for a bare ray. Most callers want {@link CollisionQueries} rather than this.
+     * null for a bare ray. Most callers want {@link Collision} rather than this.
      */
     public void castAll(@Nullable EsShape shape, Vec3 from, Quaternionf rotation, Vec3 to,
                         long queryChannel, long targetMask, CollisionBackend.CastSink sink) {

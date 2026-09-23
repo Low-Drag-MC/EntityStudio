@@ -188,13 +188,18 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow>
     }
 
     /**
-     * <b>What it hits and how that is counted</b> — the {@code Targets} fold: the channel it looks
-     * for, the three rules of {@code HitLedger}, and who is left out.
+     * <b>What it hits and how that is counted</b> — the {@code Targets} fold: the object types it may
+     * cut, the three rules of {@code HitLedger}, and who is left out.
      */
     public static final class Rules {
 
-        @Configurable(name = "es.notify.attack.target_channel", tips = "es.notify.attack.target_channel.tips")
-        public ChannelName targetChannel = ChannelName.of(CollisionChannels.HURT_ID);
+        /**
+         * The only object types this swing may cut — empty for everything that answers the swung
+         * volume's type (doc 41 §7.3). {@code [es:hurt]} is "authored bodies' parts only": plain
+         * Minecraft entities, met as their own box ({@code es:body}), are then left alone.
+         */
+        @Configurable(name = "es.notify.attack.only_object_types", tips = "es.notify.attack.only_object_types.tips")
+        public List<ChannelName> onlyObjectTypes = new ArrayList<>();
 
         @Configurable(name = "es.notify.attack.sweep", tips = "es.notify.attack.sweep.tips")
         public boolean sweep = true;
@@ -217,14 +222,16 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow>
         @Configurable(name = "es.notify.attack.hit_allies", tips = "es.notify.attack.hit_allies.tips")
         public boolean hitAllies = false;
 
-        /**
-         * <b>On</b>, and the default matters: almost everything a character fights in Minecraft — a
-         * zombie, a cow, another player — carries no volume of ours, and a window that could only
-         * hit our own bodies would look broken the first time anybody tried it. See
-         * {@link com.lowdragmc.entitystudio.runtime.combat.PlainBodies}.
-         */
-        @Configurable(name = "es.notify.attack.hit_plain_bodies", tips = "es.notify.attack.hit_plain_bodies.tips")
-        public boolean hitPlainBodies = true;
+        /** {@link #onlyObjectTypes} as ids. */
+        public List<String> onlyObjectTypeIds() {
+            List<String> ids = new ArrayList<>(onlyObjectTypes.size());
+            for (ChannelName name : onlyObjectTypes) {
+                if (!name.id().isEmpty()) {
+                    ids.add(name.id());
+                }
+            }
+            return ids;
+        }
     }
 
     /** One row of the payload: a key and its value, edited in place. */
@@ -335,12 +342,16 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow>
         volume.colliders.under = BoneName.of(objectName);
     }
 
-    public String targetChannel() {
-        return rules.targetChannel.id();
+    /** The only object types this swing may cut; empty for any. */
+    public List<String> onlyObjectTypes() {
+        return rules.onlyObjectTypeIds();
     }
 
-    public void setTargetChannel(String channel) {
-        rules.targetChannel = ChannelName.of(channel);
+    public void setOnlyObjectTypes(String... objectTypes) {
+        rules.onlyObjectTypes = new ArrayList<>();
+        for (String type : objectTypes) {
+            rules.onlyObjectTypes.add(ChannelName.of(type));
+        }
     }
 
     /** The inline volume, to be edited in place. */
@@ -436,6 +447,26 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow>
                 CompoundTag entry = (CompoundTag) row;
                 payload.add(new PayloadEntry(entry.getString("key"), entry.getString("value")));
             }
+        }
+        migrateTargets(tag == null ? null : tag.getCompound("rules"));
+    }
+
+    /**
+     * A window saved before doc 41 named a target channel and whether plain bodies count; the same
+     * answer now is a list of object types — the target's type alone when plain bodies were off, and
+     * nothing (whoever answers the attack) when they were on and the target was the usual hurt box.
+     */
+    private void migrateTargets(@Nullable CompoundTag old) {
+        if (old == null || old.contains("onlyObjectTypes")
+                || !old.contains("targetChannel") && !old.contains("hitPlainBodies")) {
+            return;
+        }
+        String target = old.contains("targetChannel") ? old.getString("targetChannel") : CollisionChannels.HURT_ID;
+        boolean plainBodies = !old.contains("hitPlainBodies") || old.getBoolean("hitPlainBodies");
+        if (!plainBodies) {
+            setOnlyObjectTypes(target);
+        } else if (!CollisionChannels.HURT_ID.equals(CollisionChannels.canonical(target))) {
+            setOnlyObjectTypes(target, CollisionChannels.BODY_ID);
         }
     }
 
@@ -612,9 +643,8 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow>
             return null;
         }
         Level level = host.level();
-        AttackWindow.Query query = new LevelSweepQuery(level, host, sourceChannel(), targetChannel(),
-                new AttackExclusion(host, rules.hitSelf, rules.hitVehicle, rules.hitAllies),
-                rules.hitPlainBodies);
+        AttackWindow.Query query = new LevelSweepQuery(level, sourceChannel(), onlyObjectTypes(),
+                new AttackExclusion(host, rules.hitSelf, rules.hitVehicle, rules.hitAllies));
         AttackWindow.Context context = new AttackWindow.Context(host, tree, payloadFor(),
                 name, ctx.instanceId(), ctx.montageInstanceId(), !level.isClientSide());
         AttackWindow window = new AttackWindow(sources, query, HitEvents.sinkFor(tree), context,
@@ -635,9 +665,10 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow>
 
     @Override
     public void end(NotifyContext ctx, @Nullable AttackWindow window) {
-        // nothing to close about the hitting: the window's state is dropped with it, and a hit
-        // already delivered is a hit. The broadcast is the other half of begin's — see there.
+        // the blades it borrowed go back (doc 41 §4.3); a hit already delivered is a hit. The broadcast
+        // is the other half of begin's — see there.
         if (window != null) {
+            window.close();
             OpenAttackWindows.closed(window);
         }
         MontageNotify.broadcast(ctx, name, false);
@@ -652,7 +683,7 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow>
                     shape.offset, shape.rotation, name));
             return sources;
         }
-        String channel = sourceChannel();
+        String channel = CollisionChannels.canonical(sourceChannel());
         String under = sourceUnder();
         // ⚠️ The search starts at the named object when there is one, so a blade in one hand and a
         // shield volume in the other are not the same swing. Empty is the whole prefab, which is what
@@ -666,7 +697,7 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow>
         }
         for (ColliderComponent collider : from.getComponentsInChildren(ColliderComponent.class,
                 new ArrayList<>(4))) {
-            if (collider.isActive() && channel.equals(collider.channel())) {
+            if (collider.isActive() && channel.equals(collider.objectType())) {
                 sources.add(new ColliderAttackSource(collider, name));
             }
         }

@@ -1,0 +1,108 @@
+package com.lowdragmc.entitystudio.core.collision;
+
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * <b>A response table's three-step lookup and its masks</b> (doc 41 §3.2).
+ *
+ * <p>Relative assertions only about bits: the channel registry is process-wide and other tests add
+ * to it, which renumbers everything (see {@code CollisionChannelsTest}).
+ */
+class ResponseTableTest {
+
+    @BeforeAll
+    static void channels() {
+        CollisionChannels.bootstrap();
+    }
+
+    /** Own row, then the fallback, then the channel's own default — in that order. */
+    @Test
+    void aResponseIsTheRowThenTheFallbackThenTheChannelDefault() {
+        ResponseTable plain = ResponseTable.of(Map.of(CollisionChannels.HURT_ID, ChannelResponse.BLOCK));
+        assertEquals(ChannelResponse.BLOCK, plain.get(CollisionChannels.HURT_ID));
+        assertEquals(CollisionChannels.defaultResponse(CollisionChannels.WORLD_ID),
+                plain.get(CollisionChannels.WORLD_ID), "no row, no fallback: the channel's default");
+
+        ResponseTable everything = ResponseTable.all(ChannelResponse.OVERLAP)
+                .with(CollisionChannels.HURT_ID, ChannelResponse.IGNORE);
+        assertEquals(ChannelResponse.IGNORE, everything.get(CollisionChannels.HURT_ID), "a row beats the fallback");
+        assertEquals(ChannelResponse.OVERLAP, everything.get(CollisionChannels.WORLD_ID),
+                "the fallback beats the channel's default");
+
+        CollisionChannels.register("estest:table_late", CollisionChannels.Kind.OBJECT, ChannelResponse.IGNORE);
+        assertEquals(ChannelResponse.OVERLAP, everything.get("estest:table_late"),
+                "the fallback covers a channel registered after the table was made");
+    }
+
+    /**
+     * ⭐ <b>The masks follow the registry</b>: a channel registered later renumbers the bits, and a
+     * mask cached before that would filter on the wrong ones.
+     */
+    @Test
+    void theMasksFollowARenumbering() {
+        ResponseTable table = ResponseTable.of(Map.of(CollisionChannels.TRIGGER_ID, ChannelResponse.BLOCK));
+        long before = table.blockMask();
+        assertEquals(CollisionChannels.bit(CollisionChannels.TRIGGER_ID), before & CollisionChannels.bit(CollisionChannels.TRIGGER_ID));
+
+        // ⚠️ must sort before "es:trigger", or nothing below it moves: "a..." < "es:..."
+        CollisionChannels.register("a_estest:renumbers_the_table");
+
+        assertNotEquals(before, table.blockMask(), "an earlier id moved the trigger's bit");
+        assertEquals(CollisionChannels.bit(CollisionChannels.TRIGGER_ID),
+                table.blockMask() & CollisionChannels.bit(CollisionChannels.TRIGGER_ID),
+                "and the cached mask moved with it");
+    }
+
+    /** Block is in both masks, overlap only in the any-mask, ignore in neither. */
+    @Test
+    void theMasksSeparateBlockFromOverlap() {
+        ResponseTable table = ResponseTable.all(ChannelResponse.IGNORE)
+                .with(CollisionChannels.HURT_ID, ChannelResponse.OVERLAP)
+                .with(CollisionChannels.ATTACK_ID, ChannelResponse.BLOCK);
+        long hurt = CollisionChannels.bit(CollisionChannels.HURT_ID);
+        long attack = CollisionChannels.bit(CollisionChannels.ATTACK_ID);
+        assertEquals(hurt | attack, table.anyMask());
+        assertEquals(attack, table.blockMask());
+    }
+
+    /** Written out and read back — rows and fallback both — it is the same table. */
+    @Test
+    void rulesRoundTrip() {
+        ResponseTable table = ResponseTable.all(ChannelResponse.BLOCK)
+                .with(CollisionChannels.HURT_ID, ChannelResponse.OVERLAP);
+        List<ChannelRule> rules = table.rules();
+        ResponseTable back = ResponseTable.fromRules(rules.stream()
+                .map(ChannelRule::write).map(ChannelRule::parse).toList());
+        assertEquals(table, back);
+        assertEquals(ChannelResponse.BLOCK, back.fallback());
+        assertNull(ResponseTable.of(Map.of()).fallback());
+    }
+
+    /** A row written under an old channel name lands on the channel it now means. */
+    @Test
+    void aRowUnderARedirectedNameIsTheNewChannel() {
+        ResponseTable table = ResponseTable.fromRules(List.of(
+                new ChannelRule(CollisionChannels.LEGACY_VANILLA_HIT_ID, ChannelResponse.IGNORE)));
+        assertEquals(ChannelResponse.IGNORE, table.get(CollisionChannels.VANILLA_AIM_ID));
+    }
+
+    /** Unreal's rule for two sides: the weaker one. */
+    @Test
+    void twoSidesAgreeOnTheWeaker() {
+        assertEquals(ChannelResponse.IGNORE, ChannelResponse.min(ChannelResponse.BLOCK, ChannelResponse.IGNORE));
+        assertEquals(ChannelResponse.OVERLAP, ChannelResponse.min(ChannelResponse.OVERLAP, ChannelResponse.BLOCK));
+        assertEquals(ChannelResponse.BLOCK, ChannelResponse.min(ChannelResponse.BLOCK, ChannelResponse.BLOCK));
+        assertTrue(ChannelResponse.IGNORE.ordinal() < ChannelResponse.OVERLAP.ordinal()
+                && ChannelResponse.OVERLAP.ordinal() < ChannelResponse.BLOCK.ordinal(),
+                "the declaration order is the order of strength");
+    }
+}

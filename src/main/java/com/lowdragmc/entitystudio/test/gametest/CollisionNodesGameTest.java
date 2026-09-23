@@ -5,7 +5,7 @@ import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
-import com.lowdragmc.entitystudio.runtime.script.EsCollisionNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsCollisionQueryNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
@@ -53,8 +53,13 @@ public final class CollisionNodesGameTest {
     }
 
     /**
-     * Tick → Overlap Collider (unwired: this body's own volume) → hit;
-     * Trace(from, to) → traceHit, and whether anything blocked.
+     * Tick → Component Overlap Actors (unwired: this body's own volume, asked as itself) → hit;
+     * Line Trace for hurt volumes (from, to) → traceHit.
+     *
+     * <p>⚠️ The trace asks <b>for objects</b>, not by channel, on purpose: an attack <i>overlaps</i> a
+     * hurt box, and a trace's {@code hit} is Unreal's return value — "something blocked" — so by the
+     * attack channel it would say no with the victim squarely in the way. An object-type trace counts
+     * every hit as blocking, as in Unreal.
      *
      * <p>⚠️ The trace's ends are baked as <b>absolute</b> world coordinates, because a constant pin
      * cannot ask where the scene ended up. They are computed from the victim after it has been
@@ -66,19 +71,18 @@ public final class CollisionNodesGameTest {
 
         NodeModel tick = GraphAuthoring.addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 0));
 
-        NodeModel overlap = GraphAuthoring.addNode(model, EsCollisionNodes.OverlapCollider.class,
+        NodeModel overlap = GraphAuthoring.addNode(model, EsCollisionQueryNodes.ComponentOverlapActors.class,
                 new Vector2f(300, 0));
-        GraphAuthoring.setInputConstant(overlap, "targetChannel", CollisionChannels.HURT_ID);
         GraphAuthoring.wire(model, tick, "next", overlap, "trigger");
-        NodeModel hit = setFrom(model, "hit", overlap, "hit", 600, 0);
+        NodeModel hit = setFrom(model, "hit", overlap, "any", 600, 0);
         GraphAuthoring.wire(model, overlap, "next", hit, "trigger");
 
-        NodeModel trace = GraphAuthoring.addNode(model, EsCollisionNodes.Trace.class,
+        NodeModel trace = GraphAuthoring.addNode(model, EsCollisionQueryNodes.LineTrace.class,
                 new Vector2f(900, 0));
+        GraphAuthoring.setOption(trace, "by", EsCollisionQueryNodes.QueryBy.OBJECT_TYPES);
         GraphAuthoring.setInputConstant(trace, "from", new Vector3f(traceFrom));
         GraphAuthoring.setInputConstant(trace, "to", new Vector3f(traceTo));
-        GraphAuthoring.setInputConstant(trace, "queryChannel", CollisionChannels.ATTACK_ID);
-        GraphAuthoring.setInputConstant(trace, "targetChannel", CollisionChannels.HURT_ID);
+        GraphAuthoring.setInputConstant(trace, "filter", CollisionChannels.HURT_ID);
         GraphAuthoring.wire(model, hit, "next", trace, "trigger");
         NodeModel traceHit = setFrom(model, "traceHit", trace, "hit", 1200, 0);
         GraphAuthoring.wire(model, trace, "next", traceHit, "trigger");
@@ -113,7 +117,7 @@ public final class CollisionNodesGameTest {
         Vector3f traceTo = new Vector3f();
         if (withVictim) {
             Pig victim = pig(helper, new BlockPos(3, 2, 1));
-            // ⚠️ A generous volume, and the reason is Trace's one documented limit: its ends come
+            // ⚠️ A generous volume, and the reason is Line Trace's one documented limit: its ends come
             // from graph vector pins, which are floats, so a trace aimed at an absolute world
             // position is only as accurate as a float at that magnitude — and a game test's
             // structures sit eleven million blocks out, where that is half a block. This test is
@@ -143,11 +147,10 @@ public final class CollisionNodesGameTest {
                     ScriptComponent scripted = new ScriptComponent();
                     scripted.setScriptRef(SCRIPT_REF);
                     root.addComponent(scripted);
-                    // the blade: an attack volume big enough to reach the body two blocks away
-                    ColliderComponent blade = new ColliderComponent();
-                    blade.setChannel(CollisionChannels.ATTACK_ID);
-                    blade.shape().kind = EsShape.Kind.SPHERE;
-                    blade.shape().radius = 2f;
+                    // the blade: an attack volume big enough to reach the body two blocks away —
+                    // switched on for good, since no window is here to borrow it
+                    ColliderComponent blade = ColliderComponent.attackVolume(EsShape.sphere(2f));
+                    blade.setCollisionEnabled(true);
                     blade.offset().set(0f, 1f, 0f);
                     root.addComponent(blade);
                 });
@@ -171,8 +174,8 @@ public final class CollisionNodesGameTest {
         }
         EsScriptRunner runner = run(helper, true);
 
-        assertEq(helper, "Overlap Collider found the other body", true, runner.variable("hit"));
-        assertEq(helper, "and Trace met it too", true, runner.variable("traceHit"));
+        assertEq(helper, "Component Overlap Actors found the other body", true, runner.variable("hit"));
+        assertEq(helper, "and Line Trace met it too", true, runner.variable("traceHit"));
         assertTrue(helper, "the script never gave up", !runner.hasFailed());
         helper.succeed();
     }
@@ -238,9 +241,86 @@ public final class CollisionNodesGameTest {
         }
         EsScriptRunner runner = run(helper, false);
 
-        assertEq(helper, "Overlap Collider found nothing", false, runner.variable("hit"));
-        assertEq(helper, "and neither did Trace", false, runner.variable("traceHit"));
+        assertEq(helper, "Component Overlap Actors found nothing", false, runner.variable("hit"));
+        assertEq(helper, "and neither did Line Trace", false, runner.variable("traceHit"));
         assertTrue(helper, "the script never gave up", !runner.hasFailed());
+        helper.succeed();
+    }
+
+    private static final String ACTORS_REF = "estest:overlap_actors";
+
+    /**
+     * ⭐ <b>Sphere Overlap Actors names each entity once, and every volume once</b> — the two answers
+     * it has: {@code Actors} is Unreal's (each actor once), {@code Results} is ours (one row per volume,
+     * so a caller can tell a head from a shield). A body with two hurt boxes in the sphere is the case
+     * that tells them apart; a caller about to deal damage per element of the wrong one would deal it
+     * twice.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void sphereOverlapActorsNamesEachEntityOnceAndEachVolumeOnce(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        com.lowdragmc.entitystudio.core.collision.CollisionProfiles.bootstrap();
+        buildFloor(helper);
+        Pig victim = pig(helper, new BlockPos(4, 2, 4));
+        // ⚠️ Ten blocks up: the template is one block and the scenes a few apart, so a sphere at pig
+        // height would also find the next scene's pig. Nothing else in the suite is up there.
+        var tree = MoverPrefabs.giveBody(victim, () -> {
+            var root = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("body");
+            for (int i = 0; i < 2; i++) {
+                var carrier = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("Part" + i);
+                ColliderComponent part = ColliderComponent.hurtBox(EsShape.sphere(0.4f));
+                part.offset().set(0f, 10f + i * 0.3f, 0f);
+                carrier.addComponent(part);
+                root.addChild(carrier);
+            }
+            return root;
+        });
+        assertTrue(helper, "the victim's tree built", tree != null);
+        ESGameTestHelpers.tick(victim);
+        ESGameTestHelpers.tick(victim);
+
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel tick = GraphAuthoring.addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 0));
+        NodeModel sphere = GraphAuthoring.addNode(model, EsCollisionQueryNodes.SphereOverlapActors.class,
+                new Vector2f(300, 0));
+        GraphAuthoring.setInputConstant(sphere, "at", new Vector3f((float) victim.getX(),
+                (float) victim.getY() + 10.15f, (float) victim.getZ()));
+        GraphAuthoring.setInputConstant(sphere, "radius", 1.2f);
+        GraphAuthoring.wire(model, tick, "next", sphere, "trigger");
+        NodeModel actors = setFrom(model, "actors", sphere, "actors", 600, 0);
+        GraphAuthoring.wire(model, sphere, "next", actors, "trigger");
+        NodeModel results = setFrom(model, "results", sphere, "results", 900, 0);
+        GraphAuthoring.wire(model, actors, "next", results, "trigger");
+        CompoundTag script = model.serializeNBT(Platform.getFrozenRegistry());
+
+        // the asker, well outside the sphere so ignoring itself is not what is being measured
+        Pig asker = pig(helper, new BlockPos(1, 2, 8));
+        var blueprint = giveBlueprint(asker, clipBlueprint("idle"),
+                clipLibrary(ref -> constX("idle", "spine", 1f, 1f, true),
+                        ref -> ACTORS_REF.equals(ref) ? script : null),
+                root -> {
+                    ScriptComponent scripted = new ScriptComponent();
+                    scripted.setScriptRef(ACTORS_REF);
+                    root.addComponent(scripted);
+                });
+        blueprint.setUpdateRateOptimization(false);
+        ScriptComponent scripted = blueprint.owner().getComponent(ScriptComponent.class);
+        for (int i = 0; i < 4; i++) {
+            frameThenTick(asker);
+        }
+        EsScriptRunner runner = scripted.runner();
+        assertTrue(helper, "the script ran", runner != null && !runner.hasFailed());
+
+        java.util.List<?> named = (java.util.List<?>) runner.variable("actors");
+        java.util.List<?> rows = (java.util.List<?>) runner.variable("results");
+        assertTrue(helper, "both answers were written", named != null && rows != null);
+        assertEq(helper, "Actors names the victim once", java.util.List.of(victim), named);
+        assertEq(helper, "and Results has a row for each of its two volumes", 2, rows.size());
         helper.succeed();
     }
 }

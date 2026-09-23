@@ -1,0 +1,149 @@
+package com.lowdragmc.entitystudio.runtime.collision;
+
+import com.lowdragmc.entitystudio.core.collision.ChannelResponse;
+import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
+import com.lowdragmc.entitystudio.core.collision.CollisionProfile;
+import com.lowdragmc.entitystudio.core.collision.EsShape;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * <b>A shape standing still</b> — Unreal's {@code Overlap} family (doc 41 §5.1). Made by
+ * {@link Collision#overlap} and {@link Collision#overlapVolume}.
+ *
+ * <p>Unreal's three questions, and no single: {@link #anyTest()}, {@link #blockingTest()},
+ * {@link #multi()}.
+ */
+public final class OverlapQuery extends CollisionQuery<OverlapQuery> {
+
+    private final EsShape shape;
+    private final Quaternionf rotation;
+    private final Vec3 at;
+    @Nullable
+    private final ColliderComponent myVolume;
+
+    OverlapQuery(Level level, EsShape shape, Quaternionf rotation, Vec3 at, @Nullable ColliderComponent myVolume) {
+        super(level);
+        this.shape = shape;
+        this.rotation = new Quaternionf(rotation);
+        this.at = at;
+        this.myVolume = myVolume;
+    }
+
+    /** Whether anything is here at all. */
+    public boolean anyTest() {
+        return !multi().isEmpty();
+    }
+
+    /** Whether anything here blocks. */
+    public boolean blockingTest() {
+        for (OverlapResult found : multi()) {
+            if (found.blocking()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Everything here, once each. */
+    public List<OverlapResult> multi() {
+        return multi(new ArrayList<>(4));
+    }
+
+    /** {@link #multi()} into the caller's list, which is cleared first. */
+    public List<OverlapResult> multi(List<OverlapResult> out) {
+        out.clear();
+        if (level == null) {
+            return out;   // a volume on a tree riding nothing — an editor preview has no world to ask
+        }
+        if (volumes) {
+            collectVolumes(out);
+        }
+        if (bodies) {
+            collectBodies(out);
+        }
+        collectBlocks(out);
+        return out;
+    }
+
+    private void collectVolumes(List<OverlapResult> out) {
+        CollisionWorld collisionWorld = CollisionWorld.existing(level);
+        if (collisionWorld == null) {
+            return;
+        }
+        for (Object owner : collisionWorld.overlap(shape, at.x, at.y, at.z, rotation,
+                backendCategory(), backendMask())) {
+            if (!(owner instanceof ColliderComponent volume) || volume == myVolume || !volumeTakesPart(volume)) {
+                continue;
+            }
+            ChannelResponse response = agree(volume.objectType(), volume.responses());
+            if (response != ChannelResponse.IGNORE) {
+                out.add(new OverlapResult(volume.host(), volume, null, volume.objectType(),
+                        response == ChannelResponse.BLOCK));
+            }
+        }
+    }
+
+    private void collectBodies(List<OverlapResult> out) {
+        AABB bounds = Narrowphase.bounds(shape, at.x, at.y, at.z);
+        for (Entity entity : level.getEntities((Entity) null, bounds, Entity::isAlive)) {
+            CollisionProfile profile = bodyProfile(entity);
+            if (profile == null) {
+                continue;
+            }
+            ChannelResponse response = agree(profile.objectType(), profile.responses());
+            if (response == ChannelResponse.IGNORE
+                    || !Narrowphase.overlaps(shape, rotation, at.x, at.y, at.z, entity.getBoundingBox())) {
+                continue;
+            }
+            out.add(new OverlapResult(entity, null, null, profile.objectType(), response == ChannelResponse.BLOCK));
+        }
+    }
+
+    private void collectBlocks(List<OverlapResult> out) {
+        ChannelResponse response = worldResponse();
+        if (response == ChannelResponse.IGNORE) {
+            return;
+        }
+        AABB bounds = Narrowphase.bounds(shape, at.x, at.y, at.z);
+        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+        int minX = (int) Math.floor(bounds.minX);
+        int minY = (int) Math.floor(bounds.minY);
+        int minZ = (int) Math.floor(bounds.minZ);
+        int maxX = (int) Math.floor(bounds.maxX);
+        int maxY = (int) Math.floor(bounds.maxY);
+        int maxZ = (int) Math.floor(bounds.maxZ);
+        for (int x = minX; x <= maxX; x++) {
+            for (int y = minY; y <= maxY; y++) {
+                for (int z = minZ; z <= maxZ; z++) {
+                    cursor.set(x, y, z);
+                    BlockState state = level.getBlockState(cursor);
+                    if (state.isAir()) {
+                        continue;
+                    }
+                    VoxelShape collision = state.getCollisionShape(level, cursor);
+                    if (collision.isEmpty()) {
+                        continue;
+                    }
+                    for (AABB part : collision.toAabbs()) {
+                        if (Narrowphase.overlaps(shape, rotation, at.x, at.y, at.z, part.move(cursor))) {
+                            out.add(new OverlapResult(null, null, cursor.immutable(), CollisionChannels.WORLD_ID,
+                                    response == ChannelResponse.BLOCK));
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

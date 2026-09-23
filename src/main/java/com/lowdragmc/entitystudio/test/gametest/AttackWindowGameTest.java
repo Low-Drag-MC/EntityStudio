@@ -187,11 +187,8 @@ public final class AttackWindowGameTest {
             AnimationBlueprintComponent abp = new AnimationBlueprintComponent();
             root.addComponent(abp);
             ESObject hand = new ESObject("Hand");
-            ColliderComponent blade = new ColliderComponent();
-            blade.setChannel(CollisionChannels.ATTACK_ID);
-            blade.shape().kind = EsShape.Kind.SPHERE;
-            blade.shape().radius = HAND_RADIUS;
-            hand.addComponent(blade);
+            // off until the window borrows it, as every blade is (doc 41 §4.3)
+            hand.addComponent(ColliderComponent.attackVolume(EsShape.sphere(HAND_RADIUS)));
             root.addChild(hand);
             root.addChild(hurt("Belly", 1f));
             abp.setSkeletonRef("rig");   // the test library answers every skeleton reference
@@ -658,7 +655,7 @@ public final class AttackWindowGameTest {
         });
         // ⚠️ And the collider on the hand is taken off the attack channel, so a hit can only have
         // come from the window's own shape
-        scene.attacker().hand().setChannel(CollisionChannels.TRIGGER_ID);
+        scene.attacker().hand().setObjectType(CollisionChannels.TRIGGER_ID);
 
         Swing swing = swing(helper, scene, 20);
 

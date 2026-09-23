@@ -16,7 +16,7 @@ import com.lowdragmc.entitystudio.core.effects.ExecutionDef;
 import com.lowdragmc.entitystudio.core.effects.Stacking;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
-import com.lowdragmc.entitystudio.runtime.script.EsCollisionNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsCollisionQueryNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsCombatNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsEffectNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
@@ -411,10 +411,10 @@ public class EffectNodesGameTest {
     }
 
     /**
-     * Two Overlap Spheres, one centred on the body and one on a point the graph named.
+     * Two Sphere Overlap Actors, one centred on the body and one on a point the graph named.
      *
      * <pre>
-     *   [begin] Overlap Sphere(r) → here   |   Overlap Sphere(r, at = away) → there
+     *   [begin] Sphere Overlap Actors(r) → here   |   Sphere Overlap Actors(r, at = away) → there
      * </pre>
      *
      * The same radius on both, so the only thing that can make the two answers differ is the pin.
@@ -424,17 +424,17 @@ public class EffectNodesGameTest {
         CustomGraphModelImpl model = graph.graphModel;
 
         NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
-        NodeModel here = addNode(model, EsCollisionNodes.OverlapSphere.class, new Vector2f(200, 0));
+        NodeModel here = addNode(model, EsCollisionQueryNodes.SphereOverlapActors.class, new Vector2f(200, 0));
         setInputConstant(here, "radius", radius);
         wire(model, begin, "next", here, "trigger");
-        NodeModel setHere = setFrom(model, "here", here, "hit", 500, 0);
+        NodeModel setHere = setFrom(model, "here", here, "actors", 500, 0);
         wire(model, here, "next", setHere, "trigger");
 
-        NodeModel there = addNode(model, EsCollisionNodes.OverlapSphere.class, new Vector2f(800, 0));
+        NodeModel there = addNode(model, EsCollisionQueryNodes.SphereOverlapActors.class, new Vector2f(800, 0));
         setInputConstant(there, "radius", radius);
         setInputConstant(there, "at", new org.joml.Vector3f(away));
         wire(model, setHere, "next", there, "trigger");
-        NodeModel setThere = setFrom(model, "there", there, "hit", 1100, 0);
+        NodeModel setThere = setFrom(model, "there", there, "actors", 1100, 0);
         wire(model, there, "next", setThere, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -452,19 +452,26 @@ public class EffectNodesGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void anOverlapSphereCanBeCentredOnAPointRatherThanTheBody(GameTestHelper helper) {
-        // ⚠️ Well outside the radius below, so "centred on the body" cannot reach it by accident
-        BlockPos far = new BlockPos(9, 2, 9);
-        var victim = pig(helper, far);
+        // one pig a block from the body, one well outside the radius below: each sphere has
+        // something it must find and something it must not
+        var beside = pig(helper, new BlockPos(2, 2, 1));
+        var victim = pig(helper, new BlockPos(9, 2, 9));
         org.joml.Vector3f away = new org.joml.Vector3f(
                 (float) victim.getX(), (float) victim.getY(), (float) victim.getZ());
 
         Fixture f = fixture(helper, overlapScript(away, 2f));
         ticks(f.pig, 4);
 
-        assertEq(helper, "centred on the body it reaches nothing — the pig is eight blocks off",
-                false, f.script.runner().variable("here"));
-        assertEq(helper, "⚠️ centred where the graph said, it finds it",
-                true, f.script.runner().variable("there"));
+        // ⚠️⚠️ "here" has to FIND something, and it did not use to: its only assertion was that it
+        // found nothing, which a sphere sitting at the world's origin — where an unwired pin's (0,0,0)
+        // put every one of them — passes as well as one on the body does.
+        List<?> here = (List<?>) f.script.runner().variable("here");
+        List<?> there = (List<?>) f.script.runner().variable("there");
+        assertTrue(helper, "both answers were written", here != null && there != null);
+        assertTrue(helper, "centred on the body, it finds the pig beside it: " + here, here.contains(beside));
+        assertTrue(helper, "and not the one eight blocks off", !here.contains(victim));
+        assertTrue(helper, "⚠️ centred where the graph said, it finds that one: " + there, there.contains(victim));
+        assertTrue(helper, "and not the one beside the body", !there.contains(beside));
         helper.succeed();
     }
 

@@ -79,6 +79,25 @@ public class BodyShapeComponent extends ESComponent {
     protected float stepHeight = 0.6f;
 
     /**
+     * <b>What this body answers as, to queries</b> — the collision profile of the entity's own box
+     * (doc 41 §3.4), shown as its preset. Unreal's capsule profile ({@code Pawn}). Nothing to do with
+     * walking: that is the boxes above.
+     */
+    @Configurable(name = "es.body.collision_preset", tips = "es.body.collision_preset.tips")
+    protected com.lowdragmc.entitystudio.core.collision.ProfileName collisionProfile =
+            com.lowdragmc.entitystudio.core.collision.ProfileName.of(
+                    com.lowdragmc.entitystudio.core.collision.CollisionProfiles.BODY);
+
+    /** The profile this body's box answers queries as. */
+    public String collisionProfile() {
+        return collisionProfile.id();
+    }
+
+    public void setCollisionProfile(String profile) {
+        this.collisionProfile = com.lowdragmc.entitystudio.core.collision.ProfileName.of(profile);
+    }
+
+    /**
      * The entity this shape was applied to, held so that switching the component off can hand the
      * entity its own box back. Captured when the tree is whole ({@link #onLoaded}), because
      * {@link #onDisable} is promised the tree but the fastest way to have nothing to ask is to

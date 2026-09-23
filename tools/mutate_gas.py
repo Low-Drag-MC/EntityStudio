@@ -63,6 +63,8 @@ PLAIN_TARGET = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/PlainBod
 PLAIN_EFFECTS = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/PlainBodyEffects.java"
 COLLISION_NODES = "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsCollisionNodes.java"
 COLLIDER = "src/main/java/com/lowdragmc/entitystudio/runtime/collision/ColliderComponent.java"
+#: doc 41 — the query layer and its nodes.
+QUERY_NODES = "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsCollisionQueryNodes.java"
 HIT_CONTEXT = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/HitContext.java"
 ASSETS = "src/main/java/com/lowdragmc/entitystudio/runtime/ability/GameplayAssets.java"
 BUILTIN = "src/main/java/com/lowdragmc/entitystudio/gui/editor/resource/RegistryBuiltinProvider.java"
@@ -1336,15 +1338,19 @@ GAMETEST_MUTATIONS = [
      ASC,
      "        if (isAuthority() && effects.tick(deltaSeconds)) {",
      "        if (isAuthority() && effects.tick(deltaSeconds) && false) {"),
-    # ⚠️ Unreal's SpherePos, which this node shipped without. Both halves of the query have to move
-    # with it — the collider one and the plain-mob one — so the mutation takes the point away from
-    # the pair rather than from one of them.
+    # ⚠️ Unreal's SpherePos, which this node shipped without. One query now meets volumes and
+    # bodies alike (doc 41 §5), so taking the point away takes it from both.
     ("the sphere ignores the point it was given and always sits on the body",
-     COLLISION_NODES,
-     "                net.minecraft.world.phys.Vec3 at = given == null\n"
-     "                        ? body.position()\n"
-     "                        : new net.minecraft.world.phys.Vec3(given.x, given.y, given.z);",
-     "                net.minecraft.world.phys.Vec3 at = body.position();"),
+     QUERY_NODES,
+     "        if (given != null && (ScriptTargets.wired(ctx.getNode(), \"at\") || given.lengthSquared() > 0f)) {",
+     "        if (false) {"),
+    # ⚠️⚠️ The other direction, and the one that shipped: an unwired Vector3f pin delivers (0, 0, 0),
+    # not null, so "null means unwired" put every area attack at the world's origin. The GameTest that
+    # was meant to see it only checked that the body's sphere found nothing, which the origin passes.
+    ("an untouched pin is read as a place, so every area attack goes off at the world's origin",
+     QUERY_NODES,
+     "        if (given != null && (ScriptTargets.wired(ctx.getNode(), \"at\") || given.lengthSquared() > 0f)) {",
+     "        if (given != null) {"),
     # ⚠️ The stacks pin on the node. The engine tests above prove the count works; this proves the
     # graph can ask for it — a pin declared and never read looks identical from the engine's side.
     ("the Apply Effect node's stacks pin is never read, so a graph cannot ask for more than one",
@@ -1376,7 +1382,7 @@ GAMETEST_MUTATIONS = [
     # let the node and the events disagree.
     ("the overlapping set is never published, so nothing can ask what is inside a volume",
      COLLIDER,
-     "        return java.util.Collections.unmodifiableList(overlapping);",
+     "        return Collections.unmodifiableList(overlapping);",
      "        return List.of();"),
 
     # ---- being hit (doc 33 §35): Unreal's OnTakeAnyDamage, which this project had nothing like ----
@@ -1424,16 +1430,15 @@ GAMETEST_MUTATIONS = [
     # which is what was there before this pair existed.
     ("a volume reports a begin every tick for a body that was already inside",
      COLLIDER,
-     "            if (entity != null && !overlapping.contains(entity)) {",
+     "            if (!overlapping.contains(entity)) {",
      "            if (entity != null) {"),
     # ⚠️⚠️ Plain mobs again. A trigger that notices only authored bodies looks broken the first time
-    # anybody walks a cow into it — the same hole Overlap Sphere shipped with.
+    # anybody walks a cow into it — the same hole Overlap Sphere shipped with. Bodies come through
+    # the one query now (doc 41 §5), so leaving them out of it is the way to lose them.
     ("a trigger notices only authored bodies, so no ordinary mob can walk into one",
      COLLIDER,
-     "        for (var hit : plain) {\n"
-     "            if (hit.entity() != null && !now.contains(hit.entity())) {\n"
-     "                now.add(hit.entity());\n            }\n        }",
-     "        plain.clear();"),
+     "Collision.overlapVolume(this).ignore(host()).ignoreBlocks().world(false).multi()",
+     "Collision.overlapVolume(this).ignore(host()).ignoreBlocks().world(false).bodies(false).multi()"),
     # ⚠️ Off by default is a deliberate inversion of Unreal's; on by default would put a per-tick
     # query on every hurt box in the world.
     ("every collider reports overlaps whether or not anybody asked",
@@ -1463,19 +1468,15 @@ GAMETEST_MUTATIONS = [
     # which is the "a checkbox that decorates the editor" shape this line keeps producing.
     ("a collider that is switched off is in the world anyway",
      COLLIDER,
-     "        if (!collisionEnabled) {\n"
-     "            volume.setEnabled(false);\n            inWorld = false;\n            return;\n        }",
-     "        { }"),
+     "        if (!isCollisionEnabled() || !Body.enabled(host())) {",
+     "        if (!Body.enabled(host())) {"),
     # ⚠️ Off has to be immediate: an attack already sweeping this tick would otherwise still find a
     # volume the graph just took away. Only the no-tick-in-between reading sees this.
     ("switching a collider off waits for the next tick, so a swing in flight still finds it",
      COLLIDER,
-     "        if (volume != null && !value) {\n"
-     "            // ⚠️ Off takes effect at once, on does not. Turning it off has to be immediate or an\n"
-     "            // attack already sweeping this tick still finds it; turning it on needs a transform,\n"
-     "            // which only writeTransform can work out.\n"
-     "            volume.setEnabled(false);\n            inWorld = false;\n        }",
-     "        { }"),
+     "            if (volume != null) {\n                volume.setEnabled(false);\n            }\n"
+     "            inWorld = false;\n            endAllOverlaps();",
+     "            endAllOverlaps();"),
     # ⚠️ The node. The component tests above prove the switch works; this proves a graph can reach it.
     ("the Set Collision Enabled node never switches anything",
      COLLISION_NODES,
@@ -1729,11 +1730,9 @@ UITEST_MUTATIONS = [
     # empty list against every pig, zombie and villager in the game.
     ("es_withered_gas",
      "the sphere finds only bodies with volumes of ours, so no ordinary mob is ever in an area attack",
-     COLLISION_NODES,
-     "                for (var hit : plain) {\n"
-     "                    if (!found.contains(hit.entity())) {\n"
-     "                        found.add(hit.entity());\n                    }\n                }",
-     "                plain.clear();"),
+     QUERY_NODES,
+     "                    self(ctx), flag(ctx, \"ignoreSelf\", true)).world(false).multi(found);",
+     "                    self(ctx), flag(ctx, \"ignoreSelf\", true)).world(false).bodies(false).multi(found);"),
 ]
 
 

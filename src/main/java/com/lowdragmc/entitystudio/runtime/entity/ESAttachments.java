@@ -38,6 +38,16 @@ public final class ESAttachments {
                     .copyOnDeath()
                     .build());
 
+    /**
+     * An entity's collision state as a body (doc 41 §3.4) — its own switch, a preset override and the
+     * cached mask of its live volumes. Neither saved nor sent: collision state is derived on each
+     * side, as Unreal's is (doc 41 §12).
+     */
+    public static final Supplier<AttachmentType<com.lowdragmc.entitystudio.runtime.collision.BodyState>> BODY =
+            TYPES.register("body", () -> AttachmentType
+                    .builder(com.lowdragmc.entitystudio.runtime.collision.BodyState::new)
+                    .build());
+
     private ESAttachments() {
     }
 

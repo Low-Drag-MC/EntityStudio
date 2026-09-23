@@ -2,7 +2,7 @@ package com.lowdragmc.entitystudio.runtime.combat;
 
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
-import com.lowdragmc.entitystudio.runtime.collision.CollisionQueries.Contact;
+import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * was asked and answers what the test says. What is pinned is the loop itself — prime, sweep,
  * sub-step, count — which the game test then runs against real bodies.
  *
- * <p>Targets here are volumes on trees riding nothing ({@code Contact.entity() == null}), so the
+ * <p>Targets here are volumes on trees riding nothing ({@code HitResult.entity() == null}), so the
  * once-per rule is kept per volume; that a body with three volumes is one hit is the game test's,
  * where there are bodies.
  */
@@ -79,35 +79,21 @@ class AttackWindowTest {
     /** Answers casts and overlaps from a function of the question, and remembers every question. */
     private static final class Scripted implements AttackWindow.Query {
         final List<Asked> asked = new ArrayList<>();
-        final List<Asked> plainAsked = new ArrayList<>();
-        final List<Contact> answer = new ArrayList<>();
-        Function<Asked, List<Contact>> script = q -> List.of();
+        final List<HitResult> answer = new ArrayList<>();
+        Function<Asked, List<HitResult>> script = q -> List.of();
 
         @Override
-        public List<Contact> cast(EsShape shape, double fromX, double fromY, double fromZ, Quaternionf rotation,
-                                  double toX, double toY, double toZ) {
+        public List<HitResult> cast(EsShape shape, double fromX, double fromY, double fromZ, Quaternionf rotation,
+                                    double toX, double toY, double toZ) {
             return ask(new Asked("cast", fromX, fromY, fromZ, new Quaternionf(rotation), toX, toY, toZ));
         }
 
         @Override
-        public List<Contact> overlap(EsShape shape, double x, double y, double z, Quaternionf rotation) {
+        public List<HitResult> overlap(EsShape shape, double x, double y, double z, Quaternionf rotation) {
             return ask(new Asked("overlap", x, y, z, new Quaternionf(rotation), x, y, z));
         }
 
-        /**
-         * ⚠️ Kept in a list of its own, and that is not tidiness: every test below counts the
-         * questions the <b>volume</b> layer was asked, and folding a second question per tick into
-         * that list would make each of them count something else.
-         */
-        @Override
-        public List<com.lowdragmc.entitystudio.runtime.combat.PlainBodies.PlainHit> plain(
-                EsShape shape, double fromX, double fromY, double fromZ,
-                double toX, double toY, double toZ) {
-            plainAsked.add(new Asked("plain", fromX, fromY, fromZ, UPRIGHT, toX, toY, toZ));
-            return List.of();
-        }
-
-        private List<Contact> ask(Asked question) {
+        private List<HitResult> ask(Asked question) {
             asked.add(question);
             answer.clear();
             answer.addAll(script.apply(question));
@@ -115,8 +101,11 @@ class AttackWindowTest {
         }
     }
 
-    private static Contact contact(ColliderComponent part, float fraction, boolean blocking) {
-        return new Contact(part, null, new Vec3(fraction, 0, 0), new Vector3f(0, 1, 0), fraction, blocking);
+    /** A volume met {@code fraction} of the way along, on a tree riding nothing. */
+    private static HitResult contact(ColliderComponent part, float fraction, boolean blocking) {
+        Vec3 at = new Vec3(fraction, 0, 0);
+        return new HitResult(null, part, null, null, part.objectType(), at, at, new Vector3f(0, 1, 0),
+                fraction, fraction, Vec3.ZERO, new Vec3(1, 0, 0), blocking, false, null);
     }
 
     private static AttackWindow.Context context() {
@@ -206,32 +195,6 @@ class AttackWindowTest {
         window.tick(0.05f);
 
         assertEquals(List.of(new Asked("overlap", 0, 0.2, 0, UPRIGHT, 0, 0.2, 0)), query.asked);
-    }
-
-    /**
-     * ⚠️ <b>The plain bodies of a tick are asked about over the same segment as the volumes</b> —
-     * a cow has no volume of ours and is met as its own box ({@code PlainBodies}), which is how
-     * almost everything in Minecraft is hit at all. What this pins is the wiring and the two points;
-     * that the box test itself is right is the game test's, where there are real entities.
-     */
-    @Test
-    void thePlainBodiesOfATickAreAskedForOverTheSameSegment() {
-        Puppet blade = new Puppet().at(0, 0, 0);
-        Scripted query = new Scripted();
-        AttackWindow window = window(List.of(blade), query, new ArrayList<>(), true, 0f, 0);
-
-        window.begin();
-        assertEquals(List.of(new Asked("plain", 0, 0, 0, UPRIGHT, 0, 0, 0)), query.plainAsked,
-                "priming asks about them where it stands");
-
-        query.asked.clear();
-        query.plainAsked.clear();
-        blade.at(0, 0.2, 0);
-        window.tick(0.05f);
-
-        assertEquals(List.of(new Asked("cast", 0, 0, 0, UPRIGHT, 0, 0.2, 0)), query.asked);
-        assertEquals(List.of(new Asked("plain", 0, 0, 0, UPRIGHT, 0, 0.2, 0)), query.plainAsked,
-                "and the tick asks over the same segment the volumes were swept along, once");
     }
 
     @Test
@@ -447,16 +410,16 @@ class AttackWindowTest {
         Puppet blade = new Puppet();
         Puppet tip = new Puppet();
         AttackWindow.Query silent = new AttackWindow.Query() {
-            private final List<Contact> nothing = new ArrayList<>();
+            private final List<HitResult> nothing = new ArrayList<>();
 
             @Override
-            public List<Contact> cast(EsShape shape, double fromX, double fromY, double fromZ, Quaternionf rotation,
-                                      double toX, double toY, double toZ) {
+            public List<HitResult> cast(EsShape shape, double fromX, double fromY, double fromZ, Quaternionf rotation,
+                                        double toX, double toY, double toZ) {
                 return nothing;
             }
 
             @Override
-            public List<Contact> overlap(EsShape shape, double x, double y, double z, Quaternionf rotation) {
+            public List<HitResult> overlap(EsShape shape, double x, double y, double z, Quaternionf rotation) {
                 return nothing;
             }
         };

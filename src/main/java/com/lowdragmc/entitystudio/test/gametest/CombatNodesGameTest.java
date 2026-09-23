@@ -120,19 +120,35 @@ public final class CombatNodesGameTest {
         NodeModel window = set(model, "window", any, "name", 300, 400);
         GraphAuthoring.wire(model, any, "next", window, "trigger");
 
-        // ⚠️ Turns the attacker's OWN attack volume off — the target pin unwired means the script's
-        // owner, and ScriptTargets looks below it, which is where the es:attack collider is. What a
-        // disarm, a broken weapon or a parried swing is.
+        // ⚠️ A window of the script's own, disarmed half way: Borrow Collision lights the attacker's
+        // OWN attack volume — the target pin unwired means the script's owner, and ScriptTargets looks
+        // below it, which is where the es:attack collider is — then Set Collision Enabled turns it off
+        // while the borrow is open, which is what a disarm, a broken weapon or a parried swing is. The
+        // attack in between must find nobody, and Return Collision hands the borrow back.
         NodeModel disarmEvent = GraphAuthoring.addNode(model, EsLatentNodes.CustomEvent.class,
                 new Vector2f(0, 1300));
-        GraphAuthoring.setOption(disarmEvent, "name", "disarm");
+        GraphAuthoring.setOption(disarmEvent, "name", "disarmedSmash");
+        NodeModel borrow = GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsCollisionNodes.BorrowCollision.class,
+                new Vector2f(300, 1300));
+        GraphAuthoring.wire(model, disarmEvent, "next", borrow, "trigger");
         NodeModel disarm = GraphAuthoring.addNode(model,
                 com.lowdragmc.entitystudio.runtime.script.EsCollisionNodes.SetCollisionEnabled.class,
-                new Vector2f(300, 1300));
+                new Vector2f(600, 1300));
         GraphAuthoring.setInputConstant(disarm, "enabled", false);
-        GraphAuthoring.wire(model, disarmEvent, "next", disarm, "trigger");
-        NodeModel disarmed = set(model, "disarmFound", disarm, "found", 600, 1300);
+        GraphAuthoring.wire(model, borrow, "next", disarm, "trigger");
+        NodeModel disarmed = set(model, "disarmFound", disarm, "found", 900, 1300);
         GraphAuthoring.wire(model, disarm, "next", disarmed, "trigger");
+        NodeModel blunt = GraphAuthoring.addNode(model, EsCombatNodes.AttackOverlap.class, new Vector2f(1200, 1300));
+        GraphAuthoring.setInputConstant(blunt, "window", SMASH);
+        GraphAuthoring.wire(model, disarmed, "next", blunt, "trigger");
+        NodeModel bluntHits = set(model, "disarmedHits", blunt, "hits", 1500, 1300);
+        GraphAuthoring.wire(model, blunt, "next", bluntHits, "trigger");
+        NodeModel giveBack = GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsCollisionNodes.ReturnCollision.class,
+                new Vector2f(1800, 1300));
+        GraphAuthoring.wire(model, bluntHits, "next", giveBack, "trigger");
+        GraphAuthoring.wire(model, borrow, "lease", giveBack, "lease");
 
         NodeModel event = GraphAuthoring.addNode(model, EsLatentNodes.CustomEvent.class, new Vector2f(0, 700));
         GraphAuthoring.setOption(event, "name", "smash");
@@ -192,8 +208,9 @@ public final class CombatNodesGameTest {
      *
      * <p>⚠️ The volume is on the root object and not on a joint, deliberately: a joint-mounted volume
      * needs the server to be posing the montage, which is {@code AttackWindowGameTest}'s subject.
-     * What is under test here is what a graph does <i>with</i> a hit, so the volume is one that is
-     * always in the world and the fixture cannot fail for that reason.
+     * What is under test here is what a graph does <i>with</i> a hit, so the volume is one that has
+     * somewhere to be whenever a window borrows it, and the fixture cannot fail for that reason. It is
+     * an ordinary blade otherwise — off until a window or an attack node lights it (doc 41 §4.3).
      */
     private static Fight fight(GameTestHelper helper) {
         return fight(helper, notify -> {
@@ -214,8 +231,9 @@ public final class CombatNodesGameTest {
         CollisionChannels.bootstrap();
         buildFloor(helper);
         Pig victim = pig(helper, new BlockPos(4, 2, 4));
+        ColliderComponent dressed = null;
         if (victimVolume != null) {
-            ColliderGameTest.mounted(helper, victim, victimVolume);
+            dressed = ColliderGameTest.mounted(helper, victim, victimVolume);
             tick(victim);
             tick(victim);
         }
@@ -236,10 +254,7 @@ public final class CombatNodesGameTest {
                     ScriptComponent scripted = new ScriptComponent();
                     scripted.setScriptRef(SCRIPT_REF);
                     root.addComponent(scripted);
-                    ColliderComponent blade = new ColliderComponent();
-                    blade.setChannel(CollisionChannels.ATTACK_ID);
-                    blade.shape().kind = EsShape.Kind.SPHERE;
-                    blade.shape().radius = BLADE_REACH;
+                    ColliderComponent blade = ColliderComponent.attackVolume(EsShape.sphere(BLADE_REACH));
                     blade.offset().set(0f, 1f, 0f);
                     root.addComponent(blade);
                 });
@@ -250,10 +265,10 @@ public final class CombatNodesGameTest {
             frameThenTick(attacker);
         }
         assertTrue(helper, "the script resolved", scripted.runner() != null);
-        assertEq(helper, "the near pig declares volumes only when this fixture dressed it",
-                victimVolume != null,
-                com.lowdragmc.entitystudio.runtime.combat.PlainBodies.declaresVolumes(victim,
-                        CollisionChannels.HURT_ID));
+        assertEq(helper, "the near pig is met by its volumes, not its box, exactly when it wears a live one",
+                dressed != null && dressed.isInWorld(),
+                com.lowdragmc.entitystudio.runtime.collision.Body.answersByVolumes(victim,
+                        CollisionChannels.ATTACK_ID, ~0L));
         return new Fight(attacker, victim, far, blueprint, scripted, montage,
                 victim.getHealth(), far.getHealth());
     }
@@ -299,11 +314,7 @@ public final class CombatNodesGameTest {
                     scripted.setScriptRef(GUARD_SCRIPT_REF);
                     root.addComponent(scripted);
                     ESObject carrier = new ESObject(GUARD_VOLUME);
-                    ColliderComponent shield = new ColliderComponent();
-                    shield.setChannel(CollisionChannels.HURT_ID);
-                    shield.setResponse(CollisionChannels.ATTACK_ID, ChannelResponse.BLOCK);
-                    shield.shape().kind = EsShape.Kind.SPHERE;
-                    shield.shape().radius = 0.6f;
+                    ColliderComponent shield = ColliderComponent.shield(EsShape.sphere(0.6f));
                     shield.offset().set(0f, 1f, 0f);
                     carrier.addComponent(shield);
                     root.addChild(carrier);
@@ -445,27 +456,31 @@ public final class CombatNodesGameTest {
      * perfectly fine.
      */
     /**
-     * ⭐⭐ <b>A graph can take its own attack volume out of the world</b> — Unreal's
-     * {@code SetCollisionEnabled}, reached from a script.
+     * ⭐⭐ <b>A graph can disarm its own blade in the middle of a window</b> — Unreal's
+     * {@code SetCollisionEnabled}, reached from a script, against a volume something is borrowing
+     * (doc 41 §4.3): the write wins at once and for as long as the borrow lasts, even over the
+     * attack's own borrow; the next window lights the blade again, as {@code NotifyBegin} would.
      *
-     * <p>⚠️⚠️ <b>The same swing, twice, is the assertion.</b> The first one has to land or the
+     * <p>⚠️⚠️ <b>The same swing, three times, is the assertion.</b> The first one has to land or the
      * second proves nothing: "found nobody" is also what a broken fixture, a missing volume and a
-     * pig that wandered off all look like. One hit, then the switch, then no hits — with nothing
-     * else changed between them.
+     * pig that wandered off all look like. And the third says the disarm lasted exactly as long as
+     * the borrow it was written under — a switch that stuck for ever would be a different rule.
      *
-     * <p>⚠️ And it is the node under test, not the component: {@code found} says the pin resolved to
+     * <p>⚠️ And it is the nodes under test, not the component: {@code found} says the pin resolved to
      * a collider at all, which is the half that would be silently false if the target ladder stopped
-     * looking below the owner.
+     * looking below the owner; the lease count says Return Collision gave the borrow back.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
-    public static void aScriptCanSwitchItsOwnAttackVolumeOff(GameTestHelper helper) {
+    public static void aBladeDisarmedDuringABorrowStaysDarkUntilTheNextWindow(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
             helper.succeed();
             return;
         }
         Fight fight = fight(helper);
         EsScriptRunner runner = fight.script().runner();
+        ColliderComponent blade = fight.blueprint().owner().getComponent(ColliderComponent.class);
+        assertTrue(helper, "the blade is on the attacker's root", blade != null);
 
         assertTrue(helper, "the overlap runs", fight.script().callEvent("smash"));
         for (int i = 0; i < 2; i++) {
@@ -474,16 +489,18 @@ public final class CombatNodesGameTest {
         assertEq(helper, "and lands, which is what makes the reading below mean something",
                 1, runner.variable("smashHits"));
 
-        assertTrue(helper, "the disarm runs", fight.script().callEvent("disarm"));
+        assertTrue(helper, "the disarmed swing runs", fight.script().callEvent("disarmedSmash"));
         frameThenTick(fight.attacker());
         assertEq(helper, "the node found a volume to switch", true, runner.variable("disarmFound"));
+        assertEq(helper, "⚠️ and the swing inside the borrow reached nobody", 0, runner.variable("disarmedHits"));
+        assertEq(helper, "Return Collision gave the borrow back", 0, blade.leaseCount());
+        assertTrue(helper, "and the blade is dark", !blade.isCollisionEnabled());
 
-        assertTrue(helper, "the same overlap runs again", fight.script().callEvent("smash"));
+        assertTrue(helper, "a fresh window runs", fight.script().callEvent("smash"));
         for (int i = 0; i < 2; i++) {
             frameThenTick(fight.attacker());
         }
-        assertEq(helper, "⚠️ and now reaches nobody — the volume is not in the world",
-                0, runner.variable("smashHits"));
+        assertEq(helper, "and lights the blade again, so it lands", 1, runner.variable("smashHits"));
         helper.succeed();
     }
 
@@ -556,6 +573,39 @@ public final class CombatNodesGameTest {
     }
 
     /**
+     * ⭐⭐⭐ <b>A body whose hurt boxes are out of the world is cut on its box</b> — doc 41's C1 gate:
+     * a server that is not posing a rig has no live hurt boxes, and before precise first that rig
+     * could not be hit at all (it "declared" volumes, so its box was refused, and the volumes were
+     * nowhere). Out of the world here by the switch, which is the same fact to the query layer as an
+     * unposed joint: the entity has no volume the attack would meet.
+     *
+     * <p>The other half of {@link #aBodyThatDeclaresVolumesIsNotHitThroughItsBoxInstead}: the same
+     * volume, six blocks up, switched off — and the box stands in.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyWhoseHurtBoxesAreOutOfTheWorldIsCutOnItsBox(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        Fight fight = fight(helper, notify -> {
+        }, volume -> {
+            volume.shape().kind = EsShape.Kind.SPHERE;
+            volume.shape().radius = 0.5f;
+            volume.offset().set(0f, 6f, 0f);
+            volume.setCollisionEnabled(false);
+        });
+
+        Swung swung = swing(helper, fight);
+
+        assertEq(helper, "the swing landed on the pig's box, for the damage the window carries",
+                DAMAGE, swung.lost(), 0.01f);
+        assertEq(helper, "and the hit names no part — it was the body", "", fight.script().runner().variable("part"));
+        helper.succeed();
+    }
+
+    /**
      * What one swing did: the health taken off the near pig, and the hardest the pig was pushed at
      * any point during it.
      *
@@ -579,18 +629,18 @@ public final class CombatNodesGameTest {
     }
 
     /**
-     * <b>Hit Plain Entities off</b> means only bodies carrying our own volumes can be hit — the
-     * setting exists for a game whose damage is meant to go through authored hurt boxes and nothing
-     * else, and its default is on because almost nothing in Minecraft has any.
+     * <b>Only Object Types = hurt</b> means only authored hurt volumes can be hit — the setting exists
+     * for a game whose damage is meant to go through hurt boxes and nothing else (doc 41 §7.3), and
+     * its default is empty because almost nothing in Minecraft has any: a pig is met as its body.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
-    public static void aWindowToldToIgnorePlainBodiesHitsNothingHere(GameTestHelper helper) {
+    public static void aWindowLimitedToHurtVolumesPassesAPlainPigBy(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
             helper.succeed();
             return;
         }
-        Fight fight = fight(helper, notify -> notify.rules().hitPlainBodies = false);
+        Fight fight = fight(helper, notify -> notify.setOnlyObjectTypes(CollisionChannels.HURT_ID));
 
         Swung swung = swing(helper, fight);
         float lost = swung.lost();

@@ -29,7 +29,7 @@ import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityTaskNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsCollisionNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsCollisionQueryNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsEffectNodes;
 import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
@@ -285,13 +285,13 @@ public final class WitheredGasExample {
 
         // ⚠️ The blade's own window opening is when the hit happens, not the key going down: the
         // blade is live for a few frames in the middle of the swing.
-        NodeModel reach = addNode(model, EsCollisionNodes.OverlapSphere.class, new Vector2f(820, -180));
+        NodeModel reach = addNode(model, EsCollisionQueryNodes.SphereOverlapActors.class, new Vector2f(820, -180));
         setInputConstant(reach, "radius", STRIKE_REACH);
         wire(model, play, "onNotifyBegin", reach, "trigger");
 
         NodeModel apply = addNode(model, EsEffectNodes.ApplyEffectToTargets.class, new Vector2f(1120, -180));
         setInputConstant(apply, EsEffectNodes.EFFECT_PIN, effectRef);
-        wire(model, reach, "entities", apply, "targets");
+        wire(model, reach, "actors", apply, "targets");
         wire(model, reach, "next", apply, "trigger");
 
         // ⚠️ Ended from the montage finishing, not from the hit: the swing has a recovery, and an
@@ -326,13 +326,13 @@ public final class WitheredGasExample {
         // ⚠️⚠️ On the blend-in, NOT on a notify window: a notify is authored on a montage, and of
         // the withered's three only the light chain carries any. Hung on onNotifyBegin the hit here
         // would silently never land. Blended-in is the one moment every montage has.
-        NodeModel overlap = addNode(model, EsCollisionNodes.OverlapSphere.class, new Vector2f(820, -180));
+        NodeModel overlap = addNode(model, EsCollisionQueryNodes.SphereOverlapActors.class, new Vector2f(820, -180));
         setInputConstant(overlap, "radius", radius);
         wire(model, play, "onBlendedIn", overlap, "trigger");
 
         NodeModel apply = addNode(model, EsEffectNodes.ApplyEffectToTargets.class, new Vector2f(1120, -180));
         setInputConstant(apply, EsEffectNodes.EFFECT_PIN, effectRef);
-        wire(model, overlap, "entities", apply, "targets");
+        wire(model, overlap, "actors", apply, "targets");
         wire(model, overlap, "next", apply, "trigger");
 
         NodeModel end = addNode(model, EsAbilityGraphNodes.EndSelf.class, new Vector2f(820, 0));

@@ -48,7 +48,7 @@ class AttackNotifyTest {
         AttackNotify notify = new AttackNotify();
         assertEquals(AttackNotify.SourceMode.COLLIDERS, notify.sourceMode());
         assertEquals(CollisionChannels.ATTACK_ID, notify.sourceChannel());
-        assertEquals(CollisionChannels.HURT_ID, notify.targetChannel());
+        assertTrue(notify.onlyObjectTypes().isEmpty(), "whoever answers an attack, bodies included");
         assertTrue(notify.rules().sweep);
         assertEquals(0f, notify.rules().reHitSeconds, "once per window");
         assertEquals(0, notify.rules().maxHits, "no cap");
@@ -60,12 +60,38 @@ class AttackNotifyTest {
         assertEquals("", notify.label(), "unnamed: the bar shows the type");
     }
 
+    /**
+     * A window saved before doc 41 said "target channel, and whether plain bodies count"; it opens as
+     * the object types that meant, so a hurt-boxes-only window stays one.
+     */
+    @Test
+    void aWindowSavedWithATargetChannelOpensAsTheObjectTypesItMeant() {
+        assertEquals(java.util.List.of(CollisionChannels.HURT_ID), legacy(CollisionChannels.HURT_ID, false),
+                "plain bodies off: the target's type alone");
+        assertTrue(legacy(CollisionChannels.HURT_ID, true).isEmpty(),
+                "the usual target with plain bodies on: whoever answers the attack, which is the default");
+        assertEquals(java.util.List.of(CollisionChannels.TRIGGER_ID, CollisionChannels.BODY_ID),
+                legacy(CollisionChannels.TRIGGER_ID, true), "an unusual target keeps the bodies it used to hit");
+    }
+
+    private static java.util.List<String> legacy(String targetChannel, boolean hitPlainBodies) {
+        CompoundTag tag = new AttackNotify("Old").save();
+        CompoundTag rules = tag.getCompound("rules");
+        rules.remove("onlyObjectTypes");
+        rules.putString("targetChannel", targetChannel);
+        rules.putBoolean("hitPlainBodies", hitPlainBodies);
+        tag.put("rules", rules);
+        AttackNotify read = new AttackNotify();
+        read.load(tag);
+        return read.onlyObjectTypes();
+    }
+
     @Test
     void everySettingRoundTripsThroughTheCodec() {
         AttackNotify notify = new AttackNotify("Heavy");
         notify.setSourceMode(AttackNotify.SourceMode.SHAPE);
         notify.setSourceChannel(CollisionChannels.TRIGGER_ID);
-        notify.setTargetChannel(CollisionChannels.ATTACK_ID);
+        notify.setOnlyObjectTypes(CollisionChannels.HURT_ID, CollisionChannels.BODY_ID);
         notify.shape().shape.kind = EsShape.Kind.CAPSULE;
         notify.shape().shape.radius = 0.15f;
         notify.shape().shape.halfHeight = 0.6f;
@@ -89,7 +115,7 @@ class AttackNotifyTest {
         assertEquals("Heavy", back.label());
         assertEquals(AttackNotify.SourceMode.SHAPE, read.sourceMode());
         assertEquals(CollisionChannels.TRIGGER_ID, read.sourceChannel());
-        assertEquals(CollisionChannels.ATTACK_ID, read.targetChannel());
+        assertEquals(java.util.List.of(CollisionChannels.HURT_ID, CollisionChannels.BODY_ID), read.onlyObjectTypes());
         assertEquals(EsShape.Kind.CAPSULE, read.shape().shape.kind);
         assertEquals(0.15f, read.shape().shape.radius, 1e-6f);
         assertEquals(0.6f, read.shape().shape.halfHeight, 1e-6f);

@@ -1,73 +1,90 @@
 package com.lowdragmc.entitystudio.runtime.combat;
 
+import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
-import com.lowdragmc.entitystudio.runtime.collision.CollisionQueries;
-import com.lowdragmc.entitystudio.runtime.collision.CollisionQueries.Contact;
+import com.lowdragmc.entitystudio.runtime.collision.Collision;
+import com.lowdragmc.entitystudio.runtime.collision.CollisionQuery;
+import com.lowdragmc.entitystudio.runtime.collision.HitResult;
+import com.lowdragmc.entitystudio.runtime.collision.OverlapResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * {@link AttackWindow.Query} against a level's collision world — the game's answer to the two
- * questions. The channels and the exclusion are fixed for the window; the collector is the
- * window's own, so a tick that meets nothing allocates nothing.
+ * {@link AttackWindow.Query} against a level — the collision layer ({@link Collision}) asked as the
+ * attack's channel (doc 41 §7.3): whoever answers {@code es:attack} is a candidate, a shield that
+ * blocks it cuts the sweep, a wall that blocks it cuts the sweep, and an entity with live hurt boxes
+ * is met by them rather than by its box.
  */
 public final class LevelSweepQuery implements AttackWindow.Query {
 
     private final Level level;
+    private final String channel;
+    private final String[] onlyObjectTypes;
     @Nullable
-    private final Entity attacker;
-    private final String queryChannel;
-    private final String targetChannel;
-    @Nullable
-    private final CollisionQueries.Exclusion exclude;
-    private final boolean plainBodies;
-    private final CollisionQueries.CastCollector collector = new CollisionQueries.CastCollector();
-    private final List<PlainBodies.PlainHit> plain = new ArrayList<>(2);
+    private final AttackExclusion exclude;
+    private final List<HitResult> hits = new ArrayList<>(4);
+    private final List<OverlapResult> overlaps = new ArrayList<>(4);
 
     /**
-     * @param attacker      whose swing — left out of the plain pass, which asks the level rather
-     *                      than the collision world and so has to be told
-     * @param queryChannel  what the attack volume <i>is</i> — {@code es:attack}, so a volume that
-     *                      ignores attacks is not found and one that blocks them stops the sweep
-     * @param targetChannel what it is looking for — {@code es:hurt}
-     * @param plainBodies   whether entities carrying no volume of ours are hit as their own box
+     * @param channel         what the swing asks as — the swung volume's object type, {@code es:attack}
+     * @param onlyObjectTypes the object types it may hit; empty for everything that answers the channel
      */
-    public LevelSweepQuery(Level level, @Nullable Entity attacker, String queryChannel, String targetChannel,
-                           @Nullable CollisionQueries.Exclusion exclude, boolean plainBodies) {
+    public LevelSweepQuery(Level level, String channel, List<String> onlyObjectTypes,
+                           @Nullable AttackExclusion exclude) {
         this.level = level;
-        this.attacker = attacker;
-        this.queryChannel = queryChannel;
-        this.targetChannel = targetChannel;
+        this.channel = channel;
+        this.onlyObjectTypes = onlyObjectTypes.toArray(String[]::new);
         this.exclude = exclude;
-        this.plainBodies = plainBodies;
     }
 
     @Override
-    public List<Contact> cast(EsShape shape, double fromX, double fromY, double fromZ, Quaternionf rotation,
-                              double toX, double toY, double toZ) {
-        return CollisionQueries.cast(level, shape, fromX, fromY, fromZ, rotation, toX, toY, toZ,
-                queryChannel, targetChannel, exclude, collector);
+    public List<HitResult> cast(EsShape shape, double fromX, double fromY, double fromZ, Quaternionf rotation,
+                                double toX, double toY, double toZ) {
+        return filtered(Collision.sweep(level, shape, rotation, new Vec3(fromX, fromY, fromZ),
+                new Vec3(toX, toY, toZ))).multi(hits);
     }
 
     @Override
-    public List<Contact> overlap(EsShape shape, double x, double y, double z, Quaternionf rotation) {
-        return CollisionQueries.overlapContacts(level, shape, x, y, z, rotation,
-                queryChannel, targetChannel, exclude, collector);
-    }
-
-    @Override
-    public List<PlainBodies.PlainHit> plain(EsShape shape, double fromX, double fromY, double fromZ,
-                                            double toX, double toY, double toZ) {
-        plain.clear();
-        if (plainBodies) {
-            PlainBodies.sweep(level, attacker, shape, fromX, fromY, fromZ, toX, toY, toZ,
-                    targetChannel, exclude, plain);
+    public List<HitResult> overlap(EsShape shape, double x, double y, double z, Quaternionf rotation) {
+        hits.clear();
+        Vec3 at = new Vec3(x, y, z);
+        for (OverlapResult found : filtered(Collision.overlap(level, shape, rotation, at)).world(false).multi(overlaps)) {
+            Entity entity = found.entity();
+            Vec3 point = found.volume() != null ? found.volume().worldPositionAbsolute()
+                    : entity != null ? centreOf(entity.getBoundingBox()) : at;
+            Vector3f normal = new Vector3f((float) (point.x - x), (float) (point.y - y), (float) (point.z - z));
+            if (normal.lengthSquared() > 1.0E-12f) {
+                normal.normalize();
+            } else {
+                normal.set(0f, 1f, 0f);
+            }
+            hits.add(new HitResult(entity, found.volume(), found.blockPos(), null, found.objectType(), at, point,
+                    normal, 0f, 0.0, at, at, found.blocking(), true, null));
         }
-        return plain;
+        return hits;
+    }
+
+    private <Q extends CollisionQuery<Q>> Q filtered(Q query) {
+        // ⚠️ The attacker is not simply ignored: whether it is hit is the exclusion's to say (Hit Self)
+        query.byChannel(channel.isEmpty() ? CollisionChannels.ATTACK_ID : channel);
+        if (exclude != null) {
+            query.filter(entity -> !exclude.excludes(entity));
+        }
+        if (onlyObjectTypes.length > 0) {
+            query.onlyObjectTypes(onlyObjectTypes);
+        }
+        return query;
+    }
+
+    private static Vec3 centreOf(AABB box) {
+        return box.getCenter();
     }
 }

@@ -230,7 +230,7 @@ public final class ProjectileColliderGameTest {
         assertTrue(helper, "it starts hittable",
                 throwAt(helper, pig, 2.0).getType() == HitResult.Type.ENTITY);
 
-        collider.setResponse(CollisionChannels.VANILLA_HIT_ID,
+        collider.setResponse(CollisionChannels.VANILLA_AIM_ID,
                 com.lowdragmc.entitystudio.core.collision.ChannelResponse.IGNORE);
         ESGameTestHelpers.tick(pig);
 

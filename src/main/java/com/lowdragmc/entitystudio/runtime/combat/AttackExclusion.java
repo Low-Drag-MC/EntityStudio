@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.runtime.combat;
 
-import com.lowdragmc.entitystudio.runtime.collision.CollisionQueries;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
@@ -16,7 +15,7 @@ import org.jetbrains.annotations.Nullable;
  * <p>One object per window, no allocation per contact — the sweep asks this for every volume it
  * passes.
  */
-public final class AttackExclusion implements CollisionQueries.Exclusion {
+public final class AttackExclusion {
 
     @Nullable
     private final Entity attacker;
@@ -32,7 +31,7 @@ public final class AttackExclusion implements CollisionQueries.Exclusion {
         this.hitAllies = hitAllies;
     }
 
-    @Override
+    /** Whether this attack leaves {@code entity} out. */
     public boolean excludes(@Nullable Entity entity) {
         if (entity == null || attacker == null) {
             return false;
@@ -48,8 +47,8 @@ public final class AttackExclusion implements CollisionQueries.Exclusion {
 
     /**
      * Minecraft's own answer to "are these two on the same side": a scoreboard team, or a tamed
-     * animal and its owner ({@code Entity.isAlliedTo}, overridden by {@code TamableAnimal} and
-     * {@code Mob}). Two entities on no team are not allied, so nothing is excluded by this unless
+     * animal and its owner ({@code Entity.isAlliedTo}, overridden only by {@code TamableAnimal},
+     * {@code AbstractIllager} and {@code Evoker}). Two entities on no team are not allied, so nothing is excluded by this unless
      * somebody said so.
      *
      * <p>⚠️ Asked <b>both ways round</b>, because vanilla's is not symmetric: a wolf answers that it

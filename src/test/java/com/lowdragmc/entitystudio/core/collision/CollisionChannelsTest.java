@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -101,12 +102,13 @@ class CollisionChannelsTest {
         assertEquals(0L, CollisionChannels.bit(""));
     }
 
-    /** The four this mod ships are all there, and each has a bit of its own. */
+    /** The seven this mod ships are all there, and each has a bit of its own. */
     @Test
-    void bootstrapClaimsTheShippedFour() {
+    void bootstrapClaimsTheShippedSeven() {
         CollisionChannels.bootstrap();
-        List<String> shipped = List.of(CollisionChannels.ATTACK_ID, CollisionChannels.HURT_ID,
-                CollisionChannels.TRIGGER_ID, CollisionChannels.VANILLA_HIT_ID);
+        List<String> shipped = List.of(CollisionChannels.WORLD_ID, CollisionChannels.BODY_ID,
+                CollisionChannels.HURT_ID, CollisionChannels.ATTACK_ID, CollisionChannels.TRIGGER_ID,
+                CollisionChannels.VISIBILITY_ID, CollisionChannels.VANILLA_AIM_ID);
 
         long combined = 0L;
         for (String id : shipped) {
@@ -125,6 +127,51 @@ class CollisionChannelsTest {
         List<String> ids = CollisionChannels.ids();
         assertThrows(UnsupportedOperationException.class, () -> ids.add("estest:sneaky"));
         assertEquals(ids, CollisionChannels.ids(), "and the registry is unchanged");
+    }
+
+    /**
+     * <b>Object channels are what a volume is; trace channels only what a query asks as</b> — and the
+     * kind is the one the first registration gave.
+     */
+    @Test
+    void theShippedChannelsHaveTheirKinds() {
+        CollisionChannels.bootstrap();
+        assertEquals(CollisionChannels.Kind.OBJECT, CollisionChannels.kind(CollisionChannels.HURT_ID));
+        assertEquals(CollisionChannels.Kind.OBJECT, CollisionChannels.kind(CollisionChannels.BODY_ID));
+        assertEquals(CollisionChannels.Kind.TRACE, CollisionChannels.kind(CollisionChannels.VANILLA_AIM_ID));
+        assertEquals(CollisionChannels.Kind.TRACE, CollisionChannels.kind(CollisionChannels.VISIBILITY_ID));
+        assertTrue(CollisionChannels.ids(CollisionChannels.Kind.OBJECT).contains(CollisionChannels.WORLD_ID));
+        assertFalse(CollisionChannels.ids(CollisionChannels.Kind.OBJECT).contains(CollisionChannels.VANILLA_AIM_ID),
+                "a trace channel is never offered as a volume's type");
+
+        CollisionChannels.register("estest:kind_first", CollisionChannels.Kind.TRACE, ChannelResponse.BLOCK);
+        CollisionChannels.register("estest:kind_first", CollisionChannels.Kind.OBJECT, ChannelResponse.IGNORE);
+        assertEquals(CollisionChannels.Kind.TRACE, CollisionChannels.kind("estest:kind_first"),
+                "a second registration of the same id changes nothing");
+        assertEquals(ChannelResponse.BLOCK, CollisionChannels.defaultResponse("estest:kind_first"));
+    }
+
+    /**
+     * ⭐ <b>A redirected name is the channel it points at</b> — the same bit, the same default — so an
+     * asset that still says {@code es:vanilla_hit} is found by vanilla's aiming.
+     */
+    @Test
+    void theOldVanillaNameIsRedirected() {
+        CollisionChannels.bootstrap();
+        assertEquals(CollisionChannels.VANILLA_AIM_ID,
+                CollisionChannels.canonical(CollisionChannels.LEGACY_VANILLA_HIT_ID));
+        assertEquals(CollisionChannels.bit(CollisionChannels.VANILLA_AIM_ID),
+                CollisionChannels.bit(CollisionChannels.LEGACY_VANILLA_HIT_ID));
+        assertFalse(CollisionChannels.ids().contains(CollisionChannels.LEGACY_VANILLA_HIT_ID),
+                "a redirect claims no bit of its own");
+    }
+
+    /** A new registration moves the version, which is what a cached mask checks. */
+    @Test
+    void registeringMovesTheVersion() {
+        int before = CollisionChannels.version();
+        CollisionChannels.register("estest:version_bump");
+        assertTrue(CollisionChannels.version() > before);
     }
 
     // ⚠️ There is deliberately no test of the 64-channel ceiling. Writing one means registering
