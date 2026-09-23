@@ -96,6 +96,74 @@ class PrefabFileTest {
         assertFalse(PrefabFile.toTag(new ESObject("root")).contains("generated"));
     }
 
+    // ---- import generations: what an import writes changing, apart from the format (doc 42 §8) ----
+
+    /** Takes the generation out of a file, the way one an earlier import wrote looks on disk. */
+    private static void fromAnEarlierGeneration(File file) throws Exception {
+        CompoundTag tag = NbtIo.read(file.toPath());
+        tag.remove("importGeneration");
+        NbtIo.write(tag, file.toPath());
+    }
+
+    @Test
+    void anImportOfAnEarlierGenerationMayBeRegenerated() throws Exception {
+        PrefabFile generated = file("fox");
+        assertTrue(generated.writeGenerated(new ESObject("fox")));
+        fromAnEarlierGeneration(generated.file());
+        assertEquals(PrefabFile.VERSION, generated.version(), "a current format");
+        assertTrue(generated.mayBeRegenerated(),
+                "but a copy of the model where an import now writes a variant of it — nobody's work, so written again");
+    }
+
+    @Test
+    void aPersonsFileIsNotOfAnyGeneration() throws Exception {
+        PrefabFile saved = file("fox");
+        assertTrue(saved.writeGenerated(new ESObject("fox")));
+        assertTrue(saved.write(new ESObject("fox, edited")));
+        fromAnEarlierGeneration(saved.file());
+        assertFalse(saved.mayBeRegenerated(), "a generation older than the import's is no reason to touch it");
+    }
+
+    @Test
+    void theLoaderWritesAnEarlierGenerationAgainAtTheCurrentOne() throws Exception {
+        AssetsDir.pointAt(dir);
+        ResourceLocation id = PrefabLoader.defaultId("fox");
+        assertTrue(PrefabLoader.writeGenerated(id, () -> new ESObject("a copy of the model")));
+        fromAnEarlierGeneration(PrefabLoader.fileFor(id));
+
+        assertTrue(PrefabLoader.writeGenerated(id, () -> new ESObject("a variant of it")));
+        assertEquals("a variant of it", new PrefabFile(PrefabLoader.fileFor(id)).readTree().name());
+        assertFalse(new PrefabFile(PrefabLoader.fileFor(id)).mayBeRegenerated(), "and then it is current");
+    }
+
+    // ---- the model prefab: an import's derived output (doc 42 §8) ----
+
+    @Test
+    void aModelPrefabSaysItIsOne() {
+        CompoundTag model = PrefabFile.modelTag(new ESObject("fox"));
+        assertTrue(PrefabFile.isModel(model));
+        assertEquals("fox", PrefabFile.fromTag(model).name(), "and reads as any prefab does");
+    }
+
+    /** Saving through the editor must not make a person's prefab look like an import's model. */
+    @Test
+    void theDocumentFormatIsNeverAModel() {
+        assertFalse(PrefabFile.isModel(PrefabFile.toTag(new ESObject("fox"))));
+        assertFalse(PrefabFile.isModel(null));
+    }
+
+    @Test
+    void aModelPrefabOnDiskIsOne() throws Exception {
+        PrefabFile model = file("model_fox");
+        NbtIo.write(PrefabFile.modelTag(new ESObject("fox")), model.file().toPath());
+        PrefabFile variant = file("fox");
+        assertTrue(variant.write(new ESObject("fox")));
+
+        assertTrue(model.isModel());
+        assertFalse(variant.isModel());
+        assertFalse(file("absent").isModel());
+    }
+
     // ---- the loader's end, which is what the importer actually calls ----
 
     @Test

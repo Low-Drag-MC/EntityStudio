@@ -7,8 +7,13 @@ import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ImportedIds;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabBaker;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabInstanceRecord;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
 import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
 import com.lowdragmc.entitystudio.runtime.asset.MaterialCodec;
 import com.lowdragmc.entitystudio.runtime.asset.MeshCodec;
@@ -19,13 +24,16 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.Tag;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.resources.ResourceLocation;
 import com.lowdragmc.lowdraglib2.Platform;
 
 import java.io.File;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * The derived-resource cache — Unity Library/ analog. Each {@link SourceModel} parses into
@@ -93,18 +101,20 @@ public final class SourceCache {
     }
 
     /**
-     * Writes a default prefab for a freshly parsed source, if one does not exist yet
-     * (design doc 17 Q2).
+     * Writes what an import makes of a freshly parsed source (design doc 17 Q2, doc 42 §8): its
+     * <b>model prefab</b>, every time, and a <b>default prefab</b> — a variant of the model — when
+     * there is none yet.
      *
      * <p>{@code PrefabBuilder} already produces exactly the tree a character needs — a renderer per
      * mesh, an animation component, the authored unit height — it simply had nowhere to put it.
      * Landing it as a real {@code .esprefab} is what makes "import a model, get something an entity
      * can reference" true without any special-case code downstream.
      *
-     * <p>Only when absent: re-importing must not discard whatever the author has since done to it.
-     * The one exception is a file an import wrote with an older format version <b>and nobody has
-     * saved since</b>, which the importer can reproduce exactly — see
-     * {@link PrefabFile#mayBeRegenerated}. ⚠️ It used to be any older file at this path, which is
+     * <p>The model prefab is derived data, as the cache is, so it is written again whenever what it
+     * says changed. The default prefab is where an author starts and is never overwritten once a
+     * person has saved it. The one exception is a file an import wrote at an older format version or
+     * import generation <b>and nobody has saved since</b>, which the importer can reproduce exactly —
+     * see {@link PrefabFile#mayBeRegenerated}. ⚠️ It used to be any older file at this path, which is
      * how a version bump would have overwritten the prefab an author built on top of the import.
      */
     private static void ensureDefaultPrefab(SourceModel source) {
@@ -118,22 +128,34 @@ public final class SourceCache {
                     raw, PrefabLoader.NAMING_RULE);
             return;
         }
+        // the builder parents what it makes under the object it is given; the prefab's root IS that
+        // model root, so the unit height and the animation component are on the root an entity sees.
+        // Null = nothing renderable in this source, which is not an error
+        ESObject built = PrefabBuilder.instantiate(new ESObject(base), source);
+        if (built == null) {
+            return;
+        }
+        built.setParent(null, false);
+        // through the editor's library when there is one: writing there drops every template built
+        // from the file, so a document holding a variant of the model sees the re-import at once
+        PrefabUtility.Library library = PrefabAssets.client().prefabLibrary();
+        if (library == null) {
+            library = new PrefabLoader.Cache();
+        }
+        ResourceLocation modelId = modelPrefabId(base);
+        if (!writeModelPrefab(modelId, ImportedIds.assign(built, source.uuid()), library, raw)) {
+            return;
+        }
         var id = PrefabLoader.defaultId(base);
         File target = PrefabLoader.fileFor(id);
         boolean existed = target.isFile();
-        boolean written = PrefabLoader.writeGenerated(id, () -> {
-            // the builder parents what it makes under the object it is given; the prefab's root IS
-            // that model root, so the unit height and the animation component are on the root an
-            // entity sees. Null = nothing renderable in this source, which is not an error
-            var modelRoot = PrefabBuilder.instantiate(new ESObject(base), source);
-            if (modelRoot != null) {
-                modelRoot.setParent(null, false);
-            }
-            return modelRoot;
-        });
+        PrefabBaker baker = new PrefabBaker(library);
+        // one occurrence of the model, answering to the same ids however often this is written
+        UUID instance = UUID.nameUUIDFromBytes(("variant|" + source.uuid()).getBytes(StandardCharsets.UTF_8));
+        boolean written = PrefabLoader.writeGenerated(id, () -> baker.place(PrefabInstanceRecord.of(modelId, instance)));
         if (written) {
-            EntityStudio.LOGGER.info("[studio] {} default prefab {}",
-                    existed ? "regenerated outdated" : "generated", target.getName());
+            EntityStudio.LOGGER.info("[studio] {} default prefab {}, a variant of {}",
+                    existed ? "regenerated outdated" : "generated", target.getName(), modelId);
         }
     }
 
@@ -188,6 +210,41 @@ public final class SourceCache {
         } catch (Exception e) {
             return false;
         }
+    }
+
+    /**
+     * Writes a source's model prefab when what it says changed — so a re-import that changes nothing
+     * does not look like a changed source to every document holding a variant of it — and never over
+     * a file a person made at that path.
+     *
+     * @param model the import's tree, answering to the ids an import gives it ({@link ImportedIds})
+     * @return whether the model prefab is there to make a variant of
+     */
+    private static boolean writeModelPrefab(ResourceLocation modelId, ESObject model, PrefabUtility.Library library,
+                                            String raw) {
+        CompoundTag tag = PrefabFile.modelTag(model);
+        CompoundTag existing = library.read(modelId);
+        if (existing != null && !PrefabFile.isModel(existing)) {
+            EntityStudio.LOGGER.warn("[studio] {} is where {}'s model prefab goes, but a person made it; "
+                    + "it is left alone, and no default prefab is made from it", PrefabLoader.fileFor(modelId), raw);
+            return false;
+        }
+        if (tag.equals(existing)) {
+            return true;
+        }
+        if (!library.write(modelId, tag)) {
+            return false;
+        }
+        EntityStudio.LOGGER.info("[studio] {} model prefab {}", existing == null ? "generated" : "re-generated", modelId);
+        return true;
+    }
+
+    /**
+     * Where a source's model prefab lives — {@code entitystudio:model/<name>}, beside the default
+     * prefab named after the source, which is a variant of it.
+     */
+    public static ResourceLocation modelPrefabId(String base) {
+        return PrefabLoader.defaultId("model/" + base);
     }
 
     /** Parses (or re-parses when stale) a source into its cache. */

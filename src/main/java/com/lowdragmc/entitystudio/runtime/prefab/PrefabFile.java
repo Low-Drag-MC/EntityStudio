@@ -58,6 +58,23 @@ public record PrefabFile(File file) {
      */
     public static final int VERSION = 8;
 
+    /**
+     * <b>What an import writes, by generation</b> — apart from {@link #VERSION}, which is the format.
+     *
+     * <p>1 — a source's default prefab is a <b>variant</b> of its model prefab (doc 42 §8): a record
+     * of the model and nothing else, where it used to be a copy of the model's whole tree. A default
+     * an import wrote at an earlier generation and nobody has saved since is written again, as the
+     * variant; one a person saved never is.
+     */
+    public static final int IMPORT_GENERATION = 1;
+    private static final String IMPORT_GENERATION_KEY = "importGeneration";
+    /**
+     * Present, and true, on a <b>model prefab</b>: what an import makes of a model, written again at
+     * every import — derived data, like the cache it is built from. Nobody edits one; a variant of it
+     * is what an author works on (doc 42 §8, Unity's model prefab).
+     */
+    private static final String MODEL_KEY = "model";
+
     /** Display name: the file name without the extension. */
     public String name() {
         String fileName = file.getName();
@@ -89,7 +106,32 @@ public record PrefabFile(File file) {
             return true;
         }
         CompoundTag tag = readQuietly();
-        return tag != null && tag.getBoolean(GENERATED_KEY) && tag.getInt(VERSION_KEY) < VERSION;
+        return tag != null && tag.getBoolean(GENERATED_KEY)
+                && (tag.getInt(VERSION_KEY) < VERSION || tag.getInt(IMPORT_GENERATION_KEY) < IMPORT_GENERATION);
+    }
+
+    /** Whether this is a model prefab — an import's derived output, see {@link #MODEL_KEY}. */
+    public boolean isModel() {
+        CompoundTag tag = readQuietly();
+        return tag != null && isModel(tag);
+    }
+
+    /** Whether a saved prefab's tag is a model prefab's. */
+    public static boolean isModel(@Nullable CompoundTag tag) {
+        return tag != null && tag.getBoolean(MODEL_KEY);
+    }
+
+    /**
+     * A model prefab's saved form: {@code root} as a prefab, marked as an import's derived output.
+     * Whoever writes it compares first ({@code SourceCache}): written again only when what it says
+     * changed, so a start-up that re-imports nothing does not look like a changed source to every
+     * document holding a variant — and never over a file a person made at that path.
+     */
+    public static CompoundTag modelTag(ESObject root) {
+        CompoundTag tag = toTag(root);
+        tag.putBoolean(GENERATED_KEY, true);
+        tag.putBoolean(MODEL_KEY, true);
+        return tag;
     }
 
     @Nullable
@@ -147,6 +189,7 @@ public record PrefabFile(File file) {
     public boolean writeGenerated(ESObject root) {
         CompoundTag tag = toTag(root);
         tag.putBoolean(GENERATED_KEY, true);
+        tag.putInt(IMPORT_GENERATION_KEY, IMPORT_GENERATION);
         return writeTag(tag);
     }
 

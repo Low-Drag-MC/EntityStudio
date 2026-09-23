@@ -2,7 +2,9 @@ package com.lowdragmc.entitystudio.gui.editor.view;
 
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
+import com.lowdragmc.entitystudio.gui.editor.importer.ModelImporter;
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
+import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
@@ -385,6 +387,17 @@ public class HierarchyView extends View {
     // ------------------------------------------------------------------ source model drop
 
     private void instantiate(ESObject parent, SourceModel source) {
+        // the model's own prefab, placed — an occurrence of it, which follows the model through every
+        // re-import (doc 42 §8), where a copy of its tree would be frozen as it was the day it was dropped
+        String base = PrefabLoader.nameFrom(ModelImporter.baseName(source.fileName()));
+        if (editor != null && base != null) {
+            ResourceLocation model = SourceCache.modelPrefabId(base);
+            if (PrefabLoader.fileFor(model).isFile()) {
+                editor.prefabs.instantiate(parent, model);
+                return;
+            }
+        }
+        // no model prefab: a source whose name no prefab can have, which the import said as it skipped it
         ESObject created = PrefabBuilder.instantiate(parent, source);
         if (created != null) {
             select(created);

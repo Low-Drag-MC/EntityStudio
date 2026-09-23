@@ -1070,6 +1070,15 @@ public class ESObject implements ESTarget {
             return data;
         }
 
+        /**
+         * The id the copy of {@code component} answers to — its own, as a component is always
+         * addressed through its object. An import re-identifying what it built is the one caller
+         * that decides otherwise (doc 42 §2.4).
+         */
+        default UUID componentIdOf(ESObject original, ESComponent component) {
+            return component.id();
+        }
+
         /** Told once the copy of {@code original} exists, components and children included. */
         default void copied(ESObject original, ESObject copy) {
         }
@@ -1110,7 +1119,7 @@ public class ESObject implements ESTarget {
             clone.deserialize(plan.componentData(this, component, component.serialize()));
             // the copy's component is that component, in another tree. ⚠️ Before addComponent: the
             // server swap in there takes the id it finds
-            clone.setId(component.id());
+            clone.setId(plan.componentIdOf(this, component));
             copy.addComponent(clone);
         }
         for (ESObject child : children) {
