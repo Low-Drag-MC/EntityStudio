@@ -982,6 +982,13 @@ public class CharacterScenario implements UIScenario {
             sc.server().getCommands().performPrefixedCommand(source, "es clear");
             sc.player().setGameMode(GameType.CREATIVE);
             restoreWorld(sc);
+            // ⚠️⚠️ And the abilities by hand: the flight group above took `mayfly` away from a
+            // player who was ALREADY creative, and setGameMode to the mode a player is in changes
+            // nothing (changeGameModeForPlayer returns false before touching the abilities). The
+            // next scenario got a creative player who could not fly — es_flight_toggle waited 15 s
+            // for a take-off that its own setGameMode(CREATIVE) could not re-enable either.
+            GameType.CREATIVE.updatePlayerAbilities(sc.player().getAbilities());
+            sc.player().onUpdateAbilities();
         });
     }
 

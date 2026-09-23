@@ -77,6 +77,10 @@ public class FlightToggleScenario implements UIScenario {
         s.setGameMode(GameType.CREATIVE)
                 .server("put the player in the air, out of contact with the ground", sc -> {
                     ServerPlayer player = sc.player();
+                    // ⚠️ The permission by hand, not only through setGameMode above: that is a
+                    // no-op for a player already in creative, so one a previous scenario had taken
+                    // `mayfly` from stayed grounded, and the double tap below toggled nothing
+                    player.getAbilities().mayfly = true;
                     player.getAbilities().flying = false;
                     player.onUpdateAbilities();
                     player.connection.teleport(player.getX(), player.getY() + 12, player.getZ(),
