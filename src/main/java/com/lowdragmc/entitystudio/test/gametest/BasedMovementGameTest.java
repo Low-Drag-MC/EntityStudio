@@ -252,7 +252,7 @@ public final class BasedMovementGameTest {
         Boat boat = platform(helper, new BlockPos(2, 3, 2));
         StudioEntity rider = riderOn(helper, boat);
         MovementComponent mover = rider.movement();
-        mover.settings().common().ignoreBaseRotation = true;
+        mover.settings().characterMovement().ignoreBaseRotation = true;
         rider.setPos(boat.getX() + 0.5, rider.getY(), boat.getZ());
         ESGameTestHelpers.tick(rider);
         float from = mover.yaw();

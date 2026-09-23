@@ -48,7 +48,7 @@ public class MovementSettingsScenario implements UIScenario {
     private static final String MOVER = "character_movement";
 
     /** The group titles, as {@code MovementSettings.displayName()} resolves them. */
-    private static final String COMMON = "Common Settings";
+    private static final String CHARACTER = "Character Movement";
     private static final String STANCE = "Stance Settings";
     private static final String PLANE = "Planar Constraint";
     private static final String SWIMMING = "Swimming Settings";
@@ -87,7 +87,7 @@ public class MovementSettingsScenario implements UIScenario {
                 .check("the five the shipped modes between them declared are all drawn", ctx -> {
                     List<String> titles = groupTitles(ctx);
                     ctx.log("inspector groups: " + titles);
-                    return titles.contains(COMMON) && titles.contains(STANCE)
+                    return titles.contains(CHARACTER) && titles.contains(STANCE)
                             && titles.contains(PLANE) && titles.contains(SWIMMING)
                             && titles.contains(FLIGHT);
                 })
@@ -117,7 +117,7 @@ public class MovementSettingsScenario implements UIScenario {
         // ⚠️ One group open at a time, folded again afterwards: the Inspector shares its column
         // with the Hierarchy and five open groups of movement numbers run well past the bottom of
         // it, where the runner reports a row as occluded rather than as missing.
-        unfoldedCheck(s, COMMON, "the walk speed and the three mode names", COMMON,
+        unfoldedCheck(s, CHARACTER, "the walk speed and the three mode names", CHARACTER,
                 "Walk Speed", "Ground Mode", "Air Mode", "Swimming Mode");
         // ⭐⭐⭐ The headline of the refactor, seen from the Inspector: the swim numbers are a
         // bundle of their own, which is the only reason a slow can reach them.
@@ -146,11 +146,11 @@ public class MovementSettingsScenario implements UIScenario {
         // ⚠️ Through the idempotent helper rather than a bare toggle: a bare one closes the group
         // whenever the previous step left it open, and a closed group's rows are still in the tree
         // — laid out at a few pixels wide, where a click lands on the pane behind them.
-        unfold(s, COMMON);
+        unfold(s, CHARACTER);
 
         s.group("the rows drive the live mover", g -> {
             g.step("click into the walk speed row", ctx -> {
-                NumberConfigurator row = (NumberConfigurator) rowIn(ctx, COMMON, "Walk Speed");
+                NumberConfigurator row = (NumberConfigurator) rowIn(ctx, CHARACTER, "Walk Speed");
                 ctx.require("the walk speed row is there", row != null);
                 ctx.put(SPEED_TEXT, row.textField.getRawText());
                 // ⚠️ Through clickPointInside, which requires the point to be inside the drawn
@@ -162,7 +162,7 @@ public class MovementSettingsScenario implements UIScenario {
                 ctx.input().mouseDown(at[0], at[1], 0);
                 ctx.input().mouseUp(at[0], at[1], 0);
             }).check("it took the keyboard", ctx -> {
-                NumberConfigurator row = (NumberConfigurator) rowIn(ctx, COMMON, "Walk Speed");
+                NumberConfigurator row = (NumberConfigurator) rowIn(ctx, CHARACTER, "Walk Speed");
                 return row != null && row.textField.isFocused()
                         && row.textField.getRawText().equals(ctx.get(SPEED_TEXT));
             });
@@ -176,7 +176,7 @@ public class MovementSettingsScenario implements UIScenario {
                 });
             }
             g.check("the field emptied and the row survived it", ctx -> {
-                NumberConfigurator row = (NumberConfigurator) rowIn(ctx, COMMON, "Walk Speed");
+                NumberConfigurator row = (NumberConfigurator) rowIn(ctx, CHARACTER, "Walk Speed");
                 ctx.log("walk speed field reads '"
                         + (row == null ? "<gone>" : row.textField.getRawText()) + "'");
                 return row != null && row.textField.getRawText().isEmpty()
@@ -184,12 +184,12 @@ public class MovementSettingsScenario implements UIScenario {
             }).step("type '9'", ctx -> ctx.input().charTyped('9', 0))
                     // ⭐ The claim: the group the Inspector drew is wired to the settings bundle the
                     // solver reads, not to a copy the panel made while building the group.
-                    .check("and the mover's own common settings took it", ctx -> {
+                    .check("and the mover's own character bundle took it", ctx -> {
                         MovementComponent mover = mover(ctx);
                         ctx.log("mover walk speed = "
-                                + (mover == null ? "<no mover>" : mover.settings().common().maxSpeed));
+                                + (mover == null ? "<no mover>" : mover.settings().characterMovement().maxSpeed));
                         return mover != null
-                                && Math.abs(mover.settings().common().maxSpeed - 9f) < 1e-4f;
+                                && Math.abs(mover.settings().characterMovement().maxSpeed - 9f) < 1e-4f;
                     });
         });
 

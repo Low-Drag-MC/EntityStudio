@@ -328,7 +328,7 @@ class MoveSolverTest {
         for (int i = 0; i < 40; i++) {
             MoveSolver.step(state, forward(1f), new MoveEnv(), settings, modes, world, scratch);
         }
-        assertEquals(settings.common().maxSpeed, state.horizontalSpeed(), 0.05f,
+        assertEquals(settings.characterMovement().maxSpeed, state.horizontalSpeed(), 0.05f,
                 "should have reached walk speed");
 
         for (int i = 0; i < 40; i++) {
@@ -448,7 +448,7 @@ class MoveSolverTest {
     void aRaisedJumpBudgetAllowsASecondJump() {
         ModeTable modes = humanoid();
         SharedSettings settings = SharedSettings.defaults();
-        settings.common().maxJumps = 2;
+        settings.characterMovement().maxJumps = 2;
         MoveState state = grounded();
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
         FlatWorld world = new FlatWorld();

@@ -1219,7 +1219,7 @@ public final class CharacterExample {
         // Whatever the caller asked for. It is authored data on the prefab from here on — an author
         // changes it in the Inspector like any other setting, and it is inert on a copy nobody is
         // steering, so the same file spawned as an NPC faces where it walks whatever this says.
-        mover.settings().common().orientToMovement = orientToMovement;
+        mover.settings().characterMovement().orientToMovement = orientToMovement;
         root.addComponent(mover);
         // What a person able to move it looks like: a script that says what the keys mean, and a
         // declaration of which key set is live while this prefab is on somebody. Two components,

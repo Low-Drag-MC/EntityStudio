@@ -13,7 +13,7 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  * <h2>⚠️ Multipliers where Unreal has absolutes, and that is the whole point of this refactor</h2>
  *
  * <p>Unreal's are absolute: {@code CrouchingMaxSpeed = 200}, written over
- * {@code CommonLegacySettings->MaxSpeed} by {@code FStanceModifier::ApplyMovementSettings} and put
+ * {@code UCommonLegacyMovementSettings::MaxSpeed} by {@code FStanceModifier::ApplyMovementSettings} and put
  * back from the class default when the modifier ends. That has two consequences here, and both are
  * why ours are ratios:
  *
@@ -36,10 +36,10 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  * body's shape rather than to movement — {@code BodyShapes} resolves a shape per stance, and a
  * second copy of the number here could disagree with the collider actually in use.
  */
-public final class StanceSettings implements MovementSettings {
+public class StanceSettings implements MovementSettings {
 
     public static final MovementSettingsType<StanceSettings> TYPE =
-            MovementSettingsTypes.register("es:stance", StanceSettings::new);
+            MovementSettingsTypes.register("es:stance", StanceSettings.class, StanceSettings::new);
 
     /** Multiplier applied while sprinting. Vanilla is 1.3. */
     @Configurable(name = "es.movement.sprint_multiplier",

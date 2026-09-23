@@ -447,7 +447,7 @@ class TurnGeneratorTest {
         asked.flags |= com.lowdragmc.entitystudio.core.movement.MoveFlags.LOOK;
 
         SharedSettings held = SharedSettings.defaults();
-        held.common().turnBody = false;
+        held.characterMovement().turnBody = false;
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
         for (int tick = 0; tick < 4; tick++) {
             MoveSolver.step(state, asked, env, held, modes, new OpenAir(), scratch);

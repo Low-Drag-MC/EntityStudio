@@ -93,6 +93,11 @@ public abstract class MovementComponent extends ESComponent
      * <p>⚠️ Keyed by the settings type's id and never by position, for the reason the modes are:
      * registration order differs between installations once a third mod adds a bundle, and a
      * positional encoding would silently give one bundle another's numbers.
+     *
+     * <p>⚠️⚠️ And by the <b>root</b> type's id — the slot — not by the class that happens to fill it.
+     * A prefab saved while its mover carried the plain character bundle has to load into a mover
+     * that now carries a subclass of it, and the other way round: keyed by the class, either change
+     * would drop every number the author had set, with nothing to say so.
      */
     public static final String SETTINGS_KEY = "settings";
 
@@ -1264,8 +1269,8 @@ public abstract class MovementComponent extends ESComponent
         if (mode != null) {
             return mode.maxSpeed(state, settings);
         }
-        var common = settings.common();
-        return common == null ? 0f : common.maxSpeed;
+        var character = settings.characterMovement();
+        return character == null ? 0f : character.maxSpeed;
     }
 
     // ---- intent (Unreal's AddInputVector / ConsumeInputVector) ----
@@ -2867,8 +2872,8 @@ public abstract class MovementComponent extends ESComponent
         state.updateCurrentMovementBase();
         env.baseCarry.set((float) (state.locationX() - wasX), (float) (state.locationY() - wasY),
                 (float) (state.locationZ() - wasZ));
-        var common = effective.common();
-        env.baseCarryYaw = common != null && common.ignoreBaseRotation ? 0f
+        var character = effective.characterMovement();
+        env.baseCarryYaw = character != null && character.ignoreBaseRotation ? 0f
                 : MovementUtils.wrapDegrees(state.capturedBaseYaw() - wasYaw);
         state.setLocationWorld(wasX, wasY, wasZ);
     }
@@ -3211,7 +3216,7 @@ public abstract class MovementComponent extends ESComponent
         CompoundTag root = new CompoundTag();
         CompoundTag settingTags = new CompoundTag();
         for (MovementSettings bundle : settings.all()) {
-            put(settingTags, bundle.type().id(), bundle, provider);
+            put(settingTags, bundle.type().root().id(), bundle, provider);
         }
         if (!settingTags.isEmpty()) {
             root.put(SETTINGS_KEY, settingTags);
@@ -3241,7 +3246,7 @@ public abstract class MovementComponent extends ESComponent
         ModeTable table = modes();
         CompoundTag settingTags = root.getCompound(SETTINGS_KEY);
         for (MovementSettings bundle : settings.all()) {
-            read(settingTags, bundle.type().id(), bundle, provider);
+            read(settingTags, bundle.type().root().id(), bundle, provider);
         }
         CompoundTag modeTags = root.getCompound(MODES_KEY);
         for (MovementMode mode : table.all()) {

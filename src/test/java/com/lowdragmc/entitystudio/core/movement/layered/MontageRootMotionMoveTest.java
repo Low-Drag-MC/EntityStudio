@@ -179,7 +179,7 @@ class MontageRootMotionMoveTest {
         assertTrue(out.hasAngularVelocity, "this one really does turn");
         assertTrue(Math.abs(out.angularYaw) > 1f, "and by a real amount, got " + out.angularYaw);
         // ⚠️ And that the turn is an ANIMATION's. This move is the only thing that says so, and it
-        // is the one thing SharedSettings.common().allowTurnDuringRootMotion tests for — unmarked, the opt-in
+        // is the one thing SharedSettings.characterMovement().allowTurnDuringRootMotion tests for — unmarked, the opt-in
         // that lets a player keep steering during an attack would be about a kind of move that
         // never occurs, and would silently do nothing with every assertion above still green.
         assertTrue(out.angularIsRootMotion, "and it came out of a clip");
@@ -666,7 +666,7 @@ class MontageRootMotionMoveTest {
         Montage asset = montage(lunge);
         env.assets = library(asset, lunge);
         ModeTable modes = new ModeTable().put(new WalkingMode()).starting(MovementModes.WALKING);
-        settings.common().allowTurnDuringRootMotion = true;
+        settings.characterMovement().allowTurnDuringRootMotion = true;
 
         MoveState steered = new MoveState();
         steered.modeId = MovementModes.WALKING;

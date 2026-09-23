@@ -2,7 +2,7 @@ package com.lowdragmc.entitystudio.core.movement;
 
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
-import com.lowdragmc.entitystudio.core.movement.settings.CommonLegacySettings;
+import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.PlanarConstraintSettings;
 import com.lowdragmc.entitystudio.core.movement.turn.TurnGenerator;
 import org.joml.Vector3f;
@@ -57,7 +57,7 @@ public final class MoveSolver {
         // ⚠️ Null is not a fault — it is what a mover whose modes declared no shared numbers looks
         // like, which is Unreal's FindSharedSettings returning nullptr. What it means here is that
         // the solver has no opinion about turning or about planes, and the modes get on with it.
-        CommonLegacySettings common = settings.common();
+        CharacterMovementSettings character = settings.characterMovement();
         PlanarConstraintSettings plane = settings.get(PlanarConstraintSettings.TYPE);
         boolean constrained = plane != null && plane.constrainToPlane;
 
@@ -138,10 +138,10 @@ public final class MoveSolver {
             // the leash anyway. "Something else owns the facing" has to mean the solver proposes no
             // turn at all, not that it asks for a turn of zero and lets a rule override it.
             float targetYaw = MovementUtils.desiredYaw(state, scratch.slice, settings);
-            TurnGenerator turning = common != null && common.turnBody ? mode.turnGenerator() : null;
+            TurnGenerator turning = character != null && character.turnBody ? mode.turnGenerator() : null;
             if (turning == null) {
-                scratch.proposed.angularYaw = common == null ? 0f
-                        : MovementUtils.turnToward(state.yaw, targetYaw, common.turningRate,
+                scratch.proposed.angularYaw = character == null ? 0f
+                        : MovementUtils.turnToward(state.yaw, targetYaw, character.turningRate,
                                 scratch.slice.dt);
             } else {
                 // ⚠️ Pitch and roll targets are the body's own, so a generator that turns all three
@@ -168,7 +168,7 @@ public final class MoveSolver {
             }
             if (mix != null) {
                 merge(scratch.proposed, scratch.layered, mix, scratch.slice.dt,
-                        common != null && common.allowTurnDuringRootMotion);
+                        character != null && character.allowTurnDuringRootMotion);
             }
             // And what a move that ENDED this tick asked to leave behind — after the merge, and
             // ⚠️ unconditionally, because the tick a move ends on is a tick where `mix` is usually

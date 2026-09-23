@@ -13,7 +13,7 @@ import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.MovementSettingsType;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
-import com.lowdragmc.entitystudio.core.movement.settings.CommonLegacySettings;
+import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
@@ -53,7 +53,7 @@ public class SwimmingMode implements MovementMode {
      */
     @Override
     public List<MovementSettingsType<?>> sharedSettingsClasses() {
-        return List.of(CommonLegacySettings.TYPE, SwimmingSettings.TYPE);
+        return List.of(CharacterMovementSettings.TYPE, SwimmingSettings.TYPE);
     }
 
     @Override

@@ -1174,8 +1174,8 @@ public class EsMovementNodes {
         public void execute(ExecContext ctx) {
             Entity entity = victim(ctx);
             MovementComponent mover = entity == null ? null : DrivenEntities.drivingMover(entity);
-            if (mover != null && mover.settings().common() != null) {
-                mover.settings().common().allowTurnDuringRootMotion =
+            if (mover != null && mover.settings().characterMovement() != null) {
+                mover.settings().characterMovement().allowTurnDuringRootMotion =
                         ctx.getInput("allow", Boolean.class, false);
             } else if (entity != null) {
                 WarnOnce.warn("movement-node-nomover:Set Allow Turn During Root Motion",

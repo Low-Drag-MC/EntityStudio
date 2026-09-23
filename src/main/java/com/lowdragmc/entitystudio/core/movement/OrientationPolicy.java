@@ -47,15 +47,15 @@ public final class OrientationPolicy {
     /**
      * Writes the orientation into {@code out}, given what the producers put there.
      *
-     * @param settings the authored policy — {@code CommonLegacySettings.turnBody} and
-     *                 {@code CommonLegacySettings.maintainLastOrientation}
+     * @param settings the authored policy — {@code CharacterMovementSettings.turnBody} and
+     *                 {@code CharacterMovementSettings.maintainLastOrientation}
      */
     public void apply(MoveIntentBuilder out, SharedSettings settings) {
         if (out.orientationDecided()) {
             return;   // a producer had a specific opinion; the prefab's policy is the default, not a veto
         }
-        var common = settings.common();
-        if (common == null || !common.turnBody) {
+        var character = settings.characterMovement();
+        if (character == null || !character.turnBody) {
             out.orientToNothing();
             return;
         }
@@ -68,10 +68,10 @@ public final class OrientationPolicy {
             // mob's: the mob has no look direction, so it walks where it walks whatever the flag
             // says. Unreal never has to write this because everything it steers has a controller.
             boolean looking = (out.flags() & MoveFlags.LOOK) != 0;
-            lastAffirmative = common.orientToMovement || !looking ? pushYaw(out) : out.yaw();
+            lastAffirmative = character.orientToMovement || !looking ? pushYaw(out) : out.yaw();
             hasLastAffirmative = true;
             out.orientTo(lastAffirmative);
-        } else if (common.maintainLastOrientation && hasLastAffirmative) {
+        } else if (character.maintainLastOrientation && hasLastAffirmative) {
             // the release case: without this a body that was turning when the key came up stops
             // half way round, which reads as an animation fault and is an input one
             out.orientTo(lastAffirmative);

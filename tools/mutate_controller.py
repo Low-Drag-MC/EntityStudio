@@ -83,7 +83,7 @@ MUTATIONS = [
 
     ("*MergeRulesTest*",
      "the flag ships on",
-     "src/main/java/com/lowdragmc/entitystudio/core/movement/settings/CommonLegacySettings.java",
+     "src/main/java/com/lowdragmc/entitystudio/core/movement/settings/CharacterMovementSettings.java",
      "    public boolean allowTurnDuringRootMotion = false;",
      "    public boolean allowTurnDuringRootMotion = true;"),
 
@@ -123,7 +123,7 @@ MUTATIONS = [
     ("*TurnGeneratorTest*",
      "a generator overrules 'movement turns the body' being off",
      SOLVER,
-     "            TurnGenerator turning = common != null && common.turnBody"
+     "            TurnGenerator turning = character != null && character.turnBody"
      " ? mode.turnGenerator() : null;",
      "            TurnGenerator turning = mode.turnGenerator();"),
 

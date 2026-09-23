@@ -13,7 +13,7 @@ import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.MovementSettingsType;
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
-import com.lowdragmc.entitystudio.core.movement.settings.CommonLegacySettings;
+import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.StanceSettings;
 import com.lowdragmc.entitystudio.core.movement.turn.TurnGenerator;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
@@ -70,7 +70,7 @@ public class WalkingMode implements MovementMode {
      */
     @Override
     public List<MovementSettingsType<?>> sharedSettingsClasses() {
-        return List.of(CommonLegacySettings.TYPE, StanceSettings.TYPE);
+        return List.of(CharacterMovementSettings.TYPE, StanceSettings.TYPE);
     }
 
     /** It stands on floors and counts jumps — see {@link CharacterMoveBlock}. */
@@ -149,8 +149,8 @@ public class WalkingMode implements MovementMode {
 
     @Override
     public float maxSpeed(MoveState state, SharedSettings settings) {
-        CommonLegacySettings common = settings.common();
-        return common == null ? 0f : common.maxSpeed * stanceMultiplier(state, settings);
+        CharacterMovementSettings character = settings.characterMovement();
+        return character == null ? 0f : character.maxSpeed * stanceMultiplier(state, settings);
     }
 
     @Override
@@ -173,11 +173,11 @@ public class WalkingMode implements MovementMode {
         // into "is it crouching / is it sprinting", and reading that rather than the flags means
         // there is one definition of each: the number this scales by and the boolean a watcher is
         // told and an animation graph blends on cannot drift apart.
-        CommonLegacySettings common = settings.common();
-        if (common == null) {
+        CharacterMovementSettings character = settings.characterMovement();
+        if (character == null) {
             return;   // declared above and not there: nothing shared says how fast this walks
         }
-        float speed = common.maxSpeed * stanceMultiplier(state, settings);
+        float speed = character.maxSpeed * stanceMultiplier(state, settings);
         // The block underfoot, and the body's own attribute. speedFactor is where a potion of
         // Swiftness lands — vanilla scales the same walk by the same attribute, and before it was
         // read the attribute was sampled every tick and thrown away, so potions did nothing at all
@@ -203,12 +203,12 @@ public class WalkingMode implements MovementMode {
         out.velocity.set(state.velocity);
         out.delta.set(out.delta.x * speed, 0f, out.delta.z * speed);   // now the target velocity
         MovementUtils.accelerateHorizontal(out.velocity, out.delta,
-                common.acceleration * grip, common.deceleration * grip,
-                common.stopThreshold, input.dt);
+                character.acceleration * grip, character.deceleration * grip,
+                character.stopThreshold, input.dt);
 
         CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
-        if (MovementUtils.jumpPressed(input, legs) && legs.jumpCount < common.maxJumps) {
-            out.velocity.y = common.jumpUpwardsSpeed;
+        if (MovementUtils.jumpPressed(input, legs) && legs.jumpCount < character.maxJumps) {
+            out.velocity.y = character.jumpUpwardsSpeed;
         } else {
             // a small downward bias, so the sweep keeps reporting ground contact on flat floors and
             // on the way down a slope, instead of the mover skipping into falling every few ticks
@@ -223,9 +223,9 @@ public class WalkingMode implements MovementMode {
                          ProposedMove proposed, MoveExecutor executor,
                          MoveExecutor.SweepResult scratch) {
         CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
-        CommonLegacySettings common = settings.common();
-        boolean jumped = common != null && MovementUtils.jumpPressed(input, legs)
-                && legs.jumpCount < common.maxJumps;
+        CharacterMovementSettings character = settings.characterMovement();
+        boolean jumped = character != null && MovementUtils.jumpPressed(input, legs)
+                && legs.jumpCount < character.maxJumps;
 
         scratch.reset();
         executor.sweep(proposed.delta, scratch);

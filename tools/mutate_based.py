@@ -279,17 +279,17 @@ GAMETEST_MUTATIONS = [
 
     ("ignoring the base's rotation also stops the rider being carried round it",
      MOVER,
-     "        env.baseCarryYaw = common != null && common.ignoreBaseRotation ? 0f\n"
+     "        env.baseCarryYaw = character != null && character.ignoreBaseRotation ? 0f\n"
      "                : MovementUtils.wrapDegrees(state.capturedBaseYaw() - wasYaw);",
-     "        if (common != null && common.ignoreBaseRotation) {\n"
+     "        if (character != null && character.ignoreBaseRotation) {\n"
      "            env.baseCarry.zero();\n"
      "        }\n"
-     "        env.baseCarryYaw = common != null && common.ignoreBaseRotation ? 0f\n"
+     "        env.baseCarryYaw = character != null && character.ignoreBaseRotation ? 0f\n"
      "                : MovementUtils.wrapDegrees(state.capturedBaseYaw() - wasYaw);"),
 
     ("the rider is turned by a platform even when the author asked for it not to be",
      MOVER,
-     "        env.baseCarryYaw = common != null && common.ignoreBaseRotation ? 0f\n"
+     "        env.baseCarryYaw = character != null && character.ignoreBaseRotation ? 0f\n"
      "                : MovementUtils.wrapDegrees(state.capturedBaseYaw() - wasYaw);",
      "        env.baseCarryYaw = MovementUtils.wrapDegrees(state.capturedBaseYaw() - wasYaw);"),
 

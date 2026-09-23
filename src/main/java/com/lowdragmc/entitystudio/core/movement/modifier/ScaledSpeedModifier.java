@@ -2,7 +2,7 @@ package com.lowdragmc.entitystudio.core.movement.modifier;
 
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.settings.CommonLegacySettings;
+import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.FlightSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
@@ -65,12 +65,12 @@ public final class ScaledSpeedModifier extends MovementModifier {
 
     @Override
     public void applyTo(SharedSettings settings, MoveState state) {
-        CommonLegacySettings common = settings.common();
-        if (common != null) {
-            common.maxSpeed *= speedScale;
-            common.acceleration *= accelerationScale;
-            common.deceleration *= accelerationScale;
-            common.jumpUpwardsSpeed *= jumpScale;
+        CharacterMovementSettings character = settings.characterMovement();
+        if (character != null) {
+            character.maxSpeed *= speedScale;
+            character.acceleration *= accelerationScale;
+            character.deceleration *= accelerationScale;
+            character.jumpUpwardsSpeed *= jumpScale;
         }
         // ⭐⭐⭐ And the speeds a body moves at when it is NOT walking. This is the defect the
         // settings collection was built to fix: they were fields on SwimmingMode and FlyingMode,

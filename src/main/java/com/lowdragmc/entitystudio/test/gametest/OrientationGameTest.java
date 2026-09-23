@@ -118,7 +118,7 @@ public final class OrientationGameTest {
             helper.fail("the tree did not build");
             return;
         }
-        mover.settings().common().turnBody = false;   // so the only thing deciding the angle is this test
+        mover.settings().characterMovement().turnBody = false;   // so the only thing deciding the angle is this test
         mover.state().yaw = bodyYaw;
         mover.setControlRotation(lookYaw, 0f);
         ESLevelRuntime.tick(entity);
@@ -164,8 +164,8 @@ public final class OrientationGameTest {
             helper.fail("the tree did not build");
             return;
         }
-        mover.settings().common().orientToMovement = false;   // face the camera, if there is one
-        mover.settings().common().turningRate = -1f;
+        mover.settings().characterMovement().orientToMovement = false;   // face the camera, if there is one
+        mover.settings().characterMovement().turningRate = -1f;
         mover.state().yaw = 0f;
 
         ESGameTestHelpers.tick(entity);
@@ -266,8 +266,8 @@ public final class OrientationGameTest {
             helper.fail("the tree did not build");
             return;
         }
-        mover.settings().common().turningRate = -1f;
-        mover.settings().common().orientToMovement = true;
+        mover.settings().characterMovement().turningRate = -1f;
+        mover.settings().characterMovement().orientToMovement = true;
         mover.setControlRotation(170f, -20f);
 
         ESLevelRuntime.tick(pig);
@@ -313,8 +313,8 @@ public final class OrientationGameTest {
             helper.fail("the tree did not build");
             return;
         }
-        mover.settings().common().turningRate = -1f;
-        mover.settings().common().orientToMovement = true;
+        mover.settings().characterMovement().turningRate = -1f;
+        mover.settings().characterMovement().orientToMovement = true;
         mover.setOrientationIntent(-60f, true);
         ESLevelRuntime.tick(driven);
 
@@ -424,8 +424,8 @@ public final class OrientationGameTest {
             helper.fail("the tree did not build");
             return;
         }
-        mover.settings().common().turningRate = -1f;
-        mover.settings().common().orientToMovement = true;
+        mover.settings().characterMovement().turningRate = -1f;
+        mover.settings().characterMovement().orientToMovement = true;
         mover.addInputVector(1f, 0f, 0f);   // due east
         ESLevelRuntime.tick(pig);
 
@@ -464,7 +464,7 @@ public final class OrientationGameTest {
             return;
         }
         ESLevelRuntime.tick(pig);   // gives the mover its target
-        mover.settings().common().turnBody = false;   // so nothing but the restore decides the angle
+        mover.settings().characterMovement().turnBody = false;   // so nothing but the restore decides the angle
         mover.setControlRotation(64f, 0f);   // somebody is looking, well away from the body
 
         var snapshot = new com.lowdragmc.entitystudio.runtime.movement.MoveSnapshot();

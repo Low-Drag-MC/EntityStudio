@@ -1,10 +1,13 @@
 package com.lowdragmc.entitystudio.core.movement;
 
-import com.lowdragmc.entitystudio.core.movement.settings.CommonLegacySettings;
+import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.FlightSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.PlanarConstraintSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.StanceSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
+import com.lowdragmc.entitystudio.testsupport.ExtendedSettings.Grappling;
+import com.lowdragmc.entitystudio.testsupport.ExtendedSettings.Rival;
+import com.lowdragmc.entitystudio.testsupport.ExtendedSettings.Unregistered;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -15,14 +18,16 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * <b>The collection of settings bundles a mover carries</b>, and the two things {@code copyFrom}
- * has to get right — neither of which shows up as a failure anywhere near where it goes wrong.
+ * <b>The collection of settings bundles a mover carries</b>, the two things {@code copyFrom} has to
+ * get right, and the {@code IsA} rule that makes a bundle extensible.
  *
  * <p>Every tick derives a copy of the authored settings and lets the modifiers change the copy, so a
  * field the copy forgets silently reverts to its default for every modified tick, and a vector the
@@ -33,22 +38,22 @@ class SharedSettingsTest {
     /** Every field of every shipped bundle, with values nothing would produce by accident. */
     private static SharedSettings distinctive() {
         SharedSettings settings = SharedSettings.defaults();
-        CommonLegacySettings common = settings.common();
-        common.groundMovementMode = "test:ground";
-        common.airMovementMode = "test:air";
-        common.swimmingMovementMode = "test:swim";
-        common.maxSpeed = 11.5f;
-        common.acceleration = 12.5f;
-        common.deceleration = 13.5f;
-        common.jumpUpwardsSpeed = 14.5f;
-        common.maxJumps = 7;
-        common.stopThreshold = 0.625f;
-        common.turnBody = false;
-        common.orientToMovement = false;
-        common.maintainLastOrientation = false;
-        common.turningRate = 123.5f;
-        common.allowTurnDuringRootMotion = true;
-        common.ignoreBaseRotation = true;
+        CharacterMovementSettings character = settings.characterMovement();
+        character.groundMovementMode = "test:ground";
+        character.airMovementMode = "test:air";
+        character.swimmingMovementMode = "test:swim";
+        character.maxSpeed = 11.5f;
+        character.acceleration = 12.5f;
+        character.deceleration = 13.5f;
+        character.jumpUpwardsSpeed = 14.5f;
+        character.maxJumps = 7;
+        character.stopThreshold = 0.625f;
+        character.turnBody = false;
+        character.orientToMovement = false;
+        character.maintainLastOrientation = false;
+        character.turningRate = 123.5f;
+        character.allowTurnDuringRootMotion = true;
+        character.ignoreBaseRotation = true;
 
         StanceSettings stance = settings.get(StanceSettings.TYPE);
         stance.sprintMultiplier = 2.25f;
@@ -83,7 +88,7 @@ class SharedSettingsTest {
     @Test
     void aFreshCollectionCarriesNothing() {
         SharedSettings empty = new SharedSettings();
-        assertNull(empty.common());
+        assertNull(empty.characterMovement());
         assertNull(empty.get(StanceSettings.TYPE));
         assertFalse(empty.has(PlanarConstraintSettings.TYPE));
         assertTrue(empty.all().isEmpty());
@@ -97,10 +102,10 @@ class SharedSettingsTest {
     @Test
     void installingIsIdempotentAndKeepsWhatWasSet() {
         SharedSettings settings = new SharedSettings();
-        CommonLegacySettings first = settings.install(CommonLegacySettings.TYPE);
+        CharacterMovementSettings first = settings.install(CharacterMovementSettings.TYPE);
         first.maxSpeed = 9.25f;
 
-        CommonLegacySettings again = settings.install(CommonLegacySettings.TYPE);
+        CharacterMovementSettings again = settings.install(CharacterMovementSettings.TYPE);
 
         assertSame(first, again);
         assertEquals(9.25f, again.maxSpeed, 1e-4f);
@@ -111,12 +116,163 @@ class SharedSettingsTest {
     void theBundlesComeBackInIdOrder() {
         SharedSettings settings = new SharedSettings();
         settings.install(SwimmingSettings.TYPE);
-        settings.install(CommonLegacySettings.TYPE);
+        settings.install(CharacterMovementSettings.TYPE);
         settings.install(PlanarConstraintSettings.TYPE);
 
         List<String> ids = settings.all().stream().map(s -> s.type().id()).toList();
-        assertEquals(List.of("es:common_legacy", "es:planar_constraint", "es:swimming"), ids,
+        assertEquals(List.of("es:character_movement", "es:planar_constraint", "es:swimming"), ids,
                 "sorted by id, because registration order is not portable between installations");
+    }
+
+    // ---- extended by subclassing: Unreal's IsA ----
+
+    /** The type knows its line, worked out from the Java classes rather than wired by hand. */
+    @Test
+    void aSubclassTypeKnowsItsParentAndItsRoot() {
+        assertSame(CharacterMovementSettings.TYPE, Grappling.TYPE.parent());
+        assertSame(CharacterMovementSettings.TYPE, Grappling.TYPE.root());
+        assertFalse(Grappling.TYPE.isRoot());
+        assertTrue(CharacterMovementSettings.TYPE.isRoot());
+        assertSame(CharacterMovementSettings.TYPE, CharacterMovementSettings.TYPE.root());
+    }
+
+    /**
+     * ⭐⭐⭐ <b>A subclass answers a lookup for its base.</b>
+     *
+     * <p>Unreal's {@code SettingsObj->IsA(ByType)} ({@code MoverComponent.cpp:2590}), and the
+     * whole of how a project extends a bundle: every shipped mode asks for the character bundle,
+     * and is handed the project's instance, and reads the base fields off it.
+     */
+    @Test
+    void aSubclassIsFoundByItsBase() {
+        SharedSettings settings = new SharedSettings();
+        Grappling grappling = settings.install(Grappling.TYPE);
+
+        assertSame(grappling, settings.get(CharacterMovementSettings.TYPE));
+        assertSame(grappling, settings.characterMovement());
+        assertSame(grappling, settings.get(Grappling.TYPE));
+    }
+
+    /** And the reverse is not true: a plain base is not a {@code Grappling}. */
+    @Test
+    void askingForASubclassOfAPlainBaseFindsNothing() {
+        SharedSettings settings = new SharedSettings();
+        settings.install(CharacterMovementSettings.TYPE);
+
+        assertNull(settings.get(Grappling.TYPE));
+        assertFalse(settings.has(Grappling.TYPE));
+    }
+
+    /**
+     * ⭐⭐ <b>The most derived class wins the slot, whichever was declared first.</b>
+     *
+     * <p>The one place this is stricter than Unreal, whose refresh keeps the first instance that
+     * {@code IsA} the declared class and creates another otherwise — so a base declared before its
+     * subclass leaves two bundles, and which one a mode is handed depends on the order its modes
+     * were added in. Here there is one, of the subclass, both ways round.
+     */
+    @Test
+    void theMostDerivedClassWinsWhicheverOrderTheyAreDeclaredIn() {
+        SharedSettings baseFirst = new SharedSettings();
+        baseFirst.install(CharacterMovementSettings.TYPE);
+        baseFirst.install(Grappling.TYPE);
+
+        SharedSettings subclassFirst = new SharedSettings();
+        subclassFirst.install(Grappling.TYPE);
+        subclassFirst.install(CharacterMovementSettings.TYPE);
+
+        assertInstanceOf(Grappling.class, baseFirst.characterMovement());
+        assertInstanceOf(Grappling.class, subclassFirst.characterMovement());
+        assertEquals(1, baseFirst.all().size(), "one character bundle, not one of each");
+        assertEquals(1, subclassFirst.all().size());
+    }
+
+    /**
+     * ⚠️ <b>A subclass installed over its base keeps what was set on the base.</b> That is the one
+     * path where {@code copyFrom} is handed an ancestor, and why a subclass copies its own fields
+     * only {@code instanceof} itself.
+     */
+    @Test
+    void aSubclassInstalledOverItsBaseKeepsTheBasesValues() {
+        SharedSettings settings = new SharedSettings();
+        settings.install(CharacterMovementSettings.TYPE).maxSpeed = 9.5f;
+
+        Grappling grappling = settings.install(Grappling.TYPE);
+
+        assertEquals(9.5f, grappling.maxSpeed, 1e-4f, "the base's number survived the promotion");
+        assertEquals(12f, grappling.grappleRange, 1e-4f, "and its own starts at its default");
+    }
+
+    /**
+     * ⚠️⚠️ <b>Two unrelated extensions of one bundle are an error, on the spot.</b> Two mods each
+     * claiming to be this mover's one character bundle cannot both be — and picking one would hand
+     * half the modes numbers the other half never sees, which is exactly the divergence Unreal's
+     * first-come refresh can produce.
+     */
+    @Test
+    void twoUnrelatedSubclassesOfOneBundleAreRefused() {
+        SharedSettings settings = new SharedSettings();
+        settings.install(Grappling.TYPE);
+
+        IllegalStateException refused = assertThrows(IllegalStateException.class,
+                () -> settings.install(Rival.TYPE));
+
+        assertTrue(refused.getMessage().contains(Grappling.class.getName())
+                        && refused.getMessage().contains(Rival.class.getName()),
+                "and it names both, or nobody can find the other half: " + refused.getMessage());
+    }
+
+    /**
+     * ⭐⭐ <b>A tick's derived copy is of the subclass, with the subclass's own numbers.</b>
+     *
+     * <p>Made from the slot's type it would be the base class: every base field still there, every
+     * field the project added missing from every tick — so the project's mode would read its
+     * defaults for ever and nothing would look wrong.
+     */
+    @Test
+    void theDerivedCopyKeepsTheSubclassAndItsOwnFields() {
+        SharedSettings authored = new SharedSettings();
+        Grappling mine = authored.install(Grappling.TYPE);
+        mine.grappleRange = 30f;
+        mine.maxSpeed = 6f;
+
+        SharedSettings derived = new SharedSettings();
+        derived.copyFrom(authored);
+
+        Grappling copy = derived.get(Grappling.TYPE);
+        assertInstanceOf(Grappling.class, copy);
+        assertNotSame(mine, copy, "a copy, not the author's object");
+        assertEquals(30f, copy.grappleRange, 1e-4f);
+        assertEquals(6f, copy.maxSpeed, 1e-4f);
+
+        copy.grappleRange = 1f;
+        assertEquals(30f, mine.grappleRange, 1e-4f, "and editing it does not reach the author");
+    }
+
+    /**
+     * ⚠️ And a derived collection already holding the <b>base</b> is re-made in the subclass when
+     * the author's changes class — a mover whose modes were rebuilt with an extension.
+     */
+    @Test
+    void theDerivedCopyChangesClassWhenTheAuthorsDoes() {
+        SharedSettings derived = SharedSettings.defaults();
+        SharedSettings authored = new SharedSettings();
+        authored.install(Grappling.TYPE).grappleRange = 40f;
+
+        derived.copyFrom(authored);
+
+        assertInstanceOf(Grappling.class, derived.characterMovement());
+        assertEquals(40f, derived.get(Grappling.TYPE).grappleRange, 1e-4f);
+    }
+
+    /**
+     * ⚠️ A registration whose factory makes something other than the class it names is refused —
+     * otherwise a slot's type would claim to know what is in it and be wrong.
+     */
+    @Test
+    void aFactoryThatMakesTheWrongClassIsRefused() {
+        assertThrows(IllegalStateException.class, () -> MovementSettingsTypes.register(
+                "test:liar", Grappling.class, Unregistered::new));
     }
 
     // ---- deriving a tick's settings ----
@@ -188,9 +344,9 @@ class SharedSettingsTest {
         SharedSettings derived = SharedSettings.defaults();
         derived.copyFrom(authored);
 
-        assertNotSame(authored.common(), derived.common());
-        derived.common().maxSpeed = 99f;
-        assertEquals(11.5f, authored.common().maxSpeed, 1e-4f);
+        assertNotSame(authored.characterMovement(), derived.characterMovement());
+        derived.characterMovement().maxSpeed = 99f;
+        assertEquals(11.5f, authored.characterMovement().maxSpeed, 1e-4f);
     }
 
     /**
@@ -215,11 +371,12 @@ class SharedSettingsTest {
         SharedSettings derived = new SharedSettings();
 
         derived.copyFrom(authored);
-        derived.common().maxSpeed *= 0.5f;
+        derived.characterMovement().maxSpeed *= 0.5f;
         derived.get(PlanarConstraintSettings.TYPE).constrainToPlane = true;
 
         derived.copyFrom(authored);
-        assertEquals(authored.common().maxSpeed, derived.common().maxSpeed, 1e-4f);
+        assertEquals(authored.characterMovement().maxSpeed, derived.characterMovement().maxSpeed,
+                1e-4f);
         assertFalse(derived.get(PlanarConstraintSettings.TYPE).constrainToPlane,
                 "a plane set last tick is not still set this tick");
     }
@@ -230,9 +387,9 @@ class SharedSettingsTest {
      * earlier shape would be a mode reading numbers nobody set.
      */
     @Test
-    void copyFromDropsBundlesTheSourceDoesNotHave()  {
+    void copyFromDropsBundlesTheSourceDoesNotHave() {
         SharedSettings authored = new SharedSettings();
-        authored.install(CommonLegacySettings.TYPE);
+        authored.install(CharacterMovementSettings.TYPE);
         SharedSettings derived = SharedSettings.defaults();
 
         derived.copyFrom(authored);

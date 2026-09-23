@@ -1,10 +1,11 @@
 package com.lowdragmc.entitystudio.core.movement;
 
-import com.lowdragmc.entitystudio.core.movement.settings.CommonLegacySettings;
+import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.FlightSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.PlanarConstraintSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.StanceSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -26,6 +27,7 @@ import java.util.function.Supplier;
 public final class MovementSettingsTypes {
 
     private static final Map<String, MovementSettingsType<?>> BY_ID = new LinkedHashMap<>();
+    private static final Map<Class<?>, MovementSettingsType<?>> BY_CLASS = new LinkedHashMap<>();
     private static final List<MovementSettingsType<?>> BY_INDEX = new ArrayList<>();
     private static final Set<String> BOOTSTRAPPED = new LinkedHashSet<>();
 
@@ -34,15 +36,40 @@ public final class MovementSettingsTypes {
     private MovementSettingsTypes() {
     }
 
+    /**
+     * Registers a kind of settings bundle.
+     *
+     * <p>⭐ Its <b>parent</b> is worked out here, from the Java class hierarchy: the nearest
+     * superclass of {@code javaClass} that is itself registered. That is what makes a subclass a
+     * way to extend a bundle — see {@link MovementSettingsType}. It is reliable rather than
+     * order-sensitive because Java initialises a superclass before any subclass: the parent's
+     * {@code TYPE} field is registered before the child's static initialiser can run.
+     *
+     * @param javaClass the class {@code factory} makes. Checked, because a factory that made
+     *                  something else would put an instance of the wrong class in a slot whose
+     *                  type claims to know what is there
+     */
     @SuppressWarnings("unchecked")
     public static synchronized <T extends MovementSettings> MovementSettingsType<T> register(
-            String id, Supplier<T> factory) {
+            String id, Class<T> javaClass, Supplier<T> factory) {
         MovementSettingsType<?> existing = BY_ID.get(id);
         if (existing != null) {
             return (MovementSettingsType<T>) existing;
         }
-        MovementSettingsType<T> type = new MovementSettingsType<>(id, factory, BY_INDEX.size());
+        T sample = factory.get();
+        if (sample.getClass() != javaClass) {
+            throw new IllegalStateException("movement settings type " + id + " says it makes "
+                    + javaClass.getName() + " but its factory made a " + sample.getClass().getName());
+        }
+        MovementSettingsType<?> parent = null;
+        for (Class<?> up = javaClass.getSuperclass(); up != null && parent == null;
+             up = up.getSuperclass()) {
+            parent = BY_CLASS.get(up);
+        }
+        MovementSettingsType<T> type = new MovementSettingsType<>(id, javaClass, factory,
+                BY_INDEX.size(), parent);
         BY_ID.put(id, type);
+        BY_CLASS.put(javaClass, type);
         BY_INDEX.add(type);
         List<MovementSettingsType<?>> resorted = new ArrayList<>(BY_INDEX);
         resorted.sort(Comparator.comparing(MovementSettingsType::id));
@@ -56,6 +83,18 @@ public final class MovementSettingsTypes {
 
     public static synchronized MovementSettingsType<?> byIndex(int index) {
         return BY_INDEX.get(index);
+    }
+
+    /**
+     * The type registered for exactly this class, or null.
+     *
+     * <p>How a copy of a bundle is made in the bundle's <i>own</i> class: asking the slot's type
+     * would make an instance of the base, and every field a subclass added would be dropped from
+     * every tick's derived copy — silently, because the base fields would all still be there.
+     */
+    @Nullable
+    public static synchronized MovementSettingsType<?> byClass(Class<?> javaClass) {
+        return BY_CLASS.get(javaClass);
     }
 
     /**
@@ -77,7 +116,7 @@ public final class MovementSettingsTypes {
      * {@code MovementSettingsBootstrapTest}.
      */
     public static synchronized void bootstrap() {
-        touch(CommonLegacySettings.TYPE);
+        touch(CharacterMovementSettings.TYPE);
         touch(StanceSettings.TYPE);
         touch(PlanarConstraintSettings.TYPE);
         touch(SwimmingSettings.TYPE);

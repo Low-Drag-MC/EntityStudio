@@ -554,7 +554,7 @@ public final class EsMpFixtures {
     private static void write(ResourceLocation id, boolean orientToMovement) {
         ESObject root = new ESObject("PlayerControl");
         CharacterMovementComponent mover = new CharacterMovementComponent();
-        mover.settings().common().orientToMovement = orientToMovement;
+        mover.settings().characterMovement().orientToMovement = orientToMovement;
         root.addComponent(mover);
 
         var input = clientInputAssets();

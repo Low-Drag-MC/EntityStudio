@@ -221,7 +221,7 @@ class BasedMovementTest {
         MoveEnv env = new MoveEnv();
         env.baseCarryYaw = 45f;
         SharedSettings settings = SharedSettings.defaults();
-        settings.common().turnBody = false;   // nothing else is steering, so the platform's turn is all of it
+        settings.characterMovement().turnBody = false;   // nothing else is steering, so the platform's turn is all of it
 
         MoveSolver.step(state, tick(), env, settings, table, new Recording(),
                 new MoveSolver.Scratch());
@@ -245,7 +245,7 @@ class BasedMovementTest {
         MoveEnv env = new MoveEnv();
         env.baseCarryYaw = 90f;
         SharedSettings settings = SharedSettings.defaults();
-        settings.common().turnBody = false;
+        settings.characterMovement().turnBody = false;
 
         MoveSolver.step(state, tick(), env, settings, table, new Recording(),
                 new MoveSolver.Scratch());
@@ -266,7 +266,7 @@ class BasedMovementTest {
         MoveState state = standing("test:still");
         state.yaw = 30f;
         SharedSettings settings = SharedSettings.defaults();
-        settings.common().turnBody = false;
+        settings.characterMovement().turnBody = false;
 
         MoveSolver.step(state, tick(), carrying(0.1f, 0f, 0f), settings, table, new Recording(),
                 new MoveSolver.Scratch());
@@ -289,7 +289,7 @@ class BasedMovementTest {
         MoveEnv env = new MoveEnv();
         env.baseCarryYaw = 20f;
         SharedSettings settings = SharedSettings.defaults();
-        settings.common().turnBody = false;
+        settings.characterMovement().turnBody = false;
         Recording world = new Recording();
 
         MoveSolver.step(state, tick(), env, settings, table, world, new MoveSolver.Scratch());

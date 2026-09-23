@@ -18,8 +18,8 @@ class OrientationPolicyTest {
 
     private static SharedSettings settings(boolean turnBody, boolean maintain) {
         SharedSettings settings = SharedSettings.defaults();
-        settings.common().turnBody = turnBody;
-        settings.common().maintainLastOrientation = maintain;
+        settings.characterMovement().turnBody = turnBody;
+        settings.characterMovement().maintainLastOrientation = maintain;
         return settings;
     }
 
@@ -117,7 +117,7 @@ class OrientationPolicyTest {
     @Test
     void theFlagChoosesBetweenFacingTheTravelAndFacingTheCamera() {
         SharedSettings toMovement = settings(true, true);
-        toMovement.common().orientToMovement = true;
+        toMovement.characterMovement().orientToMovement = true;
         MoveIntentBuilder going = new MoveIntentBuilder();
         going.reset(0f, 0f);
         going.look(75f, 0f);
@@ -129,7 +129,7 @@ class OrientationPolicyTest {
                 "left of a look direction of 75 is 75 - 90: the direction of travel");
 
         SharedSettings toCamera = settings(true, true);
-        toCamera.common().orientToMovement = false;
+        toCamera.characterMovement().orientToMovement = false;
         MoveIntentBuilder looking = new MoveIntentBuilder();
         looking.reset(0f, 0f);
         looking.look(75f, 0f);
@@ -151,7 +151,7 @@ class OrientationPolicyTest {
     @Test
     void facingTheCameraFallsBackToTheTravelWhenNobodyIsLooking() {
         SharedSettings toCamera = settings(true, true);
-        toCamera.common().orientToMovement = false;
+        toCamera.characterMovement().orientToMovement = false;
 
         MoveIntentBuilder mob = new MoveIntentBuilder();
         mob.reset(0f, 0f);          // no look() call: MoveFlags.LOOK stays clear

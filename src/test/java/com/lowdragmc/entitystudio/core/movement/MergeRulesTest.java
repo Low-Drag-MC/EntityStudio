@@ -117,7 +117,7 @@ class MergeRulesTest {
 
         MoveSolver.merge(proposed, layers, MoveMixMode.OVERRIDE_ALL, 0.05f, false);
         assertEquals(-90f, proposed.angularYaw, 1e-4f);
-        assertFalse(SharedSettings.defaults().common().allowTurnDuringRootMotion,
+        assertFalse(SharedSettings.defaults().characterMovement().allowTurnDuringRootMotion,
                 "and that default is Unreal's: \"Old default behavior\"");
     }
 

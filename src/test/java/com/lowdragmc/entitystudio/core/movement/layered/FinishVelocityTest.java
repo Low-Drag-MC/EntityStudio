@@ -256,7 +256,7 @@ class FinishVelocityTest {
         MoveSolver.step(dashing, idle, env, settings, modes, floor, scratch);
         MoveSolver.step(dashing, idle, env, settings, modes, floor, scratch);
 
-        assertEquals(12f - settings.common().deceleration * TICK, dashing.velocity.z, 1e-4f,
+        assertEquals(12f - settings.characterMovement().deceleration * TICK, dashing.velocity.z, 1e-4f,
                 "one tick of braking, not a stop and not a hard cut");
     }
 

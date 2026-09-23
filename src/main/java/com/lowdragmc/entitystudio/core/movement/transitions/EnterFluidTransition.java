@@ -6,7 +6,7 @@ import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MoveTransition;
 import com.lowdragmc.entitystudio.core.movement.MovementSettingsType;
-import com.lowdragmc.entitystudio.core.movement.settings.CommonLegacySettings;
+import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
 import org.jetbrains.annotations.Nullable;
 
@@ -43,7 +43,7 @@ public class EnterFluidTransition implements MoveTransition {
      */
     @Override
     public List<MovementSettingsType<?>> sharedSettingsClasses() {
-        return List.of(CommonLegacySettings.TYPE, SwimmingSettings.TYPE);
+        return List.of(CharacterMovementSettings.TYPE, SwimmingSettings.TYPE);
     }
 
     /**
@@ -60,10 +60,10 @@ public class EnterFluidTransition implements MoveTransition {
     @Override
     public String evaluate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings) {
         SwimmingSettings water = settings.get(SwimmingSettings.TYPE);
-        CommonLegacySettings common = settings.common();
-        if (water == null || common == null) {
+        CharacterMovementSettings character = settings.characterMovement();
+        if (water == null || character == null) {
             return null;
         }
-        return env.fluidHeight >= water.startImmersionDepth ? common.swimmingMovementMode : null;
+        return env.fluidHeight >= water.startImmersionDepth ? character.swimmingMovementMode : null;
     }
 }

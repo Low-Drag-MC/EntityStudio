@@ -971,12 +971,12 @@ public final class WitheredExample {
         root.addComponent(graph);
 
         CharacterMovementComponent mover = new CharacterMovementComponent();
-        mover.settings().common().orientToMovement = orientToMovement;
+        mover.settings().characterMovement().orientToMovement = orientToMovement;
         // The ring the blend space is laid out at IS the cap, so "moving" is the walk pose — see
         // WALK_SPEED. It is vanilla's own number, so this line changes nothing today and is here
         // because the two have to be the same number and one of them is in an asset.
-        mover.settings().common().maxSpeed = WALK_SPEED;
-        mover.settings().common().jumpUpwardsSpeed = JUMP_VELOCITY;
+        mover.settings().characterMovement().maxSpeed = WALK_SPEED;
+        mover.settings().characterMovement().jumpUpwardsSpeed = JUMP_VELOCITY;
         // ⭐ The one prefab that turns this on, so there is somewhere to see what it does. Withered
         // is a four-hit combo with root motion in every swing, and with the default - the clip owns
         // the facing outright - a player who starts the chain pointing the wrong way cannot correct
@@ -985,7 +985,7 @@ public final class WitheredExample {
         // top. Unreal's bAllowPhysicsRotationDuringAnimRootMotion, and the same two statements in
         // the same order. Every other prefab here leaves it off, which is the engine's default and
         // what a committed attack normally wants.
-        mover.settings().common().allowTurnDuringRootMotion = true;
+        mover.settings().characterMovement().allowTurnDuringRootMotion = true;
         root.addComponent(mover);
 
         root.addComponent(new PlayerInputComponent());

@@ -150,8 +150,8 @@ public interface MovementMode {
 
     /** Ceiling for this mode, so a normalised play rate has something to divide by. */
     default float maxSpeed(MoveState state, SharedSettings settings) {
-        var common = settings.common();
-        return common == null ? 0f : common.maxSpeed;
+        var character = settings.characterMovement();
+        return character == null ? 0f : character.maxSpeed;
     }
 
     /**

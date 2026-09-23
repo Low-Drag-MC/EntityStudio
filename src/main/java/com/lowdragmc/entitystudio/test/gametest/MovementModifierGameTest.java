@@ -191,19 +191,19 @@ public final class MovementModifierGameTest {
     public static void anExpiredSlowLeavesNothingBehind(GameTestHelper helper) {
         StudioEntity entity = body(helper);
         MovementComponent mover = entity.movement();
-        float authored = mover.settings().common().maxSpeed;
+        float authored = mover.settings().characterMovement().maxSpeed;
         tick(entity, 4);
 
         mover.queueModifier(ScaledSpeedModifier.of(0.25f, 0.25f).tagged("test"));
         tick(entity, 2);
         assertEq(helper, "it is running", 1, mover.state().modifiers.activeCount());
         assertEq(helper, "and the author's own settings are untouched while it runs",
-                authored, mover.settings().common().maxSpeed, 1e-4f);
+                authored, mover.settings().characterMovement().maxSpeed, 1e-4f);
 
         tick(entity, 10);   // well past a quarter of a second
         assertEq(helper, "it expired", 0, mover.state().modifiers.activeCount());
         assertEq(helper, "and the settings were never written, so there was nothing to restore",
-                authored, mover.settings().common().maxSpeed, 1e-4f);
+                authored, mover.settings().characterMovement().maxSpeed, 1e-4f);
         helper.succeed();
     }
 

@@ -29,7 +29,10 @@ package com.lowdragmc.entitystudio.core.movement;
  */
 public interface MovementSettings {
 
-    /** The registered type this is an instance of. */
+    /**
+     * The registered type this is an instance of — <b>its own</b>, so a subclass overrides this to
+     * return the type it registered rather than inheriting its parent's.
+     */
     MovementSettingsType<?> type();
 
     /**
@@ -39,12 +42,29 @@ public interface MovementSettings {
     String displayName();
 
     /**
-     * Takes every value from {@code other}, which is always of this same type.
+     * Takes every value from {@code other}.
      *
      * <p>⚠️ Copied <b>into</b>, never assigned: this is how a tick's settings are derived, and two
      * collections sharing one object would have the first modifier that ran write into the
      * <b>author's</b> numbers — permanently, and invisibly, because everything would still read the
      * value it expected until the modifier expired and the change stayed.
+     *
+     * <h2>⚠️ {@code other} is this class <i>or an ancestor of it</i></h2>
+     *
+     * <p>Every tick it is the same class. But a subclass installed over a bundle of its base — a
+     * mode declaring the subclass after another mode declared the base — is filled from that base,
+     * so a subclass must copy its parent's part and then its own <i>only when there is one</i>:
+     *
+     * <pre>{@code
+     * @Override public void copyFrom(MovementSettings other) {
+     *     super.copyFrom(other);
+     *     if (other instanceof MySettings mine) {
+     *         grappleRange = mine.grappleRange;
+     *     }
+     * }
+     * }</pre>
+     *
+     * <p>A subclass that cast {@code other} unconditionally would throw on exactly that path.
      */
     void copyFrom(MovementSettings other);
 }

@@ -73,8 +73,8 @@ class RotationTest {
     /** The body free to face wherever it is going. */
     private static SharedSettings free(float rate) {
         SharedSettings settings = SharedSettings.defaults();
-        settings.common().orientToMovement = true;
-        settings.common().turningRate = rate;
+        settings.characterMovement().orientToMovement = true;
+        settings.characterMovement().turningRate = rate;
         return settings;
     }
 
@@ -244,7 +244,7 @@ class RotationTest {
     @Test
     void aBodyWhoseFacingSomethingElseOwnsIsNotTouched() {
         SharedSettings settings = free(500f);
-        settings.common().turnBody = false;
+        settings.characterMovement().turnBody = false;
 
         MoveState state = grounded(12f);
         run(state, looking(intent(1f, 0f), 90f), settings, 10);

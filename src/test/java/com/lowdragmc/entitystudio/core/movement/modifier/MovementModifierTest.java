@@ -2,7 +2,7 @@ package com.lowdragmc.entitystudio.core.movement.modifier;
 
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.settings.CommonLegacySettings;
+import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.FlightSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
@@ -47,19 +47,19 @@ class MovementModifierTest {
         MoveState state = new MoveState();
         SharedSettings authored = SharedSettings.defaults();
         SharedSettings derived = SharedSettings.defaults();
-        float wasSpeed = authored.common().maxSpeed;
+        float wasSpeed = authored.characterMovement().maxSpeed;
 
         state.modifiers.queue(ScaledSpeedModifier.of(0.5f, 1f));
         tick(state, authored, derived);
 
-        assertEquals(wasSpeed * 0.5f, derived.common().maxSpeed, 1e-4f, "the derived copy is slowed");
-        assertEquals(wasSpeed, authored.common().maxSpeed, 1e-4f,
+        assertEquals(wasSpeed * 0.5f, derived.characterMovement().maxSpeed, 1e-4f, "the derived copy is slowed");
+        assertEquals(wasSpeed, authored.characterMovement().maxSpeed, 1e-4f,
                 "and the authored settings are exactly as the author left them");
 
         // and when it is gone, deriving again simply produces the authored values
         state.modifiers.clear();
         state.modifiers.deriveSettings(authored, derived, state);
-        assertEquals(wasSpeed, derived.common().maxSpeed, 1e-4f, "no cleanup was needed anywhere");
+        assertEquals(wasSpeed, derived.characterMovement().maxSpeed, 1e-4f, "no cleanup was needed anywhere");
     }
 
     /** Acceleration and braking move with the speed, or the slow reads as applying to the wrong thing. */
@@ -68,14 +68,14 @@ class MovementModifierTest {
         MoveState state = new MoveState();
         SharedSettings authored = SharedSettings.defaults();
         SharedSettings derived = SharedSettings.defaults();
-        float wasAccel = authored.common().acceleration;
-        float wasBraking = authored.common().deceleration;
+        float wasAccel = authored.characterMovement().acceleration;
+        float wasBraking = authored.characterMovement().deceleration;
 
         state.modifiers.queue(ScaledSpeedModifier.of(0.25f, 1f));
         tick(state, authored, derived);
 
-        assertEquals(wasAccel * 0.25f, derived.common().acceleration, 1e-3f);
-        assertEquals(wasBraking * 0.25f, derived.common().deceleration, 1e-3f);
+        assertEquals(wasAccel * 0.25f, derived.characterMovement().acceleration, 1e-3f);
+        assertEquals(wasBraking * 0.25f, derived.characterMovement().deceleration, 1e-3f);
     }
 
     /**
@@ -123,7 +123,7 @@ class MovementModifierTest {
         state.modifiers.queue(SpeedCapModifier.of(1f, 1f));
         tick(state, authored, derived);
 
-        assertEquals(1f, derived.common().maxSpeed, 1e-4f);
+        assertEquals(1f, derived.characterMovement().maxSpeed, 1e-4f);
         assertEquals(1f, derived.get(SwimmingSettings.TYPE).swimSpeed, 1e-4f);
         assertEquals(1f, derived.get(FlightSettings.TYPE).flySpeed, 1e-4f);
     }
@@ -137,14 +137,14 @@ class MovementModifierTest {
     void aModifierOnAMoverWithoutThoseBundlesIsHarmless() {
         MoveState state = new MoveState();
         SharedSettings authored = new SharedSettings();
-        authored.install(CommonLegacySettings.TYPE);
+        authored.install(CharacterMovementSettings.TYPE);
         SharedSettings derived = new SharedSettings();
-        float wasSpeed = authored.common().maxSpeed;
+        float wasSpeed = authored.characterMovement().maxSpeed;
 
         state.modifiers.queue(ScaledSpeedModifier.of(0.5f, 1f));
         tick(state, authored, derived);
 
-        assertEquals(wasSpeed * 0.5f, derived.common().maxSpeed, 1e-4f);
+        assertEquals(wasSpeed * 0.5f, derived.characterMovement().maxSpeed, 1e-4f);
         assertNull(derived.get(SwimmingSettings.TYPE), "and no bundle was conjured into existence");
     }
 
@@ -178,11 +178,11 @@ class MovementModifierTest {
         for (int i = 0; i < 3; i++) {
             tick(state, authored, derived);
             assertEquals(1, state.modifiers.activeCount(), "still running at tick " + i);
-            assertNotEquals(authored.common().maxSpeed, derived.common().maxSpeed, 1e-4f);
+            assertNotEquals(authored.characterMovement().maxSpeed, derived.characterMovement().maxSpeed, 1e-4f);
         }
         tick(state, authored, derived);
         assertEquals(0, state.modifiers.activeCount(), "gone once its duration is up");
-        assertEquals(authored.common().maxSpeed, derived.common().maxSpeed, 1e-4f,
+        assertEquals(authored.characterMovement().maxSpeed, derived.characterMovement().maxSpeed, 1e-4f,
                 "and the settings are the authored ones again");
     }
 
@@ -196,7 +196,7 @@ class MovementModifierTest {
 
         tick(state, authored, derived);
         assertEquals(1, state.modifiers.activeCount(), "it gets its one tick");
-        assertEquals(authored.common().maxSpeed * 0.5f, derived.common().maxSpeed, 1e-4f);
+        assertEquals(authored.characterMovement().maxSpeed * 0.5f, derived.characterMovement().maxSpeed, 1e-4f);
 
         tick(state, authored, derived);
         assertEquals(0, state.modifiers.activeCount(), "and only one");
@@ -218,7 +218,7 @@ class MovementModifierTest {
         assertTrue(state.modifiers.cancel(handle));
         tick(state, authored, derived);
         assertEquals(0, state.modifiers.activeCount());
-        assertEquals(authored.common().maxSpeed, derived.common().maxSpeed, 1e-4f);
+        assertEquals(authored.characterMovement().maxSpeed, derived.characterMovement().maxSpeed, 1e-4f);
     }
 
     // ---- handles and tags ----
@@ -264,12 +264,12 @@ class MovementModifierTest {
         state.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged("mud"));
         tick(state, authored, derived);
         assertEquals(1, state.modifiers.activeCount(), "the second copy of the same slow is dropped");
-        assertEquals(authored.common().maxSpeed * 0.5f, derived.common().maxSpeed, 1e-4f);
+        assertEquals(authored.characterMovement().maxSpeed * 0.5f, derived.characterMovement().maxSpeed, 1e-4f);
 
         state.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged("wound"));
         tick(state, authored, derived);
         assertEquals(2, state.modifiers.activeCount(), "a different one is a different modifier");
-        assertEquals(authored.common().maxSpeed * 0.25f, derived.common().maxSpeed, 1e-4f,
+        assertEquals(authored.characterMovement().maxSpeed * 0.25f, derived.characterMovement().maxSpeed, 1e-4f,
                 "and two of them compose");
     }
 
@@ -287,19 +287,19 @@ class MovementModifierTest {
         MoveState state = new MoveState();
         SharedSettings authored = SharedSettings.defaults();
         SharedSettings derived = SharedSettings.defaults();
-        float top = authored.common().maxSpeed;
+        float top = authored.characterMovement().maxSpeed;
 
         state.modifiers.queue(SpeedCapModifier.of(top + 10f, -1f).tagged("generous"));
         tick(state, authored, derived);
-        assertEquals(top, derived.common().maxSpeed, 1e-4f, "a cap above the body's own speed does nothing");
+        assertEquals(top, derived.characterMovement().maxSpeed, 1e-4f, "a cap above the body's own speed does nothing");
 
         state.modifiers.queue(SpeedCapModifier.of(1f, -1f).tagged("mud"));
         tick(state, authored, derived);
-        assertEquals(1f, derived.common().maxSpeed, 1e-4f, "the lower cap is the one that is felt");
+        assertEquals(1f, derived.characterMovement().maxSpeed, 1e-4f, "the lower cap is the one that is felt");
 
         state.modifiers.queue(SpeedCapModifier.of(2f, -1f).tagged("snow"));
         tick(state, authored, derived);
-        assertEquals(1f, derived.common().maxSpeed, 1e-4f,
+        assertEquals(1f, derived.characterMovement().maxSpeed, 1e-4f,
                 "and a third, looser one does not loosen the tighter — caps do not compose upwards");
     }
 
@@ -312,8 +312,8 @@ class MovementModifierTest {
 
         state.modifiers.queue(SpeedCapModifier.of(0.5f, -1f));
         tick(state, authored, derived);
-        assertEquals(authored.common().acceleration, derived.common().acceleration, 1e-4f);
-        assertEquals(authored.common().deceleration, derived.common().deceleration, 1e-4f);
+        assertEquals(authored.characterMovement().acceleration, derived.characterMovement().acceleration, 1e-4f);
+        assertEquals(authored.characterMovement().deceleration, derived.characterMovement().deceleration, 1e-4f);
     }
 
     /**
@@ -329,16 +329,16 @@ class MovementModifierTest {
         MoveState state = new MoveState();
         SharedSettings authored = SharedSettings.defaults();
         SharedSettings derived = SharedSettings.defaults();
-        float rate = authored.common().turningRate;
+        float rate = authored.characterMovement().turningRate;
 
         state.modifiers.queue(ScaledTurnModifier.scaled(0.5f, -1f).tagged("heavy"));
         tick(state, authored, derived);
-        assertEquals(rate * 0.5f, derived.common().turningRate, 1e-3f, "half the rate");
-        assertTrue(derived.common().turnBody, "and the body still turns");
+        assertEquals(rate * 0.5f, derived.characterMovement().turningRate, 1e-3f, "half the rate");
+        assertTrue(derived.characterMovement().turnBody, "and the body still turns");
 
         state.modifiers.queue(ScaledTurnModifier.locked(-1f).tagged("stun"));
         tick(state, authored, derived);
-        assertFalse(derived.common().turnBody, "a lock stops it turning at all");
+        assertFalse(derived.characterMovement().turnBody, "a lock stops it turning at all");
     }
 
     /** ⚠️ A snap is not a speed, so it has no half — the scale leaves a negative rate alone. */
@@ -347,11 +347,11 @@ class MovementModifierTest {
         MoveState state = new MoveState();
         SharedSettings authored = SharedSettings.defaults();
         SharedSettings derived = SharedSettings.defaults();
-        authored.common().turningRate = -1f;
+        authored.characterMovement().turningRate = -1f;
 
         state.modifiers.queue(ScaledTurnModifier.scaled(0.5f, -1f));
         tick(state, authored, derived);
-        assertEquals(-1f, derived.common().turningRate, 1e-4f,
+        assertEquals(-1f, derived.characterMovement().turningRate, 1e-4f,
                 "scaled, it would still be negative and still snap, but with a number nobody chose");
     }
 

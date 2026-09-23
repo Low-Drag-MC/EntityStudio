@@ -125,7 +125,7 @@ class TurnGeneratorSlotTest {
 
         MoveState state = standing();
         SharedSettings settings = SharedSettings.defaults();
-        settings.common().turningRate = 30f;          // the default rule would produce this, and must not
+        settings.characterMovement().turningRate = 30f;          // the default rule would produce this, and must not
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
         MoveSolver.step(state, facing(90f), new MoveEnv(), settings, modes, new Nowhere(), scratch);
 
@@ -142,7 +142,7 @@ class TurnGeneratorSlotTest {
         ModeTable modes = new ModeTable().put(new WalkingMode()).starting(MovementModes.WALKING);
         MoveState state = standing();
         SharedSettings settings = SharedSettings.defaults();
-        settings.common().turningRate = 30f;
+        settings.characterMovement().turningRate = 30f;
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
 
         MoveSolver.step(state, facing(90f), new MoveEnv(), settings, modes, new Nowhere(), scratch);
@@ -161,7 +161,7 @@ class TurnGeneratorSlotTest {
 
         MoveState state = standing();
         SharedSettings settings = SharedSettings.defaults();
-        settings.common().turningRate = 30f;                     // slow, and deliberately ignored
+        settings.characterMovement().turningRate = 30f;                     // slow, and deliberately ignored
         MoveSolver.step(state, facing(90f), new MoveEnv(), settings, modes, new Nowhere(),
                 new MoveSolver.Scratch());
 

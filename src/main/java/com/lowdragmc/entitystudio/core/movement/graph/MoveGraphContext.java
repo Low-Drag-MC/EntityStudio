@@ -402,17 +402,17 @@ public final class MoveGraphContext {
         ctx[STEP_HEIGHT] = env.stepHeight;
         ctx[SPEED_FACTOR] = env.speedFactor;
 
-        // ⚠️ Zero when the mover carries no common settings, which is what an authored graph should
+        // ⚠️ Zero when the mover carries no character bundle, which is what an authored graph should
         // see: asking "how fast may I walk" of a body whose author declared no walk is not a
         // question with a number, and a made-up default would be a graph steering by a speed
         // nothing in the simulation uses.
-        var common = settings.common();
-        ctx[MAX_WALK_SPEED] = common == null ? 0f : common.maxSpeed;
-        ctx[ACCELERATION] = common == null ? 0f : common.acceleration;
-        ctx[BRAKING] = common == null ? 0f : common.deceleration;
-        ctx[JUMP_VELOCITY] = common == null ? 0f : common.jumpUpwardsSpeed;
-        ctx[MAX_JUMPS] = common == null ? 0f : common.maxJumps;
-        ctx[TURN_RATE] = common == null ? 0f : common.turningRate;
+        var character = settings.characterMovement();
+        ctx[MAX_WALK_SPEED] = character == null ? 0f : character.maxSpeed;
+        ctx[ACCELERATION] = character == null ? 0f : character.acceleration;
+        ctx[BRAKING] = character == null ? 0f : character.deceleration;
+        ctx[JUMP_VELOCITY] = character == null ? 0f : character.jumpUpwardsSpeed;
+        ctx[MAX_JUMPS] = character == null ? 0f : character.maxJumps;
+        ctx[TURN_RATE] = character == null ? 0f : character.turningRate;
 
         Layout built = layout();
         List<ESStateField<MoveState>> stateFields = built.stateFields();

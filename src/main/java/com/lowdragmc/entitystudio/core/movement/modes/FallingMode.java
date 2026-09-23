@@ -13,7 +13,7 @@ import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.MovementSettingsType;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
-import com.lowdragmc.entitystudio.core.movement.settings.CommonLegacySettings;
+import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
@@ -57,7 +57,7 @@ public class FallingMode implements MovementMode {
     /** Unreal's {@code FallingMode.cpp:28} declares exactly this one. */
     @Override
     public List<MovementSettingsType<?>> sharedSettingsClasses() {
-        return List.of(CommonLegacySettings.TYPE);
+        return List.of(CharacterMovementSettings.TYPE);
     }
 
     @Override
@@ -83,22 +83,22 @@ public class FallingMode implements MovementMode {
         // mid-jump, which reads as hitting an invisible wall.
         // the same ceiling walking steers toward, attribute and all — otherwise a body under a
         // potion of Swiftness decelerates the moment it leaves the ground
-        CommonLegacySettings common = settings.common();
-        if (common == null) {
+        CharacterMovementSettings character = settings.characterMovement();
+        if (character == null) {
             return;   // declared and not there: nothing shared says how fast this steers
         }
-        float speed = common.maxSpeed * env.blockSpeedFactor * Math.max(0f, env.speedFactor);
+        float speed = character.maxSpeed * env.blockSpeedFactor * Math.max(0f, env.speedFactor);
         out.delta.set(out.delta.x * speed, 0f, out.delta.z * speed);   // now the target velocity
-        MovementUtils.accelerateHorizontal(out.velocity, out.delta, common.acceleration * airControl,
-                common.deceleration * airControl, common.stopThreshold, input.dt);
+        MovementUtils.accelerateHorizontal(out.velocity, out.delta, character.acceleration * airControl,
+                character.deceleration * airControl, character.stopThreshold, input.dt);
 
         // An air jump, when the budget allows one. This is where a double jump lives: walking can
         // only ever spend the first, because by the second the mover is no longer walking. The
         // solver has already reduced JUMP to a fresh press, so holding the key does not spend
         // every jump on the tick after take-off.
         CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
-        if (MovementUtils.jumpPressed(input, legs) && legs.jumpCount < common.maxJumps) {
-            out.velocity.y = common.jumpUpwardsSpeed;
+        if (MovementUtils.jumpPressed(input, legs) && legs.jumpCount < character.maxJumps) {
+            out.velocity.y = character.jumpUpwardsSpeed;
         } else if (env.levitating) {
             // Levitation REPLACES gravity rather than fighting it — vanilla's is an `else if` on the
             // same chain, so a levitating body neither falls nor accelerates past the effect's own
@@ -123,9 +123,9 @@ public class FallingMode implements MovementMode {
                          ProposedMove proposed, MoveExecutor executor,
                          MoveExecutor.SweepResult scratch) {
         CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
-        CommonLegacySettings common = settings.common();
-        boolean airJumped = common != null && MovementUtils.jumpPressed(input, legs)
-                && legs.jumpCount < common.maxJumps;
+        CharacterMovementSettings character = settings.characterMovement();
+        boolean airJumped = character != null && MovementUtils.jumpPressed(input, legs)
+                && legs.jumpCount < character.maxJumps;
 
         scratch.reset();
         executor.sweep(proposed.delta, scratch);

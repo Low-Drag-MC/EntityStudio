@@ -18,10 +18,10 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  * say: {@link #flySpeed} is the speed a body flies at, not an acceleration whose fixed point
  * somebody has to work out.
  */
-public final class FlightSettings implements MovementSettings {
+public class FlightSettings implements MovementSettings {
 
     public static final MovementSettingsType<FlightSettings> TYPE =
-            MovementSettingsTypes.register("es:flight", FlightSettings::new);
+            MovementSettingsTypes.register("es:flight", FlightSettings.class, FlightSettings::new);
 
     /** Level speed under full intent, blocks/s. Vanilla's creative flight is about 10.9. */
     @Configurable(name = "es.movement.fly_speed", tips = "es.movement.fly_speed.tips")

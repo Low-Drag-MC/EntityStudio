@@ -7,7 +7,7 @@ import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
-import com.lowdragmc.entitystudio.core.movement.settings.CommonLegacySettings;
+import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.StanceSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
@@ -137,7 +137,7 @@ class MovementComponentNbtTest {
         loaded.state().block(CharacterMoveBlock.TYPE).sprinting = true;
 
         assertNotEquals(before, loaded.maxSpeed(), 1e-4f, "editing the number changed nothing");
-        assertEquals(authored.settings().common().maxSpeed * 4f, loaded.maxSpeed(), 1e-3f);
+        assertEquals(authored.settings().characterMovement().maxSpeed * 4f, loaded.maxSpeed(), 1e-3f);
     }
 
     /**
@@ -176,15 +176,15 @@ class MovementComponentNbtTest {
     @Test
     void aBundleMissingFromTheTagKeepsItsDefaults() {
         CharacterMovementComponent authored = new CharacterMovementComponent();
-        authored.settings().common().maxSpeed = 9.5f;
+        authored.settings().characterMovement().maxSpeed = 9.5f;
         CompoundTag tag = authored.serialize();
-        settingTags(tag).remove(CommonLegacySettings.TYPE.id());
+        settingTags(tag).remove(CharacterMovementSettings.TYPE.id());
 
         CharacterMovementComponent loaded = new CharacterMovementComponent();
         loaded.deserialize(tag);
 
-        assertEquals(new CharacterMovementComponent().settings().common().maxSpeed,
-                loaded.settings().common().maxSpeed, 1e-4f);
+        assertEquals(new CharacterMovementComponent().settings().characterMovement().maxSpeed,
+                loaded.settings().characterMovement().maxSpeed, 1e-4f);
     }
 
     /**
@@ -200,18 +200,18 @@ class MovementComponentNbtTest {
     @Test
     void theSharedSettingsSurviveTheRoundTrip() {
         CharacterMovementComponent authored = new CharacterMovementComponent();
-        authored.settings().common().maxSpeed = 9.5f;
-        authored.settings().common().orientToMovement = false;
-        authored.settings().common().turnBody = false;
+        authored.settings().characterMovement().maxSpeed = 9.5f;
+        authored.settings().characterMovement().orientToMovement = false;
+        authored.settings().characterMovement().turnBody = false;
 
         CharacterMovementComponent loaded = new CharacterMovementComponent();
         loaded.deserialize(authored.serialize());
 
-        assertEquals(9.5f, loaded.settings().common().maxSpeed, 1e-4f);
-        assertFalse(loaded.settings().common().orientToMovement,
+        assertEquals(9.5f, loaded.settings().characterMovement().maxSpeed, 1e-4f);
+        assertFalse(loaded.settings().characterMovement().orientToMovement,
                 "a strafing character faces its camera, and must still after a round trip — the "
                         + "default is the other way, so a dropped field is a silent pirouette");
-        assertFalse(loaded.settings().common().turnBody);
+        assertFalse(loaded.settings().characterMovement().turnBody);
     }
 
     /**

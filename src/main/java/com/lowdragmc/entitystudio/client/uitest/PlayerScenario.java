@@ -180,8 +180,8 @@ public class PlayerScenario implements UIScenario {
                 if (mover == null) {
                     return false;
                 }
-                var common = mover.settings().common();
-                double walk = common == null ? 0 : common.maxSpeed;
+                var character = mover.settings().characterMovement();
+                double walk = character == null ? 0 : character.maxSpeed;
                 double ceiling = walk * 1.35;   // sprint headroom
                 ctx.log("average " + ctx.<Double>get(AVERAGE) + " b/s against a ceiling of "
                         + ceiling + ", mover reports " + mover.horizontalSpeed());
@@ -567,8 +567,8 @@ public class PlayerScenario implements UIScenario {
                     HeldKeys.release(player);
                 }
                 MovementComponent mover = clientMover(ctx);
-                if (mover != null && mover.settings().common() != null) {
-                    mover.settings().common().orientToMovement = orientToMovement;
+                if (mover != null && mover.settings().characterMovement() != null) {
+                    mover.settings().characterMovement().orientToMovement = orientToMovement;
                 }
                 // and get behind the body, or the screenshot below is a picture of grass. The
                 // subject here is the player's own model, which the first-person camera does not
@@ -578,8 +578,8 @@ public class PlayerScenario implements UIScenario {
             });
             g.server("and on the server, or the two would predict different rules", sc -> {
                 MovementComponent mover = serverMover(sc);
-                if (mover != null && mover.settings().common() != null) {
-                    mover.settings().common().orientToMovement = orientToMovement;
+                if (mover != null && mover.settings().characterMovement() != null) {
+                    mover.settings().characterMovement().orientToMovement = orientToMovement;
                 }
                 // square on, facing +Z, so the numbers below are readable rather than merely relative
                 ServerPlayer player = sc.player();

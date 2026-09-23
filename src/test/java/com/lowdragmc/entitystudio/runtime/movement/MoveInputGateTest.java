@@ -130,7 +130,7 @@ class MoveInputGateTest {
         body.addComponent(mover);
         body.addComponent(controller);
         var walker = new com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent();
-        walker.setSpeed(mover.settings().common().maxSpeed);
+        walker.setSpeed(mover.settings().characterMovement().maxSpeed);
         body.addComponent(walker);
 
         var asked = mover.gatherInput();

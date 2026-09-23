@@ -12,7 +12,7 @@ import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.MovementSettingsType;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
-import com.lowdragmc.entitystudio.core.movement.settings.CommonLegacySettings;
+import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
@@ -116,7 +116,7 @@ public class GlidingMode implements MovementMode {
     /** Only for the turning rate: a glide's speed comes out of its own lift and drag. */
     @Override
     public List<MovementSettingsType<?>> sharedSettingsClasses() {
-        return List.of(CommonLegacySettings.TYPE);
+        return List.of(CharacterMovementSettings.TYPE);
     }
 
     @Override
@@ -213,12 +213,12 @@ public class GlidingMode implements MovementMode {
         // the body is genuinely tilted, which is a thing a LivingEntity cannot express and a mover
         // can. Only when something is actually looking — an unsteered glider has no pitch to adopt,
         // and the solver's own default already turns it toward where it is going.
-        CommonLegacySettings common = settings.common();
-        if (input.hasLook() && common != null) {
+        CharacterMovementSettings character = settings.characterMovement();
+        if (input.hasLook() && character != null) {
             out.angularYaw = MovementUtils.turnToward(state.yaw, input.controlYaw,
-                    common.turningRate, input.dt);
+                    character.turningRate, input.dt);
             out.angularPitch = MovementUtils.turnToward(state.pitch, input.controlPitch,
-                    common.turningRate, input.dt);
+                    character.turningRate, input.dt);
         }
 
         out.delta.set(out.velocity).mul(input.dt);

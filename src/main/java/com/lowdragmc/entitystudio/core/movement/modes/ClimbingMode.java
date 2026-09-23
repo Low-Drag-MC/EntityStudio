@@ -13,7 +13,7 @@ import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.MovementSettingsType;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
-import com.lowdragmc.entitystudio.core.movement.settings.CommonLegacySettings;
+import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
@@ -85,7 +85,7 @@ public class ClimbingMode implements MovementMode {
     /** It accelerates and brakes like everything else; the climb speeds above are its own. */
     @Override
     public List<MovementSettingsType<?>> sharedSettingsClasses() {
-        return List.of(CommonLegacySettings.TYPE);
+        return List.of(CharacterMovementSettings.TYPE);
     }
 
     @Override
@@ -135,14 +135,14 @@ public class ClimbingMode implements MovementMode {
         // Horizontal is a target rather than vanilla's clamp-what-you-had, which is the model every
         // other mode here uses. The ceiling is the same number; what differs is that stepping onto a
         // ladder at a sprint sheds the excess over a few ticks instead of on one.
-        CommonLegacySettings common = settings.common();
-        if (common == null) {
+        CharacterMovementSettings character = settings.characterMovement();
+        if (character == null) {
             return;   // declared and not there: nothing shared says how this accelerates
         }
         float speed = climbSpeed * env.blockSpeedFactor;
         out.delta.set(out.delta.x * speed, 0f, out.delta.z * speed);   // now the target velocity
-        MovementUtils.accelerateHorizontal(out.velocity, out.delta, common.acceleration,
-                common.deceleration, common.stopThreshold, input.dt);
+        MovementUtils.accelerateHorizontal(out.velocity, out.delta, character.acceleration,
+                character.deceleration, character.stopThreshold, input.dt);
 
         // Gravity first, then the ladder's two clamps — vanilla's order, and the reason a climb
         // settles at a speed rather than accelerating away from one.

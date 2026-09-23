@@ -28,10 +28,11 @@ import org.joml.Vector3f;
  * step have their off-plane part taken out ({@code ConstrainDirectionToPlane}), and a body that has
  * drifted is pulled back ({@code SnapUpdatedComponentToPlane}).
  */
-public final class PlanarConstraintSettings implements MovementSettings {
+public class PlanarConstraintSettings implements MovementSettings {
 
     public static final MovementSettingsType<PlanarConstraintSettings> TYPE =
-            MovementSettingsTypes.register("es:planar_constraint", PlanarConstraintSettings::new);
+            MovementSettingsTypes.register("es:planar_constraint", PlanarConstraintSettings.class,
+                    PlanarConstraintSettings::new);
 
     @Configurable(name = "es.movement.planar_constraint", tips = "es.movement.planar_constraint.tips")
     public boolean constrainToPlane = false;

@@ -9,11 +9,46 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
- * <b>The numbers the legacy movement modes share</b> — Unreal's
+ * <b>The numbers the character modes share</b> — walking, falling, climbing, gliding, swimming and
+ * flying, the set {@code CharacterMovementComponent} builds. Unreal's
  * {@code UCommonLegacyMovementSettings}, field for field where the field means anything here.
+ *
+ * <h2>⭐ Shared by one set of modes, not common to all movement</h2>
+ *
+ * <p>This is not "the settings every mover has". It is what <i>these</i> modes read in common, and
+ * a mover built from other modes need not carry it at all — {@link #TYPE} is only present on a mover
+ * something declared it for (see {@code SharedSettings}). Unreal's name says the same thing in its
+ * own terms: <i>"shared between several of the <b>legacy</b> movement modes"</i>, legacy meaning the
+ * set that reproduces the old character movement component. We have no older set to tell apart
+ * from a newer one, so the word would say nothing here; the set's own name says what the word did.
+ *
+ * <p>Unreal's two newer examples show what does not belong: ChaosMover's modes bring a bundle of
+ * their own ({@code USharedChaosCharacterMovementSettings}) rather than adding to this one, and
+ * {@code USmoothWalkingMode} takes only the speed from here and keeps its own acceleration and
+ * turning on the mode. A number only one mode reads belongs on that mode; a new set of modes brings
+ * a new bundle.
+ *
+ * <h2>⭐ Extended by subclassing</h2>
+ *
+ * <p>Not {@code final}, on purpose. A bundle is found by {@code IsA}, so a project that wants more
+ * numbers beside these writes {@code class MySettings extends CharacterMovementSettings}, registers
+ * a type for it, and declares that type from its own mode: the mover then carries <b>one</b> bundle,
+ * of the project's class, and every shipped mode that asks for this type is handed it. See
+ * {@code MovementSettings.copyFrom} for the one rule a subclass has to follow.
  *
  * <p>Defaults are vanilla Minecraft's own, converted from per-tick to per-second, so an entity using
  * this out of the box moves like a Minecraft entity rather than like a placeholder.
+ *
+ * <h2>⚠️ Fields here that are leaving</h2>
+ *
+ * <ul>
+ *   <li>{@link #turnBody}, {@link #orientToMovement}, {@link #maintainLastOrientation} — a policy
+ *       for which way to face, which Unreal keeps on the <b>input</b>
+ *       ({@code FCharacterDefaultInputs::OrientationIntent}), not in any settings. R3.</li>
+ *   <li>{@link #allowTurnDuringRootMotion} — a rule of the mixer that combines layered moves with a
+ *       mode's own proposal, read for every mode alike. It goes with the mixer when the mixer
+ *       becomes an object of its own. R7.</li>
+ * </ul>
  *
  * <h2>⚠️ What Unreal has here that we do not, and why</h2>
  *
@@ -38,10 +73,11 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  *       names, which is R4's {@code MoveInputType}. It arrives with that.</li>
  * </ul>
  */
-public final class CommonLegacySettings implements MovementSettings {
+public class CharacterMovementSettings implements MovementSettings {
 
-    public static final MovementSettingsType<CommonLegacySettings> TYPE =
-            MovementSettingsTypes.register("es:common_legacy", CommonLegacySettings::new);
+    public static final MovementSettingsType<CharacterMovementSettings> TYPE =
+            MovementSettingsTypes.register("es:character_movement",
+                    CharacterMovementSettings.class, CharacterMovementSettings::new);
 
     // ---- which mode is which ----
     //
@@ -208,12 +244,12 @@ public final class CommonLegacySettings implements MovementSettings {
 
     @Override
     public String displayName() {
-        return "es.movement.settings.common_legacy";
+        return "es.movement.settings.character_movement";
     }
 
     @Override
     public void copyFrom(MovementSettings other) {
-        CommonLegacySettings from = (CommonLegacySettings) other;
+        CharacterMovementSettings from = (CharacterMovementSettings) other;
         groundMovementMode = from.groundMovementMode;
         airMovementMode = from.airMovementMode;
         swimmingMovementMode = from.swimmingMovementMode;

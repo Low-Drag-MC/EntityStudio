@@ -131,8 +131,8 @@ public final class MovementUtils {
      * {@link StrictMath} for the reason recorded there.
      */
     public static float desiredYaw(MoveState state, MoveInput input, SharedSettings settings) {
-        var common = settings.common();
-        if (common == null || !common.turnBody) {
+        var character = settings.characterMovement();
+        if (character == null || !character.turnBody) {
             return state.yaw;   // something else owns the facing, or nothing does
         }
         // What the producer asked for beats what the mover would work out for itself, and this

@@ -382,8 +382,9 @@ class MoveStateCodecTest {
                                  MoveEnv env,
                                  SharedSettings settings,
                                  ProposedMove out) {
-            var common = settings.common();
-            out.delta.set(input.intent).mul((common == null ? 0f : common.maxSpeed) * input.dt);
+            var character = settings.characterMovement();
+            out.delta.set(input.intent).mul(
+                    (character == null ? 0f : character.maxSpeed) * input.dt);
         }
 
         /** Moves the body and keeps nothing: no floor, no jump budget, no coyote timer. */

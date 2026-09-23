@@ -22,15 +22,16 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  * reads. A settings <i>class</i> is what a feature brings with it; how many modes happen to read it
  * is not the question.
  *
- * <p>⚠️ Ours is a class of its own rather than more fields on {@link CommonLegacySettings} — which
+ * <p>⚠️ Ours is a class of its own rather than more fields on {@link CharacterMovementSettings} — which
  * is where Unreal puts the immersion depths — because a mover with no swim mode should not carry
  * swimming numbers in its Inspector or on disk. That is the one thing the collection buys that
  * Unreal's arrangement does not.
  */
-public final class SwimmingSettings implements MovementSettings {
+public class SwimmingSettings implements MovementSettings {
 
     public static final MovementSettingsType<SwimmingSettings> TYPE =
-            MovementSettingsTypes.register("es:swimming", SwimmingSettings::new);
+            MovementSettingsTypes.register("es:swimming", SwimmingSettings.class,
+                    SwimmingSettings::new);
 
     /** Horizontal speed under full intent, blocks/s. Vanilla's swim is around 2.2. */
     @Configurable(name = "es.movement.swim_speed", tips = "es.movement.swim_speed.tips")

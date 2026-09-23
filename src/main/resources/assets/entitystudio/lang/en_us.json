@@ -616,7 +616,7 @@
   "es.movement.turn_body.tips": "Off means something else owns the facing - a turret, a command, a cutscene. The body still moves; it just never turns itself.",
   "es.movement.orient_to_movement": "Orient To Movement",
   "es.movement.orient_to_movement.tip": "On, the body faces the direction it is travelling — a dragon, a boss, a third-person action character. Off, it faces where the camera is looking, so the angle between facing and travel becomes a full strafe axis for a 2D locomotion blend space. It has no effect on anything without a camera, so an AI faces where it walks whatever this says.",
-  "es.movement.settings.common_legacy": "Common Settings",
+  "es.movement.settings.character_movement": "Character Movement",
   "es.movement.settings.stance": "Stance Settings",
   "es.movement.settings.planar_constraint": "Planar Constraint",
   "es.movement.settings.swimming": "Swimming Settings",

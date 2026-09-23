@@ -23,9 +23,11 @@ _mod = importlib.util.module_from_spec(_notify)
 _notify.loader.exec_module(_mod)
 
 SHARED = "src/main/java/com/lowdragmc/entitystudio/core/movement/SharedSettings.java"
-COMMON = "src/main/java/com/lowdragmc/entitystudio/core/movement/settings/CommonLegacySettings.java"
+CHARACTER = ("src/main/java/com/lowdragmc/entitystudio/core/movement/settings/"
+             "CharacterMovementSettings.java")
 SCALED = "src/main/java/com/lowdragmc/entitystudio/core/movement/modifier/ScaledSpeedModifier.java"
 CAP = "src/main/java/com/lowdragmc/entitystudio/core/movement/modifier/SpeedCapModifier.java"
+TYPES = "src/main/java/com/lowdragmc/entitystudio/core/movement/MovementSettingsTypes.java"
 MOVER = "src/main/java/com/lowdragmc/entitystudio/runtime/movement/MovementComponent.java"
 WALKING = "src/main/java/com/lowdragmc/entitystudio/core/movement/modes/WalkingMode.java"
 FLUID = "src/main/java/com/lowdragmc/entitystudio/core/movement/transitions/EnterFluidTransition.java"
@@ -37,26 +39,27 @@ MUTATIONS = [
     ("*SharedSettingsTest*",
      "installing replaces the bundle, so a refresh throws away everything the author set",
      SHARED,
-     "        T existing = (T) byIndex[index];\n"
-     "        if (existing == null) {\n"
-     "            existing = type.create();\n"
-     "            byIndex[index] = existing;\n"
-     "        }\n"
-     "        return existing;",
-     "        T fresh = type.create();\n"
-     "        byIndex[index] = fresh;\n"
-     "        return fresh;"),
+     "        if (type.javaClass().isInstance(held)) {\n"
+     "            return (T) held;\n"
+     "        }",
+     "        if (type.javaClass().isInstance(held)) {\n"
+     "            T fresh = type.create();\n"
+     "            bySlot[slot] = fresh;\n"
+     "            return fresh;\n"
+     "        }"),
 
     # ⚠️⚠️⚠️ The trap one level up from the vector one: a derived collection holding the author's
     # objects has every modifier writing straight into the prefab.
     ("*SharedSettingsTest*",
      "the derived collection shares the author's bundles, so a modifier writes the prefab",
      SHARED,
-     "            if (byIndex[i] == null) {\n"
-     "                byIndex[i] = MovementSettingsTypes.byIndex(i).create();\n"
+     "            MovementSettings mine = bySlot[i];\n"
+     "            if (mine == null || mine.getClass() != source.getClass()) {\n"
+     "                mine = sameClassAs(source);\n"
+     "                bySlot[i] = mine;\n"
      "            }\n"
-     "            byIndex[i].copyFrom(source);",
-     "            byIndex[i] = source;"),
+     "            mine.copyFrom(source);",
+     "            bySlot[i] = source;"),
 
     ("*SharedSettingsTest*",
      "a bundle the author does not carry survives in the derived copy",
@@ -65,12 +68,81 @@ MUTATIONS = [
      "                // the source does not carry this kind, so neither may the copy — a derived\n"
      "                // collection holding a bundle the author's does not is a mode reading numbers\n"
      "                // nobody set\n"
-     "                byIndex[i] = null;\n"
+     "                bySlot[i] = null;\n"
      "                continue;\n"
      "            }",
      "            if (source == null) {\n"
      "                continue;\n"
      "            }"),
+
+    # ---- extended by subclassing: Unreal's IsA ----
+
+    # ⭐⭐⭐ The whole extension point. Exact-class lookup is what this collection first shipped
+    # with, and it is why the user could say "common can't be extended" and be right.
+    ("*SharedSettingsTest*",
+     "a bundle is found only by its exact class, so a subclass is invisible to every shipped mode",
+     SHARED,
+     "        return held != null && type.javaClass().isInstance(held) ? (T) held : null;",
+     "        return held != null && held.getClass() == type.javaClass() ? (T) held : null;"),
+
+    ("*SharedSettingsTest*",
+     "the slot is handed out whatever is in it, so asking for a subclass returns a plain base",
+     SHARED,
+     "        return held != null && type.javaClass().isInstance(held) ? (T) held : null;",
+     "        return (T) held;"),
+
+    ("*SharedSettingsTest*",
+     "a subclass declared after its base is refused instead of replacing it",
+     SHARED,
+     "        if (held.getClass().isAssignableFrom(type.javaClass())) {\n"
+     "            T made = type.create();\n"
+     "            made.copyFrom(held);\n"
+     "            bySlot[slot] = made;\n"
+     "            return made;\n"
+     "        }\n",
+     ""),
+
+    ("*SharedSettingsTest*",
+     "a subclass replacing its base drops every number set on the base",
+     SHARED,
+     "            made.copyFrom(held);\n",
+     ""),
+
+    # ⚠️ Unreal's own behaviour, near enough: two unrelated extensions and the first one wins, so
+    # half the modes read numbers the other half never sees.
+    ("*SharedSettingsTest*",
+     "two unrelated extensions of one bundle are silently resolved to whichever came first",
+     SHARED,
+     "        throw new IllegalStateException(\"two settings classes claim this mover's \"",
+     "        if (true) {\n"
+     "            return (T) held;\n"
+     "        }\n"
+     "        throw new IllegalStateException(\"two settings classes claim this mover's \""),
+
+    # ⚠️⚠️ Every base field still there, every added field missing from every tick.
+    ("*SharedSettingsTest*",
+     "a tick's derived copy is made in the base class, so the subclass's own numbers vanish",
+     SHARED,
+     "        MovementSettingsType<?> own = MovementSettingsTypes.byClass(source.getClass());",
+     "        MovementSettingsType<?> own = source.type().root();"),
+
+    ("*SharedSettingsTest*",
+     "a derived copy keeps the class it first had, so an author's change of class never reaches it",
+     SHARED,
+     "            if (mine == null || mine.getClass() != source.getClass()) {",
+     "            if (mine == null) {"),
+
+    ("*SharedSettingsTest*",
+     "a subclass type is registered without its parent, so it gets a slot of its own",
+     TYPES,
+     "            parent = BY_CLASS.get(up);",
+     "            parent = null;\n            break;"),
+
+    ("*SharedSettingsTest*",
+     "a factory that makes the wrong class is accepted, so a slot's type lies about its contents",
+     TYPES,
+     "        if (sample.getClass() != javaClass) {",
+     "        if (false) {"),
 
     # ⚠️ Registration order is not portable between installations; the Inspector and the NBT map
     # both walk this.
@@ -170,7 +242,7 @@ MUTATIONS = [
      "the settings bundles are never written, so an authored number does not survive a save",
      MOVER,
      "        for (MovementSettings bundle : settings.all()) {\n"
-     "            put(settingTags, bundle.type().id(), bundle, provider);\n"
+     "            put(settingTags, bundle.type().root().id(), bundle, provider);\n"
      "        }",
      ""),
 
@@ -178,9 +250,23 @@ MUTATIONS = [
      "the settings bundles are never read back, so a loaded prefab runs on the defaults",
      MOVER,
      "        for (MovementSettings bundle : settings.all()) {\n"
-     "            read(settingTags, bundle.type().id(), bundle, provider);\n"
+     "            read(settingTags, bundle.type().root().id(), bundle, provider);\n"
      "        }",
      ""),
+
+    # ⚠️⚠️ Saved under the class's id instead of the slot's, so taking an extension on or off loses
+    # every number the author had set. One entry per side: each half breaks a different direction.
+    ("*SharedSettingsRefreshTest*",
+     "an extended bundle is written under its own class's id, not the slot's",
+     MOVER,
+     "            put(settingTags, bundle.type().root().id(), bundle, provider);",
+     "            put(settingTags, bundle.type().id(), bundle, provider);"),
+
+    ("*SharedSettingsRefreshTest*",
+     "a bundle is read back under its own class's id, so a plain prefab loses its numbers",
+     MOVER,
+     "            read(settingTags, bundle.type().root().id(), bundle, provider);",
+     "            read(settingTags, bundle.type().id(), bundle, provider);"),
 
     # ⚠️ The transition declared the swimming bundle so the depth would be there to read. Without
     # the declaration the bundle is still installed — the swimming MODE declares it too — which is
@@ -188,8 +274,9 @@ MUTATIONS = [
     ("*MovementComponentNbtTest*",
      "the fluid rule reads a hard-coded depth instead of the authored one",
      FLUID,
-     "        return env.fluidHeight >= water.startImmersionDepth ? common.swimmingMovementMode : null;",
-     "        return env.fluidHeight >= 0.6f ? common.swimmingMovementMode : null;"),
+     "        return env.fluidHeight >= water.startImmersionDepth ? character.swimmingMovementMode"
+     " : null;",
+     "        return env.fluidHeight >= 0.6f ? character.swimmingMovementMode : null;"),
 
     (["*MoveSolverTest*", "*StanceTest*"],
      "the stance multipliers are ignored, so crouching and sprinting are the same speed",
@@ -219,17 +306,17 @@ GAMETEST_MUTATIONS = [
     # the shape this project keeps catching itself in — "the rule was copied, the extension point
     # was not built" — so each of them is a mutation that has to kill something.
     ("a landing body ignores the authored ground mode and hands over to a literal",
-     COMMON,
+     CHARACTER,
      "    public String groundMovementMode = MovementModes.WALKING;",
      "    public String groundMovementMode = \"es:definitely_not_walking\";"),
 
     ("a body leaving the ground ignores the authored air mode",
-     COMMON,
+     CHARACTER,
      "    public String airMovementMode = MovementModes.FALLING;",
      "    public String airMovementMode = \"es:definitely_not_falling\";"),
 
     ("a body entering water ignores the authored swimming mode",
-     COMMON,
+     CHARACTER,
      "    public String swimmingMovementMode = MovementModes.SWIMMING;",
      "    public String swimmingMovementMode = \"es:definitely_not_swimming\";"),
 ]

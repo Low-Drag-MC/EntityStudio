@@ -2,7 +2,7 @@ package com.lowdragmc.entitystudio.core.movement.modifier;
 
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.settings.CommonLegacySettings;
+import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
@@ -80,15 +80,15 @@ public final class ScaledTurnModifier extends MovementModifier {
 
     @Override
     public void applyTo(SharedSettings settings, MoveState state) {
-        CommonLegacySettings common = settings.common();
-        if (common == null) {
+        CharacterMovementSettings character = settings.characterMovement();
+        if (character == null) {
             return;
         }
-        if (common.turningRate > 0f) {
-            common.turningRate *= Math.max(0f, turnRateScale);
+        if (character.turningRate > 0f) {
+            character.turningRate *= Math.max(0f, turnRateScale);
         }
         if (lockFacing) {
-            common.turnBody = false;
+            character.turnBody = false;
         }
     }
 

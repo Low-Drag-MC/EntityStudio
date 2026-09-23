@@ -175,7 +175,7 @@ public final class MovementGameTest {
 
         double travelled = entity.getZ() - startZ;
         assertTrue(helper, "it should have covered ground, got " + travelled, travelled > 1.0);
-        assertEq(helper, "and reached its walking speed", movement.settings().common().maxSpeed,
+        assertEq(helper, "and reached its walking speed", movement.settings().characterMovement().maxSpeed,
                 movement.horizontalSpeed(), 0.05f);
         assertEq(helper, "on the ground", MovementModes.WALKING, movement.modeId());
         helper.succeed();
@@ -264,8 +264,8 @@ public final class MovementGameTest {
     public static void differentSettingsMoveDifferently(GameTestHelper helper) {
         StudioEntity slow = spawnMover(helper, new BlockPos(1, 2, 1));
         StudioEntity fast = spawnMover(helper, new BlockPos(3, 2, 1));
-        slow.movement().settings().common().maxSpeed = 2f;
-        fast.movement().settings().common().maxSpeed = 8f;
+        slow.movement().settings().characterMovement().maxSpeed = 2f;
+        fast.movement().settings().characterMovement().maxSpeed = 8f;
 
         for (int i = 0; i < TICKS_BEFORE_THE_WALL; i++) {
             slow.movement().addInputVector(0f, 0f, 1f);
@@ -388,7 +388,7 @@ public final class MovementGameTest {
     public static void anUnsteeredMoverLooksWhereItFaces(GameTestHelper helper) {
         StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
         CharacterMovementComponent movement = entity.movement();
-        movement.settings().common().turnBody = false;
+        movement.settings().characterMovement().turnBody = false;
         movement.state().yaw = 120f;
         ESGameTestHelpers.tick(entity);
 
@@ -577,7 +577,7 @@ public final class MovementGameTest {
     public static void theFacingTheSolverDecidedOnReachesTheEntity(GameTestHelper helper) {
         StudioEntity entity = spawnMover(helper, new BlockPos(2, 2, 2));
         CharacterMovementComponent mover = entity.movement();
-        mover.settings().common().turningRate = -1f;   // snap, so one tick is the whole answer
+        mover.settings().characterMovement().turningRate = -1f;   // snap, so one tick is the whole answer
 
         mover.addInputVector(1f, 0f, 0f);   // due east
         ESGameTestHelpers.tick(entity);
