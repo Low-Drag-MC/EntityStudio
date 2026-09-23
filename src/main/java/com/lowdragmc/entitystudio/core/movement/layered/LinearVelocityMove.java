@@ -114,11 +114,21 @@ public final class LinearVelocityMove extends LayeredMove {
     @Override
     public void onStart(Context context) {
         if (space == Space.START_RELATIVE) {
-            rotateToWorld(velocity, context.state().yaw);
+            MoveState state = context.state();
+            rotateToWorld(velocity, state.yaw);
+            // the yaw is about the body's up (doc 43), so that turned it in the body's frame; the
+            // world is one more turn away
+            com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(
+                    state.up(new Vector3f()), velocity);
             space = Space.WORLD;
         }
     }
 
+    /**
+     * ⚠️ Proposed in the body's frame, as a move is asked inside the solver (doc 43): a
+     * {@link Space#WORLD} velocity is turned into it, and a relative one already is in it — the
+     * body's yaw is measured there.
+     */
     @Override
     public boolean generateMove(MoveState state, MoveInput input, MoveEnv env,
                                 SharedSettings settings, ProposedMove out) {
@@ -131,6 +141,8 @@ public final class LinearVelocityMove extends LayeredMove {
             // every tick, against the facing this tick — that is the whole difference from
             // START_RELATIVE, and it is why the field is left in body axes
             rotateToWorld(out.velocity, state.yaw);
+        } else {
+            com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal(env.up, out.velocity);
         }
         return true;
     }

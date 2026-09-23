@@ -28,7 +28,7 @@ MOVER = "src/main/java/com/lowdragmc/entitystudio/runtime/movement/MovementCompo
 
 # ⚠️ both: "*GravityTest*" does not match GravityFrameTest, and the first sweep of the R9.2 entries
 # ran without it — ten survivors that were the pattern, not the tests
-TESTS = ["*GravityTest*", "*GravityFrameTest*"]
+TESTS = ["*GravityTest*", "*GravityFrameTest*", "*GravityModesTest*"]
 MOVER_TESTS = "*MoverGravityTest*"
 
 # (suites, label, path, old, new)
@@ -123,13 +123,6 @@ MUTATIONS = [
      ""),
 
     (TESTS,
-     "the mixer's vertical is always the world's",
-     SOLVER,
-     "mixer.mixProposedMoves(scratch.layered, env.up, scratch.slice.dt, settings,",
-     "mixer.mixProposedMoves(scratch.layered, new org.joml.Vector3f(0f, 1f, 0f),"
-     " scratch.slice.dt, settings,"),
-
-    (TESTS,
      "straight down is no turn at all",
      UTILS,
      "            return up.y() >= 0f ? dest.identity() : dest.set(1f, 0f, 0f, 0f);   // a half turn about x",
@@ -140,6 +133,100 @@ MUTATIONS = [
      UTILS,
      "        double half = Math.atan2(sin, up.y()) * 0.5;",
      "        double half = Math.atan2(sin, up.y());"),
+
+    # ---- the modes run in the body's frame (R9.3) ----
+    (TESTS,
+     "the solver never turns into the body's frame",
+     SOLVER,
+     "            boolean turned = !MovementUtils.isWorldUp(up);",
+     "            boolean turned = false;"),
+
+    (TESTS,
+     "the velocity is not turned into the body's frame on the way in",
+     SOLVER,
+     "            if (turned) {\n                MovementUtils.worldToLocal(up, state.velocity);\n",
+     "            if (turned) {\n"),
+
+    (TESTS,
+     "the stick stays in the world",
+     SOLVER,
+     "                MovementUtils.worldToLocal(up, state.velocity);\n"
+     "                MovementUtils.worldToLocal(up, scratch.slice.intent);\n            }",
+     "                MovementUtils.worldToLocal(up, state.velocity);\n            }"),
+
+    (TESTS,
+     "the velocity is left in the body's frame on the way out",
+     SOLVER,
+     "            // it, for what reads it below\n            intoFrame(state, scratch, up, turned, false);",
+     "            // it, for what reads it below\n"),
+
+    (TESTS,
+     "the mixer's vertical in the body's frame is the world's up",
+     SOLVER,
+     "                mixer.mixProposedMoves(scratch.layered, LOCAL_UP, scratch.slice.dt, settings,",
+     "                mixer.mixProposedMoves(scratch.layered, env.up, scratch.slice.dt, settings,"),
+
+    (TESTS,
+     "a platform's carry is taken as the body's",
+     SOLVER,
+     "scratch.proposed.delta.add(MovementUtils.worldToLocal(up, scratch.carry.set(env.baseCarry)));",
+     "scratch.proposed.delta.add(env.baseCarry);"),
+
+    (TESTS,
+     "the last word is had in the body's frame",
+     SOLVER,
+     "                intoFrame(state, scratch, up, turned, false);\n"
+     "                scratch.processGeneratedMovement.process(state, scratch.slice, scratch.proposed);",
+     "                scratch.processGeneratedMovement.process(state, scratch.slice, scratch.proposed);"),
+
+    (TESTS,
+     "the sweep takes the body's frame for the world",
+     SOLVER,
+     "            inner.sweep(MovementUtils.localToWorld(up, world.set(delta)), out);",
+     "            inner.sweep(world.set(delta), out);"),
+
+    (TESTS,
+     "what moved is left in the world",
+     SOLVER,
+     "            MovementUtils.worldToLocal(up, out.moved);\n",
+     ""),
+
+    (TESTS,
+     "a world push is taken as the body's",
+     CORE + "layered/LinearVelocityMove.java",
+     "            com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal(env.up, out.velocity);",
+     ""),
+
+    (TESTS,
+     "a dash on a wall commits to the body's frame as if it were the world",
+     CORE + "layered/LinearVelocityMove.java",
+     "            com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(\n"
+     "                    state.up(new Vector3f()), velocity);",
+     ""),
+
+    (TESTS,
+     "a jump on a wall goes up the world",
+     CORE + "instant/JumpImpulseEffect.java",
+     "        if (com.lowdragmc.entitystudio.core.movement.MovementUtils.isWorldUp(up)) {",
+     "        if (true) {"),
+
+    (TESTS,
+     "an overridden gravity pulls with the world's strength",
+     CORE + "MoveEnv.java",
+     "        if (!overridden) {\n            return velocityY <= 0f ? descentGravity : gravity;",
+     "        if (true) {\n            return velocityY <= 0f ? descentGravity : gravity;"),
+
+    (TESTS,
+     "slow falling does not cap an overridden gravity",
+     CORE + "MoveEnv.java",
+     "        descentPull = descentGravity < gravity ? Math.min(pull, descentGravity) : pull;",
+     "        descentPull = pull;"),
+
+    (TESTS,
+     "the pull is the whole gravity rather than its part along up",
+     CORE + "MoveEnv.java",
+     "        pull = -gravityAcceleration.dot(up);",
+     "        pull = gravityAcceleration.length();"),
 
     # ---- the effects ----
     (TESTS,
@@ -214,12 +301,6 @@ MUTATIONS = [
      INTENT,
      "            mover.setVelocityInput(MovementUtils.localToWorld(up, velocity));",
      "            mover.setVelocityInput(velocity);"),
-
-    (TESTS,
-     "a graph's forward is the world's",
-     GRAPH,
-     "        MovementUtils.localToWorld(env.up, Orientation.forward(state.yaw, 0f, scratch));",
-     "        Orientation.forward(state.yaw, 0f, scratch);"),
 
     (TESTS,
      "local to world turns the wrong way",

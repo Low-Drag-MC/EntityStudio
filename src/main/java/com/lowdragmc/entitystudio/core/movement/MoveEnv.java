@@ -53,7 +53,26 @@ public final class MoveEnv {
     public void resolveGravity(GravityOverrides overrides) {
         overrides.gravityAcceleration(gravity, gravityAcceleration);
         overrides.upDirection(gravity, up);
+        overridden = overrides.hasGravity() || overrides.hasUp();
+        // how hard it pulls along -up: Unreal's `VelocityWithGravity · Up` — a gravity that is not
+        // along -up keeps only its part along it, which is Unreal's falling mode exactly
+        // (FallingMode.cpp:119-141)
+        pull = -gravityAcceleration.dot(up);
+        // slow falling caps the descent at whatever the world said, and only when it said so
+        descentPull = descentGravity < gravity ? Math.min(pull, descentGravity) : pull;
     }
+
+    /**
+     * Whether the state overrode gravity or up when this was last resolved. Until something does,
+     * {@link #gravityFor} answers from {@link #gravity} and {@link #descentGravity} directly, as it
+     * always has — which is also what a mode handed an environment by hand, with no solver to
+     * resolve it, gets.
+     */
+    private boolean overridden;
+    /** {@link #gravity} along -{@link #up}, resolved — see {@link #gravityFor}. */
+    private float pull = VANILLA_GRAVITY;
+    /** {@link #descentGravity}'s counterpart. */
+    private float descentPull = VANILLA_GRAVITY;
 
     /**
      * Horizontal drag of whatever the mover is standing on, as vanilla's 0..1 slipperiness.
@@ -296,6 +315,9 @@ public final class MoveEnv {
         descentGravity = VANILLA_GRAVITY;
         up.set(0f, 1f, 0f);
         gravityAcceleration.set(0f, -VANILLA_GRAVITY, 0f);
+        overridden = false;
+        pull = VANILLA_GRAVITY;
+        descentPull = VANILLA_GRAVITY;
         groundFriction = 0.6f;
         stepHeight = 0f;
         fluidHeight = 0f;
@@ -321,9 +343,15 @@ public final class MoveEnv {
      * <p>Every mode that pulls a body down asks this rather than reading {@link #gravity}, so slow
      * falling reaches a mode written before the effect existed. Vanilla's own test is
      * {@code getDeltaMovement().y <= 0}, evaluated once at the top of {@code travel}.
+     *
+     * <p>⭐ Along the body's up (doc 43): {@code velocityY} is the body's vertical — a mode runs in
+     * the body's frame — and the answer is how hard its gravity pulls along -up, overridden or not.
      */
     public float gravityFor(float velocityY) {
-        return velocityY <= 0f ? descentGravity : gravity;
+        if (!overridden) {
+            return velocityY <= 0f ? descentGravity : gravity;
+        }
+        return velocityY <= 0f ? descentPull : pull;
     }
 
     public void copyFrom(MoveEnv other) {
@@ -338,6 +366,9 @@ public final class MoveEnv {
         descentGravity = other.descentGravity;
         up.set(other.up);
         gravityAcceleration.set(other.gravityAcceleration);
+        overridden = other.overridden;
+        pull = other.pull;
+        descentPull = other.descentPull;
         groundFriction = other.groundFriction;
         stepHeight = other.stepHeight;
         fluidHeight = other.fluidHeight;

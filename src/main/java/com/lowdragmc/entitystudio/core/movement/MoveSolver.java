@@ -39,6 +39,27 @@ public final class MoveSolver {
 
     /** What "nothing is steering this body" writes into the state's intent. */
     private static final org.joml.Vector3f ZERO_INTENT = new org.joml.Vector3f();
+    /** A body's up, in its own frame — see where the solver turns into it. */
+    private static final org.joml.Vector3fc LOCAL_UP = new org.joml.Vector3f(0f, 1f, 0f);
+
+    /**
+     * Turns what a mode works with — the state's velocity, the stick, the proposal — into the body's
+     * frame or back out (doc 43). Nothing when the body's up is the world's.
+     */
+    private static void intoFrame(MoveState state, Scratch scratch, org.joml.Vector3fc up,
+                                  boolean turned, boolean toLocal) {
+        if (!turned) {
+            return;
+        }
+        if (toLocal) {
+            MovementUtils.worldToLocal(up, state.velocity);
+            MovementUtils.worldToLocal(up, scratch.slice.intent);
+        } else {
+            MovementUtils.localToWorld(up, state.velocity);
+            MovementUtils.localToWorld(up, scratch.slice.intent);
+        }
+        scratch.proposed.intoFrame(up, toLocal);
+    }
 
     private MoveSolver() {
     }
@@ -138,6 +159,21 @@ public final class MoveSolver {
                 return;
             }
 
+            // ⭐⭐⭐ INTO THE BODY'S FRAME (doc 43), from here until the mode has simulated: the
+            // velocity and the stick turned so that the body's up is +y. Every move and every mode
+            // then does its arithmetic as it always has — y is vertical, x and z are the ground —
+            // whichever way the body stands, and what is proposed is swept through an executor that
+            // turns it back into the world. Unreal writes each mode against its UpDirection instead
+            // (projections everywhere); turning the frame once gets the same answer from the modes
+            // as they are, and from a third party's that never heard of gravity turning. With the
+            // world's up nothing turns, to the bit.
+            org.joml.Vector3fc up = env.up;
+            boolean turned = !MovementUtils.isWorldUp(up);
+            if (turned) {
+                MovementUtils.worldToLocal(up, state.velocity);
+                MovementUtils.worldToLocal(up, scratch.slice.intent);
+            }
+
             // Layered moves first, the mode second, then mixed — Unreal's order in
             // MovementModeStateMachine, and it has to be this way round: a move that overrides
             // everything must be able to stop the mode being asked at all, and a move that prefers a
@@ -207,7 +243,8 @@ public final class MoveSolver {
                 mode.generateMove(state, scratch.slice, env, settings, scratch.proposed);
             }
             if (layered) {
-                mixer.mixProposedMoves(scratch.layered, env.up, scratch.slice.dt, settings,
+                // the body's up, in the body's frame
+                mixer.mixProposedMoves(scratch.layered, LOCAL_UP, scratch.slice.dt, settings,
                         scratch.proposed);
             }
             // And what a move that ENDED this tick asked to leave behind — after the mixing, and
@@ -221,7 +258,10 @@ public final class MoveSolver {
             // ⭐ Unreal's ProcessGeneratedMovement: the last word on the proposal before it is
             // executed, after the modes and the layered moves have both had theirs.
             if (scratch.processGeneratedMovement != null) {
+                // handed the world, as Unreal hands it: out of the body's frame and back
+                intoFrame(state, scratch, up, turned, false);
                 scratch.processGeneratedMovement.process(state, scratch.slice, scratch.proposed);
+                intoFrame(state, scratch, up, turned, true);
             }
 
             // ⭐ Carried by whatever the body is standing on — Unreal's based movement, folded into
@@ -239,7 +279,7 @@ public final class MoveSolver {
             // water), which is the kind of error that reads as a twitch and gets blamed on the
             // animation.
             if (!carried && env.baseCarry.lengthSquared() > 0f) {
-                scratch.proposed.delta.add(env.baseCarry);
+                scratch.proposed.delta.add(MovementUtils.worldToLocal(up, scratch.carry.set(env.baseCarry)));
                 carried = true;
             }
 
@@ -252,11 +292,18 @@ public final class MoveSolver {
             // velocity are all constrained alike; a constraint applied before the merge would be
             // one any override could step straight out of.
             if (constrained) {
+                // the plane is the world's, and so is where the body is
+                scratch.proposed.intoFrame(up, false);
                 constrainToPlane(state, scratch.proposed, plane);
+                scratch.proposed.intoFrame(up, true);
             }
 
-            mode.simulate(state, scratch.slice, env, settings, scratch.proposed, tracked,
-                    scratch.sweep);
+            mode.simulate(state, scratch.slice, env, settings, scratch.proposed,
+                    turned ? scratch.frame.wrap(tracked, up) : tracked, scratch.sweep);
+
+            // ⭐⭐⭐ OUT OF THE BODY'S FRAME: the velocity back into the world, and the proposal with
+            // it, for what reads it below
+            intoFrame(state, scratch, up, turned, false);
 
             // ⭐ What the body decided it was trying to do, kept so it replicates — see
             // MoveState.moveDirectionIntent. Written after simulate, so a mode that revised its
@@ -468,6 +515,33 @@ public final class MoveSolver {
     }
 
     /**
+     * <b>Sweeps a delta given in a body's frame</b> (doc 43): turns it into the world, has the real
+     * executor move it there, and turns what moved back.
+     *
+     * <p>⏳ The contact flags pass through as the real executor reports them — which, for
+     * {@code Entity.move}, is against the world's up. A body whose up is not the world's needs an
+     * executor that finds its floor along -up; that is doc 43's R9.4, and until then such a body is
+     * swept correctly and told about its floor wrongly.
+     */
+    static final class FrameExecutor implements MoveExecutor {
+        private MoveExecutor inner;
+        private final Vector3f up = new Vector3f();
+        private final Vector3f world = new Vector3f();
+
+        FrameExecutor wrap(MoveExecutor inner, org.joml.Vector3fc up) {
+            this.inner = inner;
+            this.up.set(up);
+            return this;
+        }
+
+        @Override
+        public void sweep(Vector3f delta, SweepResult out) {
+            inner.sweep(MovementUtils.localToWorld(up, world.set(delta)), out);
+            MovementUtils.worldToLocal(up, out.moved);
+        }
+    }
+
+    /**
      * Per-mover reusable buffers. One of these lives beside the state, not on the stack.
      *
      * <p>In C++ these would be locals and Unreal has no equivalent; they exist because a thousand
@@ -508,6 +582,10 @@ public final class MoveSolver {
         @org.jetbrains.annotations.Nullable
         public MovementModifier.Context modifierContext;
         private final StateOnly stateOnly = new StateOnly();
+        /** The platform's carry, turned into the body's frame. */
+        final Vector3f carry = new Vector3f();
+        /** Sweeps what a mode proposes in the body's frame — see {@link FrameExecutor}. */
+        final FrameExecutor frame = new FrameExecutor();
 
         MovementModifier.Context hooksFor(MoveState state) {
             if (modifierContext != null) {

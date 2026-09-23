@@ -30,9 +30,19 @@ TRACKER = "src/main/java/com/lowdragmc/entitystudio/core/movement/LocationTracke
 BASED = "src/main/java/com/lowdragmc/entitystudio/runtime/movement/BasedMovement.java"
 MOVER = "src/main/java/com/lowdragmc/entitystudio/runtime/movement/MovementComponent.java"
 
+CARRY_ADD = ("                scratch.proposed.delta.add(MovementUtils.worldToLocal(up,"
+             " scratch.carry.set(env.baseCarry)));\n")
+
 CARRY = ("            if (!carried && env.baseCarry.lengthSquared() > 0f) {\n"
-         "                scratch.proposed.delta.add(env.baseCarry);\n"
+         + CARRY_ADD +
          "                carried = true;\n"
+         "            }")
+
+PLANE = ("            if (constrained) {\n"
+         "                // the plane is the world's, and so is where the body is\n"
+         "                scratch.proposed.intoFrame(up, false);\n"
+         "                constrainToPlane(state, scratch.proposed, plane);\n"
+         "                scratch.proposed.intoFrame(up, true);\n"
          "            }")
 
 TURN = ("        if (env.baseCarryYaw != 0f) {\n"
@@ -51,15 +61,14 @@ MUTATIONS = [
      "the carry is spent per slice, so a sliced tick carries half as far again",
      SOLVER, CARRY,
      "            if (env.baseCarry.lengthSquared() > 0f) {\n"
-     "                scratch.proposed.delta.add(env.baseCarry);\n"
+     + CARRY_ADD +
      "            }"),
 
     ("*BasedMovementTest*",
      "the carry goes into the velocity, so stepping off a platform flings the body",
      SOLVER,
-     "                scratch.proposed.delta.add(env.baseCarry);",
-     "                scratch.proposed.velocity.add(env.baseCarry);\n"
-     "                scratch.proposed.delta.add(env.baseCarry);"),
+     CARRY_ADD,
+     "                scratch.proposed.velocity.add(env.baseCarry);\n" + CARRY_ADD),
 
     # ⚠️ The constraint is absolute: a plane something can push you out of is not one.
     ("*BasedMovementTest*",
@@ -79,12 +88,8 @@ MUTATIONS = [
      "            // velocity are all constrained alike; a constraint applied before the merge"
      " would be\n"
      "            // one any override could step straight out of.\n"
-     "            if (constrained) {\n"
-     "                constrainToPlane(state, scratch.proposed, plane);\n"
-     "            }",
-     "            if (constrained) {\n"
-     "                constrainToPlane(state, scratch.proposed, plane);\n"
-     "            }\n\n" + CARRY),
+     + PLANE,
+     PLANE + "\n\n" + CARRY),
 
     # ---- the half a carried velocity could never express ----
 

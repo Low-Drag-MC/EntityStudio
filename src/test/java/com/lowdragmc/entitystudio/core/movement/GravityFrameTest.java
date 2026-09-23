@@ -159,9 +159,12 @@ class GravityFrameTest {
         assertVec(0f, -3f, 0f, velocity[0], "and a velocity asked for");
     }
 
-    /** A move graph's forward is the body's ground forward, in the world. */
+    /**
+     * A move graph reads the body's frame, as every mode does inside the solver: forward is the
+     * body's forward there, whichever way it stands in the world.
+     */
     @Test
-    void aGraphsForwardIsTheBodys() {
+    void aGraphReadsTheBodysFrame() {
         MoveState state = onTheWall();
         MoveEnv env = new MoveEnv();
         env.resolveGravity(state.gravity);
@@ -170,7 +173,7 @@ class GravityFrameTest {
         MoveGraphContext.fillFrame(ctx, state, new MoveInput(), env, SharedSettings.defaults(),
                 new Vector3f());
 
-        assertVec(0f, -1f, 0f, new Vector3f(ctx[MoveGraphContext.FORWARD_X],
+        assertVec(0f, 0f, 1f, new Vector3f(ctx[MoveGraphContext.FORWARD_X],
                 ctx[MoveGraphContext.FORWARD_X + 1], ctx[MoveGraphContext.FORWARD_X + 2]), "forward");
     }
 }

@@ -139,6 +139,27 @@ public final class ProposedMove {
     public com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode mixMode =
             com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.ADDITIVE_VELOCITY;
 
+    /**
+     * Turns the proposal's three directions — {@link #velocity}, {@link #delta} and
+     * {@link #directionIntent} — into the frame of a body whose up is {@code up} ({@code toLocal}),
+     * or back out into the world. See {@code MoveSolver} for why a mode proposes in that frame
+     * (doc 43). With the world's up there is nothing to turn.
+     */
+    public void intoFrame(org.joml.Vector3fc up, boolean toLocal) {
+        if (MovementUtils.isWorldUp(up)) {
+            return;
+        }
+        if (toLocal) {
+            MovementUtils.worldToLocal(up, velocity);
+            MovementUtils.worldToLocal(up, delta);
+            MovementUtils.worldToLocal(up, directionIntent);
+        } else {
+            MovementUtils.localToWorld(up, velocity);
+            MovementUtils.localToWorld(up, delta);
+            MovementUtils.localToWorld(up, directionIntent);
+        }
+    }
+
     public void reset() {
         mixMode = com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.ADDITIVE_VELOCITY;
         velocity.zero();

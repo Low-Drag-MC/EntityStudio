@@ -76,7 +76,15 @@ public final class JumpImpulseEffect extends InstantMoveEffect {
         if (!airMode.isEmpty()) {
             state.modeId = airMode;
         }
-        state.velocity.y = upwardsSpeed;
+        // ⭐ Up is the body's (doc 43) — Unreal's `v - v.ProjectOnToNormal(Up) + Up * UpwardsSpeed`
+        // (BasicInstantMovementEffects.cpp:218-261). With the world's up, that is setting y.
+        org.joml.Vector3f up = state.up(new org.joml.Vector3f());
+        if (com.lowdragmc.entitystudio.core.movement.MovementUtils.isWorldUp(up)) {
+            state.velocity.y = upwardsSpeed;
+        } else {
+            float along = state.velocity.dot(up);
+            state.velocity.fma(upwardsSpeed - along, up);
+        }
         return true;
     }
 

@@ -102,10 +102,9 @@ MUTATIONS = [
     ("*PlanarConstraintTest*",
      "nothing is constrained at all, so the body walks off its plane",
      SOLVER,
-     "            if (constrained) {\n"
-     "                constrainToPlane(state, scratch.proposed, plane);\n"
-     "            }",
-     ""),
+     "                scratch.proposed.intoFrame(up, false);\n"
+     "                constrainToPlane(state, scratch.proposed, plane);\n",
+     "                scratch.proposed.intoFrame(up, false);\n"),
 
     # ⚠️ Only the velocity left out. The step is still constrained, so the body stays on its plane —
     # and banks speed it may not use, which is what the velocity assertion reads.
@@ -167,10 +166,9 @@ MUTATIONS = [
 GAMETEST_MUTATIONS = [
     ("the solver does not constrain the proposal, so the body walks off its plane",
      SOLVER,
-     "            if (constrained) {\n"
-     "                constrainToPlane(state, scratch.proposed, plane);\n"
-     "            }",
-     ""),
+     "                scratch.proposed.intoFrame(up, false);\n"
+     "                constrainToPlane(state, scratch.proposed, plane);\n",
+     "                scratch.proposed.intoFrame(up, false);\n"),
 
     ("nothing pulls a body back, so anything that shoves it off the plane wins for good",
      SOLVER,

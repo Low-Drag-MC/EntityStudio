@@ -111,10 +111,16 @@ MUTATIONS = [
      "            // ⭐ Unreal's ProcessGeneratedMovement: the last word on the proposal before it is\n"
      "            // executed, after the modes and the layered moves have both had theirs.\n"
      "            if (scratch.processGeneratedMovement != null) {\n"
+     "                // handed the world, as Unreal hands it: out of the body's frame and back\n"
+     "                intoFrame(state, scratch, up, turned, false);\n"
      "                scratch.processGeneratedMovement.process(state, scratch.slice, scratch.proposed);\n"
+     "                intoFrame(state, scratch, up, turned, true);\n"
      "            }",
      "            if (scratch.processGeneratedMovement != null) {\n"
+     "                // handed the world, as Unreal hands it: out of the body's frame and back\n"
+     "                intoFrame(state, scratch, up, turned, false);\n"
      "                scratch.processGeneratedMovement.process(state, scratch.slice, scratch.proposed);\n"
+     "                intoFrame(state, scratch, up, turned, true);\n"
      "            }\n"
      "            state.layered.applyFinishVelocity(scratch.proposed, scratch.slice.dt);"),
 

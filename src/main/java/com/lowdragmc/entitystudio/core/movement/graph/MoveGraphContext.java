@@ -8,7 +8,6 @@ import com.lowdragmc.entitystudio.core.movement.MoveIntentBlocks;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MoveStateBlocks;
-import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
@@ -393,9 +392,10 @@ public final class MoveGraphContext {
         ctx[DT] = input.dt;
 
         ctx[HORIZONTAL_SPEED] = state.horizontalSpeed();
-        // pitch zeroed: an arc along the facing runs along the ground, not along the nose — the
-        // body's ground, whichever way is up (the yaw is measured against the body's up, doc 43)
-        MovementUtils.localToWorld(env.up, Orientation.forward(state.yaw, 0f, scratch));
+        // pitch zeroed: an arc along the facing runs along the ground, not along the nose. In the
+        // body's frame, as everything a graph reads is: a graph is asked inside the solver, where
+        // the body's up is +y whichever way it stands (doc 43)
+        Orientation.forward(state.yaw, 0f, scratch);
         ctx[FORWARD_X] = scratch.x;
         ctx[FORWARD_X + 1] = scratch.y;
         ctx[FORWARD_X + 2] = scratch.z;
