@@ -76,6 +76,9 @@ public final class MovePredictor {
         // slower, and predicting it at the author's speed would be a trajectory for a body that is
         // not this one. Derived once; see the class note about why it is not re-derived per step.
         scratch.state.modifiers.deriveSettings(settings, scratch.derived, scratch.state);
+        // ⚠️ The modifiers' hooks run in a prediction too, on the copy — and are told it is not a
+        // lived tick, or one that plays a sound would play it once per predicted step
+        scratch.solver.modifierContext = scratch.predicting;
 
         // ⚠️ NOT capped against the trajectory's capacity here. It was, and that made the capacity
         // check inside `add` unreachable — a guard no test could kill, and two copies of one rule
@@ -129,5 +132,18 @@ public final class MovePredictor {
         final MoveSolver.Scratch solver = new MoveSolver.Scratch();
         final NoWorld executor = new NoWorld();
         final Vector3f taken = new Vector3f();
+        /** The copy being stepped, and never a lived tick. */
+        final com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier.Context predicting =
+                new com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier.Context() {
+                    @Override
+                    public MoveState state() {
+                        return state;
+                    }
+
+                    @Override
+                    public boolean resimulating() {
+                        return true;
+                    }
+                };
     }
 }

@@ -180,6 +180,87 @@ public final class MovementModifierGroup {
         }
     }
 
+    /** Every active modifier's {@link MovementModifier#onPreMovement} — Unreal's, per sub-step. */
+    public void preMovement(MovementModifier.Context context,
+                            com.lowdragmc.entitystudio.core.movement.MoveInput slice) {
+        if (active.isEmpty()) {
+            return;
+        }
+        List<MovementModifier> hooked = hooked();
+        for (int i = 0; i < hooked.size(); i++) {   // indexed: no iterator, every slice
+            hooked.get(i).onPreMovement(context, slice);
+        }
+        hooking.clear();
+    }
+
+    /** Every active modifier's {@link MovementModifier#onPostMovement}. */
+    public void postMovement(MovementModifier.Context context,
+                             com.lowdragmc.entitystudio.core.movement.MoveInput slice) {
+        if (active.isEmpty()) {
+            return;
+        }
+        List<MovementModifier> hooked = hooked();
+        for (int i = 0; i < hooked.size(); i++) {
+            hooked.get(i).onPostMovement(context, slice);
+        }
+        hooking.clear();
+    }
+
+    /**
+     * The active ones, copied — ⚠️ because a hook may cancel a modifier, its own included, and a
+     * cancel removes from {@link #active} while the loop is walking it: the modifier after the
+     * cancelled one would silently miss its hook. The cancelled one gets no hooks after the one it
+     * is in, and its {@code onEnd} at the next {@link #flush}, like any other cancel.
+     */
+    private List<MovementModifier> hooked() {
+        hooking.clear();
+        hooking.addAll(active);
+        return hooking;
+    }
+
+    private final List<MovementModifier> hooking = new ArrayList<>(2);
+
+    /**
+     * The one with this handle, active or queued — or null. Unreal's {@code FindMovementModifier},
+     * which looks in the same two places in the same order.
+     */
+    @org.jetbrains.annotations.Nullable
+    public MovementModifier find(int handle) {
+        if (handle == MovementModifier.NO_HANDLE) {
+            return null;
+        }
+        for (int i = 0; i < active.size(); i++) {
+            if (active.get(i).handle() == handle) {
+                return active.get(i);
+            }
+        }
+        for (int i = 0; i < queued.size(); i++) {
+            if (queued.get(i).handle() == handle) {
+                return queued.get(i);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The first that is a {@code kind} — subclasses included, as Unreal's {@code IsChildOf} — active
+     * before queued. Unreal's {@code FindMovementModifierByType}.
+     */
+    @org.jetbrains.annotations.Nullable
+    public <T extends MovementModifier> T find(Class<T> kind) {
+        for (int i = 0; i < active.size(); i++) {
+            if (kind.isInstance(active.get(i))) {
+                return kind.cast(active.get(i));
+            }
+        }
+        for (int i = 0; i < queued.size(); i++) {
+            if (kind.isInstance(queued.get(i))) {
+                return kind.cast(queued.get(i));
+            }
+        }
+        return null;
+    }
+
     /**
      * Exact equality, for {@code MoveState.matches} — "did the replay reproduce this".
      *

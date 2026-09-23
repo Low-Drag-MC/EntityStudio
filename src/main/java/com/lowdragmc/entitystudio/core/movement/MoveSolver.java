@@ -99,6 +99,10 @@ public final class MoveSolver {
             // map that animates it, and the replay that reproduces it. Doing it here rather than in
             // each mode is the same call as the default angular velocity below, for the same reason.
             state.observeInput(scratch.slice);
+            // Unreal's OnPreMovement, at the top of every sub-step — after the stance above, so a
+            // modifier may overrule it for the slice it is about to run in
+            MovementModifier.Context hooks = scratch.hooksFor(state);
+            state.modifiers.preMovement(hooks, scratch.slice);
 
             // The running mode's own rules, then the ones that hold whatever runs, evaluated before
             // the mode gets the slice. Deliberately first: "you are in deep water" has to beat
@@ -116,6 +120,8 @@ public final class MoveSolver {
                 } else {
                     switchMode(state, modes, forced);
                 }
+                // Unreal ends every sub-step with OnPostMovement, one a transition took included
+                state.modifiers.postMovement(hooks, scratch.slice);
                 continue;   // no time consumed: the new mode gets the whole remaining slice
             }
 
@@ -123,6 +129,7 @@ public final class MoveSolver {
             if (mode == null) {
                 // an id nothing registered: stay put rather than throw. A prefab referring to a mode
                 // this installation does not have should be inert, not fatal to the entity's tick.
+                state.modifiers.postMovement(hooks, scratch.slice);
                 return;
             }
 
@@ -258,6 +265,9 @@ public final class MoveSolver {
             // ⭐ The rule itself is not gone, it moved to where it can be chosen: LeashedTurnGenerator
             // is the same clamp, applied by a generator that can see both angles, on the one mode an
             // author picked it for — instead of a dial every prefab in the world carried.
+
+            // Unreal's OnPostMovement: moved and turned, and not yet in the mode it asked for
+            state.modifiers.postMovement(hooks, scratch.slice);
 
             if (staying) {
                 return;   // the mode consumed the whole slice, or asked for one this mover lacks
@@ -512,6 +522,32 @@ public final class MoveSolver {
     public static final class Scratch {
         /** The portion of the tick handed to one mode. Written by {@link #step}, not by the caller. */
         public final MoveInput slice = new MoveInput();
+        /**
+         * What the modifiers' {@code onPreMovement}/{@code onPostMovement} are handed — the caller's,
+         * when it has one to say more than the state: the mover's own knows whether the tick is a
+         * replay, and a trajectory prediction says it always is. Null for "a lived tick of the state
+         * being stepped", which is every test's and needs nothing set.
+         */
+        @org.jetbrains.annotations.Nullable
+        public MovementModifier.Context modifierContext;
+        private final StateOnly stateOnly = new StateOnly();
+
+        MovementModifier.Context hooksFor(MoveState state) {
+            if (modifierContext != null) {
+                return modifierContext;
+            }
+            stateOnly.state = state;
+            return stateOnly;
+        }
+
+        private static final class StateOnly implements MovementModifier.Context {
+            MoveState state;
+
+            @Override
+            public MoveState state() {
+                return state;
+            }
+        }
         public final ProposedMove proposed = new ProposedMove();
         /** Where the layered moves' combination is built, before it is merged into {@link #proposed}. */
         public final ProposedMove layered = new ProposedMove();

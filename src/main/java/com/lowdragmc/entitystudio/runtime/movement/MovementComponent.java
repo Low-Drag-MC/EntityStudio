@@ -1085,7 +1085,13 @@ public abstract class MovementComponent extends ESComponent
         return cancelled;
     }
 
-    /** Ends every modifier carrying {@code tag} — Unreal's {@code CancelModifiersByTag}. */
+    /**
+     * Ends every modifier carrying {@code tag}.
+     *
+     * <p>⚠️ Not quite Unreal's: its {@code CancelFeaturesWithTag} ends the layered moves carrying the
+     * tag as well, with a gameplay tag rather than a string. That is the tag system (R10), where a
+     * layered move gets a tag to be cancelled by.
+     */
     public boolean cancelModifiersByTag(String tag) {
         boolean cancelled = state.modifiers.cancelByTag(tag);
         if (cancelled) {
@@ -1094,10 +1100,72 @@ public abstract class MovementComponent extends ESComponent
         return cancelled;
     }
 
-    /** What a modifier's start/end event may reach. */
+    /**
+     * Whether the modifier with this handle is running or waiting to — Unreal's
+     * {@code IsModifierActiveOrQueued}. False once it has ended or been cancelled, which is how a
+     * caller holding a handle learns its slow wore off.
+     */
+    public boolean isModifierActiveOrQueued(int handle) {
+        return state.modifiers.find(handle) != null;
+    }
+
+    /**
+     * <b>A copy of</b> the modifier with this handle, active or queued — Unreal's
+     * {@code FindMovementModifier}.
+     *
+     * <p>⚠️ A copy, as Unreal's Blueprint form is ("writing to the struct returned will not modify
+     * the active struct"). Its C++ form hands back a {@code const} pointer, which Java cannot say; a
+     * live object written from outside the simulation is a change no snapshot recorded and no
+     * correction can undo. To change a running modifier, cancel it and queue another.
+     *
+     * @return null when there is none by that handle on this mover
+     */
+    @Nullable
+    public MovementModifier findMovementModifier(int handle) {
+        MovementModifier found = state.modifiers.find(handle);
+        return found == null ? null : found.copy();
+    }
+
+    /**
+     * A copy of the first modifier that is a {@code kind} — subclasses included, as Unreal's
+     * {@code IsChildOf} — active before queued. Unreal's {@code FindMovementModifierByType}.
+     */
+    @Nullable
+    public <T extends MovementModifier> T findMovementModifierByType(Class<T> kind) {
+        T found = state.modifiers.find(kind);
+        return found == null ? null : kind.cast(found.copy());
+    }
+
+    /**
+     * A copy of the first <b>running</b> layered move that is a {@code kind} — Unreal's
+     * {@code FindActiveLayeredMoveByType}, which does not look in the queue either. A copy for the
+     * reason {@link #findMovementModifier} gives.
+     */
+    @Nullable
+    public <T extends com.lowdragmc.entitystudio.core.movement.layered.LayeredMove> T
+    findActiveLayeredMoveByType(Class<T> kind) {
+        T found = state.layered.findActive(kind);
+        return found == null ? null : kind.cast(found.copy());
+    }
+
+    /**
+     * What a modifier's hooks may reach — this mover's state, and whether the tick is a replay
+     * ({@link MoveEnv#resimulating}), which is what a hook asks before doing anything the world
+     * would notice twice.
+     */
     private MovementModifier.Context modifierContext() {
         if (modifierContext == null) {
-            modifierContext = () -> state;
+            modifierContext = new MovementModifier.Context() {
+                @Override
+                public MoveState state() {
+                    return state;
+                }
+
+                @Override
+                public boolean resimulating() {
+                    return env.resimulating;
+                }
+            };
         }
         return modifierContext;
     }
@@ -3008,6 +3076,7 @@ public abstract class MovementComponent extends ESComponent
         // ⚠️ After the instant effects, so a teleport is in the position the solver starts from
         // rather than one tick behind it.
         adoptWorldTransform(legs, effective);
+        scratch.modifierContext = modifierContext();   // so the hooks can tell a replay
         MoveSolver.step(state, input, env, effective, modes(),
                 impacts.begin(executor, state, input.dt, legs != null && legs.grounded),
                 scratch);

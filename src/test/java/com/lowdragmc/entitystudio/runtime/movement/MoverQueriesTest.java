@@ -1,0 +1,176 @@
+package com.lowdragmc.entitystudio.runtime.movement;
+
+import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
+import com.lowdragmc.entitystudio.core.movement.MoveInput;
+import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove;
+import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
+import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
+import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifierType;
+import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifiers;
+import com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier;
+import com.lowdragmc.entitystudio.core.movement.modifier.SpeedCapModifier;
+import com.lowdragmc.entitystudio.core.state.ESStateIn;
+import com.lowdragmc.entitystudio.core.state.ESStateOut;
+import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
+import org.joml.Vector3f;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * <b>What a mover can be asked about the features running on it</b> — Unreal's
+ * {@code IsModifierActiveOrQueued}, {@code FindMovementModifier}, {@code FindMovementModifierByType}
+ * and {@code FindActiveLayeredMoveByType} — and the context the modifiers' hooks are handed when the
+ * mover runs a tick.
+ */
+class MoverQueriesTest {
+
+    @BeforeAll
+    static void registerAccessors() {
+        HeadlessAccessors.registerAll();
+    }
+
+    private static final MoveExecutor NOWHERE = (delta, out) -> {
+        out.reset();
+        out.moved.set(delta);
+    };
+
+    private static void tick(MovementComponent mover) {
+        MoveInput input = new MoveInput();
+        input.dt = 0.05f;
+        mover.solve(input, NOWHERE);
+    }
+
+    /** Running or waiting to, and not once it is gone — how a caller holding a handle learns. */
+    @Test
+    void aModifierIsActiveOrQueuedUntilItIsCancelled() {
+        CharacterMovementComponent mover = new CharacterMovementComponent();
+        int handle = mover.queueModifier(ScaledSpeedModifier.of(0.5f, -1f));
+
+        assertTrue(mover.isModifierActiveOrQueued(handle), "queued");
+        tick(mover);
+        assertTrue(mover.isModifierActiveOrQueued(handle), "active");
+        mover.cancelModifier(handle);
+        assertFalse(mover.isModifierActiveOrQueued(handle), "gone");
+        assertFalse(mover.isModifierActiveOrQueued(MovementModifier.NO_HANDLE));
+    }
+
+    /**
+     * ⚠️ A <b>copy</b>: written from outside the simulation, the running one would change in a way no
+     * snapshot recorded — Unreal hands back a {@code const} pointer, or a copy from Blueprint.
+     */
+    @Test
+    void aFoundModifierIsACopyAndWritingItChangesNothing() {
+        CharacterMovementComponent mover = new CharacterMovementComponent();
+        int handle = mover.queueModifier(ScaledSpeedModifier.of(0.5f, 3f));
+
+        MovementModifier found = mover.findMovementModifier(handle);
+        assertNotNull(found);
+        assertEquals(3f, found.duration, 0f);
+        found.duration = 99f;
+        assertEquals(3f, mover.findMovementModifier(handle).duration, 0f, "the running one kept its own");
+        assertNotSame(found, mover.findMovementModifier(handle));
+    }
+
+    /** By class, and a class that is not there is nothing. */
+    @Test
+    void aModifierIsFoundByItsClass() {
+        CharacterMovementComponent mover = new CharacterMovementComponent();
+        mover.queueModifier(ScaledSpeedModifier.of(0.5f, -1f));
+
+        ScaledSpeedModifier found = mover.findMovementModifierByType(ScaledSpeedModifier.class);
+        assertNotNull(found);
+        assertEquals(0.5f, found.speedScale, 0f);
+        assertNull(mover.findMovementModifierByType(SpeedCapModifier.class));
+    }
+
+    /**
+     * A layered move is found once it is <b>running</b> — Unreal's {@code FindActiveLayeredMoveByType}
+     * does not look in the queue — and is found as a copy.
+     */
+    @Test
+    void aLayeredMoveIsFoundOnceItRuns() {
+        CharacterMovementComponent mover = new CharacterMovementComponent();
+        LinearVelocityMove push = LinearVelocityMove.push(new Vector3f(0f, 0f, 3f), 1f,
+                MoveMixMode.ADDITIVE_VELOCITY);
+        mover.queueLayeredMove(push);
+        assertNull(mover.findActiveLayeredMoveByType(LinearVelocityMove.class), "queued, not running");
+
+        tick(mover);
+        LinearVelocityMove found = mover.findActiveLayeredMoveByType(LinearVelocityMove.class);
+        assertNotNull(found, "running");
+        assertNotSame(push, found, "and a copy");
+        assertEquals(0.05f, found.elapsed, 1e-6f, "of the one that ran a tick");
+    }
+
+    // ---- the hooks' context, from a mover ----
+
+    /** Writes down whether each hook was a lived tick. */
+    private static final class Listening extends MovementModifier {
+        static final MovementModifierType<Listening> TYPE =
+                MovementModifiers.register("es:test/mover_hooks", () -> new Listening(new ArrayList<>()));
+
+        final List<String> heard;
+
+        Listening(List<String> heard) {
+            this.heard = heard;
+            this.duration = -1f;
+        }
+
+        @Override
+        public MovementModifierType<?> type() {
+            return TYPE;
+        }
+
+        @Override
+        public void applyTo(SharedSettings settings, MoveState state) {
+        }
+
+        @Override
+        public void onPreMovement(Context context, MoveInput slice) {
+            heard.add(context.resimulating() ? "replayed" : "lived");
+        }
+
+        @Override
+        public void write(ESStateOut out) {
+        }
+
+        @Override
+        public void read(ESStateIn in) {
+        }
+
+        @Override
+        public MovementModifier copy() {
+            return copyBaseTo(new Listening(heard));
+        }
+    }
+
+    /**
+     * ⭐ The mover tells its modifiers' hooks when a tick is a replay — {@code MoveEnv.resimulating},
+     * the flag every other replay-sensitive thing on the mover already reads. Without it a hook that
+     * plays a sound plays it once per replayed tick.
+     */
+    @Test
+    void theMoverTellsTheHooksWhenATickIsAReplay() {
+        List<String> heard = new ArrayList<>();
+        CharacterMovementComponent mover = new CharacterMovementComponent();
+        mover.queueModifier(new Listening(heard));
+
+        tick(mover);
+        mover.env.resimulating = true;
+        tick(mover);
+
+        assertEquals(List.of("lived", "replayed"), heard);
+    }
+}

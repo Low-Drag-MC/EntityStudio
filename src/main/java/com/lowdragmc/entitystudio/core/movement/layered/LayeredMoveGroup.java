@@ -245,6 +245,20 @@ public final class LayeredMoveGroup {
     }
 
     /**
+     * The first <b>running</b> move that is a {@code kind}, subclasses included — Unreal's
+     * {@code FLayeredMoveGroup::FindActiveMove}, which does not look in the queue.
+     */
+    @org.jetbrains.annotations.Nullable
+    public <T extends LayeredMove> T findActive(Class<T> kind) {
+        for (int i = 0; i < moves.size(); i++) {
+            if (kind.isInstance(moves.get(i))) {
+                return kind.cast(moves.get(i));
+            }
+        }
+        return null;
+    }
+
+    /**
      * <b>Takes back the part of a slice the mode did not spend</b> — the solver's call, when a mode
      * hands the rest of the tick to another.
      *

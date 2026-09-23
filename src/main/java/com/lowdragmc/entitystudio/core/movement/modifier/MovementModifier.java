@@ -23,23 +23,36 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  * body was going to do — so it fights the mode instead of scaling it, and the body stutters when
  * both have an opinion. A slow effect written as an instant effect lasts one tick.
  *
- * <h2>⭐ Settings are DERIVED, not overwritten</h2>
+ * <h2>⭐ Settings are DERIVED, not overwritten — a deviation from Unreal, and on purpose</h2>
  *
- * <p>Unreal's modifiers write the mover's properties in {@code OnStart} and put them back in
- * {@code OnEnd}, reading the class default object to know what "back" was. That is stateful, and
- * stateful is what a rollback cannot undo: a correction that rewinds past an {@code OnStart}
- * leaves the written value behind, and the body is permanently fast.
+ * <p>Unreal's modifiers write the mover's shared settings in {@code OnStart} and put them back in
+ * {@code OnEnd}, reading the class default object to know what "back" was
+ * ({@code StanceModifier.cpp:241-274}). The settings are not part of the synced state, so that is
+ * a write a rollback cannot undo: a correction that rewinds past an {@code OnStart} leaves the
+ * written value behind, and the body is permanently fast.
  *
  * <p>So {@link #applyTo} is called <b>every tick, on a fresh copy of the authored settings</b>,
  * and nothing is ever put back because nothing was ever written. A modifier that stops existing
  * stops being applied, which is the whole of its cleanup. This is the same reason a movement graph
  * answers its state rather than writing it.
  *
- * <h2>⚠️ {@link #onStart}/{@link #onEnd} are for the presentation layer only</h2>
+ * <h2>The four hooks are Unreal's, and run inside the simulation</h2>
  *
- * <p>They exist because a sound, a particle or an animation flag has to fire once rather than be
- * derived every tick. They must not change anything the simulation reads — that is {@link #applyTo}
- * — or the rollback problem above comes straight back.
+ * <p>{@link #onStart} and {@link #onEnd} when it becomes active and stops being;
+ * {@link #onPreMovement} and {@link #onPostMovement} around every slice of every tick it is active
+ * for — {@code FMovementModifierBase}'s {@code OnStart}/{@code OnEnd}/{@code OnPreMovement}/
+ * {@code OnPostMovement} ({@code MovementModifier.h:119-130}).
+ *
+ * <p>⚠️ <b>Inside</b> the simulation means a correction runs them again, from the snapshot it
+ * rewound to. That decides what they may touch:
+ * <ul>
+ *   <li><b>The {@link MoveState}</b> — yes, as a mode does. A write here is replayed with everything
+ *       else, so it comes out the same on every run of the tick.</li>
+ *   <li><b>The settings</b> — no. They are not state; see above. That is {@link #applyTo}.</li>
+ *   <li><b>Anything outside</b> — a sound, a particle, an animation flag — only when
+ *       {@link Context#resimulating()} is false, or it happens again on every replayed tick.
+ *       Unreal's {@code FMoverEventContext::bIsDuringResimulation} is the same question.</li>
+ * </ul>
  */
 public abstract class MovementModifier {
 
@@ -96,12 +109,40 @@ public abstract class MovementModifier {
      */
     public abstract void applyTo(SharedSettings settings, MoveState state);
 
-    /** Once, when it becomes active. Presentation only — see the class note. */
+    /**
+     * Once, when it becomes active — Unreal's {@code OnStart}. Inside the simulation: see the class
+     * note for what that allows.
+     */
     public void onStart(Context context) {
     }
 
-    /** Once, when it stops being active, however it stopped. Presentation only. */
+    /** Once, when it stops being active, however it stopped — Unreal's {@code OnEnd}. */
     public void onEnd(Context context) {
+    }
+
+    /**
+     * <b>Just before each slice of a tick it is active for</b> — Unreal's {@code OnPreMovement},
+     * "fired just before a movement Substep".
+     *
+     * <p>After the tick's request has been folded into the state ({@code MoveState.observeInput})
+     * and before the transition rules, the layered moves and the mode — so a stance forced here is
+     * the stance the mode moves in. A tick the mode hands on part-way through has more than one
+     * slice, and this runs for each.
+     *
+     * @param slice the part of the tick about to run; {@code slice.dt} is how long it is
+     */
+    public void onPreMovement(Context context, com.lowdragmc.entitystudio.core.movement.MoveInput slice) {
+    }
+
+    /**
+     * <b>Just after each slice</b> — Unreal's {@code OnPostMovement}. The body has moved and turned
+     * by then, and a mode it asked for has not been entered yet.
+     *
+     * <p>Also after a slice a transition rule took before the mode ran: Unreal fires both hooks for
+     * every sub-step whatever happened in it, and a modifier that pairs them — counting, say — is
+     * entitled to have them pair.
+     */
+    public void onPostMovement(Context context, com.lowdragmc.entitystudio.core.movement.MoveInput slice) {
     }
 
     /**
@@ -189,8 +230,18 @@ public abstract class MovementModifier {
         return copy;
     }
 
-    /** What a start/end event may reach. Narrow, for the reason {@code InstantMoveEffect} gives. */
+    /** What the hooks may reach. Narrow, for the reason {@code InstantMoveEffect} gives. */
     public interface Context {
         MoveState state();
+
+        /**
+         * Whether this tick is being run again rather than lived for the first time — a
+         * correction's replay, or a trajectory being predicted. Unreal's
+         * {@code bIsDuringResimulation}: the thing a hook asks before doing anything the world would
+         * notice twice.
+         */
+        default boolean resimulating() {
+            return false;
+        }
     }
 }
