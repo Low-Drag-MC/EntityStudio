@@ -84,6 +84,8 @@ public class LaunchScenario implements UIScenario {
     private static final String SETTLING_TICK = "es.launch.settling_tick";
     private static final String SETTLING_Y = "es.launch.settling_y";
     private static final String SETTLING_COUNT = "es.launch.settling_count";
+    /** The server's height of the pig on the tick its mount came off. */
+    private static final String RELEASED_Y = "es.launch.released_y";
     private static final String PEAK = "es.launch.peak";
     private static final String FLIGHT = "es.launch.flight";
     private static final String SAMPLES = "es.launch.samples";
@@ -228,7 +230,28 @@ public class LaunchScenario implements UIScenario {
         });
 
         s.group("and vanilla gets the body back", g -> {
-            g.timeoutMs(30_000).waitUntil("the mount takes itself off once nothing is pushing", ctx -> {
+            // ⚠️⚠️ Watched on the SERVER, and the height taken on the tick the mount comes off —
+            // for the reason NEAR gives. This used to read the client's copy once the client heard
+            // of the release, which is the client's lerp of a body arriving at the ground at the
+            // arc's fastest, a few ticks late: 0.44 above on one run and 0.68 on the next, against
+            // a bar of 0.6. Neither number was about the arc.
+            g.timeoutMs(30_000).waitUntilServer("the mount takes itself off once nothing is pushing",
+                    sc -> {
+                        Entity pig = sc.level().getEntity(sc.<Integer>get(PIG));
+                        if (pig == null || TemporaryMovers.isLent(pig)) {
+                            return false;
+                        }
+                        sc.put(RELEASED_Y, pig.getY());
+                        return true;
+                    });
+            g.check("the arc put it down where it started, before letting go of it", ctx -> {
+                double above = ctx.<Double>get(RELEASED_Y) - ctx.<Double>get(GROUND_Y);
+                ctx.log("released " + above + " blocks above where it started");
+                // the arc's own vertical integrates to zero over its duration, so this is exact up
+                // to floating point — a body let go of in mid-air is one the arc no longer lands
+                return Math.abs(above) < 0.05;
+            });
+            g.timeoutMs(10_000).waitUntil("the client sees the mount go", ctx -> {
                 Entity pig = pig(ctx);
                 return pig != null && !TemporaryMovers.isLent(pig);
             });
@@ -279,11 +302,9 @@ public class LaunchScenario implements UIScenario {
                 sc.put(SETTLING_COUNT, stable);
                 return stable >= 3;
             });
-            g.check("and it is back on the ground", ctx -> {
+            g.timeoutMs(10_000).waitUntil("and the client draws it back on the ground", ctx -> {
                 Entity pig = pig(ctx);
-                double above = pig == null ? 99 : pig.getY() - ctx.<Double>get(GROUND_Y);
-                ctx.log("it is " + above + " blocks above where it started");
-                return pig != null && Math.abs(above) < 0.6;
+                return pig != null && Math.abs(pig.getY() - ctx.<Double>get(GROUND_Y)) < 0.05;
             });
             g.screenshot("03_back_on_the_ground");
         });
