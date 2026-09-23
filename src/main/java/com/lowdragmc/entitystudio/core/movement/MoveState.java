@@ -212,7 +212,14 @@ public final class MoveState {
                 // as it lasts; SAVE because a debuff should survive a relog exactly as a dash does.
                 .custom("modifiers", ESStateField.NET | ESStateField.SAVE,
                         (state, out) -> state.modifiers.write(out),
-                        (state, in) -> state.modifiers.read(in));
+                        (state, in) -> state.modifiers.read(in))
+                // NET because a watcher has to draw a body standing on a wall the right way up, and
+                // cannot derive which way that is; SAVE because a body in a flipped room should not
+                // fall out of the ceiling when the chunk reloads. See GravityOverrides for why this
+                // is state at all, which Unreal's is not.
+                .custom("gravity", ESStateField.NET | ESStateField.SAVE,
+                        (state, out) -> state.gravity.write(out),
+                        (state, in) -> state.gravity.read(in));
         for (MoveStateBlockType<?> type : ordered) {
             embed(builder, type);
         }
@@ -234,6 +241,13 @@ public final class MoveState {
 
     /** Blocks per second, world space. */
     public final Vector3f velocity = new Vector3f();
+
+    /**
+     * What this body's gravity and up are overridden to — Unreal's {@code SetGravityOverride} and
+     * {@code SetUpDirectionOverride}, kept in the state; see {@link GravityOverrides}. The solver
+     * resolves it into {@link MoveEnv#up} at the top of every step.
+     */
+    public final GravityOverrides gravity = new GravityOverrides();
 
     /**
      * How fast the body is turning, degrees per second, as (pitch, yaw, roll) — Unreal's
@@ -647,6 +661,7 @@ public final class MoveState {
         moveDirectionIntent.set(other.moveDirectionIntent);
         layered.copyFrom(other.layered);
         modifiers.copyFrom(other.modifiers);
+        gravity.copyFrom(other.gravity);
 
         if (blocks.length < other.blocks.length) {
             MoveStateBlock[] grown = new MoveStateBlock[other.blocks.length];
@@ -731,6 +746,9 @@ public final class MoveState {
         // It was left out once: `copyFrom` was updated and this was not, which is precisely the
         // disagreement about "what a state is" that this javadoc warns against.
         if (!modifiers.matches(other.modifiers)) {
+            return false;
+        }
+        if (!gravity.matches(other.gravity)) {
             return false;
         }
         int width = Math.max(blocks.length, other.blocks.length);

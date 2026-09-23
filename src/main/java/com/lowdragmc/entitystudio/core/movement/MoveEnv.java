@@ -36,6 +36,26 @@ public final class MoveEnv {
     public float descentGravity = VANILLA_GRAVITY;
 
     /**
+     * <b>The body's up, this step</b> — Unreal's {@code GetUpDirection}: the state's override, or away
+     * from {@link #gravityAcceleration}, or the world's up. Never zero. Resolved by the solver at the
+     * top of every step ({@link #resolveGravity}), so a mode reads it rather than working it out.
+     */
+    public final org.joml.Vector3f up = new org.joml.Vector3f(0f, 1f, 0f);
+
+    /**
+     * <b>Gravity, this step</b>, blocks/s², world space — Unreal's {@code GetGravityAcceleration}: the
+     * state's override, zero included, or {@link #gravity} pointing down. Resolved with {@link #up}.
+     */
+    public final org.joml.Vector3f gravityAcceleration =
+            new org.joml.Vector3f(0f, -VANILLA_GRAVITY, 0f);
+
+    /** Resolves {@link #up} and {@link #gravityAcceleration} from what the state overrides. */
+    public void resolveGravity(GravityOverrides overrides) {
+        overrides.gravityAcceleration(gravity, gravityAcceleration);
+        overrides.upDirection(gravity, up);
+    }
+
+    /**
      * Horizontal drag of whatever the mover is standing on, as vanilla's 0..1 slipperiness.
      *
      * <p>0.6 is ordinary ground, 0.98 is ice. It is sampled rather than derived because only the
@@ -274,6 +294,8 @@ public final class MoveEnv {
         baseCarryYaw = 0f;
         gravity = VANILLA_GRAVITY;
         descentGravity = VANILLA_GRAVITY;
+        up.set(0f, 1f, 0f);
+        gravityAcceleration.set(0f, -VANILLA_GRAVITY, 0f);
         groundFriction = 0.6f;
         stepHeight = 0f;
         fluidHeight = 0f;
@@ -314,6 +336,8 @@ public final class MoveEnv {
         resimulating = other.resimulating;
         gravity = other.gravity;
         descentGravity = other.descentGravity;
+        up.set(other.up);
+        gravityAcceleration.set(other.gravityAcceleration);
         groundFriction = other.groundFriction;
         stepHeight = other.stepHeight;
         fluidHeight = other.fluidHeight;

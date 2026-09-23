@@ -344,6 +344,49 @@ public final class MovementUtils {
         return x * normal.x + y * normal.y + z * normal.z;
     }
 
+    // ---- gravity and up (doc 43) ----
+
+    /**
+     * Up, as gravity implies it — Unreal's {@code DeduceUpDirectionFromGravity}
+     * ({@code MovementUtils.cpp:171-181}): away from gravity, or the world's up when there is none.
+     * {@code gravity} and {@code dest} may be the same vector.
+     */
+    public static Vector3f upFromGravity(Vector3fc gravity, Vector3f dest) {
+        float lengthSq = gravity.lengthSquared();
+        if (lengthSq < 1e-12f) {
+            return dest.set(0f, 1f, 0f);
+        }
+        float scale = -1f / (float) Math.sqrt(lengthSq);
+        return dest.set(gravity.x() * scale, gravity.y() * scale, gravity.z() * scale);
+    }
+
+    /**
+     * The rotation that takes the world's up onto {@code up} — Unreal's
+     * {@code GetWorldToGravityTransform}, {@code FQuat::FindBetweenNormals(UpVector, up)}: the
+     * shortest arc, and a half turn about the world's x when {@code up} points straight down.
+     *
+     * <p>⚠️ Computed from {@code up} every time it is asked for. Unreal caches it and the cache goes
+     * stale — neither {@code SetUpDirectionOverride} nor a change of physics volume refreshes it;
+     * its Chaos mover recomputes it every tick for that reason.
+     */
+    public static org.joml.Quaternionf worldToGravity(Vector3fc up, org.joml.Quaternionf dest) {
+        // about the axis world-up × up, by the angle between them. Not joml's rotationTo, whose
+        // "opposite" branch opens at a dot of -1 + 1e-6 and so turns an up a thousandth of a radian
+        // off straight down into straight down
+        // — and the half angle in doubles, through java.lang.Math: the angle is taken from the length
+        // of the cross product, which stays exact near straight down where up.y does not, and joml's
+        // own trigonometry may be its fast approximation, which is 1e-5 out
+        double axisX = up.z();
+        double axisZ = -up.x();
+        double sin = Math.sqrt(axisX * axisX + axisZ * axisZ);
+        if (sin < 1e-7) {
+            return up.y() >= 0f ? dest.identity() : dest.set(1f, 0f, 0f, 0f);   // a half turn about x
+        }
+        double half = Math.atan2(sin, up.y()) * 0.5;
+        double scale = Math.sin(half) / sin;
+        return dest.set((float) (axisX * scale), 0f, (float) (axisZ * scale), (float) Math.cos(half));
+    }
+
     /** Into [−180, 180), the same range and the same arithmetic as {@code Mth.wrapDegrees}. */
     public static float wrapDegrees(float degrees) {
         float wrapped = degrees % 360f;

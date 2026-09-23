@@ -1349,6 +1349,68 @@ public abstract class MovementComponent extends ESComponent
         }
     }
 
+    // ---- gravity and up (doc 43) ----
+
+    /**
+     * <b>Overrides this body's gravity</b>, or goes back to the world's — Unreal's
+     * {@code SetGravityOverride} ({@code MoverComponent.h:432-435}). Up follows gravity unless it is
+     * overridden too.
+     *
+     * <p>Through an instant effect ({@code SetGravityEffect}), so it takes hold on the next frame on
+     * every copy that simulates the body — Unreal's takes hold at once because its gravity is not
+     * simulation state, and ours is (see {@code GravityOverrides}). On a body a client is predicting,
+     * {@link #scheduleInstantEffect scheduling} the same effect instead is what spares that client a
+     * correction.
+     *
+     * @return false for a proxy, which does not simulate
+     */
+    public boolean setGravityOverride(boolean override, org.joml.Vector3fc gravity) {
+        var effect = com.lowdragmc.entitystudio.core.movement.instant.SetGravityEffect.cleared();
+        effect.override = override;
+        effect.gravity.set(gravity);
+        return queueInstantEffect(effect);
+    }
+
+    /**
+     * <b>Overrides which way is up for this body</b>, or goes back to the up gravity implies —
+     * Unreal's {@code SetUpDirectionOverride} ({@code MoverComponent.h:438-441}), the same way as
+     * {@link #setGravityOverride}.
+     */
+    public boolean setUpDirectionOverride(boolean override, org.joml.Vector3fc up) {
+        var effect = com.lowdragmc.entitystudio.core.movement.instant.SetUpDirectionEffect.cleared();
+        effect.override = override;
+        effect.up.set(up);
+        return queueInstantEffect(effect);
+    }
+
+    /**
+     * <b>What this body falls under</b>, blocks per second squared — Unreal's
+     * {@code GetGravityAcceleration}: the override, zero included, or the world's pull straight down.
+     */
+    public Vector3f gravityAcceleration(Vector3f dest) {
+        return state.gravity.gravityAcceleration(env.gravity, dest);
+    }
+
+    /** <b>Which way is up for this body</b> — Unreal's {@code GetUpDirection}. Never zero. */
+    public Vector3f upDirection(Vector3f dest) {
+        return state.gravity.upDirection(env.gravity, dest);
+    }
+
+    /**
+     * The rotation taking the world's up onto this body's — Unreal's
+     * {@code GetWorldToGravityTransform}, worked out from the up every time (Unreal's cache of it
+     * goes stale; see {@code MovementUtils.worldToGravity}).
+     */
+    public org.joml.Quaternionf worldToGravity(org.joml.Quaternionf dest) {
+        return com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToGravity(
+                upDirection(new Vector3f()), dest);
+    }
+
+    /** The inverse — Unreal's {@code GetGravityToWorldTransform}. */
+    public org.joml.Quaternionf gravityToWorld(org.joml.Quaternionf dest) {
+        return worldToGravity(dest).conjugate();
+    }
+
     /**
      * How many times this copy replayed to put a scheduled effect that arrived late in its place.
      * Diagnostics, as {@link #correctionsApplied} is: a late arrival handled well has no other

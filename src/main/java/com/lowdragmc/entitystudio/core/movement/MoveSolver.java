@@ -39,8 +39,6 @@ public final class MoveSolver {
 
     /** What "nothing is steering this body" writes into the state's intent. */
     private static final org.joml.Vector3f ZERO_INTENT = new org.joml.Vector3f();
-    /** Which way is up, for the mixer's vertical rule. World +Y until gravity can point elsewhere. */
-    private static final org.joml.Vector3fc UP = new org.joml.Vector3f(0f, 1f, 0f);
 
     private MoveSolver() {
     }
@@ -52,6 +50,10 @@ public final class MoveSolver {
      */
     public static void step(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
                             ModeTable modes, MoveExecutor executor, Scratch scratch) {
+        // ⭐ Which way is up, and what pulls, before anything asks — Unreal's GetUpDirection and
+        // GetGravityAcceleration, from what the state overrides and what the world pulls with. After
+        // the instant effects, which run before the step and may have just changed the override.
+        env.resolveGravity(state.gravity);
         // Resolved once rather than per slice: a lookup is an array read, but the two null checks
         // that follow it are a rule, and a rule asked in four places is a rule that can disagree
         // with itself.
@@ -205,7 +207,7 @@ public final class MoveSolver {
                 mode.generateMove(state, scratch.slice, env, settings, scratch.proposed);
             }
             if (layered) {
-                mixer.mixProposedMoves(scratch.layered, UP, scratch.slice.dt, settings,
+                mixer.mixProposedMoves(scratch.layered, env.up, scratch.slice.dt, settings,
                         scratch.proposed);
             }
             // And what a move that ENDED this tick asked to leave behind — after the mixing, and
