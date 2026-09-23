@@ -50,6 +50,18 @@ class InstantMoveEffectTest {
             reentered = true;
         }
 
+        /** The modes this stand-in body has; anything else is a mode it does not. */
+        java.util.Set<String> modes = new java.util.HashSet<>(java.util.List.of(
+                com.lowdragmc.entitystudio.core.movement.MovementModes.WALKING,
+                com.lowdragmc.entitystudio.core.movement.MovementModes.FALLING,
+                com.lowdragmc.entitystudio.core.movement.MovementModes.FLYING,
+                com.lowdragmc.entitystudio.core.movement.MovementModes.SWIMMING));
+
+        @Override
+        public boolean hasMode(String modeId) {
+            return modes.contains(modeId);
+        }
+
         @Override
         public MoveEnv env() {
             return env;
@@ -216,6 +228,21 @@ class InstantMoveEffectTest {
                 "already there, and not asked to re-enter");
         assertFalse(roundTrip(ChangeModeEffect.to("")).apply(state, new Recording()),
                 "and a blank id does nothing at all");
+    }
+
+    /**
+     * ⚠️⚠️ <b>A mode the body does not have is ignored</b>, as Unreal's {@code QueueNextMode}
+     * ignores an unregistered one. Written, it froze the body: the solver finds no mode of that name
+     * and returns from every tick — and a request can suggest a mode now, so a client could do it
+     * to its own body on purpose.
+     */
+    @Test
+    void aModeTheBodyDoesNotHaveIsIgnored() {
+        MoveState state = new MoveState();
+        state.modeId = "es:walking";
+
+        assertFalse(ChangeModeEffect.to("mymod:no_such_mode").apply(state, new Recording()));
+        assertEquals("es:walking", state.modeId, "still walking, not in no mode at all");
     }
 
     /**

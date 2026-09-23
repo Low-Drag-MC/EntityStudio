@@ -127,9 +127,6 @@ public class ClimbingMode implements MovementMode {
     @Override
     public void generateMove(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
                              ProposedMove out) {
-        // out.delta is scratch until the last line — see WalkingMode.generateMove
-        MovementUtils.clampIntent(input.intent, out.delta);
-
         out.velocity.set(state.velocity);
 
         // Horizontal is a target rather than vanilla's clamp-what-you-had, which is the model every
@@ -140,9 +137,18 @@ public class ClimbingMode implements MovementMode {
             return;   // declared and not there: nothing shared says how this accelerates
         }
         float speed = climbSpeed * env.blockSpeedFactor;
+        // out.delta is scratch until the last line — see WalkingMode.generateMove
+        MovementUtils.directionIntent(input, speed, out.delta);
         out.delta.set(out.delta.x * speed, 0f, out.delta.z * speed);   // now the target velocity
-        MovementUtils.accelerateHorizontal(out.velocity, out.delta, character.acceleration,
-                character.deceleration, character.stopThreshold, input.dt);
+        if (MovementUtils.takesVelocityOutright(input, state.horizontalSpeed(),
+                (float) Math.hypot(out.delta.x, out.delta.z),
+                character.useAccelerationForVelocityMove)) {
+            out.velocity.x = out.delta.x;
+            out.velocity.z = out.delta.z;
+        } else {
+            MovementUtils.accelerateHorizontal(out.velocity, out.delta, character.acceleration,
+                    character.deceleration, character.stopThreshold, input.dt);
+        }
 
         // Gravity first, then the ladder's two clamps — vanilla's order, and the reason a climb
         // settles at a speed rather than accelerating away from one.

@@ -561,6 +561,39 @@ public final class MovementGameTest {
         helper.succeed();
     }
 
+    // ---- velocity input ----
+
+    /**
+     * ⭐ <b>A velocity asked for is the velocity the body moves at</b> — Unreal's
+     * {@code SetVelocityInput}, end to end through the component: set, consumed, simulated, swept.
+     * Taken outright here, so the claim is exact rather than "approaches".
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aVelocityInputMovesTheBodyAtThatVelocity(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, new BlockPos(2, 2, 2));
+        CharacterMovementComponent mover = entity.movement();
+        mover.settings().characterMovement().useAccelerationForVelocityMove = false;
+        for (int i = 0; i < 4; i++) {   // settle onto the floor first
+            ESGameTestHelpers.tick(entity);
+        }
+
+        // ⚠️ Four, past what one tick of acceleration reaches — at two, accelerating to it and taking
+        // it outright arrive on the same tick and this test could not tell them apart (a mutation
+        // that turned the outright branch off survived it)
+        double fromX = entity.getX();
+        mover.setVelocityInput(new Vector3f(4f, 0f, 0f));
+        ESGameTestHelpers.tick(entity);
+        assertEq(helper, "the velocity at once, not accelerated to", 4f, mover.horizontalSpeed(),
+                1e-3f);
+        for (int i = 0; i < 9; i++) {
+            mover.setVelocityInput(new Vector3f(4f, 0f, 0f));
+            ESGameTestHelpers.tick(entity);
+        }
+        assertEq(helper, "four blocks a second for half a second", 2.0, entity.getX() - fromX, 0.02);
+        helper.succeed();
+    }
+
     // ---- facing ----
 
     /**

@@ -370,6 +370,20 @@ UITEST_MUTATIONS = [
      "    public boolean shouldRemainVertical = true;",
      "    public boolean shouldRemainVertical = true;"),
 
+    ("the velocity-input rule is not drawn, so it can only ever be Unreal's default",
+     CHARACTER,
+     "    @Configurable(name = \"es.movement.accelerate_to_velocity_input\",\n"
+     "            tips = \"es.movement.accelerate_to_velocity_input.tips\")\n"
+     "    public boolean useAccelerationForVelocityMove = true;",
+     "    public boolean useAccelerationForVelocityMove = true;"),
+
+    ("the base-relative flag is not drawn on the input component",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/control/PlayerInputComponent.java",
+     "    @Configurable(name = \"es.player_input.base_relative_movement\",\n"
+     "            tips = \"es.player_input.base_relative_movement.tips\")\n"
+     "    private boolean useBaseRelativeMovement = true;",
+     "    private boolean useBaseRelativeMovement = true;"),
+
     ("the input component's orient flag is not drawn, so no author can choose to strafe",
      "src/main/java/com/lowdragmc/entitystudio/runtime/control/PlayerInputComponent.java",
      "    @Configurable(name = \"es.player_input.orient_to_movement\",\n"

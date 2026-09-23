@@ -345,16 +345,36 @@ public final class MoveIntent {
             // zero.
             mover.setControlRotation(character.yaw, character.pitch);
         }
-        mover.setOrientationIntent(character.orientationIntent);
+        // ⭐ Base-relative input back into world space, against where the base faces NOW — the tick
+        // being simulated, whether that is the client's first run, the server a round trip later or
+        // a replay. Unreal's GetMoveInput_WorldSpace / GetOrientationIntentDir_WorldSpace
+        // (MoverDataModelTypes.cpp:28-51), including its fallback: a base that cannot be found
+        // leaves the input as it came, i.e. read as world space.
+        float baseYaw = 0f;
+        if (character.usingMovementBase) {
+            float found = mover.movementBaseYaw(character.movementBaseId);
+            baseYaw = Float.isNaN(found) ? 0f : found;
+        }
+        Vector3f facing = new Vector3f(character.orientationIntent);
+        MovementUtils.rotateYaw(facing, baseYaw);
+        mover.setOrientationIntent(facing);
         // The whole word, absolutely. It used to be four named bits, which meant a flag claimed from
         // MoveFlags.CUSTOM_0 — the one extension point a third party had — could be authored, sent
         // and recorded, and then silently never reached the solver. LOOK is masked out because the
         // call above is already the authoritative statement of it, and the mover rebuilds that bit
         // from what it was told rather than from what it was passed.
         mover.setIntentFlags(character.flags & ~MoveFlags.LOOK);
+        mover.setSuggestedMovementMode(character.suggestedMovementMode);
 
-        if (!character.isIdle()) {
-            mover.addInputVector(character.worldPush(new Vector3f()));
+        if (character.moveInputType == MoveInputType.VELOCITY) {
+            // always, zero included: a velocity of zero is "stop", not "nothing asked"
+            Vector3f velocity = new Vector3f(character.velocity);
+            MovementUtils.rotateYaw(velocity, baseYaw);
+            mover.setVelocityInput(velocity);
+        } else if (!character.isIdle()) {
+            Vector3f push = character.worldPush(new Vector3f());
+            MovementUtils.rotateYaw(push, baseYaw);
+            mover.addInputVector(push);
         }
     }
 
@@ -376,6 +396,18 @@ public final class MoveIntent {
         void setIntentFlags(int flags);
 
         void addInputVector(Vector3fc push);
+
+        /** World space, blocks per second — see {@link MoveInputType#VELOCITY}. */
+        void setVelocityInput(Vector3fc velocity);
+
+        /** Empty for none — see {@code MoveInput.suggestedMovementMode}. */
+        void setSuggestedMovementMode(String modeId);
+
+        /**
+         * Where the movement base with this entity id faces, in degrees — or {@code NaN} when it
+         * cannot be found, which reads a base-relative request as world space.
+         */
+        float movementBaseYaw(int baseId);
 
         /**
          * Hands over every block the request carries, so a mode can read the one its own feature

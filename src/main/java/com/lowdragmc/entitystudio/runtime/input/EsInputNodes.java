@@ -641,6 +641,70 @@ public final class EsInputNodes {
         }
     }
 
+    /**
+     * Asks for a <b>velocity</b> this tick rather than a direction — Unreal's
+     * {@code SetVelocityInput} ({@code UMoverDataModelBlueprintLibrary}). A thin wrapper over
+     * {@link MoveIntentBuilder#moveVelocity}; see there for how it combines with Set Move Input
+     * (it wins) and what a zero means (stop).
+     */
+    @NodeAttribute(name = "es_set_velocity_input", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class SetVelocityInput extends AnnotatedNode {
+
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+
+        @InputPort
+        public ESTarget target;
+
+        /** World space, blocks per second. */
+        @InputPort
+        public Vector3f velocity;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            MoveIntentBuilder intent = intentOf(ctx, "Set Velocity Input");
+            if (intent != null) {
+                Vector3f value = ctx.getInput("velocity", Vector3f.class, null);
+                if (value == null) {
+                    intent.moveVelocity(0f, 0f, 0f);
+                } else {
+                    intent.moveVelocity(value.x, value.y, value.z);
+                }
+            }
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * Asks for the body to be put into a movement mode — Unreal's {@code SuggestedMovementMode}. A
+     * thin wrapper over {@link MoveIntentBuilder#suggestMode}.
+     */
+    @NodeAttribute(name = "es_suggest_movement_mode", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class SuggestMovementMode extends AnnotatedNode {
+
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+
+        @InputPort
+        public ESTarget target;
+
+        @InputPort
+        public String mode;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            MoveIntentBuilder intent = intentOf(ctx, "Suggest Movement Mode");
+            if (intent != null) {
+                intent.suggestMode(ctx.getInput("mode", String.class, ""));
+            }
+            ctx.flow("next");
+        }
+    }
+
     /** The cache a writing node's {@code target} means, or null when there is none to write. */
     @Nullable
     private static MoveIntentBuilder intentOf(ExecContext ctx, String node) {

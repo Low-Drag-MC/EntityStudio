@@ -159,7 +159,7 @@ MUTATIONS = [
     ("*MoveIntentTest*",
      "the request's facing never reaches the mover",
      INTENT,
-     "        mover.setOrientationIntent(character.orientationIntent);",
+     "        mover.setOrientationIntent(facing);",
      ""),
 
     ("*MoveIntentTest*",
@@ -216,8 +216,8 @@ MUTATIONS = [
     ("*PlayerInputComponentHooksTest*",
      "the facing hook is never called, so a subclass's rule — and the default's — is ignored",
      PLAYER,
-     "        produceOrientation(out);\n    }",
-     "    }"),
+     "        produceOrientation(out);\n",
+     ""),
 
     ("*PlayerInputComponentHooksTest*",
      "every tick is an interruption, so nothing a rule remembers survives a tick",

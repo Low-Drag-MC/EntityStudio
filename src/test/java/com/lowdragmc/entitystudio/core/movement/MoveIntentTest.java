@@ -223,6 +223,95 @@ class MoveIntentTest {
         assertEquals(-0.8f, target.orientation.z, 1e-6f);
     }
 
+    // ---- R4: the rest of Unreal's character inputs ----
+
+    /**
+     * A velocity input crosses the wire and reaches the mover as a velocity — <b>zero included</b>,
+     * which is "stop" and not "nothing asked", so it may not be dropped the way an idle stick is.
+     */
+    @Test
+    void aVelocityInputReachesTheMoverZeroIncluded() {
+        MoveIntentBuilder builder = new MoveIntentBuilder();
+        builder.reset(0f, 0f);
+        builder.move(1f, 0f);                    // a stick push, which the velocity replaces
+        builder.moveVelocity(2f, 0.5f, -3f);
+        RecordingTarget target = new RecordingTarget();
+        roundTrip(builder.build(1)).applyTo(target);
+        assertNotNull(target.velocity);
+        assertEquals(2f, target.velocity.x, 0f);
+        assertEquals(0.5f, target.velocity.y, 0f);
+        assertEquals(-3f, target.velocity.z, 0f);
+        assertTrue(target.pushes.isEmpty(), "one kind of move input per request, and it won");
+
+        MoveIntentBuilder stop = new MoveIntentBuilder();
+        stop.reset(0f, 0f);
+        stop.moveVelocity(0f, 0f, 0f);
+        RecordingTarget stopped = new RecordingTarget();
+        roundTrip(stop.build(2)).applyTo(stopped);
+        assertNotNull(stopped.velocity, "a zero velocity is handed over — it means stop");
+    }
+
+    /** The suggested mode travels as a name. */
+    @Test
+    void aSuggestedModeReachesTheMover() {
+        MoveIntentBuilder builder = new MoveIntentBuilder();
+        builder.reset(0f, 0f);
+        builder.suggestMode(MovementModes.FLYING);
+        RecordingTarget target = new RecordingTarget();
+        roundTrip(builder.build(1)).applyTo(target);
+        assertEquals(MovementModes.FLYING, target.suggested);
+    }
+
+    /**
+     * ⭐⭐ <b>A base-relative request means the same thing on the deck however far the deck has
+     * turned by the time it is simulated.</b> Made relative against a base facing 30°, applied
+     * against the same base now facing 120°: every direction in it has turned the 90° the base
+     * did, and nothing else has.
+     */
+    @Test
+    void aBaseRelativeRequestTurnsWithItsBase() {
+        final int base = 57;
+        MoveIntentBuilder builder = new MoveIntentBuilder();
+        builder.reset(0f, 0f);
+        builder.look(0f, 0f);
+        builder.move(1f, 0f);                      // forward along +Z, in world terms, now
+        builder.orientToYaw(0f);                   // and facing +Z
+        builder.relativeToBase(base, 30f);
+        MoveIntent sent = roundTrip(builder.build(1));
+
+        RecordingTarget same = new RecordingTarget();
+        same.bases.put(base, 30f);
+        sent.applyTo(same);
+        assertEquals(0f, same.pushes.get(0).x(), 1e-5f, "undone against where it was made: +Z again");
+        assertEquals(1f, same.pushes.get(0).z(), 1e-5f);
+
+        RecordingTarget turned = new RecordingTarget();
+        turned.bases.put(base, 120f);              // the deck turned a quarter
+        sent.applyTo(turned);
+        // Minecraft's yaw: +Z turned by 90° points along −X — see Orientation
+        assertEquals(-1f, turned.pushes.get(0).x(), 1e-5f, "the push turned with the deck");
+        assertEquals(0f, turned.pushes.get(0).z(), 1e-5f);
+        assertEquals(-1f, turned.orientation.x, 1e-5f, "and so did the facing");
+        assertEquals(0f, turned.controlYaw, 1e-5f, "while the look, world space in Unreal too, did not");
+    }
+
+    /**
+     * And a base that cannot be found reads the request as world space — Unreal's
+     * {@code bUsingMovementBase && MovementBase} fallback. Not "drop it": the body still walks.
+     */
+    @Test
+    void aBaseThatCannotBeFoundReadsTheRequestAsWorldSpace() {
+        MoveIntentBuilder builder = new MoveIntentBuilder();
+        builder.reset(0f, 0f);
+        builder.look(0f, 0f);
+        builder.move(1f, 0f);
+        builder.relativeToBase(99, 90f);           // now forward, relative to that base, is +X
+        RecordingTarget gone = new RecordingTarget();
+        roundTrip(builder.build(1)).applyTo(gone);
+        assertEquals(1, gone.pushes.size(), "the push still arrives");
+        assertEquals(1f, gone.pushes.get(0).x(), 1e-5f, "as it was written, read in world space");
+    }
+
     /** A request with no character block is a lift or a cutscene rig, not a broken one. */
     @Test
     void applyingARequestWithNoCharacterBlockPushesNothing() {
@@ -272,6 +361,26 @@ class MoveIntentTest {
         }
 
         private org.joml.Vector3f orientation;
+        private org.joml.Vector3f velocity;
+        private String suggested;
+        /** Where each base this stand-in knows of faces; anything else cannot be found. */
+        private final java.util.Map<Integer, Float> bases = new java.util.HashMap<>();
+
+        @Override
+        public void setVelocityInput(Vector3fc velocity) {
+            this.velocity = new org.joml.Vector3f(velocity);
+        }
+
+        @Override
+        public void setSuggestedMovementMode(String modeId) {
+            suggested = modeId;
+        }
+
+        @Override
+        public float movementBaseYaw(int baseId) {
+            Float yaw = bases.get(baseId);
+            return yaw == null ? Float.NaN : yaw;
+        }
 
         @Override
         public void setIntentFlags(int flags) {

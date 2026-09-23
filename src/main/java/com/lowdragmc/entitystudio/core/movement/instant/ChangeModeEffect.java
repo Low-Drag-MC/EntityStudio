@@ -70,6 +70,13 @@ public final class ChangeModeEffect extends InstantMoveEffect {
         if (modeId.isEmpty()) {
             return false;
         }
+        if (!context.hasMode(modeId)) {
+            // ⚠️⚠️ Unreal ignores an unregistered mode here and says so; this used to write it, and
+            // the body froze — the solver finds no mode of that name and returns from every tick.
+            // Reachable from the wire now that a request can suggest a mode, which makes it a way
+            // for a client to stop its own body being simulated at all.
+            return false;
+        }
         boolean same = modeId.equals(state.modeId);
         if (same && !reenter) {
             return false;   // nothing changed, and saying so spares the caller a mode re-read

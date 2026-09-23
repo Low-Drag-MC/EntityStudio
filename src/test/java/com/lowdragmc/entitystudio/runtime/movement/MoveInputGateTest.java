@@ -141,6 +141,72 @@ class MoveInputGateTest {
                 "and locked, the request that would go on the wire asks for nothing");
     }
 
+    /**
+     * A velocity is move input too: refused by the lock like a push, and taken again once it is
+     * off — or a path follower walks a body whose controller is holding it still.
+     */
+    @Test
+    void aVelocityInputIsRefusedWhileTheLockIsHeld() {
+        body.addComponent(mover);
+        body.addComponent(controller);
+
+        controller.setIgnoreMoveInput(true);
+        mover.setVelocityInput(new Vector3f(2f, 0f, 0f));
+        var refused = mover.consumeInput();
+        assertEquals(com.lowdragmc.entitystudio.core.movement.MoveInputType.DIRECTIONAL_INTENT,
+                refused.moveInputType, "refused");
+        assertEquals(0f, refused.intent.length(), 0f);
+
+        controller.setIgnoreMoveInput(false);
+        mover.setVelocityInput(new Vector3f(2f, 0f, 0f));
+        var taken = mover.consumeInput();
+        assertEquals(com.lowdragmc.entitystudio.core.movement.MoveInputType.VELOCITY,
+                taken.moveInputType, "and taken once the lock came off");
+        assertEquals(2f, taken.intent.x, 0f);
+    }
+
+    /**
+     * And the request that goes on the wire carries none either — the same reason the stick is
+     * zeroed there ({@link #theRequestAProducerBuiltCarriesNoWalkWhileTheLockIsHeld}).
+     */
+    @Test
+    void theRequestCarriesNoVelocityWhileTheLockIsHeld() {
+        body.addComponent(mover);
+        body.addComponent(controller);
+        var input = new com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent();
+        body.addComponent(input);
+
+        controller.setIgnoreMoveInput(true);
+        input.externalIntent().moveVelocity(3f, 0f, 0f);
+        var character = mover.gatherInput().peek(
+                com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock.TYPE);
+        assertEquals(com.lowdragmc.entitystudio.core.movement.MoveInputType.DIRECTIONAL_INTENT,
+                character.moveInputType);
+        assertEquals(0f, character.velocity.length(), 0f);
+    }
+
+    /**
+     * ⚠️ <b>A velocity and a suggested mode last the tick they were given for</b>, like everything
+     * else in the intent. Latched, a path follower that stopped asking would keep the body going
+     * for ever, and a suggestion would be a standing order.
+     */
+    @Test
+    void aVelocityAndASuggestionLastOneTick() {
+        body.addComponent(mover);
+        mover.setVelocityInput(new Vector3f(2f, 0f, 0f));
+        mover.setSuggestedMovementMode("es:flying");
+        var first = mover.consumeInput();
+        assertEquals(com.lowdragmc.entitystudio.core.movement.MoveInputType.VELOCITY,
+                first.moveInputType);
+        assertEquals("es:flying", first.suggestedMovementMode);
+
+        var second = mover.consumeInput();
+        assertEquals(com.lowdragmc.entitystudio.core.movement.MoveInputType.DIRECTIONAL_INTENT,
+                second.moveInputType, "the velocity was not asked for again");
+        assertEquals(0f, second.intent.length(), 0f);
+        assertEquals("", second.suggestedMovementMode, "nor the mode");
+    }
+
     private static float forwardOf(com.lowdragmc.entitystudio.core.movement.MoveIntent intent) {
         var character = intent.peek(
                 com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock.TYPE);

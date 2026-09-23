@@ -4,6 +4,8 @@ import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
+import com.lowdragmc.entitystudio.core.movement.MoveInputType;
+import com.lowdragmc.entitystudio.core.movement.MovementBase;
 import com.lowdragmc.entitystudio.core.movement.MoveIntent;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
 import com.lowdragmc.entitystudio.core.movement.InstantEffectIntentBlock;
@@ -172,6 +174,10 @@ public abstract class MovementComponent extends ESComponent
     private float controlPitch;
     private boolean controlRotationSet;
     private final Vector3f pendingOrientation = new Vector3f();
+    /** {@link #setVelocityInput}'s, and whether it was called this tick — see there. */
+    private final Vector3f pendingVelocityInput = new Vector3f();
+    private boolean pendingIsVelocity;
+    private String pendingSuggestedMode = "";
 
     private int rollbackEpoch;
 
@@ -1012,13 +1018,23 @@ public abstract class MovementComponent extends ESComponent
     private void applyInstantEffects(MoveInput input, MoveExecutor executor) {
         InstantEffectIntentBlock carried = input.peekIntentBlock(InstantEffectIntentBlock.TYPE);
         boolean any = carried != null && !carried.isEmpty();
-        if (!any && pendingInstantEffects.isEmpty()) {
+        boolean suggested = !input.suggestedMovementMode.isEmpty();
+        if (!any && pendingInstantEffects.isEmpty() && !suggested) {
             return;
         }
         // ⚠️ Remembered so the hooks can be fired below: an effect changes the mode by WRITING
         // `state.modeId`, which skips onExit/onEnter — see MoveSolver.enterModeAfterWrite.
         String wasMode = state.modeId;
         InstantMoveEffect.Context context = instantContext(executor);
+        if (suggested) {
+            // ⭐ The request's suggested mode first: Unreal's OnPreSimulationAdvance queues it
+            // before the tick (KinematicActorSimulation.cpp:370-377), not re-entering, and anything
+            // queued after it — an effect's own mode change — wins, as the later of two
+            // QueueNextMode calls does there. The same effect a queueNextMode call rides, so the
+            // same rules: a mode this body does not have is ignored.
+            suggestedMode.modeId = input.suggestedMovementMode;
+            suggestedMode.apply(state, context);
+        }
         if (any) {
             // ⚠️ A COPY is applied, and the request's own queue is left alone: the request is
             // replayed, so consuming it here would make the second run of a corrected tick a tick
@@ -1041,6 +1057,9 @@ public abstract class MovementComponent extends ESComponent
 
     private final InstantEffectQueue scratchInstantEffects = new InstantEffectQueue();
 
+    /** Reused for the request's suggested mode — see {@link #applyInstantEffects}. */
+    private final ChangeModeEffect suggestedMode = new ChangeModeEffect();
+
     /** The narrow view an effect gets of the world — see {@link InstantMoveEffect.Context}. */
     private InstantMoveEffect.Context instantContext(MoveExecutor executor) {
         if (instantContext == null || instantContextFor != executor) {
@@ -1055,6 +1074,11 @@ public abstract class MovementComponent extends ESComponent
                 @Override
                 public void reenterMode() {
                     reenterModeRequested = true;
+                }
+
+                @Override
+                public boolean hasMode(String modeId) {
+                    return modes().get(modeId) != null;
                 }
 
                 @Override
@@ -1306,6 +1330,47 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /**
+     * <b>Asks for a velocity this tick rather than a direction</b> — world space, blocks per second.
+     * Unreal's {@code SetVelocityInput}; see {@link MoveInputType#VELOCITY}.
+     *
+     * <p>Assigned, not accumulated: a velocity is a statement of the whole answer, and two of them
+     * summed would be a velocity nobody asked for. It replaces any directional push for the tick,
+     * and a zero velocity is "stop" rather than "nothing". Gated by the move-input lock like
+     * {@link #addInputVector}, because it is the same kind of thing.
+     */
+    @Override
+    public void setVelocityInput(Vector3fc velocity) {
+        if (!isMoveInputIgnored()) {
+            pendingVelocityInput.set(velocity);
+            pendingIsVelocity = true;
+        }
+    }
+
+    /**
+     * Asks for this body to be put into a movement mode on the tick this input is simulated —
+     * Unreal's {@code SuggestedMovementMode}, as a request carries it. Empty clears it. For a
+     * request from code rather than a producer, {@link #queueNextMode} is the same thing on the
+     * instant-effect channel.
+     */
+    @Override
+    public void setSuggestedMovementMode(String modeId) {
+        pendingSuggestedMode = modeId == null ? "" : modeId;
+    }
+
+    /**
+     * Where the movement base with that entity id faces, or {@code NaN} when there is none — what a
+     * base-relative request is turned back into world space against. The same lookup the state's own
+     * base goes through ({@link BasedMovement}), so a request and the body agree on which entity is
+     * meant and which way it faces.
+     */
+    @Override
+    public float movementBaseYaw(int baseId) {
+        Entity host = hostEntity();
+        MovementBase base = host == null ? null : based.resolve(host.level(), baseId);
+        return base == null ? Float.NaN : base.baseYaw();
+    }
+
+    /**
      * <b>Whether this body's controller is refusing movement input</b> — Unreal's
      * {@code APawn::IsMoveInputIgnored}, which is one line and reads exactly like this.
      *
@@ -1486,7 +1551,15 @@ public abstract class MovementComponent extends ESComponent
         // downstream). There WAS a clear-on-engage here, and it had to go when `force` arrived:
         // a gate at consume time cannot tell a forced push from an ordinary one, so it silently
         // swallowed the conveyor as well as the walk. One gate, where the engine puts it.
-        input.intent.set(pendingInput);
+        if (pendingIsVelocity) {
+            // one kind of move input per tick, as Unreal's request carries one — the velocity is
+            // the whole answer, so a directional push alongside it is not added in
+            input.intent.set(pendingVelocityInput);
+            input.moveInputType = MoveInputType.VELOCITY;
+        } else {
+            input.intent.set(pendingInput);
+        }
+        input.suggestedMovementMode = pendingSuggestedMode;
         input.flags = pendingFlags;
         input.controlYaw = controlYaw();
         input.controlPitch = controlPitch();
@@ -1503,6 +1576,9 @@ public abstract class MovementComponent extends ESComponent
 
         pendingInput.zero();
         pendingOrientation.zero();
+        pendingVelocityInput.zero();
+        pendingIsVelocity = false;
+        pendingSuggestedMode = "";
         // flags are held state, not edges: the solver turns "jump is down" into "jump was pressed".
         // Clearing them here would make a key held across a tick boundary read as a new press.
         return input;
@@ -1791,6 +1867,10 @@ public abstract class MovementComponent extends ESComponent
         if (asked != null && isMoveInputIgnored()) {
             asked.forward = 0f;
             asked.strafe = 0f;
+            // and a velocity is move input too — the same lock, the same reason it has to be taken
+            // off the wire rather than only refused locally
+            asked.moveInputType = MoveInputType.DIRECTIONAL_INTENT;
+            asked.velocity.zero();
         }
         // ⚠️ No orientation policy here any more. There was one — "face the travel, or the camera,
         // and remember the last direction" applied to whatever every producer had gathered — and it

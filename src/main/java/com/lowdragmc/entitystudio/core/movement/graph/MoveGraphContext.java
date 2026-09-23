@@ -152,6 +152,13 @@ public final class MoveGraphContext {
     public static final int TARGET_PITCH = 30;
     public static final int TARGET_ROLL = 31;
 
+    /**
+     * How {@code intent} is to be read: 0 a direction and strength, 1 a velocity in blocks per
+     * second — {@code MoveInput.moveInputType}'s ordinal. Unreal's modes branch on
+     * {@code GetMoveInputType()}; a drawn one needs the same answer to.
+     */
+    public static final int MOVE_INPUT_TYPE = 32;
+
     // ⚠️⚠️⚠️ There is no `yaw` / `pitch` / `roll` here, and there was for one commit. A graph can
     // already read all three — they are ORDINARY MoveState FIELDS, so the schema walk below puts
     // them in the frame under their own names, which is why `head.put("yaw", …)` was silently
@@ -165,7 +172,7 @@ public final class MoveGraphContext {
     // costs a slot.
 
     /** Where the derived half starts. Everything below is hand-written; everything above is walked. */
-    private static final int HEAD_SIZE = 32;
+    private static final int HEAD_SIZE = 33;
 
     /** What tells an intent block's reading from a state block's — see where it is applied. */
     private static final String INTENT_PREFIX = "intent.";
@@ -182,6 +189,7 @@ public final class MoveGraphContext {
         head.put("horizontal_speed", new int[]{HORIZONTAL_SPEED, 1});
         head.put("forward", new int[]{FORWARD_X, 3});
         head.put("intent", new int[]{INTENT_X, 3});
+        head.put("move_input_type", new int[]{MOVE_INPUT_TYPE, 1});
         head.put("control_yaw", new int[]{CONTROL_YAW, 1});
         head.put("control_pitch", new int[]{CONTROL_PITCH, 1});
         head.put("orientation_intent", new int[]{ORIENTATION_X, 3});
@@ -393,6 +401,7 @@ public final class MoveGraphContext {
         ctx[INTENT_X] = input.intent.x;
         ctx[INTENT_X + 1] = input.intent.y;
         ctx[INTENT_X + 2] = input.intent.z;
+        ctx[MOVE_INPUT_TYPE] = input.moveInputType.ordinal();
         ctx[CONTROL_YAW] = input.controlYaw;
         ctx[CONTROL_PITCH] = input.controlPitch;
         ctx[ORIENTATION_X] = input.orientationIntent.x;

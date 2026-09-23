@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
+import com.lowdragmc.entitystudio.core.movement.MoveInputType;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MovementMode;
@@ -92,9 +93,6 @@ public class SwimmingMode implements MovementMode {
     @Override
     public void generateMove(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
                              ProposedMove out) {
-        // out.delta is scratch until the last line — see WalkingMode.generateMove
-        MovementUtils.clampIntent(input.intent, out.delta);
-
         SwimmingSettings water = settings.get(SwimmingSettings.TYPE);
         if (water == null) {
             return;   // declared and not there: nothing says how this body moves in fluid
@@ -107,28 +105,50 @@ public class SwimmingMode implements MovementMode {
         float speed = water.swimSpeed * thickness * env.blockSpeedFactor
                 * Math.max(0f, env.swimSpeedFactor);
 
-        // DESCEND, not SNEAK. They come off the same key on a keyboard and they are still two
-        // different requests: one asks the body to crouch, the other asks it to sink. Since
-        // CharacterMoveBlock turned SNEAK into a crouching STANCE, reading it here would leave a
-        // character crouching underwater — a pose it never adopts and one an animation graph would
-        // then blend. A controller that binds them separately gets the behaviour for free.
-        float targetY = -water.sinkSpeed;
-        if (input.has(MoveFlags.JUMP)) {
-            targetY = water.verticalSwimSpeed;
-        } else if (input.has(MoveFlags.DESCEND)) {
-            targetY = -water.verticalSwimSpeed;
+        // out.delta is scratch until the last line — see WalkingMode.generateMove
+        float vertical = water.verticalSwimSpeed * thickness;
+        float targetY = -water.sinkSpeed * thickness;
+        if (input.moveInputType == MoveInputType.VELOCITY) {
+            MovementUtils.directionIntent(out.delta.set(input.intent.x, 0f, input.intent.z),
+                    MoveInputType.VELOCITY, speed, out.delta);
+            // the velocity's own vertical, capped at the swim rate — see FlyingMode
+            targetY = Math.max(-vertical, Math.min(vertical, input.intent.y));
+        } else {
+            MovementUtils.clampIntent(input.intent, out.delta);
+            // DESCEND, not SNEAK. They come off the same key on a keyboard and they are still two
+            // different requests: one asks the body to crouch, the other asks it to sink. Since
+            // CharacterMoveBlock turned SNEAK into a crouching STANCE, reading it here would leave a
+            // character crouching underwater — a pose it never adopts and one an animation graph
+            // would then blend. A controller that binds them separately gets the behaviour for free.
+            if (input.has(MoveFlags.JUMP)) {
+                targetY = vertical;
+            } else if (input.has(MoveFlags.DESCEND)) {
+                targetY = -vertical;
+            }
         }
+        float targetX = out.delta.x * speed;
+        float targetZ = out.delta.z * speed;
 
-        // One model, all three axes: shed a fraction of whatever speed there is, and add a fraction
-        // of what was asked for. Steady state is exactly the target, and the faster the mover is
-        // going the harder the water pulls it back — which is what makes entering fast different
-        // from entering slowly, and is the whole difference between water and a slower kind of air.
-        float pull = water.waterDrag * thickness * input.dt;
-        float shed = Math.max(0f, 1f - pull);
         out.velocity.set(state.velocity);
-        out.velocity.x = out.velocity.x * shed + out.delta.x * speed * pull;
-        out.velocity.z = out.velocity.z * shed + out.delta.z * speed * pull;
-        out.velocity.y = out.velocity.y * shed + targetY * thickness * pull;
+        CharacterMovementSettings character = settings.characterMovement();
+        boolean accelerate = character == null || character.useAccelerationForVelocityMove;
+        if (MovementUtils.takesVelocityOutright(input, state.velocity.length(),
+                (float) Math.sqrt(targetX * targetX + targetY * targetY + targetZ * targetZ),
+                accelerate)) {
+            // ⚠️ "accelerate to it" is the water's drag here, as it is flight's — see FlyingMode
+            out.velocity.set(targetX, targetY, targetZ);
+        } else {
+            // One model, all three axes: shed a fraction of whatever speed there is, and add a
+            // fraction of what was asked for. Steady state is exactly the target, and the faster the
+            // mover is going the harder the water pulls it back — which is what makes entering fast
+            // different from entering slowly, and is the whole difference between water and a
+            // slower kind of air.
+            float pull = water.waterDrag * thickness * input.dt;
+            float shed = Math.max(0f, 1f - pull);
+            out.velocity.x = out.velocity.x * shed + targetX * pull;
+            out.velocity.z = out.velocity.z * shed + targetZ * pull;
+            out.velocity.y = out.velocity.y * shed + targetY * pull;
+        }
 
         out.delta.set(out.velocity).mul(input.dt);
     }

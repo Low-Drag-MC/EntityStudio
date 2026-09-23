@@ -206,6 +206,46 @@ public final class InstantEffectGameTest {
         helper.succeed();
     }
 
+    /**
+     * ⭐ <b>A request's suggested mode puts the body there, hooks and all, for the tick it rides</b>
+     * — Unreal's {@code SuggestedMovementMode}, queued before the tick is simulated. And the two
+     * ways it must not go wrong: a suggestion is not latched (the next tick without one leaves the
+     * body wherever it is), and a mode the body does not have is ignored rather than written — which
+     * froze the body, since the solver skips every tick of a mode it cannot find.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aSuggestedModeIsEnteredForItsTickAndAnUnknownOneIgnored(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        var entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 4, 1));
+        HookRecordingMover mover = new HookRecordingMover();
+        mover.setTarget(new com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget(entity));
+        mover.tickMovement();
+        ENTERED.setLength(0);
+
+        mover.setSuggestedMovementMode(HookRecordingMover.SECOND);
+        mover.tickMovement();
+        assertEq(helper, "the body is in the suggested mode", HookRecordingMover.SECOND,
+                mover.modeId());
+        assertEq(helper, "and entered it properly", HookRecordingMover.SECOND, ENTERED.toString());
+
+        assertTrue(helper, "queued", mover.queueNextMode(HookRecordingMover.FIRST));
+        mover.tickMovement();
+        mover.tickMovement();   // no suggestion on this one
+        assertEq(helper, "a suggestion lasts its tick, it is not a standing order",
+                HookRecordingMover.FIRST, mover.modeId());
+
+        mover.setSuggestedMovementMode("test:no_such_mode");
+        mover.tickMovement();
+        assertEq(helper, "a mode the body does not have is ignored, not entered",
+                HookRecordingMover.FIRST, mover.modeId());
+        mover.queueNextMode("test:no_such_mode");
+        mover.tickMovement();
+        assertEq(helper, "and the same through the instant-effect channel",
+                HookRecordingMover.FIRST, mover.modeId());
+        helper.succeed();
+    }
+
     private static final StringBuilder ENTERED = new StringBuilder();
     private static final StringBuilder EXITED = new StringBuilder();
 

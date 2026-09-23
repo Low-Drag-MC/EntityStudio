@@ -127,10 +127,17 @@ public final class BasedMovement implements MovementBaseResolver {
     @Nullable
     @Override
     public MovementBase resolve(int id) {
-        if (resolveIn == null) {
-            return null;
-        }
-        Entity base = resolveIn.getEntity(id);
+        return resolveIn == null ? null : resolve(resolveIn, id);
+    }
+
+    /**
+     * The same lookup in a level given outright — for a caller that needs a base before this tick's
+     * {@link #find} has said which level the mover is in: a base-relative request is applied before
+     * the tick that finds the floor.
+     */
+    @Nullable
+    public MovementBase resolve(Level level, int id) {
+        Entity base = level.getEntity(id);
         if (base == null || !base.isAlive()) {
             return null;
         }

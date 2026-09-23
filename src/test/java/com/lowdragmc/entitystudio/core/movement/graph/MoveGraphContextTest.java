@@ -144,6 +144,17 @@ class MoveGraphContextTest {
                 "reading the frame must not create the block");
     }
 
+    /**
+     * How to read {@code intent}: a drawn mode has to tell a velocity from a direction, as
+     * Unreal's modes branch on {@code GetMoveInputType()}.
+     */
+    @Test
+    void theMoveInputTypeIsReadable() {
+        assertEquals(0f, read("move_input_type"), "a direction");
+        input.moveInputType = com.lowdragmc.entitystudio.core.movement.MoveInputType.VELOCITY;
+        assertEquals(1f, read("move_input_type"), "a velocity");
+    }
+
     /** The MoveInput fields that had no slot at all — every turning move needs them. */
     @Test
     void theControlAnglesAreReadable() {

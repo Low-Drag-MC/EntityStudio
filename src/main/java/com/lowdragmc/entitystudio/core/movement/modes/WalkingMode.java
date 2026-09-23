@@ -156,34 +156,36 @@ public class WalkingMode implements MovementMode {
     @Override
     public void generateMove(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
                              ProposedMove out) {
-        // out.delta is scratch until the last line of this method, where it becomes the answer.
-        // Two `new Vector3f()` per mover per tick used to live here, which is exactly the allocation
-        // MoveSolver.Scratch exists to avoid.
-        MovementUtils.clampIntent(input.intent, out.delta);
-
-        // ⭐ Recorded before the speed and the friction are folded in, because this is the
-        // character's DECISION rather than what the world let it achieve — see
-        // ProposedMove.directionIntent. A body walking into a wall ends the tick with a velocity of
-        // zero and this still pointing at the wall, which is what an animation graph and the
-        // orientation warping both need in order to keep pushing rather than snap to idle.
-        out.directionIntent.set(out.delta);
-        out.hasDirectionIntent = true;
-
         // The stance, not the keys. CharacterMoveBlock.observeInput has already turned the request
         // into "is it crouching / is it sprinting", and reading that rather than the flags means
         // there is one definition of each: the number this scales by and the boolean a watcher is
         // told and an animation graph blends on cannot drift apart.
         CharacterMovementSettings character = settings.characterMovement();
-        if (character == null) {
-            return;   // declared above and not there: nothing shared says how fast this walks
-        }
-        float speed = character.maxSpeed * stanceMultiplier(state, settings);
+        float speed = character == null ? 0f : character.maxSpeed * stanceMultiplier(state, settings);
         // The block underfoot, and the body's own attribute. speedFactor is where a potion of
         // Swiftness lands — vanilla scales the same walk by the same attribute, and before it was
         // read the attribute was sampled every tick and thrown away, so potions did nothing at all
         // to a driven body. It is a ratio against the entity's own base, so the sprint multiplier
         // above is not counted twice (see MoveEnvSampler).
         speed *= env.blockSpeedFactor * Math.max(0f, env.speedFactor);
+
+        // out.delta is scratch until the last line of this method, where it becomes the answer.
+        // Two `new Vector3f()` per mover per tick used to live here, which is exactly the allocation
+        // MoveSolver.Scratch exists to avoid. ⚠️ Worked out against the speed, because a velocity
+        // input's strength is how much of it the velocity asks for.
+        MovementUtils.directionIntent(input, speed, out.delta);
+
+        // ⭐ Recorded before the friction is folded in, because this is the character's DECISION
+        // rather than what the world let it achieve — see ProposedMove.directionIntent. A body
+        // walking into a wall ends the tick with a velocity of zero and this still pointing at the
+        // wall, which is what an animation graph and the orientation warping both need in order to
+        // keep pushing rather than snap to idle.
+        out.directionIntent.set(out.delta);
+        out.hasDirectionIntent = true;
+
+        if (character == null) {
+            return;   // declared above and not there: nothing shared says how fast this walks
+        }
 
         // Friction scales how hard the mover can push against the ground, which is what makes ice
         // feel like ice: the same intent still asks for the same speed, but reaching it takes far
@@ -202,9 +204,16 @@ public class WalkingMode implements MovementMode {
 
         out.velocity.set(state.velocity);
         out.delta.set(out.delta.x * speed, 0f, out.delta.z * speed);   // now the target velocity
-        MovementUtils.accelerateHorizontal(out.velocity, out.delta,
-                character.acceleration * grip, character.deceleration * grip,
-                character.stopThreshold, input.dt);
+        if (MovementUtils.takesVelocityOutright(input, state.horizontalSpeed(),
+                (float) Math.hypot(out.delta.x, out.delta.z),
+                character.useAccelerationForVelocityMove)) {
+            out.velocity.x = out.delta.x;
+            out.velocity.z = out.delta.z;
+        } else {
+            MovementUtils.accelerateHorizontal(out.velocity, out.delta,
+                    character.acceleration * grip, character.deceleration * grip,
+                    character.stopThreshold, input.dt);
+        }
 
         CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
         if (MovementUtils.jumpPressed(input, legs) && legs.jumpCount < character.maxJumps) {

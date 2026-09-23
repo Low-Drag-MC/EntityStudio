@@ -56,6 +56,19 @@ class OrientationPolicyTest {
         assertDirection(1f, 0f, 0f, intent(left), "strafing left from +Z faces +X");
     }
 
+    /**
+     * A velocity input is faced like a push — Unreal's policy reads {@code GetMoveInput()} without
+     * asking which kind it is. Read the stick instead and a path follower asking for a velocity
+     * would never turn to face where it goes.
+     */
+    @Test
+    void toMovementFacesAVelocityInputToo() {
+        MoveIntentBuilder going = asking(0f, 0f, 0f);
+        going.moveVelocity(-3f, 0f, 0f);   // west
+        new OrientationPolicy().apply(going, TO_MOVEMENT, MAINTAIN);
+        assertDirection(-1f, 0f, 0f, intent(going), "faces the way the velocity goes");
+    }
+
     /** Half a stick is still a whole direction: the intent is where to face, not how hard. */
     @Test
     void theDirectionIsUnitLengthWhateverThePush() {

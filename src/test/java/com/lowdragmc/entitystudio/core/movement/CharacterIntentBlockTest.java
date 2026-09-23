@@ -182,6 +182,60 @@ class CharacterIntentBlockTest {
     }
 
     /**
+     * The rest of what a request can now carry is clamped on arrival too: a velocity is finite and
+     * of a size something could honour, and a suggested mode is short enough to be an id.
+     */
+    @Test
+    void aHostileVelocityOrModeIsMadeHarmless() {
+        CharacterIntentBlock hostile = new CharacterIntentBlock();
+        hostile.moveInputType = MoveInputType.VELOCITY;
+        hostile.velocity.set(Float.NaN, 1e30f, 0f);
+        hostile.suggestedMovementMode = "x".repeat(CharacterIntentBlock.MAX_MODE_ID_LENGTH + 1);
+        hostile.sanitise();
+        assertTrue(Float.isFinite(hostile.velocity.length()));
+        assertEquals(0f, hostile.velocity.x, 0f, "NaN is discarded, not clamped");
+        assertEquals(CharacterIntentBlock.MAX_VELOCITY_INPUT, hostile.velocity.length(), 1e-2f,
+                "and a velocity past anything is brought down to the limit");
+        assertEquals("", hostile.suggestedMovementMode, "not an id, so no suggestion at all");
+
+        CharacterIntentBlock fine = new CharacterIntentBlock();
+        fine.moveInputType = MoveInputType.VELOCITY;
+        fine.velocity.set(3f, 0f, -4f);
+        fine.suggestedMovementMode = MovementModes.FLYING;
+        CharacterIntentBlock received = new CharacterIntentBlock();
+        received.copyFrom(fine);
+        received.sanitise();
+        assertTrue(received.matches(fine), "and an honest one is left exactly as it came");
+    }
+
+    /**
+     * {@code matches} sees every field that travels — a replay check blind to one is blind to a
+     * whole kind of disagreement between the two ends.
+     */
+    @Test
+    void twoRequestsThatDifferOnlyInTheNewFieldsDoNotMatch() {
+        CharacterIntentBlock base = new CharacterIntentBlock();
+        java.util.List<java.util.function.Consumer<CharacterIntentBlock>> changes = java.util.List.of(
+                b -> b.moveInputType = MoveInputType.VELOCITY,
+                b -> b.velocity.x = 1f,
+                b -> b.velocity.y = 1f,
+                b -> b.velocity.z = 1f,
+                b -> b.suggestedMovementMode = MovementModes.FLYING,
+                b -> b.usingMovementBase = true,
+                b -> b.movementBaseId = 7);
+        for (int i = 0; i < changes.size(); i++) {
+            CharacterIntentBlock other = new CharacterIntentBlock();
+            changes.get(i).accept(other);
+            assertFalse(base.matches(other), "change " + i + " went unnoticed");
+            CharacterIntentBlock copied = new CharacterIntentBlock();
+            copied.copyFrom(other);
+            assertTrue(copied.matches(other), "and change " + i + " is carried by a copy");
+            copied.reset();
+            assertTrue(copied.matches(base), "and cleared by a reset, change " + i);
+        }
+    }
+
+    /**
      * <b>"Nearly no facing" is no facing</b>, exactly — Unreal's {@code IsNearlyZero}. A request
      * that meant nothing has to compare equal to every other one that meant nothing, and a vector
      * of 1e-6 normalised would be a real direction chosen by rounding.

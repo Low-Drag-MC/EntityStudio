@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
+import com.lowdragmc.entitystudio.core.movement.MoveInputType;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MovementMode;
@@ -106,9 +107,6 @@ public class FlyingMode implements MovementMode {
     @Override
     public void generateMove(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
                              ProposedMove out) {
-        // out.delta is scratch until the last line — see WalkingMode.generateMove
-        MovementUtils.clampIntent(input.intent, out.delta);
-
         // The stance, not the key — the same source WalkingMode scales by, so "sprinting" means one
         // thing to the speed, to the watcher across the map and to the animation graph.
         FlightSettings flight = settings.get(FlightSettings.TYPE);
@@ -119,22 +117,46 @@ public class FlyingMode implements MovementMode {
         float speed = flight.flySpeed * (stance.sprinting ? flight.sprintMultiplier : 1f)
                 * env.blockSpeedFactor;
 
-        // JUMP and DESCEND rather than JUMP and SNEAK, exactly as swimming reads them: a flying body
-        // is not crouching, and vanilla agrees — LocalPlayer.aiStep counts shift as −1 on the flight
-        // axis while Player.updatePlayerPose refuses to crouch a flying player at all.
+        // out.delta is scratch until the last line — see WalkingMode.generateMove. The horizontal
+        // target: a direction times the speed, or a velocity capped at it.
         float targetY = 0f;
-        if (input.has(MoveFlags.JUMP)) {
-            targetY = flight.verticalSpeed;
-        } else if (input.has(MoveFlags.DESCEND)) {
-            targetY = -flight.verticalSpeed;
+        if (input.moveInputType == MoveInputType.VELOCITY) {
+            MovementUtils.directionIntent(out.delta.set(input.intent.x, 0f, input.intent.z),
+                    MoveInputType.VELOCITY, speed, out.delta);
+            // ⚠️ The vertical is the velocity's own, capped at the climb rate, rather than read off
+            // JUMP and DESCEND: a producer that asks for a velocity has said which way is up.
+            targetY = Math.max(-flight.verticalSpeed, Math.min(flight.verticalSpeed, input.intent.y));
+        } else {
+            MovementUtils.clampIntent(input.intent, out.delta);
+            // JUMP and DESCEND rather than JUMP and SNEAK, exactly as swimming reads them: a flying
+            // body is not crouching, and vanilla agrees — LocalPlayer.aiStep counts shift as −1 on
+            // the flight axis while Player.updatePlayerPose refuses to crouch a flying player at all.
+            if (input.has(MoveFlags.JUMP)) {
+                targetY = flight.verticalSpeed;
+            } else if (input.has(MoveFlags.DESCEND)) {
+                targetY = -flight.verticalSpeed;
+            }
         }
+        float targetX = out.delta.x * speed;
+        float targetZ = out.delta.z * speed;
 
-        float pull = Math.min(1f, flight.drag * input.dt);
-        float verticalPull = Math.min(1f, flight.verticalDrag * input.dt);
         out.velocity.set(state.velocity);
-        out.velocity.x += (out.delta.x * speed - out.velocity.x) * pull;
-        out.velocity.z += (out.delta.z * speed - out.velocity.z) * pull;
-        out.velocity.y += (targetY - out.velocity.y) * verticalPull;
+        // ⚠️ "Accelerate to it" is the drag here — flight has no acceleration of its own — so a
+        // velocity input taken outright skips the pull, the same choice Unreal's FlyingMode makes
+        // through bUseAccelerationForVelocityMove (FlyingMode.cpp:68).
+        CharacterMovementSettings character = settings.characterMovement();
+        boolean accelerate = character == null || character.useAccelerationForVelocityMove;
+        if (MovementUtils.takesVelocityOutright(input, state.velocity.length(),
+                (float) Math.sqrt(targetX * targetX + targetY * targetY + targetZ * targetZ),
+                accelerate)) {
+            out.velocity.set(targetX, targetY, targetZ);
+        } else {
+            float pull = Math.min(1f, flight.drag * input.dt);
+            float verticalPull = Math.min(1f, flight.verticalDrag * input.dt);
+            out.velocity.x += (targetX - out.velocity.x) * pull;
+            out.velocity.z += (targetZ - out.velocity.z) * pull;
+            out.velocity.y += (targetY - out.velocity.y) * verticalPull;
+        }
 
         out.delta.set(out.velocity).mul(input.dt);
     }

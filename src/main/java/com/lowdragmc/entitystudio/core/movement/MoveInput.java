@@ -34,14 +34,41 @@ public final class MoveInput {
     public float dt = 1f / 20f;
 
     /**
-     * Desired direction and magnitude, world space, <b>not normalised</b>.
+     * The move input, world space, read according to {@link #moveInputType} — Unreal's
+     * {@code MoveInput} ({@code MoverDataModelTypes.h:48}).
      *
-     * <p>Accumulated rather than assigned, so several systems can push in one tick (a controller, a
-     * wind volume, a knockback) without any of them needing to know about the others — the same
-     * reason Unreal's is an accumulator. Magnitudes over 1 are clamped by the solver, so an analogue
-     * stick at half deflection genuinely means half speed.
+     * <ul>
+     *   <li>{@link MoveInputType#DIRECTIONAL_INTENT}: desired direction and magnitude, <b>not
+     *       normalised</b>. Accumulated rather than assigned, so several systems can push in one
+     *       tick (a controller, a wind volume, a knockback) without any of them needing to know
+     *       about the others — the same reason Unreal's is an accumulator. Magnitudes over 1 are
+     *       clamped by the solver, so an analogue stick at half deflection genuinely means half
+     *       speed.</li>
+     *   <li>{@link MoveInputType#VELOCITY}: the velocity asked for, blocks per second. A mode
+     *       reads it through {@code MovementUtils.directionIntent} for its direction and caps it at
+     *       its own maximum.</li>
+     * </ul>
+     *
+     * <p>Always world space by the time the solver sees it. A request may carry it relative to a
+     * movement base (Unreal's {@code bUsingMovementBase}); that is undone when the request is
+     * applied, against where the base is at the moment the tick is simulated — see
+     * {@code MoveIntent.applyTo}.
      */
     public final Vector3f intent = new Vector3f();
+
+    /** How {@link #intent} is to be read. Unreal's {@code MoveInputType}. */
+    public MoveInputType moveInputType = MoveInputType.DIRECTIONAL_INTENT;
+
+    /**
+     * A movement mode the producer asks the body to be put into, or empty — Unreal's
+     * {@code SuggestedMovementMode} ({@code MoverDataModelTypes.h:64-66}).
+     *
+     * <p>Applied before the tick is simulated, as Unreal's {@code OnPreSimulationAdvance} queues it
+     * ({@code KinematicActorSimulation.cpp:370-377}): a request, not a lock — the transition rules
+     * still run and may disagree — and ignored when this body has no mode of that name, as
+     * Unreal's {@code QueueNextMode} ignores an unregistered one.
+     */
+    public String suggestedMovementMode = "";
 
     /**
      * Where the controller is looking. Deliberately separate from the body's facing.
@@ -193,6 +220,8 @@ public final class MoveInput {
         tick = 0;
         dt = 1f / 20f;
         intent.zero();
+        moveInputType = MoveInputType.DIRECTIONAL_INTENT;
+        suggestedMovementMode = "";
         controlYaw = 0;
         controlPitch = 0;
         orientationIntent.zero();
@@ -209,6 +238,8 @@ public final class MoveInput {
         tick = other.tick;
         dt = other.dt;
         intent.set(other.intent);
+        moveInputType = other.moveInputType;
+        suggestedMovementMode = other.suggestedMovementMode;
         controlYaw = other.controlYaw;
         controlPitch = other.controlPitch;
         orientationIntent.set(other.orientationIntent);

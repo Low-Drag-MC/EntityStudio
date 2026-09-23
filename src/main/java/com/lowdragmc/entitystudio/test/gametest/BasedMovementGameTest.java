@@ -1,10 +1,18 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
+import com.lowdragmc.entitystudio.core.movement.MoveIntent;
+import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
 import com.lowdragmc.entitystudio.core.movement.settings.PlanarConstraintSettings;
+import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import org.joml.Vector3f;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -66,6 +74,84 @@ public final class BasedMovementGameTest {
                         + ") rather than beside it: it is at " + rider.getY(),
                 rider.getY() > boat.getBoundingBox().maxY - 0.1);
         return rider;
+    }
+
+    /** {@link #riderOn}, with the player's own input component on it rather than nothing. */
+    private static StudioEntity steeredRiderOn(GameTestHelper helper, Boat boat,
+                                               boolean baseRelative) {
+        StudioEntity rider = helper.spawn(ESEntities.STUDIO_ENTITY.get(),
+                BlockPos.containing(boat.getX(), boat.getY() + 2, boat.getZ()));
+        MoverPrefabs.giveBody(rider, () -> {
+            ESObject root = new ESObject("Root");
+            root.addComponent(new CharacterMovementComponent());
+            PlayerInputComponent input = new PlayerInputComponent();
+            input.setUseBaseRelativeMovement(baseRelative);
+            root.addComponent(input);
+            return root;
+        });
+        rider.setPos(boat.getX(), boat.getY() + 1.0, boat.getZ());
+        for (int i = 0; i < 20; i++) {
+            ESGameTestHelpers.tick(rider);
+        }
+        assertTrue(helper, "the rider landed on the boat rather than beside it",
+                rider.getY() > boat.getBoundingBox().maxY - 0.1);
+        return rider;
+    }
+
+    /**
+     * ⭐⭐ <b>A request made on a deck means the same thing on the deck when it is simulated</b> —
+     * Unreal's {@code bUseBaseRelativeMovement} / {@code bUsingMovementBase}, end to end.
+     *
+     * <p>The request is made while the boat faces 90° and simulated after it has turned to 180°,
+     * which is what the server always sees a round trip later. "Forward along the world's +Z" was
+     * forward along some line of the deck; after the deck's quarter turn that line points along
+     * −X, and that is where the body has to go. The control is the same request made in world
+     * space, which still goes along +Z.
+     */
+    @GameTest(template = "empty", timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void aRequestMadeOnADeckTurnsWithTheDeck(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Vector3f relative = pushAfterTheDeckTurns(helper, new BlockPos(2, 3, 2), true);
+        Vector3f world = pushAfterTheDeckTurns(helper, new BlockPos(6, 3, 2), false);
+        EntityStudio.LOGGER.info("[es] base-relative push went {}, world-space push went {}",
+                relative, world);
+        assertTrue(helper, "relative to the deck, the push turned with it to −X: " + relative,
+                relative.x < -0.5f && Math.abs(relative.z) < 0.3f);
+        assertTrue(helper, "in world space it did not: " + world,
+                world.z > 0.5f && Math.abs(world.x) < 0.3f);
+        helper.succeed();
+    }
+
+    /** The rider's velocity after one "forward" request made at 90° and simulated at 180°. */
+    private static Vector3f pushAfterTheDeckTurns(GameTestHelper helper, BlockPos at,
+                                                  boolean baseRelative) {
+        Boat boat = platform(helper, at);
+        boat.setYRot(90f);
+        StudioEntity rider = steeredRiderOn(helper, boat, baseRelative);
+        MovementComponent mover = rider.movement();
+        PlayerInputComponent input = ESEntityRuntime.find(rider, PlayerInputComponent.class);
+        assertTrue(helper, "the rider has the input component", input != null);
+        assertEq(helper, "and knows what it stands on", boat.getId(),
+                mover.state().movementBaseId());
+        mover.state().velocity.zero();
+
+        // made now: forward, looking along the world's +Z
+        input.externalIntent().look(0f, 0f).move(1f, 0f);
+        MoveIntentBuilder out = new MoveIntentBuilder();
+        out.reset(mover.yaw(), 0f);
+        input.produceInput(0, out);
+        MoveIntent request = out.build(0);
+        assertEq(helper, "the request says whether it is relative to the deck", baseRelative,
+                CharacterIntentBlock.of(request).usingMovementBase);
+
+        // simulated later, after the deck has turned a quarter — without carrying the rider round,
+        // so what is measured is the request and not the platform's own turn
+        boat.setYRot(180f);
+        mover.state().updateCurrentMovementBase();
+        request.applyTo(mover);
+        ESGameTestHelpers.tick(rider);
+        return new Vector3f(mover.state().velocity.x, 0f, mover.state().velocity.z);
     }
 
     /**

@@ -42,6 +42,15 @@ public final class CharacterIntentBlock implements MoveIntentBlock {
                     .f32("orientationZ", ESStateField.NET, b -> b.orientationIntent.z,
                             (b, v) -> b.orientationIntent.z = v)
                     .varInt("flags", ESStateField.NET, b -> b.flags, (b, v) -> b.flags = v)
+                    .varInt("moveInputType", ESStateField.NET, b -> b.moveInputType.ordinal(),
+                            (b, v) -> b.moveInputType = MoveInputType.byOrdinal(v))
+                    .vec3f("velocity", ESStateField.NET, b -> b.velocity)
+                    .utf("suggestedMovementMode", ESStateField.NET, b -> b.suggestedMovementMode,
+                            (b, v) -> b.suggestedMovementMode = v)
+                    .bool("usingMovementBase", ESStateField.NET, b -> b.usingMovementBase,
+                            (b, v) -> b.usingMovementBase = v)
+                    .varInt("movementBaseId", ESStateField.NET, b -> b.movementBaseId,
+                            (b, v) -> b.movementBaseId = v)
                     .build();
 
     public static final MoveIntentBlockType<CharacterIntentBlock> TYPE =
@@ -88,7 +97,54 @@ public final class CharacterIntentBlock implements MoveIntentBlock {
     public int flags;
 
     /**
-     * The world-space push this request means, given its own yaw.
+     * Which of the two move inputs this request carries — Unreal's {@code MoveInputType}. The
+     * directional one is {@link #forward}/{@link #strafe} in the frame of {@link #yaw}; the velocity
+     * one is {@link #velocity}. Never both: {@code MoveIntentBuilder} lets the velocity win.
+     */
+    public MoveInputType moveInputType = MoveInputType.DIRECTIONAL_INTENT;
+
+    /**
+     * The velocity asked for, blocks per second — read only when {@link #moveInputType} is
+     * {@link MoveInputType#VELOCITY}. World space, or the base's frame when
+     * {@link #usingMovementBase}.
+     */
+    public final Vector3f velocity = new Vector3f();
+
+    /** A mode to be put into, or empty — see {@code MoveInput.suggestedMovementMode}. */
+    public String suggestedMovementMode = "";
+
+    /**
+     * <b>Whether the move input and the facing are relative to a movement base</b> — Unreal's
+     * {@code bUsingMovementBase} ({@code MoverDataModelTypes.h:68-74}) — and which one:
+     * {@link #movementBaseId}, the same entity id {@code MoveState} names its base by.
+     *
+     * <p>The point is a turning platform. A request saying "walk that way" in world space means a
+     * different way on the deck by the time it is simulated if the deck turned in between — which
+     * it always has on the server, a round trip later, and on every replay. Relative to the deck, it
+     * means the same thing whenever it is run. {@code MoveIntent.applyTo} turns it back into world
+     * space against where the base is when the tick is simulated, as Unreal's
+     * {@code GetMoveInput_WorldSpace} does, and treats it as world space if the base cannot be found
+     * — Unreal's {@code bUsingMovementBase && MovementBase} fallback.
+     *
+     * <p>⚠️ The push is still {@link #forward}/{@link #strafe} at {@link #yaw}; what changes is the
+     * frame {@link #worldPush} answers in. {@code MoveIntentBuilder.relativeToBase} turns the stick
+     * rather than the yaw, because the yaw is also the control rotation and that stays world space
+     * in Unreal as it does here.
+     */
+    public boolean usingMovementBase;
+
+    /** The entity id of the base {@link #usingMovementBase} is relative to. */
+    public int movementBaseId;
+
+    /** Past this a velocity input is not a request anything can honour; it is a packet to refuse. */
+    static final float MAX_VELOCITY_INPUT = 1024f;
+
+    /** Mode ids are short; past this a suggested one is not an id. */
+    static final int MAX_MODE_ID_LENGTH = 128;
+
+    /**
+     * The push this request means, given its own yaw — in world space, or in the base's frame when
+     * {@link #usingMovementBase} (see there).
      *
      * <p><b>This is {@code Entity.getInputVector}, term for term</b>, with {@link #strafe} in the
      * place of {@code xxa} and {@link #forward} in the place of {@code zza}:
@@ -122,6 +178,10 @@ public final class CharacterIntentBlock implements MoveIntentBlock {
         return MoveFlags.has(flags, flag);
     }
 
+    /**
+     * Whether the directional stick is at rest. Says nothing about a {@link MoveInputType#VELOCITY}
+     * request, whose zero is not "nothing asked" but "stop" — see {@code MoveIntent.applyTo}.
+     */
     public boolean isIdle() {
         return forward == 0f && strafe == 0f;
     }
@@ -136,6 +196,17 @@ public final class CharacterIntentBlock implements MoveIntentBlock {
         // flags are deliberately not masked: unknown bits are inert, because everything that reads
         // them asks for one bit by name. Masking to the bits this version knows would silently drop
         // the one a third-party movement mode claimed from MoveFlags.CUSTOM_0.
+        velocity.set(finite(velocity.x), finite(velocity.y), finite(velocity.z));
+        // ⚠️ In double: a finite float past about 1e19 squares to infinity, and the scale that
+        // came out of that was zero — a huge velocity silently became none rather than the limit
+        double speed = Math.sqrt((double) velocity.x * velocity.x
+                + (double) velocity.y * velocity.y + (double) velocity.z * velocity.z);
+        if (speed > MAX_VELOCITY_INPUT) {
+            velocity.mul((float) (MAX_VELOCITY_INPUT / speed));
+        }
+        if (suggestedMovementMode == null || suggestedMovementMode.length() > MAX_MODE_ID_LENGTH) {
+            suggestedMovementMode = "";
+        }
     }
 
     @Override
@@ -147,6 +218,11 @@ public final class CharacterIntentBlock implements MoveIntentBlock {
         pitch = source.pitch;
         orientationIntent.set(source.orientationIntent);
         flags = source.flags;
+        moveInputType = source.moveInputType;
+        velocity.set(source.velocity);
+        suggestedMovementMode = source.suggestedMovementMode;
+        usingMovementBase = source.usingMovementBase;
+        movementBaseId = source.movementBaseId;
     }
 
     @Override
@@ -159,7 +235,14 @@ public final class CharacterIntentBlock implements MoveIntentBlock {
                 && Float.compare(pitch, source.pitch) == 0
                 && Float.compare(orientationIntent.x, source.orientationIntent.x) == 0
                 && Float.compare(orientationIntent.y, source.orientationIntent.y) == 0
-                && Float.compare(orientationIntent.z, source.orientationIntent.z) == 0;
+                && Float.compare(orientationIntent.z, source.orientationIntent.z) == 0
+                && moveInputType == source.moveInputType
+                && Float.compare(velocity.x, source.velocity.x) == 0
+                && Float.compare(velocity.y, source.velocity.y) == 0
+                && Float.compare(velocity.z, source.velocity.z) == 0
+                && suggestedMovementMode.equals(source.suggestedMovementMode)
+                && usingMovementBase == source.usingMovementBase
+                && movementBaseId == source.movementBaseId;
     }
 
     @Override
@@ -170,6 +253,11 @@ public final class CharacterIntentBlock implements MoveIntentBlock {
         pitch = 0f;
         orientationIntent.zero();
         flags = MoveFlags.NONE;
+        moveInputType = MoveInputType.DIRECTIONAL_INTENT;
+        velocity.zero();
+        suggestedMovementMode = "";
+        usingMovementBase = false;
+        movementBaseId = 0;
     }
 
     /**

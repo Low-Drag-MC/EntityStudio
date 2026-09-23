@@ -94,6 +94,14 @@ public abstract class InstantMoveEffect {
          */
         void reenterMode();
 
+        /**
+         * Whether this body has a movement mode of that id — what Unreal's {@code QueueNextMode}
+         * checks before it queues anything ({@code MovementModeStateMachine.cpp:166-173}). A body
+         * put into a mode it does not have is not in a strange mode; it is in <b>no</b> mode, and
+         * the solver skips every tick of it.
+         */
+        boolean hasMode(String modeId);
+
         MoveEnv env();
 
         SharedSettings settings();

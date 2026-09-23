@@ -93,6 +93,21 @@ class PlayerInputComponentHooksTest {
         assertEquals(1f, asked.forward, 0f, "while it still walks");
     }
 
+    /**
+     * What a script writes into the component reaches the request whole — a velocity and a
+     * suggested mode included, not only the stick and the facing it had before them.
+     */
+    @Test
+    void aScriptsVelocityAndSuggestionReachTheRequest() {
+        PlayerInputComponent plain = new PlayerInputComponent();
+        plain.externalIntent().moveVelocity(1f, 0f, -2f).suggestMode("es:flying");
+        CharacterIntentBlock asked = produce(plain, 0);
+        assertEquals(com.lowdragmc.entitystudio.core.movement.MoveInputType.VELOCITY,
+                asked.moveInputType);
+        assertEquals(-2f, asked.velocity.z, 0f);
+        assertEquals("es:flying", asked.suggestedMovementMode);
+    }
+
     // ---- registering a subclass ----
 
     /** A subclass that did what the javadoc says: its own id, from type(). */

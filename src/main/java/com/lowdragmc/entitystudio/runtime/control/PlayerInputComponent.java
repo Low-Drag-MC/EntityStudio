@@ -7,6 +7,7 @@ import java.util.function.Supplier;
 import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
+import com.lowdragmc.entitystudio.core.movement.MoveInputType;
 import com.lowdragmc.entitystudio.core.movement.OrientationPolicy;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.input.ActionSource;
@@ -287,6 +288,33 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
         // Last, over everything gathered: the facing is read off the push, so it runs after the
         // push is complete — for the same reason it comes last in Unreal's method.
         produceOrientation(out);
+        // and then, when the body stands on something that moves, everything re-expressed in the
+        // frame of that something — last of all, as in Unreal's method, because it re-expresses
+        // whatever came before it
+        if (useBaseRelativeMovement) {
+            relativeToMovementBase(out);
+        }
+    }
+
+    /**
+     * Re-expresses the request relative to the movement base the body stands on, if it stands on
+     * one — see {@link #useBaseRelativeMovement}.
+     */
+    private void relativeToMovementBase(MoveIntentBuilder out) {
+        Entity host = hostEntity();
+        MovementComponent mover = host != null ? ESEntityRuntime.drivingMover(host)
+                : owner() == null ? null : owner().getComponentInParent(MovementComponent.class);
+        if (mover == null) {
+            return;
+        }
+        int baseId = mover.state().movementBaseId();
+        if (baseId == com.lowdragmc.entitystudio.core.movement.MoveState.NO_BASE) {
+            return;
+        }
+        float baseYaw = mover.movementBaseYaw(baseId);
+        if (!Float.isNaN(baseYaw)) {
+            out.relativeToBase(baseId, baseYaw);
+        }
     }
 
     /**
@@ -360,6 +388,28 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
             tips = "es.player_input.maintain_last_orientation.tips")
     private boolean maintainLastInputOrientation = true;
 
+    /**
+     * <b>Say what is asked for relative to the platform the body stands on</b>, rather than to the
+     * world — Unreal's example producer's {@code bUseBaseRelativeMovement}, default and all
+     * ({@code MoverExamplesCharacter.h:87-89}).
+     *
+     * <p>A request is simulated later than it is made — on the server a round trip later, again on
+     * every replay — and a platform that turned in between would carry a world-space "walk that
+     * way" off at an angle. Relative to the platform it means the same thing whenever it is run.
+     * Off, requests stay in world space whatever the body stands on.
+     */
+    @Configurable(name = "es.player_input.base_relative_movement",
+            tips = "es.player_input.base_relative_movement.tips")
+    private boolean useBaseRelativeMovement = true;
+
+    public boolean useBaseRelativeMovement() {
+        return useBaseRelativeMovement;
+    }
+
+    public void setUseBaseRelativeMovement(boolean useBaseRelativeMovement) {
+        this.useBaseRelativeMovement = useBaseRelativeMovement;
+    }
+
     /** Where the body is asked to face, and the memory that makes releasing a key not spring back. */
     private final OrientationPolicy orientation = new OrientationPolicy();
 
@@ -430,6 +480,13 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
         }
         if (cached.forward != 0f || cached.strafe != 0f) {
             out.move(cached.forward, cached.strafe);
+        }
+        if (cached.moveInputType == MoveInputType.VELOCITY) {
+            // a script's Set Velocity Input — a level, like the push, so the last frame's
+            out.moveVelocity(cached.velocity.x, cached.velocity.y, cached.velocity.z);
+        }
+        if (!cached.suggestedMovementMode.isEmpty()) {
+            out.suggestMode(cached.suggestedMovementMode);
         }
         if ((cached.flags & MoveFlags.LOOK) != 0) {
             // a Set Move Reference ran; it overrides the camera stated above

@@ -27,6 +27,64 @@ public final class MovementUtils {
     }
 
     /**
+     * <b>The direction and strength the input asks for</b>, magnitude 0..1 — Unreal's
+     * {@code UMovementUtils::ComputeDirectionIntent} ({@code MovementUtils.cpp:627-646}).
+     *
+     * <p>A directional intent is itself, clamped to the unit ball ({@link #clampIntent}). A velocity
+     * is its direction, scaled by how much of {@code maxSpeed} it asks for — so a mode that
+     * multiplies this by its speed gets the requested velocity back, capped at the mode's maximum,
+     * and an animation reading it sees "walking at half speed" for a velocity of half the walk.
+     */
+    public static Vector3f directionIntent(MoveInput input, float maxSpeed, Vector3f dest) {
+        return directionIntent(input.intent, input.moveInputType, maxSpeed, dest);
+    }
+
+    /**
+     * {@link #directionIntent(MoveInput, float, Vector3f)} of any vector — for a mode that steers
+     * only part of it, the horizontal of a velocity whose vertical it reads separately.
+     * {@code dest} may be {@code intent}.
+     */
+    public static Vector3f directionIntent(Vector3fc intent, MoveInputType type, float maxSpeed,
+                                           Vector3f dest) {
+        if (type != MoveInputType.VELOCITY) {
+            clampIntent(dest.set(intent), dest);
+            return dest;
+        }
+        float speed = intent.length();
+        if (speed < 1e-6f || maxSpeed <= 0f) {
+            return dest.zero();
+        }
+        return dest.set(intent).mul(Math.min(speed / maxSpeed, 1f) / speed);
+    }
+
+    /**
+     * Unreal's margin in {@code ComputeVelocity}: a body within 1% of the requested speed is not
+     * accelerated to it ({@code MovementUtils.cpp:21}).
+     */
+    public static final float VELOCITY_INPUT_NO_ACCELERATION_DIFFERENCE = 1.01f;
+
+    /**
+     * <b>Whether a velocity input is simply taken, rather than accelerated to</b> — the branch of
+     * Unreal's {@code ComputeVelocity} for {@code EMoveInputType::Velocity}
+     * ({@code MovementUtils.cpp:41-63}).
+     *
+     * <p>Taken outright when the settings say not to accelerate ({@code bUseAccelerationForVelocityMove}
+     * off), and — even when they say to — whenever the body is <b>already going as fast as asked or
+     * faster</b>: "if decelerating we do so instantly, so we don't slide through the destination if
+     * we can't brake fast enough". A path follower asking for 2 blocks a second from 6 wants 2
+     * now, not after a braking distance that carries it past the point it was steering to.
+     *
+     * @param currentSpeed how fast the body is going in the plane the mode steers in
+     * @param targetSpeed  the speed of the velocity the mode will aim for, after its own cap
+     */
+    public static boolean takesVelocityOutright(MoveInput input, float currentSpeed,
+                                                float targetSpeed, boolean accelerate) {
+        return input.moveInputType == MoveInputType.VELOCITY
+                && (!accelerate
+                || currentSpeed >= targetSpeed * VELOCITY_INPUT_NO_ACCELERATION_DIFFERENCE);
+    }
+
+    /**
      * Moves {@code velocity}'s horizontal part toward {@code target}, then applies braking.
      *
      * <p>Acceleration toward a target rather than "add force and cap": it is what makes turning feel
@@ -226,11 +284,15 @@ public final class MovementUtils {
      * {@code (−sin θ, cos θ)}, which is what makes this the inverse of the relation
      * {@code MoveIntent.worldPush} applies and the same rotation {@link MoveState} converts a
      * base-relative position with.
+     *
+     * <p>⚠️ {@link StrictMath}: both ends of a connection run this — the platform's turn in the
+     * solver, a base-relative request turned back into world space — and {@code Math.sin} may
+     * answer a ulp differently on another JVM, which is a facing the server corrects for nothing.
      */
     public static void rotateYaw(Vector3f v, float degrees) {
-        double radians = Math.toRadians(degrees);
-        float cos = (float) Math.cos(radians);
-        float sin = (float) Math.sin(radians);
+        double radians = StrictMath.toRadians(degrees);
+        float cos = (float) StrictMath.cos(radians);
+        float sin = (float) StrictMath.sin(radians);
         float x = v.x * cos - v.z * sin;
         float z = v.x * sin + v.z * cos;
         v.x = x;

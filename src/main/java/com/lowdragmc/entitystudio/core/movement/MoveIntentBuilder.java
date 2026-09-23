@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import org.joml.Vector3f;
+
 /**
  * The mutable thing several producers write into before it becomes one {@link MoveIntent}.
  *
@@ -57,6 +59,9 @@ public final class MoveIntentBuilder {
      * would silently turn the body away. The request itself only has two: a direction or zero.
      */
     private boolean orientationDecided;
+
+    /** {@link #relativeToBase}'s working vector — this runs per steered mover per tick on a base. */
+    private final Vector3f stickScratch = new Vector3f();
 
     /**
      * Empties this and remembers the body's facing, <b>without</b> counting as a contribution.
@@ -184,6 +189,60 @@ public final class MoveIntentBuilder {
     public MoveIntentBuilder orientToNothing() {
         character().orientationIntent.zero();
         orientationDecided = true;
+        return this;
+    }
+
+    /**
+     * <b>Asks for a velocity rather than a direction</b>, world space, blocks per second — Unreal's
+     * {@code SetVelocityInput} ({@code MoverDataModelTypes.h:282}). For a producer that already knows
+     * where it wants the body to be going and how fast: a path follower, a script steering to a
+     * point.
+     *
+     * <p>Last writer wins, and it wins over {@link #move}: a request carries one kind of move input,
+     * as Unreal's does, and a producer asking for a velocity has said more than one asking for a
+     * direction. A zero velocity is not "nothing": it is "stop", which the mode honours at once
+     * unless the settings say to brake to it.
+     */
+    public MoveIntentBuilder moveVelocity(float x, float y, float z) {
+        CharacterIntentBlock block = character();
+        block.moveInputType = MoveInputType.VELOCITY;
+        block.velocity.set(x, y, z);
+        return this;
+    }
+
+    /**
+     * Asks the body to be put into {@code modeId} — Unreal's {@code SuggestedMovementMode}. Last
+     * writer wins; empty clears it. See {@code MoveInput.suggestedMovementMode} for when it is
+     * honoured.
+     */
+    public MoveIntentBuilder suggestMode(String modeId) {
+        character().suggestedMovementMode = modeId == null ? "" : modeId;
+        return this;
+    }
+
+    /**
+     * <b>Re-expresses what has been gathered relative to a movement base</b>, so that it means the
+     * same thing whenever it is simulated — Unreal's example producer's {@code bUseBaseRelativeMovement}
+     * block ({@code MoverExamplesCharacter.cpp:271-290}). {@code baseYaw} is where the base faces now.
+     *
+     * <p>Turns the stick, the velocity and the facing by {@code -baseYaw}; leaves the look alone,
+     * which is world space in Unreal's input as it is here. Undone by {@code MoveIntent.applyTo}
+     * against where the base faces when the tick is simulated.
+     *
+     * <p>⚠️ <b>Call it last.</b> Anything written after it is read in the base's frame too, and a
+     * later producer pushing in world space would be pushing in the wrong direction by however far
+     * the base has turned.
+     */
+    public MoveIntentBuilder relativeToBase(int baseId, float baseYaw) {
+        CharacterIntentBlock block = character();
+        Vector3f stick = stickScratch.set(block.strafe, 0f, block.forward);
+        MovementUtils.rotateYaw(stick, -baseYaw);
+        block.strafe = stick.x;
+        block.forward = stick.z;
+        MovementUtils.rotateYaw(block.velocity, -baseYaw);
+        MovementUtils.rotateYaw(block.orientationIntent, -baseYaw);
+        block.usingMovementBase = true;
+        block.movementBaseId = baseId;
         return this;
     }
 

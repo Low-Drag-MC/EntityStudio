@@ -222,6 +222,10 @@ public class MovementSettingsScenario implements UIScenario {
                 })
                 .check("it has the one facing setting Unreal keeps there", ctx ->
                         rowIn(ctx, CHARACTER, "Remain Vertical") != null)
+                // R4: bUseAccelerationForVelocityMove, which is Unreal's in the same bundle
+                .check("and the velocity-input rule beside it", ctx ->
+                        rowIn(ctx, CHARACTER, "Accelerate To Velocity Input")
+                                instanceof BooleanConfigurator)
                 .check("and none of the three that were a producer's decision", ctx -> {
                     List<String> rows = rowLabels(ctx, CHARACTER);
                     ctx.log("character rows: " + rows);
@@ -246,7 +250,10 @@ public class MovementSettingsScenario implements UIScenario {
                 ctx.log("player input rows: " + rowLabels(ctx, PLAYER_INPUT));
                 return rowIn(ctx, PLAYER_INPUT, "Orient To Movement") instanceof BooleanConfigurator
                         && rowIn(ctx, PLAYER_INPUT, "Finish Turns") instanceof BooleanConfigurator;
-            }).check("showing what the component holds", ctx -> {
+            }).check("and the third of Unreal's producer flags, base-relative movement", ctx ->
+                    rowIn(ctx, PLAYER_INPUT, "Base Relative Movement")
+                            instanceof BooleanConfigurator
+            ).check("showing what the component holds", ctx -> {
                 PlayerInputComponent input = playerInput(ctx);
                 BooleanConfigurator row = (BooleanConfigurator) rowIn(ctx, PLAYER_INPUT,
                         "Orient To Movement");

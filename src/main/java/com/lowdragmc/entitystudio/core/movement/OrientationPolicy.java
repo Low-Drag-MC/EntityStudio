@@ -70,7 +70,10 @@ public final class OrientationPolicy {
             return;
         }
         CharacterIntentBlock asked = out.peekCharacter();
-        Vector3f push = asked == null ? scratch.zero() : asked.worldPush(scratch);
+        // the move input, whichever kind — Unreal's reads GetMoveInput() without asking its type
+        Vector3f push = asked == null ? scratch.zero()
+                : asked.moveInputType == MoveInputType.VELOCITY ? scratch.set(asked.velocity)
+                : asked.worldPush(scratch);
         if (push.lengthSquared() >= AFFIRMATIVE_SQUARED) {
             // ⚠️ With no controller there is no camera to face, so this faces the push whatever the
             // flag says. That is what lets one prefab be a player's body and a mob's. Unreal never

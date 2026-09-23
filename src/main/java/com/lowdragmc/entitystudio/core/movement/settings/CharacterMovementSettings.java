@@ -69,8 +69,6 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  *   <li><b>{@code TurningBoost}</b> — Unreal speeds direction changes while turning to reduce
  *       sliding. Not done, and honestly because nothing has asked for it; it would be a field on
  *       this class and a multiply in {@code MovementUtils.accelerateHorizontal}.</li>
- *   <li><b>{@code bUseAccelerationForVelocityMove}</b> — belongs with the velocity-style input it
- *       names, which is R4's {@code MoveInputType}. It arrives with that.</li>
  * </ul>
  */
 public class CharacterMovementSettings implements MovementSettings {
@@ -138,6 +136,19 @@ public class CharacterMovementSettings implements MovementSettings {
     @Configurable(name = "es.movement.acceleration", tips = "es.movement.acceleration.tips")
     @ConfigNumber(range = {1, 200}, wheel = 1)
     public float acceleration = 55f;
+
+    /**
+     * <b>Whether a velocity input is accelerated to, or simply taken</b> — Unreal's
+     * {@code bUseAccelerationForVelocityMove}, default and all ({@code CommonLegacyMovementSettings.h:66-71}).
+     *
+     * <p>Only for a producer that asks for a velocity ({@code MoveInputType.VELOCITY}) rather than a
+     * direction. On, the body reaches it at {@link #acceleration}; off, it has it on the next tick.
+     * Either way a body already going faster than asked is brought down to it at once — see
+     * {@code MovementUtils.takesVelocityOutright}.
+     */
+    @Configurable(name = "es.movement.accelerate_to_velocity_input",
+            tips = "es.movement.accelerate_to_velocity_input.tips")
+    public boolean useAccelerationForVelocityMove = true;
 
     /** Deceleration applied when there is no intent, blocks/s² — Unreal's {@code Deceleration}. */
     @Configurable(name = "es.movement.braking", tips = "es.movement.braking.tips")
@@ -241,6 +252,7 @@ public class CharacterMovementSettings implements MovementSettings {
         swimmingMovementMode = from.swimmingMovementMode;
         maxSpeed = from.maxSpeed;
         acceleration = from.acceleration;
+        useAccelerationForVelocityMove = from.useAccelerationForVelocityMove;
         deceleration = from.deceleration;
         stopThreshold = from.stopThreshold;
         jumpUpwardsSpeed = from.jumpUpwardsSpeed;

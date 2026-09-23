@@ -73,9 +73,6 @@ public class FallingMode implements MovementMode {
     @Override
     public void generateMove(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
                              ProposedMove out) {
-        // out.delta is scratch until the last line — see WalkingMode.generateMove
-        MovementUtils.clampIntent(input.intent, out.delta);
-
         out.velocity.set(state.velocity);
 
         // Air control is a fraction of ground acceleration, and braking in the air is the SAME
@@ -88,9 +85,22 @@ public class FallingMode implements MovementMode {
             return;   // declared and not there: nothing shared says how fast this steers
         }
         float speed = character.maxSpeed * env.blockSpeedFactor * Math.max(0f, env.speedFactor);
+        // out.delta is scratch until the last line — see WalkingMode.generateMove
+        MovementUtils.directionIntent(input, speed, out.delta);
         out.delta.set(out.delta.x * speed, 0f, out.delta.z * speed);   // now the target velocity
-        MovementUtils.accelerateHorizontal(out.velocity, out.delta, character.acceleration * airControl,
-                character.deceleration * airControl, character.stopThreshold, input.dt);
+        // ⚠️ A velocity input is taken outright in the air as on the ground — Unreal's FallingMode
+        // passes the same bUseAccelerationForVelocityMove to the same ComputeVelocity
+        // (FallingMode.cpp:92). Not scaled by air control: the input already said what velocity.
+        if (MovementUtils.takesVelocityOutright(input, state.horizontalSpeed(),
+                (float) Math.hypot(out.delta.x, out.delta.z),
+                character.useAccelerationForVelocityMove)) {
+            out.velocity.x = out.delta.x;
+            out.velocity.z = out.delta.z;
+        } else {
+            MovementUtils.accelerateHorizontal(out.velocity, out.delta,
+                    character.acceleration * airControl, character.deceleration * airControl,
+                    character.stopThreshold, input.dt);
+        }
 
         // An air jump, when the budget allows one. This is where a double jump lives: walking can
         // only ever spend the first, because by the second the mover is no longer walking. The
