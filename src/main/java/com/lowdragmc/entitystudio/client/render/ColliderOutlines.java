@@ -10,7 +10,6 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
@@ -85,12 +84,18 @@ public final class ColliderOutlines {
      * Suppressing one thing and taking a neighbouring one with it is the mistake this project has made
      * four times ({@code entitystudio-suppression-cost}).
      *
-     * <p>⚠️⚠️ Ours are then flushed with the depth test <b>off</b>, so the outlines are drawn THROUGH
-     * the body. A volume is inside the body it wraps by definition, so lines that lost to the model's
-     * depth buffer were invisible in exactly the case somebody turns this on for — which is what "I
-     * cannot tell what shape it is" was about. The editor's viewport has had the same rule since it was
-     * written ({@code PrefabSceneAdapter.drawGizmos}, which flushes first in the same way), and a debug
-     * overlay that shows two different pictures of one volume is worse than either.
+     * <p>⚠️⚠️ Ours are drawn with <b>no depth test</b>, so the outlines show THROUGH the body. A volume is
+     * inside the body it wraps by definition, so lines that lost to the model's depth buffer were
+     * invisible in exactly the case somebody turns this on for — which is what "I cannot tell what
+     * shape it is" was about. The editor's viewport has had the same rule since it was written
+     * ({@code PrefabSceneAdapter.drawGizmos}), and a debug overlay that shows two different pictures
+     * of one volume is worse than either.
+     *
+     * <p>⚠️⚠️⚠️ With a render type that has no depth test ({@link ESRenderTypes#xrayLines}), not by
+     * switching the test off around a flush of {@code lines()}: that type's own depth shard switches it
+     * back on as it draws. This method did exactly that for a long time, the outlines were hidden inside
+     * every body, and the comment here said they were not — until a fox stood in front of
+     * {@code es_collider_outline}'s capsule and cut its circles in half.
      */
     public static void render(PoseStack poseStack, MultiBufferSource.BufferSource bufferSource, Vec3 camera) {
         Minecraft minecraft = Minecraft.getInstance();
@@ -106,14 +111,12 @@ public final class ColliderOutlines {
         com.lowdragmc.entitystudio.client.runtime.ESAnimParallel.await();
         bufferSource.endBatch(RenderType.lines());
         drawOutlines(poseStack, bufferSource, camera, minecraft);
-        RenderSystem.disableDepthTest();
-        bufferSource.endBatch(RenderType.lines());
-        RenderSystem.enableDepthTest();
+        bufferSource.endBatch(ESRenderTypes.xrayLines());
     }
 
     private static void drawOutlines(PoseStack poseStack, MultiBufferSource bufferSource, Vec3 camera,
                                      Minecraft minecraft) {
-        VertexConsumer buffer = bufferSource.getBuffer(RenderType.lines());
+        VertexConsumer buffer = bufferSource.getBuffer(ESRenderTypes.xrayLines());
         List<ColliderComponent> colliders = new ArrayList<>();
         for (ESEntityRuntime runtime : ESLevelRuntime.tracked(minecraft.level)) {
             Entity host = runtime.entity();

@@ -194,4 +194,31 @@ public final class ESRenderTypes extends RenderType {
     public static RenderType worldUiTransparent(ResourceLocation texture, boolean depthTest) {
         return depthTest ? WORLD_UI_TRANSPARENT.apply(texture) : WORLD_UI_TRANSPARENT_SEE_THROUGH.apply(texture);
     }
+
+    /**
+     * Vanilla's {@link RenderType#lines()} — its width, its layering — with no depth test: what the
+     * world's F3+B outlines are drawn with ({@code ColliderOutlines}), since a volume sits inside the
+     * body it wraps.
+     *
+     * <p>⚠️⚠️ A render type, because switching the test off around a flush does nothing:
+     * {@code lines()} carries the default {@code LEQUAL} depth shard, whose setup turns the test back
+     * on as the batch is drawn. The outlines were drawn that way for a long time, and hidden by every
+     * body they were inside while the comment beside them said the opposite.
+     */
+    private static final RenderType XRAY_LINES = create("es_xray_lines",
+            DefaultVertexFormat.POSITION_COLOR_NORMAL, VertexFormat.Mode.LINES, 1536, false, false,
+            RenderType.CompositeState.builder()
+                    .setShaderState(RENDERTYPE_LINES_SHADER)
+                    .setLineState(new RenderStateShard.LineStateShard(OptionalDouble.empty()))
+                    .setLayeringState(VIEW_OFFSET_Z_LAYERING)
+                    .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
+                    .setOutputState(ITEM_ENTITY_TARGET)
+                    .setDepthTestState(NO_DEPTH_TEST)
+                    .setWriteMaskState(COLOR_WRITE)
+                    .setCullState(NO_CULL)
+                    .createCompositeState(false));
+
+    public static RenderType xrayLines() {
+        return XRAY_LINES;
+    }
 }

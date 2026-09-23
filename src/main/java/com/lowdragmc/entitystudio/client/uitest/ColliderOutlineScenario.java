@@ -19,9 +19,12 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -62,6 +65,7 @@ public class ColliderOutlineScenario implements UIScenario {
     private static final String RED = "es.outline.pixels_red";
     private static final String RED_OFF = "es.outline.pixels_red_off";
     private static final String WINDOW = "es.outline.window";
+    private static final String WALL = "es.outline.wall";
 
     /** {@code ColliderOutlines.IN_WORLD} — the colour a live volume is drawn in. */
     private static final int LIVE = 0x56C271;
@@ -174,6 +178,54 @@ public class ColliderOutlineScenario implements UIScenario {
             g.screenshot("21_hitboxes_on");
         });
 
+        // ⚠️⚠️ THROUGH what stands in front, not hidden behind it: a volume is inside the body it wraps,
+        // so a depth-tested outline is invisible in exactly the case somebody turns this on for. It
+        // was, for a long time — the depth test was switched off around a flush of RenderType.lines(),
+        // whose own depth shard switches it back on as it draws — and nothing here could tell, because
+        // this subject has no mesh to stand in the way. A wall between the camera and the subject does.
+        s.group("the outlines are drawn through what stands in front of them", g -> {
+            g.server("put a wall between the camera and the subject", sc -> {
+                Entity subject = null;
+                for (Entity entity : sc.level().getAllEntities()) {
+                    if (entity instanceof StudioEntity studio) {
+                        subject = studio;
+                    }
+                }
+                if (subject == null) {
+                    return;
+                }
+                BlockPos centre = BlockPos.containing(subject.getX(), subject.getY() + 1.5, subject.getZ() + 2.0);
+                List<BlockPos> at = new ArrayList<>();
+                List<BlockState> was = new ArrayList<>();
+                for (int dx = -3; dx <= 3; dx++) {
+                    for (int dy = -3; dy <= 3; dy++) {
+                        BlockPos pos = centre.offset(dx, dy, 0);
+                        at.add(pos);
+                        was.add(sc.level().getBlockState(pos));
+                        sc.level().setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+                    }
+                }
+                sc.put(WALL, new Wall(at, was));
+            });
+            g.timeoutMs(10_000).waitUntil("the client has the wall", ctx -> {
+                Wall wall = ctx.get(WALL);
+                return wall != null && wall.at().stream().allMatch(p -> ctx.mc().level.getBlockState(p).is(Blocks.STONE));
+            });
+            g.settleMs(400).step("let the wall be drawn", ctx -> { });
+            g.check("the outlines are still on screen, through it", ctx -> {
+                int through = EsUiTest.countPixelsOnScreen(LIVE, 12);
+                ctx.log("green pixels behind the wall: " + through + " (in the open " + ctx.get(ON) + ")");
+                return through > ctx.<Integer>get(ON) / 2;
+            });
+            g.screenshot("21b_through_a_wall");
+            g.server("take the wall down", ColliderOutlineScenario::takeDownWall);
+            g.timeoutMs(10_000).waitUntil("the client has the wall gone", ctx -> {
+                Wall wall = ctx.get(WALL);
+                return wall == null || wall.at().stream().noneMatch(p -> ctx.mc().level.getBlockState(p).is(Blocks.STONE));
+            });
+        });
+        s.teardownServer("take the wall down, whatever happened above", ColliderOutlineScenario::takeDownWall);
+
         // ⚠️⚠️ The other half of the report this round: <i>"F3+B 应该也显示 damage 的 shape 吧"</i>. Two
         // things are damage: a volume sitting on the attack channel (amber, drawn with the rest) and a
         // window that is OPEN — the volume being swept this instant, which in Shape mode is on no
@@ -248,6 +300,20 @@ public class ColliderOutlineScenario implements UIScenario {
             });
             g.screenshot("22_hitboxes_off_again");
         });
+    }
+
+    private record Wall(List<BlockPos> at, List<BlockState> was) {
+    }
+
+    /** Puts back what the wall stood on. Safe twice — the teardown runs it again whatever happened. */
+    private static void takeDownWall(com.lowdragmc.lowdraglib2.uitest.ServerContext sc) {
+        Wall wall = sc.get(WALL);
+        if (wall == null) {
+            return;
+        }
+        for (int i = 0; i < wall.at().size(); i++) {
+            sc.level().setBlockAndUpdate(wall.at().get(i), wall.was().get(i));
+        }
     }
 
     /** The capsule one — the volume this scenario's placement checks are about. */
