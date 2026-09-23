@@ -128,6 +128,7 @@ public final class ESComponentType {
     private boolean allowsMultiple;
     private boolean clientOnly;
     private List<String> companions = List.of();
+    private List<Preset> presets = List.of();
     private int tickOrder = TickOrder.DEFAULT;
     private int frameOrder = TickOrder.DEFAULT;
     private FrameVisibility frameVisibility = FrameVisibility.WHEN_DRAWN;
@@ -243,6 +244,34 @@ public final class ESComponentType {
     }
 
     /**
+     * One way of adding this kind that the Add Component menu offers by name — Unreal's
+     * {@code Box Collision} / {@code Sphere Collision}, which are one component class started three
+     * ways. The component is the same kind whichever way it was added; only its starting values differ.
+     *
+     * @param id          addresses the row, unique within the kind
+     * @param displayName a lang key
+     * @param factory     makes the component as this way starts it
+     */
+    public record Preset(String id, String displayName, Supplier<? extends ESComponent> factory) {
+    }
+
+    /**
+     * The ways this kind is offered in the Add Component menu. A kind with presets is shown as a
+     * folder of them instead of a single row — the collider's Hurt Box / Shield / Attack Volume /
+     * Trigger (doc 41 §4.2), whose defaults Unreal takes from the component class and we, having one
+     * class, take from the way it was added.
+     */
+    public ESComponentType presets(Preset... presets) {
+        this.presets = List.of(presets);
+        return this;
+    }
+
+    /** See {@link #presets(Preset...)}. Empty for almost every type. */
+    public List<Preset> presets() {
+        return presets;
+    }
+
+    /**
      * Where this kind sits in the tick, lower first — see {@link TickOrder}.
      *
      * <p>The order spans <b>every mount on an entity</b>, not one tree. That is the whole reason the
@@ -335,11 +364,22 @@ public final class ESComponentType {
         return allowsMultiple == other.allowsMultiple
                 && clientOnly == other.clientOnly
                 && companions.equals(other.companions)
+                && presetNames().equals(other.presetNames())
                 && tickOrder == other.tickOrder
                 && frameOrder == other.frameOrder
                 && frameVisibility == other.frameVisibility
                 && displayName.equals(other.displayName)
                 && category.equals(other.category);
+    }
+
+    /** The presets' ids and labels — what they declare, without the factories (see above). */
+    private List<String> presetNames() {
+        List<String> names = new java.util.ArrayList<>(presets.size() * 2);
+        for (Preset preset : presets) {
+            names.add(preset.id());
+            names.add(preset.displayName());
+        }
+        return names;
     }
 
     /** Whether anything registered this type — false for {@link #unregistered}. */

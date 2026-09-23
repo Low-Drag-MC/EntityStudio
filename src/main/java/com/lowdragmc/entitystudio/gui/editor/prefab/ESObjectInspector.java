@@ -375,7 +375,8 @@ public class ESObjectInspector implements IConfigurable {
      * taken at the moment of removal, not of the click, so a component that was edited and then
      * removed comes back with those edits.
      */
-    private void addComponent(ESComponentType type) {
+    private void addComponent(AddComponentLibrary.Pick pick) {
+        ESComponentType type = pick.type();
         ESComponent[] live = {null};
         CompoundTag[] snapshot = {null};
         // ⚠️ Whichever companions were MISSING at the moment of the click, so undo takes back exactly
@@ -384,7 +385,9 @@ public class ESObjectInspector implements IConfigurable {
         List<ESComponent> brought = new ArrayList<>(companions.size());
         pushEdit("entitystudio.inspector.history.add", EditAction.of(
                 () -> {
-                    ESComponent created = ESComponents.create(type.id());
+                    // the way it was picked makes it — a preset's starting values — and a redo pours the
+                    // recorded state over that
+                    ESComponent created = pick.factory().get();
                     if (created == null) {
                         return;
                     }

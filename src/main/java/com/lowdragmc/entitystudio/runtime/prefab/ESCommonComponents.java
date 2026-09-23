@@ -49,6 +49,16 @@ public final class ESCommonComponents {
         SHIPPED.add(ESComponents.register(type));
     }
 
+    /** A collider started on {@code profile} by its Java factory, labelled as that profile is. */
+    private static ESComponentType.Preset colliderPreset(
+            String profile, java.util.function.Function<com.lowdragmc.entitystudio.core.collision.EsShape,
+            com.lowdragmc.entitystudio.runtime.collision.ColliderComponent> factory) {
+        int colon = profile.indexOf(':');
+        return new ESComponentType.Preset(profile.substring(colon + 1),
+                com.lowdragmc.entitystudio.core.collision.ProfileName.labelKey(profile),
+                () -> factory.apply(new com.lowdragmc.entitystudio.core.collision.EsShape()));
+    }
+
     public static void register() {
         if (registered) {
             return;
@@ -122,11 +132,22 @@ public final class ESCommonComponents {
         // A query volume — layer two, and any number of them (doc 28 §2). Ticks on both sides,
         // after the pose it follows, and never takes part in walking: terrain collision is the one
         // body_shape box going through Entity.move and no collider is in it.
+        //
+        // Offered as the four ways a volume is used (doc 41 §4.2): each starts on its profile with the
+        // overlap events that use wants, where Unreal takes both from the component class it adds.
         shipped(ESComponentType.of(
                         com.lowdragmc.entitystudio.runtime.collision.ColliderComponent.TYPE,
                         com.lowdragmc.entitystudio.runtime.collision.ColliderComponent::new)
                 .category(ESComponentType.COLLISION)
-                .tickOrder(ESComponentType.TickOrder.COLLISION));
+                .tickOrder(ESComponentType.TickOrder.COLLISION)
+                .presets(colliderPreset(com.lowdragmc.entitystudio.core.collision.CollisionProfiles.HURT_BOX,
+                                com.lowdragmc.entitystudio.runtime.collision.ColliderComponent::hurtBox),
+                        colliderPreset(com.lowdragmc.entitystudio.core.collision.CollisionProfiles.SHIELD,
+                                com.lowdragmc.entitystudio.runtime.collision.ColliderComponent::shield),
+                        colliderPreset(com.lowdragmc.entitystudio.core.collision.CollisionProfiles.ATTACK_VOLUME,
+                                com.lowdragmc.entitystudio.runtime.collision.ColliderComponent::attackVolume),
+                        colliderPreset(com.lowdragmc.entitystudio.core.collision.CollisionProfiles.TRIGGER,
+                                com.lowdragmc.entitystudio.runtime.collision.ColliderComponent::trigger)));
         // ⚠️ There is no "physics bone" component, and there was: a chain that swings is a NODE in an
         // animation blueprint (`AnimDynamicsNode`), which is where Unreal puts AnimDynamics and is the
         // only place it can take an Alpha, be ordered against the rest of the pose, and be reached by

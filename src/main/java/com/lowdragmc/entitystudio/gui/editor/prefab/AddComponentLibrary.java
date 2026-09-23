@@ -18,6 +18,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.LinkedHashMap;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * <b>Unity's Add Component</b>: a popup at the cursor with a search field over the categorised list,
@@ -57,22 +58,30 @@ final class AddComponentLibrary extends ItemLibraryPanel<AddComponentLibrary.Ent
     }
 
     /**
-     * Opens the picker at the cursor and hands the chosen <b>kind</b> back — the picker decides what
-     * may be offered, the caller decides what attaching one means (which is where the undo entry is
-     * pushed). Dismissing it calls nothing.
+     * What was chosen: the kind, and how to make it — the kind's own factory, or one of its
+     * {@linkplain ESComponentType#presets() presets}.
      */
-    static void show(ESObject object, UIElement host, float mouseX, float mouseY,
-                     Consumer<ESComponentType> onPicked) {
+    record Pick(ESComponentType type, Supplier<? extends ESComponent> factory) {
+    }
+
+    /**
+     * Opens the picker at the cursor and hands the choice back — the picker decides what may be
+     * offered, the caller decides what attaching one means (which is where the undo entry is pushed).
+     * Dismissing it calls nothing.
+     */
+    static void show(ESObject object, UIElement host, float mouseX, float mouseY, Consumer<Pick> onPicked) {
         var library = new AddComponentLibrary(object, host);
         library.show(mouseX, mouseY, picked -> {
-            ESComponentType type = picked == null ? null : picked.type;
-            if (type != null) {
-                onPicked.accept(type);
+            if (picked != null && picked.type != null && picked.factory != null) {
+                onPicked.accept(new Pick(picked.type, picked.factory));
             }
         });
     }
 
-    /** Category folders in registration order, each holding the types that named it. */
+    /**
+     * Category folders in registration order, each holding the types that named it — and a type with
+     * presets as a folder of its own, one row per preset.
+     */
     private TreeNode<Entry, Void> buildEntries() {
         var builder = TreeBuilder.<Entry, Void>start(Entry.root());
         var categories = new LinkedHashMap<String, Entry>();
@@ -82,7 +91,15 @@ final class AddComponentLibrary extends ItemLibraryPanel<AddComponentLibrary.Ent
                 continue;   // unknown, or an add that would be refused
             }
             Entry category = categories.computeIfAbsent(type.category(), Entry::category);
-            builder.branch(category, b -> b.leaf(Entry.of(type), null));
+            if (type.presets().isEmpty()) {
+                builder.branch(category, b -> b.leaf(Entry.of(type), null));
+            } else {
+                builder.branch(category, b -> b.branch(Entry.folderOf(type), f -> {
+                    for (ESComponentType.Preset preset : type.presets()) {
+                        f.leaf(Entry.of(type, preset), null);
+                    }
+                }));
+            }
         }
         return builder.build();
     }
@@ -94,18 +111,22 @@ final class AddComponentLibrary extends ItemLibraryPanel<AddComponentLibrary.Ent
         ui.setId((tree == searchTree ? "es_found_" : "es_pick_") + node.getKey().uiId);
     }
 
-    /** One row: a component type, or a category folder holding some. */
+    /** One row: a component type or one of its presets, or a folder holding some. */
     static final class Entry implements ILibraryItem {
         @Nullable
         private final ESComponentType type;
+        /** How a pick of this row makes its component; null for a folder, which is not a pick. */
+        @Nullable
+        private final Supplier<? extends ESComponent> factory;
         private final IGuiTexture icon;
         private final Component displayName;
         private final String searchableName;
         private final String uiId;
 
-        private Entry(@Nullable ESComponentType type, IGuiTexture icon, Component displayName,
-                      String searchableName, String uiId) {
+        private Entry(@Nullable ESComponentType type, @Nullable Supplier<? extends ESComponent> factory,
+                      IGuiTexture icon, Component displayName, String searchableName, String uiId) {
             this.type = type;
+            this.factory = factory;
             this.icon = icon;
             this.displayName = displayName;
             this.searchableName = searchableName;
@@ -114,18 +135,34 @@ final class AddComponentLibrary extends ItemLibraryPanel<AddComponentLibrary.Ent
 
         static Entry of(ESComponentType type) {
             // the id, so typing "mesh" finds mesh_renderer whether or not the language file is loaded
-            return new Entry(type, ComponentIcons.of(type), Component.translatable(type.displayName()),
+            return new Entry(type, () -> ESComponents.create(type.id()), ComponentIcons.of(type),
+                    Component.translatable(type.displayName()), type.id(), type.id());
+        }
+
+        /**
+         * One way of adding a kind. Searchable by the kind's id and the preset's, so "collider" lists
+         * every way of adding one and "trigger" finds that one.
+         */
+        static Entry of(ESComponentType type, ESComponentType.Preset preset) {
+            return new Entry(type, preset.factory(), ComponentIcons.of(type),
+                    Component.translatable(preset.displayName()), type.id() + " " + preset.id(),
+                    type.id() + "_" + preset.id());
+        }
+
+        /** A kind with presets: its own folder, drawn with its icon, which is not itself a pick. */
+        static Entry folderOf(ESComponentType type) {
+            return new Entry(null, null, ComponentIcons.of(type), Component.translatable(type.displayName()),
                     type.id(), type.id());
         }
 
         static Entry category(String key) {
-            return new Entry(null, Icons.FOLDER, Component.translatable(key), key,
+            return new Entry(null, null, Icons.FOLDER, Component.translatable(key), key,
                     key.replace('.', '_'));
         }
 
         /** The throwaway root the search results hang from; flattened, so never drawn. */
         static Entry root() {
-            return new Entry(null, IGuiTexture.EMPTY, Component.empty(), "", "root");
+            return new Entry(null, null, IGuiTexture.EMPTY, Component.empty(), "", "root");
         }
 
         @Override
