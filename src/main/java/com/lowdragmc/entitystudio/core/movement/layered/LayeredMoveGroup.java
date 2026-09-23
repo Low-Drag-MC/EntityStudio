@@ -205,20 +205,26 @@ public final class LayeredMoveGroup {
      * zero-duration move gets exactly the one tick it asked for. Dropping is also where a finished
      * move's {@link FinishVelocity} is collected — see {@link #applyFinishVelocity}.
      *
-     * @return the mix mode of the combination, or null when nothing contributed
+     * <p>Combined by {@code mixer} — Unreal's {@code GenerateMixedMove}, which is handed the mover's
+     * {@code UMovementMixer} for the same reason: how two moves combine is the mover's to decide,
+     * not the group's.
+     *
+     * @param out arrives {@linkplain ProposedMove#reset() blank}; its {@code mixMode} is the
+     *            combination's when this returns true
+     * @return whether any move contributed — Unreal's {@code bHasLayeredMoveContributions}
      */
-    public MoveMixMode generate(MoveState state, MoveInput input, MoveEnv env,
-                                SharedSettings settings, ProposedMove out) {
+    public boolean generate(MoveState state, MoveInput input, MoveEnv env,
+                            SharedSettings settings,
+                            com.lowdragmc.entitystudio.core.movement.MovementMixer mixer,
+                            ProposedMove out) {
         LayeredMove.Context context = contextOf(state, env, settings);
         flush(state, input, env, settings, context);
         if (moves.isEmpty()) {
-            return null;
+            return false;
         }
-        // Unreal keeps these two on the mixer itself and clears them with ResetMixerState; ours are
-        // per-round locals in all but name, cleared here for the same reason.
-        highestPriority = Integer.MIN_VALUE;
-        longestRunning = Float.NEGATIVE_INFINITY;
-        MoveMixMode combined = null;
+        mixer.resetMixerState();
+        out.mixMode = MoveMixMode.ADDITIVE_VELOCITY;   // Unreal starts the combination additive
+        boolean contributed = false;
         for (int i = 0; i < moves.size(); i++) {
             LayeredMove move = moves.get(i);
             // ⭐⭐ The move's first tick, and the only moment it may read the world — see
@@ -234,14 +240,18 @@ public final class LayeredMoveGroup {
                 move.onStart(context);
             }
             scratch.reset();
-            boolean contributed = move.generateMove(state, input, env, settings, scratch);
+            // the move's own mix mode, which it may change for this tick — Unreal initialises
+            // MoveStep.MixMode the same way before GenerateMove
+            scratch.mixMode = move.mixMode;
+            boolean generated = move.generateMove(state, input, env, settings, scratch);
             move.elapsed += input.dt;
-            if (!contributed) {
+            if (!generated) {
                 continue;
             }
-            combined = mix(move, combined, out);
+            contributed = true;
+            mixer.mixLayeredMove(move, scratch, out);
         }
-        return combined;
+        return contributed;
     }
 
     /**
@@ -287,112 +297,6 @@ public final class LayeredMoveGroup {
     }
 
     /**
-     * Folds one contribution into the running combination — <b>Unreal's rule, transcribed</b>.
-     *
-     * <p>{@code UMovementMixer::MixLayeredMove}, and the one part that is not obvious is worth
-     * stating: an <b>additive move is skipped entirely</b> once an override is in the combination,
-     * rather than being added on top of it. So a wind volume does not nudge a body that is being
-     * knocked back — the shove is the answer, not a starting point.
-     *
-     * <p>An override, conversely, discards whatever the additives had accumulated. Between the two
-     * rules the result does not depend on the order two unrelated systems happened to queue their
-     * moves, which is the property that matters and the one a running-total implementation quietly
-     * lacks.
-     *
-     * <p><b>Override versus override is {@link LayeredMove#priority}</b>, and ties go to the move
-     * that has been running longer — see {@link #winsOverride}.
-     */
-    private MoveMixMode mix(LayeredMove move, MoveMixMode combined, ProposedMove out) {
-        MoveMixMode mode = move.mixMode;
-        // ⚠️⚠️ Direction intent has its OWN rule, which is not the mix mode's — Unreal's
-        // MixLayeredMove takes it whenever the move has some, the combination is not a full
-        // override, and this move is at least as important as the best so far. So a move that
-        // merely adds velocity can still say which way the body is trying to go, which is the
-        // point of the quantity: it is about the character's decision, not about the arithmetic.
-        if (move.priority >= highestPriority && combined != MoveMixMode.OVERRIDE_ALL
-                && scratch.hasDirectionIntent) {
-            out.directionIntent.set(scratch.directionIntent);
-            out.hasDirectionIntent = true;
-        }
-        // ⚠️⚠️⚠️ ONLY the two full overrides block an additive layer, which is Unreal's gate
-        // verbatim: `MixMode != OverrideVelocity && MixMode != OverrideAll`. Asking
-        // `overridesVelocity()` instead swept in OVERRIDE_EXCEPT_VERTICAL_VELOCITY — and that is
-        // the mix mode every MontageRootMotionMove uses, so a character playing an attack with
-        // root motion silently absorbed every knockback, wind volume and conveyor pushing it.
-        // Nothing threw; the push just did not happen.
-        boolean alreadyOverridden = combined == MoveMixMode.OVERRIDE_VELOCITY
-                || combined == MoveMixMode.OVERRIDE_ALL;
-        if (mode == MoveMixMode.ADDITIVE_VELOCITY) {
-            if (alreadyOverridden) {
-                return combined;   // skipped, not layered on top — see the note above
-            }
-            // `out` was reset before the first contribution, so adding is right for that one too
-            out.velocity.add(scratch.velocity);
-            if (scratch.hasAngularVelocity) {
-                out.angularYaw += scratch.angularYaw;
-                out.angularPitch += scratch.angularPitch;
-                out.angularRoll += scratch.angularRoll;
-                out.hasAngularVelocity = true;
-                // ⚠️ Carried, because it decides what the SECOND mixing step does with the result
-                // (SharedSettings.allowTurnDuringRootMotion). Dropping it here leaves a flag that
-                // works in a unit test of the solver and never once fires in a world.
-                out.angularIsRootMotion |= scratch.angularIsRootMotion;
-            }
-            if (scratch.requestedMode != null) {
-                out.requestMode(scratch.requestedMode, scratch.remainingDt);
-            }
-            return combined == null ? mode : combined;
-        }
-
-        if (!winsOverride(move)) {
-            return combined;
-        }
-        out.velocity.set(scratch.velocity);
-        // ⚠️⚠️⚠️ EVERY override takes the angular velocity, not only OVERRIDE_ALL. Unreal's
-        // EMoveMixMode::OverrideVelocity is documented as "Velocity (linear AND angular) should
-        // override others" and all four of its mixing branches assign it.
-        //
-        // Gated on OVERRIDE_ALL, an author who picked "Override Velocity" on a movement graph and
-        // wired up Angular Yaw had the turn silently dropped and watched the mode turn the body
-        // its own way instead. It survived because the only override-mixing move that existed,
-        // MontageRootMotionMove, is deliberately built to produce no angular velocity — so the
-        // one consumer could not see the hole. MoveGraphResult can.
-        // ⚠️ Only a move that HAS a turn overrides one — see ProposedMove.hasAngularVelocity. A
-        // root motion move produces none, and taking its zero was "hold right, roll, snap back".
-        if (scratch.hasAngularVelocity) {
-            out.angularYaw = scratch.angularYaw;
-            out.angularPitch = scratch.angularPitch;
-            out.angularRoll = scratch.angularRoll;
-            out.hasAngularVelocity = true;
-            // ⚠️ Assigned, not or-ed: the turn that survives is this move's, so where it came from
-            // is this move's answer too. An override by a graph-authored move after a montage's
-            // must not inherit "this came out of a clip" and become composable behind its author.
-            out.angularIsRootMotion = scratch.angularIsRootMotion;
-        }
-        if (scratch.requestedMode != null) {
-            out.requestMode(scratch.requestedMode, scratch.remainingDt);
-        }
-        return mode;
-    }
-
-    /**
-     * Whether this overriding move beats the overriding move that has won the round so far.
-     *
-     * <p>{@code UMovementMixer::CheckPriority}, term for term: a strictly higher priority takes it
-     * outright, and an equal priority takes it only by having started earlier.
-     *
-     * <p>⚠️ <b>Unreal compares an absolute {@code StartSimTimeMs}; we compare {@link
-     * LayeredMove#elapsed}, which is the same order read backwards</b> — every active move is ticked
-     * by this same group every tick, so "has been running longer" and "started earlier" cannot
-     * disagree. Doing it that way is not a shortcut: the solver is a pure function with no clock in
-     * it, so an absolute start time would have to be a second replicated field carrying information
-     * {@code elapsed} already carries.
-     *
-     * <p>The result is <b>independent of the order the moves were queued in</b>, which is the
-     * property worth having and the reason both branches update the running answer rather than
-     * short-circuiting on the first override seen.
-     */
-    /**
      * The frame handed to {@code onStart}/{@code onEnd}.
      *
      * <p>Rebuilt only when one of the three changes identity — once per mover in practice rather
@@ -428,24 +332,6 @@ public final class LayeredMoveGroup {
     private MoveState contextState;
     private MoveEnv contextEnv;
     private SharedSettings contextSettings;
-
-    private boolean winsOverride(LayeredMove move) {
-        if (move.priority > highestPriority) {
-            highestPriority = move.priority;
-            longestRunning = move.elapsed;
-            return true;
-        }
-        if (move.priority == highestPriority && move.elapsed > longestRunning) {
-            longestRunning = move.elapsed;
-            return true;
-        }
-        return false;
-    }
-
-    // ---- mixing scratch for one round. Not state: cleared at the top of every generate ----
-
-    private int highestPriority;
-    private float longestRunning;
 
     // ---- what a move that just ended asked to leave behind ----
     //
@@ -560,7 +446,7 @@ public final class LayeredMoveGroup {
      * Unreal applies it in the same place, in {@code MovementModeStateMachine} just before the
      * combined move is executed.
      *
-     * <p>{@code delta} is rewritten alongside the velocity for the reason {@code MoveSolver.merge}
+     * <p>{@code delta} is rewritten alongside the velocity for the reason {@code MovementMixer.mixProposedMoves}
      * gives: {@code simulate} sweeps the delta and then assigns the velocity to the state, so a body
      * that moved by one number and reported the other is a body whose animation and displacement
      * disagree.

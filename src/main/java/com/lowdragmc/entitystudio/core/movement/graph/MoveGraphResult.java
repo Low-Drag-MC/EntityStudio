@@ -65,8 +65,8 @@ public final class MoveGraphResult {
      * Folds the proposal into the solver's own object.
      *
      * <p>⚠️ No {@code delta}: a layered move's contribution is mixed as a <b>velocity</b>
-     * ({@code LayeredMoveGroup.mix}) and the solver derives the displacement once, after mixing, in
-     * {@code MoveSolver.merge}. Writing one here would be a number nothing reads — and the day it is
+     * ({@code MovementMixer.mixLayeredMove}) and the displacement is derived once, after mixing, in
+     * {@code MovementMixer.mixProposedMoves}. Writing one here would be a number nothing reads — and the day it is
      * read, it would be this source's alone rather than the combination's.
      *
      * @param modes  the graph's declared mode ids, indexed by {@link #MODE}

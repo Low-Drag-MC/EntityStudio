@@ -42,11 +42,14 @@ class FinishVelocityTest {
 
     private static final float TICK = 1f / 20f;
 
+    private static final com.lowdragmc.entitystudio.core.movement.MovementMixer MIXER =
+            new com.lowdragmc.entitystudio.core.movement.MovementMixer();
+
     /** One tick of the group, with {@code out} carrying whatever a mode is pretending to propose. */
     private void tick(LayeredMoveGroup group, Vector3f modeProposal) {
         input.dt = TICK;
         out.reset();
-        group.generate(state, input, env, settings, out);
+        group.generate(state, input, env, settings, MIXER, out);
         out.velocity.set(modeProposal);   // stand in for the mode's own generateMove
         group.applyFinishVelocity(out, TICK);
     }
@@ -314,9 +317,9 @@ class FinishVelocityTest {
         live.add(dash);
         input.dt = TICK;
         out.reset();
-        live.generate(state, input, env, settings, out);
+        live.generate(state, input, env, settings, MIXER, out);
         out.reset();
-        live.generate(state, input, env, settings, out);   // the move finishes; a residual is pending
+        live.generate(state, input, env, settings, MIXER, out);   // the move finishes; a residual is pending
 
         live.copyFrom(new LayeredMoveGroup());
 

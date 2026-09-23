@@ -72,7 +72,7 @@ public final class ProposedMove {
      * <b>Whether that turn came out of an animation</b> — set by {@code MontageRootMotionMove} and
      * by nothing else.
      *
-     * <p>The one thing {@link SharedSettings#allowTurnDuringRootMotion} needs to know. Unreal asks the
+     * <p>The one thing {@code CharacterMovementSettings.allowTurnDuringRootMotion} needs to know. Unreal asks the
      * same question as {@code HasAnimRootMotion()} and gates the identical decision on it
      * ({@code CharacterMovementComponent.cpp:3044}): a clip's own rotation is a different kind of
      * claim on the body's facing from a knockback's, because the author animated it, and only that
@@ -120,7 +120,21 @@ public final class ProposedMove {
     /** Seconds left of this tick when {@link #requestedMode} is set — the new mode finishes it. */
     public float remainingDt;
 
+    /**
+     * How this proposal is to be mixed — Unreal's {@code FProposedMove::MixMode}, additive by default
+     * as there.
+     *
+     * <p>Meaningful for a layered move's proposal and for their combination; a mode's own proposal
+     * is the thing being mixed into, and ignores it. A layered move's starts out as the move's own
+     * {@link com.lowdragmc.entitystudio.core.movement.layered.LayeredMove#mixMode} and the move may
+     * change it for one tick, as Unreal's {@code GenerateMove} may. The combination's starts additive
+     * and becomes the winning override's — see {@link MovementMixer#mixLayeredMove}.
+     */
+    public com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode mixMode =
+            com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.ADDITIVE_VELOCITY;
+
     public void reset() {
+        mixMode = com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.ADDITIVE_VELOCITY;
         velocity.zero();
         delta.zero();
         directionIntent.zero();

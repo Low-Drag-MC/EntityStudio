@@ -25,6 +25,7 @@ _notify.loader.exec_module(_mod)
 CONTROLLER = "src/main/java/com/lowdragmc/entitystudio/runtime/control/ControllerComponent.java"
 MOVER = "src/main/java/com/lowdragmc/entitystudio/runtime/movement/MovementComponent.java"
 SOLVER = "src/main/java/com/lowdragmc/entitystudio/core/movement/MoveSolver.java"
+MIXER = "src/main/java/com/lowdragmc/entitystudio/core/movement/MovementMixer.java"
 ROOT_MOTION = "src/main/java/com/lowdragmc/entitystudio/core/movement/layered/MontageRootMotionMove.java"
 
 # (suites, label, path, old, new)
@@ -69,17 +70,21 @@ MUTATIONS = [
      "            asked.forward += 0f;\n            asked.strafe += 0f;"),
 
     # --- allowTurnDuringRootMotion, Unreal's bAllowPhysicsRotationDuringAnimRootMotion ---
+    # (R7: the rule moved from MoveSolver.merge into MovementMixer.mixProposedMoves)
     ("*MergeRulesTest*",
      "allowing a turn during root motion lets the clip win anyway",
-     SOLVER,
-     "            boolean compose = mix == MoveMixMode.ADDITIVE_VELOCITY\n                    || (allowTurnDuringRootMotion && layered.angularIsRootMotion);",
+     MIXER,
+     "            boolean compose = mix == MoveMixMode.ADDITIVE_VELOCITY\n"
+     "                    || (character != null && character.allowTurnDuringRootMotion\n"
+     "                    && moveToMix.angularIsRootMotion);",
      "            boolean compose = mix == MoveMixMode.ADDITIVE_VELOCITY;"),
 
     ("*MergeRulesTest*",
      "the opt-in composes every override, not only an animation's",
-     SOLVER,
-     "                    || (allowTurnDuringRootMotion && layered.angularIsRootMotion);",
-     "                    || allowTurnDuringRootMotion;"),
+     MIXER,
+     "                    || (character != null && character.allowTurnDuringRootMotion\n"
+     "                    && moveToMix.angularIsRootMotion);",
+     "                    || (character != null && character.allowTurnDuringRootMotion);"),
 
     ("*MergeRulesTest*",
      "the flag ships on",
@@ -109,10 +114,10 @@ MUTATIONS = [
     # root motion today — it is there for symmetry, and a table entry that is known to survive is
     # noise rather than coverage.
     ("*MontageRootMotionMoveTest*",
-     "the layered group drops the marker on its way through",
-     "src/main/java/com/lowdragmc/entitystudio/core/movement/layered/LayeredMoveGroup.java",
-     "            out.hasAngularVelocity = true;\n            // ⚠️ Assigned, not or-ed",
-     "            out.hasAngularVelocity = true;\n            if (false)\n            // ⚠️ Assigned, not or-ed"),
+     "the layered moves' mixing drops the marker on its way through",
+     MIXER,
+     "            cumulative.hasAngularVelocity = true;\n            // ⚠️ Assigned, not or-ed",
+     "            cumulative.hasAngularVelocity = true;\n            if (false)\n            // ⚠️ Assigned, not or-ed"),
 
     ("*GraphTurnGeneratorTest*",
      "a drawn turn rule is resolved once and kept for the body's whole life",

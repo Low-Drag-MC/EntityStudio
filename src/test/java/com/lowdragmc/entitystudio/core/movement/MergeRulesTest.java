@@ -1,31 +1,43 @@
 package com.lowdragmc.entitystudio.core.movement;
 
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
+import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
- * <b>Folding the layers' combined answer into the mode's</b> — {@code MoveSolver.merge}, on its own.
+ * <b>Folding the layers' combined answer into the mode's</b> — {@code MovementMixer.mixProposedMoves},
+ * Unreal's {@code MixProposedMoves}, on its own.
  *
  * <p>This is the second of the two mixing steps and the one with no test of its own until a player
- * reported a bug it caused. It is worth having separately from {@code LayeredMoveGroup}'s mixing
- * because the two have <b>different inputs</b>: the group folds moves into each other, this folds
- * the result into something a movement mode proposed — so "what happens to the mode's own opinion"
- * is a question only this can answer.
+ * reported a bug it caused. It is worth having separately from the layered moves' mixing because the
+ * two have <b>different inputs</b>: that folds moves into each other, this folds the result into
+ * something a movement mode proposed — so "what happens to the mode's own opinion" is a question
+ * only this can answer.
  */
 class MergeRulesTest {
+
+    private static final Vector3f UP = new Vector3f(0f, 1f, 0f);
+
+    /** The layers' combination, mixed by {@code mode}, into the mode's proposal. */
+    private static void mix(ProposedMove proposed, ProposedMove layers, MoveMixMode mode,
+                            boolean allowTurnDuringRootMotion) {
+        layers.mixMode = mode;
+        SharedSettings settings = SharedSettings.defaults();
+        settings.characterMovement().allowTurnDuringRootMotion = allowTurnDuringRootMotion;
+        new MovementMixer().mixProposedMoves(layers, UP, 0.05f, settings, proposed);
+    }
 
     /**
      * ⭐⭐⭐ <b>A move that proposes no turn must not erase the mode's turn.</b>
      *
      * <p>Reported from a world: hold right, roll, and the body <b>snaps back</b> when the roll ends
-     * instead of carrying on. A roll is a {@code MontageRootMotionMove}, which mixes by
-     * {@code OVERRIDE_EXCEPT_VERTICAL_VELOCITY} and — by a deliberate decision of ours, doc 19
-     * §6.7 — produces <b>no angular velocity at all</b>. So "every override takes the angular
-     * velocity" set the turn to zero for the whole roll: the body stopped turning toward the
-     * direction being held, and the facing had to catch up all at once when the roll finished.
+     * instead of carrying on. A roll was a {@code MontageRootMotionMove} that produced <b>no angular
+     * velocity at all</b>, so "every override takes the angular velocity" set the turn to zero for
+     * the whole roll: the body stopped turning toward the direction being held, and the facing had to
+     * catch up all at once when the roll finished.
      *
      * <p>⚠️⚠️ Unreal's rule is right <b>for Unreal</b>, and that is the lesson. Its
      * {@code FLayeredMove_AnimRootMotion} extracts an angular velocity from the root motion
@@ -42,11 +54,11 @@ class MergeRulesTest {
             ProposedMove proposed = new ProposedMove();
             proposed.angularYaw = 240f;
 
-            // the layer: a root motion move, which moves the body and says nothing about turning
+            // the layer: a move that moves the body and says nothing about turning
             ProposedMove layers = new ProposedMove();
             layers.velocity.set(0f, 0f, 5f);
 
-            MoveSolver.merge(proposed, layers, override, 0.05f, false);
+            mix(proposed, layers, override, false);
             assertEquals(240f, proposed.angularYaw, 1e-4f,
                     override + " must not erase a turn it never had an opinion about");
         }
@@ -62,7 +74,7 @@ class MergeRulesTest {
         layers.angularYaw = -90f;
         layers.hasAngularVelocity = true;
 
-        MoveSolver.merge(proposed, layers, MoveMixMode.OVERRIDE_VELOCITY, 0.05f, false);
+        mix(proposed, layers, MoveMixMode.OVERRIDE_VELOCITY, false);
         assertEquals(-90f, proposed.angularYaw, 1e-4f);
     }
 
@@ -76,7 +88,7 @@ class MergeRulesTest {
         layers.angularYaw = 30f;
         layers.hasAngularVelocity = true;
 
-        MoveSolver.merge(proposed, layers, MoveMixMode.ADDITIVE_VELOCITY, 0.05f, false);
+        mix(proposed, layers, MoveMixMode.ADDITIVE_VELOCITY, false);
         assertEquals(130f, proposed.angularYaw, 1e-4f);
     }
 
@@ -100,7 +112,7 @@ class MergeRulesTest {
         layers.hasAngularVelocity = true;
         layers.angularIsRootMotion = true;
 
-        MoveSolver.merge(proposed, layers, MoveMixMode.OVERRIDE_ALL, 0.05f, true);
+        mix(proposed, layers, MoveMixMode.OVERRIDE_ALL, true);
         assertEquals(150f, proposed.angularYaw, 1e-4f, "both applied");
     }
 
@@ -115,7 +127,7 @@ class MergeRulesTest {
         layers.hasAngularVelocity = true;
         layers.angularIsRootMotion = true;
 
-        MoveSolver.merge(proposed, layers, MoveMixMode.OVERRIDE_ALL, 0.05f, false);
+        mix(proposed, layers, MoveMixMode.OVERRIDE_ALL, false);
         assertEquals(-90f, proposed.angularYaw, 1e-4f);
         assertFalse(SharedSettings.defaults().characterMovement().allowTurnDuringRootMotion,
                 "and that default is Unreal's: \"Old default behavior\"");
@@ -137,7 +149,7 @@ class MergeRulesTest {
         layers.hasAngularVelocity = true;
         // no angularIsRootMotion: this turn did not come out of a clip
 
-        MoveSolver.merge(proposed, layers, MoveMixMode.OVERRIDE_ALL, 0.05f, true);
+        mix(proposed, layers, MoveMixMode.OVERRIDE_ALL, true);
         assertEquals(-90f, proposed.angularYaw, 1e-4f);
     }
 
@@ -155,22 +167,29 @@ class MergeRulesTest {
         ProposedMove layers = new ProposedMove();
         layers.velocity.set(8f, 0f, 0f);
 
-        MoveSolver.merge(proposed, layers, MoveMixMode.ADDITIVE_VELOCITY, 0.05f, false);
+        mix(proposed, layers, MoveMixMode.ADDITIVE_VELOCITY, false);
         assertEquals(1f, proposed.directionIntent.z, 1e-5f);
     }
 
-    /** The linear side of an except-vertical override: horizontal taken, vertical kept. */
+    /**
+     * The linear side of an except-vertical override: horizontal taken, vertical kept — ⚠️
+     * <b>exactly</b>, since it is the mode's gravity and both ends of a connection compute it.
+     */
     @Test
     void exceptVerticalKeepsTheModesVerticalVelocity() {
         ProposedMove proposed = new ProposedMove();
-        proposed.velocity.set(1f, -9f, 1f);      // the mode is falling
+        proposed.velocity.set(1f, -9.37f, 1f);    // the mode is falling
 
+        // root motion, which knows nothing about gravity — with a vertical far from the mode's,
+        // where taking one away and adding the other round differently from keeping it (1000.1
+        // plus (-9.37 minus 1000.1) is -9.369995 in floats)
         ProposedMove layers = new ProposedMove();
-        layers.velocity.set(5f, 0f, 5f);         // root motion, which knows nothing about gravity
+        layers.velocity.set(5f, 1000.1f, 5f);
 
-        MoveSolver.merge(proposed, layers, MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY, 0.05f, false);
-        assertEquals(5f, proposed.velocity.x, 1e-4f);
-        assertEquals(-9f, proposed.velocity.y, 1e-4f, "the fall is the mode's business, not the clip's");
-        assertEquals(5f, proposed.velocity.z, 1e-4f);
+        mix(proposed, layers, MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY, false);
+        assertEquals(5f, proposed.velocity.x, 0f);
+        assertEquals(-9.37f, proposed.velocity.y, 0f, "the fall is the mode's business, not the clip's");
+        assertEquals(5f, proposed.velocity.z, 0f);
+        assertEquals(-9.37f * 0.05f, proposed.delta.y, 0f, "and the displacement is rebuilt from it");
     }
 }

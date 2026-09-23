@@ -21,8 +21,9 @@ public enum MoveMixMode {
     ADDITIVE_VELOCITY,
 
     /**
-     * Replaces the proposed velocity; the turn and the mode request are left alone. A dash or a
-     * launch, which decides where the body goes without deciding where it looks.
+     * Replaces the proposed velocity — Unreal's "Velocity (linear and angular) should override
+     * others": a turn the move proposes replaces the mode's too, and a move that proposes none leaves
+     * the mode's alone (see {@code MovementMixer}). A dash or a launch.
      */
     OVERRIDE_VELOCITY,
 

@@ -39,6 +39,8 @@ public final class MoveSolver {
 
     /** What "nothing is steering this body" writes into the state's intent. */
     private static final org.joml.Vector3f ZERO_INTENT = new org.joml.Vector3f();
+    /** Which way is up, for the mixer's vertical rule. World +Y until gravity can point elsewhere. */
+    private static final org.joml.Vector3fc UP = new org.joml.Vector3f(0f, 1f, 0f);
 
     private MoveSolver() {
     }
@@ -177,24 +179,32 @@ public final class MoveSolver {
             // MovementModeStateMachine, and it has to be this way round: a move that overrides
             // everything must be able to stop the mode being asked at all, and a mode that requested
             // a transition would otherwise have handed the tick away before the override was seen.
+            // Both mixing steps are the mover's MovementMixer's, as Unreal's are.
+            MovementMixer mixer = scratch.mixer;
             scratch.layered.reset();
-            MoveMixMode mix = state.layered.generate(state, scratch.slice, env, settings,
+            boolean layered = state.layered.generate(state, scratch.slice, env, settings, mixer,
                     scratch.layered);
 
-            if (mix == null || !mix.overridesEverything()) {
+            if (!layered || !scratch.layered.mixMode.overridesEverything()) {
                 mode.generateMove(state, scratch.slice, env, settings, scratch.proposed);
             }
-            if (mix != null) {
-                merge(scratch.proposed, scratch.layered, mix, scratch.slice.dt,
-                        character != null && character.allowTurnDuringRootMotion);
+            if (layered) {
+                mixer.mixProposedMoves(scratch.layered, UP, scratch.slice.dt, settings,
+                        scratch.proposed);
             }
-            // And what a move that ENDED this tick asked to leave behind — after the merge, and
-            // ⚠️ unconditionally, because the tick a move ends on is a tick where `mix` is usually
-            // null: the move was dropped before generating, so the group contributed nothing.
-            // Gating this on `mix != null` would make finish velocity fire only in the rare case
-            // where some other move happened to still be running. Unreal applies it in the same
-            // place, MovementModeStateMachine, just before executing the combined move.
+            // And what a move that ENDED this tick asked to leave behind — after the mixing, and
+            // ⚠️ unconditionally, because the tick a move ends on is a tick where the group usually
+            // contributed nothing: the move was dropped before generating. Gating this on a
+            // contribution would make finish velocity fire only in the rare case where some other
+            // move happened to still be running. Unreal applies it in the same place,
+            // MovementModeStateMachine, just before executing the combined move.
             state.layered.applyFinishVelocity(scratch.proposed, scratch.slice.dt);
+
+            // ⭐ Unreal's ProcessGeneratedMovement: the last word on the proposal before it is
+            // executed, after the modes and the layered moves have both had theirs.
+            if (scratch.processGeneratedMovement != null) {
+                scratch.processGeneratedMovement.process(state, scratch.slice, scratch.proposed);
+            }
 
             // ⭐ Carried by whatever the body is standing on — Unreal's based movement, folded into
             // the step so it is swept like everything else rather than teleported before it.
@@ -443,85 +453,20 @@ public final class MoveSolver {
      * simulating, and a caller that handed over its only buffer would find its input silently
      * rewritten by the time the call returned.
      */
-    /**
-     * Folds the layered moves' combined contribution into what the mode proposed.
-     *
-     * <p><b>Velocity and delta together, always.</b> {@code simulate} sweeps {@link
-     * ProposedMove#delta} and then assigns {@link ProposedMove#velocity} to the state, so adjusting
-     * one and not the other gives a body that moves by one number and reports the other — a
-     * knockback that displaces nothing while the animation graph blends a hit reaction, or the
-     * reverse. Both come from the same arithmetic here.
-     *
-     * <p>An override discards the mode's displacement entirely rather than adding to it, which also
-     * discards whatever projection the mode applied — a walk flattens its delta onto the floor
-     * plane, and a knockback that kept that flattening could not send a body up a slope. That is the
-     * intent of an override and it is the reason the mix mode is a choice the shove makes.
-     */
-    // ⚠️ Package-private rather than private so the mixing rules can be tested directly. They are
-    // the part of a tick with the most cases and the fewest observable symptoms — two of them were
-    // silently wrong for months because the only shipped consumer happened not to exercise them.
-    static void merge(ProposedMove proposed, ProposedMove layered, MoveMixMode mix, float dt,
-                      boolean allowTurnDuringRootMotion) {
-        if (mix.overridesVelocity()) {
-            // ⚠️ The vertical survives when the mode asked it to. Without this, a montage that
-            // carries a body horizontally also deletes the gravity the mode just computed, and a
-            // character rolling off a ledge floats until the montage ends. Unreal keeps it for the
-            // same reason, in ConstrainAnimRootMotionVelocity.
-            float keepY = mix.keepsVerticalVelocity() ? proposed.velocity.y : layered.velocity.y;
-            proposed.velocity.set(layered.velocity.x, keepY, layered.velocity.z);
-            proposed.delta.set(proposed.velocity).mul(dt);
-        } else {
-            proposed.velocity.add(layered.velocity);
-            proposed.delta.add(layered.velocity.x * dt, layered.velocity.y * dt,
-                    layered.velocity.z * dt);
-        }
-        // ⚠️⚠️⚠️ The angular velocity follows the SAME rule as the linear one, which is Unreal's
-        // MixProposedMoves in all three of its branches: additive adds it, every override takes
-        // it. Gated on OVERRIDE_ALL — as this was — an authored graph that proposed a turn under
-        // "Override Velocity" had the turn dropped here even after the layered group had kept it,
-        // and an additive move could never contribute a turn at all.
-        // ⚠️⚠️⚠️ Only when the layers actually proposed a turn, and the reason is historical rather
-        // than current: a root motion move used to produce NO angular velocity while still mixing
-        // as an override, so taking one unconditionally set the turn to zero for the length of
-        // every roll and lunge — reported as "hold right, roll, and the body snaps back". It
-        // extracts the clip's turn now, like Unreal's does, so the montage case no longer depends
-        // on this flag. What still does is every OTHER kind of move: a knockback proposes a
-        // velocity and has no opinion about facing, and erasing the mode's turn with its zero would
-        // be the same bug from a different direction.
-        // ⭐⭐⭐ ...unless the body is allowed to keep being turned while an animation carries it,
-        // which is Unreal's bAllowPhysicsRotationDuringAnimRootMotion (default off). On, the two
-        // compose — the mode's turn happened above, and the clip's rotation goes on top of it,
-        // which is exactly what CharacterMovementComponent.cpp:3044-3056 does in those two
-        // statements. ⚠️ Only for a turn that came out of an animation: a graph-authored move that
-        // proposed one under an override chose that override and keeps it.
-        if (layered.hasAngularVelocity) {
-            boolean compose = mix == MoveMixMode.ADDITIVE_VELOCITY
-                    || (allowTurnDuringRootMotion && layered.angularIsRootMotion);
-            if (compose) {
-                proposed.angularYaw += layered.angularYaw;
-                proposed.angularPitch += layered.angularPitch;
-                proposed.angularRoll += layered.angularRoll;
-            } else {
-                proposed.angularYaw = layered.angularYaw;
-                proposed.angularPitch = layered.angularPitch;
-                proposed.angularRoll = layered.angularRoll;
-            }
-        }
-        // ⚠️ Intent is taken only when the layers actually have one — a knockback does not make a
-        // body "want" to go anywhere, and overwriting the mode's intent with an empty one would
-        // make a character being shoved animate as though it had stopped trying to walk.
-        if (layered.hasDirectionIntent) {
-            proposed.directionIntent.set(layered.directionIntent);
-            proposed.hasDirectionIntent = true;
-        }
-        if (layered.requestedMode != null) {
-            proposed.requestMode(layered.requestedMode, layered.remainingDt);
-        }
-    }
-
     public static final class Scratch {
         /** The portion of the tick handed to one mode. Written by {@link #step}, not by the caller. */
         public final MoveInput slice = new MoveInput();
+        /**
+         * How this mover's proposals are combined — the mover's own {@link MovementMixer}, Unreal's
+         * {@code UMoverComponent::MovementMixer}. A default one until the caller hands another over.
+         */
+        public MovementMixer mixer = new MovementMixer();
+        /**
+         * Unreal's {@code ProcessGeneratedMovement}: the last say over a slice's proposal, after the
+         * modes and the layered moves, before it is executed. Null for none.
+         */
+        @org.jetbrains.annotations.Nullable
+        public ProcessGeneratedMovement processGeneratedMovement;
         /**
          * What the modifiers' {@code onPreMovement}/{@code onPostMovement} are handed — the caller's,
          * when it has one to say more than the state: the mover's own knows whether the tick is a

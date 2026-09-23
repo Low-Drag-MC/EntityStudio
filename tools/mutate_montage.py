@@ -343,9 +343,9 @@ MUTATIONS = [
 
     ("*MoveSolverTest*",
      "an override deletes the mode's vertical velocity as well",
-     "src/main/java/com/lowdragmc/entitystudio/core/movement/MoveSolver.java",
-     "            float keepY = mix.keepsVerticalVelocity() ? proposed.velocity.y : layered.velocity.y;\n",
-     "            float keepY = layered.velocity.y;\n"),
+     "src/main/java/com/lowdragmc/entitystudio/core/movement/MovementMixer.java",
+     "            if (mix.keepsVerticalVelocity()) {",
+     "            if (false) {"),
 
     ("*MoveSolverTest*",
      "a finished move zeroes the fall speed it had been leaving alone",

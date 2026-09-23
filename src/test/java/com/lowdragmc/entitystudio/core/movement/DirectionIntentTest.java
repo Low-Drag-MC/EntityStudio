@@ -38,7 +38,8 @@ class DirectionIntentTest {
     private MoveMixMode generate(LayeredMoveGroup group) {
         input.dt = 0.05f;
         out.reset();
-        return group.generate(state, input, env, settings, out);
+        return group.generate(state, input, env, settings, new MovementMixer(), out)
+                ? out.mixMode : null;
     }
 
     /** ⚠️ Zero is a real answer and "nothing said" is a different one — hence the flag. */
@@ -98,7 +99,7 @@ class DirectionIntentTest {
     /**
      * ⭐⭐⭐ <b>A knockback does not make a body stop wanting to walk.</b>
      *
-     * <p>{@code merge} takes the layers' intent only when they have one. Taken unconditionally, a
+     * <p>The mixer takes the layers' intent only when they have one. Taken unconditionally, a
      * shove would overwrite the walking mode's intent with an empty one and the character would
      * animate as though it had let go of the stick while being thrown.
      */
@@ -112,7 +113,9 @@ class DirectionIntentTest {
         ProposedMove layers = new ProposedMove();
         layers.velocity.set(8f, 0f, 0f);       // a shove, with no opinion about intent
 
-        MoveSolver.merge(out, layers, MoveMixMode.ADDITIVE_VELOCITY, 0.05f, false);
+        layers.mixMode = MoveMixMode.ADDITIVE_VELOCITY;
+        new MovementMixer().mixProposedMoves(layers, new org.joml.Vector3f(0f, 1f, 0f), 0.05f,
+                SharedSettings.defaults(), out);
         assertTrue(out.hasDirectionIntent, "the mode still wants to walk");
         assertEquals(1f, out.directionIntent.z, 1e-5f);
     }

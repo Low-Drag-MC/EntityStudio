@@ -1342,7 +1342,7 @@ public class WitheredScenario implements UIScenario {
         // `!HasAnimRootMotion() && !CurrentRootMotion.HasOverrideVelocity()` guard), so input cannot
         // become velocity while a root-motion montage plays. Ours is supposed to come out the same
         // way, through MontageRootMotionMove's OVERRIDE_EXCEPT_VERTICAL_VELOCITY replacing the
-        // horizontal velocity in MoveSolver.merge.
+        // horizontal velocity in MovementMixer.mixProposedMoves.
         //
         // An A/B rather than a threshold: the same attack is run twice and the two travels compared,
         // so the number this asserts on is the attack's OWN lunge, whatever that happens to be, and

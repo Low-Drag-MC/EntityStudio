@@ -31,7 +31,8 @@ class LayeredMoveHooksTest {
     private void generate(LayeredMoveGroup group) {
         input.dt = 0.05f;
         out.reset();
-        group.generate(state, input, env, settings, out);
+        group.generate(state, input, env, settings,
+                new com.lowdragmc.entitystudio.core.movement.MovementMixer(), out);
     }
 
     // ---- the hooks themselves ----

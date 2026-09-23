@@ -132,6 +132,13 @@ public final class MovePredictor {
         final MoveSolver.Scratch solver = new MoveSolver.Scratch();
         final NoWorld executor = new NoWorld();
         final Vector3f taken = new Vector3f();
+        /** Mixes and processes the prediction as the mover's own ticks are. */
+        public void simulateWith(MovementMixer mixer,
+                                 @org.jetbrains.annotations.Nullable ProcessGeneratedMovement process) {
+            solver.mixer = mixer;
+            solver.processGeneratedMovement = process;
+        }
+
         /** The copy being stepped, and never a lived tick. */
         final com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier.Context predicting =
                 new com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier.Context() {

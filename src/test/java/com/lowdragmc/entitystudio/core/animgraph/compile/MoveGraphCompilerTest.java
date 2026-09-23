@@ -103,7 +103,13 @@ class MoveGraphCompilerTest {
         group.add(GraphLayeredMove.of(compiled));
         input.dt = dt;
         out.reset();
-        return group.generate(state, input, env, settings, out);
+        return mixed(group);
+    }
+
+    /** One generate with the default mixer: the combination's mix mode, or null when nothing ran. */
+    private MoveMixMode mixed(LayeredMoveGroup group) {
+        return group.generate(state, input, env, settings,
+                new com.lowdragmc.entitystudio.core.movement.MovementMixer(), out) ? out.mixMode : null;
     }
 
     // ---- the tests ----
@@ -194,7 +200,7 @@ class MoveGraphCompilerTest {
         for (int tick = 0; tick < 4; tick++) {
             input.dt = 0.05f;
             out.reset();
-            assertEquals(MoveMixMode.OVERRIDE_VELOCITY, group.generate(state, input, env, settings, out));
+            assertEquals(MoveMixMode.OVERRIDE_VELOCITY, mixed(group));
             assertEquals(tick, out.velocity.y, 1e-6f, "tick " + tick);
         }
     }
@@ -232,7 +238,7 @@ class MoveGraphCompilerTest {
         for (int tick = 0; tick < 3; tick++) {
             input.dt = 0.05f;
             out.reset();
-            group.generate(state, input, env, settings, out);
+            mixed(group);
             assertEquals(5f, out.velocity.y, 1e-6f,
                     "tick " + tick + ": the untouched variable must stay at its declared default");
         }
@@ -313,13 +319,13 @@ class MoveGraphCompilerTest {
         for (int tick = 0; tick < 2; tick++) {
             input.dt = 0.05f;
             out.reset();
-            assertEquals(MoveMixMode.OVERRIDE_VELOCITY, group.generate(state, input, env, settings, out),
+            assertEquals(MoveMixMode.OVERRIDE_VELOCITY, mixed(group),
                     "tick " + tick + " is still inside the rule");
         }
         // elapsed is 0.1 by now, which is past the bar
         input.dt = 0.05f;
         out.reset();
-        assertNull(group.generate(state, input, env, settings, out), "the graph ended it");
+        assertNull(mixed(group), "the graph ended it");
         assertTrue(group.isEmpty());
     }
 

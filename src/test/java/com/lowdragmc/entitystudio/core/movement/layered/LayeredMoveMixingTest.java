@@ -34,7 +34,8 @@ class LayeredMoveMixingTest {
     private MoveMixMode generate(LayeredMoveGroup group) {
         input.dt = 0.05f;
         out.reset();
-        return group.generate(state, input, env, settings, out);
+        return group.generate(state, input, env, settings,
+                new com.lowdragmc.entitystudio.core.movement.MovementMixer(), out) ? out.mixMode : null;
     }
 
     private static LayeredMove pushing(float speed, MoveMixMode mix) {

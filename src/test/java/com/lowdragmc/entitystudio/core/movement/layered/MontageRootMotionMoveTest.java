@@ -120,7 +120,8 @@ class MontageRootMotionMoveTest {
     private MoveMixMode generate(LayeredMoveGroup group, float dt) {
         input.dt = dt;
         out.reset();
-        return group.generate(state, input, env, settings, out);
+        return group.generate(state, input, env, settings,
+                new com.lowdragmc.entitystudio.core.movement.MovementMixer(), out) ? out.mixMode : null;
     }
 
     /** A clip that travels and also turns — the shape the importer does not produce yet. */

@@ -71,7 +71,8 @@ class GraphLayeredMoveTest {
     private MoveMixMode generate(LayeredMoveGroup group, float dt) {
         input.dt = dt;
         out.reset();
-        return group.generate(state, input, env, settings, out);
+        return group.generate(state, input, env, settings,
+                new com.lowdragmc.entitystudio.core.movement.MovementMixer(), out) ? out.mixMode : null;
     }
 
     private CompiledMoveGraph compile(String ref, ExprProgram generate, int stateCount,

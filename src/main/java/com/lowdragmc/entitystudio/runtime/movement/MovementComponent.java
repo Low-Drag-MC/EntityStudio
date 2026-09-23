@@ -823,6 +823,67 @@ public abstract class MovementComponent extends ESComponent
         return true;
     }
 
+    // ---- how proposals are combined, and the last say over them ----
+
+    /**
+     * <b>How this mover combines proposals</b> — Unreal's {@code UMoverComponent::MovementMixer}
+     * ({@code MoverComponent.h:244-246}). Made by {@link #createMovementMixer} the first time it is
+     * asked for, as Unreal makes a default one at {@code BeginPlay} when none was set.
+     */
+    public final com.lowdragmc.entitystudio.core.movement.MovementMixer movementMixer() {
+        if (movementMixer == null) {
+            movementMixer = createMovementMixer();
+        }
+        return movementMixer;
+    }
+
+    /**
+     * Replaces how this mover combines proposals — Unreal's {@code MovementMixer} is
+     * {@code BlueprintReadWrite}, "typically set at BeginPlay time".
+     *
+     * <p>⚠️ <b>On every copy that simulates</b>, as with {@link #addMovementMode}: a server and a
+     * predicting client mixing the same moves by different rules arrive at different bodies, and
+     * the correction that follows is the only symptom. A subclass that always wants its own mixer
+     * overrides {@link #createMovementMixer} instead, which both ends run.
+     */
+    public void setMovementMixer(com.lowdragmc.entitystudio.core.movement.MovementMixer mixer) {
+        this.movementMixer = java.util.Objects.requireNonNull(mixer, "mixer");
+    }
+
+    /**
+     * The mixer this kind of mover starts with — Unreal's default, {@code UMovementMixer}. The Java
+     * extension point: a subclass returns its own.
+     */
+    protected com.lowdragmc.entitystudio.core.movement.MovementMixer createMovementMixer() {
+        return new com.lowdragmc.entitystudio.core.movement.MovementMixer();
+    }
+
+    @Nullable
+    private transient com.lowdragmc.entitystudio.core.movement.MovementMixer movementMixer;
+
+    /**
+     * <b>Gives something the last say over each slice's proposal</b> — Unreal's
+     * {@code BindProcessGeneratedMovement} ({@code MoverComponent.h:170-172}). One at a time, as
+     * there: binding again replaces it.
+     *
+     * <p>⚠️ Runs inside the simulation — see {@link
+     * com.lowdragmc.entitystudio.core.movement.ProcessGeneratedMovement} for what that asks of it —
+     * and on every copy that simulates, like the mixer above.
+     */
+    public void bindProcessGeneratedMovement(
+            com.lowdragmc.entitystudio.core.movement.ProcessGeneratedMovement process) {
+        this.processGeneratedMovement = java.util.Objects.requireNonNull(process, "process");
+    }
+
+    /** Unreal's {@code UnbindProcessGeneratedMovement}. */
+    public void unbindProcessGeneratedMovement() {
+        this.processGeneratedMovement = null;
+    }
+
+    @Nullable
+    private transient com.lowdragmc.entitystudio.core.movement.ProcessGeneratedMovement
+            processGeneratedMovement;
+
     /** The table's starting mode as it will be once {@code leaving} is gone. */
     private static String startingModeWithout(ModeTable table, String leaving) {
         String starting = table.startingMode();
@@ -3077,6 +3138,8 @@ public abstract class MovementComponent extends ESComponent
         // rather than one tick behind it.
         adoptWorldTransform(legs, effective);
         scratch.modifierContext = modifierContext();   // so the hooks can tell a replay
+        scratch.mixer = movementMixer();
+        scratch.processGeneratedMovement = processGeneratedMovement;
         MoveSolver.step(state, input, env, effective, modes(),
                 impacts.begin(executor, state, input.dt, legs != null && legs.grounded),
                 scratch);
@@ -3193,6 +3256,8 @@ public abstract class MovementComponent extends ESComponent
             trajectory = new MoveTrajectory(wanted);
             predictScratch = new MovePredictor.Scratch();
         }
+        // mixed and processed as the tick would be, or a custom mixer's body predicts as a default one
+        predictScratch.simulateWith(movementMixer(), processGeneratedMovement);
         MovePredictor.predict(state, pending, env, settings, modes(), dt, wanted, predictScratch,
                 trajectory);
         return trajectory;
