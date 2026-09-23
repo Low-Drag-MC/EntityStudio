@@ -52,6 +52,11 @@ final class WorldUIFixture {
      * limitation but a confusing thing for the reference screenshots to show.
      */
     static ScenarioBuilder spawnSubject(ScenarioBuilder s) {
+        return spawnSubject(s, "entitystudio:health_bar");
+    }
+
+    /** {@link #spawnSubject(ScenarioBuilder)} with another prefab mounted in the bar's place. */
+    static ScenarioBuilder spawnSubject(ScenarioBuilder s, String prefab) {
         // Remembered before anything changes it — including the game mode, which the very next step
         // sets and which is therefore gone by the time anything after it could read it.
         return s.server("remember how the player stood", sc -> {
@@ -70,9 +75,8 @@ final class WorldUIFixture {
                             + " {NoAI:1b,PersistenceRequired:1b,Silent:1b}");
                 })
                 .serverTicks(5)
-                .server("mount the built-in health bar on it", sc -> run(sc,
-                        "es mount @e[type=minecraft:villager,limit=1] " + MOUNT
-                                + " entitystudio:health_bar additive"))
+                .server("mount " + prefab + " on it", sc -> run(sc,
+                        "es mount @e[type=minecraft:villager,limit=1] " + MOUNT + " " + prefab + " additive"))
                 // ⚠️ Wait for the tree, do not count ticks at it. The mount is built inside
                 // ESEntityRuntime.sync once the server has told the client about it, and how long
                 // that takes is not a fixed number of ticks — on a shard that is importing source
@@ -125,7 +129,9 @@ final class WorldUIFixture {
         for (Entity entity : level.entitiesForRendering()) {
             PrefabInstance tree = ESEntityRuntime.instance(entity, MOUNT);
             if (tree != null) {
-                WorldUIComponent ui = tree.root().getComponent(WorldUIComponent.class);
+                // anywhere in the tree: the built-in bar carries it on its root, a prefab an author
+                // saved from the editor on an object under it
+                WorldUIComponent ui = tree.root().getComponentInChildren(WorldUIComponent.class);
                 if (ui != null) {
                     return ui;
                 }
