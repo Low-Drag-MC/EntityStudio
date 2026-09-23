@@ -90,6 +90,13 @@ public class ESObject implements ESTarget {
     /** Root of another prefab's content: {@link #findPoseSource()} does not search past it. */
     private boolean prefabBoundary;
     /**
+     * Where this object came from, when a nested prefab placed it — on editor trees and baked
+     * templates only (doc 42 §4.1). Not saved: the prefab that contains the occurrence saves it as a
+     * record. Not copied: see {@link #copy(CopyPlan)}.
+     */
+    @Nullable
+    private com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabLink prefabLink;
+    /**
      * Root-only: the model-space height the geometry was authored at, or 0 when unknown.
      *
      * <p>glTF carries no unit convention — the Khronos Fox is ~100 units tall, a Mixamo rig ~1 — so
@@ -266,6 +273,16 @@ public class ESObject implements ESTarget {
     public ESObject setPrefabBoundary(boolean prefabBoundary) {
         this.prefabBoundary = prefabBoundary;
         return this;
+    }
+
+    /** Where a nested prefab placed this object from, or null when it is this tree's own. */
+    @Nullable
+    public com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabLink prefabLink() {
+        return prefabLink;
+    }
+
+    public void setPrefabLink(@Nullable com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabLink link) {
+        this.prefabLink = link;
     }
 
     /** Marks this object (and, by serialization, its subtree) as a view rather than asset data. */
@@ -1036,7 +1053,7 @@ public class ESObject implements ESTarget {
      * something — that is {@link #copyWithNewIds()}.
      */
     public ESObject copy() {
-        return copyInto(Map.of());
+        return copy(CopyPlan.SAME_IDS);
     }
 
     /**
@@ -1051,20 +1068,91 @@ public class ESObject implements ESTarget {
     public ESObject copyWithNewIds() {
         Map<UUID, UUID> remap = new HashMap<>();
         forEachInSubtree(object -> remap.put(object.uuid, UUID.randomUUID()));
-        return copyInto(remap);
+        return copy(new CopyPlan() {
+            @Override
+            public UUID idOf(ESObject original) {
+                return remap.get(original.uuid);
+            }
+
+            @Override
+            public CompoundTag componentData(ESObject original, ESComponent component, CompoundTag data) {
+                return ESReferences.remap(data, remap);
+            }
+        });
     }
 
-    /** @param remap old → new object ids; empty keeps every id */
-    private ESObject copyInto(Map<UUID, UUID> remap) {
+    /**
+     * <b>How a copy is shaped</b> — which ids it answers to, what it leaves out, what it changes on
+     * the way. Every method answers what a plain copy would, so a plan says only what is different.
+     *
+     * <p>One mechanism for every copy there is: an instantiation ({@link #SAME_IDS}), an author's
+     * duplicate ({@link #copyWithNewIds()}), and a nested prefab placed inside another, which is a
+     * copy of the nested prefab's template with ids derived from the occurrence, some objects and
+     * components left out, some values changed, and a link back to where each came from (doc 42 §4).
+     */
+    public interface CopyPlan {
+
+        /** The plain copy: every id kept, nothing left out, nothing changed. */
+        CopyPlan SAME_IDS = new CopyPlan() {
+        };
+
+        /** The id the copy of {@code original} answers to. */
+        default UUID idOf(ESObject original) {
+            return original.uuid;
+        }
+
+        /** Whether {@code original} — and so its whole subtree — is copied at all. */
+        default boolean keeps(ESObject original) {
+            return true;
+        }
+
+        /** The copy's {@linkplain #ownProperties() own properties}, given the original's. */
+        default CompoundTag ownProperties(ESObject original, CompoundTag properties) {
+            return properties;
+        }
+
+        /** Whether one of the original's components is copied. */
+        default boolean keeps(ESObject original, ESComponent component) {
+            return true;
+        }
+
+        /** The saved data the copy of {@code component} is read from, given the original's. */
+        default CompoundTag componentData(ESObject original, ESComponent component, CompoundTag data) {
+            return data;
+        }
+
+        /** Told once the copy of {@code original} exists, components and children included. */
+        default void copied(ESObject original, ESObject copy) {
+        }
+    }
+
+    /**
+     * A copy of this subtree, shaped by {@code plan}; null when the plan leaves this object out.
+     *
+     * <p>Components are copied through their own NBT, which is the only definition of a component's
+     * state guaranteed to stay in step with saving — and which is also what makes the plan's
+     * {@link CopyPlan#componentData} possible: a change to a copy is a change to data, before any
+     * component sees it. ⚠️ Read once, whole: some components clear what they hold before reading
+     * ({@code ScriptComponent} and the Animation Blueprint drop their variable overrides), so a copy
+     * built by reading part of the data and then the rest would lose the first part.
+     *
+     * <p>{@link #prefabLink()} is not copied: a copy is a new tree, and whether its objects came from
+     * a nested prefab is for the plan to say, in {@link CopyPlan#copied}.
+     */
+    @Nullable
+    public ESObject copy(CopyPlan plan) {
+        if (!plan.keeps(this)) {
+            return null;
+        }
         ESObject copy = new ESObject(name);
-        copy.uuid = remap.getOrDefault(uuid, uuid);
-        copy.enabled = enabled;
-        copy.visible = visible;
+        copy.uuid = plan.idOf(this);
+        copy.readOwnProperties(plan.ownProperties(this, ownProperties()));
         copy.derived = derived;
         copy.prefabBoundary = prefabBoundary;
-        copy.unitHeight = unitHeight;
-        copy.transform.copyFrom(transform);
         for (ESComponent component : components) {
+            if (!plan.keeps(this, component)) {
+                continue;
+            }
             ESComponent clone = ESComponents.create(component.type());
             if (clone == null) {
                 // ⚠️ kept, not dropped: a kind this installation has no class for rides through a
@@ -1072,16 +1160,19 @@ public class ESObject implements ESTarget {
                 // instance of a prefab lose what its template had faithfully kept
                 clone = new UnknownComponent(component.type());
             }
-            CompoundTag data = component.serialize();
-            clone.deserialize(remap.isEmpty() ? data : ESReferences.remap(data, remap));
+            clone.deserialize(plan.componentData(this, component, component.serialize()));
             // the copy's component is that component, in another tree. ⚠️ Before addComponent: the
             // server swap in there takes the id it finds
             clone.setId(component.id());
             copy.addComponent(clone);
         }
         for (ESObject child : children) {
-            copy.addChild(child.copyInto(remap));
+            ESObject childCopy = child.copy(plan);
+            if (childCopy != null) {
+                copy.addChild(childCopy);
+            }
         }
+        plan.copied(this, copy);
         return copy;
     }
 
@@ -1107,81 +1198,165 @@ public class ESObject implements ESTarget {
 
     // ---- serialization (recursive; the NBT shape is the stable contract) ----
 
-    public CompoundTag serialize() {
+    /**
+     * <b>This object's own saved properties</b> — what it is apart from its components and children:
+     * its name, its two switches, its height, its transform. The part of {@link #serialize()} that is
+     * about this object alone, and the unit a nested prefab's override of an object is taken against
+     * (doc 42 §5.3).
+     */
+    public CompoundTag ownProperties() {
         CompoundTag tag = new CompoundTag();
         tag.putString("name", name);
-        tag.putString("uuid", uuid.toString());
         tag.putBoolean("enabled", enabled);
         tag.putBoolean("visible", visible);
         if (unitHeight > 0f) {
             tag.putFloat("unitHeight", unitHeight);
         }
         transform.writeInto(tag);
+        return tag;
+    }
+
+    /**
+     * Takes on what {@link #ownProperties()} describes — on an object that is not live yet, since it
+     * sets the switches without telling anybody.
+     */
+    private void readOwnProperties(CompoundTag tag) {
+        name = tag.getString("name");
+        // an absent switch means on, for both: a tree written by anything that did not know about
+        // them is a tree that was running and drawn
+        enabled = !tag.contains("enabled") || tag.getBoolean("enabled");
+        visible = !tag.contains("visible") || tag.getBoolean("visible");
+        unitHeight = tag.getFloat("unitHeight");
+        transform.readFrom(tag);
+    }
+
+    /** A component as an object saves it: its id, its kind and its data. */
+    public static CompoundTag writeComponent(ESComponent component) {
+        CompoundTag tag = new CompoundTag();
+        tag.putString("id", component.id().toString());
+        tag.putString("type", component.type());
+        tag.put("data", component.serialize());
+        return tag;
+    }
+
+    /**
+     * A component back from what {@link #writeComponent} wrote. Not attached to anything.
+     *
+     * @param object      the object it is on — only used to give a component saved without an id
+     *                    the one it has always had ({@link ESComponent#legacyId})
+     * @param indexOfType how many of its type come before it there, for the same reason
+     */
+    public static ESComponent readComponent(CompoundTag envelope, UUID object, int indexOfType) {
+        String type = envelope.getString("type");
+        ESComponent component = ESComponents.create(type);
+        if (component == null) {
+            // NOT dropped: an unknown type keeps its bytes and writes them back untouched. Dropping
+            // it silently deleted data from any tree that was loaded and saved without the add-on
+            // that declares the type — see UnknownComponent
+            component = new UnknownComponent(type);
+        }
+        component.setId(readId(envelope, object, type, indexOfType));
+        component.deserialize(envelope.getCompound("data"));
+        return component;
+    }
+
+    /**
+     * How one child is saved, or null to leave it out — {@link #serialize(ChildWriter)}'s hook, which
+     * a nested prefab's writer uses to save an occurrence of another prefab as a record rather than
+     * as the objects it expanded into (doc 42 §3).
+     */
+    @FunctionalInterface
+    public interface ChildWriter {
+        @Nullable
+        CompoundTag write(ESObject child);
+    }
+
+    /** The whole subtree, every child as an object. */
+    public CompoundTag serialize() {
+        return serialize(ESObject::serialize);
+    }
+
+    /**
+     * This object, its components, and each child as {@code children} writes it. A derived child is
+     * never asked about: a view of something else is not asset content.
+     */
+    public CompoundTag serialize(ChildWriter children) {
+        CompoundTag tag = ownProperties();
+        tag.putString("uuid", uuid.toString());
 
         ListTag componentsTag = new ListTag();
         for (ESComponent component : components) {
-            CompoundTag componentTag = new CompoundTag();
-            componentTag.putString("id", component.id().toString());
-            componentTag.putString("type", component.type());
-            componentTag.put("data", component.serialize());
-            componentsTag.add(componentTag);
+            componentsTag.add(writeComponent(component));
         }
         tag.put("components", componentsTag);
 
         ListTag childrenTag = new ListTag();
-        for (ESObject child : children) {
+        for (ESObject child : this.children) {
             if (child.derived) {
-                continue;   // a view of derived data (bone objects) is not asset content
+                continue;   // a view of derived data is not asset content
             }
-            childrenTag.add(child.serialize());
+            CompoundTag entry = children.write(child);
+            if (entry != null) {
+                childrenTag.add(entry);
+            }
         }
         tag.put("children", childrenTag);
         return tag;
     }
 
+    /**
+     * How one saved child entry becomes an object — {@link #deserialize(CompoundTag, ChildReader)}'s
+     * hook, which a nested prefab's reader uses to turn a record back into the objects it stands for.
+     *
+     * @param parent the uuid of the object it is read under
+     * @param index  its place among that object's children
+     */
+    @FunctionalInterface
+    public interface ChildReader {
+        ESObject read(CompoundTag entry, UUID parent, int index);
+    }
+
+    /** A saved subtree, every child entry read as an object. */
     public static ESObject deserialize(CompoundTag tag) {
-        return deserialize(tag, null, 0);
+        return deserialize(tag, null, 0, ESObject::deserializePlain);
+    }
+
+    /** A saved subtree whose child entries {@code children} reads. */
+    public static ESObject deserialize(CompoundTag tag, ChildReader children) {
+        return deserialize(tag, null, 0, children);
     }
 
     /**
+     * One saved object whose child entries {@code children} reads.
+     *
      * @param parent       the uuid of the object this one is being read under, or null for a root —
      *                     only used to give an object saved without a uuid a stable one
      * @param siblingIndex its place among its parent's children, for the same reason
      */
-    private static ESObject deserialize(CompoundTag tag, @Nullable UUID parent, int siblingIndex) {
+    public static ESObject deserialize(CompoundTag tag, @Nullable UUID parent, int siblingIndex,
+                                       ChildReader children) {
         ESObject object = new ESObject(tag.getString("name"));
         object.uuid = readUuid(tag, parent, siblingIndex);
-        // an absent switch means on, for both: a tree written by anything that did not know about
-        // them is a tree that was running and drawn
-        object.enabled = !tag.contains("enabled") || tag.getBoolean("enabled");
-        object.visible = !tag.contains("visible") || tag.getBoolean("visible");
-        object.unitHeight = tag.getFloat("unitHeight");
-        object.transform.readFrom(tag);
+        object.readOwnProperties(tag);
 
         ListTag componentsTag = tag.getList("components", Tag.TAG_COMPOUND);
         // how many of each type came before, for a component saved before components had ids
         Map<String, Integer> seenOfType = new HashMap<>();
         for (int i = 0; i < componentsTag.size(); i++) {
-            CompoundTag componentTag = componentsTag.getCompound(i);
-            String type = componentTag.getString("type");
-            ESComponent component = ESComponents.create(type);
-            if (component == null) {
-                // NOT dropped: an unknown type keeps its bytes and writes them back untouched.
-                // Dropping it silently deleted data from any tree that was loaded and saved without
-                // the add-on that declares the type — see UnknownComponent
-                component = new UnknownComponent(type);
-            }
-            int indexOfType = seenOfType.merge(type, 1, Integer::sum) - 1;
-            component.setId(readId(componentTag, object.uuid, type, indexOfType));
-            component.deserialize(componentTag.getCompound("data"));
-            object.addComponent(component);
+            CompoundTag envelope = componentsTag.getCompound(i);
+            int indexOfType = seenOfType.merge(envelope.getString("type"), 1, Integer::sum) - 1;
+            object.addComponent(readComponent(envelope, object.uuid, indexOfType));
         }
 
         ListTag childrenTag = tag.getList("children", Tag.TAG_COMPOUND);
         for (int i = 0; i < childrenTag.size(); i++) {
-            object.addChild(deserialize(childrenTag.getCompound(i), object.uuid, i));
+            object.addChild(children.read(childrenTag.getCompound(i), object.uuid, i));
         }
         return object;
+    }
+
+    private static ESObject deserializePlain(CompoundTag entry, UUID parent, int index) {
+        return deserialize(entry, parent, index, ESObject::deserializePlain);
     }
 
     /**

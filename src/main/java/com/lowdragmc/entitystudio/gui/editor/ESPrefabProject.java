@@ -126,12 +126,21 @@ public class ESPrefabProject implements IProject {
      */
     @Override
     public CompoundTag serializeNBT(@NotNull HolderLookup.Provider provider) {
+        // every nested prefab back to its record — what the occurrence changed, not what it placed
         return PrefabFile.toTag(prefabRoot);
     }
 
+    /**
+     * Reads the document with every nested prefab placed from the client's library (doc 42 §6): the
+     * tree an author edits holds the nested prefabs' objects as real objects, each linked back to
+     * where it came from, so that saving can say what changed.
+     *
+     * <p>A fresh tree, never the library's shared template — the document is going to be edited.
+     */
     @Override
     public void deserializeNBT(@NotNull HolderLookup.Provider provider, @NotNull CompoundTag nbt) {
-        ESObject root = PrefabFile.fromTag(nbt);
+        var library = com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.client();
+        ESObject root = PrefabFile.fromTag(nbt, library::prefabTemplate);
         prefabRoot = root == null ? new ESObject("Root") : root;
     }
 

@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabBaker;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabTemplates;
 import com.lowdragmc.lowdraglib2.LDLib2;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
@@ -106,51 +108,50 @@ public final class PrefabLoader {
     }
 
     /**
-     * A resolver's parsed prefabs, invalidated by the file's timestamp.
+     * A resolver's baked prefabs — every nested prefab placed — rebuilt when any file one was built
+     * from changes (doc 42 §4.2). {@link PrefabTemplates} over the files this class maps ids to.
      *
      * <p><b>An instance per resolver, not one static table.</b> The two sides of a single-player
      * game each hold one, which is the same arrangement they had before this class existed — a
      * shared table would put trees reachable from both sides behind one map, and the rule that keeps
      * a template safe ("callers copy it; they never mutate it") is a comment rather than a
-     * structure. What is shared is the <i>code</i>, which is the part that was duplicated: the
-     * client's copy and the server's were the same dozen lines, and a fix to one would have been a
-     * fix to one.
+     * structure. What is shared is the <i>code</i>.
      *
      * <p>⚠️ {@code lastModified} is second-granular on some filesystems, so two saves inside one
      * second can leave the second one unseen until something else moves the timestamp. Worth knowing
      * before spending an afternoon on "my edit did not take".
      */
-    public static final class Cache {
+    public static final class Cache implements PrefabBaker.Templates {
 
-        private record Entry(long modified, ESObject tree) {
-        }
+        private final PrefabTemplates templates = new PrefabTemplates(FILES);
 
-        private final java.util.Map<ResourceLocation, Entry> parsed = new java.util.HashMap<>();
-
-        /** The template for {@code id}, parsed at most once per version of the file. */
+        /** The baked template for {@code id}, or null when there is none or it contains itself. */
         @Nullable
-        public synchronized ESObject template(ResourceLocation id) {
-            File file = fileFor(id);
-            if (!file.isFile()) {
-                return null;
-            }
-            long modified = file.lastModified();
-            Entry known = parsed.get(id);
-            if (known != null && known.modified() == modified) {
-                return known.tree();
-            }
-            ESObject tree = new PrefabFile(file).readTree();
-            if (tree != null) {
-                parsed.put(id, new Entry(modified, tree));
-            }
-            return tree;
+        @Override
+        public ESObject template(ResourceLocation id) {
+            return templates.template(id);
         }
 
         /** Drops everything. For a server shutting down, so one world does not feed the next. */
-        public synchronized void clear() {
-            parsed.clear();
+        public void clear() {
+            templates.clear();
         }
     }
+
+    /** The prefab files, as a baker's source: read from {@link #fileFor}, stamped by modification time. */
+    private static final PrefabTemplates.Source FILES = new PrefabTemplates.Source() {
+        @Nullable
+        @Override
+        public net.minecraft.nbt.CompoundTag read(ResourceLocation id) {
+            return new PrefabFile(fileFor(id)).readTag();
+        }
+
+        @Override
+        public long stamp(ResourceLocation id) {
+            File file = fileFor(id);
+            return file.isFile() ? file.lastModified() : -1L;
+        }
+    };
 
     /**
      * Every prefab installed on this side, for a command's suggestions and the editor's browser.

@@ -18,6 +18,7 @@ _mod = importlib.util.module_from_spec(_notify)
 _notify.loader.exec_module(_mod)
 
 PREFAB = "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/"
+NESTING = PREFAB + "nesting/"
 
 # (suites, label, path, old, new)
 MUTATIONS = [
@@ -50,8 +51,9 @@ MUTATIONS = [
     ("*ESComponentIdTest*",
      "a component's id is not written into its envelope",
      PREFAB + "ESObject.java",
-     "            componentTag.putString(\"id\", component.id().toString());\n",
-     ""),
+     # re-anchored: the envelope moved into writeComponent when serialization grew its hooks
+     "        tag.putString(\"id\", component.id().toString());\n        tag.putString(\"type\", component.type());",
+     "        tag.putString(\"type\", component.type());"),
 
     ("*ESComponentIdTest*",
      "a component saved without an id gets a random one",
@@ -62,7 +64,7 @@ MUTATIONS = [
     ("*ESComponentIdTest*",
      "the derived id forgets the place among its kind",
      PREFAB + "ESObject.java",
-     "            int indexOfType = seenOfType.merge(type, 1, Integer::sum) - 1;",
+     "            int indexOfType = seenOfType.merge(envelope.getString(\"type\"), 1, Integer::sum) - 1;",
      "            int indexOfType = 0;"),
 
     ("*ESComponentIdTest*",
@@ -106,7 +108,7 @@ MUTATIONS = [
     (["*ESObjectTest*", "*EsRpcArgTypesTest*", "*PrefabInstanceTest*"],
      "copy hands out new ids again",
      PREFAB + "ESObject.java",
-     "    public ESObject copy() {\n        return copyInto(Map.of());",
+     "    public ESObject copy() {\n        return copy(CopyPlan.SAME_IDS);",
      "    public ESObject copy() {\n        return copyWithNewIds();"),
 
     ("*PrefabInstanceTest*",
@@ -118,8 +120,10 @@ MUTATIONS = [
     ("*ESObjectRefTest*",
      "a copy with new ids leaves references naming the originals",
      PREFAB + "ESObject.java",
-     "            clone.deserialize(remap.isEmpty() ? data : ESReferences.remap(data, remap));",
-     "            clone.deserialize(data);"),
+     "            public CompoundTag componentData(ESObject original, ESComponent component, CompoundTag data) {\n"
+     "                return ESReferences.remap(data, remap);",
+     "            public CompoundTag componentData(ESObject original, ESComponent component, CompoundTag data) {\n"
+     "                return data;"),
 
     ("*ESObjectTest*",
      "a copy with new ids keeps the old ones",
@@ -164,6 +168,130 @@ MUTATIONS = [
      "                compound.put(key, remapTag(compound.get(key), oldToNew));\n"
      "            }\n"
      "            return compound;"),
+
+    # ---- P1: the difference engine ------------------------------------------------------------
+    ("*NbtPatchTest*",
+     "a changed compound is replaced whole instead of compared key by key",
+     NESTING + "NbtPatch.java",
+     "            diffCompound(path, a, b, out);\n        } else if (source instanceof ListTag",
+     "            out.add(Change.set(path, target.copy()));\n        } else if (source instanceof ListTag"),
+
+    ("*NbtPatchTest*",
+     "a changed list is replaced whole instead of compared by position",
+     NESTING + "NbtPatch.java",
+     "            diffList(path, a, b, out);",
+     "            out.add(Change.set(path, target.copy()));"),
+
+    ("*NbtPatchTest*",
+     "a shorter list is not truncated",
+     NESTING + "NbtPatch.java",
+     "            while (list.size() > size) {",
+     "            while (false) {"),
+
+    ("*NbtPatchTest*",
+     "a removed key is not recorded",
+     NESTING + "NbtPatch.java",
+     "                out.add(Change.remove(append(path, key)));",
+     ""),
+
+    ("*NbtPatchTest*",
+     "a change that cannot be made is silently dropped",
+     NESTING + "NbtPatch.java",
+     "            if (!applyOne(result, change)) {\n                unused.add(change);",
+     "            if (!applyOne(result, change)) {\n                continue;"),
+
+    ("*NbtPatchTest*",
+     "applying writes into the value it was given",
+     NESTING + "NbtPatch.java",
+     "        CompoundTag result = onto.copy();",
+     "        CompoundTag result = onto;"),
+
+    # ---- P1: placing a record --------------------------------------------------------------------
+    ("*PrefabNestingTest*",
+     "a placed object answers to its source id, whatever the occurrence",
+     NESTING + "PrefabBaker.java",
+     "            template.forEachInSubtree(object -> ids.put(object.uuid(), xor(record.instance(), object.uuid())));",
+     "            template.forEachInSubtree(object -> ids.put(object.uuid(), object.uuid()));"),
+
+    ("*PrefabNestingTest*",
+     "placed data keeps the template's references",
+     NESTING + "PrefabBaker.java",
+     "            CompoundTag here = ESReferences.remap(data, ids);",
+     "            CompoundTag here = data;"),
+
+    ("*PrefabNestingTest*",
+     "a change to an object's own properties is not made",
+     NESTING + "PrefabBaker.java",
+     "            return patched(properties, ofObject.get(original.uuid()));",
+     "            return properties;"),
+
+    ("*PrefabNestingTest*",
+     "an object the record removed is placed anyway",
+     NESTING + "PrefabBaker.java",
+     "            if (removedObjects.contains(original.uuid())) {",
+     "            if (false) {"),
+
+    ("*PrefabNestingTest*",
+     "the components a record adds are not added",
+     NESTING + "PrefabBaker.java",
+     "            addComponents();\n            addObjects();",
+     "            addObjects();"),
+
+    ("*PrefabNestingTest*",
+     "a change that did not apply is forgotten",
+     NESTING + "PrefabBaker.java",
+     "                if (pending.contains(modification)) {\n                    handle.addUnused(modification);",
+     "                if (pending.contains(modification)) {\n                    continue;"),
+
+    ("*PrefabNestingTest*",
+     "an added object is not put where it was",
+     NESTING + "PrefabBaker.java",
+     "                child.setSiblingIndex(index);",
+     ""),
+
+    # ---- P1: writing a record --------------------------------------------------------------------
+    ("*PrefabNestingTest*",
+     "the source's data is compared without being placed, so every reference reads as changed",
+     NESTING + "PrefabWriter.java",
+     "                CompoundTag pristine = ESReferences.remap(component.serialize(), ids);",
+     "                CompoundTag pristine = component.serialize();"),
+
+    ("*PrefabNestingTest*",
+     "a change that did not apply is not written back",
+     NESTING + "PrefabWriter.java",
+     "            modified.addAll(handle.unusedModified());",
+     ""),
+
+    ("*PrefabNestingTest*",
+     "an added component is always written as first",
+     NESTING + "PrefabWriter.java",
+     "                if (sources.contains(component.id())) {\n                    after = component.id();\n                    continue;",
+     "                if (sources.contains(component.id())) {\n                    continue;"),
+
+    ("*PrefabNestingTest*",
+     "a removed object is not written",
+     NESTING + "PrefabWriter.java",
+     "                removedObjects.add(source.uuid());   // and everything under it goes with it",
+     ""),
+
+    ("*PrefabNestingTest*",
+     "an occurrence of a missing prefab is written as a fresh one",
+     NESTING + "PrefabWriter.java",
+     "        if (unreadable != null) {\n            return unreadable;",
+     "        if (unreadable != null) {\n            return PrefabInstanceRecord.of(handle.prefab(), handle.instance()).write();"),
+
+    # ---- P1: the cache ----------------------------------------------------------------------------
+    ("*PrefabNestingTest*",
+     "a template does not know it was built from a nested prefab's file",
+     NESTING + "PrefabTemplates.java",
+     "        if (into != null) {\n            into.putAll(stamps);",
+     "        if (into != null) {\n            into.hashCode();"),
+
+    ("*PrefabNestingTest*",
+     "a template built inside a loop is kept",
+     NESTING + "PrefabTemplates.java",
+     "            if (!cutByALoop.remove(id)) {",
+     "            if (cutByALoop.remove(id) || true) {"),
 ]
 
 # (label, path, old, new)
@@ -179,6 +307,17 @@ GAMETEST_MUTATIONS = [
      PREFAB + "PrefabInstanceComponent.java",
      "        ESObject content = instantiated.copyWithNewIds();",
      "        ESObject content = instantiated;"),
+
+    # ---- P1, on real files and real components ----
+    ("a positional override of an annotated array lands on the wrong slot",
+     NESTING + "NbtPatch.java",
+     "        return index == list.size() ? list.addTag(index, copy) : list.setTag(index, copy);",
+     "        return index == list.size() ? list.addTag(index, copy) : list.setTag(Math.max(0, index - 1), copy);"),
+
+    ("the loader's template of a prefab ignores its nested prefab's file",
+     NESTING + "PrefabTemplates.java",
+     "        if (into != null) {\n            into.putAll(stamps);",
+     "        if (into != null) {\n            into.hashCode();"),
 
     # ⚠️ No entry for the Animation Blueprint override bug (ReferenceVariableGameTest
     # .anObjectOverrideReachesTheGraphOfEveryInstance): it needs "new ids AND a component that does

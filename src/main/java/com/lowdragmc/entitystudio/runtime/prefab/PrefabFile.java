@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabBaker;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabWriter;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
 import org.jetbrains.annotations.Nullable;
@@ -35,7 +37,13 @@ public record PrefabFile(File file) {
      */
     private static final String GENERATED_KEY = "generated";
     /**
-     * 7 — every distance in a tree is in blocks, because the import scale is baked <b>through</b> the
+     * 8 — a child entry may be a <b>nested prefab</b>: a record naming another prefab and how this
+     * occurrence of it differs, instead of a subtree (doc 42 §3). A build that does not know records
+     * would read one as a nameless object and drop it on its next save, so it has to refuse the file
+     * instead — which {@link #fromTag} does for any version above its own. (Components carry their
+     * own id since the same line of work; a build without them simply ignores the key.)
+     *
+     * <p>7 — every distance in a tree is in blocks, because the import scale is baked <b>through</b> the
      * skeleton, the vertices and the clips rather than left on the rig's root joint. So a bone is a
      * fifth of a block long, a collider radius of 0.3 is 0.3 blocks, and nothing needs a conversion.
      *
@@ -48,7 +56,7 @@ public record PrefabFile(File file) {
      * instead, since re-deriving it costs nothing and leaving it would mean a character in its bind
      * pose — or, worse, another model's geometry. A file a person saved is never regenerated.
      */
-    public static final int VERSION = 7;
+    public static final int VERSION = 8;
 
     /** Display name: the file name without the extension. */
     public String name() {
@@ -94,15 +102,33 @@ public record PrefabFile(File file) {
     }
 
     /**
-     * Reads the object tree.
+     * Reads the object tree with no library to place nested prefabs from: each one it holds becomes
+     * a stand-in that keeps its record. For a caller that only looks; anything that uses the tree
+     * reads it through {@link #readTree(PrefabBaker.Templates)}.
      *
      * @return null when the file is missing or unreadable — callers degrade rather than throw,
      *         because a prefab referenced by an entity may simply not be installed on this client
      */
     @Nullable
     public ESObject readTree() {
+        return readTree(id -> null);
+    }
+
+    /** Reads the object tree, placing every nested prefab it names from {@code templates}. */
+    @Nullable
+    public ESObject readTree(PrefabBaker.Templates templates) {
+        CompoundTag tag = readTag();
+        return tag == null ? null : fromTag(tag, templates);
+    }
+
+    /** The file as saved, or null when it is missing or unreadable. */
+    @Nullable
+    public CompoundTag readTag() {
+        if (!file.isFile()) {
+            return null;
+        }
         try {
-            return fromTag(NbtIo.read(file.toPath()));
+            return NbtIo.read(file.toPath());
         } catch (Exception e) {
             EntityStudio.LOGGER.error("Failed to read prefab {}", file, e);
             return null;
@@ -150,13 +176,26 @@ public record PrefabFile(File file) {
     public static CompoundTag toTag(ESObject root) {
         CompoundTag tag = new CompoundTag();
         tag.putInt(VERSION_KEY, VERSION);
-        tag.put(ROOT_KEY, root.serialize());
+        // every occurrence of a nested prefab as a record, not as the objects it placed (doc 42 §3)
+        tag.put(ROOT_KEY, new PrefabWriter().write(root));
         return tag;
     }
 
-    /** The inverse. Null for a tag that is not a prefab, or is from a build newer than this one. */
+    /**
+     * The inverse, with no library to place nested prefabs from — each becomes a stand-in that keeps
+     * its record. See {@link #fromTag(CompoundTag, PrefabBaker.Templates)}.
+     */
     @Nullable
     public static ESObject fromTag(@Nullable CompoundTag tag) {
+        return fromTag(tag, id -> null);
+    }
+
+    /**
+     * The inverse: the tree, with every nested prefab placed from {@code templates}. Null for a tag
+     * that is not a prefab, or is from a build newer than this one.
+     */
+    @Nullable
+    public static ESObject fromTag(@Nullable CompoundTag tag, PrefabBaker.Templates templates) {
         if (tag == null || !tag.contains(ROOT_KEY)) {
             return null;
         }
@@ -168,7 +207,7 @@ public record PrefabFile(File file) {
                     version, VERSION);
             return null;
         }
-        ESObject root = ESObject.deserialize(tag.getCompound(ROOT_KEY));
+        ESObject root = new PrefabBaker(templates).read(tag.getCompound(ROOT_KEY));
         if (root != null && version < 7) {
             intoBlocks(root);
         }
