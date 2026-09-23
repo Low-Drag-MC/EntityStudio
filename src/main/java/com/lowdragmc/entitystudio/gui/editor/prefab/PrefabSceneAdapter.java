@@ -174,9 +174,15 @@ public class PrefabSceneAdapter {
         if (root == null || rootProxy == null) {
             return;
         }
+        // ⚠️ What left the tree goes FIRST, before anything new comes in. A proxy's transform answers
+        // to its object's uuid (the scene indexes by it), and a nested prefab placed again — Revert
+        // All, an Apply, its source saved — swaps a subtree for one answering to the very same ids.
+        // Mirrored the other way round, the new proxy joined its parent while the old one was still
+        // there under the same id: the parent's child-id list skipped the duplicate, fell out of step
+        // with its child list, and the next reorder indexed past its end.
         Set<ESObject> live = new HashSet<>();
-        mirror(root, null, live);
-        if (live.size() != proxies.size()) {
+        root.forEachInSubtree(live::add);
+        if (live.size() != proxies.size() || !live.containsAll(proxies.keySet())) {
             List<ESObject> gone = new ArrayList<>();
             for (ESObject known : proxies.keySet()) {
                 if (!live.contains(known)) {
@@ -190,16 +196,16 @@ public class PrefabSceneAdapter {
                 }
             }
         }
+        mirror(root, null);
     }
 
-    private void mirror(ESObject object, @Nullable ESObjectProxy parentProxy, Set<ESObject> live) {
+    private void mirror(ESObject object, @Nullable ESObjectProxy parentProxy) {
         ESObjectProxy proxy = proxies.get(object);
         if (proxy == null) {
             proxy = new ESObjectProxy(object);
             proxy.setAdapter(this);
             proxies.put(object, proxy);
         }
-        live.add(object);
         if (parentProxy != null && proxy.transform().parent() != parentProxy.transform()) {
             // keepWorldTransform=false: the local TRS is the data's, and recomputing it here would
             // scramble a bind pose the moment the mirror is (re)built
@@ -207,7 +213,7 @@ public class PrefabSceneAdapter {
         }
         List<ESObject> children = object.childObjects();
         for (int i = 0; i < children.size(); i++) {
-            mirror(children.get(i), proxy, live);
+            mirror(children.get(i), proxy);
             ESObjectProxy childProxy = proxies.get(children.get(i));
             if (childProxy != null && childProxy.transform().getSiblingIndex() != i) {
                 childProxy.transform().setSiblingIndex(i);

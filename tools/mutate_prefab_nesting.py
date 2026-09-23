@@ -508,6 +508,107 @@ GAMETEST_MUTATIONS = [
 ]
 
 
+GUI = "src/main/java/com/lowdragmc/entitystudio/gui/editor/"
+
+# (label, path, old, new) — each killable in es_nested_prefab, which is the only scenario run below
+UITEST_MUTATIONS = [
+    ("the Inspector marks no row that differs from the source",
+     GUI + "prefab/ESObjectInspector.java",
+     "    private void markOverrides() {\n        PrefabOverrides overrides",
+     "    private void markOverrides() {\n        if (true) return;\n        PrefabOverrides overrides"),
+
+    ("a component's bar is never marked, only its rows",
+     GUI + "prefab/ESObjectInspector.java",
+     "            rows.group().setOverridden(added || linked && overrides.isOverridden(object, component, List.of()));",
+     "            rows.group().setOverridden(false);"),
+
+    ("an edit typed into a row is not on the History stack",
+     GUI + "prefab/ESObjectInspector.java",
+     "    public com.lowdragmc.lowdraglib2.configurator.IConfigurableHistory createHistoryRecorder() {\n        return",
+     "    public com.lowdragmc.lowdraglib2.configurator.IConfigurableHistory createHistoryRecorder() {\n        if (true) return null;\n        return"),
+
+    ("an own-property row's menu offers no Revert",
+     GUI + "prefab/ESObjectInspector.java",
+     "        List<String> path = ownRows.get(clicked);",
+     "        List<String> path = null;"),
+
+    ("a subtree placed again joins the scene while the one it replaces is still there",
+     GUI + "prefab/PrefabSceneAdapter.java",
+     "        Set<ESObject> live = new HashSet<>();\n        root.forEachInSubtree(live::add);",
+     "        mirror(root, null);\n        Set<ESObject> live = new HashSet<>();\n        root.forEachInSubtree(live::add);"),
+
+    ("a prefab dropped on the Hierarchy places nothing",
+     GUI + "view/HierarchyView.java",
+     "            ESObject placed = editor.prefabs.instantiate(parent, prefab);",
+     "            ESObject placed = null;"),
+
+    ("a prefab that holds the document is placed anyway",
+     GUI + "prefab/NestedPrefabEditing.java",
+     "        if (document != null && PrefabUtility.wouldNest(document, prefab, library)) {",
+     "        if (false) {"),
+
+    ("undoing an Apply leaves the prefab it wrote as it wrote it",
+     GUI + "prefab/NestedPrefabEditing.java",
+     "                    if (before != null) {\n                        library.write(target, before);\n                    }",
+     ""),
+
+    ("Revert All from the Overrides list does nothing",
+     GUI + "prefab/PrefabOverridesPanel.java",
+     "                nested.revertAll(instanceRoot);",
+     ""),
+
+    ("undoing an unpack leaves it unpacked",
+     GUI + "prefab/NestedPrefabEditing.java",
+     "EditAction.of(() -> relink(after), () -> relink(before))",
+     "EditAction.of(() -> relink(after), () -> relink(after))"),
+
+    ("an open document never notices a nested prefab saved elsewhere",
+     GUI + "ESEditor.java",
+     "            prefabs.refreshFromSources();",
+     ""),
+]
+
+
+def run_uitest(_entry=None):
+    """One `es_nested_prefab` through the parallel runner, as the suite runs; None when it passed.
+
+    ⚠️ The shard's asset library is cleared first and seeded from the main checkout's: a worktree's
+    own `runs/` is stale or empty, and a library left by the previous run is how a scenario ends up
+    reading last run's prefabs (see the environment-traps notes)."""
+    import glob
+    import shutil
+    import subprocess
+    for stale in glob.glob("runs/uiTestShard*/ldlib2"):
+        shutil.rmtree(stale, ignore_errors=True)
+    proc = subprocess.run(
+        _mod.launcher() + ["runParTest", "verifyParTest", "-PldTest=es_nested_prefab",
+                           "-PldTestJobs=1", "-PldTestHeadless", "-PldTestWindow=3840x2160",
+                           "-PldMpSeedFrom=C:/Projects/EntityStudio/runs/client/ldlib2", "--console=plain"],
+        capture_output=True, timeout=1800, **_mod.DECODE)
+    text = (proc.stdout or "") + (proc.stderr or "")
+    if _mod.compile_failed(text):
+        return ["(COMPILE FAILED — the mutation is invalid, not killed)"]
+    report = pathlib.Path("build/ldlib2-uitest-par/shard0/report.txt")
+    said = report.read_text(encoding="utf-8", errors="replace") if report.is_file() else ""
+    if proc.returncode == 0 and "status    : PASS" in said:
+        return None
+    lines = [line.strip() for line in said.splitlines() if "[FAIL]" in line or "[ERR ]" in line]
+    return lines[:5] or ["(failed with no recognisable report)"]
+
+
+def main_uitest(only=None):
+    table = _mod.select(UITEST_MUTATIONS, only, 0)
+    if not table:
+        print("no uitest mutation label contains", repr(only))
+        return
+    fails = run_uitest()
+    if fails:
+        print("ABORTED: es_nested_prefab does not pass unmutated:", *fails[:5], sep="\n  ")
+        return
+    print("baseline   green")
+    _mod.sweep(table, run_uitest, lambda entry: entry)
+
+
 def main(only=None):
     table = _mod.select(MUTATIONS, only, 1)
     if not table:
@@ -539,5 +640,7 @@ if __name__ == "__main__":
     only = _mod.argv_value("--only")
     if "--gametest" in sys.argv:
         main_gametest(only)
+    elif "--uitest" in sys.argv:
+        main_uitest(only)
     else:
         main(only)

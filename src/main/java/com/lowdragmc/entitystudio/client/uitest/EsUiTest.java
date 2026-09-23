@@ -1223,12 +1223,26 @@ public final class EsUiTest {
      * drag path and our own drop handler run against a genuine payload.
      */
     public static <T> void armAssetDrag(TestContext ctx, Resource<T> resource, String ref, String label) {
-        ModularUI ui = ctx.requireUI();
         IResourcePath path = IResourcePath.parse(ref);
         T value = path == null ? null : resource.getResourceInstance().getResource(path);
         if (value == null) {
             throw new IllegalStateException(label + " reference " + ref + " does not resolve");
         }
+        armDrag(ctx, new DraggedAsset(value, path), label);
+        ctx.log(label + " drag source armed with " + ref);
+    }
+
+    /**
+     * The same for a plain file, carrying what the asset browser's own drag carries for one
+     * ({@code AssetBrowser.DraggedAssets}) — a prefab dragged out of the browser onto the Hierarchy.
+     */
+    public static void armFileDrag(TestContext ctx, File file, String label) {
+        armDrag(ctx, new com.lowdragmc.lowdraglib2.editor.ui.browser.AssetBrowser.DraggedAssets(List.of(file)), label);
+        ctx.log(label + " drag source armed with " + file);
+    }
+
+    private static void armDrag(TestContext ctx, Object payload, String label) {
+        ModularUI ui = ctx.requireUI();
         var window = ctx.mc().getWindow();
         // one at a time: a scenario that arms a second drag leaves the first source in the tree,
         // and the query the drag aims with then finds two of them and refuses
@@ -1255,12 +1269,11 @@ public final class EsUiTest {
         source.addEventListener(UIEvents.MOUSE_UP, event -> pressed[0] = false);
         source.addEventListener(UIEvents.MOUSE_LEAVE, event -> {
             if (pressed[0] && source.isMouseDown(0)) {
-                source.startDrag(new DraggedAsset(value, path), new TextTexture(label));
+                source.startDrag(payload, new TextTexture(label));
             }
             pressed[0] = false;
         }, true);
         ui.ui.rootElement.addChild(source);
-        ctx.log(label + " drag source armed with " + ref);
     }
 
     // ---- pixels ----

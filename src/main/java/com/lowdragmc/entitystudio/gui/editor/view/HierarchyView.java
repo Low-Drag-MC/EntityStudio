@@ -191,6 +191,9 @@ public class HierarchyView extends View {
                     // rewired it back to the saved flag
                     eyeButton.setId("es_eye_" + node.getKey().name().replaceAll("[^A-Za-z0-9_]", "_"));
                     nodeUI.addChildAt(eyeButton, 0);
+                    // the row itself, by the name it had when it was made — what a UI test clicks,
+                    // right-clicks and drops onto, the way an author does
+                    nodeUI.setId("es_hier_" + node.getKey().name().replaceAll("[^A-Za-z0-9_]", "_"));
                     // drop a Source Model on a row -> instantiate under that object; a prefab ->
                     // an occurrence of it under that object
                     nodeUI.addEventListener(UIEvents.DRAG_PERFORM, e -> {

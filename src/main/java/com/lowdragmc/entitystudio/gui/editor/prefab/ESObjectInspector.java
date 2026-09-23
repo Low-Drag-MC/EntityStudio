@@ -81,6 +81,8 @@ public class ESObjectInspector implements IConfigurable {
             father.addConfigurators(createPrefabHeader());
         }
         var nameRow = new StringConfigurator("name", object::name, object::setName, "Object", true);
+        nameRow.setId("es_own_name");
+        nameRow.textField.setId("es_object_name");
         father.addConfigurators(nameRow);
         ownRows.put(nameRow, List.of("name"));
         // The object's two saved switches, above the transform, where Unity and Unreal both put
@@ -91,6 +93,8 @@ public class ESObjectInspector implements IConfigurable {
                 object::isEnabled, object::setEnabled, true, true);
         var visibleRow = new BooleanConfigurator("es.object.visible",
                 object::isVisible, object::setVisible, true, true);
+        enabledRow.setId("es_own_enabled");
+        visibleRow.setId("es_own_visible");
         father.addConfigurators(enabledRow, visibleRow);
         ownRows.put(enabledRow, List.of("enabled"));
         ownRows.put(visibleRow, List.of("visible"));
