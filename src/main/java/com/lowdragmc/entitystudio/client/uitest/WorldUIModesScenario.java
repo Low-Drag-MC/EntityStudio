@@ -18,6 +18,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -49,6 +50,7 @@ public class WorldUIModesScenario implements UIScenario {
     private static final String ORIGINAL_POSITION = "es.world_ui_modes.original_position";
     private static final String PANEL_PIXEL = "es.world_ui_modes.panel_pixel";
     private static final String FLAT_COLUMNS = "es.world_ui_modes.flat_columns";
+    private static final String WALL = "es.world_ui_modes.wall";
 
     /** A test-only interface: one half-transparent white panel, the whole canvas. */
     private static final ResourceLocation HALF_WHITE =
@@ -344,6 +346,44 @@ public class WorldUIModesScenario implements UIScenario {
                     }
                 });
 
+        // ---- a wall between the camera and the bar: what Depth Test is for
+        // ⚠️ Both ways round, and after the through-walls types started writing depth (so deferred
+        // shader packs stop treating the bar as sky): "the test always passes" and "the test is off"
+        // look the same from here only if the wall really is drawn through. Recorded in absolute
+        // coordinates, because the camera climbs eight blocks below and a relative fill in the
+        // teardown would take down a wall that is not there.
+        s.server("build a wall between the camera and the bar", sc -> {
+                    BlockPos at = sc.player().blockPosition();
+                    sc.put(WALL, at);
+                    WorldUIFixture.run(sc, wall(at, "minecraft:stone"));
+                })
+                .serverTicks(5)
+                .step("draw it through walls", ctx -> WorldUIFixture.component(ctx).setDepthTest(false))
+                .settleMs(800)
+                .step("let it draw", ctx -> {})
+                .screenshot("world_ui_modes_behind_a_wall")
+                .check("drawn through walls, it is seen through the wall", ctx -> {
+                    int red = WorldUIPixels.countBarRed(ctx);
+                    ctx.log("bar pixels behind a wall, through walls: " + red);
+                    return red > 20;
+                })
+                .step("test it against the world", ctx -> WorldUIFixture.component(ctx).setDepthTest(true))
+                .settleMs(800)
+                .step("let it draw", ctx -> {})
+                .check("tested against the world, the wall hides it", ctx -> {
+                    int red = WorldUIPixels.countBarRed(ctx);
+                    ctx.log("bar pixels behind a wall, depth-tested: " + red);
+                    return red == 0;
+                })
+                .server("take the wall down", sc -> WorldUIFixture.run(sc, wall(sc.get(WALL), "minecraft:air")))
+                .step("back through walls", ctx -> WorldUIFixture.component(ctx).setDepthTest(false));
+        s.teardownServer("make sure the wall is down", sc -> {
+            BlockPos at = sc.get(WALL);
+            if (at != null) {
+                WorldUIFixture.run(sc, wall(at, "minecraft:air"));
+            }
+        });
+
         // ---- BILLBOARD_Y stays upright, so looking down foreshortens it
         // ⚠️ Steeply, not merely from above. The first version climbed four blocks and separated
         // the two modes by 15% — true, but five points clear of the assertion's bound, which is a
@@ -381,6 +421,16 @@ public class WorldUIModesScenario implements UIScenario {
                 });
 
         WorldUIFixture.cleanUp(s);
+    }
+
+    /**
+     * A wall two blocks in front of where the camera stood, wide and tall enough to cover the sight
+     * line to the bar over the villager's head four blocks out.
+     */
+    private static String wall(BlockPos camera, String block) {
+        return String.format(java.util.Locale.ROOT, "fill %d %d %d %d %d %d %s",
+                camera.getX() - 3, camera.getY(), camera.getZ() + 2,
+                camera.getX() + 3, camera.getY() + 4, camera.getZ() + 2, block);
     }
 
     private static UI halfWhitePanel() {

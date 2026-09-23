@@ -62,24 +62,37 @@ public class IrisWorldUIScenario implements UIScenario {
             ctx.require("a shader pack is in use — put one in runs/clientIris/shaderpacks and "
                     + "enable it in runs/clientIris/config/iris.properties", IrisCompat.isUsingShaderPack());
         });
-        WorldUIFixture.spawnSubject(s)
+        WorldUIFixture.spawnSubject(s);
+        // Both depth settings, because they are two different draws to a pack: through walls, the
+        // bar writes no depth; tested against the world, it does.
+        measure(s, "through walls", false);
+        measure(s, "against the world", true);
+        WorldUIFixture.cleanUp(s);
+    }
+
+    /** The A/B for one depth setting: the frame with the bar, the frame with the component off. */
+    private static void measure(ScenarioBuilder s, String label, boolean depthTest) {
+        s.step("draw the bar " + label, ctx -> {
+                    WorldUIComponent ui = component(ctx);
+                    ui.setDepthTest(depthTest);
+                    ui.setEnabled(true);
+                })
                 // ⚠️ Waits hang off empty steps: settleMs binds to the NEXT step and waits after it.
                 .settleMs(1500)
-                .step("let the pack settle on the first picture", ctx -> {})
-                .screenshot("iris_world_ui_with")
+                .step("let the pack settle on it", ctx -> {})
+                .screenshot("iris_world_ui_" + (depthTest ? "depth" : "see_through"))
                 .step("remember the frame with the bar", ctx -> ctx.put(WITH_UI, EsUiTest.screenSnapshot()))
                 .step("switch the World UI off", ctx -> component(ctx).setEnabled(false))
                 .settleMs(600)
                 .step("let the frame lose it", ctx -> {})
                 .step("and the frame without it", ctx -> ctx.put(WITHOUT_UI, EsUiTest.screenSnapshot()))
-                .check("the bar accounted for a region of the frame", ctx -> {
+                .check("the bar drawn " + label + " accounted for a region of the frame", ctx -> {
                     int changed = EsUiTest.pixelsDiffering(ctx.get(WITH_UI), ctx.get(WITHOUT_UI), PIXEL_TOLERANCE);
-                    ctx.log("pixels that changed when the World UI was switched off: " + changed
-                            + " (pack '" + IrisCompat.packName() + "')");
+                    ctx.log("pixels that changed when the World UI drawn " + label + " was switched off: "
+                            + changed + " (pack '" + IrisCompat.packName() + "')");
                     return changed > VISIBLE_PIXELS;
                 })
                 .step("switch it back on", ctx -> component(ctx).setEnabled(true));
-        WorldUIFixture.cleanUp(s);
     }
 
     private static WorldUIComponent component(com.lowdragmc.lowdraglib2.uitest.TestContext ctx) {

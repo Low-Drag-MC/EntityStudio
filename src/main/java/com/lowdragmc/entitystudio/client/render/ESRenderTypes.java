@@ -8,6 +8,7 @@ import net.minecraft.Util;
 import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.resources.ResourceLocation;
+import org.lwjgl.opengl.GL11C;
 
 import java.util.OptionalDouble;
 import java.util.function.Function;
@@ -105,7 +106,27 @@ public final class ESRenderTypes extends RenderType {
                             .setLightmapState(LIGHTMAP)
                             .createCompositeState(false)));
 
-    /** {@link #WORLD_UI_SOLID} through walls: no depth test and no depth write, as vanilla's own see-through text. */
+    /**
+     * Through walls, and still a surface: the depth test always passes, and depth <b>is written</b>.
+     *
+     * <p>⚠️ Not vanilla's see-through text, which turns the depth test off and with it every depth
+     * write. That made a world UI invisible under the deferred shader packs — Bliss, Kappa, Nostalgia,
+     * Derivative: their composite passes read the depth buffer to tell geometry from sky, found sky
+     * where the bar was, and drew sky over it ({@code es_iris_world_ui}: 338 pixels changed under
+     * Bliss with the bar on and off, 7325 with the same bar depth-tested). Written, the bar is a
+     * surface at its own distance. It is also the better picture without a pack: anything drawn after
+     * it — particles, clouds, rain — no longer paints over it from behind.
+     *
+     * <p>A layering shard because it runs after the depth-test shard has switched the test on with
+     * {@code LEQUAL}, which is what lets it change the function; vanilla's {@code NO_DEPTH_TEST} only
+     * leaves the test switched off, and a switched-off test writes nothing, whatever the mask says.
+     */
+    private static final RenderStateShard.LayeringStateShard DEPTH_ALWAYS_WRITTEN =
+            new RenderStateShard.LayeringStateShard("es_depth_always_written",
+                    () -> RenderSystem.depthFunc(GL11C.GL_ALWAYS),
+                    () -> RenderSystem.depthFunc(GL11C.GL_LEQUAL));
+
+    /** {@link #WORLD_UI_SOLID} through walls — see {@link #DEPTH_ALWAYS_WRITTEN}. */
     private static final Function<ResourceLocation, RenderType> WORLD_UI_SOLID_SEE_THROUGH = Util.memoize(
             texture -> create("es_world_ui_solid_see_through",
                     DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP, VertexFormat.Mode.QUADS, 256,
@@ -115,8 +136,7 @@ public final class ESRenderTypes extends RenderType {
                             .setTextureState(new RenderStateShard.TextureStateShard(texture, false, false))
                             .setTransparencyState(NO_TRANSPARENCY)
                             .setLightmapState(LIGHTMAP)
-                            .setDepthTestState(NO_DEPTH_TEST)
-                            .setWriteMaskState(COLOR_WRITE)
+                            .setLayeringState(DEPTH_ALWAYS_WRITTEN)
                             .createCompositeState(false)));
 
     public static RenderType worldUiSolid(ResourceLocation texture, boolean depthTest) {
@@ -158,7 +178,7 @@ public final class ESRenderTypes extends RenderType {
                             .setLightmapState(LIGHTMAP)
                             .createCompositeState(false)));
 
-    /** {@link #WORLD_UI_TRANSPARENT} through walls, as vanilla's see-through text. */
+    /** {@link #WORLD_UI_TRANSPARENT} through walls — see {@link #DEPTH_ALWAYS_WRITTEN}. */
     private static final Function<ResourceLocation, RenderType> WORLD_UI_TRANSPARENT_SEE_THROUGH = Util.memoize(
             texture -> create("es_world_ui_transparent_see_through",
                     DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP, VertexFormat.Mode.QUADS, 256,
@@ -168,8 +188,7 @@ public final class ESRenderTypes extends RenderType {
                             .setTextureState(new RenderStateShard.TextureStateShard(texture, false, false))
                             .setTransparencyState(PREMULTIPLIED_TRANSPARENCY)
                             .setLightmapState(LIGHTMAP)
-                            .setDepthTestState(NO_DEPTH_TEST)
-                            .setWriteMaskState(COLOR_WRITE)
+                            .setLayeringState(DEPTH_ALWAYS_WRITTEN)
                             .createCompositeState(false)));
 
     public static RenderType worldUiTransparent(ResourceLocation texture, boolean depthTest) {
