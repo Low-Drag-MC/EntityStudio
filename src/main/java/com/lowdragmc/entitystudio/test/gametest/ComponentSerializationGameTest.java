@@ -74,7 +74,7 @@ public final class ComponentSerializationGameTest {
         return root;
     }
 
-    /** Serialize → deserialize through the registry, exactly as {@code deepCopy} does. */
+    /** Serialize → deserialize through the registry, exactly as {@code ESObject.copy} does. */
     private static ESComponent roundTrip(GameTestHelper helper, ESComponent component) {
         CompoundTag tag = component.serialize();
         ESComponent reloaded = ESComponents.create(component.type());
@@ -485,12 +485,13 @@ public final class ComponentSerializationGameTest {
     }
 
     /**
-     * {@code deepCopy} is a copy, not a share: it goes through the same NBT and then re-mints every
-     * uuid, so an instance's rig has to point at its own bones rather than the template's.
+     * {@code copy} is a copy, not a share: it goes through the same NBT and keeps every id, so an
+     * instance's rig, resolved against the instance, finds the instance's own bones rather than the
+     * template's — with no rewriting at all.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void deepCopyRepointsTheRigAtItsOwnBones(GameTestHelper helper) {
+    public static void aCopysRigResolvesToItsOwnBones(GameTestHelper helper) {
         registerTypes();
         ESObject template = new ESObject("Character");
         ESObject bone = new ESObject("Hips");
@@ -498,7 +499,7 @@ public final class ComponentSerializationGameTest {
         SkinnedMeshRendererComponent renderer = template.addComponent(new SkinnedMeshRendererComponent());
         renderer.setBones(new ESObject[]{bone});
 
-        ESObject instance = template.deepCopy();
+        ESObject instance = template.copy();
         SkinnedMeshRendererComponent copied = instance.getComponent(SkinnedMeshRendererComponent.class);
         assertTrue(helper, "renderer was copied", copied != null);
         assertEq(helper, "rig length", 1, copied.bones().length);
@@ -506,7 +507,38 @@ public final class ComponentSerializationGameTest {
         ESObject copiedBone = copied.bones()[0].resolve(instance);
         assertTrue(helper, "the copy's rig resolves inside the copy", copiedBone != null);
         assertTrue(helper, "and not at the template's bone", copiedBone != bone);
-        assertEq(helper, "same joint", "Hips", copiedBone.name());
+        assertEq(helper, "the copy's bone is the same bone, by id", bone.uuid(), copiedBone.uuid());
+        helper.succeed();
+    }
+
+    /**
+     * {@code copyWithNewIds} hands every object a new id, so a rig that still named the old ones
+     * would resolve to nothing — or, in a tree that also holds the original, to the original's bones.
+     * The rig is an annotated array of references, re-pointed on the saved data with no help from
+     * the renderer ({@code ESReferences}).
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aCopyWithNewIdsRepointsTheRigAtItsOwnBones(GameTestHelper helper) {
+        registerTypes();
+        ESObject template = new ESObject("Character");
+        ESObject bone = new ESObject("Hips");
+        template.addChild(bone);
+        SkinnedMeshRendererComponent renderer = template.addComponent(new SkinnedMeshRendererComponent());
+        renderer.setBones(new ESObject[]{bone});
+        renderer.setRootBoneRef(new com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef(bone));
+
+        ESObject duplicate = template.copyWithNewIds();
+        ESObject newBone = duplicate.findByName("Hips");
+        assertTrue(helper, "the bone has an id of its own", !bone.uuid().equals(newBone.uuid()));
+
+        SkinnedMeshRendererComponent copied = duplicate.getComponent(SkinnedMeshRendererComponent.class);
+        assertTrue(helper, "the rig follows the bone: bones[0] resolves to the new one",
+                copied.bones()[0].resolve(duplicate) == newBone);
+        assertTrue(helper, "and so does the root bone",
+                copied.rootBone().resolve(duplicate) == newBone);
+        assertTrue(helper, "and the template still points at its own",
+                renderer.bones()[0].resolve(template) == bone);
         helper.succeed();
     }
     /**

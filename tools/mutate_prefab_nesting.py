@@ -101,6 +101,69 @@ MUTATIONS = [
      "src/main/java/com/lowdragmc/entitystudio/runtime/rpc/EsRpcArgTypes.java",
      "                out.utf(ref.component() == null ? \"\" : ref.component().toString());",
      "                out.utf(\"\");"),
+
+    # ---- P0.3: a copy keeps its ids; new ids re-point every reference on the saved data --------
+    (["*ESObjectTest*", "*EsRpcArgTypesTest*", "*PrefabInstanceTest*"],
+     "copy hands out new ids again",
+     PREFAB + "ESObject.java",
+     "    public ESObject copy() {\n        return copyInto(Map.of());",
+     "    public ESObject copy() {\n        return copyWithNewIds();"),
+
+    ("*PrefabInstanceTest*",
+     "instantiating is a copy with new ids",
+     PREFAB + "PrefabAssets.java",
+     "            return template == null ? null : template.copy();",
+     "            return template == null ? null : template.copyWithNewIds();"),
+
+    ("*ESObjectRefTest*",
+     "a copy with new ids leaves references naming the originals",
+     PREFAB + "ESObject.java",
+     "            clone.deserialize(remap.isEmpty() ? data : ESReferences.remap(data, remap));",
+     "            clone.deserialize(data);"),
+
+    ("*ESObjectTest*",
+     "a copy with new ids keeps the old ones",
+     PREFAB + "ESObject.java",
+     "        forEachInSubtree(object -> remap.put(object.uuid, UUID.randomUUID()));",
+     "        forEachInSubtree(object -> remap.put(object.uuid, object.uuid));"),
+
+    ("*ESReferencesTest*",
+     "the four-int form of a uuid is not recognised",
+     PREFAB + "ESReferences.java",
+     "        if (tag instanceof IntArrayTag ints && ints.size() == 4) {",
+     "        if (tag instanceof IntArrayTag ints && ints.size() == 5) {"),
+
+    ("*ESReferencesTest*",
+     "the string form of a uuid is not recognised",
+     PREFAB + "ESReferences.java",
+     "            UUID replacement = replacement(string.getAsString(), oldToNew);\n"
+     "            return replacement == null ? tag : StringTag.valueOf(replacement.toString());",
+     "            return tag;"),
+
+    ("*ESReferencesTest*",
+     "a list is copied without being walked",
+     PREFAB + "ESReferences.java",
+     "            for (Tag element : list) {\n                out.add(remapTag(element, oldToNew));",
+     "            for (Tag element : list) {\n                out.add(element.copy());"),
+
+    ("*ESReferencesTest*",
+     "an array the result keeps is the template's own",
+     PREFAB + "ESReferences.java",
+     "            return replacement == null ? tag.copy() : new IntArrayTag(",
+     "            return replacement == null ? tag : new IntArrayTag("),
+
+    ("*ESReferencesTest*",
+     "a compound is rewritten in place, template and all",
+     PREFAB + "ESReferences.java",
+     "            CompoundTag out = new CompoundTag();\n"
+     "            for (String key : compound.getAllKeys()) {\n"
+     "                out.put(key, remapTag(compound.get(key), oldToNew));\n"
+     "            }\n"
+     "            return out;",
+     "            for (String key : compound.getAllKeys()) {\n"
+     "                compound.put(key, remapTag(compound.get(key), oldToNew));\n"
+     "            }\n"
+     "            return compound;"),
 ]
 
 # (label, path, old, new)
@@ -110,6 +173,18 @@ GAMETEST_MUTATIONS = [
      PREFAB + "ESObject.java",
      "            standIn.setId(component.id());\n            addComponent(standIn);",
      "            addComponent(standIn);"),
+
+    # ---- P0.3 ----
+    ("the old nesting keeps ids, so two copies of one prefab in a tree answer to the same ones",
+     PREFAB + "PrefabInstanceComponent.java",
+     "        ESObject content = instantiated.copyWithNewIds();",
+     "        ESObject content = instantiated;"),
+
+    # ⚠️ No entry for the Animation Blueprint override bug (ReferenceVariableGameTest
+    # .anObjectOverrideReachesTheGraphOfEveryInstance): it needs "new ids AND a component that does
+    # not re-point its own references", and the second half no longer exists to mutate — references
+    # are re-pointed on the saved data for every component. That test was verified instead by
+    # running it against the pre-P0.3 code (f5cd09ae), where it is red.
 ]
 
 

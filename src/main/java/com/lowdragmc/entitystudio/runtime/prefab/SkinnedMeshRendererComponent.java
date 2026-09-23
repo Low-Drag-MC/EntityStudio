@@ -10,7 +10,6 @@ import org.joml.Matrix4f;
 
 import java.util.HashMap;
 import java.util.Map;
-import java.util.UUID;
 
 /**
  * Deforms a mesh by a set of bone objects — the Unity SkinnedMeshRenderer analog.
@@ -196,17 +195,6 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
     }
 
     // ---- inspector / serialization ----
-
-    @Override
-    public void remapReferences(Map<UUID, UUID> oldToNew) {
-        rootBone.remap(oldToNew);
-        for (ESObjectRef bone : bones) {
-            if (bone != null) {
-                bone.remap(oldToNew);
-            }
-        }
-        resolvedAgainst = null;
-    }
 
     /** Re-deriving the rig is deferred to {@link #rebindByName()}; this only drops the cache. */
     @Override

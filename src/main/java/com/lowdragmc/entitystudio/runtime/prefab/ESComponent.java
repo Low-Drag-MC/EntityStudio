@@ -9,7 +9,6 @@ import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -28,7 +27,7 @@ import java.util.UUID;
  * {@code @Configurable} fields into inspector rows and {@link IPersistedSerializable} writes the
  * same fields (plus {@code @Persisted} ones) to NBT, so the usual component declares its state once
  * and writes no serialization code. Annotations are here to remove boilerplate, not to be
- * mandatory: anything genuinely awkward to express — dynamic row counts, reference remapping,
+ * mandatory: anything genuinely awkward to express — dynamic row counts,
  * the replication payload — stays an ordinary method.
  *
  * <p>⚠️⚠️ <b>A field initialiser here must not touch a Minecraft registry</b> — no
@@ -814,16 +813,6 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      * time this is called the mover has cleared the one and wound the other back.
      */
     public void onSimulationRollback() {
-    }
-
-    /**
-     * Rewrites this component's {@link ESObjectRef}s after a deep copy re-minted the tree's uuids.
-     *
-     * <p>Instantiating a prefab has to leave every internal reference pointing inside the new
-     * instance; a reference left pointing at the template would make a thousand entities share one
-     * character's bones.
-     */
-    public void remapReferences(Map<UUID, UUID> oldToNew) {
     }
 
     // ---- authored data (the asset) ----

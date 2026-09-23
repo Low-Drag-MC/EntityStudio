@@ -134,7 +134,7 @@ public final class PreviewRig {
         if (template == null) {
             return null;
         }
-        ESObject modelRoot = template.deepCopy();
+        ESObject modelRoot = template.copy();
         stripToRig(modelRoot);
         root.addChild(modelRoot);
         return modelRoot;

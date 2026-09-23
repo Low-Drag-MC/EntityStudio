@@ -220,6 +220,50 @@ public final class PrefabInstanceGameTest {
         helper.succeed();
     }
 
+    /**
+     * <b>One prefab nested twice in one tree: each copy's references stay in that copy.</b>
+     *
+     * <p>Two swords, one on each hand. Every lookup by id is scoped to the tree's root, so if both
+     * swords answered to the same ids the second sword's rig would resolve to the first sword's grip —
+     * a perfectly plausible-looking bone, on the wrong hand. Instantiation keeps ids now, so the
+     * nesting has to hand out new ones itself.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPrefabNestedTwiceKeepsEachCopysReferencesInThatCopy(GameTestHelper helper) {
+        Map<ResourceLocation, ESObject> library = installLibrary();   // registers the shipped kinds
+        ESObject sword = imported("sword");
+        ESObject grip = new ESObject("grip");
+        sword.addChild(grip);
+        sword.addComponent(new com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent())
+                .setRootBoneRef(new com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef(grip));
+        ESObject character = imported("character");
+        for (String hand : new String[]{"hand.L", "hand.R"}) {
+            ESObject mount = new ESObject(hand);
+            mount.addComponent(new PrefabInstanceComponent()).setPrefabId(id("sword"));
+            character.addChild(mount);
+        }
+        library.put(id("character"), character);
+        library.put(id("sword"), sword);
+
+        PrefabInstance instance = home.instantiate(id("character"));
+        assertTrue(helper, "the character instantiated", instance != null);
+        instance.updateTick();
+
+        ESObject root = instance.root();
+        for (String hand : new String[]{"hand.L", "hand.R"}) {
+            ESObject expanded = root.findByName(hand).getComponent(PrefabInstanceComponent.class).expanded();
+            assertTrue(helper, "the sword on " + hand + " expanded", expanded != null);
+            ESObject ownGrip = expanded.findByName("grip");
+            ESObject resolved = expanded.getComponent(
+                    com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent.class)
+                    .rootBone().resolve(root);
+            assertTrue(helper, "the sword on " + hand + " is rigged to its own grip, not the other sword's",
+                    resolved == ownGrip);
+        }
+        helper.succeed();
+    }
+
     /** Tier 3 carries only what a component opted into — not every component's asset data. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

@@ -476,7 +476,7 @@ class ESComponentLifecycleTest {
     /**
      * <b>Instantiating carries the switches across.</b>
      *
-     * <p>Every entity in the world gets its tree from {@link ESObject#deepCopy()}, not from NBT — so
+     * <p>Every entity in the world gets its tree from {@link ESObject#copy()}, not from NBT — so
      * a copy that reset the flags would give a boss's second phase, authored off, to every boss that
      * ever spawns, switched on. The NBT round trip above says nothing about this path.
      */
@@ -490,7 +490,7 @@ class ESComponentLifecycleTest {
         phaseTwo.setEnabled(false);
         hidden.setVisible(false);
 
-        ESObject copy = root.deepCopy();
+        ESObject copy = root.copy();
 
         assertFalse(copy.findByName("phase two").isEnabled(), "authored off, and it stays off");
         assertFalse(copy.findByName("hidden").isVisible());
@@ -513,7 +513,7 @@ class ESComponentLifecycleTest {
         Diary authored = root.addComponent(new Diary());
         authored.setEnabled(false);
 
-        ESObject copy = root.deepCopy();
+        ESObject copy = root.copy();
 
         Diary copied = copy.getComponent(Diary.class);
         assertNotNull(copied, "the type is registered, so the component came across at all");

@@ -405,25 +405,6 @@ public class ScriptComponent extends ESComponent
         }
     }
 
-    /** The prefab copies its objects with new uuids; the references follow (like every other component's). */
-    @Override
-    public void remapReferences(Map<UUID, UUID> oldToNew) {
-        for (Map.Entry<String, CompoundTag> entry : variableOverrides.entrySet()) {
-            ScriptVariableKinds.Kind kind = ScriptVariableKinds.kindOf(entry.getValue());
-            if (kind == null || !kind.isReference()) {
-                continue;
-            }
-            Object stored = ScriptVariableKinds.unwrap(entry.getValue(), null);
-            if (stored != null) {
-                entry.setValue(ScriptVariableKinds.wrap(kind, kind.remap(stored, oldToNew), null));
-            }
-        }
-        EsScriptRunner active = runner;
-        if (active != null) {
-            applyOverrides(active);
-        }
-    }
-
     @Nullable
     private ESObject root() {
         return owner == null ? null : owner.root();

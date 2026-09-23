@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 import net.minecraft.nbt.StringTag;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -15,8 +14,10 @@ import java.util.UUID;
  * something suitable. The point is that the dependency is visible in the inspector and settable by
  * dragging, instead of being inferred from where the object happens to sit.
  *
- * <p>Instantiating a prefab re-mints every uuid, so references are rewritten as part of the copy
- * ({@link ESObject#deepCopy()}): an instance points at its own objects, not at the template's.
+ * <p>Instantiating a prefab keeps every uuid ({@link ESObject#copy()}), so a reference needs no
+ * rewriting: resolved against the instance's own root it finds the instance's own object, not the
+ * template's. The operations that do hand out new uuids re-point references on the saved data, for
+ * every component at once ({@link ESReferences}).
  */
 public final class ESObjectRef {
 
@@ -63,16 +64,6 @@ public final class ESObjectRef {
     @Nullable
     public ESObject resolve(@Nullable ESObject searchRoot) {
         return target == null || searchRoot == null ? null : searchRoot.findByUuid(target);
-    }
-
-    /** Points at the copy of whatever it pointed at, after a deep copy re-minted the uuids. */
-    public void remap(Map<UUID, UUID> oldToNew) {
-        if (target != null) {
-            UUID replacement = oldToNew.get(target);
-            if (replacement != null) {
-                target = replacement;
-            }
-        }
     }
 
     public StringTag serialize() {

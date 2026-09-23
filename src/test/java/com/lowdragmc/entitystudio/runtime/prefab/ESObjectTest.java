@@ -350,8 +350,13 @@ class ESObjectTest {
         }
     }
 
+    /**
+     * A copy is a separate tree that answers to the same ids — every instance of a prefab calls its
+     * hand by the hand's id, which is what lets a reference sent from one copy name something in
+     * another (doc 42 §2.5).
+     */
     @Test
-    void deepCopyIsIndependentAndReIdentified() {
+    void aCopyIsIndependentAndKeepsItsIdentity() {
         ESComponents.register("fake_pose", () -> new FakePose(twoJointSkeleton()));
         ESObject root = new ESObject("root");
         root.setUnitHeight(2.5f);
@@ -360,9 +365,10 @@ class ESObjectTest {
         child.transform().localPosition(1, 2, 3);
         root.addChild(child);
 
-        ESObject copy = root.deepCopy();
+        ESObject copy = root.copy();
         assertNotSame(root, copy);
-        assertNotEquals(root.uuid(), copy.uuid(), "instances are distinct objects");
+        assertEquals(root.uuid(), copy.uuid(), "the same object, in another tree");
+        assertEquals(child.uuid(), copy.childObjects().getFirst().uuid());
         assertEquals(2.5f, copy.unitHeight(), 1e-6f);
         assertEquals(1, copy.childObjects().size());
         assertNotSame(root.childObjects().getFirst(), copy.childObjects().getFirst());
@@ -370,6 +376,20 @@ class ESObjectTest {
         copy.childObjects().getFirst().transform().localPosition(9, 9, 9);
         assertEquals(1f, root.childObjects().getFirst().transform().localPosition().x, 1e-6f,
                 "mutating the copy must not touch the original");
+    }
+
+    /** The copy that goes beside its original in one tree: every object answers to a new id. */
+    @Test
+    void aCopyWithNewIdsIsReIdentifiedThroughout() {
+        ESObject root = new ESObject("root");
+        ESObject child = new ESObject("child");
+        root.addChild(child);
+
+        ESObject copy = root.copyWithNewIds();
+
+        assertNotEquals(root.uuid(), copy.uuid());
+        assertNotEquals(child.uuid(), copy.childObjects().getFirst().uuid(), "all the way down");
+        assertNotEquals(copy.uuid(), copy.childObjects().getFirst().uuid(), "and each its own");
     }
 
     /** Derived objects are a view (bone mirrors, nested prefab content), never asset content. */

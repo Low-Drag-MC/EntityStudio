@@ -1149,9 +1149,10 @@ public final class EsScriptNodes {
      * {@code ESObject} or an {@code ESComponent}, so that is what the entry hands the graph.
      *
      * <p>⚠️ <b>Against the receiver's own tree</b>, which is the whole reason these travel as
-     * references at all — the same uuid on two entities is two different objects, and after a
-     * {@code deepCopy} it is not even the same uuid ({@code EsRpcArgTypes}). Resolving against the
-     * sender's would be resolving against a tree this side does not have.
+     * references at all — the same uuid on two entities is two different objects: every copy of a
+     * prefab calls its hand by the same id ({@code ESObject.copy}), so the id names "the hand" and the
+     * receiver's tree decides whose. Resolving against the sender's would be resolving against a tree
+     * this side does not have.
      *
      * <p>Null is a legitimate answer and always was: the entity may have died or never have been
      * sent to this client, and a reference may name a part of the tree this copy does not have. A

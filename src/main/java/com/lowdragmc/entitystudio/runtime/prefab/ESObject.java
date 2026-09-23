@@ -46,8 +46,10 @@ public class ESObject implements ESTarget {
     private String name;
     /**
      * Stable identity, persisted. Survives save/load so references and the editor's scene-graph
-     * mirror can address an object across sessions; {@link #deepCopy()} mints new ones, because two
-     * instances of the same prefab are two objects.
+     * mirror can address an object across sessions — and survives instantiation too
+     * ({@link #copy()}), so every copy of a prefab, on either side of the wire, calls the same object
+     * by the same id. Only {@link #copyWithNewIds()} mints new ones, for a copy that has to live
+     * beside its original in one tree.
      */
     private UUID uuid = UUID.randomUUID();
     /**
@@ -128,7 +130,7 @@ public class ESObject implements ESTarget {
      * a missed maintenance path here is silent, and silence is what this project keeps paying for.
      *
      * <p>Null means <b>nobody owns this tree</b>: a subtree that has been detached, a tree part-way
-     * through {@link #deepCopy()}, an object built by hand and not yet adopted. Components resolve
+     * through {@link #copy()}, an object built by hand and not yet adopted. Components resolve
      * nothing in that state, which is the honest answer — there is no side, so there is no library
      * they could correctly be asked about.
      */
@@ -1015,27 +1017,47 @@ public class ESObject implements ESTarget {
     // ---- copying ----
 
     /**
-     * A fresh, fully independent tree — what instantiating a prefab means (doc 17 §6).
+     * <b>The same tree, again</b> — an independent copy whose objects and components keep their ids.
+     * What instantiating a prefab into the world means (doc 17 §6, doc 42 §2.5).
      *
      * <p>Components are copied through their own NBT, which is the only definition of a component's
-     * state that already exists and is guaranteed to stay in step with saving. Uuids are re-minted:
-     * two instances of one prefab are two objects, and a nested prefab used twice in the same tree
-     * would otherwise carry duplicate identities.
+     * state that already exists and is guaranteed to stay in step with saving.
+     *
+     * <p>⚠️ <b>Ids are kept, and that is the point, not a shortcut.</b> They used to be re-minted per
+     * copy, which meant every copy of one prefab — the server's and the client's of the same entity
+     * included — named its hand by a different uuid: an object reference sent over the wire named
+     * something the receiver did not have, and every component holding a reference had to remember to
+     * rewrite it after the copy, which one of them (the Animation Blueprint) never did. Unreal addresses
+     * a component on the network by its authored name for the same reason
+     * ({@code UActorComponent::IsNameStableForNetworking}). Two trees sharing ids is fine: every lookup
+     * by id is scoped to one tree's root.
+     *
+     * <p>Where a tree has to receive a <i>second</i> copy of the same content — an author duplicating
+     * something — that is {@link #copyWithNewIds()}.
      */
-    public ESObject deepCopy() {
-        Map<UUID, UUID> remap = new HashMap<>();
-        ESObject copy = copyInto(remap);
-        copy.forEachInSubtree(object -> {
-            for (ESComponent component : object.components) {
-                component.remapReferences(remap);
-            }
-        });
-        return copy;
+    public ESObject copy() {
+        return copyInto(Map.of());
     }
 
+    /**
+     * An independent copy whose objects all get <b>new</b> ids, with every reference inside it
+     * re-pointed at the copy's own objects ({@link ESReferences}) — for when the copy is going into a
+     * tree that may already hold the original, where two objects answering to one id would make
+     * every lookup by id answer with whichever came first.
+     *
+     * <p>Component ids are kept: a component is addressed through its object, and the object's id is
+     * new.
+     */
+    public ESObject copyWithNewIds() {
+        Map<UUID, UUID> remap = new HashMap<>();
+        forEachInSubtree(object -> remap.put(object.uuid, UUID.randomUUID()));
+        return copyInto(remap);
+    }
+
+    /** @param remap old → new object ids; empty keeps every id */
     private ESObject copyInto(Map<UUID, UUID> remap) {
         ESObject copy = new ESObject(name);
-        remap.put(uuid, copy.uuid);
+        copy.uuid = remap.getOrDefault(uuid, uuid);
         copy.enabled = enabled;
         copy.visible = visible;
         copy.derived = derived;
@@ -1050,10 +1072,10 @@ public class ESObject implements ESTarget {
                 // instance of a prefab lose what its template had faithfully kept
                 clone = new UnknownComponent(component.type());
             }
-            clone.deserialize(component.serialize());
-            // the copy's component is that component, in another tree — the same as the objects'
-            // uuids would be if this still re-minted them. ⚠️ Before addComponent: the server swap in
-            // there takes the id it finds
+            CompoundTag data = component.serialize();
+            clone.deserialize(remap.isEmpty() ? data : ESReferences.remap(data, remap));
+            // the copy's component is that component, in another tree. ⚠️ Before addComponent: the
+            // server swap in there takes the id it finds
             clone.setId(component.id());
             copy.addComponent(clone);
         }

@@ -151,7 +151,7 @@ class ESComponentIdTest {
     @Test
     void aCopyKeepsEveryComponentsId() {
         ESObject object = withTags(2);
-        ESObject copy = object.deepCopy();
+        ESObject copy = object.copy();
         for (int i = 0; i < 2; i++) {
             assertEquals(object.components().get(i).id(), copy.components().get(i).id());
         }

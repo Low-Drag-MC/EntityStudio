@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Instantiating a prefab: a deep copy that shares its assets and shares nothing mutable.
+ * Instantiating a prefab: a copy that shares its assets, shares nothing mutable, and keeps its ids.
  *
  * <p>What used to be here alongside it — applying a replicated state tag addressed by object and
  * component name — is gone. That form of state is bytes addressed by slot now, and its tests are in
@@ -66,6 +66,30 @@ class PrefabInstanceTest {
         a.root().childObjects().getFirst().transform().localPosition(9, 9, 9);
         assertEquals(0f, template.childObjects().getFirst().transform().localPosition().x, 1e-6f);
         assertEquals(0f, b.root().childObjects().getFirst().transform().localPosition().x, 1e-6f);
+    }
+
+    /**
+     * <b>Every instance of a prefab calls each of its objects by the same id</b> — through the
+     * library's real instantiate path, which is the one both sides of an entity take.
+     *
+     * <p>This is what makes a reference sent from the server's copy of an entity mean something on
+     * the client's copy. {@code ESObjectTest} pins that {@code copy()} keeps ids; this pins that
+     * instantiating <i>is</i> that copy, and not one that hands out new ones.
+     */
+    @Test
+    void everyInstanceAnswersToTheTemplatesIds() {
+        ESObject template = new ESObject("character");
+        ESObject body = new ESObject("body");
+        template.addChild(body);
+        library.put(id("character"), template);
+
+        PrefabInstance a = home.instantiate(id("character"));
+        PrefabInstance b = home.instantiate(id("character"));
+
+        assertEquals(template.uuid(), a.root().uuid());
+        assertEquals(a.root().uuid(), b.root().uuid());
+        assertEquals(body.uuid(), a.root().childObjects().getFirst().uuid());
+        assertEquals(body.uuid(), b.root().childObjects().getFirst().uuid());
     }
 
     @Test

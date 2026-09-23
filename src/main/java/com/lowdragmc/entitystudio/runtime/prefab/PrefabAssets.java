@@ -277,7 +277,7 @@ public final class PrefabAssets {
                 return builtIn;
             }
             ESObject template = prefabTemplate(ref);
-            return template == null ? null : template.deepCopy();
+            return template == null ? null : template.copy();
         }
     }
 

@@ -806,4 +806,130 @@ public final class ReferenceVariableGameTest {
                 baked.variables().getFirst().type());
         helper.succeed();
     }
+
+    /**
+     * <b>An object an author picked for a blueprint's variable is what the graph of every entity
+     * built from the prefab reads</b> — its own copy of that object.
+     *
+     * <p>⚠️ It was what none of them read. The override names the object by uuid; instantiating used
+     * to give every copy new uuids and leave each component to rewrite its own references afterwards.
+     * The Script did; the Animation Blueprint, holding the same kind of override, never did — so on
+     * every entity in the world the override named the template's object and the graph read nothing,
+     * while the editor, whose document is not a copy, looked perfect. Copies keep their ids now
+     * (doc 42 §2.5). This goes through the library's real instantiate path, so it catches either half
+     * coming back.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anObjectOverrideReachesTheGraphOfEveryInstance(GameTestHelper helper) {
+        AnimationBlueprint blueprint = ESGameTestHelpers.blueprint(new AnimGraph(true));
+        var target = blueprint.addVariable(com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles.OBJECT);
+        blueprint.renameVariable(target, "Target");
+        target.setScope(com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope.EXPOSED);
+        CompoundTag ir = AnimGraphIRCodec.write(AnimGraphFrontend.translate(blueprint));
+        net.minecraft.nbt.ListTag exposed =
+                com.lowdragmc.entitystudio.runtime.animation.ExposedVariables.write(blueprint.variables());
+
+        // the template, authored the way the editor authors it: on a live tree
+        net.minecraft.resources.ResourceLocation id =
+                net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("estest", "abp_object_override");
+        ESObject template = new ESObject("root");
+        ESObject hand = new ESObject("hand");
+        template.addChild(hand);
+        // ⚠️ A blueprint name of its own: a binding is cached under (blueprint, skeleton) and shared,
+        // and the other tests here call theirs "bp" — whose one reference lane is named "Walk"
+        String blueprintRef = "bp_object_override";
+        var library = withTemplate(ESGameTestHelpers.blueprintLibrary(blueprintRef, ir, exposed), id, template);
+        AnimationBlueprintComponent authored = new AnimationBlueprintComponent();
+        authored.setBlueprintRef(blueprintRef);
+        authored.setSkeletonRef("s");
+        template.addComponent(authored);
+        PrefabInstance.in(library).editor(true).adopt(template);
+        authored.resolveNow();
+        AnimGraphInstance authoredGraph = authored.instance();
+        assertTrue(helper, "the template's graph built", authoredGraph != null);
+        assertTrue(helper, "and has a reference lane for the variable (IR variables "
+                        + AnimGraphIRCodec.read(ir).variables() + ", refs " + authoredGraph.refCount() + ")",
+                authoredGraph.refIndex("Target") >= 0);
+        authored.setVariable("Target", hand);
+        assertTrue(helper, "the author's pick is kept as a reference: " + authored.variableOverride("Target"),
+                authored.variableOverride("Target") instanceof com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef);
+        assertTrue(helper, "and the template's own graph reads it",
+                authoredGraph.getRef(authoredGraph.refIndex("Target")) == hand);
+
+        // an entity's tree: the library's copy of that template
+        PrefabInstance instance = PrefabInstance.in(library).instantiate(id);
+        assertTrue(helper, "the prefab instantiated", instance != null);
+        AnimationBlueprintComponent copied = instance.root().getComponent(AnimationBlueprintComponent.class);
+        copied.resolveNow();
+        AnimGraphInstance graph = copied.instance();
+        assertTrue(helper, "the copy's graph built", graph != null);
+        int lane = graph.refIndex("Target");
+        assertTrue(helper, "the variable has a reference lane", lane >= 0);
+        ESObject copiedHand = instance.root().findByName("hand");
+        assertTrue(helper, "the copy's graph reads the copy's own hand — not the template's, not nothing: "
+                        + graph.getRef(lane),
+                graph.getRef(lane) == copiedHand && copiedHand != hand);
+        helper.succeed();
+    }
+
+    /** {@code inner}, which also knows one prefab: {@code template} under {@code id}. */
+    private static com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver withTemplate(
+            com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver inner,
+            net.minecraft.resources.ResourceLocation id, ESObject template) {
+        // ⚠️ every method forwarded, the defaults included: a stub that left one to its default
+        // would answer null where the library it wraps has an answer, and the blueprint's exposed
+        // variables are exactly such a default
+        return new com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver() {
+            @Override
+            public com.lowdragmc.entitystudio.core.mesh.Mesh mesh(String ref) {
+                return inner.mesh(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.material.MaterialData material(String ref) {
+                return inner.material(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.clip.Clip clip(String ref) {
+                return inner.clip(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.skeleton.Skeleton skeleton(String ref) {
+                return inner.skeleton(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.clip.BlendSpace blendSpace(String ref) {
+                return inner.blendSpace(ref);
+            }
+
+            @Override
+            public CompoundTag blueprintIr(String ref) {
+                return inner.blueprintIr(ref);
+            }
+
+            @Override
+            public CompoundTag blueprintEventGraph(String ref) {
+                return inner.blueprintEventGraph(ref);
+            }
+
+            @Override
+            public net.minecraft.nbt.ListTag blueprintExposedVariables(String ref) {
+                return inner.blueprintExposedVariables(ref);
+            }
+
+            @Override
+            public ESObject prefabTemplate(net.minecraft.resources.ResourceLocation ref) {
+                return id.equals(ref) ? template : inner.prefabTemplate(ref);
+            }
+
+            @Override
+            public String displayName(String ref) {
+                return inner.displayName(ref);
+            }
+        };
+    }
 }

@@ -29,8 +29,8 @@ public final class ESAccessors {
         }
         registered = true;
 
-        // A copy has to be a NEW ref: ESObjectRef is mutable (remap rewrites it in place), so a
-        // shared instance would let a deep copy's uuid remap reach back into the template.
+        // A copy has to be a NEW ref: ESObjectRef is mutable (set / clear rewrite it in place), so a
+        // shared instance would let an edit to a copy reach back into the template.
         AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(ESObjectRef.class)
                 .codec(ESObjectRef.CODEC)
                 .streamCodec(ByteBufCodecs.STRING_UTF8.map(

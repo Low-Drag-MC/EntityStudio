@@ -20,13 +20,17 @@ import java.util.UUID;
  *
  * <h2>⚠️ A reference resolves against the RECEIVER's own tree</h2>
  *
- * <p>An {@link ESObjectRef} is a uuid within one prefab instance and an {@link ESComponentRef} is a
- * slot within one object. Neither is a global address: the same uuid on two entities is two
- * different objects, and after {@code deepCopy} it is not even the same uuid. So what crosses is
- * "the object at this place in <b>your</b> copy", which is exactly right for the case these exist
- * for — one prefab's script telling another copy of the same prefab which of its own bones or
- * components to act on — and wrong for "that object over there". For that, send the
- * {@link #ENTITY} as well and resolve the reference against its tree.
+ * <p>An {@link ESObjectRef} is a uuid within one prefab instance and an {@link ESComponentRef} adds
+ * a component id within one object. Neither is a global address: every copy of a prefab — the
+ * server's and the client's of one entity, and every other entity built from it — calls the same
+ * object by the same id ({@code ESObject.copy}), so the same uuid on two entities is two different
+ * objects. What crosses is therefore "the object at this place in <b>your</b> copy", which is exactly
+ * right for the case these exist for — one prefab's script telling another copy of the same prefab
+ * which of its own bones or components to act on — and wrong for "that object over there". For
+ * that, send the {@link #ENTITY} as well and resolve the reference against its tree.
+ *
+ * <p>⚠️ That sentence was not true until copies kept their ids: each side used to re-mint every
+ * uuid on its own copy, so a reference sent by one side named nothing the other side had.
  *
  * <p>{@link #ENTITY} itself is an id, resolved on arrival in the receiver's level. An entity that
  * has since died, or one the receiving client cannot see, arrives as null — which a handler has to

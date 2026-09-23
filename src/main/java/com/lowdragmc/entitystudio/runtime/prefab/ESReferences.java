@@ -1,0 +1,90 @@
+package com.lowdragmc.entitystudio.runtime.prefab;
+
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.IntArrayTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
+
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * <b>Re-points every object reference in a piece of saved component data</b> — for the two operations
+ * that give a tree's objects new ids: an author duplicating something, and a nested prefab being
+ * placed inside another (doc 42 §2.6).
+ *
+ * <h2>Why on the saved data, and for every component at once</h2>
+ *
+ * <p>It used to be a method each component had to override, and remember to: a skinned mesh rewrote
+ * its bones, a script its variables — and the Animation Blueprint, which holds the same kind of
+ * variables, never did, so an object reference an author set on one pointed at nothing on every
+ * entity in the world. A rule that has to be remembered per class is a rule some class forgets.
+ *
+ * <p>Working on the saved form instead reaches everything a component persists — annotated fields,
+ * lists of them, and the hand-written maps under {@code _additional} — without the component doing
+ * anything. It is the shape of Unreal's instancing graph, which re-points every object pointer that
+ * names a subobject of the template, whoever holds it.
+ *
+ * <h2>What counts as a reference</h2>
+ *
+ * <p>A value that <b>is</b> the id of an object in the map: the string form ({@link ESObjectRef}
+ * writes a bare uuid string) or the four-int form ({@code putUUID}, which {@link ESComponentRef} uses).
+ * Nothing else is touched. That is an exact identity match on a 122-bit random value, not a guess —
+ * a value that is not a reference cannot equal an object's uuid unless it was copied from it, which
+ * is to say unless it is one.
+ */
+public final class ESReferences {
+
+    /** The length of {@code UUID.toString()}; anything else is not the string form of one. */
+    private static final int UUID_STRING_LENGTH = 36;
+
+    private ESReferences() {
+    }
+
+    /**
+     * A copy of {@code data} with every reference to a key of {@code oldToNew} replaced by its value.
+     * The input is not modified — it is usually a template's, and a template is never written to.
+     */
+    public static CompoundTag remap(CompoundTag data, Map<UUID, UUID> oldToNew) {
+        return (CompoundTag) remapTag(data, oldToNew);
+    }
+
+    private static Tag remapTag(Tag tag, Map<UUID, UUID> oldToNew) {
+        if (tag instanceof CompoundTag compound) {
+            CompoundTag out = new CompoundTag();
+            for (String key : compound.getAllKeys()) {
+                out.put(key, remapTag(compound.get(key), oldToNew));
+            }
+            return out;
+        }
+        if (tag instanceof ListTag list) {
+            ListTag out = new ListTag();
+            for (Tag element : list) {
+                out.add(remapTag(element, oldToNew));
+            }
+            return out;
+        }
+        if (tag instanceof StringTag string) {
+            UUID replacement = replacement(string.getAsString(), oldToNew);
+            return replacement == null ? tag : StringTag.valueOf(replacement.toString());
+        }
+        if (tag instanceof IntArrayTag ints && ints.size() == 4) {
+            UUID replacement = oldToNew.get(UUIDUtil.uuidFromIntArray(ints.getAsIntArray()));
+            return replacement == null ? tag.copy() : new IntArrayTag(UUIDUtil.uuidToIntArray(replacement));
+        }
+        return tag.copy();
+    }
+
+    private static UUID replacement(String value, Map<UUID, UUID> oldToNew) {
+        if (value.length() != UUID_STRING_LENGTH) {
+            return null;
+        }
+        try {
+            return oldToNew.get(UUID.fromString(value));
+        } catch (IllegalArgumentException notAUuid) {
+            return null;
+        }
+    }
+}

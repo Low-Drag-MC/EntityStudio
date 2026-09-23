@@ -46,7 +46,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
  * tick the ordering is a statement rather than a coincidence, and the branch is gone.
  *
  * <p><b>Producers here go through a deep copy, like every other component.</b> A prefab is
- * instantiated by {@code ESObject.deepCopy}, which re-creates each component through
+ * instantiated by {@code ESObject.copy}, which re-creates each component through
  * {@code ESComponents.create} and an NBT round trip — so a test component has to be registered and
  * has to persist what it was configured with, and the live one is never the object the test built.
  * Getting that wrong produces a producer that exists and asks for nothing, which is indistinguishable

@@ -168,10 +168,14 @@ public class PrefabInstanceComponent extends ESComponent {
         if (id == null || owner == null) {
             return;
         }
-        ESObject content = assets().instantiate(id);
-        if (content == null) {
+        ESObject instantiated = assets().instantiate(id);
+        if (instantiated == null) {
             return;
         }
+        // ⚠️ New ids, unlike every other instantiation: this puts a prefab's content INSIDE another
+        // tree, which may already hold a copy of the same prefab — two swords on two hands — and a
+        // tree answering to one id twice resolves every reference to whichever came first
+        ESObject content = instantiated.copyWithNewIds();
         content.setDerived(true);
         content.setPrefabBoundary(true);
         matchUnitScale(content);

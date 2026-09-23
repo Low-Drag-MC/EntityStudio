@@ -22,9 +22,7 @@ import org.jetbrains.annotations.Nullable;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -44,8 +42,9 @@ import java.util.function.Supplier;
  *       becomes the live object of this tree;</li>
  *   <li>stored form → the Details row ({@link Kind#row}).</li>
  * </ul>
- * A reference kind ({@link Kind#isReference}) is also remapped when a prefab is copied and
- * re-resolved when the tree changes shape.
+ * A reference kind ({@link Kind#isReference}) is re-resolved when the tree changes shape. It needs
+ * nothing when a prefab is copied — a copy keeps its ids — and when new ids are handed out, the saved
+ * form is re-pointed with everything else a component persists ({@code ESReferences}).
  *
  * <p>Built in: an {@code ESObject} ({@link ESObjectRef}), an {@code ESComponent}
  * ({@link ESComponentRef}), every asset kind ({@code EsAssetTypeHandles}: the library path, a
@@ -76,12 +75,7 @@ public final class ScriptVariableKinds {
         @Nullable
         Object resolve(Object stored, @Nullable ESObject root);
 
-        /** A prefab copy re-minted its uuids: the stored form that points at the copy. */
-        default Object remap(Object stored, Map<UUID, UUID> oldToNew) {
-            return stored;
-        }
-
-        /** Whether the stored form points into the tree, and so must follow copies and shape changes. */
+        /** Whether the stored form points into the tree, and so must follow shape changes. */
         default boolean isReference() {
             return false;
         }
@@ -206,12 +200,6 @@ public final class ScriptVariableKinds {
         }
 
         @Override
-        public Object remap(Object stored, Map<UUID, UUID> oldToNew) {
-            ((ESObjectRef) stored).remap(oldToNew);
-            return stored;
-        }
-
-        @Override
         public boolean isReference() {
             return true;
         }
@@ -262,12 +250,6 @@ public final class ScriptVariableKinds {
         @Override
         public Object resolve(Object stored, @Nullable ESObject root) {
             return ((ESComponentRef) stored).resolve(root);
-        }
-
-        @Override
-        public Object remap(Object stored, Map<UUID, UUID> oldToNew) {
-            ((ESComponentRef) stored).remap(oldToNew);
-            return stored;
         }
 
         @Override

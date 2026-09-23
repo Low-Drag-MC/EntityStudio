@@ -110,11 +110,11 @@ class PrefabInstanceTreeTest {
     }
 
     @Test
-    void aDeepCopyIsNotOwnedByTheTreeItWasCopiedFrom() {
+    void aCopyIsNotOwnedByTheTreeItWasCopiedFrom() {
         ESObject root = rig("character");
         PrefabInstance tree = adopt(root);
 
-        ESObject copy = root.deepCopy();
+        ESObject copy = root.copy();
 
         assertWholeTree(copy, null);
         assertWholeTree(root, tree);

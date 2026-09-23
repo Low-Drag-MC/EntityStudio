@@ -9,7 +9,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
 import java.util.Map;
-import java.util.UUID;
 
 /**
  * What every pose-producing component shares: the rig it drives, stated rather than searched for.
@@ -223,17 +222,6 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     @Override
     public void onDetach() {
         releaseBones();
-    }
-
-    @Override
-    public void remapReferences(Map<UUID, UUID> oldToNew) {
-        rootBone.remap(oldToNew);
-        for (ESObjectRef bone : bones) {
-            if (bone != null) {
-                bone.remap(oldToNew);
-            }
-        }
-        driven = new ESObject[0];
     }
 
     /** The rig references were just replaced, so whatever they were driving is no longer ours. */

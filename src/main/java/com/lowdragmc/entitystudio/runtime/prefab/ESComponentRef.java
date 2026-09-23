@@ -4,7 +4,6 @@ import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -83,16 +82,6 @@ public final class ESComponentRef {
             }
         }
         return null;
-    }
-
-    /** Points at the copy's object, after a deep copy re-minted the uuids. */
-    public void remap(Map<UUID, UUID> oldToNew) {
-        if (object != null) {
-            UUID replacement = oldToNew.get(object);
-            if (replacement != null) {
-                object = replacement;
-            }
-        }
     }
 
     public CompoundTag serialize() {

@@ -86,6 +86,32 @@ class EsRpcArgTypesTest {
     }
 
     /**
+     * <b>Across two copies, which is what the two sides of one entity are.</b> The server and the
+     * client each build their tree by copying the same prefab; an address sent by one has to name the
+     * corresponding object in the other.
+     *
+     * <p>⚠️ It did not, until copies kept their ids: each side re-minted every uuid on its own copy,
+     * so what arrived named nothing the receiver had — while the test above, which sends and resolves
+     * within one tree, stayed green.
+     */
+    @Test
+    void anAddressSentFromOneCopyOfAPrefabFindsTheSameObjectInAnother() {
+        ESObject template = new ESObject("Root");
+        ESObject templateHand = new ESObject("Hand");
+        template.addChild(templateHand);
+        templateHand.addComponent(new Slot("estest:slot_a"));
+        ESObject sender = template.copy();
+        ESObject receiver = template.copy();
+
+        Object[] back = roundTrip(RpcArgs.of(EsRpcArgTypes.OBJECT_REF, EsRpcArgTypes.COMPONENT_REF),
+                sender.findByName("Hand"), sender.findByName("Hand").components().getFirst());
+
+        ESObject receiversHand = receiver.findByName("Hand");
+        assertSame(receiversHand, ((ESObjectRef) back[0]).resolve(receiver));
+        assertSame(receiversHand.components().getFirst(), ((ESComponentRef) back[1]).resolve(receiver));
+    }
+
+    /**
      * An entity is a network id, and the receiver looks it up in its own level. Null when it is not
      * there — which is the answer a handler has to expect anyway, since the entity may have died.
      */

@@ -320,7 +320,7 @@ class ESComponentTypeTest {
     /**
      * <b>A copy keeps an unknown kind as a load does.</b>
      *
-     * <p>{@code deepCopy} used to ask the registry for a fresh instance and, getting none, drop the
+     * <p>A copy used to ask the registry for a fresh instance and, getting none, drop the
      * component — so a prefab template that had faithfully kept a stand-in handed out instances
      * without it. A server instantiating a prefab with a client-only component on it is exactly
      * that path.
@@ -334,7 +334,7 @@ class ESComponentTypeTest {
         unknown.deserialize(payload);
         object.addComponent(unknown);
 
-        ESObject copy = object.deepCopy();
+        ESObject copy = object.copy();
 
         assertEquals(1, copy.components().size(), "kept, not dropped");
         assertTrue(copy.components().get(0) instanceof UnknownComponent);

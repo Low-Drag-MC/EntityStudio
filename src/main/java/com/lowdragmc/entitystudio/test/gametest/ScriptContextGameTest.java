@@ -301,13 +301,12 @@ public final class ScriptContextGameTest {
                 copy.variableOverride("weapon") instanceof com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef ref
                         && weapon.uuid().equals(ref.target()));
 
-        java.util.UUID copied = java.util.UUID.randomUUID();
-        component.remapReferences(java.util.Map.of(weapon.uuid(), copied));
-        assertTrue(helper, "a prefab copy's uuid remap carries the reference along",
-                component.variableOverride("weapon") instanceof com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef ref
-                        && copied.equals(ref.target()));
+        // a reference to an object this tree does not hold — somebody else's, or one that was
+        // deleted — reads as nothing rather than as whatever happens to match
+        component.setVariable("weapon",
+                new com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef(new ESObject("elsewhere")));
         ESLevelRuntime.tick(entity);
-        assertTrue(helper, "which no object of this tree answers to, so the script reads null again",
+        assertTrue(helper, "a reference no object of this tree answers to reads null",
                 runner.variable("seenWeapon") == null);
 
         component.setVariable("weapon", weapon);
@@ -332,10 +331,10 @@ public final class ScriptContextGameTest {
     }
 
     /**
-     * A reference saved in a prefab points at the <b>template's</b> object; every instance gets its
-     * own copy of the tree with new uuids, and its script must read its own copy — not the
-     * template's object, not null. That is {@code remapReferences} on the instantiate path, end
-     * to end, rather than called by hand.
+     * A reference saved in a prefab names the <b>template's</b> object; every instance gets its own
+     * copy of the tree, and its script must read its own copy — not the template's object, not null.
+     * The copy keeps the ids ({@code ESObject.copy}), so the saved reference already names the
+     * instance's own object when resolved against the instance: this is that, end to end.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -358,7 +357,7 @@ public final class ScriptContextGameTest {
         ScriptComponent component = scriptOf(helper, instance);
         ESObject copy = component.owner().findByName("weapon");
         assertTrue(helper, "the instance has its own copy of the weapon", copy != null && copy != templateWeapon);
-        assertTrue(helper, "and the reference was remapped onto it: "
+        assertTrue(helper, "and the reference names it: "
                         + ((com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef) component.variableOverride("weapon")).target(),
                 copy.uuid().equals(((com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef) component.variableOverride("weapon")).target()));
         ESLevelRuntime.tick(instance);
@@ -1694,7 +1693,7 @@ public final class ScriptContextGameTest {
     /**
      * An exposed <b>ESComponent</b> variable: set to the brain's script component, the running
      * script reads that component; the component keeps it as a reference by object uuid and the
-     * component's own id, which survives its NBT and follows a uuid remap.
+     * component's own id, which survives its NBT.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1733,13 +1732,12 @@ public final class ScriptContextGameTest {
                 copy.variableOverride("brainScript") instanceof com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef ref
                         && scripts.get(1).id().equals(ref.component()));
 
-        java.util.UUID elsewhere = java.util.UUID.randomUUID();
-        root.remapReferences(java.util.Map.of(brain.uuid(), elsewhere));
-        assertTrue(helper, "a uuid remap carries it along",
-                root.variableOverride("brainScript") instanceof com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef ref
-                        && elsewhere.equals(ref.object()));
+        ESObject stranger = new ESObject("stranger");
+        ScriptComponent strangersScript = stranger.addComponent(new ScriptComponent());
+        root.setVariable("brainScript",
+                new com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef(strangersScript));
         ESLevelRuntime.tick(entity);
-        assertTrue(helper, "and, pointing at no object of this tree, the script reads null again",
+        assertTrue(helper, "pointing at no component of this tree, the script reads null",
                 runner.variable("seenComponent") == null);
         helper.succeed();
     }

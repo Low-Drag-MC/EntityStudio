@@ -81,7 +81,7 @@ public final class InspectorRefresh {
      * setter cannot tell those apart — but the caller can, and only one of them is an edit.
      *
      * <p>Without it, every prefab instantiated in the world rebuilt the editor's Inspector: six
-     * components call {@link #request()} from a setter, {@code ESObject.deepCopy} deserialises every
+     * components call {@link #request()} from a setter, {@code ESObject.copy} deserialises every
      * component of every object, and an entity mounting a prefab does that on the client tick. With
      * the editor open and anything selected, that reached
      * {@code Inspector.clear() -> UIElement.removeChild} from inside {@code ClientLevel.tickEntities}

@@ -118,7 +118,7 @@ class InspectorRefreshTest {
         ESObject template = skinnedRig();
         refreshes[0] = 0;
 
-        ESObject copy = template.deepCopy();
+        ESObject copy = template.copy();
 
         assertEquals(0, refreshes[0],
                 "instantiating a prefab must not rebuild the editor's inspector");

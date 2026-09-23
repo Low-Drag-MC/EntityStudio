@@ -184,10 +184,10 @@ public final class AttackWindowGameTest {
         Pig pig = pig(helper, at);
         // ⚠️ The rig is wired HERE, in the template, and not on the live tree afterwards — because
         // that is the path a real prefab takes. A prefab is instantiated by copying its template:
-        // the bone array is restored through the persisted field and remapped to the copy's ids
-        // (PoseSourceComponent.remapReferences), and setBones is never called on the component that
-        // ends up running. So this is the only arrangement in which binding has to happen where it
-        // really happens — when the component is enabled.
+        // the bone array is restored through the persisted field (the copy keeps the ids, so it
+        // names the copy's own bones), and setBones is never called on the component that ends up
+        // running. So this is the only arrangement in which binding has to happen where it really
+        // happens — when the component is enabled.
         var instance = MoverPrefabs.giveBody(pig, () -> {
             ESObject root = new ESObject("attacker");
             AnimationBlueprintComponent abp = new AnimationBlueprintComponent();
