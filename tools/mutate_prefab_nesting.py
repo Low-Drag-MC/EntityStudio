@@ -830,9 +830,83 @@ UITEST_MUTATIONS = [
      "            return () -> { };"),
 ]
 
+# (label, path, old, new) — each killable in es_prefab_variants (doc 42 §8: model prefabs, variants, Replace)
+VARIANT_UITEST_MUTATIONS = [
+    ("an Apply to a model prefab is offered like any other in the Hierarchy",
+     GUI + "view/HierarchyView.java",
+     "                    if (model) {\n                        sub.disabledLeaf(applyAll);",
+     "                    if (false) {\n                        sub.disabledLeaf(applyAll);"),
 
-def run_uitest(_entry=None):
-    """One `es_nested_prefab` through the parallel runner, as the suite runs; None when it passed.
+    ("a model prefab's Apply All in the Overrides list is left on",
+     GUI + "prefab/PrefabOverridesPanel.java",
+     "            applyAll.setActive(!model);\n",
+     ""),
+
+    ("Open Model hands nothing over",
+     GUI + "prefab/NestedPrefabEditing.java",
+     "        modelOpener.accept(file);\n        return true;",
+     "        return true;"),
+
+    ("a model prefab double-clicked in the asset browser opens as a document",
+     GUI + "ESPrefabProject.java",
+     "            if (id != null && com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing.isModel(id)) {",
+     "            if (false) {"),
+
+    ("Ctrl held makes no difference to a drop on the Hierarchy",
+     GUI + "view/HierarchyView.java",
+     "ResourceLocation single = e.isCtrlDown() ? singlePrefab(e.dragHandler.getDraggingObject()) : null;",
+     "ResourceLocation single = null;"),
+
+    ("Replace and Keep Overrides from the drop menu clears them",
+     GUI + "view/HierarchyView.java",
+     "                menu.leaf(\"entitystudio.prefab.replace_keep_overrides\", () ->\n"
+     "                        nested.replace(target, prefab, PrefabOverridesOption.keepAllPossibleOverrides()));",
+     "                menu.leaf(\"entitystudio.prefab.replace_keep_overrides\", () ->\n"
+     "                        nested.replace(target, prefab, PrefabOverridesOption.clearAllNonDefaultOverrides()));"),
+
+    ("undoing a Replace leaves the replacement in place",
+     GUI + "prefab/NestedPrefabEditing.java",
+     "                () -> {\n                    swaps.undo();\n                    before.forEach(ESComponent::deserialize);",
+     "                () -> {\n                    before.forEach(ESComponent::deserialize);"),
+
+    ("Replace... on an occurrence with overrides keeps them",
+     GUI + "view/HierarchyView.java",
+     "            sub.leaf(\"entitystudio.prefab.replace\", () -> pickPrefab(prefab ->\n"
+     "                    nested.replace(object, prefab, PrefabOverridesOption.clearAllNonDefaultOverrides())));",
+     "            sub.leaf(\"entitystudio.prefab.replace\", () -> pickPrefab(prefab ->\n"
+     "                    nested.replace(object, prefab, PrefabOverridesOption.keepAllPossibleOverrides())));"),
+
+    ("the picker's choice goes nowhere",
+     GUI + "view/HierarchyView.java",
+     "                    if (prefab != null) {\n                        picked.accept(prefab);",
+     "                    if (false) {\n                        picked.accept(prefab);"),
+
+    ("Reconnect Prefab keeps nothing the tree says",
+     GUI + "view/HierarchyView.java",
+     "        sub.leaf(\"entitystudio.prefab.reconnect\", () -> pickPrefab(prefab ->\n"
+     "                nested.convert(object, prefab, ConvertToPrefabInstanceSettings.RECONNECT)));",
+     "        sub.leaf(\"entitystudio.prefab.reconnect\", () -> pickPrefab(prefab ->\n"
+     "                nested.convert(object, prefab, ConvertToPrefabInstanceSettings.DEFAULT)));"),
+
+    ("undoing the first edit reads the document back from the Open snapshot, swapping every object",
+     GUI + "ESPrefabProject.java",
+     "            if (PrefabFile.toTag(prefabRoot).equals(nbt)) {\n                return;\n            }",
+     ""),
+
+    ("a snapshot read back leaves the Hierarchy and the viewport on the old tree",
+     GUI + "ESPrefabProject.java",
+     "            openIn.swapDocumentRoot(root == null ? new ESObject(\"Root\") : root);",
+     "            prefabRoot = root == null ? new ESObject(\"Root\") : root;"),
+
+    ("Create Prefab Variant writes nothing",
+     GUI + "prefab/NestedPrefabEditing.java",
+     "        return PrefabUtility.createVariant(base, id, library) ? id : null;",
+     "        return null;"),
+]
+
+
+def run_uitest(scenario="es_nested_prefab"):
+    """One scenario through the parallel runner, as the suite runs; None when it passed.
 
     ⚠️ The shard's asset library is cleared first and seeded from the main checkout's: a worktree's
     own `runs/` is stale or empty, and a library left by the previous run is how a scenario ends up
@@ -843,7 +917,7 @@ def run_uitest(_entry=None):
     for stale in glob.glob("runs/uiTestShard*/ldlib2"):
         shutil.rmtree(stale, ignore_errors=True)
     proc = subprocess.run(
-        _mod.launcher() + ["runParTest", "verifyParTest", "-PldTest=es_nested_prefab",
+        _mod.launcher() + ["runParTest", "verifyParTest", "-PldTest=" + scenario,
                            "-PldTestJobs=1", "-PldTestHeadless", "-PldTestWindow=3840x2160",
                            "-PldMpSeedFrom=C:/Projects/EntityStudio/runs/client/ldlib2", "--console=plain"],
         capture_output=True, timeout=1800, **_mod.DECODE)
@@ -859,16 +933,16 @@ def run_uitest(_entry=None):
 
 
 def main_uitest(only=None):
-    table = _mod.select(UITEST_MUTATIONS, only, 0)
-    if not table:
-        print("no uitest mutation label contains", repr(only))
-        return
-    fails = run_uitest()
-    if fails:
-        print("ABORTED: es_nested_prefab does not pass unmutated:", *fails[:5], sep="\n  ")
-        return
-    print("baseline   green")
-    _mod.sweep(table, run_uitest, lambda entry: entry)
+    for scenario, mutations in (("es_nested_prefab", UITEST_MUTATIONS), ("es_prefab_variants", VARIANT_UITEST_MUTATIONS)):
+        table = _mod.select(mutations, only, 0)
+        if not table:
+            continue
+        fails = run_uitest(scenario)
+        if fails:
+            print("ABORTED:", scenario, "does not pass unmutated:", *fails[:5], sep="\n  ")
+            return
+        print("baseline   green (" + scenario + ")")
+        _mod.sweep(table, lambda entry, s=scenario: run_uitest(s), lambda entry: entry)
 
 
 def main(only=None):

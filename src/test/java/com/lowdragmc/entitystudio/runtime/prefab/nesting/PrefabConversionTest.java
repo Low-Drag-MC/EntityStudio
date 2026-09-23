@@ -289,12 +289,18 @@ class PrefabConversionTest {
         claws.childObjects().get(1).addComponent(new Stats()).speed = 4;
         save(SWORD, claws);
         ESObject copy = claws.copyWithNewIds();
+        CompoundTag before = canonical(copy);
 
         ConversionResult result = PrefabUtility.convertToPrefabInstance(copy, SWORD, RECONNECT, library);
 
         ConversionReport report = converted(result);
         assertEquals(List.of("paw/claw — 2 here, 2 in " + SWORD), report.ambiguous());
         assertEquals(0, report.overrides(), "the second with the second");
+        assertTrue(report.addedComponents().isEmpty() && report.removed().isEmpty(), report.describe());
+        List<ESObject> paired = result.root().childObjects();
+        assertNull(paired.get(0).getComponent(Stats.class), "the first is the prefab's first");
+        assertEquals(4f, stats(paired.get(1)).speed, "and the second its second");
+        assertEquals(before, canonical(savedAndRead(result.root())));
     }
 
     /** A component pairs with the prefab's of its kind, wherever it is in the list — and the order is said. */

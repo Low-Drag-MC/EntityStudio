@@ -228,6 +228,11 @@ public class ESEditor extends Editor {
         if (!file.isFile()) {
             return;
         }
+        if (com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing.isModel(prefab)) {
+            // Unity's Open Model: never a document — see ESPrefabProject's project type
+            com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing.openModel(prefab);
+            return;
+        }
         try {
             var project = ESPrefabProject.TYPE.loadProjectFromFile(file);
             var window = getWindow();

@@ -8,7 +8,10 @@ import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.ConvertToPrefabInstanceSettings;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabOverrides;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabOverridesOption;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
 import com.lowdragmc.entitystudio.client.prefab.ComponentIcons;
 import com.lowdragmc.lowdraglib2.configurator.EditAction;
@@ -205,8 +208,13 @@ public class HierarchyView extends View {
                     // drop a Source Model on a row -> instantiate under that object; a prefab ->
                     // an occurrence of it under that object
                     nodeUI.addEventListener(UIEvents.DRAG_PERFORM, e -> {
+                        ResourceLocation single = e.isCtrlDown() ? singlePrefab(e.dragHandler.getDraggingObject()) : null;
                         if (e.dragHandler.getDraggingObject() instanceof SourceModel source) {
                             instantiate(node.getKey(), source);
+                            e.stopPropagation();
+                        } else if (single != null && !isStandIn(node.getKey())) {
+                            // Ctrl: Unity's drop menu — replace the row with it, or add it as a child
+                            openDropMenu(node.getKey(), single, e);
                             e.stopPropagation();
                         } else if (!isStandIn(node.getKey()) && dropPrefabs(node.getKey(), e.dragHandler.getDraggingObject())) {
                             e.stopPropagation();
@@ -246,6 +254,25 @@ public class HierarchyView extends View {
             return ColorPattern.WHITE.color;
         }
         return link.instance().isPlaced() ? PREFAB_COLOR : MISSING_PREFAB_COLOR;
+    }
+
+    /** The one prefab a drag from the asset browser carries, or null when it carries none or several — Unity's rule for its drop menu. */
+    @Nullable
+    private static ResourceLocation singlePrefab(@Nullable Object payload) {
+        if (!(payload instanceof AssetBrowser.DraggedAssets assets)) {
+            return null;
+        }
+        ResourceLocation found = null;
+        for (java.io.File file : assets.files()) {
+            ResourceLocation prefab = PrefabLoader.idFor(file);
+            if (prefab != null) {
+                if (found != null) {
+                    return null;
+                }
+                found = prefab;
+            }
+        }
+        return found;
     }
 
     /**
@@ -521,8 +548,12 @@ public class HierarchyView extends View {
 
     /**
      * The Prefab entries for {@code object} — Unity's, by what the row is: the top of an occurrence
-     * (open it, revert or apply everything, unpack it), one of its objects (revert it, apply it to a
-     * level), or one it added (apply it to a level, or take it out).
+     * (open it, replace it, revert or apply everything, unpack it), one of its objects (revert it,
+     * apply it to a level), one it added (apply it to a level, or take it out), or an object of the
+     * document's own (make it an occurrence: Replace…, Reconnect Prefab…).
+     *
+     * <p>An Apply to a model prefab is shown and cannot be picked, as in Unity: the entry saying it
+     * exists matters as much as the entry being off.
      */
     private void addPrefabMenu(TreeBuilder.Menu menu, ESObject object) {
         if (editor == null) {
@@ -534,14 +565,30 @@ public class HierarchyView extends View {
         List<ResourceLocation> levels = PrefabUtility.applyTargets(object);
         if (PrefabUtility.isOutermostInstanceRoot(object)) {
             ResourceLocation prefab = PrefabUtility.instanceOf(object).prefab();
+            boolean model = NestedPrefabEditing.isModel(prefab);
+            boolean changed = overrides != null && overrides.hasAnyOverrides(false);
             menu.crossLine();
             menu.branch(ESIcons.PREFAB, "entitystudio.prefab.menu", sub -> {
-                sub.leaf(Component.translatable("entitystudio.prefab.open", prefab.toString()),
-                        () -> owner.openPrefab(prefab));
-                if (overrides != null && overrides.hasAnyOverrides(false)) {
+                if (model) {
+                    sub.leaf("entitystudio.prefab.open_model", () -> NestedPrefabEditing.openModel(prefab));
+                } else {
+                    sub.leaf(Component.translatable("entitystudio.prefab.open", prefab.toString()),
+                            () -> owner.openPrefab(prefab));
+                }
+                if (object != root) {
+                    // not the root of a variant being edited: what it is a variant of is not replaced
+                    // from inside it (Unity refuses the same)
+                    addReplaceEntries(sub, object, changed);
+                }
+                if (changed) {
+                    sub.crossLine();
                     sub.leaf("entitystudio.prefab.revert_all", () -> nested.revertAll(object));
-                    sub.leaf(Component.translatable("entitystudio.prefab.apply_all", prefab.toString()),
-                            () -> nested.applyAll(object));
+                    Component applyAll = Component.translatable("entitystudio.prefab.apply_all", prefab.toString());
+                    if (model) {
+                        sub.disabledLeaf(applyAll);
+                    } else {
+                        sub.leaf(applyAll, () -> nested.applyAll(object));
+                    }
                 }
                 if (overrides != null && overrides.hasUnused()) {
                     sub.leaf("entitystudio.prefab.remove_unused", () -> nested.removeUnused(object));
@@ -559,21 +606,126 @@ public class HierarchyView extends View {
                 sub.leaf("entitystudio.prefab.revert", () -> nested.revertObject(object));
                 for (int level = 0; level < levels.size(); level++) {
                     int at = level;
-                    sub.leaf(applyLabel(levels, level), () -> nested.applyObject(object, at));
+                    addApply(sub, levels.get(level), applyLabel(levels, level), () -> nested.applyObject(object, at));
                 }
             });
-        } else if (overrides != null && overrides.isAdded(object)) {
+        } else if (object.prefabLink() == null) {
             menu.crossLine();
             menu.branch(ESIcons.PREFAB, "entitystudio.prefab.menu", sub -> {
-                for (int level = 0; level < levels.size(); level++) {
-                    int at = level;
-                    sub.leaf(applyLabel("entitystudio.prefab.apply_added", "entitystudio.prefab.apply_added.override",
-                                    levels, level),
-                            () -> nested.applyAddedObject(object, at));
+                if (overrides != null && overrides.isAdded(object)) {
+                    for (int level = 0; level < levels.size(); level++) {
+                        int at = level;
+                        addApply(sub, levels.get(level), applyLabel("entitystudio.prefab.apply_added",
+                                        "entitystudio.prefab.apply_added.override", levels, level),
+                                () -> nested.applyAddedObject(object, at));
+                    }
+                    sub.leaf("entitystudio.prefab.revert_added", () -> nested.revertAddedObject(object));
+                    sub.crossLine();
                 }
-                sub.leaf("entitystudio.prefab.revert_added", () -> nested.revertAddedObject(object));
+                addConvertEntries(sub, object);
             });
         }
+    }
+
+    /** An Apply entry — shown and off when the level is a model prefab (Unity: "Applying to a Model Prefab is not possible."). */
+    private static void addApply(TreeBuilder.Menu sub, ResourceLocation level, Component label, Runnable apply) {
+        if (NestedPrefabEditing.isModel(level)) {
+            sub.disabledLeaf(label);
+        } else {
+            sub.leaf(label, apply);
+        }
+    }
+
+    /**
+     * Unity's Replace entries on the top of an occurrence ({@code PrefabReplaceUtility}): with
+     * overrides, "Replace…" clears them and "Replace and Keep Overrides…" keeps what it can; with
+     * none, "Replace…" alone, the other shown and off.
+     */
+    private void addReplaceEntries(TreeBuilder.Menu sub, ESObject object, boolean changed) {
+        if (editor == null) {
+            return;
+        }
+        var nested = editor.prefabs;
+        if (changed) {
+            sub.leaf("entitystudio.prefab.replace", () -> pickPrefab(prefab ->
+                    nested.replace(object, prefab, PrefabOverridesOption.clearAllNonDefaultOverrides())));
+            sub.leaf("entitystudio.prefab.replace_keep_overrides", () -> pickPrefab(prefab ->
+                    nested.replace(object, prefab, PrefabOverridesOption.keepAllPossibleOverrides())));
+        } else {
+            sub.leaf("entitystudio.prefab.replace", () -> pickPrefab(prefab ->
+                    nested.replace(object, prefab, PrefabOverridesOption.keepAllPossibleOverrides())));
+            sub.disabledLeaf("entitystudio.prefab.replace_keep_overrides");
+        }
+    }
+
+    /**
+     * Unity's entries on an object of no prefab's: "Replace…" makes it an occurrence with the prefab's
+     * values and nothing the prefab lacks; "Reconnect Prefab…" keeps everything it says as overrides.
+     */
+    private void addConvertEntries(TreeBuilder.Menu sub, ESObject object) {
+        if (editor == null) {
+            return;
+        }
+        var nested = editor.prefabs;
+        sub.leaf("entitystudio.prefab.replace", () -> pickPrefab(prefab ->
+                nested.convert(object, prefab, ConvertToPrefabInstanceSettings.DEFAULT)));
+        sub.leaf("entitystudio.prefab.reconnect", () -> pickPrefab(prefab ->
+                nested.convert(object, prefab, ConvertToPrefabInstanceSettings.RECONNECT)));
+    }
+
+    /** Unity's object picker, for a prefab: the file dialog, in the prefab folder, taking prefabs only. */
+    private void pickPrefab(java.util.function.Consumer<ResourceLocation> picked) {
+        if (editor == null || editor.getModularUI() == null) {
+            return;
+        }
+        com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog.showFileDialog("entitystudio.prefab.replace.pick",
+                PrefabLoader.assetsRoot(), true,
+                com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog.suffixFilter(com.lowdragmc.entitystudio.runtime.prefab.PrefabFile.EXTENSION),
+                file -> {
+                    ResourceLocation prefab = file == null ? null : PrefabLoader.idFor(file);
+                    if (prefab != null) {
+                        picked.accept(prefab);
+                    }
+                }).show(editor.getModularUI());
+    }
+
+    /**
+     * A prefab dropped on a row with Ctrl held: Unity's menu for it — replace the row with the prefab
+     * (the same entries as the Prefab menu), or add it as a child after all.
+     */
+    private void openDropMenu(ESObject target, ResourceLocation prefab, UIEvent event) {
+        if (editor == null) {
+            return;
+        }
+        var nested = editor.prefabs;
+        var menu = TreeBuilder.Menu.start();
+        if (PrefabUtility.isOutermostInstanceRoot(target) && target != root) {
+            PrefabOverrides overrides = nested.overridesOf(target);
+            if (overrides != null && overrides.hasAnyOverrides(false)) {
+                menu.leaf("entitystudio.prefab.replace", () ->
+                        nested.replace(target, prefab, PrefabOverridesOption.clearAllNonDefaultOverrides()));
+                menu.leaf("entitystudio.prefab.replace_keep_overrides", () ->
+                        nested.replace(target, prefab, PrefabOverridesOption.keepAllPossibleOverrides()));
+            } else {
+                menu.leaf("entitystudio.prefab.replace", () ->
+                        nested.replace(target, prefab, PrefabOverridesOption.keepAllPossibleOverrides()));
+                menu.disabledLeaf("entitystudio.prefab.replace_keep_overrides");
+            }
+        } else if (target.prefabLink() == null) {
+            menu.leaf("entitystudio.prefab.replace", () -> nested.convert(target, prefab, ConvertToPrefabInstanceSettings.DEFAULT));
+            menu.leaf("entitystudio.prefab.reconnect", () -> nested.convert(target, prefab, ConvertToPrefabInstanceSettings.RECONNECT));
+        }
+        menu.crossLine();
+        menu.leaf("entitystudio.prefab.drop.add_child", () -> {
+            ESObject placed = nested.instantiate(target, prefab);
+            if (placed != null) {
+                select(placed);
+            }
+        });
+        menu.crossLine();
+        menu.leaf("entitystudio.prefab.drop.cancel", () -> {
+        });
+        editor.openMenu(event.x, event.y, menu);
     }
 
     /**

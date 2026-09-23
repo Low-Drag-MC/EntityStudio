@@ -143,7 +143,7 @@ public final class SourceCache {
             library = new PrefabLoader.Cache();
         }
         ResourceLocation modelId = modelPrefabId(base);
-        if (!writeModelPrefab(modelId, ImportedIds.assign(built, source.uuid()), library, raw)) {
+        if (!writeModelPrefab(modelId, ImportedIds.assign(built, source.uuid()), library, source, raw)) {
             return;
         }
         var id = PrefabLoader.defaultId(base);
@@ -221,8 +221,8 @@ public final class SourceCache {
      * @return whether the model prefab is there to make a variant of
      */
     private static boolean writeModelPrefab(ResourceLocation modelId, ESObject model, PrefabUtility.Library library,
-                                            String raw) {
-        CompoundTag tag = PrefabFile.modelTag(model);
+                                            SourceModel source, String raw) {
+        CompoundTag tag = PrefabFile.modelTag(model, source.fileName());
         CompoundTag existing = library.read(modelId);
         if (existing != null && !PrefabFile.isModel(existing)) {
             EntityStudio.LOGGER.warn("[studio] {} is where {}'s model prefab goes, but a person made it; "

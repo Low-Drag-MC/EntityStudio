@@ -124,14 +124,26 @@ public record PrefabFile(File file) {
     /**
      * A model prefab's saved form: {@code root} as a prefab, marked as an import's derived output.
      * Whoever writes it compares first ({@code SourceCache}): written again only when what it says
-     * changed, so a start-up that re-imports nothing does not look like a changed source to every
+     * changed, so a re-import that changes nothing does not look like a changed source to every
      * document holding a variant — and never over a file a person made at that path.
+     *
+     * @param source the model file it was imported from, as the source library names it — what "Open
+     *               Model" hands to the operating system (Unity opens an FBX in its external tool)
      */
-    public static CompoundTag modelTag(ESObject root) {
+    public static CompoundTag modelTag(ESObject root, String source) {
         CompoundTag tag = toTag(root);
         tag.putBoolean(GENERATED_KEY, true);
         tag.putBoolean(MODEL_KEY, true);
+        tag.putString(MODEL_SOURCE_KEY, source);
         return tag;
+    }
+
+    private static final String MODEL_SOURCE_KEY = "modelSource";
+
+    /** The model file a model prefab was imported from, or null for any other prefab. */
+    @Nullable
+    public static String modelSource(@Nullable CompoundTag tag) {
+        return isModel(tag) && tag.contains(MODEL_SOURCE_KEY) ? tag.getString(MODEL_SOURCE_KEY) : null;
     }
 
     @Nullable

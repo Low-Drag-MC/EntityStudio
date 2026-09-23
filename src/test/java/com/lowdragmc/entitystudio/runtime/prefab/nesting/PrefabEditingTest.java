@@ -996,7 +996,7 @@ class PrefabEditingTest {
     @Test
     void nothingIsAppliedToAModelPrefab() {
         saveSword();
-        assertTrue(library.write(SWORD, PrefabFile.modelTag(swordRoot)));
+        assertTrue(library.write(SWORD, PrefabFile.modelTag(swordRoot, "sword.glb")));
         CompoundTag before = files.get(SWORD).copy();
         ESObject knight = new ESObject("knight");
         ESObject sword = PrefabUtility.instantiatePrefab(knight, SWORD, library);

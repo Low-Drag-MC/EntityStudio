@@ -16,6 +16,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -139,23 +140,26 @@ class PrefabFileTest {
     // ---- the model prefab: an import's derived output (doc 42 §8) ----
 
     @Test
-    void aModelPrefabSaysItIsOne() {
-        CompoundTag model = PrefabFile.modelTag(new ESObject("fox"));
+    void aModelPrefabSaysItIsOneAndWhatItWasImportedFrom() {
+        CompoundTag model = PrefabFile.modelTag(new ESObject("fox"), "fox.glb");
         assertTrue(PrefabFile.isModel(model));
+        assertEquals("fox.glb", PrefabFile.modelSource(model));
         assertEquals("fox", PrefabFile.fromTag(model).name(), "and reads as any prefab does");
     }
 
     /** Saving through the editor must not make a person's prefab look like an import's model. */
     @Test
     void theDocumentFormatIsNeverAModel() {
-        assertFalse(PrefabFile.isModel(PrefabFile.toTag(new ESObject("fox"))));
+        CompoundTag saved = PrefabFile.toTag(new ESObject("fox"));
+        assertFalse(PrefabFile.isModel(saved));
+        assertNull(PrefabFile.modelSource(saved));
         assertFalse(PrefabFile.isModel(null));
     }
 
     @Test
     void aModelPrefabOnDiskIsOne() throws Exception {
         PrefabFile model = file("model_fox");
-        NbtIo.write(PrefabFile.modelTag(new ESObject("fox")), model.file().toPath());
+        NbtIo.write(PrefabFile.modelTag(new ESObject("fox"), "fox.glb"), model.file().toPath());
         PrefabFile variant = file("fox");
         assertTrue(variant.write(new ESObject("fox")));
 

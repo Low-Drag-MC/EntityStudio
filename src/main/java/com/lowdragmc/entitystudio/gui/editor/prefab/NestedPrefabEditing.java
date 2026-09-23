@@ -6,9 +6,13 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.ConversionResult;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.ConvertToPrefabInstanceSettings;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabInstanceHandle;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabLink;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabOverrides;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabOverridesOption;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabReplacingSettings;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
 import com.lowdragmc.lowdraglib2.configurator.EditAction;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
@@ -104,13 +108,7 @@ public final class NestedPrefabEditing {
     @Nullable
     public ESObject instantiate(ESObject parent, ResourceLocation prefab) {
         PrefabUtility.Library library = library();
-        if (library == null) {
-            return null;
-        }
-        ResourceLocation document = documentId();
-        if (document != null && PrefabUtility.wouldNest(document, prefab, library)) {
-            tell("entitystudio.prefab.nesting", Component.translatable("entitystudio.prefab.nesting.cyclic",
-                    prefab.toString(), document.toString()));
+        if (library == null || refusedAsCycle(prefab, library)) {
             return null;
         }
         ESObject placed = PrefabUtility.instantiatePrefab(parent, prefab, library);
@@ -397,6 +395,148 @@ public final class NestedPrefabEditing {
                 }), false);
         afterSwap(replaced);
         InspectorRefresh.request();
+    }
+
+    // ---- replacing, reconnecting (Unity's Replace…, Replace and Keep Overrides…, Reconnect Prefab…) ----
+
+    /**
+     * Replace… / Replace and Keep Overrides… on the top of an occurrence: an occurrence of
+     * {@code prefab} in its place, leaving behind what {@code options} clears of what it overrides.
+     * The menus' settings, which are Unity's: by hierarchy.
+     */
+    public void replace(ESObject instanceRoot, ResourceLocation prefab, java.util.Set<PrefabOverridesOption> options) {
+        replace(instanceRoot, prefab, PrefabReplacingSettings.forMenu(options));
+    }
+
+    /** The same with any settings — the Inspector's prefab field uses Unity's defaults, matching by name. */
+    public void replace(ESObject instanceRoot, ResourceLocation prefab, PrefabReplacingSettings settings) {
+        PrefabUtility.Library library = library();
+        if (library == null || refusedAsCycle(prefab, library)) {
+            return;
+        }
+        conversion(instanceRoot, PrefabUtility.replacePrefabAssetOfPrefabInstance(instanceRoot, prefab, settings, library),
+                "entitystudio.prefab.history.replace");
+    }
+
+    /**
+     * Replace… (Unity's defaults) or Reconnect Prefab… on an object of the document's own: it, as an
+     * occurrence of {@code prefab} — the prefab's values and nothing it lacks, or everything the object
+     * says kept as overrides.
+     */
+    public void convert(ESObject plain, ResourceLocation prefab, ConvertToPrefabInstanceSettings settings) {
+        PrefabUtility.Library library = library();
+        if (library == null || refusedAsCycle(prefab, library)) {
+            return;
+        }
+        conversion(plain, PrefabUtility.convertToPrefabInstance(plain, prefab, settings, library),
+                "entitystudio.prefab.history.convert");
+    }
+
+    /** One History entry for a conversion: the subtree swapped, and every reference around it that was re-pointed. */
+    private void conversion(ESObject original, ConversionResult result, String nameKey) {
+        if (!result.converted()) {
+            tell("entitystudio.prefab.nesting", Component.translatable("entitystudio.prefab.replace.refused",
+                    original.name(), result.refused()));
+            return;
+        }
+        ESObject placed = result.root();
+        if (placed == null || placed == original) {
+            return;   // the same prefab: nothing changed
+        }
+        if (original == editor.prefabRoot()) {
+            editor.swapDocumentRoot(placed);
+        }
+        Map<ESComponent, CompoundTag> before = result.repointed();
+        Map<ESComponent, CompoundTag> after = new IdentityHashMap<>();
+        before.keySet().forEach(component -> after.put(component, component.serialize()));
+        Map<ESObject, ESObject> replaced = Map.of(original, placed);
+        EditAction swaps = swaps(replaced);
+        push(nameKey, EditAction.of(
+                () -> {
+                    swaps.execute();
+                    after.forEach(ESComponent::deserialize);
+                },
+                () -> {
+                    swaps.undo();
+                    before.forEach(ESComponent::deserialize);
+                }), false);
+        afterSwap(replaced);
+        InspectorRefresh.request();
+    }
+
+    /** Refused, with Unity's reason, when {@code prefab} would make the document contain itself. */
+    private boolean refusedAsCycle(ResourceLocation prefab, PrefabUtility.Library library) {
+        ResourceLocation document = documentId();
+        if (document != null && PrefabUtility.wouldNest(document, prefab, library)) {
+            tell("entitystudio.prefab.nesting", Component.translatable("entitystudio.prefab.nesting.cyclic",
+                    prefab.toString(), document.toString()));
+            return true;
+        }
+        return false;
+    }
+
+    // ---- model prefabs and variants (doc 42 §8) ----
+
+    /** Whether {@code prefab} is a model prefab — which nothing is applied to (Unity: "Applying to a Model Prefab is not possible."). */
+    public static boolean isModel(ResourceLocation prefab) {
+        PrefabUtility.Library library = library();
+        return library != null && PrefabUtility.isModelPrefab(prefab, library);
+    }
+
+    /**
+     * Unity's Open Model: the model a model prefab was imported from, handed to whatever the system
+     * opens that kind of file with. A model prefab is not opened as a document — it is written again at
+     * every import, so what an author did to it would be lost; a variant of it is what an author edits.
+     *
+     * @return whether there was a model file to open
+     */
+    public static boolean openModel(ResourceLocation modelPrefab) {
+        PrefabUtility.Library library = library();
+        String source = library == null ? null : com.lowdragmc.entitystudio.runtime.prefab.PrefabFile.modelSource(library.read(modelPrefab));
+        java.io.File file = source == null ? null
+                : new java.io.File(com.lowdragmc.entitystudio.gui.editor.importer.SourceCache.sourcesDir(), source);
+        if (file == null || !file.isFile()) {
+            return false;
+        }
+        modelOpener.accept(file);
+        return true;
+    }
+
+    private static final java.util.function.Consumer<java.io.File> SYSTEM_OPENER =
+            file -> net.minecraft.Util.getPlatform().openFile(file);
+    private static java.util.function.Consumer<java.io.File> modelOpener = SYSTEM_OPENER;
+
+    /**
+     * Where Open Model sends the model file instead of the system — for a UI test, which must not
+     * launch a program on the machine it runs on. Null puts the system back.
+     */
+    public static void setModelOpener(@Nullable java.util.function.Consumer<java.io.File> opener) {
+        modelOpener = opener == null ? SYSTEM_OPENER : opener;
+    }
+
+    /**
+     * Create &gt; Prefab Variant: a new prefab that is an occurrence of {@code base} changing nothing. It is
+     * named after the base with {@code _variant} (Unity: "&lt;Name&gt; Variant"), beside it — or, for a model
+     * prefab, after the model alone (Unity: "&lt;Name&gt;") in the prefabs folder rather than among the
+     * import's output; numbered when the name is taken.
+     *
+     * @return the new prefab's id, or null when nothing could be written
+     */
+    @Nullable
+    public static ResourceLocation createVariant(ResourceLocation base) {
+        PrefabUtility.Library library = library();
+        if (library == null) {
+            return null;
+        }
+        String path = base.getPath();
+        String name = path.substring(path.lastIndexOf('/') + 1);
+        String folder = path.contains("/") ? path.substring(0, path.lastIndexOf('/') + 1) : "";
+        String stem = PrefabUtility.isModelPrefab(base, library) ? name : folder + name + "_variant";
+        ResourceLocation id = ResourceLocation.fromNamespaceAndPath(base.getNamespace(), stem);
+        for (int n = 1; library.read(id) != null; n++) {
+            id = ResourceLocation.fromNamespaceAndPath(base.getNamespace(), stem + "_" + n);
+        }
+        return PrefabUtility.createVariant(base, id, library) ? id : null;
     }
 
     // ---- unpack, unused, following the source ----

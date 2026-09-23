@@ -291,31 +291,69 @@ public class ESObjectInspector implements IConfigurable {
         }
     }
 
-    /** One entry per level an Apply can go to. */
+    /** One entry per level an Apply can go to — a model prefab's shown and off, as Unity draws it. */
     private TreeBuilder.Menu levelsMenu(java.util.function.IntConsumer apply) {
         List<net.minecraft.resources.ResourceLocation> levels = PrefabUtility.applyTargets(object);
         var menu = TreeBuilder.Menu.start();
         for (int level = 0; level < levels.size(); level++) {
             int at = level;
-            menu.leaf(com.lowdragmc.entitystudio.gui.editor.view.HierarchyView.applyLabel(levels, level),
-                    () -> apply.accept(at));
+            Component label = com.lowdragmc.entitystudio.gui.editor.view.HierarchyView.applyLabel(levels, level);
+            if (NestedPrefabEditing.isModel(levels.get(level))) {
+                menu.disabledLeaf(label);
+            } else {
+                menu.leaf(label, () -> apply.accept(at));
+            }
         }
         return menu;
     }
 
-    /** The top of an occurrence says which prefab it is, with the way into it and into what it overrides. */
+    /**
+     * The top of an occurrence says which prefab it is, with the way into it and into what it
+     * overrides — and, as Unity's prefab field there, a way to swap the prefab for another, keeping
+     * what it overrides (by name, Unity's defaults). Not for the root of a variant being edited: what
+     * it is a variant of is not replaced from inside it.
+     */
     private Configurator createPrefabHeader() {
         var handle = PrefabUtility.instanceOf(object);
         var header = new Configurator();
         header.setLabel(Component.translatable("entitystudio.prefab.header", handle.prefab().toString()));
+        boolean model = NestedPrefabEditing.isModel(handle.prefab());
         var open = new Button().setText("entitystudio.prefab.header.open");
         open.setId("es_prefab_open");
-        open.setOnClick(e -> editor.openPrefab(handle.prefab()));
+        if (model) {
+            // Unity's Open on a model prefab's occurrence: the model, in the program that opens it
+            open.setOnClick(e -> NestedPrefabEditing.openModel(handle.prefab()));
+            open.style(style -> style.tooltips(Component.translatable("entitystudio.prefab.open_model.tip")));
+        } else {
+            open.setOnClick(e -> editor.openPrefab(handle.prefab()));
+        }
         var overrides = new Button().setText("entitystudio.prefab.header.overrides");
         overrides.setId("es_prefab_overrides");
         overrides.setOnClick(e -> PrefabOverridesPanel.show(editor, object, overrides, e.x, e.y));
-        header.addInlineChildren(open, overrides);
+        var replace = new Button().setText("entitystudio.prefab.replace");
+        replace.setId("es_prefab_replace");
+        replace.setOnClick(e -> pickPrefab(prefab -> editor.prefabs.replace(object, prefab,
+                com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabReplacingSettings.DEFAULT)));
+        replace.setActive(object.parent() != null);
+        header.addInlineChildren(open, overrides, replace);
         return header;
+    }
+
+    /** Unity's object picker, for a prefab: the file dialog, taking prefabs only. */
+    private void pickPrefab(java.util.function.Consumer<net.minecraft.resources.ResourceLocation> picked) {
+        var mui = editor.getModularUI();
+        if (mui == null) {
+            return;
+        }
+        com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog.showFileDialog("entitystudio.prefab.replace.pick",
+                com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader.assetsRoot(), true,
+                com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog.suffixFilter(com.lowdragmc.entitystudio.runtime.prefab.PrefabFile.EXTENSION),
+                file -> {
+                    var prefab = file == null ? null : com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader.idFor(file);
+                    if (prefab != null) {
+                        picked.accept(prefab);
+                    }
+                }).show(mui);
     }
 
     private void showMenu(UIElement host, float x, float y, TreeBuilder.Menu menu) {

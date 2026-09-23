@@ -49,8 +49,11 @@ public final class PrefabOverridesPanel {
             return;
         }
         UUID rootId = instanceRoot.uuid();
+        // a model prefab takes no Apply: Unity says so in the title, says why once, and shows the
+        // Apply buttons switched off rather than leaving them out
+        boolean model = NestedPrefabEditing.isModel(PrefabUtility.instanceOf(instanceRoot).prefab());
         var dialog = new Dialog();
-        dialog.setTitle("entitystudio.prefab.overrides.title");
+        dialog.setTitle(model ? "entitystudio.prefab.overrides.review_revert" : "entitystudio.prefab.overrides.review_revert_apply");
         dialog.setClickOutsideClose(true);
         // after an action: close, and open the list again on whatever now stands where the occurrence was
         Runnable after = () -> {
@@ -162,6 +165,13 @@ public final class PrefabOverridesPanel {
             list.addScrollViewChild(new Label().setText("entitystudio.prefab.overrides.none")
                     .layout(layout -> layout.widthPercent(100)));
         }
+        if (model && any) {
+            var notPossible = new Label().setText("entitystudio.prefab.model.no_apply");
+            notPossible.setId("es_overrides_model_note");
+            notPossible.textStyle(style -> style.textWrap(TextWrap.WRAP).adaptiveHeight(true))
+                    .layout(layout -> layout.widthPercent(100));
+            dialog.addContent(notPossible);
+        }
         dialog.addContent(list);
 
         if (overrides.hasAnyOverrides(false)) {
@@ -178,6 +188,7 @@ public final class PrefabOverridesPanel {
                 nested.applyAll(instanceRoot);
                 after.run();
             });
+            applyAll.setActive(!model);
             dialog.addButton(revertAll);
             dialog.addButton(applyAll);
         }
@@ -215,6 +226,8 @@ public final class PrefabOverridesPanel {
         revertButton.setOnClick(e -> revert.run());
         var applyButton = new Button().setText("entitystudio.prefab.overrides.apply");
         applyButton.setOnClick(e -> showLevels(applyButton, e.x, e.y, levels, apply));
+        // off when every level it could go to is a model prefab — as Unity draws it
+        applyButton.setActive(!levels.stream().allMatch(NestedPrefabEditing::isModel));
         return row.addChildren(label, revertButton, applyButton);
     }
 
@@ -226,7 +239,11 @@ public final class PrefabOverridesPanel {
         var menu = TreeBuilder.Menu.start();
         for (int level = 0; level < levels.size(); level++) {
             int at = level;
-            menu.leaf(HierarchyView.applyLabel(levels, level), () -> apply.accept(at));
+            if (NestedPrefabEditing.isModel(levels.get(level))) {
+                menu.disabledLeaf(HierarchyView.applyLabel(levels, level));
+            } else {
+                menu.leaf(HierarchyView.applyLabel(levels, level), () -> apply.accept(at));
+            }
         }
         var root = mui.ui.rootElement;
         var offset = root.worldToLocalLayoutOffset(new Vector2f(x, y));

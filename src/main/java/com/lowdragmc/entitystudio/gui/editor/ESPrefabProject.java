@@ -140,8 +140,39 @@ public class ESPrefabProject implements IProject {
     @Override
     public void deserializeNBT(@NotNull HolderLookup.Provider provider, @NotNull CompoundTag nbt) {
         var library = com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.client();
+        if (openIn != null) {
+            // ⚠️ Not a file being read: the History going back to LDLib2's "Open" entry, which is a
+            // snapshot of this document and restores by reading it back. Every entry of ours undoes by
+            // putting the very objects back, so once they are all undone the document IS the snapshot —
+            // and reading it again would swap every object for a copy that no later entry knows.
+            if (PrefabFile.toTag(prefabRoot).equals(nbt)) {
+                return;
+            }
+            // something changed it outside the History: the snapshot wins, and the views follow. It
+            // used to be only this field that changed, behind the Hierarchy and the viewport — so every
+            // edit after it went to a tree Save no longer wrote
+            ESObject root = PrefabFile.fromTag(nbt, library::prefabTemplate);
+            openIn.swapDocumentRoot(root == null ? new ESObject("Root") : root);
+            return;
+        }
         ESObject root = PrefabFile.fromTag(nbt, library::prefabTemplate);
         prefabRoot = root == null ? new ESObject("Root") : root;
+    }
+
+    /** The editor this document is open in, while it is — what a History restore has to reach. */
+    @Nullable
+    private ESEditor openIn;
+
+    @Override
+    public void onLoad(com.lowdragmc.lowdraglib2.editor.ui.Editor editor) {
+        openIn = editor instanceof ESEditor es ? es : null;
+    }
+
+    @Override
+    public void onClosed(com.lowdragmc.lowdraglib2.editor.ui.Editor editor) {
+        if (openIn == editor) {
+            openIn = null;
+        }
     }
 
     @Override
@@ -175,6 +206,37 @@ public class ESPrefabProject implements IProject {
         public File getRootSavePath(IProject project, File projectRoot) {
             File folder = PrefabLoader.folderFor(PrefabLoader.DEFAULT_NAMESPACE);
             return folder.isDirectory() || folder.mkdirs() ? folder : projectRoot;
+        }
+
+        /**
+         * A model prefab is not opened as a document: it is written again at every import, so nothing
+         * done to it would last. Unity hands the model to the program the system opens it with ("Open
+         * Model"), and so does this; a variant of it is what an author edits (doc 42 §8).
+         */
+        @Override
+        public void openProject(com.lowdragmc.lowdraglib2.editor.ui.Editor editor, File file) throws Exception {
+            ResourceLocation id = PrefabLoader.idFor(file);
+            if (id != null && com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing.isModel(id)) {
+                com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing.openModel(id);
+                return;
+            }
+            super.openProject(editor, file);
+        }
+
+        /** Create &gt; Prefab Variant, on any prefab — Unity's, in the Project window's menu of a prefab. */
+        @Override
+        public void appendFileMenu(com.lowdragmc.lowdraglib2.editor.ui.Editor editor, File file,
+                                   com.lowdragmc.lowdraglib2.gui.util.TreeBuilder.Menu menu) {
+            ResourceLocation id = PrefabLoader.idFor(file);
+            if (id == null) {
+                return;
+            }
+            menu.leaf("entitystudio.prefab.create_variant", () -> {
+                ResourceLocation variant = com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing.createVariant(id);
+                if (variant != null) {
+                    editor.resourceView.getAssetBrowser().selectEntry(PrefabLoader.fileFor(variant));
+                }
+            });
         }
 
         /**

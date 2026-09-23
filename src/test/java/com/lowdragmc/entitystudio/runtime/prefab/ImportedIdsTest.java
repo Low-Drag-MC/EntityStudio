@@ -176,7 +176,7 @@ class ImportedIdsTest {
     }
 
     private void writeModel(ESObject model) {
-        files.put(MODEL, PrefabFile.modelTag(model));
+        files.put(MODEL, PrefabFile.modelTag(model, "fox.glb"));
         stamps.merge(MODEL, 1L, Long::sum);
     }
 
