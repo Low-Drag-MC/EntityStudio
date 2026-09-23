@@ -43,6 +43,25 @@ public final class PrefabWriter {
         return writeEntry(root);
     }
 
+    /** Set while {@link #writeDetached} runs: what is being copied out of the tree it is in. */
+    @Nullable
+    private ESObject detachedFrom;
+
+    /**
+     * {@code object} saved as a tree of its own — what a copy of it is read back from
+     * ({@link PrefabUtility#duplicate}). As {@link #write}, except that the objects of an occurrence
+     * whose top is outside {@code object} are written as plain objects without a word: the copy is
+     * not part of that occurrence, and nobody moved anything.
+     */
+    public CompoundTag writeDetached(ESObject object) {
+        detachedFrom = object;
+        try {
+            return writeEntry(object);
+        } finally {
+            detachedFrom = null;
+        }
+    }
+
     private CompoundTag writeEntry(ESObject object) {
         PrefabLink link = object.prefabLink();
         if (link != null && link.isRootOf(object)) {
@@ -55,12 +74,16 @@ public final class PrefabWriter {
     private CompoundTag writeChild(ESObject child) {
         PrefabLink link = child.prefabLink();
         if (link != null && !link.isRootOf(child)) {
-            // A source object of an occurrence, under something that is not part of it. Only a tree
-            // edited against the rules gets here — the editor refuses to move such an object — and the
-            // occurrence it came from will place it back where it was on the next load. Its current
-            // content is saved as an object of this prefab rather than lost.
-            EntityStudio.LOGGER.warn("[es] '{}' came from {} but was moved out of it; it is saved as "
-                    + "an object of its own", child.name(), link.instance().prefab());
+            ESObject top = link.instance().root();
+            boolean copying = detachedFrom != null && (top == null || !top.isDescendantOf(detachedFrom));
+            if (!copying) {
+                // A source object of an occurrence, under something that is not part of it. Only a tree
+                // edited against the rules gets here — the editor refuses to move such an object — and
+                // the occurrence it came from will place it back where it was on the next load. Its
+                // current content is saved as an object of this prefab rather than lost.
+                EntityStudio.LOGGER.warn("[es] '{}' came from {} but was moved out of it; it is saved as "
+                        + "an object of its own", child.name(), link.instance().prefab());
+            }
             return child.serialize(this::writeChild);
         }
         return writeEntry(child);

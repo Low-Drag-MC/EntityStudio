@@ -25,6 +25,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TreeList;
+import com.lowdragmc.lowdraglib2.gui.ui.event.CommandEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
@@ -75,6 +76,11 @@ public class HierarchyView extends View {
         // right-click anywhere (row or empty space) opens the context menu; capture phase so we
         // see it before the TreeList's own row handling.
         scroller.addEventListener(UIEvents.MOUSE_DOWN, this::onMouseDown, true);
+        // Ctrl+D, Ctrl+C and Ctrl+V are the editor's own commands — LDLib2 binds them and sends them
+        // to whatever has the focus, a text field included. With none in the way, they are about
+        // the object selected here, as Unity's are
+        addEventListener(UIEvents.VALIDATE_COMMAND, this::onValidateCommand);
+        addEventListener(UIEvents.EXECUTE_COMMAND, this::onExecuteCommand);
         // drop a Source Model on empty space -> instantiate under the prefab root; a prefab from the
         // asset browser -> an occurrence of it under the root (doc 42 §6.1)
         addEventListener(UIEvents.DRAG_PERFORM, e -> {
@@ -413,6 +419,45 @@ public class HierarchyView extends View {
         return null;
     }
 
+    // ------------------------------------------------------------------ commands
+
+    /** Which of the three a command is about here, if any — the same answer validating and doing. */
+    @Nullable
+    private Runnable commandFor(UIEvent event) {
+        if (editor == null || root == null) {
+            return null;
+        }
+        ESEditor owner = editor;
+        ESObject selected = owner.selectedObject();
+        if (CommandEvents.DUPLICATE.equals(event.command) && selected != null && selected.parent() != null) {
+            return () -> owner.prefabs.duplicate(selected);
+        }
+        if (CommandEvents.COPY.equals(event.command) && selected != null && selected.parent() != null) {
+            return () -> owner.prefabs.copy(selected);
+        }
+        if (CommandEvents.PASTE.equals(event.command)
+                && com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing.hasCopied()) {
+            // beside the selection, as Unity pastes; into the root when that is what is selected
+            ESObject into = selected == null ? root : selected.parent() != null ? selected.parent() : selected;
+            return isStandIn(into) ? null : () -> owner.prefabs.pasteInto(into);
+        }
+        return null;
+    }
+
+    private void onValidateCommand(UIEvent event) {
+        if (commandFor(event) != null) {
+            event.stopPropagation();
+        }
+    }
+
+    private void onExecuteCommand(UIEvent event) {
+        Runnable command = commandFor(event);
+        if (command != null) {
+            command.run();
+            event.stopPropagation();
+        }
+    }
+
     // ------------------------------------------------------------------ context menu
 
     private void onMouseDown(UIEvent event) {
@@ -446,6 +491,16 @@ public class HierarchyView extends View {
             // 2022.2+); the top of one taken out is the whole occurrence gone. The TreeList's live
             // child sync drops the rows (and their selection) next tick
             menu.leaf(Icons.REMOVE_FILE, "entitystudio.hierarchy.remove", () -> owner.prefabs.remove(object));
+            // a copy of the top of a nested prefab is another occurrence of it, and a copy of
+            // anything holding one holds another — see PrefabUtility.duplicate
+            menu.leaf(Icons.COPY, "entitystudio.hierarchy.duplicate", () -> owner.prefabs.duplicate(object));
+            menu.leaf(Icons.COPY, "entitystudio.hierarchy.copy", () -> owner.prefabs.copy(object));
+        }
+        if (com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing.hasCopied() && !isStandIn(object)) {
+            menu.leaf(Icons.PASTE, "entitystudio.hierarchy.paste", () -> {
+                owner.prefabs.pasteInto(object);
+                treeList.expandNode(node);
+            });
         }
         addPrefabMenu(menu, object);
         editor.openMenu(event.x, event.y, menu);

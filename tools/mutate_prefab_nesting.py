@@ -457,6 +457,18 @@ MUTATIONS = [
      NESTING + "PrefabOverrides.java",
      "            if (!isUnused(modification) && (includeDefaultOverrides || !isDefaultOverride(modification))) {",
      "            if (includeDefaultOverrides || !isDefaultOverride(modification)) {"),
+
+    ("*PrefabEditingTest*",
+     "a duplicated occurrence keeps the original's identity, so both answer to one set of ids",
+     NESTING + "PrefabUtility.java",
+     "                instances.put(link.instance(), UUID.randomUUID());",
+     "                instances.put(link.instance(), link.instance().instance());"),
+
+    ("*PrefabEditingTest*",
+     "a duplicate's own objects keep the original's ids",
+     NESTING + "PrefabUtility.java",
+     "            ids.put(member.uuid(), instance != null ? PrefabBaker.xor(instance, link.source()) : UUID.randomUUID());",
+     "            ids.put(member.uuid(), instance != null ? PrefabBaker.xor(instance, link.source()) : member.uuid());"),
 ]
 
 # (label, path, old, new)
@@ -566,6 +578,11 @@ UITEST_MUTATIONS = [
      GUI + "ESEditor.java",
      "            prefabs.refreshFromSources();",
      ""),
+
+    ("Ctrl+D in the Hierarchy duplicates nothing",
+     GUI + "view/HierarchyView.java",
+     "            return () -> owner.prefabs.duplicate(selected);",
+     "            return () -> { };"),
 ]
 
 

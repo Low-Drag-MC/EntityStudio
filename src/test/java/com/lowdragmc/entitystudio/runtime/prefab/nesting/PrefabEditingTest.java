@@ -778,6 +778,74 @@ class PrefabEditingTest {
         assertSame(sword, sword(knight));
     }
 
+    // ---- duplicating (Unity's Duplicate) ----
+
+    /** A copy of an occurrence is another occurrence of the same prefab: new ids, the same overrides. */
+    @Test
+    void aDuplicatedOccurrenceIsANewOccurrenceKeepingWhatItOverrides() {
+        ESObject knight = knightWithSword();
+        ESObject hand = knight.findByName("hand");
+        ESObject sword = sword(knight);
+        stats(sword.findByName("blade")).speed = 7;
+
+        ESObject copy = PrefabUtility.duplicate(sword, library);
+        hand.addChild(copy);
+
+        assertTrue(PrefabUtility.isOutermostInstanceRoot(copy));
+        assertFalse(PrefabUtility.instanceOf(copy).instance().equals(PrefabUtility.instanceOf(sword).instance()),
+                "an occurrence of its own");
+        assertFalse(copy.findByName("blade").uuid().equals(sword.findByName("blade").uuid()), "answering to its own ids");
+        assertEquals(7f, stats(copy.findByName("blade")).speed, "with what the original overrode");
+        assertTrue(PrefabOverrides.of(copy).isOverridden(copy.findByName("blade"), false), "as an override, still");
+        assertSame(copy.findByName("blade"), stats(copy).target.resolve(knight), "its reference names its own blade");
+        assertSame(sword.findByName("blade"), stats(sword).target.resolve(knight), "and the original's is untouched");
+    }
+
+    /** The tree's own objects get new ids; a reference inside the copy follows it, one to outside does not. */
+    @Test
+    void aDuplicatedTreeReidentifiesItsOwnObjectsAndTheReferencesInsideIt() {
+        saveSword();
+        ESObject knight = new ESObject("knight");
+        ESObject hand = new ESObject("hand");
+        knight.addChild(hand);
+        ESObject rack = new ESObject("rack");
+        knight.addChild(rack);
+        ESObject peg = new ESObject("peg");
+        rack.addChild(peg);
+        Stats pointsIn = rack.addComponent(new Stats());
+        pointsIn.target.set(peg);
+        Stats pointsOut = peg.addComponent(new Stats());
+        pointsOut.target.set(hand);
+        ESObject held = PrefabUtility.instantiatePrefab(rack, SWORD, library);
+
+        ESObject copy = PrefabUtility.duplicate(rack, library);
+        knight.addChild(copy);
+
+        ESObject copiedPeg = copy.findByName("peg");
+        assertFalse(copy.uuid().equals(rack.uuid()));
+        assertFalse(copiedPeg.uuid().equals(peg.uuid()));
+        assertSame(copiedPeg, stats(copy).target.resolve(knight), "inside the copy, to the copy");
+        assertSame(hand, stats(copiedPeg).target.resolve(knight), "outside it, where it pointed");
+        ESObject copiedSword = copy.childObjects().stream().filter(PrefabUtility::isOutermostInstanceRoot).findFirst().orElse(null);
+        assertNotNull(copiedSword, "the sword on the rack is still an occurrence");
+        assertFalse(PrefabUtility.instanceOf(copiedSword).instance().equals(PrefabUtility.instanceOf(held).instance()));
+    }
+
+    /** One of an occurrence's own objects copies as an object of the tree's: the copy is not part of it. */
+    @Test
+    void aDuplicatedSourceObjectIsTheTreesOwn() {
+        ESObject sword = sword(knightWithSword());
+        ESObject blade = sword.findByName("blade");
+
+        ESObject copy = PrefabUtility.duplicate(blade, library);
+        sword.addChild(copy);
+
+        assertNull(copy.prefabLink());
+        assertFalse(copy.uuid().equals(blade.uuid()));
+        assertEquals(5f, stats(copy).speed, "with the blade's data");
+        assertTrue(PrefabOverrides.of(sword).isAdded(copy), "and in the occurrence, an added object");
+    }
+
     // ---- structure ----
 
     /** Unity's "Cannot restructure Prefab instance": a source object can be taken out and put back, not moved. */

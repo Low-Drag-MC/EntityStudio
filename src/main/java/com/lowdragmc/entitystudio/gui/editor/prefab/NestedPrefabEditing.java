@@ -127,6 +127,80 @@ public final class NestedPrefabEditing {
         return placed;
     }
 
+    // ---- duplicating, copying, pasting (Unity's, with nested prefabs kept as nested prefabs) ----
+
+    /**
+     * What Copy took: the object as saved, with the nested prefabs inside it as records. Process-wide,
+     * as Unity's clipboard is — a copy from one document pastes into another.
+     */
+    @Nullable
+    private static CompoundTag clipboard;
+
+    public static boolean hasCopied() {
+        return clipboard != null;
+    }
+
+    /** Duplicate: a copy of {@code object} beside it, every nested prefab in it a new occurrence. */
+    @Nullable
+    public ESObject duplicate(ESObject object) {
+        PrefabUtility.Library library = library();
+        ESObject parent = object.parent();
+        if (library == null || parent == null) {
+            return null;
+        }
+        ESObject copy = PrefabUtility.duplicate(object, library);
+        int index = object.siblingIndex() + 1;
+        push("entitystudio.hierarchy.history.duplicate", EditAction.of(
+                () -> attach(copy, parent, index),
+                () -> detach(copy)));
+        select(copy);
+        return copy;
+    }
+
+    /** Copy: remembers {@code object} to paste later, here or in another document. */
+    public void copy(ESObject object) {
+        clipboard = new com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabWriter().writeDetached(object);
+    }
+
+    /**
+     * Paste as Child: what Copy took, under {@code parent} — re-identified as a duplicate is, so
+     * pasting twice is two sets of objects. Refused, as a drop is, when a nested prefab in it holds
+     * the document.
+     */
+    @Nullable
+    public ESObject pasteInto(ESObject parent) {
+        PrefabUtility.Library library = library();
+        if (library == null || clipboard == null) {
+            return null;
+        }
+        // read back as it was copied, then duplicated: that is what gives it ids of its own
+        ESObject copied = new com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabBaker(library).read(clipboard.copy());
+        ResourceLocation document = documentId();
+        if (document != null) {
+            List<ResourceLocation> held = new ArrayList<>();
+            copied.forEachInSubtree(object -> {
+                PrefabLink link = object.prefabLink();
+                if (link != null && link.isRootOf(object)) {
+                    held.add(link.instance().prefab());
+                }
+            });
+            for (ResourceLocation prefab : held) {
+                if (PrefabUtility.wouldNest(document, prefab, library)) {
+                    tell("entitystudio.prefab.nesting", Component.translatable("entitystudio.prefab.nesting.cyclic",
+                            prefab.toString(), document.toString()));
+                    return null;
+                }
+            }
+        }
+        ESObject pasted = PrefabUtility.duplicate(copied, library);
+        int index = parent.childObjects().size();
+        push("entitystudio.hierarchy.history.paste", EditAction.of(
+                () -> attach(pasted, parent, index),
+                () -> detach(pasted)));
+        select(pasted);
+        return pasted;
+    }
+
     // ---- structure, for any object ----
 
     /** Takes {@code object} out — for one of a nested prefab's own objects, that is leaving it out. */

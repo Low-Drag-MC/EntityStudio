@@ -235,7 +235,31 @@ public class NestedPrefabScenario implements UIScenario {
                 .waitUntil("Ctrl+Z makes it an occurrence again", ctx ->
                         PrefabUtility.isOutermostInstanceRoot(swordTopByName(ctx)));
 
-        // ---- 10. the sword saved somewhere else reaches the open knight
+        // ---- 10. Ctrl+D, and Copy then Paste as Child: another occurrence each time, undone
+        s.step("select the sword", ctx -> EsUiTest.editor(ctx).hierarchyView.select(swordTopByName(ctx)));
+        s.blur();
+        s.key(GLFW.GLFW_KEY_D, Keys.MOD_CONTROL);
+        s.waitUntil("Ctrl+D puts a second sword in the hand", ctx -> root(ctx).findByName("Hand").childObjects().size() == 2)
+                .check("an occurrence of its own, not the first one's objects again", ctx -> {
+                    List<ESObject> swords = root(ctx).findByName("Hand").childObjects();
+                    return PrefabUtility.isOutermostInstanceRoot(swords.get(1))
+                            && !PrefabUtility.instanceOf(swords.get(0)).instance().equals(PrefabUtility.instanceOf(swords.get(1)).instance())
+                            && !swords.get(0).findByName("Blade").uuid().equals(swords.get(1).findByName("Blade").uuid());
+                });
+        s.key(GLFW.GLFW_KEY_Z, Keys.MOD_CONTROL)
+                .waitUntil("Ctrl+Z takes it away", ctx -> root(ctx).findByName("Hand").childObjects().size() == 1);
+        EsUiTest.rightClickPoint(s, "right-click the sword's row to copy it", EsUiTest.at("#es_hier_Sword"));
+        EsUiTest.clickMenuLeaf(s, "copy it", "Copy");
+        EsUiTest.rightClickPoint(s, "right-click the hand's row to paste", EsUiTest.at("#es_hier_Hand"));
+        EsUiTest.clickMenuLeaf(s, "paste it into the hand", "Paste as Child");
+        s.waitUntil("the hand holds a pasted sword", ctx -> root(ctx).findByName("Hand").childObjects().size() == 2)
+                .check("an occurrence too", ctx -> PrefabUtility.isOutermostInstanceRoot(
+                        root(ctx).findByName("Hand").childObjects().get(1)));
+        s.blur();
+        s.key(GLFW.GLFW_KEY_Z, Keys.MOD_CONTROL)
+                .waitUntil("Ctrl+Z takes the paste away", ctx -> root(ctx).findByName("Hand").childObjects().size() == 1);
+
+        // ---- 11. the sword saved somewhere else reaches the open knight
         s.step("save the sword with its blade renamed, as another tab would", ctx -> {
             var library = NestedPrefabEditing.library();
             ESObject sword = PrefabFile.fromTag(library.read(ctx.get(SWORD)), library);

@@ -546,6 +546,41 @@ public final class PrefabUtility {
         return steps;
     }
 
+    // ---- duplicating ----
+
+    /**
+     * A copy of {@code object} and everything under it, attached to nothing — Unity's Duplicate, for
+     * a tree with nested prefabs in it (doc 42 §6.1, §2.5). The tree's own objects get new ids; every
+     * occurrence inside it becomes a new occurrence of the same prefab, answering to a new set of ids
+     * and keeping everything it overrides; every reference inside the copy is re-pointed at the
+     * copy's own objects, and one to anything outside it is left alone.
+     *
+     * <p>One of a nested prefab's own objects — not the top of its occurrence — copies as objects of
+     * the tree's own: the copy is not part of that occurrence, any more than a Unity duplicate of a
+     * prefab instance's child is.
+     *
+     * @param templates where the nested prefabs' templates come from, to place the copies from
+     */
+    public static ESObject duplicate(ESObject object, PrefabBaker.Templates templates) {
+        // occurrences wholly inside the copy each get a new identity; everything else a new id
+        Map<PrefabInstanceHandle, UUID> instances = new java.util.IdentityHashMap<>();
+        object.forEachInSubtree(member -> {
+            PrefabLink link = member.prefabLink();
+            if (link != null && link.isRootOf(member)) {
+                instances.put(link.instance(), UUID.randomUUID());
+            }
+        });
+        Map<UUID, UUID> ids = new java.util.HashMap<>();
+        instances.forEach((handle, instance) -> ids.put(handle.instance(), instance));
+        object.forEachInSubtree(member -> {
+            PrefabLink link = member.prefabLink();
+            UUID instance = link == null ? null : instances.get(link.instance());
+            ids.put(member.uuid(), instance != null ? PrefabBaker.xor(instance, link.source()) : UUID.randomUUID());
+        });
+        CompoundTag saved = new PrefabWriter().writeDetached(object);
+        return new PrefabBaker(templates).read(ESReferences.remap(saved, ids));
+    }
+
     // ---- unpack, refresh ----
 
     /**
