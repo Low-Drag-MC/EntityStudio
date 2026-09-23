@@ -141,9 +141,18 @@ public class GasScenario implements UIScenario {
 
         poison(s);
 
-        s.server("take it off", sc -> sc.server().getCommands().performPrefixedCommand(
-                sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                "es unmount @s body"));
+        // ⚠️ A teardown, not a last step: a scenario that fails half way must not hand the next one a
+        // body wearing this prefab, or a dead player
+        s.teardownServer("take it off, and leave the player alive and whole", sc -> {
+            var player = sc.player();
+            sc.server().getCommands().performPrefixedCommand(
+                    player.createCommandSourceStack().withPermission(4).withSuppressedOutput(), "es unmount @s body");
+            if (player.isDeadOrDying()) {
+                sc.server().getPlayerList().respawn(player, false, net.minecraft.world.entity.Entity.RemovalReason.KILLED);
+            } else {
+                player.setHealth(player.getMaxHealth());
+            }
+        });
     }
 
     /**
@@ -270,6 +279,13 @@ public class GasScenario implements UIScenario {
         });
 
         // ---- and again, twice, for the stack ----
+        // ⚠️⚠️ Topped back up first. The body is on 20 − 3 − 6 = 11 by now with its healing dial off,
+        // and two stacks bite two a second for about six seconds: the player DIED here, every run,
+        // while every check stayed green — they read deltas and "it ran out", none of them "alive".
+        // The next scenario in the shard then started on a death screen and timed out waiting for
+        // entities that a dead player's client is never sent. What is asserted below is one bite's
+        // size from a fresh reading, so where the health starts is not part of any claim.
+        s.server("top the body back up for the stacked run", sc -> sc.player().setHealth(sc.player().getMaxHealth()));
         s.step("press H again", ctx -> HeldKeys.raw(GasExample.POISON_KEY))
                 .settleMs(120)
                 .step("let go of H again", ctx -> HeldKeys.release(ctx.mc().player))
@@ -307,6 +323,8 @@ public class GasScenario implements UIScenario {
             return Math.abs((was - now) - 2 * DAMAGE) < 1e-3f;
         });
         s.timeoutMs(20_000).waitUntil("and it too ran out", ctx -> poisonOn(ctx) == null);
+        s.check("and the body lived through it", ctx -> ctx.mc().player != null && ctx.mc().player.isAlive()
+                && !(ctx.mc().screen instanceof net.minecraft.client.gui.screens.DeathScreen));
         s.screenshot("40_poison_gone");
     }
 
