@@ -696,10 +696,11 @@ GAMETEST_MUTATIONS = [
      "            active.clearVariable(name);   // absent, so the graph reads the declaration's default\n",
      "            active.setVariable(name, null);\n"),
 
+    # re-anchored 2026-09-24: master's 8fb66fa9 put a null guard in front of the scope check
     ("a private variable can be set from outside",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
-     "            if (declaration.getScope() == VariableScope.EXPOSED) {\n",
-     "            if (declaration.getScope() != null) {\n"),
+     "            if (declaration != null && declaration.getScope() == VariableScope.EXPOSED) {\n",
+     "            if (declaration != null && declaration.getScope() != null) {\n"),
 
     ("a reference is not re-resolved when the tree changes shape",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",

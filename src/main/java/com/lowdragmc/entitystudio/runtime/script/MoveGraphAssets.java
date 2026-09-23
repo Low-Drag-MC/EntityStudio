@@ -75,7 +75,7 @@ public final class MoveGraphAssets {
      * What the author's declaration put in the slot, <b>as the type of the pin it is going on</b>.
      *
      * <p>⚠️⚠️⚠️ It has to agree with {@link #handleOf}, which is {@code EsTypeHandles.forVarType},
-     * and the two do not agree by construction — this reads a width and that reads a <i>kind</i>.
+     * and the two do not agree by construction — this reads a width and that reads a <i>widget</i>.
      * A {@code BOOL} parameter is width 1 and gets a {@code BOOL} pin, so answering the raw float
      * for it would put a {@code Float} default on a checkbox. The toolkit takes a mismatched
      * default <b>quietly</b>, which is the kind of wrong that turns up much later as a pin that
@@ -92,7 +92,7 @@ public final class MoveGraphAssets {
         if (slot < 0 || width < 1 || slot + width > defaults.length || type.isReference()) {
             return null;
         }
-        if (type.kind() == VarType.Kind.BOOLEAN) {
+        if (type.widget() == VarType.Widget.BOOLEAN) {
             return defaults[slot] != 0f;
         }
         return switch (width) {

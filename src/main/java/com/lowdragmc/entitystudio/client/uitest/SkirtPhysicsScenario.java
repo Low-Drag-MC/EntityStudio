@@ -996,11 +996,11 @@ public class SkirtPhysicsScenario implements UIScenario {
         // already carries a subject and a driving mover, and it waits out its whole timeout: measured,
         // one abort here took `es_swim`, `es_sword` and `es_world` with it.
         //
-        // The leash is put back for the same reason — this scenario borrows a leash of 0 to get the
+        // The leash is taken off for the same reason — this scenario borrows a leash of 0 to get the
         // camera a hold on the body, and a player left on that leash turns differently in whatever
-        // runs next.
+        // runs next. The character ships with none (SkirtExample.ORIENT_TO_MOVEMENT).
         s.teardownServer("take the skirt off the player again", sc -> {
-            setServerLeash(sc, SkirtExample.BODY_LOOK_LEASH);
+            setServerLeash(sc, NO_LEASH);
             sc.server().getCommands().performPrefixedCommand(
                     sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
                     "es unmount @s " + MOUNT);

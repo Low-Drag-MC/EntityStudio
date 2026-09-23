@@ -240,6 +240,8 @@
   "kg.node.es.node.get_var_float.option.var.tooltip": "Which variable. A name nothing declared is a compile error, not a silent zero.",
   "kg.node.es.node.get_var_vector.tooltip": "Reads a variable declared as a vector.",
   "kg.node.es.node.get_var_bool.tooltip": "Reads a variable declared as true-or-false.",
+  "kg.node.es.node.get_var_ref.tooltip": "Reads a variable that holds an asset or an object rather than a number - a Clip, a Blend Space.",
+  "kg.node.es.node.get_var_ref.desc.1": "Its pin is the variable's own type, so it plugs into exactly the ports that take one: a Sequence Player whose clip is pinned takes a Clip variable, and changing the variable while the graph runs changes what it plays.",
 
   "kg.node.es.node.output_pose.tooltip": "The pose this graph answers with - Unreal's Output Pose. Exactly one, and it cannot be deleted.",
   "kg.node.es.node.output_pose.desc.1": "An animation graph is PULLED, not run: this node asks whatever is wired into it for a pose, that node asks the ones wired into it, and only the branches that are actually reached do any work. A player feeding a blend whose alpha is 0 is not sampled at all.",
