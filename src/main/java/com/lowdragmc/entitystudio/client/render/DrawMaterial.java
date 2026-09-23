@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.render;
 
 import com.lowdragmc.entitystudio.core.material.BlendMode;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
 import net.minecraft.resources.ResourceLocation;
@@ -49,14 +50,15 @@ public record DrawMaterial(ResourceLocation texture, float r, float g, float b, 
      *
      * @param wearer whose skin to use when the base colour is bound to it — a material may name the
      *               wearer's own skin, and which texture that is depends on who is wearing the mesh
+     * @param owner  the object the renderer is on, whose World UI a base colour may show
      */
-    public static DrawMaterial of(@Nullable MaterialData material, @Nullable Entity wearer) {
+    public static DrawMaterial of(@Nullable MaterialData material, @Nullable Entity wearer, @Nullable ESObject owner) {
         if (material == null) {
             return UNASSIGNED;
         }
         // the base colour by whatever its binding means — a texture by name, or a source the game
-        // supplies for this wearer, asked per draw and never cached by name
-        ResourceLocation texture = TextureSources.resolve(material.baseColor(), wearer);
+        // supplies for this draw, asked per draw and never cached by name
+        ResourceLocation texture = TextureSources.resolve(material.baseColor(), wearer, owner);
         float[] tint = material.tint();
         BlendMode blend = material.blend();
         return new DrawMaterial(texture, tint[0], tint[1], tint[2], tint[3], blend,

@@ -5,14 +5,13 @@ import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIBlendMode;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIFacing;
-import com.lowdragmc.entitystudio.runtime.prefab.WorldUIGeometryMode;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUIGeometry;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.Mth;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 import org.joml.Matrix3f;
@@ -60,15 +59,6 @@ public final class WorldUIDrawer implements IComponentDrawer<WorldUIComponent> {
 
     public static final WorldUIDrawer INSTANCE = new WorldUIDrawer();
 
-    /**
-     * Columns a cylindrical panel is cut into.
-     *
-     * <p>Sixteen is where the silhouette of a 180-degree bend stops reading as faceted at the
-     * distance a world UI is looked at; there is no gain past it, and every column is four vertices
-     * on every UI on screen.
-     */
-    private static final int CYLINDER_SEGMENTS = 16;
-
     private WorldUIDrawer() {
     }
 
@@ -79,6 +69,11 @@ public final class WorldUIDrawer implements IComponentDrawer<WorldUIComponent> {
         // one reaching seen() would be given an interface and a framebuffer that the next frame
         // takes back — and again, every frame it was drawn.
         if (owner == null || !component.isActive() || !WorldUIs.hasSomethingToShow(component)) {
+            return;
+        }
+        // Nothing to draw is not a sighting: under geometry none the picture is kept up by whatever
+        // samples it (renderTarget(), a material's es:world_ui), not by this.
+        if (!hasSurface(component)) {
             return;
         }
         // Not into a shader pack's shadow map. The pass re-runs entity rendering from the sun, so
@@ -116,7 +111,7 @@ public final class WorldUIDrawer implements IComponentDrawer<WorldUIComponent> {
 
             applyFacing(component, poseStack, viewInverse);
             VertexConsumer consumer = context.bufferSource().getBuffer(renderType(component, texture));
-            emit(component, live, poseStack.last().pose(), consumer);
+            emit(component, poseStack.last().pose(), consumer);
         } finally {
             poseStack.popPose();
         }
@@ -228,121 +223,90 @@ public final class WorldUIDrawer implements IComponentDrawer<WorldUIComponent> {
     }
 
     /**
-     * Where the surface is, in canvas orientation and blocks: the edges of its columns left to right
-     * — two for a plane — and the canvas's top and bottom edges, the origin being the object's.
+     * The flat canvas the component's geometry maps, for the canvas the interface actually got.
      *
-     * <p>One answer for the quad and for the editor's outline of it, so the outline is where the
-     * picture is by construction rather than by two pieces of arithmetic agreeing.
+     * <p>⚠️ {@code currentDrawWidth()}, not {@code drawWidth()}: they differ under
+     * {@code drawAtDesiredSize}, and cutting the surface to the request would show a slice of the
+     * picture. The editor's outline asks for the same canvas, so it is where the picture is.
      */
-    public record Surface(float top, float bottom, float[] x, float[] z) {
+    public static WorldUIGeometry.Canvas canvas(WorldUIComponent component) {
+        return WorldUIGeometry.Canvas.of(component, component.currentDrawWidth(), component.currentDrawHeight());
+    }
 
-        public int columns() {
-            return x.length - 1;
-        }
+    /** Whether the geometry has a surface to draw — {@code none}, or a mod's shape that emits nothing, has not. */
+    private static boolean hasSurface(WorldUIComponent component) {
+        boolean[] any = {false};
+        component.geometry().emit(canvas(component), (x, y, z, u, v) -> any[0] = true);
+        return any[0];
     }
 
     /**
-     * The surface for a canvas of this size — see {@link Surface}.
-     *
-     * @param canvasWidth  the canvas the interface got, in interface pixels. ⚠️ Not
-     *                     {@code component.drawWidth()}: they differ under {@code drawAtDesiredSize},
-     *                     and cutting the quad to the request would show a slice of the picture —
-     *                     {@code currentDrawWidth()} is the one to pass.
+     * Emits the component's geometry in canvas coordinates — and its back as well, reversed, for a
+     * two-sided panel that faces along its object. A billboard is turned to face the camera, so its
+     * back would be culled every frame without fail.
      */
-    public static Surface surface(WorldUIComponent component, float canvasWidth, float canvasHeight) {
-        float pixelsPerBlock = component.pixelsPerBlock();
-        float left = -component.pivotX() * canvasWidth / pixelsPerBlock;
-        float right = (canvasWidth - component.pivotX() * canvasWidth) / pixelsPerBlock;
-        float top = -component.pivotY() * canvasHeight / pixelsPerBlock;
-        float bottom = (canvasHeight - component.pivotY() * canvasHeight) / pixelsPerBlock;
-        if (component.geometryMode() != WorldUIGeometryMode.CYLINDER) {
-            return new Surface(top, bottom, new float[]{left, right}, new float[]{0f, 0f});
-        }
-
-        // ⚠️ A real arc, which the first version was not: it spaced the columns evenly across the
-        // flat width and only pushed them in depth, so the panel stayed as wide as a flat one and was
-        // stretched towards its ends — and it bent the wrong way, the middle towards the viewer.
-        // Unreal (UWidgetComponent, the cylinder in its scene proxy): X = R·cos(a) − apothem,
-        // Y = R·sin(a), negated — the ends stay on the object's plane and the middle recedes, so
-        // the panel wraps round whoever is in front of it.
-        float arc = (float) Math.toRadians(Mth.clamp(component.cylinderArcAngle(), 1f, 180f));
-        // The radius whose arc is as long as the panel is wide, so the interface is not stretched
-        // and a wider panel bends further rather than flattening out.
-        float radius = (right - left) / arc;
-        float apothem = radius * Mth.cos(arc * 0.5f);
-        float middle = (left + right) * 0.5f;
-        float[] x = new float[CYLINDER_SEGMENTS + 1];
-        float[] z = new float[CYLINDER_SEGMENTS + 1];
-        for (int i = 0; i <= CYLINDER_SEGMENTS; i++) {
-            float a = ((float) i / CYLINDER_SEGMENTS - 0.5f) * arc;
-            x[i] = middle + radius * Mth.sin(a);
-            // +z is the side the panel faces (the viewer's, for a billboard), so receding is -z.
-            z[i] = -(radius * Mth.cos(a) - apothem);
-        }
-        return new Surface(top, bottom, x, z);
+    private static void emit(WorldUIComponent component, Matrix4f pose, VertexConsumer consumer) {
+        boolean backFace = component.twoSided() && component.facing() == WorldUIFacing.COMPONENT;
+        component.geometry().emit(canvas(component), new Quads(consumer, pose, vertexColor(component), backFace));
     }
 
     /**
-     * Emits the surface in canvas coordinates.
+     * A geometry's quads, as vertices. The winding a geometry emits is the front face —
+     * {@code es_world_ui_modes} turns a one-sided panel both ways round and asserts exactly one of
+     * them is drawn.
      *
      * <p>⚠️ <b>{@code v} runs the other way.</b> A framebuffer's first row of texels is the bottom of
-     * the image, while the interface was laid out with the origin at the top — so the canvas's top
-     * edge samples {@code v = 1}. Getting this wrong draws the interface upside down, which is at
-     * least the one kind of mistake a screenshot settles immediately.
+     * the image, while the interface was laid out from the top — so a geometry's {@code v} (0 at the
+     * top of the canvas) is drawn as {@code 1 - v}. Getting this wrong draws the interface upside
+     * down.
      */
-    private static void emit(WorldUIComponent component, WorldUIs.Live live,
-                             Matrix4f pose, VertexConsumer consumer) {
-        Surface surface = surface(component, live.canvasWidth(), live.canvasHeight());
-        int tint = vertexColor(component);
-        // Full bright: it is an interface, and one that dimmed at dusk would be unreadable exactly
-        // when a health bar matters most. With the text shader's lack of shading, this is Unreal's
-        // unlit material.
-        int light = LightTexture.FULL_BRIGHT;
-        // Only a panel that faces where its object points can be seen from behind. A billboard is
-        // turned to face the camera, so its back strip would be culled every frame without fail.
-        boolean backFace = component.twoSided() && component.facing() == WorldUIFacing.COMPONENT;
+    private static final class Quads implements WorldUIGeometry.Sink {
 
-        int columns = surface.columns();
-        float[] x = surface.x();
-        float[] z = surface.z();
-        for (int i = 0; i < columns; i++) {
-            float u0 = (float) i / columns;
-            float u1 = (float) (i + 1) / columns;
-            strip(consumer, pose, x[i], x[i + 1], z[i], z[i + 1], surface.top(), surface.bottom(),
-                    u0, u1, tint, light, false);
+        private final VertexConsumer consumer;
+        private final Matrix4f pose;
+        private final int tint;
+        private final boolean backFace;
+        private final float[] corners = new float[20];
+        private int count;
+
+        Quads(VertexConsumer consumer, Matrix4f pose, int tint, boolean backFace) {
+            this.consumer = consumer;
+            this.pose = pose;
+            this.tint = tint;
+            this.backFace = backFace;
+        }
+
+        @Override
+        public void vertex(float x, float y, float z, float u, float v) {
+            int at = count * 5;
+            corners[at] = x;
+            corners[at + 1] = y;
+            corners[at + 2] = z;
+            corners[at + 3] = u;
+            corners[at + 4] = 1f - v;
+            if (++count < 4) {
+                return;
+            }
+            count = 0;
+            for (int i = 0; i < 4; i++) {
+                put(i);
+            }
             if (backFace) {
-                strip(consumer, pose, x[i], x[i + 1], z[i], z[i + 1], surface.top(), surface.bottom(),
-                        u0, u1, tint, light, true);
+                for (int i = 3; i >= 0; i--) {
+                    put(i);
+                }
             }
         }
-    }
 
-    /**
-     * One column, as a quad. The first winding is the front face — {@code es_world_ui_modes} turns a
-     * one-sided panel both ways round and asserts exactly one of them is drawn.
-     */
-    private static void strip(VertexConsumer consumer, Matrix4f pose,
-                              float x0, float x1, float z0, float z1,
-                              float top, float bottom, float u0, float u1,
-                              int tint, int light, boolean reversed) {
-        if (reversed) {
-            vertex(consumer, pose, x1, top, z1, u1, 1f, tint, light);
-            vertex(consumer, pose, x1, bottom, z1, u1, 0f, tint, light);
-            vertex(consumer, pose, x0, bottom, z0, u0, 0f, tint, light);
-            vertex(consumer, pose, x0, top, z0, u0, 1f, tint, light);
-        } else {
-            vertex(consumer, pose, x0, top, z0, u0, 1f, tint, light);
-            vertex(consumer, pose, x0, bottom, z0, u0, 0f, tint, light);
-            vertex(consumer, pose, x1, bottom, z1, u1, 0f, tint, light);
-            vertex(consumer, pose, x1, top, z1, u1, 1f, tint, light);
+        private void put(int corner) {
+            int at = corner * 5;
+            // Full bright: it is an interface, and one that dimmed at dusk would be unreadable exactly
+            // when a health bar matters most. With the text shader's lack of shading, this is
+            // Unreal's unlit material.
+            consumer.addVertex(pose, corners[at], corners[at + 1], corners[at + 2])
+                    .setColor(tint)
+                    .setUv(corners[at + 3], corners[at + 4])
+                    .setLight(LightTexture.FULL_BRIGHT);
         }
-    }
-
-    private static void vertex(VertexConsumer consumer, Matrix4f pose,
-                               float x, float y, float z, float u, float v, int tint, int light) {
-        consumer.addVertex(pose, x, y, z)
-                .setColor(tint)
-                .setUv(u, v)
-                .setLight(light);
     }
 }

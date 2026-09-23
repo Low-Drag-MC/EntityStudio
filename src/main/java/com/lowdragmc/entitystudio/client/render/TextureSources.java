@@ -2,6 +2,11 @@ package com.lowdragmc.entitystudio.client.render;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.material.TextureBinding;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
+import com.mojang.blaze3d.platform.NativeImage;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
@@ -19,9 +24,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * The last is asked per draw and never cached by name, because the same binding on two bodies is
  * two textures.
  *
- * <p>One source today, {@link TextureBinding#PLAYER_SKIN_ID}. The next ones — the block atlas, a
- * lightmap — register here, and a material naming a source this build does not have draws the
- * missing texture and says so once.
+ * <p>Two sources today, {@link TextureBinding#PLAYER_SKIN_ID} and {@link TextureBinding#WORLD_UI_ID}.
+ * The next ones — the block atlas, a lightmap — go here, and a material naming a source this build
+ * does not have draws the missing texture and says so once.
  */
 public final class TextureSources {
 
@@ -30,16 +35,25 @@ public final class TextureSources {
     private TextureSources() {
     }
 
+    /** What a World UI source shows before its first picture exists: nothing, rather than the missing texture for a frame. */
+    private static final ResourceLocation NO_PICTURE_YET =
+            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "world_ui_no_picture");
+    private static boolean noPictureRegistered;
+
     /**
-     * @param host the entity wearing the mesh, or null — an editor preview, an asset tile
+     * @param host  the entity wearing the mesh, or null — an editor preview, an asset tile
+     * @param owner the object the renderer is on, or null where there is none — an asset tile
      * @return a texture the texture manager owns; never null
      */
-    public static ResourceLocation resolve(TextureBinding binding, @Nullable Entity host) {
+    public static ResourceLocation resolve(TextureBinding binding, @Nullable Entity host, @Nullable ESObject owner) {
         if (binding.isEmpty()) {
             return MissingTextureAtlasSprite.getLocation();
         }
         if (binding.isPlayerSkin()) {
             return PlayerSkinTexture.resolve(host);
+        }
+        if (binding.isWorldUi()) {
+            return worldUi(owner);
         }
         if (binding.isEngineSource()) {
             if (UNKNOWN_REPORTED.add(binding.ref())) {
@@ -49,5 +63,30 @@ public final class TextureSources {
             return MissingTextureAtlasSprite.getLocation();
         }
         return ESTextureCache.get(binding.ref());
+    }
+
+    /**
+     * The picture of the World UI on the renderer's own object. Asking for it is a sighting, which is
+     * what keeps a World UI with no surface of its own redrawn while a mesh shows it.
+     *
+     * <p>An object with no World UI is a mistake worth seeing, so it draws the missing texture. No
+     * object at all (an asset tile), or a World UI whose first picture is a frame away, draws nothing.
+     */
+    private static ResourceLocation worldUi(@Nullable ESObject owner) {
+        WorldUIComponent ui = owner == null ? null : owner.getComponent(WorldUIComponent.class);
+        if (owner != null && ui == null) {
+            return MissingTextureAtlasSprite.getLocation();
+        }
+        ResourceLocation picture = ui == null ? null : ui.renderTarget();
+        if (picture != null) {
+            return picture;
+        }
+        if (!noPictureRegistered) {
+            NativeImage clear = new NativeImage(1, 1, true);
+            clear.setPixelRGBA(0, 0, 0);
+            Minecraft.getInstance().getTextureManager().register(NO_PICTURE_YET, new DynamicTexture(clear));
+            noPictureRegistered = true;
+        }
+        return NO_PICTURE_YET;
     }
 }

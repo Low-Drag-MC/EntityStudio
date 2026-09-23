@@ -23,6 +23,13 @@ public record TextureBinding(String ref) {
     public static final String PLAYER_SKIN_ID = "es:player_skin";
     public static final TextureBinding PLAYER_SKIN = new TextureBinding(PLAYER_SKIN_ID);
 
+    /**
+     * The engine source id for the picture of the World UI on the renderer's own object — the mesh
+     * shows the interface, Unreal's widget render target on a material.
+     */
+    public static final String WORLD_UI_ID = "es:world_ui";
+    public static final TextureBinding WORLD_UI = new TextureBinding(WORLD_UI_ID);
+
     /** The prefix every engine source id carries; a name is anything else. */
     public static final String ENGINE_PREFIX = "es:";
 
@@ -45,5 +52,9 @@ public record TextureBinding(String ref) {
 
     public boolean isPlayerSkin() {
         return PLAYER_SKIN_ID.equals(ref);
+    }
+
+    public boolean isWorldUi() {
+        return WORLD_UI_ID.equals(ref);
     }
 }

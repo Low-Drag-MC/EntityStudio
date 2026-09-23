@@ -2,7 +2,7 @@ package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.WorldUIGeometryMode;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUIGeometry;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUITickMode;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIWidgets;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
@@ -205,7 +205,7 @@ public final class WorldUINodesGameTest {
         NodeModel desired = setter(model, redraw, EsWorldUINodes.SetDrawAtDesiredSize.class, x);
         GraphAuthoring.setInputConstant(desired, "drawAtDesiredSize", true);
         NodeModel geometry = setter(model, desired, EsWorldUINodes.SetGeometryMode.class, x);
-        GraphAuthoring.setInputConstant(geometry, "mode", WorldUIGeometryMode.CYLINDER);
+        GraphAuthoring.setInputConstant(geometry, "mode", WorldUIGeometry.Cylinder.ID);
         NodeModel arc = setter(model, geometry, EsWorldUINodes.SetCylinderArcAngle.class, x);
         GraphAuthoring.setInputConstant(arc, "degrees", 120f);
         NodeModel background = setter(model, arc, EsWorldUINodes.SetBackgroundColor.class, x);
@@ -279,9 +279,10 @@ public final class WorldUINodesGameTest {
         assertEq(helper, "Set Manually Redraw", true, ui.manuallyRedraw());
         assertEq(helper, "Set Redraw Time", 0.5f, ui.redrawInterval());
         assertEq(helper, "Set Draw At Desired Size", true, ui.drawAtDesiredSize());
-        assertEq(helper, "Set Geometry Mode — an enum constant through the graph's NBT", WorldUIGeometryMode.CYLINDER,
-                ui.geometryMode());
-        assertEq(helper, "Set Cylinder Arc Angle", 120f, ui.cylinderArcAngle());
+        assertEq(helper, "Set Geometry Mode — a registered id through the graph's NBT", WorldUIGeometry.Cylinder.ID,
+                ui.geometry().id());
+        // ⚠️ After Set Geometry Mode, on the cylinder it made: the angle is the cylinder's own setting
+        assertEq(helper, "Set Cylinder Arc Angle", 120f, ((WorldUIGeometry.Cylinder) ui.geometry()).arcAngle());
         assertEq(helper, "Set Background Color — half-transparent red, packed", 0x80FF0000, ui.backgroundColor());
         assertEq(helper, "Set Tint Color And Opacity — opaque green, packed", 0xFF00FF00, ui.tintColorAndOpacity());
         assertEq(helper, "Set Tick Mode", WorldUITickMode.DISABLED, ui.tickMode());
@@ -294,7 +295,7 @@ public final class WorldUINodesGameTest {
         assertEq(helper, "Get Manually Redraw", true, runner.variable("manual"));
         assertEq(helper, "Get Redraw Time", 0.5f, runner.variable("redraw"));
         assertEq(helper, "Get Draw At Desired Size", true, runner.variable("desired"));
-        assertEq(helper, "Get Geometry Mode", WorldUIGeometryMode.CYLINDER, runner.variable("geometry"));
+        assertEq(helper, "Get Geometry Mode", WorldUIGeometry.Cylinder.ID, runner.variable("geometry"));
         assertEq(helper, "Get Cylinder Arc Angle", 120f, runner.variable("arc"));
         helper.succeed();
     }
@@ -327,6 +328,12 @@ public final class WorldUINodesGameTest {
         @Override
         public int @Nullable [] currentDrawSize(WorldUIComponent component) {
             return new int[]{99, 33};
+        }
+
+        @Nullable
+        @Override
+        public net.minecraft.resources.ResourceLocation renderTarget(WorldUIComponent component) {
+            return null;
         }
     }
 }

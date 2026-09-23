@@ -1,15 +1,20 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
+import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigColor;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
-import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSelector;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
-import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
-import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
-import net.minecraft.network.chat.Component;
+import com.lowdragmc.lowdraglib2.utils.PersistedParser;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
+import net.neoforged.neoforge.common.util.INBTSerializable;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -177,25 +182,16 @@ public class WorldUIComponent extends ESComponent {
     private WorldUIBlendMode blendMode = WorldUIBlendMode.TRANSPARENT;
 
     /**
-     * Flat or bent — see {@link WorldUIGeometryMode}. Unreal's {@code GeometryMode}.
+     * The shape the canvas is mapped onto — see {@link WorldUIGeometry}. Unreal's {@code GeometryMode}
+     * and {@code CylinderArcAngle}, opened to shapes registered in Java.
      *
-     * <p>A selector whose rows below it are the chosen mode's own ({@link #geometryRows}), so the arc
-     * angle is only on screen when there is an arc — the rule {@code EsShape} set for a collider's
-     * kind. ⚠️ A deviation: Unreal shows {@code CylinderArcAngle} under {@code Plane} too, editable —
-     * its {@code UPROPERTY} has no {@code EditCondition} ({@code WidgetComponent.h:639}).
+     * <p>⚠️ Deviations: the kind is a registry id rather than Unreal's two-value enum, and a kind's
+     * settings live on it — so the arc angle is only on screen under {@code cylinder}, where Unreal
+     * shows it under {@code Plane} too ({@code WidgetComponent.h:639}, no {@code EditCondition}).
      */
-    @Configurable(name = "es.ui.geometry_mode", tips = "es.ui.geometry_mode.tips")
-    @ConfigSelector(subConfiguratorBuilder = "geometryRows")
-    private WorldUIGeometryMode geometryMode = WorldUIGeometryMode.PLANE;
-
-    /**
-     * Degrees of arc under {@link WorldUIGeometryMode#CYLINDER}. Unreal's {@code CylinderArcAngle}.
-     *
-     * <p>{@code @Persisted} rather than {@code @Configurable}: its row is {@link #geometryRows}'s to
-     * draw, under the mode it belongs to, and the annotation walk would draw it a second time.
-     */
-    @Persisted
-    private float cylinderArcAngle = 45f;
+    @Configurable(name = "es.ui.geometry_mode", tips = "es.ui.geometry_mode.tips",
+            subConfigurable = true, subFlattenConfigurable = true)
+    private final GeometrySlot geometry = new GeometrySlot();
 
     /**
      * Multiplied over every pixel — Unreal's {@code TintColorAndOpacity}.
@@ -345,37 +341,14 @@ public class WorldUIComponent extends ESComponent {
         this.blendMode = blendMode == null ? WorldUIBlendMode.TRANSPARENT : blendMode;
     }
 
-    public WorldUIGeometryMode geometryMode() {
-        return geometryMode == null ? WorldUIGeometryMode.PLANE : geometryMode;
+    /** The shape the canvas is mapped onto. This component's own instance: change its settings in place. */
+    public WorldUIGeometry geometry() {
+        return geometry.current;
     }
 
-    public void setGeometryMode(WorldUIGeometryMode geometryMode) {
-        this.geometryMode = geometryMode == null ? WorldUIGeometryMode.PLANE : geometryMode;
-    }
-
-    public float cylinderArcAngle() {
-        return cylinderArcAngle;
-    }
-
-    public void setCylinderArcAngle(float cylinderArcAngle) {
-        this.cylinderArcAngle = cylinderArcAngle;
-    }
-
-    /**
-     * The rows under {@link #geometryMode}'s selector — the chosen mode's own settings. Called by
-     * LDLib2's enum row through {@code @ConfigSelector}, by name.
-     */
-    @SuppressWarnings("unused")
-    private void geometryRows(WorldUIGeometryMode mode, ConfiguratorGroup rows) {
-        if (mode != WorldUIGeometryMode.CYLINDER) {
-            return;
-        }
-        NumberConfigurator arc = new NumberConfigurator("es.ui.cylinder_arc",
-                () -> cylinderArcAngle, value -> cylinderArcAngle = value.floatValue(), 45f, false);
-        arc.setRange(1, 180);
-        arc.setWheel(1);
-        arc.setTips(Component.translatable("es.ui.cylinder_arc.tips"));
-        rows.addConfigurator(arc);
+    /** Maps the canvas onto another shape — Unreal's {@code SetGeometryMode}. Null is a plane. */
+    public void setGeometry(@Nullable WorldUIGeometry geometry) {
+        this.geometry.current = geometry == null ? new WorldUIGeometry.Plane() : geometry;
     }
 
     public int tintColorAndOpacity() {
@@ -487,5 +460,69 @@ public class WorldUIComponent extends ESComponent {
     private int @Nullable [] currentDrawSize() {
         WorldUIWidgets.Access access = WorldUIWidgets.current();
         return access == null ? null : access.currentDrawSize(this);
+    }
+
+    /**
+     * The picture, as a texture this client's texture manager owns — Unreal's {@code GetRenderTarget},
+     * for putting the interface on something other than its own geometry.
+     *
+     * <p>Asking counts as drawing it this frame, so call it when you draw with it: a picture nothing
+     * draws is not kept up to date (see {@link WorldUITickMode}). A mesh does the same by binding the
+     * {@code es:world_ui} texture source in its material.
+     *
+     * @return null on a server, on a component that is not running, and until the first picture exists
+     */
+    @Nullable
+    public ResourceLocation renderTarget() {
+        WorldUIWidgets.Access access = WorldUIWidgets.current();
+        return access == null ? null : access.renderTarget(this);
+    }
+
+    /**
+     * Holds {@link #geometry} for the annotation walk: saved as its id and fields, shown as a selector
+     * over {@link WorldUIGeometries} with the chosen kind's own rows beneath.
+     */
+    private static final class GeometrySlot implements INBTSerializable<CompoundTag>, IConfigurable {
+
+        private static final String ID = "id";
+
+        private WorldUIGeometry current = new WorldUIGeometry.Plane();
+
+        @Override
+        public CompoundTag serializeNBT(HolderLookup.Provider provider) {
+            CompoundTag tag = PersistedParser.serializeNBT(current, provider);
+            tag.putString(ID, current.id());
+            return tag;
+        }
+
+        @Override
+        public void deserializeNBT(HolderLookup.Provider provider, CompoundTag tag) {
+            WorldUIGeometry made = WorldUIGeometries.create(tag.getString(ID));
+            if (made == null) {
+                EntityStudio.LOGGER.warn("[world-ui] a World UI names a geometry nothing registered: '{}' — drawn flat",
+                        tag.getString(ID));
+                made = new WorldUIGeometry.Plane();
+            } else {
+                PersistedParser.deserializeNBT(tag, made, provider);
+            }
+            current = made;
+        }
+
+        @Override
+        public void buildConfigurator(ConfiguratorGroup father) {
+            var selector = new ConfiguratorSelectorConfigurator<>("es.ui.geometry_mode",
+                    () -> current.id(),
+                    chosen -> {
+                        // another kind is another object; the same kind keeps its settings
+                        WorldUIGeometry made = chosen.equals(current.id()) ? null : WorldUIGeometries.create(chosen);
+                        if (made != null) {
+                            current = made;
+                        }
+                    },
+                    WorldUIGeometry.Plane.ID, true, WorldUIGeometries.ids(), id -> id,
+                    (chosen, rows) -> ConfiguratorParser.createConfigurators(rows, current));
+            selector.setTips("es.ui.geometry_mode.tips");
+            father.addConfigurator(selector);
+        }
     }
 }

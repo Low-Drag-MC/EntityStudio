@@ -45,8 +45,26 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
 
     /** Where a texture parameter's pixels come from. */
     public enum TextureSource {
-        FILE,
-        PLAYER_SKIN
+        FILE(null),
+        PLAYER_SKIN(TextureBinding.PLAYER_SKIN),
+        WORLD_UI(TextureBinding.WORLD_UI);
+
+        /** The engine source this means, or null for a file. */
+        @Nullable
+        private final TextureBinding engine;
+
+        TextureSource(@Nullable TextureBinding engine) {
+            this.engine = engine;
+        }
+
+        static TextureSource of(TextureBinding binding) {
+            for (TextureSource source : values()) {
+                if (source.engine != null && source.engine.equals(binding)) {
+                    return source;
+                }
+            }
+            return FILE;
+        }
     }
 
     private final String name;
@@ -168,14 +186,14 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
         switch (param.type()) {
             case TEXTURE -> {
                 group.addConfigurator(new SelectorConfigurator<>(label,
-                        () -> effective(param).asTexture().isPlayerSkin() ? TextureSource.PLAYER_SKIN : TextureSource.FILE,
+                        () -> TextureSource.of(effective(param).asTexture()),
                         source -> {
                             TextureBinding current = effective(param).asTexture();
-                            if (source == TextureSource.PLAYER_SKIN) {
+                            if (source.engine != null) {
                                 if (!current.isEngineSource()) {
                                     rememberedFiles.put(param.name(), current.ref());
                                 }
-                                set(param, MaterialValue.texture(TextureBinding.PLAYER_SKIN));
+                                set(param, MaterialValue.texture(source.engine));
                             } else {
                                 set(param, MaterialValue.texture(TextureBinding.of(rememberedFiles.getOrDefault(param.name(), ""))));
                             }
@@ -188,7 +206,7 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
                         typed -> {
                             String value = typed == null ? "" : typed.trim();
                             rememberedFiles.put(param.name(), value);
-                            if (!effective(param).asTexture().isPlayerSkin()) {
+                            if (!effective(param).asTexture().isEngineSource()) {
                                 set(param, MaterialValue.texture(TextureBinding.of(value)));
                             }
                         },

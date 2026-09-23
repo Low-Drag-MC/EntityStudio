@@ -32,14 +32,15 @@ public class MaterialResource extends Resource<MaterialData> {
     }
 
     /**
-     * The materials every installation has: {@link MaterialData#PLAYER}, the wearer's own skin.
-     * A built-in for the reason the built-in inputs are: it exists whether or not any code has run,
-     * cannot be deleted out from under a prefab that names it, and resolves on a client that never
-     * opened the editor.
+     * The materials every installation has: {@link MaterialData#PLAYER}, the wearer's own skin, and
+     * {@link MaterialData#WORLD_UI}, the object's World UI. Built-ins for the reason the built-in
+     * inputs are: they exist whether or not any code has run, cannot be deleted out from under a
+     * prefab that names them, and resolve on a client that never opened the editor.
      */
     @Override
     public void buildBuiltin(BuiltinResourceProvider<MaterialData> provider) {
         provider.addResource(MaterialData.PLAYER, MaterialData.player());
+        provider.addResource(MaterialData.WORLD_UI, MaterialData.worldUi());
     }
 
     @Override
@@ -74,7 +75,7 @@ public class MaterialResource extends Resource<MaterialData> {
             return new ColorRectTexture(tint);
         }
         // a tile has no wearer: an engine source answers for the person looking, as the preview does
-        return SpriteTexture.of(TextureSources.resolve(material.baseColor(), null)).setColor(tint);
+        return SpriteTexture.of(TextureSources.resolve(material.baseColor(), null, null)).setColor(tint);
     }
 
     private static int colorARGB(float[] rgba) {

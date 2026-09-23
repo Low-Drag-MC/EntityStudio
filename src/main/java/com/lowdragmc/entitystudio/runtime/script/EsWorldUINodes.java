@@ -2,7 +2,8 @@ package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.WorldUIGeometryMode;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUIGeometries;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUIGeometry;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUITickMode;
 import com.lowdragmc.kilagraph.blueprint.nodes.ui.UINode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
@@ -440,22 +441,28 @@ public final class EsWorldUINodes {
         }
     }
 
-    /** Unreal's {@code GetGeometryMode}. */
+    /**
+     * Unreal's {@code GetGeometryMode} — as the id the geometry is registered under ({@code plane},
+     * {@code cylinder}, {@code none}, or a mod's), since the set is open where Unreal's enum is not.
+     */
     @NodeAttribute(name = "es_world_ui_get_geometry_mode", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class GetGeometryMode extends UINode {
         @InputPort
         public ESTarget target;
         @OutputPort
-        public WorldUIGeometryMode mode;
+        public String mode;
 
         @Override
         public void evaluate(EvalContext ctx) {
             WorldUIComponent component = aimed(ctx, "Get Geometry Mode");
-            ctx.setOutput("mode", component == null ? WorldUIGeometryMode.PLANE : component.geometryMode());
+            ctx.setOutput("mode", component == null ? "" : component.geometry().id());
         }
     }
 
-    /** Unreal's {@code SetGeometryMode}: flat, or bent round a cylinder. */
+    /**
+     * Unreal's {@code SetGeometryMode}, by registered id. The same kind keeps its settings, as
+     * choosing it again in the Inspector does; {@code ok} is false for an id nothing registered.
+     */
     @NodeAttribute(name = "es_world_ui_set_geometry_mode", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class SetGeometryMode extends UINode {
         @ExecInputPort
@@ -465,21 +472,26 @@ public final class EsWorldUINodes {
         @InputPort
         public ESTarget target;
         @InputPort
-        public WorldUIGeometryMode mode = WorldUIGeometryMode.PLANE;
+        public String mode = WorldUIGeometry.Plane.ID;
         @OutputPort
         public boolean ok;
 
         @Override
         public void execute(ExecContext ctx) {
             WorldUIComponent component = aimed(ctx, "Set Geometry Mode");
+            WorldUIGeometry made = null;
             if (component != null) {
-                component.setGeometryMode(ctx.getInput("mode", WorldUIGeometryMode.class, WorldUIGeometryMode.PLANE));
+                String id = ctx.getInput("mode", String.class, WorldUIGeometry.Plane.ID);
+                made = WorldUIGeometries.create(id == null ? "" : id);
+                if (made != null && !made.id().equals(component.geometry().id())) {
+                    component.setGeometry(made);
+                }
             }
-            done(ctx, component);
+            done(ctx, made == null ? null : component);
         }
     }
 
-    /** Unreal's {@code GetCylinderArcAngle}, in degrees. */
+    /** Unreal's {@code GetCylinderArcAngle}, in degrees — 0 when the geometry is not a cylinder. */
     @NodeAttribute(name = "es_world_ui_get_cylinder_arc_angle", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class GetCylinderArcAngle extends UINode {
         @InputPort
@@ -490,11 +502,17 @@ public final class EsWorldUINodes {
         @Override
         public void evaluate(EvalContext ctx) {
             WorldUIComponent component = aimed(ctx, "Get Cylinder Arc Angle");
-            ctx.setOutput("degrees", component == null ? 0f : component.cylinderArcAngle());
+            ctx.setOutput("degrees", component != null && component.geometry() instanceof WorldUIGeometry.Cylinder cylinder
+                    ? cylinder.arcAngle() : 0f);
         }
     }
 
-    /** Unreal's {@code SetCylinderArcAngle}, in degrees; drawn clamped to 1–180, as Unreal clamps it. */
+    /**
+     * Unreal's {@code SetCylinderArcAngle}, in degrees, clamped to 1–180 as Unreal clamps it.
+     *
+     * <p>⚠️ Only on a cylinder: the angle is the cylinder's own setting, so {@code ok} is false on any
+     * other geometry and nothing is kept for later — where Unreal's component remembers it.
+     */
     @NodeAttribute(name = "es_world_ui_set_cylinder_arc_angle", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class SetCylinderArcAngle extends UINode {
         @ExecInputPort
@@ -511,11 +529,13 @@ public final class EsWorldUINodes {
         @Override
         public void execute(ExecContext ctx) {
             WorldUIComponent component = aimed(ctx, "Set Cylinder Arc Angle");
-            if (component != null) {
+            WorldUIGeometry.Cylinder cylinder = component != null
+                    && component.geometry() instanceof WorldUIGeometry.Cylinder c ? c : null;
+            if (cylinder != null) {
                 Float degrees = ctx.getInput("degrees", Float.class, 45f);
-                component.setCylinderArcAngle(degrees == null ? 45f : degrees);
+                cylinder.setArcAngle(degrees == null ? 45f : degrees);
             }
-            done(ctx, component);
+            done(ctx, cylinder == null ? null : component);
         }
     }
 

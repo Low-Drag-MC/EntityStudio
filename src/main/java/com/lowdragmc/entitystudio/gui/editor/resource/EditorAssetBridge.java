@@ -297,7 +297,7 @@ public final class EditorAssetBridge {
         if (materialName != null && !materialName.isEmpty()) {
             MaterialData material = AssetLookup.findByRef(MaterialResource.INSTANCE, materialName);
             if (material != null && !material.baseColor().isEmpty()) {
-                return SpriteTexture.of(TextureSources.resolve(material.baseColor(), null));
+                return SpriteTexture.of(TextureSources.resolve(material.baseColor(), null, null));
             }
         }
         return Icons.MATERIAL;

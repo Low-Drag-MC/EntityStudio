@@ -7,7 +7,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIBlendMode;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIFacing;
-import com.lowdragmc.entitystudio.runtime.prefab.WorldUIGeometryMode;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUIGeometry;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUITickMode;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
@@ -313,8 +313,7 @@ public class WorldUIModesScenario implements UIScenario {
                 .step("bend it through half a circle", ctx -> {
                     WorldUIComponent ui = WorldUIFixture.component(ctx);
                     if (ui != null) {
-                        ui.setGeometryMode(WorldUIGeometryMode.CYLINDER);
-                        ui.setCylinderArcAngle(180f);
+                        ui.setGeometry(new WorldUIGeometry.Cylinder(180f));
                     }
                 })
                 .settleMs(800)
@@ -341,7 +340,7 @@ public class WorldUIModesScenario implements UIScenario {
                 .step("flatten and narrow it again", ctx -> {
                     WorldUIComponent ui = WorldUIFixture.component(ctx);
                     if (ui != null) {
-                        ui.setGeometryMode(WorldUIGeometryMode.PLANE);
+                        ui.setGeometry(new WorldUIGeometry.Plane());
                         ui.setDrawSize(64, 20);
                     }
                 });

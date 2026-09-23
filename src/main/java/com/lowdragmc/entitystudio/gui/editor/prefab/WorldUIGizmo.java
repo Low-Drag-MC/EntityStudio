@@ -12,7 +12,9 @@ import org.joml.Vector3f;
 import oshi.util.tuples.Pair;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * <b>What a World UI covers in the viewport</b>: the outline of its canvas, where the picture is and
@@ -24,12 +26,12 @@ import java.util.List;
  * is) shows the part the interface drew, not the part the settings describe. This does. Unity draws
  * a world-space Canvas's rect the same way, for the same reason.
  *
- * <h2>The picture's own numbers, not a second copy of them</h2>
+ * <h2>The picture's own geometry, not a second copy of it</h2>
  *
- * <p>Turned by {@link WorldUIDrawer#applyFacing} and shaped by {@link WorldUIDrawer#surface}, so a
- * billboard's outline faces the camera the picture faces, a cylinder's bends the way the picture
- * bends, and the size is {@link WorldUIComponent#currentDrawWidth()} — the canvas the interface got,
- * which under {@code drawAtDesiredSize} is not the one typed into the Inspector.
+ * <p>Turned by {@link WorldUIDrawer#applyFacing} and made of the quads the component's geometry
+ * emits for {@link WorldUIDrawer#canvas} — the ones the picture is drawn with. The outline is their
+ * boundary (an edge two quads share is inside the surface) and the pick box their bounds, so a shape
+ * registered in Java is outlined and clickable with no code of its own here.
  *
  * <p>Drawn with no template too: where an interface will go is worth seeing before there is one.
  */
@@ -38,7 +40,7 @@ public class WorldUIGizmo implements IComponentGizmo<WorldUIComponent> {
     /** The kind's name in the viewport's gizmo menu. */
     public static final String KIND = "es.gizmo.world_ui";
 
-    /** Half an arm of the pivot's cross, in blocks. */
+    /** Half an arm of the pivot's cross, in blocks — and half the pick box of a UI with no surface. */
     static final float PIVOT_MARK = 0.08f;
     /** How far the front stalk of a {@code component} panel reaches, in blocks. */
     static final float FRONT_MARK = 0.25f;
@@ -66,28 +68,12 @@ public class WorldUIGizmo implements IComponentGizmo<WorldUIComponent> {
     }
 
     /**
-     * The outline, the pivot's cross and — for a panel that faces where its object points — which way
-     * that is, all in canvas orientation ({@code +y} down, as {@link WorldUIDrawer#applyFacing} leaves
-     * the basis).
+     * The surface's outline, the pivot's cross and — for a panel that faces where its object points —
+     * which way that is, all in canvas orientation ({@code +y} down, as {@link WorldUIDrawer#applyFacing}
+     * leaves the basis).
      */
     static List<Pair<Vector3f, Vector3f>> edges(WorldUIComponent component) {
-        WorldUIDrawer.Surface surface = WorldUIDrawer.surface(component,
-                component.currentDrawWidth(), component.currentDrawHeight());
-        float[] x = surface.x();
-        float[] z = surface.z();
-        float top = surface.top();
-        float bottom = surface.bottom();
-        int columns = surface.columns();
-
-        List<Pair<Vector3f, Vector3f>> edges = new ArrayList<>(columns * 2 + 5);
-        for (int i = 0; i < columns; i++) {
-            edges.add(new Pair<>(new Vector3f(x[i], top, z[i]), new Vector3f(x[i + 1], top, z[i + 1])));
-            edges.add(new Pair<>(new Vector3f(x[i], bottom, z[i]), new Vector3f(x[i + 1], bottom, z[i + 1])));
-        }
-        edges.add(new Pair<>(new Vector3f(x[0], top, z[0]), new Vector3f(x[0], bottom, z[0])));
-        edges.add(new Pair<>(new Vector3f(x[columns], top, z[columns]),
-                new Vector3f(x[columns], bottom, z[columns])));
-
+        List<Pair<Vector3f, Vector3f>> edges = boundary(quads(component));
         // The object's origin, which is where the pivot puts the canvas: at (0.5, 1) this sits on
         // the middle of the bottom edge.
         edges.add(new Pair<>(new Vector3f(-PIVOT_MARK, 0f, 0f), new Vector3f(PIVOT_MARK, 0f, 0f)));
@@ -101,7 +87,7 @@ public class WorldUIGizmo implements IComponentGizmo<WorldUIComponent> {
     }
 
     /**
-     * The volume the panel can be in, in the object's space.
+     * The volume the surface can be in, in the object's space.
      *
      * <p>⚠️ Only a {@code component} panel has one orientation to box. A billboard is turned by the
      * camera, which a click does not know about, so its box holds every way it can turn: round the
@@ -111,40 +97,100 @@ public class WorldUIGizmo implements IComponentGizmo<WorldUIComponent> {
      */
     @Override
     public VoxelShape pickShape(WorldUIComponent component) {
-        WorldUIDrawer.Surface surface = WorldUIDrawer.surface(component,
-                component.currentDrawWidth(), component.currentDrawHeight());
-        float[] x = surface.x();
-        float[] z = surface.z();
-        // canvas y runs down, the object's up
-        float minY = -surface.bottom();
-        float maxY = -surface.top();
-        switch (component.facing()) {
-            case COMPONENT -> {
-                float minX = Float.MAX_VALUE, maxX = -Float.MAX_VALUE;
-                float minZ = Float.MAX_VALUE, maxZ = -Float.MAX_VALUE;
-                for (int i = 0; i < x.length; i++) {
-                    minX = Math.min(minX, x[i]);
-                    maxX = Math.max(maxX, x[i]);
-                    minZ = Math.min(minZ, z[i]);
-                    maxZ = Math.max(maxZ, z[i]);
-                }
-                return Shapes.box(minX, minY, minZ - PICK_DEPTH, maxX, maxY, maxZ + PICK_DEPTH);
+        List<Vector3f[]> quads = quads(component);
+        if (quads.isEmpty()) {
+            // no surface of its own: the pivot's cross is all there is to click
+            return Shapes.box(-PIVOT_MARK, -PIVOT_MARK, -PIVOT_MARK, PIVOT_MARK, PIVOT_MARK, PIVOT_MARK);
+        }
+        float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE, minZ = Float.MAX_VALUE;
+        float maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE, maxZ = -Float.MAX_VALUE;
+        float reachXZ = PICK_DEPTH;
+        float reach = PICK_DEPTH;
+        for (Vector3f[] quad : quads) {
+            for (Vector3f corner : quad) {
+                // canvas y runs down, the object's up
+                float y = -corner.y;
+                minX = Math.min(minX, corner.x);
+                maxX = Math.max(maxX, corner.x);
+                minY = Math.min(minY, y);
+                maxY = Math.max(maxY, y);
+                minZ = Math.min(minZ, corner.z);
+                maxZ = Math.max(maxZ, corner.z);
+                reachXZ = Math.max(reachXZ, (float) Math.sqrt(corner.x * corner.x + corner.z * corner.z));
+                reach = Math.max(reach, corner.length());
             }
-            case BILLBOARD_Y -> {
-                float reach = PICK_DEPTH;
-                for (int i = 0; i < x.length; i++) {
-                    reach = Math.max(reach, (float) Math.sqrt(x[i] * x[i] + z[i] * z[i]));
-                }
-                return Shapes.box(-reach, minY, -reach, reach, maxY, reach);
+        }
+        return switch (component.facing()) {
+            case COMPONENT -> Shapes.box(minX, minY, minZ - PICK_DEPTH, maxX, maxY, maxZ + PICK_DEPTH);
+            case BILLBOARD_Y -> Shapes.box(-reachXZ, minY, -reachXZ, reachXZ, maxY, reachXZ);
+            case BILLBOARD -> Shapes.box(-reach, -reach, -reach, reach, reach, reach);
+        };
+    }
+
+    /** The geometry's quads for the canvas the picture has, four corners each. */
+    private static List<Vector3f[]> quads(WorldUIComponent component) {
+        List<Vector3f[]> quads = new ArrayList<>();
+        Vector3f[][] open = {new Vector3f[4]};
+        int[] corners = {0};
+        component.geometry().emit(WorldUIDrawer.canvas(component), (x, y, z, u, v) -> {
+            open[0][corners[0]++] = new Vector3f(x, y, z);
+            if (corners[0] == 4) {
+                quads.add(open[0]);
+                open[0] = new Vector3f[4];
+                corners[0] = 0;
             }
-            default -> {
-                float highest = Math.max(minY * minY, maxY * maxY);
-                float reach = PICK_DEPTH;
-                for (int i = 0; i < x.length; i++) {
-                    reach = Math.max(reach, (float) Math.sqrt(x[i] * x[i] + z[i] * z[i] + highest));
-                }
-                return Shapes.box(-reach, -reach, -reach, reach, reach, reach);
+        });
+        return quads;
+    }
+
+    /** The edges only one quad has — the rim of the surface, whatever shape it is. */
+    private static List<Pair<Vector3f, Vector3f>> boundary(List<Vector3f[]> quads) {
+        Map<Edge, Pair<Vector3f, Vector3f>> firstSeen = new LinkedHashMap<>();
+        Map<Edge, Integer> uses = new LinkedHashMap<>();
+        for (Vector3f[] quad : quads) {
+            for (int i = 0; i < 4; i++) {
+                Vector3f a = quad[i];
+                Vector3f b = quad[(i + 1) % 4];
+                Edge edge = Edge.of(a, b);
+                firstSeen.putIfAbsent(edge, new Pair<>(a, b));
+                uses.merge(edge, 1, Integer::sum);
             }
+        }
+        List<Pair<Vector3f, Vector3f>> rim = new ArrayList<>();
+        uses.forEach((edge, count) -> {
+            if (count == 1) {
+                rim.add(firstSeen.get(edge));
+            }
+        });
+        return rim;
+    }
+
+    /**
+     * An edge by its ends, either way round, to a tenth of a millimetre: neighbouring quads compute
+     * their shared corner separately, so it matches to rounding rather than exactly.
+     */
+    private record Edge(Corner a, Corner b) {
+
+        static Edge of(Vector3f from, Vector3f to) {
+            Corner p = Corner.of(from);
+            Corner q = Corner.of(to);
+            return p.compareTo(q) <= 0 ? new Edge(p, q) : new Edge(q, p);
+        }
+    }
+
+    private record Corner(int x, int y, int z) implements Comparable<Corner> {
+
+        static Corner of(Vector3f v) {
+            return new Corner(Math.round(v.x * 1e4f), Math.round(v.y * 1e4f), Math.round(v.z * 1e4f));
+        }
+
+        @Override
+        public int compareTo(Corner o) {
+            int c = Integer.compare(x, o.x);
+            if (c == 0) {
+                c = Integer.compare(y, o.y);
+            }
+            return c != 0 ? c : Integer.compare(z, o.z);
         }
     }
 }

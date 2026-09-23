@@ -12,6 +12,8 @@ import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import com.lowdragmc.lowdraglib2.gui.ui.UITemplate;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.OffscreenSurface;
+import com.mojang.blaze3d.pipeline.TextureTarget;
+import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexSorting;
@@ -28,6 +30,7 @@ import net.neoforged.neoforge.client.ClientHooks;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11C;
+import org.lwjgl.opengl.GL30C;
 
 import java.util.ArrayDeque;
 import java.util.IdentityHashMap;
@@ -188,6 +191,16 @@ public final class WorldUIs {
             LIVE.computeIfAbsent(component, Live::new).assigned = widget;
             return true;
         }
+
+        @Nullable
+        @Override
+        public ResourceLocation renderTarget(WorldUIComponent component) {
+            if (!drawsHere(component) || !component.isActive() || !hasSomethingToShow(component)) {
+                return null;
+            }
+            Live live = seen(component);
+            return live == null ? null : live.askUpright();
+        }
     };
 
     private WorldUIs() {
@@ -291,6 +304,7 @@ public final class WorldUIs {
                 live.releasePicture();
             }
             live.redrawIfDue(partialTick);
+            live.keepUpright(now);
         }
     }
 
@@ -391,6 +405,17 @@ public final class WorldUIs {
         private double builtAtGuiScale = -1;
         /** Whether the target holds a picture of the interface — what the quad needs before it is drawn. */
         private boolean ready;
+
+        // ---- the picture the right way up, for whatever else draws it — see keepUpright()
+        @Nullable
+        private TextureTarget upright;
+        @Nullable
+        private ResourceLocation uprightName;
+        @Nullable
+        private BorrowedTexture uprightTexture;
+        private boolean uprightCurrent;
+        private int uprightAskedFrame = Integer.MIN_VALUE / 2;
+        private long uprightAskedNanos;
 
         private long lastRedrawNanos;
         /**
@@ -820,6 +845,78 @@ public final class WorldUIs {
             if (texture != null) {
                 texture.point(currentSurface.colorTextureId());
             }
+            uprightCurrent = false;
+        }
+
+        /** {@link WorldUIComponent#renderTarget()}: the upright copy, once there is one that is current. */
+        @Nullable
+        private ResourceLocation askUpright() {
+            uprightAskedFrame = frame;
+            uprightAskedNanos = System.nanoTime();
+            return uprightCurrent ? uprightName : null;
+        }
+
+        /**
+         * Keeps a copy of the picture <b>the right way up</b> while something draws with it.
+         *
+         * <p>⚠️ The picture is a framebuffer, whose first row is the bottom of the image, so it is
+         * upside down next to every texture a mesh samples — the quad here compensates with
+         * {@code 1 - v}, a mesh's UVs cannot. Unreal's {@code GetRenderTarget} hands out a texture
+         * the right way up, so this does too: one {@code glBlitFramebuffer} with the rows reversed,
+         * after each redraw, only while asked for, let go of like the picture when nobody has asked
+         * for a few seconds.
+         */
+        private void keepUpright(long now) {
+            if (frame - uprightAskedFrame > 1) {
+                if (upright != null && now - uprightAskedNanos > UNSEEN_NANOS_BEFORE_RELEASE) {
+                    releaseUpright();
+                }
+                return;
+            }
+            OffscreenSurface currentSurface = surface;
+            if (currentSurface == null || !ready) {
+                return;
+            }
+            var source = currentSurface.target();
+            // ⚠️ Allocating in the scope too: a new or resized target clears itself, which binds it and
+            // then unbinds to framebuffer 0 — not to whatever was bound before.
+            try (var ignored = RenderTargetScope.capture()) {
+                if (upright == null) {
+                    upright = new TextureTarget(source.width, source.height, false, Minecraft.ON_OSX);
+                    uprightName = takeTextureName();
+                    uprightTexture = new BorrowedTexture();
+                    Minecraft.getInstance().getTextureManager().register(uprightName, uprightTexture);
+                    uprightCurrent = false;
+                } else if (upright.width != source.width || upright.height != source.height) {
+                    upright.resize(source.width, source.height, Minecraft.ON_OSX);
+                    uprightCurrent = false;
+                }
+                if (uprightCurrent) {
+                    return;
+                }
+                GlStateManager._glBindFramebuffer(GL30C.GL_READ_FRAMEBUFFER, source.frameBufferId);
+                GlStateManager._glBindFramebuffer(GL30C.GL_DRAW_FRAMEBUFFER, upright.frameBufferId);
+                GlStateManager._glBlitFrameBuffer(0, 0, source.width, source.height,
+                        0, source.height, source.width, 0, GL11C.GL_COLOR_BUFFER_BIT, GL11C.GL_NEAREST);
+            }
+            if (uprightTexture != null) {
+                uprightTexture.point(upright.getColorTextureId());
+            }
+            uprightCurrent = true;
+        }
+
+        private void releaseUpright() {
+            if (uprightName != null) {
+                Minecraft.getInstance().getTextureManager().release(uprightName);
+                FREE_TEXTURE_NAMES.push(uprightName);
+                uprightName = null;
+            }
+            uprightTexture = null;
+            if (upright != null) {
+                upright.destroyBuffers();
+                upright = null;
+            }
+            uprightCurrent = false;
         }
 
         /**
@@ -884,6 +981,7 @@ public final class WorldUIs {
          * back to {@link #FREE_TEXTURE_NAMES} for the next picture.
          */
         void releasePicture() {
+            releaseUpright();
             if (textureName != null) {
                 Minecraft.getInstance().getTextureManager().release(textureName);
                 FREE_TEXTURE_NAMES.push(textureName);

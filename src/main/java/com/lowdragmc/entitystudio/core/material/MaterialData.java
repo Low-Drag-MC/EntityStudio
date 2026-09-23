@@ -43,6 +43,13 @@ public record MaterialData(String name, String shaderRef, Map<String, MaterialVa
      */
     public static final String PLAYER = "es_player";
 
+    /**
+     * The built-in material that shows <b>the World UI on the renderer's own object</b> — a screen,
+     * a page, any mesh as the interface's surface. On the unlit shader, as Unreal's widget material
+     * is; ⚠️ the renderer does not honour a material's shader yet, so it is shaded like any other.
+     */
+    public static final String WORLD_UI = "es_world_ui";
+
     public MaterialData {
         name = name == null ? "" : name;
         shaderRef = shaderRef == null || shaderRef.isEmpty() ? BuiltinShaders.LIT_ID : shaderRef;
@@ -59,6 +66,12 @@ public record MaterialData(String name, String shaderRef, Map<String, MaterialVa
     public static MaterialData player() {
         return defaultMaterial(PLAYER).withParam(BuiltinShaders.BASE_COLOR,
                 MaterialValue.texture(TextureBinding.PLAYER_SKIN));
+    }
+
+    /** The {@link #WORLD_UI} material: unlit, base color bound to the object's World UI. */
+    public static MaterialData worldUi() {
+        return new MaterialData(WORLD_UI, BuiltinShaders.UNLIT_ID, Map.of(), RenderStateOverrides.NONE)
+                .withParam(BuiltinShaders.BASE_COLOR, MaterialValue.texture(TextureBinding.WORLD_UI));
     }
 
     // ---- reading, resolved against the shader

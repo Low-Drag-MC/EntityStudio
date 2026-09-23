@@ -14,7 +14,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstanceComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIBlendMode;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIFacing;
-import com.lowdragmc.entitystudio.runtime.prefab.WorldUIGeometryMode;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUIGeometries;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUIGeometry;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUITickMode;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -537,8 +538,7 @@ public final class ComponentSerializationGameTest {
         ui.setTickMode(WorldUITickMode.DISABLED);
         ui.setManuallyRedraw(true);
         ui.setBlendMode(WorldUIBlendMode.MASKED);
-        ui.setGeometryMode(WorldUIGeometryMode.CYLINDER);
-        ui.setCylinderArcAngle(90f);
+        ui.setGeometry(new WorldUIGeometry.Cylinder(90f));
         ui.setTintColorAndOpacity(0x80FF8800);
         ui.setBackgroundColor(0x40102030);
 
@@ -558,10 +558,63 @@ public final class ComponentSerializationGameTest {
         assertEq(helper, "tick mode", WorldUITickMode.DISABLED, reloaded.tickMode());
         assertTrue(helper, "manually redraw", reloaded.manuallyRedraw());
         assertEq(helper, "blend mode", WorldUIBlendMode.MASKED, reloaded.blendMode());
-        assertEq(helper, "geometry mode", WorldUIGeometryMode.CYLINDER, reloaded.geometryMode());
-        assertEq(helper, "cylinder arc", 90f, reloaded.cylinderArcAngle(), 1e-6f);
+        assertTrue(helper, "geometry", reloaded.geometry() instanceof WorldUIGeometry.Cylinder);
+        assertEq(helper, "cylinder arc", 90f, ((WorldUIGeometry.Cylinder) reloaded.geometry()).arcAngle(), 1e-6f);
         assertEq(helper, "tint", 0x80FF8800, reloaded.tintColorAndOpacity());
         assertEq(helper, "background", 0x40102030, reloaded.backgroundColor());
+        helper.succeed();
+    }
+
+    /** A geometry a mod registers, with a setting of its own. */
+    public static final class TestDome extends WorldUIGeometry {
+        static final String ID = "entitystudio:test_dome";
+
+        @com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted
+        float bulge = 0.25f;
+
+        @Override
+        public String id() {
+            return ID;
+        }
+
+        @Override
+        public void emit(Canvas canvas, Sink sink) {
+            strip(sink, canvas.left(), 0f, canvas.right(), 0f, canvas.top(), canvas.bottom(), 0f, 1f);
+        }
+    }
+
+    /**
+     * A geometry registered in Java is saved as its id and its own fields, and comes back as its own
+     * kind with its own settings — the open registry is only worth having if a mod's shape survives a
+     * save the way a built-in does.
+     *
+     * <p>And one whose mod has gone loads flat rather than taking the component down with it: the
+     * World UI keeps every other setting and still shows its interface.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void worldUiGeometryFromJavaSurvivesASave(GameTestHelper helper) {
+        registerTypes();
+        WorldUIGeometries.register(TestDome.ID, TestDome::new);
+        ESObject root = new ESObject("Anchor");
+        WorldUIComponent ui = root.addComponent(new WorldUIComponent());
+        TestDome dome = new TestDome();
+        dome.bulge = 0.75f;
+        ui.setGeometry(dome);
+        ui.setDrawSize(96, 40);
+
+        WorldUIComponent reloaded = (WorldUIComponent) roundTrip(helper, ui);
+        assertTrue(helper, "a dome again", reloaded.geometry() instanceof TestDome);
+        assertEq(helper, "with its own setting", 0.75f, ((TestDome) reloaded.geometry()).bulge, 1e-6f);
+        assertTrue(helper, "an instance of its own, not the saved component's", reloaded.geometry() != dome);
+
+        CompoundTag orphaned = ui.serialize();
+        orphaned.getCompound("geometry").putString("id", "gone:mod_shape");
+        WorldUIComponent flat = new WorldUIComponent();
+        root.addComponent(flat);
+        flat.deserialize(orphaned);
+        assertEq(helper, "an unregistered geometry loads flat", WorldUIGeometry.Plane.ID, flat.geometry().id());
+        assertEq(helper, "and the rest of the component is intact", 96, flat.drawWidth());
         helper.succeed();
     }
 

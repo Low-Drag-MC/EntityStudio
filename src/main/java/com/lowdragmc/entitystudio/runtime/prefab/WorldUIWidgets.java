@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
+import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -38,6 +39,10 @@ public final class WorldUIWidgets {
 
         /** Shows {@code widget} in place of what the component names — see {@link WorldUIComponent#setWidget}. */
         boolean setWidget(WorldUIComponent component, @Nullable UI widget);
+
+        /** The picture's texture, counting as a sighting — see {@link WorldUIComponent#renderTarget()}. */
+        @Nullable
+        ResourceLocation renderTarget(WorldUIComponent component);
     }
 
     @Nullable

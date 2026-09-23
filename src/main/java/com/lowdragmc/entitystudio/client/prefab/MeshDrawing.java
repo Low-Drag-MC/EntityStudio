@@ -130,7 +130,7 @@ public final class MeshDrawing {
             SubMesh submesh = mesh.submesh(s);
             MeshSection section = gpuMesh == null ? null : gpuMesh.streams().section(s);
             MaterialData material = renderer.materialForSlot(submesh.materialSlot());
-            DrawMaterial drawMaterial = DrawMaterial.of(material, renderer.hostEntity());
+            DrawMaterial drawMaterial = DrawMaterial.of(material, renderer.hostEntity(), renderer.owner());
 
             if (recording != null) {
                 String key = material == null ? "" : material.name();

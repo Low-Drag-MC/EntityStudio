@@ -11,7 +11,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIFacing;
-import com.lowdragmc.entitystudio.runtime.prefab.WorldUIGeometryMode;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUIGeometries;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUIGeometry;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUITickMode;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
@@ -201,12 +202,10 @@ public class WorldUIEditorScenario implements UIScenario {
                 .check("a billboard grows with its object, and the outline with it", ctx ->
                         followed(ctx, 2.0))
                 .check("and the outline is still drawn whole", ctx -> outlineWhole(ctx));
-        // Bent: the outline is cut from the same columns as the picture, so it bends with it. And the
-        // Inspector's arc row exists only under the mode it belongs to — the row is built by name,
-        // through @ConfigSelector, so a renamed builder is a runtime failure this is the one place to see.
+        // Bent: the outline is the rim of the quads the picture is drawn with, so it bends with it. And
+        // the arc row is the cylinder's own field, so the Inspector has it only under a cylinder.
         s.step("bend it round a cylinder, and inspect it again", ctx -> {
-                    panelOf(ctx).setGeometryMode(WorldUIGeometryMode.CYLINDER);
-                    panelOf(ctx).setCylinderArcAngle(120f);
+                    panelOf(ctx).setGeometry(new WorldUIGeometry.Cylinder(120f));
                     EsUiTest.editor(ctx).onObjectSelected(ctx.get(PREVIEW_OBJECT));
                 })
                 .settleMs(800)
@@ -215,13 +214,40 @@ public class WorldUIEditorScenario implements UIScenario {
                 .check("the outline bends with the panel", ctx -> outlineRoundPanel(ctx) != null)
                 .check("and the Inspector offers the arc", ctx -> inspectorSays(ctx, "es.ui.cylinder_arc"))
                 .step("flatten it, and inspect it again", ctx -> {
-                    panelOf(ctx).setGeometryMode(WorldUIGeometryMode.PLANE);
+                    panelOf(ctx).setGeometry(new WorldUIGeometry.Plane());
                     EsUiTest.editor(ctx).onObjectSelected(ctx.get(PREVIEW_OBJECT));
                 })
                 .settleMs(400)
                 .step("let the Inspector settle", ctx -> {})
                 .check("a flat panel has no arc to set", ctx -> !inspectorSays(ctx, "es.ui.cylinder_arc"))
-                .check("and still has its mode to choose", ctx -> inspectorSays(ctx, "es.ui.geometry_mode"));
+                .check("and still has its mode to choose", ctx -> inspectorSays(ctx, "es.ui.geometry_mode"))
+                .check("flat again, and outlined", ctx -> {
+                    int[] outline = outlineRoundPanel(ctx);
+                    ctx.put(OUTLINE, outline);
+                    return outline != null;
+                });
+        // ⭐ A mod's shape: registered here, from Java, and nothing more. The drawer, the outline, the
+        // pick box and the Inspector all have to take it from the registry and the quads it emits.
+        s.step("register a folded shape from Java, and put the panel on it", ctx -> {
+                    WorldUIGeometries.register(Fold.ID, Fold::new);
+                    panelOf(ctx).setGeometry(WorldUIGeometries.create(Fold.ID));
+                    EsUiTest.editor(ctx).onObjectSelected(ctx.get(PREVIEW_OBJECT));
+                })
+                .settleMs(800)
+                .step("let it draw", ctx -> {})
+                .screenshot("world_ui_editor_outline_fold")
+                .check("the picture folds, and the outline follows the fold", ctx -> {
+                    int[] flat = ctx.get(OUTLINE);
+                    int[] folded = outlineRoundPanel(ctx);
+                    if (flat == null || folded == null) {
+                        return false;
+                    }
+                    double width = (double) (folded[2] - folded[0]) / (flat[2] - flat[0]);
+                    ctx.log("folded width x" + width + " (half the canvas turned 60 degrees away: about 0.75)");
+                    return width > 0.6 && width < 0.9;
+                })
+                .check("and the Inspector lists it by its id", ctx -> inspectorSays(ctx, Fold.ID))
+                .step("flatten it again", ctx -> panelOf(ctx).setGeometry(new WorldUIGeometry.Plane()));
         // The control: everything above is measured in the gizmo's colour, so it has to be the
         // gizmo's pixels and not something else in the scene that happens to share it.
         s.step("switch the World UI gizmo off", ctx -> ComponentGizmos.setShown(WorldUIGizmo.KIND, false))
@@ -270,6 +296,26 @@ public class WorldUIEditorScenario implements UIScenario {
                         heading.yaw(), heading.pitch());
             }
         });
+    }
+
+    /** A shape a mod might register: the canvas folded down the middle, its right half turned 60° away. */
+    private static final class Fold extends WorldUIGeometry {
+        static final String ID = "entitystudio:uitest_fold";
+
+        @Override
+        public String id() {
+            return ID;
+        }
+
+        @Override
+        public void emit(Canvas canvas, Sink sink) {
+            float middle = (canvas.left() + canvas.right()) * 0.5f;
+            float half = canvas.right() - middle;
+            float away = (float) Math.toRadians(60);
+            strip(sink, canvas.left(), 0f, middle, 0f, canvas.top(), canvas.bottom(), 0f, 0.5f);
+            strip(sink, middle, 0f, middle + half * (float) Math.cos(away), -half * (float) Math.sin(away),
+                    canvas.top(), canvas.bottom(), 0.5f, 1f);
+        }
     }
 
     private static WorldUIComponent panelOf(TestContext ctx) {
