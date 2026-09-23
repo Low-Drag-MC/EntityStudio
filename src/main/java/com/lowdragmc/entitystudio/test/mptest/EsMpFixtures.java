@@ -82,6 +82,7 @@ public final class EsMpFixtures {
         writeScriptMontage();
         writeSuggestFlight();
         writeTags();
+        writeNested();
     }
 
     // ---- a client asking to be put in a mode ----
@@ -139,6 +140,60 @@ public final class EsMpFixtures {
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, jump, "triggered", flag, "trigger");
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, flag, "next", suggest, "trigger");
         return model.serializeNBT(com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry());
+    }
+
+    // ---- a prefab nested in another (doc 42) ----
+
+    /** The prefab that is nested: one object carrying a renderer, whose morph weights replicate. */
+    public static final ResourceLocation NESTED_PART = PrefabLoader.defaultId("mp_nested_part");
+    /** The prefab holding it — what the scenario mounts. */
+    public static final ResourceLocation NESTED_HOLDER = PrefabLoader.defaultId("mp_nested_holder");
+    /** The morph weight the scenario sets on the nested renderer; no mesh is needed to carry one. */
+    public static final String NESTED_SHAPE = "Smile";
+
+    /**
+     * The part's own id, and the occurrence's.
+     *
+     * <p>⚠️ Fixed, which none of the other fixtures bother with and this one has to. The others are
+     * compared by slot, which is a position; a nested prefab's objects are <b>named</b> by an id
+     * derived from these two (doc 42 §2.3), and every process writes its own copy of the files — so
+     * random ones would give each side a nested object of a different name, which in the game (where
+     * both sides read one file) cannot happen, and here would make a scenario about ids agree by luck
+     * or not at all.
+     */
+    public static final java.util.UUID NESTED_PART_ROOT =
+            java.util.UUID.fromString("5e1f0a2b-1c3d-4e5f-8a9b-0c1d2e3f4a5b");
+    public static final java.util.UUID NESTED_INSTANCE =
+            java.util.UUID.fromString("9a8b7c6d-5e4f-4a3b-9c2d-1e0f2a3b4c5d");
+
+    /** The id the nested object answers to on every side that read the holder. */
+    public static java.util.UUID nestedPlaced() {
+        return com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabBaker.xor(NESTED_INSTANCE, NESTED_PART_ROOT);
+    }
+
+    private static void writeNested() {
+        ESObject part = new ESObject("Part");
+        part.addComponent(new com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent());
+        net.minecraft.nbt.CompoundTag tag = part.serialize();
+        tag.putString("uuid", NESTED_PART_ROOT.toString());
+        if (!PrefabLoader.write(NESTED_PART, ESObject.deserialize(tag))) {
+            throw new IllegalStateException("could not write the fixture prefab " + NESTED_PART);
+        }
+
+        // placed as the editor places one, under a fixed occurrence id, and saved as a record — so
+        // what each side reads back is the holder's file plus the part's, baked by its own loader
+        ESObject holder = new ESObject("NestedHolder");
+        ESObject placed = new com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabBaker(new PrefabLoader.Cache())
+                .place(com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabInstanceRecord.of(
+                        NESTED_PART, NESTED_INSTANCE));
+        if (placed == null) {
+            throw new IllegalStateException("the part did not place from " + PrefabLoader.fileFor(NESTED_PART));
+        }
+        holder.addChild(placed);
+        if (!PrefabLoader.write(NESTED_HOLDER, holder)) {
+            throw new IllegalStateException("could not write the fixture prefab " + NESTED_HOLDER);
+        }
+        EntityStudio.LOGGER.info("[mptest] wrote {} holding {} as {}", NESTED_HOLDER, NESTED_PART, nestedPlaced());
     }
 
     // ---- a montage, its clip, and a script that predicts it and asks the server ----
