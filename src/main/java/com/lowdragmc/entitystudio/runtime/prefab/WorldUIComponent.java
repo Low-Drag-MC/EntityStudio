@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigColor;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Draws a <b>user interface in the world</b>, at its object's transform — Unreal's
@@ -21,10 +23,10 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  *
  * <p>Only a reference and the numbers that place it. The live {@code ModularUI} and the off-screen
  * target it is drawn into are client-side state held against this instance in
- * {@code client/prefab/WorldUIs}, the same arrangement {@code PhotonFxPlayerComponent} keeps for
- * live effects, and for a harder reason than style: {@code ArchitectureGuardTest} forbids anything
- * under {@code runtime} from referencing {@code net.minecraft.client} or {@code blaze3d}, and a
- * dedicated server loads this class.
+ * {@code client/prefab/WorldUIs}, and for a harder reason than style: {@code ArchitectureGuardTest}
+ * forbids anything under {@code runtime} from referencing {@code net.minecraft.client} or
+ * {@code blaze3d}, and a dedicated server loads this class. What is here reaches that state through
+ * {@link WorldUIWidgets} — {@link #userWidget()} is Unreal's {@code GetUserWidgetObject}.
  *
  * <p>That split is also why this is an ordinary two-sided component rather than a
  * {@code clientOnly()} one, matching {@link MeshRendererComponent}: a server has to know an object
@@ -367,5 +369,62 @@ public class WorldUIComponent extends ESComponent {
     /** How many redraws have been asked for. The client compares it against what it last drew. */
     public int redrawRequests() {
         return redrawRequests;
+    }
+
+    // ---- the live interface — Unreal's Blueprint-callable half of UWidgetComponent
+
+    /**
+     * <b>The live interface this component shows</b> — Unreal's {@code GetUserWidgetObject}.
+     *
+     * <p>What a script or a mod reaches into to change what the interface says: find an element,
+     * set its text, bind it to something. It is the same object that is drawn, so a change shows at
+     * the next redraw — straight away for a running interface, after {@link #requestRedraw()} for a
+     * {@code DISABLED} or manually redrawn one.
+     *
+     * <p>It lives as long as this component runs, as Unreal's widget lives from {@code BeginPlay} to
+     * {@code EndPlay}: not being looked at costs it its picture, never its state. It is built the
+     * first time it is asked for or drawn, whichever comes first, and built again only when the
+     * reference is repointed or the asset re-saved — which is Unreal's {@code SetWidgetClass}.
+     *
+     * @return null on a server, where nothing draws; on a component that is not running; and when
+     *         the reference names nothing this side can build
+     */
+    @Nullable
+    public ModularUI userWidget() {
+        WorldUIWidgets.Access access = WorldUIWidgets.current();
+        return access == null ? null : access.userWidget(this);
+    }
+
+    /**
+     * Whether the interface was drawn on the last frame — Unreal's {@code IsWidgetVisible}, for a
+     * world widget. The frustum, {@link #maxDrawDistance()} and the entity being tracked at all are
+     * already in the answer, so a script can skip work nobody would see. Always false on a server.
+     */
+    public boolean isWidgetVisible() {
+        WorldUIWidgets.Access access = WorldUIWidgets.current();
+        return access != null && access.isWidgetVisible(this);
+    }
+
+    /**
+     * The width of the canvas the interface is laid out at — Unreal's {@code GetCurrentDrawSize}.
+     *
+     * <p>{@link #drawWidth()} unless {@link #drawAtDesiredSize()} has measured the interface at
+     * something else; and {@code drawWidth()} too while nothing has laid it out yet, which is also
+     * what Unreal answers before its first draw.
+     */
+    public int currentDrawWidth() {
+        int[] size = currentDrawSize();
+        return size == null ? drawWidth : size[0];
+    }
+
+    /** The height to {@link #currentDrawWidth()}'s width. */
+    public int currentDrawHeight() {
+        int[] size = currentDrawSize();
+        return size == null ? drawHeight : size[1];
+    }
+
+    private int @Nullable [] currentDrawSize() {
+        WorldUIWidgets.Access access = WorldUIWidgets.current();
+        return access == null ? null : access.currentDrawSize(this);
     }
 }

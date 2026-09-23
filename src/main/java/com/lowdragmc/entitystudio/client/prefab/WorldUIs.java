@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIBlendMode;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUITickMode;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUIWidgets;
 import com.lowdragmc.lowdraglib2.client.RenderTargetScope;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
@@ -20,6 +21,7 @@ import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 import net.neoforged.neoforge.client.ClientHooks;
@@ -42,22 +44,37 @@ import java.util.Map;
  * <p>Because {@code ArchitectureGuardTest} forbids {@code runtime} from naming
  * {@code net.minecraft.client} or {@code blaze3d} — a dedicated server loads every component class.
  * Keyed by <b>instance</b>, so two entities from one prefab get two interfaces, which is the whole
- * point: they show different numbers.
+ * point: they show different numbers. The component reaches back in through {@link #ACCESS}, which
+ * the client installs as {@link WorldUIWidgets}' answer.
  *
- * <h2>⚠️ How an interface is let go of — the component cannot say so</h2>
+ * <h2>The interface and its picture are two things, and live differently</h2>
+ *
+ * <p>The <b>interface</b> — the {@code ModularUI} — is the component's for as long as the component
+ * runs, as Unreal's widget is from {@code BeginPlay} to {@code EndPlay}. It holds whatever a script put
+ * in it, so it is never let go of just because nobody is looking; Unreal's {@code Automatic} tick mode
+ * only stops <i>drawing</i> an off-screen widget. It is built the first time it is drawn or asked for
+ * ({@link WorldUIComponent#userWidget()}), and built again only when what it is built from changes.
+ *
+ * <p>The <b>picture</b> — the off-screen target and the texture name the quad samples — is only a
+ * cache of what the interface looks like, and is what an unseen {@code AUTOMATIC} one gives back.
+ *
+ * <h2>⚠️ How things are let go of — the component cannot say so</h2>
  *
  * <p>{@code PhotonFxPlayerComponent} frees its live effect in its own {@code onDisable}, and can,
  * because it is a client-only component. This one is common, so its {@code onDisable} cannot reach
  * anything in here; instead {@link #renderFrame} looks every frame, the way {@code DeformPool} ages
- * out its slots. Two rules, and between them nothing is kept that nothing can draw:
+ * out its slots:
  *
  * <ul>
- *   <li><b>The component has stopped</b> — {@code isActive()} is false. Every way a component ends
- *       pushes that synchronously: the entity removed, a chunk unloading, the level unloading, the
- *       mount removed or repointed, the component or its object taken off, a document destroyed.</li>
- *   <li><b>Nobody has drawn it for {@link #UNSEEN_NANOS_BEFORE_RELEASE}</b>, when it has not promised
- *       to keep its picture — see {@link Live#sleepsWhenUnseen()}. That is also what catches a tree
- *       whose owner went away <i>without</i> destroying it, which the first rule cannot see.</li>
+ *   <li><b>The component has stopped</b> — {@code isActive()} is false — and everything goes. Every
+ *       way a component ends pushes that synchronously: the entity removed, a chunk unloading, the
+ *       level unloading, the mount removed or repointed, the component or its object taken off, a
+ *       document destroyed.</li>
+ *   <li><b>An editor's tree nobody has drawn for {@link #UNSEEN_NANOS_BEFORE_RELEASE}</b>, and
+ *       everything goes too — see {@link Live#isEditorTree()}. That is what catches a tree whose owner
+ *       went away <i>without</i> destroying it, which the first rule cannot see.</li>
+ *   <li><b>An {@code AUTOMATIC} one in a world nobody has seen for as long</b> gives back its
+ *       picture and keeps its interface.</li>
  * </ul>
  *
  * <h2>Why the redraw is a frame hook rather than part of the draw</h2>
@@ -68,9 +85,9 @@ import java.util.Map;
  * off-screen target. Running before the level pass, exactly where {@code ModularUIWindow} runs,
  * avoids the question instead of answering it carefully.
  *
- * <p>The cost is that a UI is a frame late the first time it is seen: the drawer discovers the
- * component, and the redraw happens at the top of the next frame. One blank frame on spawn is not
- * worth a framebuffer switch in the middle of the world.
+ * <p>The cost is that a picture is a frame late the first time it is needed: the drawer discovers
+ * the component, and the redraw happens at the top of the next frame. One blank frame is not worth a
+ * framebuffer switch in the middle of the world.
  *
  * <h2>⚠️ An interface is author code, and it runs on the render thread</h2>
  *
@@ -92,19 +109,17 @@ public final class WorldUIs {
     private static final Map<WorldUIComponent, Live> LIVE = new IdentityHashMap<>();
 
     /**
-     * How long an {@link WorldUITickMode#AUTOMATIC AUTOMATIC} interface may go unseen before it is
-     * torn down.
+     * How long an interface may go undrawn before an unseen {@code AUTOMATIC} one gives back its
+     * picture, and before an editor's gives back everything.
      *
      * <p>⚠️ <b>Time, not frames.</b> It was twenty frames — a third of a second at 60 fps and a
-     * seventh at 144 — so glancing away and back rebuilt every interface behind you and lost whatever
-     * state its elements held.
+     * seventh at 144 — so glancing away and back redrew every interface behind you.
      *
-     * <p>⚠️ <b>And only {@code AUTOMATIC} — in a world.</b> The other two modes are promises about the
-     * picture that tearing it down would break: {@code ENABLED} keeps redrawing whether or not anyone
-     * looks, and {@code DISABLED} (or a manually redrawn one) keeps showing the picture it has. Rebuilt
-     * on the next sighting, a frozen readout would come back with fresh numbers. In a world those are
-     * released only when their component stops. An editor's tree is let go of on this timer whatever
-     * its mode — see {@link Live#sleepsWhenUnseen()}.
+     * <p>⚠️ <b>Only {@code AUTOMATIC}, in a world.</b> The other two modes are promises about the
+     * picture: {@code ENABLED} keeps redrawing whether or not anyone looks, and {@code DISABLED} (or a
+     * manually redrawn one) keeps showing the picture it has — redrawn on the next sighting, a frozen
+     * readout would come back with fresh numbers. In a world those keep their picture until their
+     * component stops.
      */
     private static final long UNSEEN_NANOS_BEFORE_RELEASE = 3_000_000_000L;
 
@@ -124,36 +139,79 @@ public final class WorldUIs {
      * Texture names no live UI holds, handed out again before a new one is minted.
      *
      * <p>⚠️ The render types that sample one are memoised <b>per name</b> and never let go
-     * ({@code ESRenderTypes.worldUiTransparent} and {@code worldUiSolid}). A fresh name per rebuild
+     * ({@code ESRenderTypes.worldUiTransparent} and {@code worldUiSolid}). A fresh name per picture
      * would add a render type to those caches for every entity that ever came into view, for the rest
-     * of the session. Reusing names bounds them at the most UIs ever alive at once.
+     * of the session. Reusing names bounds them at the most pictures ever alive at once.
      */
     private static final ArrayDeque<ResourceLocation> FREE_TEXTURE_NAMES = new ArrayDeque<>();
 
     private static int frame;
     private static int nextTextureId;
 
+    /**
+     * What {@link WorldUIComponent#userWidget()} and the script nodes reach on this side — installed
+     * as {@link WorldUIWidgets}' answer at client setup.
+     *
+     * <p>⚠️ Every method asks {@link #drawsHere} first. The install is process-wide, so in a
+     * single-player world a script on the integrated server's copy of the tree reaches this too, and
+     * building an interface for it would be the server thread writing the client's state.
+     */
+    public static final WorldUIWidgets.Access ACCESS = new WorldUIWidgets.Access() {
+        @Nullable
+        @Override
+        public ModularUI userWidget(WorldUIComponent component) {
+            if (!drawsHere(component) || !component.isActive()) {
+                return null;
+            }
+            return LIVE.computeIfAbsent(component, Live::new).userWidget();
+        }
+
+        @Override
+        public boolean isWidgetVisible(WorldUIComponent component) {
+            Live live = drawsHere(component) ? LIVE.get(component) : null;
+            return live != null && live.ready && live.seenRecently();
+        }
+
+        @Override
+        public int @Nullable [] currentDrawSize(WorldUIComponent component) {
+            Live live = drawsHere(component) ? LIVE.get(component) : null;
+            return live == null || live.modularUI == null ? null : new int[]{live.canvasWidth, live.canvasHeight};
+        }
+    };
+
     private WorldUIs() {
     }
 
     /**
-     * The live UI for a component, creating it if this is the first sight of one.
+     * Whether this component's interface is this side's to build: a tree on a client entity, or an
+     * editor's, and asked on the render thread that owns every interface here.
+     */
+    private static boolean drawsHere(WorldUIComponent component) {
+        if (!RenderSystem.isOnRenderThread() || component.owner() == null) {
+            return false;
+        }
+        PrefabInstance tree = component.owner().tree();
+        if (tree == null) {
+            return false;
+        }
+        Entity host = tree.host();
+        return host != null ? host.level().isClientSide() : tree.isEditor();
+    }
+
+    /**
+     * The live UI for a component the drawer is about to draw, registering the sighting.
      *
-     * <p>Returns null until it has been drawn at least once — see the class note on the first frame.
+     * <p>Returns null until it has a picture — see the class note on the first frame.
      */
     @Nullable
     static Live seen(WorldUIComponent component) {
-        Live live = LIVE.get(component);
-        if (live == null) {
-            live = new Live(component);
-            LIVE.put(component, live);
-        }
+        Live live = LIVE.computeIfAbsent(component, Live::new);
         live.lastSeenFrame = frame;
         live.lastSeenNanos = System.nanoTime();
         return live.ready ? live : null;
     }
 
-    /** A texture name for a new interface — a free one if there is one. See {@link #FREE_TEXTURE_NAMES}. */
+    /** A texture name for a new picture — a free one if there is one. See {@link #FREE_TEXTURE_NAMES}. */
     private static ResourceLocation takeTextureName() {
         ResourceLocation name = FREE_TEXTURE_NAMES.poll();
         return name != null ? name
@@ -183,7 +241,8 @@ public final class WorldUIs {
     }
 
     /**
-     * Rebuilds every live UI that is due, and releases the ones nobody needs any more.
+     * Redraws every picture that is due, and lets go of what nobody needs any more — see the class
+     * note for the three rules.
      *
      * <p>Called once per frame, before the level is drawn.
      */
@@ -196,12 +255,14 @@ public final class WorldUIs {
         Iterator<Live> it = LIVE.values().iterator();
         while (it.hasNext()) {
             Live live = it.next();
-            // The two release rules — see the class note.
-            boolean forgotten = live.sleepsWhenUnseen() && now - live.lastSeenNanos > UNSEEN_NANOS_BEFORE_RELEASE;
-            if (live.gone() || forgotten) {
+            boolean unseen = now - live.lastSeenNanos > UNSEEN_NANOS_BEFORE_RELEASE;
+            if (live.gone() || (unseen && live.isEditorTree())) {
                 live.release();
                 it.remove();
                 continue;
+            }
+            if (unseen && live.dropsPictureWhenUnseen()) {
+                live.releasePicture();
             }
             live.redrawIfDue(partialTick);
         }
@@ -226,7 +287,7 @@ public final class WorldUIs {
     }
 
     /**
-     * One component's interface: the template it was built from, the UI, and the target it lands in.
+     * One component's interface, and the picture of it the quad samples.
      */
     static final class Live {
 
@@ -257,32 +318,41 @@ public final class WorldUIs {
         private int drawFailures;
         private int tickFailures;
 
+        // ---- the interface
         @Nullable
         private ModularUI modularUI;
+        /** The draw size and the desired-size switch the interface was laid out for — a re-layout when either moves. */
+        private int laidOutWidth;
+        private int laidOutHeight;
+        private boolean laidOutAtDesiredSize;
+        /**
+         * The canvas the interface actually got, in gui units.
+         *
+         * <p>Differs from the draw size under {@code drawAtDesiredSize}, and the quad is sized from
+         * <b>this</b> — see {@link #canvasWidth()}.
+         */
+        private int canvasWidth;
+        private int canvasHeight;
+
+        // ---- the picture
         @Nullable
         private OffscreenSurface surface;
         @Nullable
         private ResourceLocation textureName;
         @Nullable
         private BorrowedTexture texture;
-
-        /** The canvas the component asked for, in gui units — what a rebuild is decided against. */
-        private int requestedWidth;
-        private int requestedHeight;
-        /**
-         * The canvas the interface actually got, in gui units.
-         *
-         * <p>Differs from {@link #requestedWidth} under {@code drawAtDesiredSize}, and the quad is
-         * sized from <b>this</b> — see {@link #canvasWidth()}.
-         */
-        private int canvasWidth;
-        private int canvasHeight;
         private double builtAtGuiScale = -1;
-        /** Whether the canvas follows what the interface measures — a rebuild when it flips. */
-        private boolean builtAtDesiredSize;
+        /** Whether the target holds a picture of the interface — what the quad needs before it is drawn. */
+        private boolean ready;
+
         private long lastRedrawNanos;
-        private int lastSeenFrame;
-        private long lastSeenNanos;
+        /**
+         * The last frame and time something drew this. ⚠️ Not zero for "never": frame zero is a real
+         * frame, and an interface a script built before anyone looked at it would count as seen on it.
+         * The time starts at creation, so an editor's never-drawn one is let go of on the same timer.
+         */
+        private int lastSeenFrame = Integer.MIN_VALUE / 2;
+        private long lastSeenNanos = System.nanoTime();
         /** The value of {@code component.redrawRequests()} at the last draw — see {@link #shouldRedraw}. */
         private int drawnRequests;
         /**
@@ -292,7 +362,6 @@ public final class WorldUIs {
         private int drawnBackground;
         @Nullable
         private WorldUIBlendMode drawnBlendMode;
-        private boolean ready;
 
         Live(WorldUIComponent component) {
             this.component = component;
@@ -320,25 +389,25 @@ public final class WorldUIs {
         }
 
         /**
-         * Whether this interface is let go of when nobody has looked at it for a while.
+         * Whether this belongs to an editor's document or preview.
          *
-         * <p>In a world, only an {@code AUTOMATIC} one: the other modes promise to keep their picture
-         * (see {@link #UNSEEN_NANOS_BEFORE_RELEASE}).
-         *
-         * <p>⚠️ <b>In an editor, every one</b>, whatever its mode. Keeping a picture while nobody looks
-         * is a promise to a running world — a readout frozen over a mob — and a document or a preview
-         * is not one: rebuilt when it is next on screen, it has lost nothing anybody could see. And an
-         * editor's trees are the ones that can be abandoned whole. Closing the editor does not destroy
-         * its document, and a preview panel goes with the editor without destroying its rig, so their
-         * components never stop; before this, a {@code DISABLED} panel in a closed editor kept its
-         * framebuffer, its interface and the whole document alive for the rest of the session
-         * ({@code es_world_ui_editor} closes the editor with one in it).
+         * <p>⚠️ Let go of whole a few seconds after it was last drawn, whatever its mode. Keeping an
+         * interface while nobody looks is a promise to a running world — a readout frozen over a mob, a
+         * value a script set — and a document or a preview is not one: rebuilt when it is next on
+         * screen, it has lost nothing anybody could see. And an editor's trees are the ones that can
+         * be abandoned whole. Closing the editor does not destroy its document, and a preview panel
+         * goes with the editor without destroying its rig, so their components never stop; before
+         * this, a {@code DISABLED} panel in a closed editor kept its framebuffer, its interface and the
+         * whole document alive for the rest of the session ({@code es_world_ui_editor} closes the
+         * editor with one in it).
          */
-        private boolean sleepsWhenUnseen() {
+        private boolean isEditorTree() {
             PrefabInstance tree = component.owner() == null ? null : component.owner().tree();
-            if (tree != null && tree.isEditor()) {
-                return true;
-            }
+            return tree != null && tree.isEditor();
+        }
+
+        /** Whether an unseen one gives back its picture — see {@link #UNSEEN_NANOS_BEFORE_RELEASE}. */
+        private boolean dropsPictureWhenUnseen() {
             return component.tickMode() == WorldUITickMode.AUTOMATIC && !component.manuallyRedraw();
         }
 
@@ -348,6 +417,11 @@ public final class WorldUIs {
          */
         private boolean gone() {
             return component.owner() == null || !component.isActive();
+        }
+
+        /** Whether something drew this on the last frame. */
+        private boolean seenRecently() {
+            return frame - lastSeenFrame <= 1;
         }
 
         /**
@@ -362,7 +436,7 @@ public final class WorldUIs {
             return switch (component.tickMode()) {
                 case ENABLED -> true;
                 case DISABLED -> false;
-                case AUTOMATIC -> frame - lastSeenFrame <= 1;
+                case AUTOMATIC -> seenRecently();
             };
         }
 
@@ -376,6 +450,17 @@ public final class WorldUIs {
                 tickFailures = 0;
             } catch (Throwable throwable) {
                 tickFailures = fail("tick", tickFailures, throwable);
+            }
+        }
+
+        /** {@link WorldUIComponent#userWidget()}: the interface, built now if it has not been. */
+        @Nullable
+        private ModularUI userWidget() {
+            try {
+                return interfaceNow();
+            } catch (Throwable throwable) {
+                drawFailures = fail("build", drawFailures, throwable);
+                return null;
             }
         }
 
@@ -431,30 +516,80 @@ public final class WorldUIs {
             return resolvedSource;
         }
 
-        private void redrawIfDueUnguarded(float partialTick) {
+        /**
+         * The interface as the component describes it right now: built if there is none, built again
+         * if what it comes from changed, laid out again if only its size did.
+         *
+         * <p>⚠️ <b>A new size is a new layout, not a new interface.</b> Unreal's {@code SetDrawSize}
+         * keeps the widget; rebuilding here would throw away everything a script put in it the moment
+         * anything resized it — a player's gui scale included, which only ever touches the picture.
+         */
+        @Nullable
+        private ModularUI interfaceNow() {
             Object source = source();
             if (source == null || source == failedSource) {
                 // Gone, not on this machine, or put aside after failing. Drop what we had rather
                 // than keep drawing a stale picture of it.
                 release();
-                return;
+                return null;
             }
             failedSource = null;
-            Minecraft minecraft = Minecraft.getInstance();
-            double guiScale = minecraft.getWindow().getGuiScale();
-
             // ⚠️ Identity, not equality — see PrefabAssets.Resolver#uiTemplate. A resolver that
             // handed back a fresh copy each call would land here every check and rebuild the whole
             // interface, losing every bit of state an element holds.
-            boolean rebuild = modularUI == null || builtFrom != source
-                    || requestedWidth != component.drawWidth()
-                    || requestedHeight != component.drawHeight()
-                    || builtAtDesiredSize != component.drawAtDesiredSize()
-                    || builtAtGuiScale != guiScale;
-            if (rebuild) {
-                rebuild(source, guiScale);
+            if (modularUI == null || builtFrom != source) {
+                build(source);
+            } else if (laidOutWidth != component.drawWidth() || laidOutHeight != component.drawHeight()
+                    || laidOutAtDesiredSize != component.drawAtDesiredSize()) {
+                layOut(modularUI);
             }
-            if (modularUI == null || surface == null || !shouldRedraw()) {
+            return modularUI;
+        }
+
+        private void build(Object source) {
+            release();
+            // Where the tree comes from is the one thing that differs between a library asset and
+            // an interface built in code; everything after this line is identical.
+            UI ui = source instanceof WorldUIProviders.Factory factory
+                    ? factory.create(component)
+                    : ((UITemplate) source).createUI();
+            if (ui == null) {
+                return;
+            }
+            this.builtFrom = source;
+            ModularUI built = ModularUI.of(ui, Minecraft.getInstance().player);
+            // Ticked by WorldUIs.tick() on the client tick instead — see there.
+            built.setTickWhileRending(false);
+            this.modularUI = built;
+            layOut(built);
+        }
+
+        /** Lays the interface out at the component's draw size — the picture follows at its next draw. */
+        private void layOut(ModularUI ui) {
+            this.laidOutWidth = component.drawWidth();
+            this.laidOutHeight = component.drawHeight();
+            this.laidOutAtDesiredSize = component.drawAtDesiredSize();
+            ui.init(laidOutWidth, laidOutHeight);
+            this.canvasWidth = laidOutWidth;
+            this.canvasHeight = laidOutHeight;
+            this.ready = false;
+        }
+
+        private void redrawIfDueUnguarded(float partialTick) {
+            ModularUI ui = interfaceNow();
+            if (ui == null) {
+                return;
+            }
+            // A picture is only made for something being looked at, or that promised to run regardless.
+            // An interface a script built for an entity nobody can see waits for its first sighting,
+            // as Unreal's does for its first draw.
+            if (surface == null && !seenRecently() && component.tickMode() != WorldUITickMode.ENABLED) {
+                return;
+            }
+            Minecraft minecraft = Minecraft.getInstance();
+            double guiScale = minecraft.getWindow().getGuiScale();
+            ensurePicture(minecraft, guiScale);
+            if (!shouldRedraw()) {
                 return;
             }
             lastRedrawNanos = System.nanoTime();
@@ -465,7 +600,7 @@ public final class WorldUIs {
             // widget inside every draw for the same reason (DrawWidgetToRenderTarget). A running one
             // was ticked by the clock and is not ticked twice.
             if (!awake()) {
-                modularUI.tick();
+                ui.tick();
             }
             draw(minecraft, partialTick, guiScale);
             // Measured after every draw, and drawn again at once if it changed, so the quad never
@@ -476,41 +611,33 @@ public final class WorldUIs {
             ready = true;
         }
 
-        private void rebuild(Object source, double guiScale) {
-            release();
-            this.builtFrom = source;
-            this.requestedWidth = component.drawWidth();
-            this.requestedHeight = component.drawHeight();
-            this.builtAtDesiredSize = component.drawAtDesiredSize();
-            this.builtAtGuiScale = guiScale;
-
-            // Where the tree comes from is the one thing that differs between a library asset and
-            // an interface built in code; everything after this line is identical.
-            UI ui = source instanceof WorldUIProviders.Factory factory
-                    ? factory.create(component)
-                    : ((UITemplate) source).createUI();
-            if (ui == null) {
-                this.builtFrom = null;
+        /**
+         * A target the size of the canvas at this gui scale — made if there is none, resized if the
+         * canvas or the scale moved. Either way what is in it is no longer a picture of anything.
+         */
+        private void ensurePicture(Minecraft minecraft, double guiScale) {
+            int width = toTexels(canvasWidth, guiScale);
+            int height = toTexels(canvasHeight, guiScale);
+            if (surface == null) {
+                // ⚠️ The window handle and screen size are the game's own: they are what LDLib2 uses
+                // to answer cursor and key queries, and a world UI takes no input, so lying about them
+                // would only make a future interaction pass wrong in a hard-to-see way.
+                surface = new OffscreenSurface(minecraft.getWindow().getWindow(), width, height,
+                        minecraft.getWindow().getScreenWidth(), minecraft.getWindow().getScreenHeight());
+                textureName = takeTextureName();
+                texture = new BorrowedTexture();
+                minecraft.getTextureManager().register(textureName, texture);
+                builtAtGuiScale = guiScale;
+                ready = false;
                 return;
             }
-
-            Minecraft minecraft = Minecraft.getInstance();
-            // ⚠️ The window handle and screen size are the game's own: they are what LDLib2 uses to
-            // answer cursor and key queries, and a world UI takes no input, so lying about them
-            // would only make a future interaction pass wrong in a hard-to-see way.
-            this.surface = new OffscreenSurface(minecraft.getWindow().getWindow(),
-                    toTexels(component.drawWidth(), guiScale), toTexels(component.drawHeight(), guiScale),
-                    minecraft.getWindow().getScreenWidth(), minecraft.getWindow().getScreenHeight());
-            this.modularUI = ModularUI.of(ui, minecraft.player);
-            // Ticked by WorldUIs.tick() on the client tick instead — see there.
-            this.modularUI.setTickWhileRending(false);
-            this.modularUI.init(surface.guiScaledWidth(), surface.guiScaledHeight());
-            this.canvasWidth = surface.guiScaledWidth();
-            this.canvasHeight = surface.guiScaledHeight();
-
-            this.textureName = takeTextureName();
-            this.texture = new BorrowedTexture();
-            minecraft.getTextureManager().register(textureName, texture);
+            var target = surface.target();
+            if (builtAtGuiScale != guiScale || target.width != width || target.height != height) {
+                surface.resize(width, height,
+                        minecraft.getWindow().getScreenWidth(), minecraft.getWindow().getScreenHeight());
+                builtAtGuiScale = guiScale;
+                ready = false;
+            }
         }
 
         /**
@@ -669,11 +796,10 @@ public final class WorldUIs {
         }
 
         /**
-         * Whether this frame is one the interface should be drawn again on.
+         * Whether this frame is one the picture should be drawn again on.
          *
-         * <p>The first pass is never gated — an interface nobody has drawn yet has no picture to
-         * keep showing, and every switch below is about <i>not redrawing</i> rather than about not
-         * existing.
+         * <p>A target with no picture in it is never gated — every switch below is about <i>not
+         * redrawing</i> a picture, not about not having one.
          */
         private boolean shouldRedraw() {
             if (!ready) {
@@ -698,17 +824,13 @@ public final class WorldUIs {
         }
 
         /**
-         * Lets go of the interface, the target and the texture name.
+         * Lets go of the picture: the target and the texture name.
          *
          * <p>⚠️ The name is released from the texture manager <b>before</b> the surface is
          * destroyed, so nothing can sample a deleted attachment through it in between — and handed
-         * back to {@link #FREE_TEXTURE_NAMES} for the next interface.
+         * back to {@link #FREE_TEXTURE_NAMES} for the next picture.
          */
-        void release() {
-            if (modularUI != null) {
-                modularUI.onRemoved();
-                modularUI = null;
-            }
+        void releasePicture() {
             if (textureName != null) {
                 Minecraft.getInstance().getTextureManager().release(textureName);
                 FREE_TEXTURE_NAMES.push(textureName);
@@ -719,8 +841,17 @@ public final class WorldUIs {
                 surface.destroy();
                 surface = null;
             }
-            builtFrom = null;
             ready = false;
+        }
+
+        /** Lets go of everything: the picture, and the interface with whatever was put in it. */
+        void release() {
+            releasePicture();
+            if (modularUI != null) {
+                modularUI.onRemoved();
+                modularUI = null;
+            }
+            builtFrom = null;
         }
     }
 

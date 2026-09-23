@@ -88,6 +88,10 @@ public final class ESClientRuntime {
                 // nothing, and the nodes there do nothing (doc 27 §9.5)
                 com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks.install(
                         com.lowdragmc.entitystudio.client.fx.ClientFxPlayback.INSTANCE);
+                // and the live interfaces a World UI's userWidget() and its script nodes reach — the
+                // same arrangement: a dedicated server installs nothing and gets null
+                com.lowdragmc.entitystudio.runtime.prefab.WorldUIWidgets.install(
+                        com.lowdragmc.entitystudio.client.prefab.WorldUIs.ACCESS);
                 // and how far into the tick a frame is, for the components that move on the frame
                 // clock and are common code. A dedicated server installs nothing and gets 1.
                 com.lowdragmc.entitystudio.runtime.prefab.FrameTime.install(
