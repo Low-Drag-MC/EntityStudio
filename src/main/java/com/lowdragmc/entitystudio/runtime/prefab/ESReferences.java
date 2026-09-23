@@ -50,21 +50,47 @@ public final class ESReferences {
      * The input is not modified — it is usually a template's, and a template is never written to.
      */
     public static CompoundTag remap(CompoundTag data, Map<UUID, UUID> oldToNew) {
-        return (CompoundTag) remapTag(data, oldToNew);
+        return (CompoundTag) remapTag(data, oldToNew, Map.of());
     }
 
-    private static Tag remapTag(Tag tag, Map<UUID, UUID> oldToNew) {
+    /**
+     * As {@link #remap(CompoundTag, Map)}, with components given new ids too — {@code components} is,
+     * per object's <b>old</b> id, each of its components' old id → new id.
+     *
+     * <p>Per object, because a component id is only unique on its object: a copy keeps its
+     * components' ids ({@link ESObject#copyWithNewIds}), so two objects of one tree can each hold a
+     * component with the same id, and a reference to one of them is told apart by the object it
+     * names. So the component half of an {@link ESComponentRef} — {@code {object, component}} — is
+     * re-pointed by the object it names, then the object half as any other reference.
+     */
+    public static CompoundTag remap(CompoundTag data, Map<UUID, UUID> oldToNew,
+                                    Map<UUID, Map<UUID, UUID>> components) {
+        return (CompoundTag) remapTag(data, oldToNew, components);
+    }
+
+    private static Tag remapTag(Tag tag, Map<UUID, UUID> oldToNew, Map<UUID, Map<UUID, UUID>> components) {
+        if (tag instanceof CompoundTag compound && !components.isEmpty()
+                && compound.hasUUID("object") && compound.hasUUID("component")) {
+            // an ESComponentRef: its component answers to the object it names
+            UUID object = compound.getUUID("object");
+            UUID component = compound.getUUID("component");
+            UUID newComponent = components.getOrDefault(object, Map.of()).get(component);
+            CompoundTag out = compound.copy();
+            out.putUUID("object", oldToNew.getOrDefault(object, object));
+            out.putUUID("component", newComponent != null ? newComponent : component);
+            return out;
+        }
         if (tag instanceof CompoundTag compound) {
             CompoundTag out = new CompoundTag();
             for (String key : compound.getAllKeys()) {
-                out.put(key, remapTag(compound.get(key), oldToNew));
+                out.put(key, remapTag(compound.get(key), oldToNew, components));
             }
             return out;
         }
         if (tag instanceof ListTag list) {
             ListTag out = new ListTag();
             for (Tag element : list) {
-                out.add(remapTag(element, oldToNew));
+                out.add(remapTag(element, oldToNew, components));
             }
             return out;
         }

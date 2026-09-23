@@ -138,4 +138,49 @@ class ESReferencesTest {
         assertArrayEquals(new int[]{7, 8, 9}, data.getIntArray("packed"));
         assertArrayEquals(new int[]{1, 2, 3, 4}, data.getIntArray("quaternion"));
     }
+
+    // ---- components given new ids too: what turning a plain tree into a prefab's occurrence does ----
+
+    private static CompoundTag componentRef(UUID object, UUID component) {
+        CompoundTag ref = new CompoundTag();
+        ref.putUUID("object", object);
+        ref.putUUID("component", component);
+        return ref;
+    }
+
+    /**
+     * A copy keeps its components' ids, so two objects can each have a component with the same one;
+     * which one a reference means is said by its object, and each is re-pointed by its own.
+     */
+    @Test
+    void aComponentIsRepointedByTheObjectItIsOn() {
+        UUID left = UUID.randomUUID();
+        UUID right = UUID.randomUUID();
+        UUID shared = UUID.randomUUID();
+        UUID leftNew = UUID.randomUUID();
+        UUID rightNew = UUID.randomUUID();
+        CompoundTag data = new CompoundTag();
+        data.put("a", componentRef(left, shared));
+        data.put("b", componentRef(right, shared));
+
+        CompoundTag out = ESReferences.remap(data, Map.of(left, itsCopy),
+                Map.of(left, Map.of(shared, leftNew), right, Map.of(shared, rightNew)));
+
+        assertEquals(itsCopy, out.getCompound("a").getUUID("object"), "the object half as any reference");
+        assertEquals(leftNew, out.getCompound("a").getUUID("component"));
+        assertEquals(right, out.getCompound("b").getUUID("object"));
+        assertEquals(rightNew, out.getCompound("b").getUUID("component"), "the same old id, another new one");
+    }
+
+    @Test
+    void aComponentOfAnObjectWithNoNewComponentsKeepsItsId() {
+        UUID component = UUID.randomUUID();
+        CompoundTag data = new CompoundTag();
+        data.put("ref", componentRef(copied, component));
+
+        CompoundTag out = ESReferences.remap(data, remap, Map.of(unrelated, Map.of(component, UUID.randomUUID())));
+
+        assertEquals(itsCopy, out.getCompound("ref").getUUID("object"));
+        assertEquals(component, out.getCompound("ref").getUUID("component"));
+    }
 }

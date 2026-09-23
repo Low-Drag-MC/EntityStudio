@@ -65,6 +65,64 @@ public final class PrefabUtility {
         return root != null && library.write(id, PrefabFile.toTag(root));
     }
 
+    /**
+     * Makes {@code plain} — objects of a tree's own, with what is under them — an occurrence of
+     * {@code prefab}: Unity's {@code ConvertToPrefabInstance} (doc 42 §8). With
+     * {@link ConvertToPrefabInstanceSettings#RECONNECT}, how a prefab that was once a copy of a model
+     * becomes a variant of it without changing.
+     *
+     * <p>{@code plain}'s top is the prefab's root, and its objects are found in the prefab as
+     * {@code settings} says ({@link ObjectMatchMode}); components pair by kind and place among their
+     * kind. What becomes of values that differ, and of what either side has that the other does not,
+     * is the settings' to say. Every reference to one of {@code plain}'s objects — inside it or anywhere
+     * else in the document — is re-pointed at its pair. The occurrence is put where {@code plain} was,
+     * which is left whole, out of the tree.
+     *
+     * @param templates where {@code prefab} and every prefab nested in {@code plain} are read from
+     */
+    public static ConversionResult convertToPrefabInstance(ESObject plain, ResourceLocation prefab,
+                                                           ConvertToPrefabInstanceSettings settings,
+                                                           PrefabBaker.Templates templates) {
+        return PrefabConversion.convert(plain, prefab, settings, templates);
+    }
+
+    /** As {@link #convertToPrefabInstance(ESObject, ResourceLocation, ConvertToPrefabInstanceSettings, PrefabBaker.Templates)}, with Unity's default settings. */
+    public static ConversionResult convertToPrefabInstance(ESObject plain, ResourceLocation prefab, PrefabBaker.Templates templates) {
+        return convertToPrefabInstance(plain, prefab, ConvertToPrefabInstanceSettings.DEFAULT, templates);
+    }
+
+    /**
+     * Makes the occurrence {@code instanceRoot} is the top of an occurrence of {@code prefab} instead:
+     * Unity's {@code ReplacePrefabAssetOfPrefabInstance} (doc 42 §8). The two prefabs' objects are
+     * found in each other as {@code settings} says, and what the occurrence overrides is carried to the
+     * same things in the new prefab — less what the settings clear. An override of something the new
+     * prefab has nothing for stays, unused; what was added under it goes under the top. The occurrence
+     * keeps its identity; references to its objects, from anywhere, follow them.
+     *
+     * <p>Refused for a tree's root — the prefab being edited is a variant, and what it is a variant of
+     * is not replaced from inside it (Unity refuses the same). The same prefab changes nothing.
+     */
+    public static ConversionResult replacePrefabAssetOfPrefabInstance(ESObject instanceRoot, ResourceLocation prefab,
+                                                                      PrefabReplacingSettings settings,
+                                                                      PrefabBaker.Templates templates) {
+        return PrefabConversion.replace(instanceRoot, prefab, settings, templates);
+    }
+
+    /** As {@link #replacePrefabAssetOfPrefabInstance(ESObject, ResourceLocation, PrefabReplacingSettings, PrefabBaker.Templates)}, with Unity's default settings. */
+    public static ConversionResult replacePrefabAssetOfPrefabInstance(ESObject instanceRoot, ResourceLocation prefab,
+                                                                      PrefabBaker.Templates templates) {
+        return replacePrefabAssetOfPrefabInstance(instanceRoot, prefab, PrefabReplacingSettings.DEFAULT, templates);
+    }
+
+    /**
+     * Whether {@code id} is a <b>model prefab</b> — what an import makes of a model, made again every
+     * time the model is imported (doc 42 §8). Nothing is applied to one, since the next import would
+     * take it back; a variant of it is where changes go. Unity's {@code PrefabAssetType.Model}.
+     */
+    public static boolean isModelPrefab(ResourceLocation id, Library library) {
+        return PrefabFile.isModel(library.read(id));
+    }
+
     /** Whether a nested prefab placed {@code object} — Unity's {@code IsPartOfPrefabInstance}. */
     public static boolean isPartOfPrefabInstance(ESObject object) {
         return object.prefabLink() != null;
@@ -525,6 +583,12 @@ public final class PrefabUtility {
 
     private static ApplyResult apply(Occurrence occurrence, List<PrefabLink.Step> steps, int level, Library library,
                                      java.util.function.Predicate<ApplyTarget> change) {
+        ResourceLocation targetId = level == 0 ? occurrence.handle.prefab()
+                : level > 0 && level <= steps.size() ? steps.get(level - 1).prefab() : null;
+        if (targetId != null && isModelPrefab(targetId, library)) {
+            return ApplyResult.refusal("'" + targetId + "' is a model prefab — what an import makes of a model, "
+                    + "made again every time it is imported — so nothing is applied to it; a variant of it takes changes");
+        }
         ApplyTarget target = ApplyTarget.open(occurrence, steps, level, library);
         if (target == null) {
             return ApplyResult.refusal("there is no prefab at that level, or it could not be read");

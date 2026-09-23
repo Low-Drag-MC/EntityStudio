@@ -157,7 +157,8 @@ MUTATIONS = [
     ("*ESReferencesTest*",
      "a list is copied without being walked",
      PREFAB + "ESReferences.java",
-     "            for (Tag element : list) {\n                out.add(remapTag(element, oldToNew));",
+     # re-anchored: the walk carries the per-object component ids along (doc 42 §8)
+     "            for (Tag element : list) {\n                out.add(remapTag(element, oldToNew, components));",
      "            for (Tag element : list) {\n                out.add(element.copy());"),
 
     ("*ESReferencesTest*",
@@ -171,11 +172,11 @@ MUTATIONS = [
      PREFAB + "ESReferences.java",
      "            CompoundTag out = new CompoundTag();\n"
      "            for (String key : compound.getAllKeys()) {\n"
-     "                out.put(key, remapTag(compound.get(key), oldToNew));\n"
+     "                out.put(key, remapTag(compound.get(key), oldToNew, components));\n"
      "            }\n"
      "            return out;",
      "            for (String key : compound.getAllKeys()) {\n"
-     "                compound.put(key, remapTag(compound.get(key), oldToNew));\n"
+     "                compound.put(key, remapTag(compound.get(key), oldToNew, components));\n"
      "            }\n"
      "            return compound;"),
 
@@ -539,6 +540,180 @@ MUTATIONS = [
      NESTING + "PrefabUtility.java",
      "refreshInstances(document == occurrence.root && placed != null ? placed : document, library)",
      "refreshInstances(document, library)"),
+
+    ("*PrefabEditingTest*",
+     "an Apply writes into a model prefab, for the next import to take back",
+     NESTING + "PrefabUtility.java",
+     "        if (targetId != null && isModelPrefab(targetId, library)) {",
+     "        if (false) {"),
+
+    ("*ESReferencesTest*",
+     "a component reference is re-pointed by its component id alone, whichever object it names",
+     PREFAB + "ESReferences.java",
+     "            UUID newComponent = components.getOrDefault(object, Map.of()).get(component);",
+     "            UUID newComponent = components.values().stream().map(m -> m.get(component))"
+     ".filter(java.util.Objects::nonNull).findFirst().orElse(null);"),
+
+    ("*ESReferencesTest*",
+     "a component reference's object is left as it was",
+     PREFAB + "ESReferences.java",
+     "            out.putUUID(\"object\", oldToNew.getOrDefault(object, object));",
+     "            out.putUUID(\"object\", object);"),
+
+    # ---- P4: a tree becoming an occurrence by name (ConvertToPrefabInstance / ReplacePrefabAsset) ----
+    ("*PrefabConversionTest*",
+     "siblings of one name all pair with the first of that name",
+     NESTING + "NameMatch.java",
+     "                found.put(here.get(i), there.get(i));\n                byHierarchy(here.get(i), there.get(i), takesPart, found);",
+     "                found.put(here.get(i), there.get(0));\n                byHierarchy(here.get(i), there.get(0), takesPart, found);"),
+
+    ("*PrefabConversionTest*",
+     "by name, a name carried twice is paired anyway",
+     NESTING + "NameMatch.java",
+     "                continue;   // Unity: \"the match cannot be performed\"",
+     ""),
+
+    ("*PrefabConversionTest*",
+     "by name, where an object hangs is asked after all",
+     NESTING + "NameMatch.java",
+     "            case BY_NAME -> match.byName(from, to, takesPart, found);",
+     "            case BY_NAME -> match.byHierarchy(from, to, takesPart, found);"),
+
+    ("*PrefabConversionTest*",
+     "with no matching, the children are looked for anyway",
+     NESTING + "NameMatch.java",
+     "            case NO_MATCHING_PERFORMED -> {\n            }",
+     "            case NO_MATCHING_PERFORMED -> match.byHierarchy(from, to, takesPart, found);"),
+
+    ("*PrefabConversionTest*",
+     "components pair by place alone, whatever their kind",
+     NESTING + "NameMatch.java",
+     "            int index = seen.merge(component.type(), 1, Integer::sum) - 1;\n"
+     "            List<ESComponent> there = theirs.getOrDefault(component.type(), List.of());",
+     "            int index = seen.merge(\"\", 1, Integer::sum) - 1;\n"
+     "            List<ESComponent> there = to.components();"),
+
+    ("*PrefabConversionTest*",
+     "the tree converted is worked on in place, so an undo has nothing to put back",
+     NESTING + "PrefabConversion.java",
+     "        ESObject from = baker.read(new PrefabWriter().writeDetached(plain));",
+     "        ESObject from = plain;"),
+
+    ("*PrefabConversionTest*",
+     "an object the prefab lacks is left behind rather than added",
+     NESTING + "PrefabConversion.java",
+     "                child.setParent(null, false);\n                theirs.addChild(child);\n"
+     "                child.setSiblingIndex(anchor == null ? 0 : anchor.siblingIndex() + 1);",
+     ""),
+
+    ("*PrefabConversionTest*",
+     "an object the prefab lacks is kept whatever the settings say",
+     NESTING + "PrefabConversion.java",
+     "                if (!keep) {",
+     "                if (false) {"),
+
+    ("*PrefabConversionTest*",
+     "a paired object inside one the prefab lacks goes along with it (by name)",
+     NESTING + "PrefabConversion.java",
+     "                pairedInside.forEach(inside -> inside.setParent(null, false));",
+     ""),
+
+    ("*PrefabConversionTest*",
+     "by default the tree's values are kept, not the prefab's",
+     NESTING + "PrefabConversion.java",
+     "        boolean keepValues = settings.recordPropertyOverridesOfMatches();",
+     "        boolean keepValues = true;"),
+
+    ("*PrefabConversionTest*",
+     "the tree's top forgets where it stood when the prefab's values are taken",
+     NESTING + "PrefabConversion.java",
+     "                theirs.transform().localPosition().set(ours.transform().localPosition());",
+     ""),
+
+    ("*PrefabConversionTest*",
+     "a converted top keeps its own name whatever the settings say",
+     NESTING + "PrefabConversion.java",
+     "        placed.setName(settings.changeRootNameToAssetName() ? assetName : from.name());",
+     "        placed.setName(from.name());"),
+
+    ("*PrefabConversionTest*",
+     "what the tree lacks is always left out, never allowed to appear",
+     NESTING + "PrefabConversion.java",
+     "            if (!settings.prefabObjectsNotMatchedBecomesOverride()) {\n                continue;   // Unity: what the tree did not have appears",
+     "            if (false) {\n                continue;   // Unity: what the tree did not have appears"),
+
+    ("*PrefabConversionTest*",
+     "an object of the prefab the tree does not have is kept",
+     NESTING + "PrefabConversion.java",
+     "            conversion.removed.add(conversion.pathOf(missing));\n            missing.setParent(null, false);",
+     "            conversion.removed.add(conversion.pathOf(missing));"),
+
+    ("*PrefabConversionTest*",
+     "references around the tree keep naming the objects it had",
+     NESTING + "PrefabConversion.java",
+     "                if (object != original && !object.isDescendantOf(original)) {\n                    repoint(object, repointed);",
+     "                if (false) {\n                    repoint(object, repointed);"),
+
+    ("*PrefabConversionTest*",
+     "a component reference is re-pointed without asking which object it names",
+     NESTING + "PrefabConversion.java",
+     "            CompoundTag remapped = ESReferences.remap(data, ids, componentIds);",
+     "            CompoundTag remapped = ESReferences.remap(data, ids);"),
+
+    ("*PrefabConversionTest*",
+     "a reorder of the tree's children is not said",
+     NESTING + "PrefabConversion.java",
+     "            if (its.siblingIndex() < last) {\n                orderNotKept.add(pathOf(ours) + \" (children)\");",
+     "            if (false) {\n                orderNotKept.add(pathOf(ours) + \" (children)\");"),
+
+    ("*PrefabConversionTest*",
+     "a replaced occurrence carries every value of the old prefab, not only what it overrode",
+     NESTING + "PrefabConversion.java",
+     "                    mine -> keepValues ? pathsOf(NbtPatch.diff(old.pristine(Occurrence.component(source, mine.id())),\n"
+     "                            mine.serialize())) : List.of(),",
+     "                    mine -> null,"),
+
+    ("*PrefabConversionTest*",
+     "a component the occurrence took off comes back with the new prefab",
+     NESTING + "PrefabConversion.java",
+     "removedThere::contains, false);",
+     "its -> false, false);"),
+
+    ("*PrefabConversionTest*",
+     "an override of what the new prefab lacks is dropped rather than kept unused",
+     NESTING + "PrefabConversion.java",
+     "                handle.addUnused(modification);\n",
+     ""),
+
+    ("*PrefabConversionTest*",
+     "an object added under what the new prefab lacks is dropped rather than put under the top",
+     NESTING + "PrefabConversion.java",
+     "            ESObject parent = theirs != null ? theirs : placed;",
+     "            if (theirs == null) {\n                continue;\n            }\n            ESObject parent = theirs;"),
+
+    ("*PrefabConversionTest*",
+     "a replaced top keeps its own name whatever the settings say",
+     NESTING + "PrefabConversion.java",
+     "                if ((keepValues || isDefault) && !(isName && settings.changeRootNameToAssetName())) {",
+     "                if (keepValues || isDefault) {"),
+
+    ("*PrefabConversionTest*",
+     "clearing the overrides clears nothing",
+     NESTING + "PrefabConversion.java",
+     "        boolean keepValues = !settings.clears(PrefabOverridesOption.CLEAR_NON_DEFAULT_PROPERTY_OVERRIDES);",
+     "        boolean keepValues = true;"),
+
+    ("*PrefabConversionTest*",
+     "what a variant is a variant of is replaced from inside it",
+     NESTING + "PrefabConversion.java",
+     "        if (instanceRoot.parent() == null) {\n            // Unity refuses",
+     "        if (false) {\n            // Unity refuses"),
+
+    ("*PrefabConversionTest*",
+     "replacing with the same prefab places it again, dropping nothing but churning every id",
+     NESTING + "PrefabConversion.java",
+     "        if (occurrence.handle.prefab().equals(prefab)) {",
+     "        if (false) {"),
 ]
 
 # (label, path, old, new)

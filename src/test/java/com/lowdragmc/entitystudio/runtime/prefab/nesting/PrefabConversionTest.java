@@ -1,0 +1,621 @@
+package com.lowdragmc.entitystudio.runtime.prefab.nesting;
+
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ImportedIds;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import static com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabEditingTest.Marker;
+import static com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabEditingTest.Stats;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * <b>A tree becoming an occurrence of a prefab</b> (doc 42 §8): Unity's {@code ConvertToPrefabInstance}
+ * and {@code ReplacePrefabAssetOfPrefabInstance}, each with its settings.
+ *
+ * <p>The promise the conversion of a prefab that was a copy of a model hangs from: with
+ * {@link ConvertToPrefabInstanceSettings#RECONNECT} (and the top's name kept) converting changes
+ * <b>nothing but ids</b> — the tree converted, saved and read back is the tree it was, object for
+ * object and value for value.
+ */
+class PrefabConversionTest {
+
+    /** Points at a component, the one kind of reference that is told apart by the object it names. */
+    static final class Wire extends ESComponent {
+        static final String TYPE = "estest_conversion_wire";
+        ESComponentRef to = new ESComponentRef();
+
+        @Override
+        public String type() {
+            return TYPE;
+        }
+
+        @Override
+        public CompoundTag serialize() {
+            CompoundTag tag = new CompoundTag();
+            tag.put("to", to.serialize());
+            return tag;
+        }
+
+        @Override
+        public void deserialize(CompoundTag tag) {
+            to = ESComponentRef.deserialize(tag.getCompound("to"));
+        }
+    }
+
+    @BeforeAll
+    static void register() {
+        PrefabEditingTest.register();
+        ESComponents.register(ESComponentType.of(Wire.TYPE, Wire::new));
+    }
+
+    private static final ResourceLocation SWORD = id("sword");
+    private static final ResourceLocation SABRE = id("sabre");
+    private static final ResourceLocation GEM = id("gem");
+
+    /** Everything kept, and the top's own name: what makes a copy of a prefab a variant of it without changing it. */
+    private static final ConvertToPrefabInstanceSettings RECONNECT =
+            ConvertToPrefabInstanceSettings.RECONNECT.withChangeRootNameToAssetName(false);
+
+    private static ResourceLocation id(String path) {
+        return ResourceLocation.fromNamespaceAndPath("estest_conversion", path);
+    }
+
+    private final Map<ResourceLocation, CompoundTag> files = new HashMap<>();
+    private PrefabUtility.Library library;
+
+    @BeforeEach
+    void library() {
+        files.clear();
+        PrefabTemplates templates = new PrefabTemplates(new PrefabTemplates.Source() {
+            @Nullable
+            @Override
+            public CompoundTag read(ResourceLocation id) {
+                CompoundTag file = files.get(id);
+                return file == null ? null : file.copy();
+            }
+
+            @Override
+            public long stamp(ResourceLocation id) {
+                return 0;
+            }
+        });
+        library = new PrefabUtility.Library() {
+            @Nullable
+            @Override
+            public ESObject template(ResourceLocation id) {
+                return templates.template(id);
+            }
+
+            @Nullable
+            @Override
+            public CompoundTag read(ResourceLocation id) {
+                CompoundTag file = files.get(id);
+                return file == null ? null : file.copy();
+            }
+
+            @Override
+            public boolean write(ResourceLocation id, CompoundTag file) {
+                files.put(id, file.copy());
+                templates.invalidate(id);
+                return true;
+            }
+        };
+    }
+
+    private static Stats stats(ESObject object) {
+        Stats stats = object.getComponent(Stats.class);
+        assertNotNull(stats, object.name() + " carries its stats");
+        return stats;
+    }
+
+    /** sword (stats 2, target → blade) / blade (stats 5 "edge"; marker "m") / gem */
+    private static ESObject sword() {
+        ESObject sword = new ESObject("sword");
+        Stats stats = sword.addComponent(new Stats());
+        stats.speed = 2;
+        ESObject blade = new ESObject("blade");
+        Stats bladeStats = blade.addComponent(new Stats());
+        bladeStats.speed = 5;
+        bladeStats.label = "edge";
+        blade.addComponent(new Marker()).note = "m";
+        sword.addChild(blade);
+        sword.addChild(new ESObject("gem"));
+        stats.target.set(blade);
+        return sword;
+    }
+
+    private void save(ResourceLocation id, ESObject root) {
+        assertTrue(library.write(id, PrefabFile.toTag(root)));
+    }
+
+    /** The sword saved, and a copy of it with ids of its own — what a default prefab used to be of its model. */
+    private ESObject savedSwordAndACopy() {
+        ESObject sword = sword();
+        save(SWORD, sword);
+        return sword.copyWithNewIds();
+    }
+
+    /** A tree as it saves, with every id replaced by where the thing is: "the same tree, whatever its ids". */
+    private static CompoundTag canonical(ESObject tree) {
+        return ImportedIds.assign(tree, "canonical").serialize();
+    }
+
+    /** What the converted tree reads back as once saved as its own prefab. */
+    private ESObject savedAndRead(ESObject root) {
+        ESObject read = PrefabFile.fromTag(PrefabFile.toTag(root), library);
+        assertNotNull(read);
+        return read;
+    }
+
+    private static ConversionReport converted(ConversionResult result) {
+        assertTrue(result.converted(), result.refused());
+        assertNotNull(result.report());
+        return result.report();
+    }
+
+    // ---- ConvertToPrefabInstance, reconnecting: everything the tree says is kept ----
+
+    @Test
+    void aCopyOfThePrefabBecomesAnOccurrenceThatChangesNothing() {
+        ESObject copy = savedSwordAndACopy();
+        CompoundTag before = canonical(copy);
+
+        ConversionResult result = PrefabUtility.convertToPrefabInstance(copy, SWORD, RECONNECT, library);
+
+        ConversionReport report = converted(result);
+        ESObject root = result.root();
+        assertTrue(PrefabUtility.isOutermostInstanceRoot(root));
+        assertEquals(SWORD, PrefabUtility.instanceOf(root).prefab());
+        assertEquals(3, report.paired());
+        assertEquals(0, report.overrides(), report.describe());
+        assertTrue(report.isExact(), report.describe());
+        assertEquals(before, canonical(savedAndRead(root)), "saved as a variant, it reads back as the tree it was");
+    }
+
+    @Test
+    void aValueThatDiffersIsAnOverride() {
+        ESObject copy = savedSwordAndACopy();
+        stats(copy.findByName("blade")).speed = 9;
+        CompoundTag before = canonical(copy);
+
+        ConversionResult result = PrefabUtility.convertToPrefabInstance(copy, SWORD, RECONNECT, library);
+
+        assertEquals(1, converted(result).overrides());
+        ESObject blade = result.root().findByName("blade");
+        assertTrue(PrefabOverrides.of(blade).isOverridden(blade, stats(blade), "speed"));
+        assertFalse(PrefabOverrides.of(blade).isOverridden(blade, stats(blade), "label"));
+        assertEquals(before, canonical(savedAndRead(result.root())));
+    }
+
+    @Test
+    void whatThePrefabLacksIsAddedAndWhatTheTreeLacksIsLeftOut() {
+        ESObject copy = savedSwordAndACopy();
+        ESObject pommel = new ESObject("pommel");
+        copy.findByName("blade").addChild(pommel);
+        copy.findByName("gem").setParent(null, false);
+        copy.findByName("blade").addComponent(new Marker()).note = "second";
+        copy.removeComponent(copy.getComponent(Stats.class));
+        CompoundTag before = canonical(copy);
+
+        ConversionResult result = PrefabUtility.convertToPrefabInstance(copy, SWORD, RECONNECT, library);
+
+        ConversionReport report = converted(result);
+        assertEquals(List.of("sword/blade/pommel"), report.added());
+        assertEquals(List.of("sword/gem"), report.removed());
+        assertEquals(List.of("sword/blade: " + Marker.TYPE), report.addedComponents());
+        assertEquals(List.of("sword: " + Stats.TYPE), report.removedComponents());
+        assertEquals(pommel.uuid(), result.root().findByName("pommel").uuid(), "an added object keeps its id");
+        PrefabInstanceRecord record = PrefabWriter.recordOf(PrefabUtility.instanceOf(result.root()));
+        assertEquals(1, record.addedObjects().size());
+        assertEquals(1, record.removedObjects().size());
+        assertEquals(before, canonical(savedAndRead(result.root())));
+    }
+
+    /** A reference to one of the tree's objects follows it — inside the tree and from anywhere around it. */
+    @Test
+    void referencesFollowTheirObjects() {
+        ESObject copy = savedSwordAndACopy();
+        ESObject knight = new ESObject("knight");
+        knight.addChild(copy);
+        Stats knightStats = knight.addComponent(new Stats());
+        knightStats.target.set(copy.findByName("gem"));
+        CompoundTag knightBefore = knightStats.serialize();
+
+        ConversionResult result = PrefabUtility.convertToPrefabInstance(copy, SWORD, RECONNECT, library);
+
+        ConversionReport report = converted(result);
+        ESObject root = result.root();
+        assertSame(knight, root.parent(), "put where the tree was");
+        assertNull(copy.parent(), "which is out of the document, whole");
+        assertSame(root.findByName("blade"), stats(root).target.resolve(root), "inside");
+        assertSame(root.findByName("gem"), knightStats.target.resolve(knight), "and from around it");
+        assertEquals(Map.of(knightStats, knightBefore), result.repointed(), "said, with what it said before");
+        assertEquals(0, report.overrides(), "a reference to the pair is the prefab's own value");
+    }
+
+    /**
+     * A component is named by its object. Two objects each holding a component with one id — a copy
+     * keeps its components' ids — are each followed to their own: the blade's marker to the prefab's,
+     * which has another id; the gem's, which the prefab does not have, to itself.
+     */
+    @Test
+    void aComponentReferenceFollowsTheObjectItNames() {
+        save(SWORD, sword());
+        ESObject built = sword();   // built again: every component has an id of its own
+        ESObject blade = built.findByName("blade");
+        ESObject gem = built.findByName("gem");
+        Marker bladeMarker = blade.getComponent(Marker.class);
+        ESComponent gemMarker = gem.addComponent(ESObject.readComponent(ESObject.writeComponent(bladeMarker), gem.uuid(), 0));
+        assertEquals(bladeMarker.id(), gemMarker.id(), "one id, on two objects");
+        built.addComponent(new Wire()).to.set(bladeMarker);
+        blade.addComponent(new Wire()).to.set(gemMarker);
+
+        ConversionResult result = PrefabUtility.convertToPrefabInstance(built, SWORD, RECONNECT, library);
+
+        converted(result);
+        ESObject root = result.root();
+        ESObject newBlade = root.findByName("blade");
+        ESObject newGem = root.findByName("gem");
+        assertSame(newBlade.getComponent(Marker.class), root.getComponent(Wire.class).to.resolve(root), "to the prefab's marker");
+        assertNotEquals(bladeMarker.id(), newBlade.getComponent(Marker.class).id(), "whose id is the prefab's");
+        assertSame(newGem.getComponent(Marker.class), newBlade.getComponent(Wire.class).to.resolve(root), "and to the gem's own");
+    }
+
+    @Test
+    void siblingsOfOneNamePairInOrderAndAreSaidToHave() {
+        ESObject claws = new ESObject("paw");
+        claws.addChild(new ESObject("claw"));
+        claws.addChild(new ESObject("claw"));
+        claws.childObjects().get(1).addComponent(new Stats()).speed = 4;
+        save(SWORD, claws);
+        ESObject copy = claws.copyWithNewIds();
+
+        ConversionResult result = PrefabUtility.convertToPrefabInstance(copy, SWORD, RECONNECT, library);
+
+        ConversionReport report = converted(result);
+        assertEquals(List.of("paw/claw — 2 here, 2 in " + SWORD), report.ambiguous());
+        assertEquals(0, report.overrides(), "the second with the second");
+    }
+
+    /** A component pairs with the prefab's of its kind, wherever it is in the list — and the order is said. */
+    @Test
+    void componentsPairByKindWhateverTheirOrder() {
+        ESObject copy = savedSwordAndACopy();
+        ESObject blade = copy.findByName("blade");
+        blade.setComponentIndex(blade.getComponent(Marker.class), 0);
+
+        ConversionResult result = PrefabUtility.convertToPrefabInstance(copy, SWORD, RECONNECT, library);
+
+        ConversionReport report = converted(result);
+        assertEquals(0, report.overrides(), report.describe());
+        assertEquals(List.of("sword/blade (components)"), report.orderNotKept());
+        ESObject newBlade = result.root().findByName("blade");
+        assertEquals(5f, stats(newBlade).speed);
+        assertEquals("m", newBlade.getComponent(Marker.class).note);
+    }
+
+    @Test
+    void anOrderThePrefabCannotSayIsReportedAndThePrefabsKept() {
+        ESObject copy = savedSwordAndACopy();
+        copy.findByName("gem").setSiblingIndex(0);
+
+        ConversionResult result = PrefabUtility.convertToPrefabInstance(copy, SWORD, RECONNECT, library);
+
+        assertEquals(List.of("sword (children)"), converted(result).orderNotKept());
+        assertEquals("blade", result.root().childObjects().getFirst().name());
+    }
+
+    /** Unlike Unity, which unpacks it first: a prefab nested in the tree goes over as an occurrence, keeping its link. */
+    @Test
+    void aPrefabNestedInTheTreeGoesOverAsAnOccurrence() {
+        ESObject gem = new ESObject("gemstone");
+        gem.addComponent(new Stats()).speed = 1;
+        save(GEM, gem);
+        ESObject copy = savedSwordAndACopy();
+        ESObject nested = PrefabUtility.instantiatePrefab(copy.findByName("blade"), GEM, library);
+        stats(nested).speed = 3;
+
+        ConversionResult result = PrefabUtility.convertToPrefabInstance(copy, SWORD, RECONNECT, library);
+
+        ESObject moved = result.root().findByName("gemstone");
+        assertEquals(List.of("sword/blade/gemstone"), converted(result).added());
+        assertTrue(PrefabUtility.isOutermostInstanceRoot(moved), "still an occurrence of its own");
+        assertEquals(GEM, PrefabUtility.instanceOf(moved).prefab());
+        assertEquals(3f, stats(savedAndRead(result.root()).findByName("gemstone")).speed, "keeping what it overrides");
+    }
+
+    @Test
+    void theTreeConvertedFromIsLeftAsItWas() {
+        ESObject copy = savedSwordAndACopy();
+        copy.findByName("blade").addChild(new ESObject("pommel"));
+        CompoundTag before = copy.serialize();
+
+        PrefabUtility.convertToPrefabInstance(copy, SWORD, RECONNECT, library);
+
+        assertEquals(before, copy.serialize(), "for an undo to put back");
+    }
+
+    @Test
+    void anOccurrenceOrAPrefabThatIsNotThereIsNotConverted() {
+        ESObject copy = savedSwordAndACopy();
+        ESObject knight = new ESObject("knight");
+        ESObject placed = PrefabUtility.instantiatePrefab(knight, SWORD, library);
+
+        assertFalse(PrefabUtility.convertToPrefabInstance(placed, SWORD, library).converted(), "part of one already");
+        assertFalse(PrefabUtility.convertToPrefabInstance(copy, GEM, library).converted(), "nothing to convert to");
+    }
+
+    // ---- ConvertToPrefabInstance, Unity's defaults: the prefab wins ----
+
+    /**
+     * Unity's defaults ("Replace…" on a plain object): the prefab's values, the tree's position,
+     * rotation and scale, the prefab's name; what the prefab lacks is dropped, what the tree lacks appears.
+     */
+    @Test
+    void byDefaultThePrefabWinsAndTheTreeKeepsOnlyWhereItStood() {
+        ESObject copy = savedSwordAndACopy();
+        copy.setName("Excalibur");
+        copy.transform().localPosition(1, 2, 3);
+        stats(copy.findByName("blade")).speed = 9;
+        copy.findByName("blade").addChild(new ESObject("pommel"));
+        copy.findByName("blade").addComponent(new Marker()).note = "second";
+        copy.findByName("gem").setParent(null, false);
+
+        ConversionResult result = PrefabUtility.convertToPrefabInstance(copy, SWORD, library);
+
+        ConversionReport report = converted(result);
+        ESObject root = result.root();
+        assertEquals("sword", root.name(), "the prefab's name");
+        assertEquals(2f, root.transform().localPosition().y, 1e-6f, "where it stood is its own");
+        assertEquals(5f, stats(root.findByName("blade")).speed, "the prefab's value");
+        assertNull(root.findByName("pommel"), "what the prefab lacks is dropped");
+        assertEquals(1, root.findByName("blade").components().stream().filter(Marker.class::isInstance).count());
+        assertNotNull(root.findByName("gem"), "what the tree lacked appears");
+        assertEquals(0, report.overrides());
+        assertEquals(2, report.notKept().size(), report.describe());
+        assertTrue(report.removed().isEmpty());
+    }
+
+    @Test
+    void byNameAnObjectIsFoundWhereverItHangs() {
+        ESObject sword = sword();
+        save(SWORD, sword);
+        ESObject copy = sword.copyWithNewIds();
+        ESObject guard = new ESObject("guard");
+        copy.addChild(guard);
+        copy.findByName("gem").setParent(guard, false);   // hangs elsewhere in the tree
+        copy.findByName("gem").addComponent(new Marker()).note = "set";
+
+        ConversionResult result = PrefabUtility.convertToPrefabInstance(copy, SWORD,
+                RECONNECT.withObjectMatchMode(ObjectMatchMode.BY_NAME), library);
+
+        ConversionReport report = converted(result);
+        ESObject root = result.root();
+        ESObject gem = root.findByName("gem");
+        assertSame(root, gem.parent(), "the prefab's gem, where the prefab has it");
+        assertEquals("set", gem.getComponent(Marker.class).note, "with what the tree's said");
+        assertEquals(List.of("sword/guard"), report.added());
+        assertTrue(root.findByName("guard").childObjects().isEmpty(), "the gem did not go along with the guard");
+    }
+
+    @Test
+    void byNameANameCarriedTwiceFindsNothing() {
+        ESObject sword = sword();
+        save(SWORD, sword);
+        ESObject copy = sword.copyWithNewIds();
+        copy.findByName("blade").addChild(new ESObject("gem"));   // a second gem
+
+        ConversionResult result = PrefabUtility.convertToPrefabInstance(copy, SWORD,
+                RECONNECT.withObjectMatchMode(ObjectMatchMode.BY_NAME), library);
+
+        ConversionReport report = converted(result);
+        assertEquals(List.of("sword/gem — 2 here, 1 in " + SWORD), report.ambiguous());
+        assertEquals(2, report.paired(), "the top and the blade; neither gem");
+    }
+
+    @Test
+    void withNoMatchingOnlyTheTopsAreEachOther() {
+        ESObject copy = savedSwordAndACopy();
+
+        ConversionResult result = PrefabUtility.convertToPrefabInstance(copy, SWORD,
+                RECONNECT.withObjectMatchMode(ObjectMatchMode.NO_MATCHING_PERFORMED), library);
+
+        ConversionReport report = converted(result);
+        assertEquals(1, report.paired());
+        assertEquals(List.of("sword/blade", "sword/gem"), report.added());
+        assertEquals(List.of("sword/blade", "sword/gem"), report.removed());
+    }
+
+    // ---- ReplacePrefabAssetOfPrefabInstance ----
+
+    /** The sabre: the sword's names but no gem, and other values — blade 6 "keen". */
+    private void saveSabre() {
+        ESObject sabre = new ESObject("sabre");
+        sabre.addComponent(new Stats()).speed = 3;
+        ESObject blade = new ESObject("blade");
+        Stats bladeStats = blade.addComponent(new Stats());
+        bladeStats.speed = 6;
+        bladeStats.label = "keen";
+        blade.addComponent(new Marker()).note = "s";
+        sabre.addChild(blade);
+        save(SABRE, sabre);
+    }
+
+    private ESObject knightWithASword() {
+        ESObject sword = sword();
+        sword.findByName("gem").addComponent(new Stats()).speed = 1;
+        save(SWORD, sword);
+        saveSabre();
+        ESObject knight = new ESObject("knight");
+        return PrefabUtility.instantiatePrefab(knight, SWORD, library);
+    }
+
+    @Test
+    void replacingKeepsWhatTheOccurrenceOverridesAndTakesTheRestFromTheNewPrefab() {
+        ESObject sword = knightWithASword();
+        ESObject knight = sword.parent();
+        stats(sword.findByName("blade")).label = "dull";
+        stats(sword.findByName("blade")).target.set(sword);   // an override naming one of its own objects
+
+        ConversionResult result = PrefabUtility.replacePrefabAssetOfPrefabInstance(sword, SABRE, library);
+
+        converted(result);
+        ESObject now = result.root();
+        assertSame(knight, now.parent());
+        assertEquals(SABRE, PrefabUtility.instanceOf(now).prefab());
+        assertEquals(PrefabUtility.instanceOf(sword).instance(), PrefabUtility.instanceOf(now).instance(), "the same occurrence");
+        Stats blade = stats(now.findByName("blade"));
+        assertEquals("dull", blade.label, "what it overrode");
+        assertSame(now, blade.target.resolve(now), "an overridden reference, to the same object in the sabre");
+        assertEquals(6f, blade.speed, "the rest is the sabre's");
+        assertEquals(3f, stats(now).speed);
+        assertNull(stats(now).target.resolve(now), "the sword's target was the sword's, not the occurrence's: the sabre says none");
+    }
+
+    @Test
+    void byDefaultTheTopTakesTheNewPrefabsName() {
+        ESObject sword = knightWithASword();
+        sword.setName("Excalibur");
+
+        assertEquals("sabre", PrefabUtility.replacePrefabAssetOfPrefabInstance(sword, SABRE, library).root().name());
+    }
+
+    @Test
+    void theTopCanKeepItsName() {
+        ESObject sword = knightWithASword();
+        sword.setName("Excalibur");
+
+        ConversionResult result = PrefabUtility.replacePrefabAssetOfPrefabInstance(sword, SABRE,
+                PrefabReplacingSettings.DEFAULT.withChangeRootNameToAssetName(false), library);
+
+        assertEquals("Excalibur", result.root().name());
+    }
+
+    /** Unity deletes no property override: one of something the new prefab lacks stays, unused. */
+    @Test
+    void anOverrideOfWhatTheNewPrefabLacksStaysUnused() {
+        ESObject sword = knightWithASword();
+        stats(sword.findByName("gem")).speed = 7;
+
+        ConversionResult result = PrefabUtility.replacePrefabAssetOfPrefabInstance(sword, SABRE, library);
+
+        ConversionReport report = converted(result);
+        ESObject now = result.root();
+        assertNull(now.findByName("gem"));
+        PrefabOverrides overrides = PrefabOverrides.of(now);
+        assertTrue(overrides.hasUnused(), report.describe());
+        assertEquals(1, report.notKept().size(), report.describe());
+        assertTrue(report.notKept().getFirst().startsWith("sword/gem"), report.notKept().getFirst());
+        CompoundTag saved = PrefabFile.toTag(now.parent());
+        ESObject read = PrefabFile.fromTag(saved, library);
+        assertTrue(PrefabOverrides.of(read.childObjects().getFirst()).hasUnused(), "and is saved as one");
+    }
+
+    @Test
+    void whatTheOccurrenceAddedAndLeftOutGoesOver() {
+        ESObject sword = knightWithASword();
+        ESObject tassel = new ESObject("tassel");
+        sword.findByName("blade").addChild(tassel);
+        sword.findByName("blade").addComponent(new Marker()).note = "added";
+        ESObject blade = sword.findByName("blade");
+        blade.removeComponent(blade.getComponent(Stats.class));
+
+        ConversionResult result = PrefabUtility.replacePrefabAssetOfPrefabInstance(sword, SABRE, library);
+
+        converted(result);
+        ESObject newBlade = result.root().findByName("blade");
+        assertEquals(tassel.uuid(), newBlade.findByName("tassel").uuid(), "an added object, with its id");
+        assertNull(newBlade.getComponent(Stats.class), "a component it took off stays off");
+        assertEquals(2, newBlade.components().stream().filter(Marker.class::isInstance).count(), "the sabre's and its own");
+    }
+
+    /** Unity: an added object whose parent the new prefab lacks goes under the top. */
+    @Test
+    void anObjectAddedUnderWhatTheNewPrefabLacksGoesUnderTheTop() {
+        ESObject sword = knightWithASword();
+        ESObject charm = new ESObject("charm");
+        sword.findByName("gem").addChild(charm);
+
+        ConversionResult result = PrefabUtility.replacePrefabAssetOfPrefabInstance(sword, SABRE, library);
+
+        converted(result);
+        assertSame(result.root(), result.root().findByName("charm").parent());
+    }
+
+    @Test
+    void clearingAllButTheDefaultOverridesLeavesTheNewPrefabAsItIs() {
+        ESObject sword = knightWithASword();
+        sword.transform().localPosition(4, 0, 0);
+        stats(sword.findByName("blade")).label = "dull";
+        sword.findByName("blade").addChild(new ESObject("tassel"));
+
+        ConversionResult result = PrefabUtility.replacePrefabAssetOfPrefabInstance(sword, SABRE,
+                new PrefabReplacingSettings(ObjectMatchMode.BY_NAME, PrefabOverridesOption.clearAllNonDefaultOverrides(),
+                        true, false), library);
+
+        ESObject now = result.root();
+        assertEquals("keen", stats(now.findByName("blade")).label);
+        assertNull(now.findByName("tassel"));
+        assertEquals(4f, now.transform().localPosition().x, 1e-6f, "where it is stays: a default override");
+        assertFalse(PrefabOverrides.of(now).hasAnyOverrides(false));
+    }
+
+    @Test
+    void aReferenceFromAroundTheOccurrenceFollowsItsObject() {
+        ESObject sword = knightWithASword();
+        ESObject knight = sword.parent();
+        Stats knightStats = knight.addComponent(new Stats());
+        knightStats.target.set(sword.findByName("blade"));
+
+        ConversionResult result = PrefabUtility.replacePrefabAssetOfPrefabInstance(sword, SABRE, library);
+
+        converted(result);
+        assertSame(result.root().findByName("blade"), knightStats.target.resolve(knight));
+        assertNotEquals(sword.findByName("blade").uuid(), result.root().findByName("blade").uuid(), "an object with another id");
+        assertEquals(1, result.repointed().size());
+    }
+
+    @Test
+    void replacingWithTheSamePrefabChangesNothing() {
+        ESObject sword = knightWithASword();
+        stats(sword.findByName("blade")).label = "dull";
+
+        ConversionResult result = PrefabUtility.replacePrefabAssetOfPrefabInstance(sword, SWORD, library);
+
+        assertSame(sword, result.root());
+        assertEquals("dull", stats(sword.findByName("blade")).label);
+    }
+
+    @Test
+    void whatIsNotAnOccurrencesTopOrIsAVariantsRootIsNotReplaced() {
+        ESObject sword = knightWithASword();
+        ESObject knight = sword.parent();
+        ESObject variant = new PrefabBaker(library).place(PrefabInstanceRecord.of(SWORD, java.util.UUID.randomUUID()));
+
+        assertFalse(PrefabUtility.replacePrefabAssetOfPrefabInstance(sword.findByName("blade"), SABRE, library).converted());
+        assertFalse(PrefabUtility.replacePrefabAssetOfPrefabInstance(knight, SABRE, library).converted());
+        assertFalse(PrefabUtility.replacePrefabAssetOfPrefabInstance(variant, SABRE, library).converted(),
+                "what a variant is a variant of is not replaced from inside it");
+        assertFalse(PrefabUtility.replacePrefabAssetOfPrefabInstance(sword, GEM, library).converted(), "nothing to replace with");
+    }
+}
