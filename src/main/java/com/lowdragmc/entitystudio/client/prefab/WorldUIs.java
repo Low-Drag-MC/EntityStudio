@@ -177,6 +177,15 @@ public final class WorldUIs {
             Live live = drawsHere(component) ? LIVE.get(component) : null;
             return live == null || live.modularUI == null ? null : new int[]{live.canvasWidth, live.canvasHeight};
         }
+
+        @Override
+        public boolean setWidget(WorldUIComponent component, @Nullable UI widget) {
+            if (!drawsHere(component) || !component.isActive()) {
+                return false;
+            }
+            LIVE.computeIfAbsent(component, Live::new).assigned = widget;
+            return true;
+        }
     };
 
     private WorldUIs() {
@@ -294,12 +303,19 @@ public final class WorldUIs {
         private final WorldUIComponent component;
 
         /**
-         * What the interface was built from — a {@link UITemplate} or a
-         * {@link WorldUIProviders.Factory}. Compared by identity to decide on a rebuild, so this is
-         * {@code Object} rather than two fields that could both be set.
+         * What the interface was built from — a {@link UITemplate}, a
+         * {@link WorldUIProviders.Factory} or an {@link #assigned} {@link UI}. Compared by identity to
+         * decide on a rebuild, so this is {@code Object} rather than fields that could all be set.
          */
         @Nullable
         private Object builtFrom;
+        /**
+         * An interface handed in by {@link WorldUIComponent#setWidget} — Unreal's {@code SetWidget} —
+         * shown in place of whatever the reference names until another is set or this is cleared.
+         * Lives and dies with this entry, as Unreal's widget does with its component.
+         */
+        @Nullable
+        private UI assigned;
         /** The reference last looked up, and what it resolved to — see {@link #SOURCE_CHECK_FRAMES}. */
         @Nullable
         private String resolvedRef;
@@ -489,7 +505,9 @@ public final class WorldUIs {
             }
             EntityStudio.LOGGER.error("[world-ui] putting '{}' aside until it changes",
                     component.template().ref());
-            failedSource = resolvedSource;
+            // what actually failed: a handed-in interface, when there is one — put aside the
+            // reference's instead and the handed-in one would be rebuilt, and fail, every frame
+            failedSource = assigned != null ? assigned : resolvedSource;
             release();
             drawFailures = 0;
             tickFailures = 0;
@@ -526,7 +544,7 @@ public final class WorldUIs {
          */
         @Nullable
         private ModularUI interfaceNow() {
-            Object source = source();
+            Object source = assigned != null ? assigned : source();
             if (source == null || source == failedSource) {
                 // Gone, not on this machine, or put aside after failing. Drop what we had rather
                 // than keep drawing a stale picture of it.
@@ -548,10 +566,10 @@ public final class WorldUIs {
 
         private void build(Object source) {
             release();
-            // Where the tree comes from is the one thing that differs between a library asset and
-            // an interface built in code; everything after this line is identical.
-            UI ui = source instanceof WorldUIProviders.Factory factory
-                    ? factory.create(component)
+            // Where the tree comes from is the one thing that differs between a library asset, an
+            // interface built in code and one handed in; everything after this line is identical.
+            UI ui = source instanceof UI given ? given
+                    : source instanceof WorldUIProviders.Factory factory ? factory.create(component)
                     : ((UITemplate) source).createUI();
             if (ui == null) {
                 return;

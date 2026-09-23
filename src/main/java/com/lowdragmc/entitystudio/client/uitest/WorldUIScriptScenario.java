@@ -20,6 +20,7 @@ import com.lowdragmc.lowdraglib2.editor.resource.UIResource;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
+import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.UITemplate;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
@@ -145,6 +146,28 @@ public class WorldUIScriptScenario implements UIScenario {
                 })
                 .check("and its picture came back", ctx -> WorldUIPixels.countBarRed(ctx) > 200);
 
+        // ---- Unreal's SetWidget: an interface built elsewhere, then the component's own again
+        s.step("hand the World UI an interface built in code", ctx ->
+                        ctx.check("the client took it", WorldUIFixture.component(ctx).setWidget(UI.of(magentaPanel()))))
+                .settleMs(800)
+                .step("let it draw", ctx -> {})
+                .screenshot("world_ui_script_set_widget")
+                .check("it shows the one it was handed, not the one it names", ctx -> {
+                    int magenta = EsUiTest.countPixelsOnScreen(MAGENTA, 24);
+                    int red = WorldUIPixels.countBarRed(ctx);
+                    ctx.log("after Set Widget: magenta=" + magenta + " red=" + red);
+                    return magenta > 200 && red == 0;
+                })
+                .step("clear it", ctx -> WorldUIFixture.component(ctx).setWidget(null))
+                .settleMs(800)
+                .step("let it draw", ctx -> {})
+                .check("cleared, the World UI shows its own again, built afresh", ctx -> {
+                    int magenta = EsUiTest.countPixelsOnScreen(MAGENTA, 24);
+                    int red = WorldUIPixels.countBarRed(ctx);
+                    ctx.log("after clearing: magenta=" + magenta + " red=" + red + ", label '" + labelText(ctx) + "'");
+                    return magenta == 0 && red > 200 && WAITING.equals(labelText(ctx));
+                });
+
         WorldUIFixture.cleanUp(s);
         // ⚠️ As teardowns, and all three: a fixture that writes assets and leaves them is a later
         // run's input — the parallel shards keep their library between runs.
@@ -176,6 +199,20 @@ public class WorldUIScriptScenario implements UIScenario {
         NodeModel redraw = GraphAuthoring.addNode(model, EsWorldUINodes.RequestRedraw.class, new Vector2f(900, 0));
         GraphAuthoring.wire(model, setText, "next", redraw, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /** A colour nothing in the scene has — not the sky, the grass, the villager or the bar. */
+    private static final int MAGENTA = 0xC000C0;
+
+    /** A magenta panel the size of its canvas — the interface handed in by Set Widget. */
+    private static UIElement magentaPanel() {
+        UIElement root = new UIElement();
+        root.layout(layout -> {
+            layout.widthPercent(100);
+            layout.heightPercent(100);
+        });
+        root.style(style -> style.backgroundTexture(new ColorRectTexture(0xFF000000 | MAGENTA)));
+        return root;
     }
 
     /** A red panel the size of its canvas, with a label saying what the template says. */

@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
+import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -34,6 +35,9 @@ public final class WorldUIWidgets {
          * when it has none yet. See {@link WorldUIComponent#currentDrawWidth()}.
          */
         int @Nullable [] currentDrawSize(WorldUIComponent component);
+
+        /** Shows {@code widget} in place of what the component names — see {@link WorldUIComponent#setWidget}. */
+        boolean setWidget(WorldUIComponent component, @Nullable UI widget);
     }
 
     @Nullable

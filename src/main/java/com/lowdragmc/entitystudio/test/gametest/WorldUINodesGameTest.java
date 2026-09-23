@@ -84,6 +84,11 @@ public final class WorldUINodesGameTest {
         GraphAuthoring.wire(model, setVisible, "next", setWidth, "trigger");
         NodeModel setHeight = setFrom(model, "height", size, "height", 1800, 0);
         GraphAuthoring.wire(model, setWidth, "next", setHeight, "trigger");
+
+        NodeModel setWidget = GraphAuthoring.addNode(model, EsWorldUINodes.SetWidget.class, new Vector2f(2100, 0));
+        GraphAuthoring.wire(model, setHeight, "next", setWidget, "trigger");
+        NodeModel setWidgetOk = setFrom(model, "setWidget", setWidget, "ok", 2400, 0);
+        GraphAuthoring.wire(model, setWidget, "next", setWidgetOk, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
@@ -137,6 +142,8 @@ public final class WorldUINodesGameTest {
             assertEq(helper, "the current draw size is the draw size while nothing laid it out", WIDTH,
                     runner.variable("width"));
             assertEq(helper, "in both directions", HEIGHT, runner.variable("height"));
+            assertEq(helper, "Set Widget is not ok: there is no interface here to replace", false,
+                    runner.variable("setWidget"));
             assertTrue(helper, "and the script never gave up", !runner.hasFailed());
         } finally {
             WorldUIWidgets.install(before);
@@ -160,6 +167,9 @@ public final class WorldUINodesGameTest {
             assertEq(helper, "and the stand-in's visibility came through", true, runner.variable("visible"));
             assertEq(helper, "and its measured size, not the draw size", 99, runner.variable("width"));
             assertEq(helper, "in both directions", 33, runner.variable("height"));
+            assertTrue(helper, "Set Widget handed it the script's own World UI (" + access.widgetFor + ")",
+                    access.widgetFor == ui);
+            assertEq(helper, "and passed its answer on", true, runner.variable("setWidget"));
             assertTrue(helper, "the script never gave up", !runner.hasFailed());
         } finally {
             WorldUIWidgets.install(before);
@@ -293,6 +303,14 @@ public final class WorldUINodesGameTest {
     private static final class Recording implements WorldUIWidgets.Access {
         @Nullable
         WorldUIComponent askedFor;
+        @Nullable
+        WorldUIComponent widgetFor;
+
+        @Override
+        public boolean setWidget(WorldUIComponent component, @Nullable com.lowdragmc.lowdraglib2.gui.ui.UI widget) {
+            widgetFor = component;
+            return true;
+        }
 
         @Nullable
         @Override

@@ -4,6 +4,7 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigColor;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
+import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -393,6 +394,29 @@ public class WorldUIComponent extends ESComponent {
     public ModularUI userWidget() {
         WorldUIWidgets.Access access = WorldUIWidgets.current();
         return access == null ? null : access.userWidget(this);
+    }
+
+    /**
+     * <b>Shows an interface built elsewhere</b> in place of the one {@link #template()} names —
+     * Unreal's {@code SetWidget}. The reference itself is left alone, as Unreal leaves
+     * {@code WidgetClass}.
+     *
+     * <p>It is this side's alone and lasts as long as the component runs: nothing saves or sends it,
+     * as nothing saves or sends an Unreal widget. Setting another replaces it.
+     *
+     * <p>⚠️ <b>{@code null} goes back to the reference</b>, where Unreal's {@code SetWidget(nullptr)}
+     * shows nothing at all. Unreal's author gets the class's widget back with {@code CreateWidget};
+     * there is no such way here to build what a reference names, so without this the only road back
+     * would be re-pointing the reference. A World UI that should show nothing is switched off.
+     *
+     * <p>⚠️ A {@code UI} belongs to one interface: hand the same one to two components and they fight
+     * over one element tree, as one Unreal widget cannot be on two components either.
+     *
+     * @return false on a server, and on a component that is not running
+     */
+    public boolean setWidget(@Nullable UI widget) {
+        WorldUIWidgets.Access access = WorldUIWidgets.current();
+        return access != null && access.setWidget(this, widget);
     }
 
     /**

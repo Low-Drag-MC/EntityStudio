@@ -12,6 +12,7 @@ import com.lowdragmc.kilagraph.graph.core.OutputPort;
 import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
+import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
@@ -76,6 +77,37 @@ public final class EsWorldUINodes {
             ctx.setOutput("widget", widget);
             ctx.setOutput("root", widget == null ? null : widget.ui.rootElement);
             ctx.setOutput("ok", widget != null);
+        }
+    }
+
+    /**
+     * Shows an interface built in the graph — {@code Load UI Xml}, {@code Parse UI Xml},
+     * {@code Make UI} — in place of the one the component names. Unreal's {@code SetWidget}; see
+     * {@link WorldUIComponent#setWidget} for the one way it differs (nothing goes back to the
+     * component's own) and why.
+     */
+    @NodeAttribute(name = "es_world_ui_set_widget", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class SetWidget extends UINode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+        /** A World UI, or an object carrying one; unwired, the script's owner. */
+        @InputPort
+        public ESTarget target;
+        /** The interface to show; unwired, the component's own again. */
+        @InputPort
+        public UI widget;
+        /** False on a server, where nothing is drawn. */
+        @OutputPort
+        public boolean ok;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            WorldUIComponent component = aimed(ctx, "Set Widget");
+            boolean ok = component != null && component.setWidget(ctx.getInput("widget", UI.class, null));
+            ctx.setOutput("ok", ok);
+            ctx.flow("next");
         }
     }
 
