@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUIGeometryMode;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUITickMode;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIWidgets;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
@@ -21,6 +23,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
+import org.joml.Vector4f;
 
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
@@ -161,6 +164,128 @@ public final class WorldUINodesGameTest {
         } finally {
             WorldUIWidgets.install(before);
         }
+        helper.succeed();
+    }
+
+    private static final String SETTINGS_REF = "estest:world_ui_settings";
+
+    /**
+     * Begin Play: every setter, each with a value that is not the default — so a node that set
+     * nothing, set the wrong field or dropped its constant on the way through the graph's NBT would
+     * each leave a default showing — then every getter into a variable.
+     */
+    private static CompoundTag settingsScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel last = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        float[] x = {300};
+
+        NodeModel size = setter(model, last, EsWorldUINodes.SetDrawSize.class, x);
+        GraphAuthoring.setInputConstant(size, "width", 120);
+        GraphAuthoring.setInputConstant(size, "height", 30);
+        NodeModel pivot = setter(model, size, EsWorldUINodes.SetPivot.class, x);
+        GraphAuthoring.setInputConstant(pivot, "x", 0.25f);
+        GraphAuthoring.setInputConstant(pivot, "y", 0.75f);
+        NodeModel twoSided = setter(model, pivot, EsWorldUINodes.SetTwoSided.class, x);
+        GraphAuthoring.setInputConstant(twoSided, "twoSided", false);
+        NodeModel manual = setter(model, twoSided, EsWorldUINodes.SetManuallyRedraw.class, x);
+        GraphAuthoring.setInputConstant(manual, "manuallyRedraw", true);
+        NodeModel redraw = setter(model, manual, EsWorldUINodes.SetRedrawTime.class, x);
+        GraphAuthoring.setInputConstant(redraw, "seconds", 0.5f);
+        NodeModel desired = setter(model, redraw, EsWorldUINodes.SetDrawAtDesiredSize.class, x);
+        GraphAuthoring.setInputConstant(desired, "drawAtDesiredSize", true);
+        NodeModel geometry = setter(model, desired, EsWorldUINodes.SetGeometryMode.class, x);
+        GraphAuthoring.setInputConstant(geometry, "mode", WorldUIGeometryMode.CYLINDER);
+        NodeModel arc = setter(model, geometry, EsWorldUINodes.SetCylinderArcAngle.class, x);
+        GraphAuthoring.setInputConstant(arc, "degrees", 120f);
+        NodeModel background = setter(model, arc, EsWorldUINodes.SetBackgroundColor.class, x);
+        GraphAuthoring.setInputConstant(background, "color", new Vector4f(1f, 0f, 0f, 0.5f));
+        NodeModel tint = setter(model, background, EsWorldUINodes.SetTintColorAndOpacity.class, x);
+        GraphAuthoring.setInputConstant(tint, "color", new Vector4f(0f, 1f, 0f, 1f));
+        NodeModel tickMode = setter(model, tint, EsWorldUINodes.SetTickMode.class, x);
+        GraphAuthoring.setInputConstant(tickMode, "mode", WorldUITickMode.DISABLED);
+
+        last = tickMode;
+        last = read(model, last, EsWorldUINodes.GetDrawSize.class, "width", "drawWidth", x);
+        last = read(model, last, EsWorldUINodes.GetDrawSize.class, "height", "drawHeight", x);
+        last = read(model, last, EsWorldUINodes.GetPivot.class, "x", "pivotX", x);
+        last = read(model, last, EsWorldUINodes.GetPivot.class, "y", "pivotY", x);
+        last = read(model, last, EsWorldUINodes.GetTwoSided.class, "twoSided", "twoSided", x);
+        last = read(model, last, EsWorldUINodes.GetManuallyRedraw.class, "manuallyRedraw", "manual", x);
+        last = read(model, last, EsWorldUINodes.GetRedrawTime.class, "seconds", "redraw", x);
+        last = read(model, last, EsWorldUINodes.GetDrawAtDesiredSize.class, "drawAtDesiredSize", "desired", x);
+        last = read(model, last, EsWorldUINodes.GetGeometryMode.class, "mode", "geometry", x);
+        read(model, last, EsWorldUINodes.GetCylinderArcAngle.class, "degrees", "arc", x);
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    private static NodeModel setter(CustomGraphModelImpl model, NodeModel after,
+                                    Class<? extends com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node> type,
+                                    float[] x) {
+        NodeModel node = GraphAuthoring.addNode(model, type, new Vector2f(x[0], 0));
+        x[0] += 300;
+        GraphAuthoring.wire(model, after, "next", node, "trigger");
+        return node;
+    }
+
+    /** A getter, and a Set Var after {@code after} that reads one of its outputs. */
+    private static NodeModel read(CustomGraphModelImpl model, NodeModel after,
+                                  Class<? extends com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node> type,
+                                  String port, String var, float[] x) {
+        NodeModel getter = GraphAuthoring.addNode(model, type, new Vector2f(x[0], 200));
+        NodeModel set = setFrom(model, var, getter, port, x[0], 0);
+        x[0] += 300;
+        GraphAuthoring.wire(model, after, "next", set, "trigger");
+        return set;
+    }
+
+    /** Every setter reaches its field, and every getter reads the field back. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theSettingsNodesWriteAndReadEveryField(GameTestHelper helper) {
+        CompoundTag script = settingsScript();
+        buildFloor(helper);
+        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var blueprint = giveBlueprint(pig, clipBlueprint("idle"),
+                clipLibrary(ref -> constX("idle", "spine", 1f, 1f, true), ref -> SETTINGS_REF.equals(ref) ? script : null),
+                root -> {
+                    root.addComponent(new WorldUIComponent());
+                    ScriptComponent scripted = new ScriptComponent();
+                    scripted.setScriptRef(SETTINGS_REF);
+                    root.addComponent(scripted);
+                });
+        blueprint.setUpdateRateOptimization(false);
+        for (int i = 0; i < 3; i++) {
+            frameThenTick(pig);
+        }
+        ScriptComponent scripted = blueprint.owner().getComponent(ScriptComponent.class);
+        WorldUIComponent ui = blueprint.owner().getComponent(WorldUIComponent.class);
+        EsScriptRunner runner = scripted.runner();
+        assertTrue(helper, "the script ran", runner != null && !runner.hasFailed());
+
+        assertEq(helper, "Set Draw Size", "120x30", ui.drawWidth() + "x" + ui.drawHeight());
+        assertEq(helper, "Set Pivot", "0.25,0.75", ui.pivotX() + "," + ui.pivotY());
+        assertEq(helper, "Set Two Sided", false, ui.twoSided());
+        assertEq(helper, "Set Manually Redraw", true, ui.manuallyRedraw());
+        assertEq(helper, "Set Redraw Time", 0.5f, ui.redrawInterval());
+        assertEq(helper, "Set Draw At Desired Size", true, ui.drawAtDesiredSize());
+        assertEq(helper, "Set Geometry Mode — an enum constant through the graph's NBT", WorldUIGeometryMode.CYLINDER,
+                ui.geometryMode());
+        assertEq(helper, "Set Cylinder Arc Angle", 120f, ui.cylinderArcAngle());
+        assertEq(helper, "Set Background Color — half-transparent red, packed", 0x80FF0000, ui.backgroundColor());
+        assertEq(helper, "Set Tint Color And Opacity — opaque green, packed", 0xFF00FF00, ui.tintColorAndOpacity());
+        assertEq(helper, "Set Tick Mode", WorldUITickMode.DISABLED, ui.tickMode());
+
+        assertEq(helper, "Get Draw Size", 120, runner.variable("drawWidth"));
+        assertEq(helper, "in both directions", 30, runner.variable("drawHeight"));
+        assertEq(helper, "Get Pivot", 0.25f, runner.variable("pivotX"));
+        assertEq(helper, "in both directions", 0.75f, runner.variable("pivotY"));
+        assertEq(helper, "Get Two Sided", false, runner.variable("twoSided"));
+        assertEq(helper, "Get Manually Redraw", true, runner.variable("manual"));
+        assertEq(helper, "Get Redraw Time", 0.5f, runner.variable("redraw"));
+        assertEq(helper, "Get Draw At Desired Size", true, runner.variable("desired"));
+        assertEq(helper, "Get Geometry Mode", WorldUIGeometryMode.CYLINDER, runner.variable("geometry"));
+        assertEq(helper, "Get Cylinder Arc Angle", 120f, runner.variable("arc"));
         helper.succeed();
     }
 

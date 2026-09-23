@@ -42,7 +42,21 @@ public final class EsScriptTypeHandles {
     public static final TypeHandle FX = TypeHandleHelpers.fromType(
             com.lowdragmc.entitystudio.runtime.fx.FxHandle.class, "FX Instance");
 
+    /** A World UI's geometry mode — the pin of {@code Get/Set Geometry Mode}, Unreal's {@code EWidgetGeometryMode}. */
+    public static final TypeHandle WORLD_UI_GEOMETRY_MODE = TypeHandleHelpers.fromType(
+            com.lowdragmc.entitystudio.runtime.prefab.WorldUIGeometryMode.class, "World UI Geometry Mode");
+    /** A World UI's tick mode — the pin of {@code Set Tick Mode}, Unreal's {@code ETickMode}. */
+    public static final TypeHandle WORLD_UI_TICK_MODE = TypeHandleHelpers.fromType(
+            com.lowdragmc.entitystudio.runtime.prefab.WorldUITickMode.class, "World UI Tick Mode");
+
     static {
+        // ⚠️ Defaults for the two enums, or an unwired pin's constant is null: KilaGraph's own note on
+        // DIRECTION — an enum constant with no default shows its first choice in the editor while
+        // emitting null, so a "Set Tick Mode" left at what it displays would set nothing.
+        TypeHandleHelpers.setCustomDefaultValue(WORLD_UI_GEOMETRY_MODE,
+                () -> com.lowdragmc.entitystudio.runtime.prefab.WorldUIGeometryMode.PLANE);
+        TypeHandleHelpers.setCustomDefaultValue(WORLD_UI_TICK_MODE,
+                () -> com.lowdragmc.entitystudio.runtime.prefab.WorldUITickMode.AUTOMATIC);
         TypeHandleHelpers.setCustomColor(OBJECT, 0xFF6FB3E8);
         TypeHandleHelpers.setCustomColor(COMPONENT, 0xFF8FD18F);
         // between the two it accepts, so a target pin reads as the family it belongs to
