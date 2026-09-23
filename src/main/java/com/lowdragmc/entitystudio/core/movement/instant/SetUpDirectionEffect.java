@@ -44,9 +44,10 @@ public final class SetUpDirectionEffect extends InstantMoveEffect {
         return TYPE;
     }
 
+    /** Keeping the body facing where it faced — see {@link MoveState#keepingFacing}. */
     @Override
     public boolean apply(MoveState state, Context context) {
-        return state.gravity.setUp(override, up);
+        return state.keepingFacing(() -> state.gravity.setUp(override, up));
     }
 
     @Override

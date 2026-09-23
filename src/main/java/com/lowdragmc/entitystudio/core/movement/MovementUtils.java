@@ -202,13 +202,18 @@ public final class MovementUtils {
      *
      * <p>Levelled — pitch and roll zeroed — when the character bundle says the body stays upright.
      * Without the bundle nobody has said so, and the facing is passed through as asked.
+     *
+     * <p>⭐ <b>In the body's own frame</b> (doc 43): the intent is a world direction and the state's
+     * angles are measured against the body's up, so the direction is turned into that frame first —
+     * which is Unreal's {@code ApplyGravityToOrientationIntent} taking it into gravity space before
+     * levelling it. With the world's up there is nothing to turn.
      */
     public static Vector3f intendedOrientation(MoveState state, MoveInput input,
-                                               SharedSettings settings, Vector3f dest) {
+                                               SharedSettings settings, Vector3fc up, Vector3f dest) {
         if (input.hasOrientationIntent()) {
             // any length: a request's is unit already, a hand-set one need not be, and the yaw
             // does not care while the pitch does
-            Vector3f direction = input.orientationIntent;
+            Vector3f direction = worldToLocal(up, SCRATCH_V.get().set(input.orientationIntent));
             dest.set(Orientation.pitchOf(direction.y / direction.length()),
                     Orientation.yawOf(direction.x, direction.z), 0f);
         } else {
@@ -345,6 +350,32 @@ public final class MovementUtils {
     }
 
     // ---- gravity and up (doc 43) ----
+
+    /**
+     * Whether {@code up} is exactly the world's — the case every body is in until something
+     * overrides its gravity, and the one that takes no turning into a frame of its own.
+     */
+    public static boolean isWorldUp(Vector3fc up) {
+        return up.x() == 0f && up.y() == 1f && up.z() == 0f;
+    }
+
+    /**
+     * {@code v}, a direction in the world, as the body sees it — turned into the frame its angles are
+     * measured in ({@code MoveState.worldToGravity}). In place.
+     */
+    public static Vector3f worldToLocal(Vector3fc up, Vector3f v) {
+        return isWorldUp(up) ? v : worldToGravity(up, SCRATCH_Q.get()).conjugate().transform(v);
+    }
+
+    /** The other way: a direction in the body's frame, as the world sees it. In place. */
+    public static Vector3f localToWorld(Vector3fc up, Vector3f v) {
+        return isWorldUp(up) ? v : worldToGravity(up, SCRATCH_Q.get()).transform(v);
+    }
+
+    /** Per thread, for the helpers above — the solver runs on whichever thread ticks the entity. */
+    private static final ThreadLocal<org.joml.Quaternionf> SCRATCH_Q =
+            ThreadLocal.withInitial(org.joml.Quaternionf::new);
+    private static final ThreadLocal<Vector3f> SCRATCH_V = ThreadLocal.withInitial(Vector3f::new);
 
     /**
      * Up, as gravity implies it — Unreal's {@code DeduceUpDirectionFromGravity}

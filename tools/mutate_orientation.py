@@ -159,7 +159,7 @@ MUTATIONS = [
     ("*MoveIntentTest*",
      "the request's facing never reaches the mover",
      INTENT,
-     "        mover.setOrientationIntent(facing);",
+     "        mover.setOrientationIntent(MovementUtils.localToWorld(up, facing));",
      ""),
 
     ("*MoveIntentTest*",

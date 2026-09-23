@@ -355,9 +355,14 @@ public final class MoveIntent {
             float found = mover.movementBaseYaw(character.movementBaseId);
             baseYaw = Float.isNaN(found) ? 0f : found;
         }
+        // ⭐ And out of the body's own frame (doc 43): a request says "forward", "the way I am
+        // looking", measured against the body's up — which is the world's until something turns it
+        // — and the mover takes world directions. The up of the tick being simulated, on every end
+        // alike, as the base's yaw above is.
+        Vector3f up = mover.upDirection(new Vector3f());
         Vector3f facing = new Vector3f(character.orientationIntent);
         MovementUtils.rotateYaw(facing, baseYaw);
-        mover.setOrientationIntent(facing);
+        mover.setOrientationIntent(MovementUtils.localToWorld(up, facing));
         // The whole word, absolutely. It used to be four named bits, which meant a flag claimed from
         // MoveFlags.CUSTOM_0 — the one extension point a third party had — could be authored, sent
         // and recorded, and then silently never reached the solver. LOOK is masked out because the
@@ -370,11 +375,11 @@ public final class MoveIntent {
             // always, zero included: a velocity of zero is "stop", not "nothing asked"
             Vector3f velocity = new Vector3f(character.velocity);
             MovementUtils.rotateYaw(velocity, baseYaw);
-            mover.setVelocityInput(velocity);
+            mover.setVelocityInput(MovementUtils.localToWorld(up, velocity));
         } else if (!character.isIdle()) {
             Vector3f push = character.worldPush(new Vector3f());
             MovementUtils.rotateYaw(push, baseYaw);
-            mover.addInputVector(push);
+            mover.addInputVector(MovementUtils.localToWorld(up, push));
         }
     }
 
@@ -408,6 +413,14 @@ public final class MoveIntent {
          * cannot be found, which reads a base-relative request as world space.
          */
         float movementBaseYaw(int baseId);
+
+        /**
+         * The body's up — the frame a request's directions are measured in (doc 43). The world's
+         * unless the body's gravity was turned.
+         */
+        default Vector3f upDirection(Vector3f dest) {
+            return dest.set(0f, 1f, 0f);
+        }
 
         /**
          * Hands over every block the request carries, so a mode can read the one its own feature

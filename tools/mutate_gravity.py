@@ -22,9 +22,13 @@ SOLVER = CORE + "MoveSolver.java"
 UTILS = CORE + "MovementUtils.java"
 SET_GRAVITY = CORE + "instant/SetGravityEffect.java"
 SET_UP = CORE + "instant/SetUpDirectionEffect.java"
+INTENT = CORE + "MoveIntent.java"
+GRAPH = CORE + "graph/MoveGraphContext.java"
 MOVER = "src/main/java/com/lowdragmc/entitystudio/runtime/movement/MovementComponent.java"
 
-TESTS = "*GravityTest*"
+# ⚠️ both: "*GravityTest*" does not match GravityFrameTest, and the first sweep of the R9.2 entries
+# ran without it — ten survivors that were the pattern, not the tests
+TESTS = ["*GravityTest*", "*GravityFrameTest*"]
 MOVER_TESTS = "*MoverGravityTest*"
 
 # (suites, label, path, old, new)
@@ -141,8 +145,14 @@ MUTATIONS = [
     (TESTS,
      "the gravity effect says nothing changed",
      SET_GRAVITY,
-     "        return state.gravity.setGravity(override, gravity);",
+     "        return state.keepingFacing(() -> state.gravity.setGravity(override, gravity));",
      "        state.gravity.setGravity(override, gravity);\n        return false;"),
+
+    (TESTS,
+     "turning gravity spins the body round",
+     SET_GRAVITY,
+     "        return state.keepingFacing(() -> state.gravity.setGravity(override, gravity));",
+     "        return state.gravity.setGravity(override, gravity);"),
 
     (TESTS,
      "the gravity effect's copy shares its vector",
@@ -159,8 +169,63 @@ MUTATIONS = [
     (TESTS,
      "the up effect overrides nothing",
      SET_UP,
-     "        return state.gravity.setUp(override, up);",
+     "        return state.keepingFacing(() -> state.gravity.setUp(override, up));",
      "        return false;"),
+
+    (TESTS,
+     "turning up spins the body round",
+     SET_UP,
+     "        return state.keepingFacing(() -> state.gravity.setUp(override, up));",
+     "        return state.gravity.setUp(override, up);"),
+
+    # ---- the angles are the body's own (R9.2) ----
+    (TESTS,
+     "turning up keeps the angles as they were",
+     STATE,
+     "            yaw = angles.x;\n            pitch = angles.y;\n            roll = angles.z;\n",
+     ""),
+
+    (TESTS,
+     "the world orientation is the angles alone",
+     STATE,
+     "        return dest.premul(worldToGravity(new org.joml.Quaternionf()));",
+     "        return dest;"),
+
+    (TESTS,
+     "the facing asked for is not turned into the body's frame",
+     UTILS,
+     "            Vector3f direction = worldToLocal(up, SCRATCH_V.get().set(input.orientationIntent));",
+     "            Vector3f direction = SCRATCH_V.get().set(input.orientationIntent);"),
+
+    (TESTS,
+     "a request's push stays in the body's frame",
+     INTENT,
+     "            mover.addInputVector(MovementUtils.localToWorld(up, push));",
+     "            mover.addInputVector(push);"),
+
+    (TESTS,
+     "a request's facing stays in the body's frame",
+     INTENT,
+     "        mover.setOrientationIntent(MovementUtils.localToWorld(up, facing));",
+     "        mover.setOrientationIntent(facing);"),
+
+    (TESTS,
+     "a request's velocity stays in the body's frame",
+     INTENT,
+     "            mover.setVelocityInput(MovementUtils.localToWorld(up, velocity));",
+     "            mover.setVelocityInput(velocity);"),
+
+    (TESTS,
+     "a graph's forward is the world's",
+     GRAPH,
+     "        MovementUtils.localToWorld(env.up, Orientation.forward(state.yaw, 0f, scratch));",
+     "        Orientation.forward(state.yaw, 0f, scratch);"),
+
+    (TESTS,
+     "local to world turns the wrong way",
+     UTILS,
+     "        return isWorldUp(up) ? v : worldToGravity(up, SCRATCH_Q.get()).transform(v);",
+     "        return isWorldUp(up) ? v : worldToGravity(up, SCRATCH_Q.get()).conjugate().transform(v);"),
 
     # ---- the mover ----
     (MOVER_TESTS,

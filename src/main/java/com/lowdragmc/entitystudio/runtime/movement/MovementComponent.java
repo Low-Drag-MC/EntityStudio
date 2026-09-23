@@ -1865,13 +1865,24 @@ public abstract class MovementComponent extends ESComponent
     private float renderPitchO;
     private float renderRollO;
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>The three angles are measured against the body's up (doc 43), so the drawn body is turned
+     * into the world by the frame they are in. ⏳ A change of up is drawn in one frame for now; the
+     * smoothing Minecraft's gravity mods give it is doc 43's R9.6.
+     */
     @Override
     public Quaternionf renderOrientation(float partialTicks, Quaternionf dest) {
-        return Orientation.toQuaternion(
+        Orientation.toQuaternion(
                 net.minecraft.util.Mth.rotLerp(partialTicks, renderYawO, state.yaw),
                 net.minecraft.util.Mth.rotLerp(partialTicks, renderPitchO, state.pitch),
                 net.minecraft.util.Mth.rotLerp(partialTicks, renderRollO, state.roll),
                 dest);
+        if (!state.gravity.hasUp() && !state.gravity.hasGravity()) {
+            return dest;
+        }
+        return dest.premul(state.worldToGravity(new Quaternionf()));
     }
 
     @Override

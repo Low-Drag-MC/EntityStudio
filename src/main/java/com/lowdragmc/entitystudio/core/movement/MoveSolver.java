@@ -184,7 +184,7 @@ public final class MoveSolver {
             // body after its head too. A body that must not turn at all has no generator that turns
             // it, and asks for no facing.
             Vector3f target = MovementUtils.intendedOrientation(state, scratch.slice, settings,
-                    scratch.target);
+                    env.up, scratch.target);
             TurnGenerator turning = mode.turnGenerator();
             if (turning == null) {
                 if (character != null) {

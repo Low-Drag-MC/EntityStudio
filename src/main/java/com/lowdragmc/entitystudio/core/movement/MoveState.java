@@ -305,6 +305,11 @@ public final class MoveState {
     /**
      * Which way the body faces, in degrees, Minecraft's convention — 0 is +Z, 90 is −X.
      *
+     * <p>⚠️ <b>Relative to the body's up</b> (doc 43): about {@link #up} rather than about the
+     * world's, and in the frame {@link #worldToGravity} names. With the world's up the two are the
+     * same, which is every body whose gravity has never been touched. {@link #orientation} is the
+     * world orientation.
+     *
      * <p><b>Here and not left to the entity, which is the opposite of what was done with position</b>,
      * so the reason is worth writing down. Position is read back out of the world after every move
      * because the world can disagree with the request — a wall, a step, a shove. Rotation has no such
@@ -695,11 +700,64 @@ public final class MoveState {
     }
 
     /**
-     * The three angles as one rotation — see {@link Orientation} for what they mean and in what
-     * order they compose.
+     * <b>The body's orientation in the world</b>: the three angles, which are relative to the body's
+     * up (doc 43), turned by {@link #worldToGravity}. With the world's up — no override — that turn
+     * is nothing and this is the three angles as one rotation, as {@link Orientation} composes them.
      */
     public org.joml.Quaternionf orientation(org.joml.Quaternionf dest) {
-        return Orientation.toQuaternion(yaw, pitch, roll, dest);
+        Orientation.toQuaternion(yaw, pitch, roll, dest);
+        if (!gravity.hasUp() && !gravity.hasGravity()) {
+            return dest;
+        }
+        return dest.premul(worldToGravity(new org.joml.Quaternionf()));
+    }
+
+    /**
+     * <b>This body's up</b> — Unreal's {@code GetUpDirection}, from the state alone: how strongly the
+     * world pulls does not change which way it pulls, which is always down.
+     */
+    public Vector3f up(Vector3f dest) {
+        return gravity.upDirection(1f, dest);
+    }
+
+    /**
+     * <b>The frame the three angles are measured in</b> — Unreal's {@code GetWorldToGravityTransform}.
+     *
+     * <p>⚠️ {@link #yaw}, {@link #pitch} and {@link #roll} are <b>relative to the body's up</b>: yaw
+     * turns about it, pitch and roll tip away from it. Unreal keeps a world orientation and levels it
+     * into this frame on every use ({@code ApplyGravityToOrientationIntent}); keeping it in this
+     * frame means every mode, turn generator and policy that reasons in yaw, pitch and roll keeps
+     * doing so whichever way is up, and only what leaves the simulation — a drawn body, a world
+     * direction — turns by this.
+     */
+    public org.joml.Quaternionf worldToGravity(org.joml.Quaternionf dest) {
+        if (!gravity.hasUp() && !gravity.hasGravity()) {
+            return dest.identity();
+        }
+        return MovementUtils.worldToGravity(up(new Vector3f()), dest);
+    }
+
+    /**
+     * <b>Changes the gravity or up and keeps the body facing where it faced</b> — what a change of
+     * up must do to three angles measured against it, or a body flipped onto the ceiling would also
+     * be spun round to face the other way. The angles are re-expressed in the new frame; a body
+     * that stays upright then turns its pitch and roll back out the ordinary way, so the flip is a
+     * turn rather than a jump.
+     *
+     * @return what {@code change} returned — whether anything changed
+     */
+    public boolean keepingFacing(java.util.function.BooleanSupplier change) {
+        org.joml.Quaternionf world = orientation(new org.joml.Quaternionf());
+        Vector3f before = up(new Vector3f());
+        boolean changed = change.getAsBoolean();
+        if (changed && !up(new Vector3f()).equals(before)) {
+            org.joml.Quaternionf local = worldToGravity(new org.joml.Quaternionf()).conjugate().mul(world);
+            Vector3f angles = Orientation.yawPitchRollOf(local, new Vector3f());
+            yaw = angles.x;
+            pitch = angles.y;
+            roll = angles.z;
+        }
+        return changed;
     }
 
     public void stop() {
