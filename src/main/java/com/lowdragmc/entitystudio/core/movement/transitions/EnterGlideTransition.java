@@ -20,7 +20,7 @@ import org.jetbrains.annotations.Nullable;
  * <p>Leaving is {@link com.lowdragmc.entitystudio.core.movement.modes.GlidingMode}'s, because only
  * the mode that is gliding can notice the wing closed.
  */
-public class EnterGlideTransition implements MoveTransition {
+public class EnterGlideTransition extends MoveTransition {
 
     public static final String ID = "es:enter_glide";
 

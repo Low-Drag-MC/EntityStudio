@@ -90,6 +90,12 @@ public abstract class MovementComponent extends ESComponent
     /** Where a transition's authored numbers live inside {@code _additional}. */
     public static final String TRANSITIONS_KEY = "transitions";
     /**
+     * Where a mode's <b>own</b> transitions' numbers live — by mode id, then by transition id. Kept
+     * apart from the global ones because the same rule may be on two modes and on the table, each
+     * with numbers of its own.
+     */
+    public static final String MODE_TRANSITIONS_KEY = "mode_transitions";
+    /**
      * Where a shared settings bundle's authored numbers live inside {@code _additional}.
      *
      * <p>⚠️ Keyed by the settings type's id and never by position, for the reason the modes are:
@@ -280,7 +286,8 @@ public abstract class MovementComponent extends ESComponent
                 settings.install(type);
             }
         }
-        for (MoveTransition transition : modes.transitions()) {
+        // each mode's own rules as well as the global ones — Unreal gathers both
+        for (MoveTransition transition : modes.allTransitions()) {
             for (MovementSettingsType<?> type : transition.sharedSettingsClasses()) {
                 settings.install(type);
             }
@@ -690,6 +697,14 @@ public abstract class MovementComponent extends ESComponent
             // built in one step and cannot be out of step. Unreal calls RefreshSharedSettings from
             // the same places for the same reason.
             refreshSharedSettings();
+            // and every mode and rule told it is on a mover — Unreal's OnRegistered, which its
+            // modes are handed as the state machine takes them
+            for (String id : modes.ids()) {
+                modes.get(id).onRegistered(id);
+            }
+            for (MoveTransition rule : modes.allTransitions()) {
+                rule.onRegistered();
+            }
         }
         if (state.modeId.isEmpty()) {
             state.modeId = modes.startingMode();
@@ -705,9 +720,10 @@ public abstract class MovementComponent extends ESComponent
      * turn generator cannot be chosen by anything that cannot reach the mode.
      *
      * <p>⚠️ {@link #modes} itself stays protected. The table is the mover's own bookkeeping — the
-     * starting mode, the transitions, what a subclass added in {@code buildModes} — and handing it
-     * out would let a caller add or remove modes at a moment the solver has already decided which
-     * one it is in. Unreal's accessors are the same shape: find one, not take the list.
+     * starting mode, the transitions, what a subclass added in {@code buildModes} — and a caller
+     * editing it directly would skip what adding and removing owe: registering, installing the
+     * settings a mode needs, moving a body out of a mode that is going. That is
+     * {@link #addMovementMode} and {@link #removeMovementMode}, which are Unreal's shape too.
      *
      * @return the mode, or null when this mover has none by that id — which is not an error, only
      *         a mover whose {@code buildModes} does not include it
@@ -715,6 +731,128 @@ public abstract class MovementComponent extends ESComponent
     @Nullable
     public final MovementMode findMode(String modeId) {
         return modes().get(modeId);
+    }
+
+    /**
+     * <b>Puts a mode on this running mover</b> — Unreal's {@code AddMovementModeFromObject}
+     * ({@code MoverComponent.cpp:2005-2045}): a mode already under that id is removed first, and the
+     * new one is registered, with the rules it brings.
+     *
+     * <p>⚠️ <b>On every copy that simulates</b>, as in Unreal — the server and a predicting client
+     * both. A mode added on one end only is a mode the other end cannot run when the body is sent
+     * into it: it finds no mode of that name and skips the tick, and the two ends disagree from
+     * there on.
+     *
+     * <p>The settings bundles the mode and its rules declare are installed if missing and left alone
+     * if present — a refresh from scratch would throw away every number already authored.
+     *
+     * <p>⚠️ Replacing the mode the body is <b>in</b> leaves the old one and enters the new one, under
+     * the same id. Unreal swaps the object and nothing else, so the new mode runs its first tick
+     * never having been activated — which a mode that sets itself up on entry does not survive.
+     *
+     * @return whether it was added (false only for a mode with a blank id)
+     */
+    public boolean addMovementMode(MovementMode mode) {
+        String id = mode.id();
+        if (id == null || id.isEmpty()) {
+            return false;
+        }
+        ModeTable table = modes();
+        MovementMode old = table.get(id);
+        boolean current = old != null && id.equals(state.modeId);
+        if (old != null) {
+            if (current) {
+                old.onExit(state, id);
+            }
+            unregister(table, id, old);
+        }
+        java.util.List<MoveTransition> alreadyRunning = table.allTransitions();
+        table.put(mode);
+        for (MovementSettingsType<?> type : mode.sharedSettingsClasses()) {
+            settings.install(type);
+        }
+        mode.onRegistered(id);
+        for (MoveTransition rule : table.transitionsOf(id)) {
+            if (alreadyRunning.contains(rule)) {
+                continue;   // also on another mode, and registered there
+            }
+            for (MovementSettingsType<?> type : rule.sharedSettingsClasses()) {
+                settings.install(type);
+            }
+            rule.onRegistered();
+        }
+        if (current) {
+            mode.onEnter(state, id);
+            markStateDirty();
+        }
+        return true;
+    }
+
+    /**
+     * <b>Takes a mode off this running mover</b> — Unreal's {@code RemoveMovementMode}
+     * ({@code MoverComponent.cpp:2047-2062}), which unregisters it.
+     *
+     * <p>⚠️ Removing the mode the body is <b>in</b> puts the body into the table's starting mode —
+     * or, when that was the one removed, the first mode left — leaving the removed one properly on
+     * the way out. Unreal leaves that case to whoever called it; here it would be a body in no mode,
+     * which the solver skips every tick of: frozen, silently.
+     *
+     * @return whether there was such a mode
+     */
+    public boolean removeMovementMode(String modeId) {
+        ModeTable table = modes();
+        MovementMode removing = table.get(modeId);
+        if (removing == null) {
+            return false;
+        }
+        boolean current = modeId.equals(state.modeId);
+        if (current) {
+            // where the body goes is decided without the mode, so it cannot be sent back into it
+            String to = startingModeWithout(table, modeId);
+            removing.onExit(state, to);
+            unregister(table, modeId, removing);
+            state.modeId = to;
+            MovementMode entering = table.get(to);
+            if (entering != null) {
+                entering.onEnter(state, modeId);
+            }
+            markStateDirty();
+        } else {
+            unregister(table, modeId, removing);
+        }
+        return true;
+    }
+
+    /** The table's starting mode as it will be once {@code leaving} is gone. */
+    private static String startingModeWithout(ModeTable table, String leaving) {
+        String starting = table.startingMode();
+        if (!starting.equals(leaving)) {
+            return starting;
+        }
+        for (String id : table.ids()) {
+            if (!id.equals(leaving)) {
+                return id;
+            }
+        }
+        return com.lowdragmc.entitystudio.core.movement.MovementModes.NONE;
+    }
+
+    /**
+     * Off the table and told so, with its rules — every rule that can no longer run, which is
+     * {@link ModeTable#allTransitions()}'s definition of registered. A rule added for the id stays on
+     * the table for the next mode under it, and is registered again when one arrives; a rule also
+     * put on another mode still runs there, and is not told it has left.
+     */
+    private static void unregister(ModeTable table, String modeId, MovementMode mode) {
+        java.util.List<MoveTransition> itsRules = java.util.List.copyOf(table.transitionsOf(modeId));
+        table.remove(modeId);
+        java.util.List<MoveTransition> stillRunning = table.allTransitions();
+        for (MoveTransition rule : itsRules) {
+            if (!stillRunning.contains(rule)) {
+                rule.onUnregistered();
+            }
+        }
+        mode.onUnregistered();
     }
 
     /**
@@ -3255,19 +3393,28 @@ public abstract class MovementComponent extends ESComponent
         // of them share. What is here is decided by what the modes declared — a mover with no swim
         // has no swimming group at all, which is the whole point of a collection.
         for (MovementSettings bundle : settings.all()) {
-            addGroup(father, bundle.displayName(), bundle);
+            addGroup(father, bundle.displayName(), bundle, false);
         }
+        // ⚠️ The rules come up FOLDED. A character carries sixteen of them, each with two flags an
+        // author rarely touches, and open they ran the Inspector a whole screen past the modes —
+        // Unreal's details panel folds an instanced array the same way.
         for (MovementMode mode : table.all()) {
-            addGroup(father, mode.id(), mode);
+            addGroup(father, mode.id(), mode, false);
+            // a mode's own rules right after it, titled by both, since the same rule may be on
+            // more than one mode — Unreal edits them inside the mode's own details
+            for (MoveTransition transition : table.transitionsOf(mode.id())) {
+                addGroup(father, mode.id() + " > " + transition.id(), transition, true);
+            }
         }
         for (MoveTransition transition : table.transitions()) {
-            addGroup(father, transition.id(), transition);
+            addGroup(father, transition.id(), transition, true);
         }
     }
 
     /** A named, collapsible box — omitted entirely when the thing has nothing to tune. */
-    private static void addGroup(ConfiguratorGroup father, String title, Object annotated) {
-        ConfiguratorGroup group = new ConfiguratorGroup(title, false);
+    private static void addGroup(ConfiguratorGroup father, String title, Object annotated,
+                                 boolean folded) {
+        ConfiguratorGroup group = new ConfiguratorGroup(title, folded);
         ConfiguratorParser.createConfigurators(group, annotated);
         if (annotated instanceof com.lowdragmc.entitystudio.core.movement.modes.WalkingMode walking) {
             TurnGeneratorRows.add(group, walking);
@@ -3309,11 +3456,24 @@ public abstract class MovementComponent extends ESComponent
         for (MoveTransition transition : table.transitions()) {
             put(transitionTags, transition.id(), transition, provider);
         }
+        CompoundTag modeTransitionTags = new CompoundTag();
+        for (MovementMode mode : table.all()) {
+            CompoundTag own = new CompoundTag();
+            for (MoveTransition transition : table.transitionsOf(mode.id())) {
+                put(own, transition.id(), transition, provider);
+            }
+            if (!own.isEmpty()) {
+                modeTransitionTags.put(mode.id(), own);
+            }
+        }
         if (!modeTags.isEmpty()) {
             root.put(MODES_KEY, modeTags);
         }
         if (!transitionTags.isEmpty()) {
             root.put(TRANSITIONS_KEY, transitionTags);
+        }
+        if (!modeTransitionTags.isEmpty()) {
+            root.put(MODE_TRANSITIONS_KEY, modeTransitionTags);
         }
         return root.isEmpty() ? EndTag.INSTANCE : root;
     }
@@ -3335,6 +3495,13 @@ public abstract class MovementComponent extends ESComponent
         CompoundTag transitionTags = root.getCompound(TRANSITIONS_KEY);
         for (MoveTransition transition : table.transitions()) {
             read(transitionTags, transition.id(), transition, provider);
+        }
+        CompoundTag modeTransitionTags = root.getCompound(MODE_TRANSITIONS_KEY);
+        for (MovementMode mode : table.all()) {
+            CompoundTag own = modeTransitionTags.getCompound(mode.id());
+            for (MoveTransition transition : table.transitionsOf(mode.id())) {
+                read(own, transition.id(), transition, provider);
+            }
         }
     }
 

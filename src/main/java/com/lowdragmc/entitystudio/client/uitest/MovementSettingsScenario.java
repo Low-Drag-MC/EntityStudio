@@ -59,6 +59,16 @@ public class MovementSettingsScenario implements UIScenario {
     /** What the walk speed row reads before anything is typed into it. */
     private static final String SPEED_TEXT = "es.movesettings.speed_text";
 
+    /**
+     * Walking's own copy of the fluid rule — a group titled by both, because the same rule is on
+     * four modes and each placement has its own numbers.
+     */
+    private static final String WALKING_FLUID = "es:walking > es:enter_fluid";
+    private static final String WALKING_FLIGHT = "es:walking > es:enter_flight";
+
+    /** The mover component's own group, as the Inspector titles it. */
+    private static final String MOVER_GROUP = "Character Movement";
+
     /** The input component's type, and its group's title — see {@code en_us.json}. */
     private static final String PLAYER_INPUT_TYPE = "player_input";
     private static final String PLAYER_INPUT = "Player Input";
@@ -125,8 +135,6 @@ public class MovementSettingsScenario implements UIScenario {
                 .check("the swimming mode has no group of its own", ctx ->
                         groupTitled(ctx, "es:swimming") == null)
                 .check("nor the flying mode", ctx -> groupTitled(ctx, "es:flying") == null)
-                .check("nor the fluid rule, whose depth went with the swim speed", ctx ->
-                        groupTitled(ctx, "es:enter_fluid") == null)
                 // ⚠️ And falling still has one, or the check above says nothing about where the
                 // numbers went — only that the Inspector stopped drawing mode groups.
                 .check("while falling, whose air control is genuinely its own, still has one",
@@ -160,6 +168,76 @@ public class MovementSettingsScenario implements UIScenario {
                     return walking != null && !walking.isCollapse();
                 });
         fold(s, "es:walking");
+
+        // ---- R5: a rule is on the modes it may pull a body out of, which is the priority ----
+        //
+        // ⚠️ After the bundles and walking are folded again, which is what brings walking's rules up
+        // to where a click can reach them.
+        s.group("the rules sit on the modes they may interrupt", g -> g
+                .check("walking's fluid rule is a group of its own", ctx ->
+                        groupTitled(ctx, WALKING_FLUID) != null)
+                .check("and flying has none, because water may not pull a flier out", ctx ->
+                        groupTitled(ctx, "es:flying > es:enter_fluid") == null)
+                // ⚠️ Not a global rule: Unreal asks those after the mode's own, where flight would
+                // outrank nothing — so it is on every mode, and first on each
+                .check("flight is on the modes, not global, and first on walking", ctx -> {
+                    List<String> titles = groupTitles(ctx);
+                    int flight = titles.indexOf(WALKING_FLIGHT);
+                    int fluid = titles.indexOf(WALKING_FLUID);
+                    return !titles.contains("es:enter_flight")
+                            && !titles.contains("es:flying > es:enter_flight")
+                            && titles.contains("es:swimming > es:enter_flight")
+                            && flight >= 0 && flight < fluid;
+                })
+                // sixteen rules of two rarely-touched flags each: open, they ran a screen long
+                .check("the rules come up folded", ctx -> {
+                    ConfiguratorGroup rule = groupTitled(ctx, WALKING_FLUID);
+                    ConfiguratorGroup flight = groupTitled(ctx, WALKING_FLIGHT);
+                    return rule != null && rule.isCollapse() && flight != null
+                            && flight.isCollapse();
+                }));
+        unfold(s, WALKING_FLUID);
+        s.check("it has Unreal's two flags, and not the depth — that went with the swim speed",
+                        ctx -> {
+                            ctx.log("walking's fluid rule rows: " + rowLabels(ctx, WALKING_FLUID));
+                            return rowIn(ctx, WALKING_FLUID, "Allow Mode Reentry")
+                                    instanceof BooleanConfigurator
+                                    && rowIn(ctx, WALKING_FLUID, "First Sub Step Only")
+                                    instanceof BooleanConfigurator
+                                    && rowIn(ctx, WALKING_FLUID, "Swim Depth") == null;
+                        })
+                .step("press First Sub Step Only", ctx -> {
+                    BooleanConfigurator row = (BooleanConfigurator) rowIn(ctx, WALKING_FLUID,
+                            "First Sub Step Only");
+                    ctx.require("the row is there", row != null);
+                    ctx.require("and starts off", !row.toggle.isOn());
+                    float[] at = EsUiTest.clickPointInside(ctx, "the First Sub Step Only toggle",
+                            row.toggle.toggleButton, EsUiTest.editor(ctx).inspectorView);
+                    ctx.input().mouseDown(at[0], at[1], 0);
+                    ctx.input().mouseUp(at[0], at[1], 0);
+                }).settleMs(300)
+                // ⭐ Read off what the mover WRITES, a few frames later: the claim is that the row
+                // is wired to walking's placement and that placement alone. Falling carries the
+                // same rule class, and a group wired to the wrong object — or four placements
+                // sharing one slot on disk — would set it on falling too.
+                .check("walking's placement took it, and falling's did not", ctx -> {
+                    MovementComponent mover = mover(ctx);
+                    ctx.require("the mover is still selected", mover != null);
+                    var rules = mover.serialize().getCompound("_additional")
+                            .getCompound(MovementComponent.MODE_TRANSITIONS_KEY);
+                    ctx.log("per-mode rules as written: " + rules);
+                    return rules.getCompound("es:walking").getCompound("es:enter_fluid")
+                            .getBoolean("firstSubStepOnly")
+                            && !rules.getCompound("es:falling").getCompound("es:enter_fluid")
+                            .getBoolean("firstSubStepOnly");
+                })
+                // a folded-by-default group that a rebuild folds again would shut under the
+                // author's cursor the moment they changed anything in it
+                .check("and the group stayed open under the cursor", ctx -> {
+                    ConfiguratorGroup rule = groupTitled(ctx, WALKING_FLUID);
+                    return rule != null && !rule.isCollapse();
+                });
+        fold(s, WALKING_FLUID);
 
         // ⚠️ Through the idempotent helper rather than a bare toggle: a bare one closes the group
         // whenever the previous step left it open, and a closed group's rows are still in the tree
@@ -244,6 +322,9 @@ public class MovementSettingsScenario implements UIScenario {
             subject.addComponent(input);
             EsUiTest.editor(ctx).onObjectSelected(subject);
         }).settleMs(700);
+        // ⚠️ The mover's whole component folded first: its bundles, modes and rules sit above the
+        // input component and run past the bottom of the pane, taking the input's bar with them
+        fold(s, MOVER_GROUP);
         unfold(s, PLAYER_INPUT);
         s.group("where Unreal keeps them: on the thing producing input", g -> {
             g.check("both flags are rows on it", ctx -> {
@@ -351,11 +432,12 @@ public class MovementSettingsScenario implements UIScenario {
     private static void clickTitle(TestContext ctx, String title) {
         ConfiguratorGroup group = groupTitled(ctx, title);
         ctx.require("the group '" + title + "' is in the Inspector", group != null);
-        var bar = group.label;
-        float x = bar.getPositionX() + bar.getSizeWidth() / 2f;
-        float y = bar.getPositionY() + bar.getSizeHeight() / 2f;
-        ctx.input().mouseDown(x, y, 0);
-        ctx.input().mouseUp(x, y, 0);
+        // ⚠️ Inside the drawn pane, or it fails here: a bar past the bottom still has bounds, and
+        // a click at them lands on whatever is drawn there instead — the next group's rows
+        float[] at = EsUiTest.clickPointInside(ctx, "the bar of '" + title + "'", group.label,
+                EsUiTest.editor(ctx).inspectorView);
+        ctx.input().mouseDown(at[0], at[1], 0);
+        ctx.input().mouseUp(at[0], at[1], 0);
     }
 
     private static List<String> rowLabels(TestContext ctx, String title) {

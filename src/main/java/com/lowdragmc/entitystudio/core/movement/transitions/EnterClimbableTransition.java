@@ -9,11 +9,15 @@ import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Inside something climbable means climb — <b>whatever the mover was doing.</b>
+ * Inside something climbable means climb.
  *
- * <p>Last of the four, which is the priority order vanilla's {@code travel} has: water and lava
- * first, then an open elytra, and the climbable clamp lives in the "everything else" branch below
- * both. Creative flight sits above all of them.
+ * <p>Lowest of vanilla's precedence, which is {@code travel}'s order: water and lava first, then an
+ * open elytra, and the climbable clamp lives in the "everything else" branch below both, where
+ * levitation overwrites it. Creative flight sits above all of them. Which modes this rule is put on
+ * is how most of that is said — see {@code CharacterMovementComponent.buildModes} — and the last
+ * part is said here: <b>a levitating body is not held by a ladder</b>, because levitation's target is
+ * the falling mode this rule is also put on, and a placement cannot tell one falling body from
+ * another.
  *
  * <p><b>"Inside", not "next to"</b>, and that distinction is vanilla's, not a simplification:
  * {@code onClimbable()} tests the block at the entity's own position, so standing on the floor
@@ -23,7 +27,7 @@ import org.jetbrains.annotations.Nullable;
  * <p>Leaving is {@link com.lowdragmc.entitystudio.core.movement.modes.ClimbingMode}'s, because only
  * the mode that is on the ladder can notice it ended.
  */
-public class EnterClimbableTransition implements MoveTransition {
+public class EnterClimbableTransition extends MoveTransition {
 
     public static final String ID = "es:enter_climbable";
 
@@ -35,6 +39,6 @@ public class EnterClimbableTransition implements MoveTransition {
     @Nullable
     @Override
     public String evaluate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings) {
-        return env.climbable ? MovementModes.CLIMBING : null;
+        return env.climbable && !env.levitating ? MovementModes.CLIMBING : null;
     }
 }

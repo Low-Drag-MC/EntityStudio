@@ -5,17 +5,6 @@ import org.joml.Vector3f;
 import com.lowdragmc.entitystudio.core.movement.ModeTable;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
-import com.lowdragmc.entitystudio.core.movement.modes.ClimbingMode;
-import com.lowdragmc.entitystudio.core.movement.modes.FallingMode;
-import com.lowdragmc.entitystudio.core.movement.modes.FlyingMode;
-import com.lowdragmc.entitystudio.core.movement.modes.GlidingMode;
-import com.lowdragmc.entitystudio.core.movement.modes.SwimmingMode;
-import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
-import com.lowdragmc.entitystudio.core.movement.transitions.EnterClimbableTransition;
-import com.lowdragmc.entitystudio.core.movement.transitions.EnterFlightTransition;
-import com.lowdragmc.entitystudio.core.movement.transitions.EnterFluidTransition;
-import com.lowdragmc.entitystudio.core.movement.transitions.EnterGlideTransition;
-import com.lowdragmc.entitystudio.core.movement.transitions.LevitationTransition;
 
 /**
  * <b>Something with legs, a floor, and modes.</b> The level a walking creature is.
@@ -47,34 +36,15 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
      * {@code es:gliding} mean something of its own without any of its callers knowing. A fresh
      * instance per mover, not a shared singleton, so the numbers on them are this creature's.
      *
-     * <p>The rules are <b>transitions</b> rather than lines in each mode, which is what makes the
-     * paragraph above true: a subclass that replaces {@code es:falling} inherits "deep water means
-     * swim" without knowing the rule exists, and so does a mode written next year. Written into
-     * walking and falling instead, each rule would apply to exactly the modes that happened to be
-     * here on the day it was written — and there are five rules now, so that would be thirty places
-     * to keep in step.
+     * <p>The rules between the modes are <b>transitions</b>, placed on the modes they may pull a
+     * body out of — see {@link MovementModes#character}, which says why where each one goes is the
+     * whole of vanilla's precedence. A subclass that {@code put}s a mode of its own under
+     * {@code es:falling} keeps falling's rules, because they were added for the id rather than
+     * brought by the object.
      */
     @Override
     protected ModeTable buildModes(ModeTable table) {
-        return table
-                .put(new WalkingMode())
-                .put(new FallingMode())
-                .put(new SwimmingMode())
-                .put(new ClimbingMode())
-                .put(new FlyingMode())
-                .put(new GlidingMode())
-                // ⚠️ ORDER IS PRIORITY, and it is vanilla's. LivingEntity.travel branches on water,
-                // then lava, then an open elytra, then everything else — and inside that last branch
-                // the climbable clamp runs first and levitation overwrites it — while creative
-                // flight sits above the lot by turning off isAffectedByFluids and clearing the
-                // fall-flying flag on its way past. Five rules in one order says here what vanilla
-                // says in five places.
-                .transition(new EnterFlightTransition())
-                .transition(new EnterFluidTransition())
-                .transition(new EnterGlideTransition())
-                .transition(new LevitationTransition())
-                .transition(new EnterClimbableTransition())
-                .starting(MovementModes.FALLING);   // start airborne; the first tick finds the floor
+        return MovementModes.character(table);
     }
 
     // ---- jump, which is the one thing gameplay presses rather than steers ----

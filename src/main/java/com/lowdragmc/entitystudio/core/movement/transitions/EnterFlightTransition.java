@@ -15,8 +15,10 @@ import org.jetbrains.annotations.Nullable;
  * thing in three separate places rather than one — {@code Player.isAffectedByFluids()} returns false
  * while flying, {@code Player.updateSwimming()} refuses to set swimming, and {@code Player.travel}
  * clears the fall-flying flag on its way past — which is what a rule looks like when there is
- * nowhere to write it down. Here there is: it goes first on the table, and being first <i>is</i>
- * the statement.
+ * nowhere to write it down. Here there is: it goes <b>first on every mode</b> it may pull a body out
+ * of, and being first <i>is</i> the statement. Not a global rule — Unreal asks those after the
+ * running mode's own, so a global rule outranks nothing a mode carries; see
+ * {@code MovementModes.character}.
  *
  * <p>Leaving is {@link com.lowdragmc.entitystudio.core.movement.modes.FlyingMode}'s, because only
  * the mode that is flying can notice the permission went away.
@@ -33,7 +35,7 @@ import org.jetbrains.annotations.Nullable;
  * rather than a rule anybody wants, and reproducing it would mean the flight rule asking about
  * ladders.
  */
-public class EnterFlightTransition implements MoveTransition {
+public class EnterFlightTransition extends MoveTransition {
 
     public static final String ID = "es:enter_flight";
 

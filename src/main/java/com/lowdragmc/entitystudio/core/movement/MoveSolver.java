@@ -63,6 +63,8 @@ public final class MoveSolver {
 
         float remaining = input.dt;
         int changes = 0;
+        /** Which pass of the loop this is — Unreal's SubStepCount, which bFirstSubStepOnly reads. */
+        int slice = 0;
         /** Whether this tick's based-movement carry has been spent — see where it is applied. */
         boolean carried = false;
         // Every sweep below goes through this, so the state's location stays true across a sliced
@@ -98,14 +100,22 @@ public final class MoveSolver {
             // each mode is the same call as the default angular velocity below, for the same reason.
             state.observeInput(scratch.slice);
 
-            // Rules that hold regardless of which mode is running, evaluated before the mode gets
-            // the slice. Deliberately first: "you are in deep water" has to beat whatever walking
-            // was about to do, and a rule that only got a say after the mode had already moved the
-            // entity would spend a tick doing the wrong physics before correcting.
-            String forced = transitionTo(state, scratch.slice, env, settings, modes);
+            // The running mode's own rules, then the ones that hold whatever runs, evaluated before
+            // the mode gets the slice. Deliberately first: "you are in deep water" has to beat
+            // whatever walking was about to do, and a rule that only got a say after the mode had
+            // already moved the entity would spend a tick doing the wrong physics before correcting.
+            // (Before the mode GENERATES, too, where Unreal asks after — see MoveTransition for why.)
+            String forced = transitionTo(state, scratch.slice, env, settings, modes, slice);
+            slice++;
             if (forced != null) {
                 changes++;
-                switchMode(state, modes, forced);
+                if (forced.equals(state.modeId)) {
+                    // a rule that allows re-entry, naming the mode that runs: out and back in, so
+                    // the mode is told to start over — see MoveTransition.allowModeReentry
+                    enterModeAfterWrite(state, modes, null, true);
+                } else {
+                    switchMode(state, modes, forced);
+                }
                 continue;   // no time consumed: the new mode gets the whole remaining slice
             }
 
@@ -252,6 +262,9 @@ public final class MoveSolver {
             if (staying) {
                 return;   // the mode consumed the whole slice, or asked for one this mover lacks
             }
+            // the moves were aged by the whole slice before anyone knew the mode would hand some of
+            // it on; the next slice ages them by that part again
+            state.layered.handBack(remaining - consumed);
             remaining = Math.max(0f, scratch.proposed.remainingDt);
             changes++;
             switchMode(state, modes, next);
@@ -324,18 +337,40 @@ public final class MoveSolver {
      * "swim" while swimming would burn the change budget every tick.
      */
     private static String transitionTo(MoveState state, MoveInput input, MoveEnv env,
-                                       SharedSettings settings, ModeTable modes) {
-        var transitions = modes.transitions();
-        for (int i = 0; i < transitions.size(); i++) {   // indexed: no iterator, twenty times a second
-            MoveTransition transition = transitions.get(i);
-            String next = transition.evaluate(state, input, env, settings);
+                                       SharedSettings settings, ModeTable modes, int slice) {
+        // the running mode's own rules first, then the ones that hold whatever runs — Unreal's
+        // order, MovementModeStateMachine.cpp:405-440
+        String next = firstMatch(modes.transitionsOf(state.modeId), state, input, env, settings,
+                modes, slice);
+        return next != null ? next
+                : firstMatch(modes.transitions(), state, input, env, settings, modes, slice);
+    }
+
+    /**
+     * The first rule in {@code rules} that names a mode to go to, triggered — or null.
+     *
+     * <p>⚠️⚠️ A rule naming the <b>running</b> mode is not a match unless it allows re-entry, and
+     * the rules after it are still asked (Unreal: {@code if (NextMode != CurrentModeName ||
+     * bAllowModeReentry)}, else carry on). It used to end the search — "already there, and nothing
+     * below may talk us out of it" — which made a rule that merely agreed with the current mode a
+     * veto over every rule after it. That was ours.
+     */
+    private static String firstMatch(java.util.List<MoveTransition> rules, MoveState state,
+                                     MoveInput input, MoveEnv env, SharedSettings settings,
+                                     ModeTable modes, int slice) {
+        for (int i = 0; i < rules.size(); i++) {   // indexed: no iterator, twenty times a second
+            MoveTransition rule = rules.get(i);
+            if (slice > 0 && rule.firstSubStepOnly) {
+                continue;
+            }
+            String next = rule.evaluate(state, input, env, settings);
             if (next == null || !modes.has(next)) {
                 continue;
             }
-            if (next.equals(state.modeId)) {
-                return null;   // already there, and nothing below may talk us out of it
+            if (next.equals(state.modeId) && !rule.allowModeReentry) {
+                continue;
             }
-            transition.onTrigger(state, state.modeId, next);
+            rule.onTrigger(state, state.modeId, next);
             return next;
         }
         return null;

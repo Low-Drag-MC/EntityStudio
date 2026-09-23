@@ -330,14 +330,14 @@ UITEST_MUTATIONS = [
     ("no group is drawn per settings bundle, so the numbers are nowhere in the Inspector",
      MOVER,
      "        for (MovementSettings bundle : settings.all()) {\n"
-     "            addGroup(father, bundle.displayName(), bundle);\n"
+     "            addGroup(father, bundle.displayName(), bundle, false);\n"
      "        }",
      ""),
 
     ("every bundle's group is headed by its registry id rather than by its display name",
      MOVER,
-     "            addGroup(father, bundle.displayName(), bundle);",
-     "            addGroup(father, bundle.type().id(), bundle);"),
+     "            addGroup(father, bundle.displayName(), bundle, false);",
+     "            addGroup(father, bundle.type().id(), bundle, false);"),
 
     # ⚠️ Only the component's own, so the ones the modes declared vanish — which on screen is a
     # mover that has a Planar Constraint group and no speeds at all.
@@ -383,6 +383,31 @@ UITEST_MUTATIONS = [
      "            tips = \"es.player_input.base_relative_movement.tips\")\n"
      "    private boolean useBaseRelativeMovement = true;",
      "    private boolean useBaseRelativeMovement = true;"),
+
+    # ---- R5: a rule on each mode it may interrupt, each placement its own group ----
+    ("a mode's own rules are not drawn, so a placement's flags can be set nowhere",
+     MOVER,
+     "            for (MoveTransition transition : table.transitionsOf(mode.id())) {\n"
+     "                addGroup(father, mode.id() + \" > \" + transition.id(), transition, true);\n"
+     "            }",
+     ""),
+
+    ("every placement of a rule is titled by the rule alone, so four groups share a name",
+     MOVER,
+     "                addGroup(father, mode.id() + \" > \" + transition.id(), transition, true);",
+     "                addGroup(father, transition.id(), transition, true);"),
+
+    ("the rules come up open, and run the Inspector a screen past the modes",
+     MOVER,
+     "                addGroup(father, mode.id() + \" > \" + transition.id(), transition, true);",
+     "                addGroup(father, mode.id() + \" > \" + transition.id(), transition, false);"),
+
+    ("the rules' flags are not drawn, so a re-entering rule cannot be authored",
+     "src/main/java/com/lowdragmc/entitystudio/core/movement/MoveTransition.java",
+     "    @Configurable(name = \"es.movement.transition.first_substep_only\",\n"
+     "            tips = \"es.movement.transition.first_substep_only.tips\")\n"
+     "    public boolean firstSubStepOnly = false;",
+     "    public boolean firstSubStepOnly = false;"),
 
     ("the input component's orient flag is not drawn, so no author can choose to strafe",
      "src/main/java/com/lowdragmc/entitystudio/runtime/control/PlayerInputComponent.java",

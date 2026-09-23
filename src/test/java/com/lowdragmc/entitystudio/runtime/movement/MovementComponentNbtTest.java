@@ -6,7 +6,9 @@ import com.lowdragmc.entitystudio.core.movement.turn.LinearTurnGenerator;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.MoveTransition;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.movement.transitions.EnterFluidTransition;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.StanceSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
@@ -228,6 +230,39 @@ class MovementComponentNbtTest {
 
         authored.state().modeId = MovementModes.WALKING;
         assertEquals(authored.maxSpeed(), loaded.maxSpeed(), 1e-4f);
+    }
+
+    /**
+     * ⭐ A rule put on a mode keeps <b>its own</b> numbers, under the mode's id — the same rule
+     * class is on four modes, and each placement is set on its own.
+     *
+     * <p>A flag set on walking's fluid rule comes back on walking's, and not on falling's: written
+     * under the rule id alone, the four placements would share one slot and the last one read would
+     * set them all.
+     */
+    @Test
+    void aModesOwnRulesNumbersComeBackOnThatModeOnly() {
+        CharacterMovementComponent authored = new CharacterMovementComponent();
+        fluidRuleOn(authored, MovementModes.WALKING).firstSubStepOnly = true;
+
+        CompoundTag tag = authored.serialize();
+        CompoundTag walkingRules = tag.getCompound("_additional")
+                .getCompound(MovementComponent.MODE_TRANSITIONS_KEY)
+                .getCompound(MovementModes.WALKING);
+        assertTrue(walkingRules.contains(EnterFluidTransition.ID),
+                "a mode's rules must be written under the mode, got " + walkingRules);
+
+        CharacterMovementComponent loaded = new CharacterMovementComponent();
+        loaded.deserialize(tag);
+        assertTrue(fluidRuleOn(loaded, MovementModes.WALKING).firstSubStepOnly);
+        assertFalse(fluidRuleOn(loaded, MovementModes.FALLING).firstSubStepOnly,
+                "the same rule on another mode is another placement, with numbers of its own");
+    }
+
+    private static MoveTransition fluidRuleOn(CharacterMovementComponent mover, String modeId) {
+        return mover.modes().transitionsOf(modeId).stream()
+                .filter(rule -> rule.id().equals(EnterFluidTransition.ID))
+                .findFirst().orElseThrow();
     }
 
     private static CompoundTag modeTags(CompoundTag componentTag) {

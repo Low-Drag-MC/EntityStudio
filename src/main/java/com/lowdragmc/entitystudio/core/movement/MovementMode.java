@@ -187,6 +187,31 @@ public interface MovementMode {
     }
 
     /**
+     * <b>The rules that belong to this mode</b>, asked only while it runs and before the mover's
+     * global ones — Unreal's {@code UBaseMovementMode::Transitions} ({@code MovementMode.h:108-110}).
+     *
+     * <p>Handed to the table when the mode is put on it ({@link ModeTable#put}), which keeps them
+     * from then on: a mode's every field is authored data or nothing ({@code MovementModeContractTest}),
+     * so a mode answers this by <i>making</i> its rules — a list built here, or a static one — rather
+     * than holding a list of its own. More can be added for a mode after the fact with
+     * {@link ModeTable#transition(String, MoveTransition)}.
+     */
+    default List<MoveTransition> transitions() {
+        return List.of();
+    }
+
+    /**
+     * This mode was put on a mover under {@code modeId} — Unreal's {@code OnRegistered}. Once per
+     * mover, when its table is built or the mode is added to a running one.
+     */
+    default void onRegistered(String modeId) {
+    }
+
+    /** This mode was taken off a mover — Unreal's {@code OnUnregistered}. */
+    default void onUnregistered() {
+    }
+
+    /**
      * The simulation was rolled back to {@code state}, before anything is replayed.
      *
      * <p>Unreal's {@code UBaseMovementMode::OnSimulationRollback}. There is deliberately nothing to

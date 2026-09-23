@@ -25,7 +25,7 @@ import java.util.List;
  * {@link com.lowdragmc.entitystudio.core.movement.modes.SwimmingMode}. Only the mode that is in the
  * water can notice it ended, exactly as only walking can notice a ledge.
  */
-public class EnterFluidTransition implements MoveTransition {
+public class EnterFluidTransition extends MoveTransition {
 
     public static final String ID = "es:enter_fluid";
 

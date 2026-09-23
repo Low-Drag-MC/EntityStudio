@@ -245,6 +245,34 @@ public final class LayeredMoveGroup {
     }
 
     /**
+     * <b>Takes back the part of a slice the mode did not spend</b> — the solver's call, when a mode
+     * hands the rest of the tick to another.
+     *
+     * <p>{@link #generate} advances every move by the whole slice, because a slice is all the time
+     * that is left and nothing yet knows how much of it the mode will use. A mode that hands half of
+     * it on is followed by a second slice of that half, which advances the moves again — so without
+     * this, a tick where the mode changed aged every move by one and a half ticks, and the second
+     * slice asked each move for a moment of its life it had not reached. Unreal cannot make the
+     * mistake: a move's age there is the sub-step's start time minus its own, and the sub-step
+     * starts {@code SubstepUsedMs} later ({@code MovementModeStateMachine.cpp:525}).
+     *
+     * <p>⚠️ Not below the smallest positive float. A move whose first slice was handed back whole
+     * has run no time at all, but it has <i>started</i> — its {@code onStart} has sampled the world —
+     * and {@code elapsed == 0} is what starting is judged by. Handing it back to zero would start it
+     * a second time on the next slice, which for a move that commits to a facing is a second,
+     * different commitment.
+     */
+    public void handBack(float seconds) {
+        if (!(seconds > 0f)) {
+            return;
+        }
+        for (int i = 0; i < moves.size(); i++) {
+            LayeredMove move = moves.get(i);
+            move.elapsed = Math.max(Float.MIN_VALUE, move.elapsed - seconds);
+        }
+    }
+
+    /**
      * Folds one contribution into the running combination — <b>Unreal's rule, transcribed</b>.
      *
      * <p>{@code UMovementMixer::MixLayeredMove}, and the one part that is not obvious is worth

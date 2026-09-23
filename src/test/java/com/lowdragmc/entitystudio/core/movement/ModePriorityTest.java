@@ -10,18 +10,22 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * <b>Four rules can hold at once, so the order they are declared in has to be an order of
- * priority.</b>
+ * <b>Five rules can hold at once, so something has to say which one wins.</b>
  *
- * <p>One rule survived without this being true. With four — you can be in water, on a ladder, with
- * an elytra open, in creative mode — the failure is not a tie-break that goes the wrong way once; it
- * is a mode that flips every tick, because a rule that is <i>satisfied</i> and names the mode
- * already running used to fall through and let the next rule have a go.
+ * <p>With five — you can be in water, on a ladder, with an elytra open, levitating, in creative
+ * mode — the failure is not a tie-break that goes the wrong way once; it is a mode that flips every
+ * tick, because the rule that wins on one tick is not asked on the next (the body is in its mode
+ * now) and a rule below it takes the body somewhere else.
  *
- * <p>The order is vanilla's, and vanilla states it in four unrelated places: {@code travel} branches
- * water → lava → elytra → everything-else-including-ladders, and {@code Player} switches flight in
- * above all of them by turning off {@code isAffectedByFluids}, refusing to set swimming, and
- * clearing the fall-flying flag.
+ * <p>The order is vanilla's, and vanilla states it in five unrelated places: {@code travel} branches
+ * water → lava → elytra → everything-else-including-ladders, levitation overwrites the ladder's clamp
+ * inside that last branch, and {@code Player} switches flight in above all of them by turning off
+ * {@code isAffectedByFluids}, refusing to set swimming, and clearing the fall-flying flag.
+ *
+ * <p>⭐ It is said the way Unreal says it: <b>by which modes each rule is put on</b>
+ * ({@code MovementModes.character}). A rule that may not pull a body out of a mode is not on that
+ * mode. This used to be one ordered list of global rules with a veto of the solver's own — a rule
+ * naming the running mode ended the scan — which Unreal does not have.
  */
 class ModePriorityTest {
 
@@ -52,15 +56,71 @@ class ModePriorityTest {
      * <b>The regression test for the whole mechanism.</b> Twenty ticks, not one.
      *
      * <p>One tick passes even with the bug: the flight rule fires and switches. It is the
-     * <i>second</i> tick that breaks — the flight rule names the mode already running, and before
-     * {@code MoveSolver.transitionTo} learned that a satisfied rule ends the scan, the water rule
-     * below it got asked next and put a creative-mode player into a swimming stroke. The result is a
-     * mode that alternates twenty times a second, which no single-tick test can see.
+     * <i>second</i> tick that breaks — the flight rule names the mode already running, which is not
+     * a match, so the rules after it are asked; were the water rule among them, it would put a
+     * creative-mode player into a swimming stroke. It is not, because it is not put on flying. The
+     * result of getting that wrong is a mode that alternates twenty times a second, which no
+     * single-tick test can see.
      */
     @Test
     void flightKeepsBeatingWaterOnEveryTickNotJustTheFirst() {
         assertEquals(MovementModes.FLYING,
                 settleIn(MovementModes.WALKING, world(true, true, true, true), 20));
+    }
+
+    /**
+     * ⭐⭐ <b>And a flier is never put into the water, a wing or a ladder — not even for no time.</b>
+     *
+     * <p>Where the body ends up is not enough to see this. Flight as a <i>global</i> rule is asked
+     * after the running mode's own (Unreal's order), so a creative flier on its feet in water went
+     * walking → swimming → flying inside one tick: it ends up flying, and it entered and left a swim
+     * it never swam, with every hook on the way. And a flying mode carrying the water rule flips
+     * flying → swimming → flying until the solver's mode-change budget runs out — a tick in which
+     * the body does not move at all — and can still end on flying.
+     */
+    @Test
+    void aFlierInWaterIsNeverPutIntoAnythingElseOnTheWay() {
+        java.util.List<String> entered = new java.util.ArrayList<>();
+        ModeTable table = Worlds.characterTable()
+                .put(new com.lowdragmc.entitystudio.core.movement.modes.SwimmingMode() {
+                    @Override
+                    public void onEnter(MoveState state, String from) {
+                        entered.add(id());
+                        super.onEnter(state, from);
+                    }
+                })
+                .put(new com.lowdragmc.entitystudio.core.movement.modes.GlidingMode() {
+                    @Override
+                    public void onEnter(MoveState state, String from) {
+                        entered.add(id());
+                        super.onEnter(state, from);
+                    }
+                })
+                .put(new ClimbingMode() {
+                    @Override
+                    public void onEnter(MoveState state, String from) {
+                        entered.add(id());
+                        super.onEnter(state, from);
+                    }
+                });
+        MoveState state = Worlds.in(MovementModes.WALKING);
+        state.block(CharacterMoveBlock.TYPE).flying = true;
+
+        Worlds.run(state, new MoveInput().set(MoveFlags.LOOK, true), world(true, true, true, true),
+                table, Worlds.NOWHERE, 20);
+
+        assertEquals(MovementModes.FLYING, state.modeId);
+        assertEquals(java.util.List.of(), entered, "walking went straight to flying, and stayed");
+    }
+
+    /**
+     * And a body already swimming takes off — flight is on swimming too, since a mode it is not on
+     * is a mode it cannot pull a body out of.
+     */
+    @Test
+    void aSwimmerTakesOff() {
+        assertEquals(MovementModes.FLYING,
+                settleIn(MovementModes.SWIMMING, world(true, true, false, false), 20));
     }
 
     /** Water beats an open wing: vanilla's {@code travel} tests the fluid branches first. */
@@ -75,6 +135,41 @@ class ModePriorityTest {
     void anOpenWingBeatsALadder() {
         assertEquals(MovementModes.GLIDING,
                 settleIn(MovementModes.WALKING, world(false, false, true, true), 20));
+    }
+
+    /**
+     * ⭐ Levitation beats a ladder — pulls a climbing body off it, and keeps it off.
+     *
+     * <p>The second half is the one that needs the climbable rule's own refusal: levitation sends
+     * the body to falling, and falling carries the ladder rule too, so without the refusal a
+     * levitating body on a ladder goes climbing → falling → climbing every tick.
+     */
+    @Test
+    void levitationBeatsALadder() {
+        MoveEnv env = world(false, false, false, true);
+        env.levitating = true;
+        assertEquals(MovementModes.FALLING, settleIn(MovementModes.CLIMBING, env, 20));
+        assertEquals(MovementModes.FALLING, settleIn(MovementModes.FALLING, env, 20),
+                "and a levitating body falling past one is not caught by it");
+    }
+
+    /**
+     * And water and an open wing beat levitation: it is not put on either mode, as {@code travel}
+     * tests both branches before the one levitation is in.
+     *
+     * <p>The wing half rarely reaches a world — vanilla's {@code updateFallFlying} closes an elytra
+     * on a levitating body, so {@code env.gliding} goes false by itself — but a body something else
+     * holds a wing open for is decided here, and here says what {@code travel} says.
+     */
+    @Test
+    void waterAndAnOpenWingBeatLevitation() {
+        MoveEnv water = world(false, true, false, false);
+        water.levitating = true;
+        assertEquals(MovementModes.SWIMMING, settleIn(MovementModes.WALKING, water, 20));
+
+        MoveEnv wing = world(false, false, true, false);
+        wing.levitating = true;
+        assertEquals(MovementModes.GLIDING, settleIn(MovementModes.WALKING, wing, 20));
     }
 
     /** With nothing else true, a ladder wins — it is last, not ignored. */
@@ -105,9 +200,15 @@ class ModePriorityTest {
 
         MoveState state = Worlds.in(MovementModes.FALLING);
         Worlds.run(state, new MoveInput(), world(false, true, false, true), landlocked,
-                Worlds.NOWHERE, 20);
+                Worlds.NOWHERE, 1);
+        // ⚠️ After ONE tick. Obeyed, the fluid rule sends the body into a mode that is not there —
+        // a tick the solver skips — and on the next the ladder catches it anyway, so twenty ticks
+        // end in the same place whether the rule was skipped or obeyed.
+        assertEquals(MovementModes.CLIMBING, state.modeId, "on the very tick, not one later");
 
-        assertEquals(MovementModes.CLIMBING, state.modeId);
+        Worlds.run(state, new MoveInput(), world(false, true, false, true), landlocked,
+                Worlds.NOWHERE, 19);
+        assertEquals(MovementModes.CLIMBING, state.modeId, "and held");
     }
 
     /**

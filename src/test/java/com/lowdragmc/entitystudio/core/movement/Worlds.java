@@ -1,16 +1,5 @@
 package com.lowdragmc.entitystudio.core.movement;
 
-import com.lowdragmc.entitystudio.core.movement.modes.ClimbingMode;
-import com.lowdragmc.entitystudio.core.movement.modes.FallingMode;
-import com.lowdragmc.entitystudio.core.movement.modes.FlyingMode;
-import com.lowdragmc.entitystudio.core.movement.modes.GlidingMode;
-import com.lowdragmc.entitystudio.core.movement.modes.SwimmingMode;
-import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
-import com.lowdragmc.entitystudio.core.movement.transitions.EnterClimbableTransition;
-import com.lowdragmc.entitystudio.core.movement.transitions.EnterFlightTransition;
-import com.lowdragmc.entitystudio.core.movement.transitions.EnterFluidTransition;
-import com.lowdragmc.entitystudio.core.movement.transitions.EnterGlideTransition;
-import com.lowdragmc.entitystudio.core.movement.transitions.LevitationTransition;
 import org.joml.Vector3f;
 
 /**
@@ -69,21 +58,13 @@ final class Worlds {
         out.onGround = true;
     };
 
-    /** Everything a vanilla player can do, in the order {@code CharacterMovementComponent} says. */
+    /**
+     * Everything a vanilla player can do — <b>the same table</b> {@code CharacterMovementComponent}
+     * builds, not a copy of it. This used to spell the list out again, which is two lists to keep in
+     * step and a test suite that goes on passing against the one the game no longer uses.
+     */
     static ModeTable characterTable() {
-        return new ModeTable()
-                .put(new WalkingMode())
-                .put(new FallingMode())
-                .put(new SwimmingMode())
-                .put(new ClimbingMode())
-                .put(new FlyingMode())
-                .put(new GlidingMode())
-                .transition(new EnterFlightTransition())
-                .transition(new EnterFluidTransition())
-                .transition(new EnterGlideTransition())
-                .transition(new LevitationTransition())
-                .transition(new EnterClimbableTransition())
-                .starting(MovementModes.FALLING);
+        return MovementModes.character(new ModeTable());
     }
 
     static MoveEnv onALadder() {
