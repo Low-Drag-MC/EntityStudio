@@ -14,7 +14,8 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
-import org.apache.commons.lang3.mutable.MutableDouble;
+
+import java.util.Locale;
 
 /**
  * The interfaces EntityStudio ships in code — today, a health bar.
@@ -26,7 +27,7 @@ import org.apache.commons.lang3.mutable.MutableDouble;
 @OnlyIn(Dist.CLIENT)
 public final class BuiltInWorldUIs {
 
-    /** A health bar over the host entity. Mountable on anything — see {@code HealthBarPrefab}. */
+    /** A health bar reading the host entity's health — shown by {@code HealthBarPrefab}. */
     public static final ResourceLocation HEALTH_BAR =
             ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "health_bar");
 
@@ -99,9 +100,6 @@ public final class BuiltInWorldUIs {
         fill.style(style -> style.backgroundTexture(ColorPattern.RED.rectTexture()));
         track.addChild(fill);
 
-        // ⚠️ Held so the value survives between polls: the source compares against what it last
-        // handed out, and a fresh lambda each tick would have nothing to compare with.
-        MutableDouble lastFraction = new MutableDouble(-1);
         SupplierDataSource<Float> fraction = SupplierDataSource.of(() -> {
             LivingEntity living = livingHost(component);
             if (living == null || living.getMaxHealth() <= 0f) {
@@ -109,12 +107,9 @@ public final class BuiltInWorldUIs {
             }
             return Math.max(0f, Math.min(1f, living.getHealth() / living.getMaxHealth()));
         });
-        fraction.registerListener(value -> {
-            if (value != null && value.doubleValue() != lastFraction.doubleValue()) {
-                lastFraction.setValue(value.doubleValue());
-                fill.layout(layout -> layout.widthPercent(value * 100f));
-            }
-        }, true);
+        // Fires only when the value changed — SupplierDataSource.checkUpdate compares against what
+        // it last handed out — so the layout is touched on the hits and on nothing else.
+        fraction.registerListener(value -> fill.layout(layout -> layout.widthPercent(value * 100f)), true);
         // Nothing else ticks a bare data source — a bound element does it for its own, but this one
         // drives a layout property rather than an element's value.
         root.addEventListener(UIEvents.TICK, event -> fraction.tick());
@@ -123,14 +118,25 @@ public final class BuiltInWorldUIs {
         return UI.of(root);
     }
 
+    /**
+     * Whose health the bar shows — the host, or the local player while previewing.
+     *
+     * <p>{@link VanillaDrawing#hostFor}, the rule the item and inventory renderers already follow, so
+     * a prefab looks the same way in the editor whichever renderer is on it. Without it the preview
+     * has no entity at all and the bar is an empty track, which reads as broken.
+     */
     private static LivingEntity livingHost(WorldUIComponent component) {
-        Entity host = component.hostEntity();
+        Entity host = VanillaDrawing.hostFor(component);
         return host instanceof LivingEntity living ? living : null;
     }
 
+    /**
+     * ⚠️ {@link Locale#ROOT}: the same prefab must read the same on every machine, and the default
+     * locale would print a German player's villager at {@code 12,5 / 20}.
+     */
     private static String format(float value) {
         return value == Math.floor(value)
                 ? Integer.toString((int) value)
-                : String.format("%.1f", value);
+                : String.format(Locale.ROOT, "%.1f", value);
     }
 }

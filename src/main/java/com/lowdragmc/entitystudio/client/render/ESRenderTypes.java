@@ -1,14 +1,19 @@
 package com.lowdragmc.entitystudio.client.render;
 
+import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import net.minecraft.Util;
 import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.resources.ResourceLocation;
 
 import java.util.OptionalDouble;
+import java.util.function.Function;
 
 /**
- * The editor's own render types — the ones LDLib2 does not already have.
+ * EntityStudio's own render types — the ones vanilla, NeoForge and LDLib2 do not already have.
  *
  * <p>⚠️ A {@link RenderType} subclass because {@code RenderType.create} is protected: this class
  * exists to be inside the type it is calling into, which is the same trick
@@ -70,5 +75,104 @@ public final class ESRenderTypes extends RenderType {
 
     public static RenderType gizmoLines() {
         return GIZMO_LINES;
+    }
+
+    /**
+     * A world UI that does not blend — its {@code MASKED} and {@code OPAQUE} modes.
+     *
+     * <p><b>Vanilla's text shader with the blending taken out</b>, and the shader is the point. The
+     * obvious candidates, {@code entityCutoutNoCull} and {@code entitySolid}, run
+     * {@code minecraft_mix_light} on the vertex normal: a flat panel comes out at about three
+     * quarters brightness in the overworld, and a UI with a white label draws it grey. The text
+     * shader never shades — which is why all three modes draw through it ({@link #worldUiTransparent}
+     * for the blended one), come out the same colours, and share one vertex format.
+     *
+     * <p>Its {@code alpha < 0.1} discard is what makes this a cut-out. {@code OPAQUE} gets its "every
+     * pixel" by clearing its canvas at full alpha, so nothing reaches the discard — see
+     * {@code WorldUIs}.
+     *
+     * <p>⚠️ Memoised per texture name, like vanilla's {@code text}, so the set of names has to stay
+     * bounded — {@code WorldUIs} reuses them for exactly that reason.
+     */
+    private static final Function<ResourceLocation, RenderType> WORLD_UI_SOLID = Util.memoize(
+            texture -> create("es_world_ui_solid",
+                    DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP, VertexFormat.Mode.QUADS, 256,
+                    false, false,
+                    RenderType.CompositeState.builder()
+                            .setShaderState(RENDERTYPE_TEXT_SHADER)
+                            .setTextureState(new RenderStateShard.TextureStateShard(texture, false, false))
+                            .setTransparencyState(NO_TRANSPARENCY)
+                            .setLightmapState(LIGHTMAP)
+                            .createCompositeState(false)));
+
+    /** {@link #WORLD_UI_SOLID} through walls: no depth test and no depth write, as vanilla's own see-through text. */
+    private static final Function<ResourceLocation, RenderType> WORLD_UI_SOLID_SEE_THROUGH = Util.memoize(
+            texture -> create("es_world_ui_solid_see_through",
+                    DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP, VertexFormat.Mode.QUADS, 256,
+                    false, false,
+                    RenderType.CompositeState.builder()
+                            .setShaderState(RENDERTYPE_TEXT_SEE_THROUGH_SHADER)
+                            .setTextureState(new RenderStateShard.TextureStateShard(texture, false, false))
+                            .setTransparencyState(NO_TRANSPARENCY)
+                            .setLightmapState(LIGHTMAP)
+                            .setDepthTestState(NO_DEPTH_TEST)
+                            .setWriteMaskState(COLOR_WRITE)
+                            .createCompositeState(false)));
+
+    public static RenderType worldUiSolid(ResourceLocation texture, boolean depthTest) {
+        return depthTest ? WORLD_UI_SOLID.apply(texture) : WORLD_UI_SOLID_SEE_THROUGH.apply(texture);
+    }
+
+    /**
+     * Blending for a colour that is <b>already multiplied by its alpha</b>.
+     *
+     * <p>A world UI's canvas is exactly that: GUI drawing blends with {@code SRC_ALPHA} onto a
+     * canvas cleared transparent, so what it stores is {@code rgb·a}. Vanilla's text type blends with
+     * {@code SRC_ALPHA} again and applies alpha twice — a half-transparent white panel came out at a
+     * quarter brightness, and soft edges got dark halos. This one takes the colour as it is.
+     */
+    private static final RenderStateShard.TransparencyStateShard PREMULTIPLIED_TRANSPARENCY =
+            new RenderStateShard.TransparencyStateShard("es_premultiplied_transparency", () -> {
+                RenderSystem.enableBlend();
+                RenderSystem.blendFuncSeparate(
+                        GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
+                        GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
+            }, () -> {
+                RenderSystem.disableBlend();
+                RenderSystem.defaultBlendFunc();
+            });
+
+    /**
+     * A world UI in its {@code TRANSPARENT} mode: vanilla's text type with
+     * {@link #PREMULTIPLIED_TRANSPARENCY} in place of its own blending, and otherwise the same — the
+     * same unshaded shader, the same depth write, the same sorting.
+     */
+    private static final Function<ResourceLocation, RenderType> WORLD_UI_TRANSPARENT = Util.memoize(
+            texture -> create("es_world_ui_transparent",
+                    DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP, VertexFormat.Mode.QUADS, 256,
+                    false, true,
+                    RenderType.CompositeState.builder()
+                            .setShaderState(RENDERTYPE_TEXT_SHADER)
+                            .setTextureState(new RenderStateShard.TextureStateShard(texture, false, false))
+                            .setTransparencyState(PREMULTIPLIED_TRANSPARENCY)
+                            .setLightmapState(LIGHTMAP)
+                            .createCompositeState(false)));
+
+    /** {@link #WORLD_UI_TRANSPARENT} through walls, as vanilla's see-through text. */
+    private static final Function<ResourceLocation, RenderType> WORLD_UI_TRANSPARENT_SEE_THROUGH = Util.memoize(
+            texture -> create("es_world_ui_transparent_see_through",
+                    DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP, VertexFormat.Mode.QUADS, 256,
+                    false, true,
+                    RenderType.CompositeState.builder()
+                            .setShaderState(RENDERTYPE_TEXT_SEE_THROUGH_SHADER)
+                            .setTextureState(new RenderStateShard.TextureStateShard(texture, false, false))
+                            .setTransparencyState(PREMULTIPLIED_TRANSPARENCY)
+                            .setLightmapState(LIGHTMAP)
+                            .setDepthTestState(NO_DEPTH_TEST)
+                            .setWriteMaskState(COLOR_WRITE)
+                            .createCompositeState(false)));
+
+    public static RenderType worldUiTransparent(ResourceLocation texture, boolean depthTest) {
+        return depthTest ? WORLD_UI_TRANSPARENT.apply(texture) : WORLD_UI_TRANSPARENT_SEE_THROUGH.apply(texture);
     }
 }

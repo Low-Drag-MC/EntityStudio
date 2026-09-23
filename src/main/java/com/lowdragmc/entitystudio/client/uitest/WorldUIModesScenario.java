@@ -1,15 +1,26 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.prefab.BuiltInWorldUIs;
+import com.lowdragmc.entitystudio.client.prefab.WorldUIProviders;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUIBlendMode;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIFacing;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUIGeometryMode;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUITickMode;
+import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
+import com.lowdragmc.lowdraglib2.gui.ui.UI;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import net.minecraft.resources.ResourceLocation;
 import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /**
  * The world-UI settings {@code es_world_ui} does not exercise: the two facing modes that are not
@@ -33,6 +44,25 @@ public class WorldUIModesScenario implements UIScenario {
     private static final String BASELINE = "es.world_ui_modes.baseline";
     private static final String FROZEN = "es.world_ui_modes.frozen";
     private static final String BILLBOARD_FROM_ABOVE = "es.world_ui_modes.billboard_above";
+    private static final String ONE_SIDED = "es.world_ui_modes.one_sided";
+    private static final String BLEND_REFERENCE = "es.world_ui_modes.blend_reference";
+    private static final String ORIGINAL_POSITION = "es.world_ui_modes.original_position";
+    private static final String PANEL_PIXEL = "es.world_ui_modes.panel_pixel";
+    private static final String FLAT_COLUMNS = "es.world_ui_modes.flat_columns";
+
+    /** A test-only interface: one half-transparent white panel, the whole canvas. */
+    private static final ResourceLocation HALF_WHITE =
+            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "uitest_half_white");
+
+    /** Where a standing player's eye is, so a panel placed there sits on the view axis. */
+    private static final float EYE_HEIGHT = 1.62f;
+
+    /**
+     * Where on the frame the half-white panel is sampled: inside it (a 1.6 by 0.5 block panel four
+     * blocks off covers roughly the middle sixth by the middle tenth), clear of the crosshair.
+     */
+    private static final double SAMPLE_X = 0.54;
+    private static final double SAMPLE_Y = 0.52;
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -127,6 +157,193 @@ public class WorldUIModesScenario implements UIScenario {
                     return facing > 20;
                 });
 
+        // ---- twoSided: one-sided means exactly one of the two faces
+        // ⚠️ Asserted as "exactly one", not as "the front". Which way the anchor's +z points depends
+        // on the host's body yaw, and pinning it would make this a test of how the villager was
+        // spawned. What matters is that one-sided culls a face — and therefore that the winding the
+        // drawer emits first is a front face somewhere, rather than a back face everywhere.
+        s.step("square the anchor up again and make it one-sided", ctx -> {
+                    WorldUIComponent ui = WorldUIFixture.component(ctx);
+                    if (ui != null) {
+                        ui.setFacing(WorldUIFacing.COMPONENT);
+                        ui.setTwoSided(false);
+                        ui.owner().transform().rotation(new Quaternionf());
+                    }
+                })
+                .settleMs(800)
+                .step("measure it one way round", ctx -> ctx.put(ONE_SIDED, WorldUIPixels.countBarRed(ctx)))
+                .step("turn it the other way round", ctx -> {
+                    WorldUIComponent ui = WorldUIFixture.component(ctx);
+                    if (ui != null) {
+                        ui.owner().transform().rotation(new Quaternionf().rotationY((float) Math.PI));
+                    }
+                })
+                .settleMs(800)
+                .check("one-sided, exactly one of the two faces is drawn", ctx -> {
+                    int oneWay = ctx.<Integer>get(ONE_SIDED);
+                    int otherWay = WorldUIPixels.countBarRed(ctx);
+                    ctx.log("bar pixels one-sided: one way=" + oneWay + " other way=" + otherWay);
+                    return (oneWay > 20) != (otherWay > 20);
+                })
+                .step("make it two-sided again", ctx -> {
+                    WorldUIComponent ui = WorldUIFixture.component(ctx);
+                    if (ui != null) {
+                        ui.setTwoSided(true);
+                    }
+                })
+                .settleMs(800)
+                .check("two-sided, the turned-round face is drawn whichever it was", ctx -> {
+                    // Still turned round. One-sided, this face was either the one drawn or the one
+                    // culled; two-sided it has to be drawn either way.
+                    int turnedRound = WorldUIPixels.countBarRed(ctx);
+                    ctx.log("bar pixels two-sided, turned round: " + turnedRound);
+                    return turnedRound > 20;
+                });
+
+        // ---- every blend mode draws the interface's own colours
+        // ⚠️ The measurement is a colour match, so this is also the test that none of the three is
+        // lit. A mode drawn through a shader that shades by the vertex normal comes out at about
+        // three quarters brightness, which moves the fill's red outside the match and reads as zero.
+        s.step("back to a billboard for the blend modes", ctx -> {
+                    WorldUIComponent ui = WorldUIFixture.component(ctx);
+                    if (ui != null) {
+                        ui.setFacing(WorldUIFacing.BILLBOARD);
+                    }
+                })
+                .settleMs(800)
+                .step("measure the default, transparent", ctx ->
+                        ctx.put(BLEND_REFERENCE, WorldUIPixels.countBarRed(ctx)));
+        for (WorldUIBlendMode mode : new WorldUIBlendMode[]{WorldUIBlendMode.MASKED, WorldUIBlendMode.OPAQUE}) {
+            s.step("switch to " + mode.getSerializedName(), ctx -> {
+                        WorldUIComponent ui = WorldUIFixture.component(ctx);
+                        if (ui != null) {
+                            ui.setBlendMode(mode);
+                        }
+                    })
+                    .settleMs(800)
+                    .screenshot("world_ui_modes_blend_" + mode.getSerializedName())
+                    .check(mode.getSerializedName() + " draws the same fill, at the same brightness", ctx -> {
+                        int reference = ctx.<Integer>get(BLEND_REFERENCE);
+                        int now = WorldUIPixels.countBarRed(ctx);
+                        ctx.log("bar pixels: transparent=" + reference + " " + mode.getSerializedName() + "=" + now);
+                        double ratio = reference == 0 ? 0 : (double) now / reference;
+                        return ratio > 0.95 && ratio < 1.05;
+                    });
+        }
+        s.step("back to the default blend", ctx -> {
+            WorldUIComponent ui = WorldUIFixture.component(ctx);
+            if (ui != null) {
+                ui.setBlendMode(WorldUIBlendMode.TRANSPARENT);
+            }
+        });
+
+        // ---- a half-transparent element lands halfway, not a quarter of the way
+        // ⚠️ The canvas stores colour already multiplied by its alpha, and it used to be blended as
+        // though it were not — alpha applied twice, so a half-white panel came out at a quarter. The
+        // health bar is solid colours throughout and could never show it. Measured relative to
+        // whatever is behind the panel, so taken twice at one pixel: with it, and faded to nothing.
+        // The pixel is off-centre so the crosshair, drawn when the view rests on the villager, is
+        // not what gets read.
+        s.step("swap in a half-transparent white panel at eye level", ctx -> {
+                    WorldUIProviders.register(HALF_WHITE, component -> halfWhitePanel());
+                    WorldUIComponent ui = WorldUIFixture.component(ctx);
+                    if (ui != null) {
+                        ctx.put(ORIGINAL_POSITION, new Vector3f(ui.owner().transform().position()));
+                        ui.setTemplate(AssetRef.of(HALF_WHITE.toString()));
+                        ui.setPivot(0.5f, 0.5f);
+                        ui.owner().transform().position(new Vector3f(0f, EYE_HEIGHT, 0f));
+                    }
+                })
+                .settleMs(800)
+                .screenshot("world_ui_modes_half_white")
+                .step("sample the panel", ctx -> ctx.put(PANEL_PIXEL, WorldUIPixels.pixelAt(SAMPLE_X, SAMPLE_Y)))
+                .step("fade it to nothing", ctx -> {
+                    WorldUIComponent ui = WorldUIFixture.component(ctx);
+                    if (ui != null) {
+                        ui.setTintColorAndOpacity(0x00FFFFFF);
+                    }
+                })
+                .settleMs(800)
+                .check("half white over the world lands halfway between the two", ctx -> {
+                    int[] panel = ctx.get(PANEL_PIXEL);
+                    int[] behind = WorldUIPixels.pixelAt(SAMPLE_X, SAMPLE_Y);
+                    double alpha = 0x80 / 255.0;
+                    boolean halfway = true;
+                    StringBuilder expected = new StringBuilder();
+                    for (int c = 0; c < 3; c++) {
+                        double want = 255 * alpha + behind[c] * (1 - alpha);
+                        expected.append(Math.round(want)).append(c < 2 ? "," : "");
+                        halfway &= Math.abs(panel[c] - want) <= 12;
+                    }
+                    ctx.log("half-white panel: drawn=" + panel[0] + "," + panel[1] + "," + panel[2]
+                            + " behind=" + behind[0] + "," + behind[1] + "," + behind[2]
+                            + " expected=" + expected);
+                    return halfway;
+                })
+                .step("put the health bar back", ctx -> {
+                    WorldUIComponent ui = WorldUIFixture.component(ctx);
+                    if (ui != null) {
+                        ui.setTemplate(AssetRef.of(BuiltInWorldUIs.HEALTH_BAR.toString()));
+                        ui.setTintColorAndOpacity(0xFFFFFFFF);
+                        ui.setPivot(0.5f, 1f);
+                        ui.owner().transform().position(ctx.<Vector3f>get(ORIGINAL_POSITION));
+                    }
+                });
+
+        // ---- a cylinder is a cylinder, and it wraps round the viewer
+        // ⚠️ Both halves were wrong at first: the columns were spaced evenly across the flat width,
+        // so the panel stayed as wide as a flat one, and the middle bulged towards the viewer. Width
+        // settles the first — bent through half a circle, a panel spans its chord, 2/pi of its
+        // length. Column height settles the second: the nearer a column, the taller, so a panel whose
+        // middle recedes is shorter in the middle than at its ends.
+        // Widened for this, so the depth difference is large enough to read in whole pixels.
+        s.server("heal the villager, so the bar is red end to end", sc -> WorldUIFixture.run(sc,
+                        "data merge entity @e[type=minecraft:villager,limit=1] {Health:20f}"))
+                .serverTicks(5)
+                .step("widen the bar, still flat", ctx -> {
+                    WorldUIComponent ui = WorldUIFixture.component(ctx);
+                    if (ui != null) {
+                        ui.setDrawSize(160, 20);
+                    }
+                })
+                .settleMs(800)
+                .step("measure it flat", ctx -> ctx.put(FLAT_COLUMNS, WorldUIPixels.barRedColumns(ctx)))
+                .step("bend it through half a circle", ctx -> {
+                    WorldUIComponent ui = WorldUIFixture.component(ctx);
+                    if (ui != null) {
+                        ui.setGeometryMode(WorldUIGeometryMode.CYLINDER);
+                        ui.setCylinderArcAngle(180f);
+                    }
+                })
+                .settleMs(800)
+                .screenshot("world_ui_modes_cylinder")
+                .check("bent into a half circle, it spans its chord", ctx -> {
+                    int[] flat = ctx.get(FLAT_COLUMNS);
+                    int[] bent = WorldUIPixels.barRedColumns(ctx);
+                    int flatSpan = span(flat);
+                    int bentSpan = span(bent);
+                    double ratio = flatSpan == 0 ? 0 : (double) bentSpan / flatSpan;
+                    ctx.log("bar width in columns: flat=" + flatSpan + " half-circle=" + bentSpan
+                            + " ratio=" + String.format(java.util.Locale.ROOT, "%.3f", ratio)
+                            + " (2/pi=0.637)");
+                    return ratio > 0.55 && ratio < 0.72;
+                })
+                .check("and its middle is further away than its ends", ctx -> {
+                    int[] bent = WorldUIPixels.barRedColumns(ctx);
+                    double middle = bandMean(bent, 0.4, 0.6);
+                    double ends = (bandMean(bent, 0.0, 0.1) + bandMean(bent, 0.9, 1.0)) / 2;
+                    ctx.log("bar height in pixels: middle=" + String.format(java.util.Locale.ROOT, "%.1f", middle)
+                            + " ends=" + String.format(java.util.Locale.ROOT, "%.1f", ends));
+                    return middle > 0 && middle < ends * 0.9;
+                })
+                .step("flatten and narrow it again", ctx -> {
+                    WorldUIComponent ui = WorldUIFixture.component(ctx);
+                    if (ui != null) {
+                        ui.setGeometryMode(WorldUIGeometryMode.PLANE);
+                        ui.setDrawSize(64, 20);
+                    }
+                });
+
         // ---- BILLBOARD_Y stays upright, so looking down foreshortens it
         // ⚠️ Steeply, not merely from above. The first version climbed four blocks and separated
         // the two modes by 15% — true, but five points clear of the assertion's bound, which is a
@@ -166,5 +383,54 @@ public class WorldUIModesScenario implements UIScenario {
         WorldUIFixture.cleanUp(s);
     }
 
+    private static UI halfWhitePanel() {
+        UIElement root = new UIElement();
+        root.layout(layout -> {
+            layout.widthPercent(100);
+            layout.heightPercent(100);
+        });
+        root.style(style -> style.backgroundTexture(new ColorRectTexture(0x80FFFFFF)));
+        return UI.of(root);
+    }
 
+    /** The first and last columns the bar covers, or {@code {-1, -1}} if it covers none. */
+    private static int[] extent(int[] columns) {
+        int first = -1;
+        int last = -1;
+        for (int x = 0; x < columns.length; x++) {
+            if (columns[x] > 0) {
+                if (first < 0) {
+                    first = x;
+                }
+                last = x;
+            }
+        }
+        return new int[]{first, last};
+    }
+
+    /** How many columns the bar covers, first to last. */
+    private static int span(int[] columns) {
+        int[] extent = extent(columns);
+        return extent[0] < 0 ? 0 : extent[1] - extent[0] + 1;
+    }
+
+    /** The bar's mean height over a band of its own width, given as fractions from its left end. */
+    private static double bandMean(int[] columns, double from, double to) {
+        int[] extent = extent(columns);
+        int first = extent[0];
+        int last = extent[1];
+        if (first < 0) {
+            return 0;
+        }
+        int span = last - first + 1;
+        int start = first + (int) (span * from);
+        int end = Math.min(last, first + (int) (span * to));
+        long sum = 0;
+        int count = 0;
+        for (int x = start; x <= end; x++) {
+            sum += columns[x];
+            count++;
+        }
+        return count == 0 ? 0 : (double) sum / count;
+    }
 }

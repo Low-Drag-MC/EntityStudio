@@ -27,6 +27,45 @@ final class WorldUIPixels {
     private WorldUIPixels() {
     }
 
+    /**
+     * Bar-fill pixels per framebuffer column — the bar's width is how many columns are non-zero, and
+     * a column's count is how tall the bar is there, which is how near it is.
+     */
+    static int[] barRedColumns(TestContext ctx) {
+        int wanted = ColorPattern.RED.color;
+        int wantR = (wanted >> 16) & 0xFF;
+        int wantG = (wanted >> 8) & 0xFF;
+        int wantB = wanted & 0xFF;
+        try (NativeImage frame = FrameCapture.grab()) {
+            if (frame == null) {
+                return new int[0];
+            }
+            int[] columns = new int[frame.getWidth()];
+            for (int y = 0; y < frame.getHeight(); y++) {
+                for (int x = 0; x < frame.getWidth(); x++) {
+                    int abgr = frame.getPixelRGBA(x, y);
+                    if (Math.abs((abgr & 0xFF) - wantR) <= TOLERANCE
+                            && Math.abs(((abgr >> 8) & 0xFF) - wantG) <= TOLERANCE
+                            && Math.abs(((abgr >> 16) & 0xFF) - wantB) <= TOLERANCE) {
+                        columns[x]++;
+                    }
+                }
+            }
+            return columns;
+        }
+    }
+
+    /** One framebuffer pixel as {@code {r, g, b}}, at a fraction of the frame's width and height. */
+    static int[] pixelAt(double fx, double fy) {
+        try (NativeImage frame = FrameCapture.grab()) {
+            if (frame == null) {
+                return new int[]{0, 0, 0};
+            }
+            int abgr = frame.getPixelRGBA((int) (frame.getWidth() * fx), (int) (frame.getHeight() * fy));
+            return new int[]{abgr & 0xFF, (abgr >> 8) & 0xFF, (abgr >> 16) & 0xFF};
+        }
+    }
+
     /** Framebuffer pixels of the bar's fill colour. */
     static int countBarRed(TestContext ctx) {
         int wanted = ColorPattern.RED.color;

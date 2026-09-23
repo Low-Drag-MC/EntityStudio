@@ -3,31 +3,40 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 import net.minecraft.util.StringRepresentable;
 
 /**
- * When a world UI is allowed to redraw itself — Unreal's {@code ETickMode}, same three answers.
+ * When a world UI runs — ticks its own logic and redraws its picture. Unreal's {@code ETickMode},
+ * same three answers.
  *
  * <p>This is the knob that makes a crowd of world UIs affordable, and the one worth reaching for
  * before {@code redrawInterval}: drawing the quad costs almost nothing, laying an interface out
  * again costs a great deal.
+ *
+ * <p>How often the picture is redrawn while running is {@code redrawInterval} and
+ * {@code manuallyRedraw}; neither slows the interface's own tick, which stays one per client tick.
  */
 public enum WorldUITickMode implements StringRepresentable {
 
     /**
-     * Never redraws.
+     * Neither ticks nor redraws.
      *
-     * <p>Not "invisible" — the last picture keeps being drawn. For something that is built once and
-     * then never changes, and for anything driven entirely by {@code manuallyRedraw}.
+     * <p>Not "invisible" — the last picture keeps being drawn, and it is kept while its component
+     * runs, however long nobody looks at it. For something built once that never changes; a
+     * {@code requestRedraw()} still repaints it, brought up to date first.
      */
     DISABLED("disabled"),
 
-    /** Redraws whenever it is due, whether or not anyone can see it. */
+    /**
+     * Ticks and redraws whether or not anyone can see it, and is kept while its component runs.
+     */
     ENABLED("enabled"),
 
     /**
-     * Redraws only while something is drawing it — the default.
+     * Ticks and redraws only while something is drawing it — the default.
      *
      * <p>⚠️ "Seen" here means the level pass reached this component recently, which already accounts
      * for the frustum, for {@code maxDrawDistance} and for the entity being tracked at all. An
-     * interface behind you costs one map lookup a frame.
+     * interface behind you costs one map lookup a frame, and one nobody has looked at for a few
+     * seconds is let go of entirely — the only mode that is, because it is the only one that makes no
+     * promise about the picture it had.
      */
     AUTOMATIC("automatic");
 

@@ -7,18 +7,24 @@ import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
 import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
+import com.lowdragmc.lowdraglib2.gui.ui.Style;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.style.StyleOrigin;
 import com.lowdragmc.lowdraglib2.gui.ui.styletemplate.Sprites;
+import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.GraphResourceProviderContainer;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
 
+import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -123,6 +129,10 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
      * a mod registered in Java and which therefore has no file to browse to.
      */
     protected void showSelectorDialog(UIEvent event) {
+        showLibraryDialog(event);
+    }
+
+    private void showLibraryDialog(UIEvent event) {
         String previous = getValue();
         assetResource.getResourceInstance().createSelectorDialog(event.x, event.y,
                 selectedValue -> updateValueActively(refOf(selectedValue)),
@@ -146,6 +156,44 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
         if (mine) {
             event.stopPropagation();
         }
+    }
+
+    /**
+     * The library <b>and</b> a list of ids registered in Java, as one small menu — or just the
+     * library dialog when nothing is registered, so the row behaves exactly as before where it has
+     * nothing extra to say.
+     *
+     * <p>For a kind whose values do not all come from files: {@code BlueprintRefConfigurator} and
+     * {@code UIRefConfigurator}. A registered id has no file and no library value to map back to a
+     * path, so it is a second source of choices for the field rather than a library entry.
+     */
+    protected final void showLibraryOrBuiltIns(UIEvent event, List<ResourceLocation> builtIns,
+                                               IGuiTexture icon, Component browse, Component builtIn) {
+        if (builtIns.isEmpty()) {
+            showLibraryDialog(event);
+            return;
+        }
+        TreeBuilder.Menu menu = TreeBuilder.Menu.start();
+        menu.leaf(icon, browse, () -> showLibraryDialog(event));
+        menu.crossLine();
+        menu.branch(builtIn, branch -> {
+            for (ResourceLocation id : builtIns) {
+                String ref = id.toString();
+                // literal, not a lang key: the id belongs to whoever registered it
+                branch.leaf(IGuiTexture.EMPTY, Component.literal(ref), () -> updateValueActively(ref));
+            }
+        });
+        var mui = getModularUI();
+        if (mui == null) {
+            return;
+        }
+        var offset = mui.ui.rootElement.worldToLocalLayoutOffset(new Vector2f(event.x, event.y));
+        var contextMenu = new Menu<>(menu.build(), TreeBuilder.Menu::uiProvider)
+                .setHoverTextureProvider(TreeBuilder.Menu::hoverTextureProvider)
+                .setOnNodeClicked(TreeBuilder.Menu::handle);
+        contextMenu.addClass("__node-graph-view_context-menu__");
+        Style.importantPipeline(contextMenu.getLayout(), l -> l.left(offset.x).top(offset.y));
+        mui.ui.rootElement.addChild(contextMenu);
     }
 
     @Override

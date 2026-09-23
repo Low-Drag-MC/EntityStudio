@@ -33,9 +33,11 @@ final class WorldUIFixture {
     /** Where the villager stands, straight down the camera's line at yaw 0 (which faces +Z). */
     private static final double SUBJECT_Z = 4.0;
 
-    private static final String HOME_X = "es.world_ui.home_x";
-    private static final String HOME_Y = "es.world_ui.home_y";
-    private static final String HOME_Z = "es.world_ui.home_z";
+    /** How the player stood before the scenario moved it — see {@link #cleanUp}. */
+    private record Home(double x, double y, double z, float yaw, float pitch, GameType gameMode) {
+    }
+
+    private static final String HOME = "es.world_ui.home";
 
     private WorldUIFixture() {
     }
@@ -50,12 +52,16 @@ final class WorldUIFixture {
      * limitation but a confusing thing for the reference screenshots to show.
      */
     static ScenarioBuilder spawnSubject(ScenarioBuilder s) {
-        return s.setGameMode(GameType.SPECTATOR)
+        // Remembered before anything changes it — including the game mode, which the very next step
+        // sets and which is therefore gone by the time anything after it could read it.
+        return s.server("remember how the player stood", sc -> {
+                    var player = sc.player();
+                    sc.put(HOME, new Home(player.getX(), player.getY(), player.getZ(),
+                            player.getYRot(), player.getXRot(), player.gameMode.getGameModeForPlayer()));
+                })
+                .setGameMode(GameType.SPECTATOR)
                 .server("put a villager in front of the camera", sc -> {
                     var player = sc.player();
-                    sc.put(HOME_X, player.getX());
-                    sc.put(HOME_Y, player.getY());
-                    sc.put(HOME_Z, player.getZ());
                     player.connection.teleport(player.getX(), player.getY(), player.getZ(), 0f, 0f);
                     run(sc, "kill @e[type=minecraft:villager]");
                     // NoAI so it stands still: a subject that wanders out of frame between two
@@ -67,12 +73,12 @@ final class WorldUIFixture {
                 .server("mount the built-in health bar on it", sc -> run(sc,
                         "es mount @e[type=minecraft:villager,limit=1] " + MOUNT
                                 + " entitystudio:health_bar additive"))
-                // ⚠️ <b>Wait for the tree, do not count ticks at it.</b> The mount is built inside
-                // {@code ESEntityRuntime.sync} once the server has told the client about it, and
-                // how long that takes is not a fixed number of ticks — on a shard that is importing
-                // source models at the same time it is many. A fixed {@code serverTicks(5)} here
-                // passed alone and failed in a parallel sweep, reporting "the bar is not on screen"
-                // for something that was merely not there yet.
+                // ⚠️ Wait for the tree, do not count ticks at it. The mount is built inside
+                // ESEntityRuntime.sync once the server has told the client about it, and how long
+                // that takes is not a fixed number of ticks — on a shard that is importing source
+                // models at the same time it is many. A fixed serverTicks(5) here passed alone and
+                // failed in a parallel sweep, reporting "the bar is not on screen" for something
+                // that was merely not there yet.
                 .timeoutMs(20_000)
                 .waitUntil("the mounted interface reaches the client", ctx -> component(ctx) != null)
                 // And then a moment for the first off-screen render, which happens at the top of
@@ -80,17 +86,27 @@ final class WorldUIFixture {
                 .settleMs(800);
     }
 
-    /** Removes the villager and puts the camera back where it was found. */
+    /**
+     * Removes the villager and puts the player back exactly as it was found — position, the way it
+     * was looking, and its game mode.
+     *
+     * <p>⚠️ All three. The first version restored the position alone, at yaw and pitch zero and still
+     * in spectator — so the scenario after it in the shard started looking somewhere else in a game
+     * mode it had not asked for, which is the leak the class note warns about.
+     *
+     * <p>⚠️ And as a <b>teardown</b>, which runs when the scenario fails too. As an ordinary last step
+     * it was skipped exactly when it mattered most: a red scenario is the one most likely to have left
+     * the player somewhere strange.
+     */
     static ScenarioBuilder cleanUp(ScenarioBuilder s) {
-        return s.server("take the subject away and put the camera back", sc -> {
+        return s.teardownServer("take the subject away and put the player back as it was", sc -> {
             run(sc, "kill @e[type=minecraft:villager]");
-            Double x = sc.get(HOME_X);
-            Double y = sc.get(HOME_Y);
-            Double z = sc.get(HOME_Z);
-            if (x != null && y != null && z != null) {
-                sc.player().connection.teleport(x, y, z, 0f, 0f);
+            Home home = sc.get(HOME);
+            if (home != null) {
+                sc.player().setGameMode(home.gameMode());
+                sc.player().connection.teleport(home.x(), home.y(), home.z(), home.yaw(), home.pitch());
             }
-        }).serverTicks(5);
+        });
     }
 
     /**

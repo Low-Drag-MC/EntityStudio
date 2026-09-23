@@ -8,6 +8,7 @@ import net.neoforged.api.distmarker.OnlyIn;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -65,6 +66,11 @@ public final class WorldUIProviders {
      */
     public static synchronized void register(ResourceLocation id, Factory factory) {
         BY_ID.putIfAbsent(id, factory);
+    }
+
+    /** Every id registered here, in registration order — what the Inspector offers beside the library. */
+    public static synchronized List<ResourceLocation> ids() {
+        return List.copyOf(BY_ID.keySet());
     }
 
     /** The factory registered under this reference, or null — then it is a library asset. */

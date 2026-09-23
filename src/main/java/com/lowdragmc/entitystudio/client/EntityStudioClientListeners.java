@@ -1,12 +1,15 @@
 package com.lowdragmc.entitystudio.client;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.prefab.WorldUIs;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import net.minecraft.client.Minecraft;
 import net.minecraft.commands.CommandSourceStack;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 
@@ -30,12 +33,22 @@ public class EntityStudioClientListeners {
      */
     @SubscribeEvent
     public static void onRenderFramePre(RenderFrameEvent.Pre event) {
-        if (net.minecraft.client.Minecraft.getInstance().level == null) {
-            com.lowdragmc.entitystudio.client.prefab.WorldUIs.releaseAll();
+        if (Minecraft.getInstance().level == null) {
+            WorldUIs.releaseAll();
             return;
         }
-        com.lowdragmc.entitystudio.client.prefab.WorldUIs.renderFrame(
-                event.getPartialTick().getGameTimeDeltaPartialTick(false));
+        WorldUIs.renderFrame(event.getPartialTick().getGameTimeDeltaPartialTick(false));
+    }
+
+    /**
+     * Advances every running world UI once — on the tick, not the frame, so an interface's own
+     * logic keeps time however often its picture is redrawn. See {@code WorldUIs.tick}.
+     */
+    @SubscribeEvent
+    public static void onClientTickPost(ClientTickEvent.Post event) {
+        if (Minecraft.getInstance().level != null) {
+            WorldUIs.tick();
+        }
     }
 
     /** Per-frame sampling for the performance bench; free when the profiler is not running. */

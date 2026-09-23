@@ -65,12 +65,12 @@ public class WorldUIComponent extends ESComponent {
     private int drawHeight = 16;
 
     /**
-     * Size the canvas to what the interface measured, rather than to the two fields above —
-     * Unreal's {@code bDrawAtDesiredSize}.
+     * Size the canvas to what the interface measures, rather than to the two fields above —
+     * Unreal's {@code bDrawAtDesiredSize}, re-measured on every draw as Unreal does, so a plate
+     * whose width is the name's width grows with a longer name.
      *
-     * <p>The authored size is still used for the first layout pass, because a flex layout needs a
-     * box to lay out inside; this decides whether the result is then rebuilt at what came out.
-     * A plate whose width is the name's width is the case for it.
+     * <p>⚠️ Needs a root that has a size of its own — content-sized or fixed. One sized in percent
+     * of the canvas measures as the canvas, and nothing changes.
      */
     @Configurable(name = "es.ui.draw_at_desired_size", tips = "es.ui.draw_at_desired_size.tips")
     private boolean drawAtDesiredSize = false;
@@ -155,7 +155,8 @@ public class WorldUIComponent extends ESComponent {
      * Redraws only when something asks — Unreal's {@code bManuallyRedraw}.
      *
      * <p>The ask is {@link #requestRedraw()}. Stronger than a long {@link #redrawInterval}: a
-     * readout that changes twice a minute costs nothing in between rather than a little.
+     * readout that changes twice a minute costs nothing in between rather than a little. The
+     * interface keeps ticking meanwhile, so what it shows when asked is current.
      */
     @Configurable(name = "es.ui.manually_redraw", tips = "es.ui.manually_redraw.tips")
     private boolean manuallyRedraw = false;
@@ -196,10 +197,12 @@ public class WorldUIComponent extends ESComponent {
     /**
      * Bumped by {@link #requestRedraw()}; the client redraws when it differs from what it last drew.
      *
-     * <p>⚠️ Not persisted and not replicated — a counter, not state. Both sides asking for a redraw
-     * would be meaningless anyway: only one of them has a screen.
+     * <p>⚠️ Not saved, and deliberately carries no annotation for that reason: the serializer
+     * ({@code PersistedParser}) writes only {@code @Configurable} and {@code @Persisted} fields.
+     * A counter that changes whenever a readout updates has no business in a prefab file —
+     * {@code ComponentSerializationGameTest.worldUiRedrawRequestsAreNotSaved} holds it to that.
      */
-    private transient int redrawRequests;
+    private int redrawRequests;
 
     @Override
     public String type() {

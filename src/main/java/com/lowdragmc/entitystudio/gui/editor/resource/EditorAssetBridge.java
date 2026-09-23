@@ -287,6 +287,10 @@ public final class EditorAssetBridge {
         AssetPickers.register(ESAssetKinds.UI,
                 com.lowdragmc.lowdraglib2.editor.resource.UIResource.INSTANCE,
                 com.lowdragmc.lowdraglib2.gui.ui.UITemplate.class, ref -> Icons.WIDGET_BASIC);
+        // ⚠️ and its own row on top, as for blueprints: a UI may be one built in Java
+        // (WorldUIProviders), which has no file in the library to browse to — see UIRefConfigurator
+        AssetPickers.registerRow(ESAssetKinds.UI,
+                com.lowdragmc.entitystudio.gui.editor.configurator.UIRefConfigurator::new);
     }
 
     private static IGuiTexture materialPreview(String materialName) {

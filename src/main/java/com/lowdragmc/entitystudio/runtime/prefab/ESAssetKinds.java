@@ -19,7 +19,7 @@ import java.util.Map;
  * editor registers a picker per id on the client ({@code EditorAssetBridge}); a kind with no picker
  * still degrades to a plain text row, as every reference did before there was an editor.
  *
- * <p>The ten built-in kinds are constants so code can name them, and their ids are constants so an
+ * <p>The built-in kinds are constants so code can name them, and their ids are constants so an
  * annotation can (an annotation takes a compile-time constant, which is why the annotation carries
  * the id rather than the kind). Add-ons call {@link #register} from their own initialisation and
  * keep the returned kind.
