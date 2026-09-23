@@ -71,14 +71,26 @@ public final class PrefabWriter {
         if (unreadable != null) {
             return unreadable;
         }
+        return recordOf(handle).write();
+    }
+
+    /**
+     * <b>What one occurrence changes, as of now</b> — the record it would be saved as. What the
+     * editor marks, what Revert and Apply work from, and what an occurrence is re-placed from when
+     * its source changes (doc 42 §5, §6).
+     *
+     * <p>For a stand-in (its source could not be read) this is the record it was read from, which is
+     * all there is to say about it.
+     */
+    public static PrefabInstanceRecord recordOf(PrefabInstanceHandle handle) {
         ESObject template = handle.template();
-        if (template == null) {
-            // placed without a template can only be a handle built by hand; there is nothing to
-            // compare against, so what it was read from is what is written
+        if (template == null || !handle.isPlaced()) {
+            // placed without a template is a stand-in, or a handle built by hand; there is nothing
+            // to compare against, so what it was read from is what it says
             PrefabInstanceRecord loaded = handle.loaded();
-            return (loaded != null ? loaded : PrefabInstanceRecord.of(handle.prefab(), handle.instance())).write();
+            return loaded != null ? loaded : PrefabInstanceRecord.of(handle.prefab(), handle.instance());
         }
-        return new Difference(handle, template).record().write();
+        return new PrefabWriter().new Difference(handle, template).record();
     }
 
     /** One occurrence against its template. */

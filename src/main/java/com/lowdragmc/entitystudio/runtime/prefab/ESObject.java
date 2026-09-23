@@ -467,6 +467,16 @@ public class ESObject implements ESTarget {
         if (parent == newParent) {
             return;
         }
+        if (parent != null && newParent != null && prefabLink != null && !prefabLink.isRootOf(this)) {
+            // Unity's "Cannot restructure Prefab instance": an occurrence of a nested prefab can say
+            // what it changed and what it left out, but not that one of its source's objects moved —
+            // the next read would put it back and the move would be lost without a word. Taking one
+            // out (a null parent) is leaving it out, and attaching a detached one is how that is
+            // undone, so only a move from one parent straight to another is refused (doc 42 §6.1).
+            // Detaching and re-attaching elsewhere gets past this; the writer says so when it saves.
+            throw new IllegalStateException("'" + name + "' is part of a nested prefab ("
+                    + prefabLink.instance().prefab() + ") and stays where that prefab put it");
+        }
         Matrix4f world = keepWorldTransform ? new Matrix4f(transform.localToWorld()) : null;
         ESObject wasUnder = parent;
         if (parent != null) {
@@ -1151,6 +1161,19 @@ public class ESObject implements ESTarget {
         }
         transform.writeInto(tag);
         return tag;
+    }
+
+    /**
+     * Takes on what {@link #ownProperties()} describes, <b>on a live object</b> — through the setters,
+     * so a switch that turns tells the components under it. What putting an object's properties back
+     * the way its nested prefab has them does (doc 42 §6.4).
+     */
+    public void applyOwnProperties(CompoundTag tag) {
+        setName(tag.getString("name"));
+        setEnabled(!tag.contains("enabled") || tag.getBoolean("enabled"));
+        setVisible(!tag.contains("visible") || tag.getBoolean("visible"));
+        setUnitHeight(tag.getFloat("unitHeight"));
+        transform.readFrom(tag);
     }
 
     /**

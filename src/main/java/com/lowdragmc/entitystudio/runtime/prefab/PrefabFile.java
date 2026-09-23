@@ -150,7 +150,8 @@ public record PrefabFile(File file) {
         return writeTag(tag);
     }
 
-    private boolean writeTag(CompoundTag tag) {
+    /** Writes a prefab's saved form as it is — for an Apply, which has the tag already. */
+    boolean writeTag(CompoundTag tag) {
         try {
             File parent = file.getParentFile();
             if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {

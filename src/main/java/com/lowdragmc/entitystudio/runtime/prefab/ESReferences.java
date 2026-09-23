@@ -7,7 +7,9 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 
+import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -85,6 +87,43 @@ public final class ESReferences {
             return oldToNew.get(UUID.fromString(value));
         } catch (IllegalArgumentException notAUuid) {
             return null;
+        }
+    }
+
+    /**
+     * Which of {@code ids} {@code tag} refers to, by the same rule {@link #remap} re-points by —
+     * what an Apply asks before it writes a value into another prefab, which has none of the objects
+     * that are not its own.
+     */
+    public static Set<UUID> mentions(Tag tag, Set<UUID> ids) {
+        Set<UUID> found = new LinkedHashSet<>();
+        collectMentions(tag, ids, found);
+        return found;
+    }
+
+    private static void collectMentions(Tag tag, Set<UUID> ids, Set<UUID> into) {
+        if (tag instanceof CompoundTag compound) {
+            for (String key : compound.getAllKeys()) {
+                collectMentions(compound.get(key), ids, into);
+            }
+        } else if (tag instanceof ListTag list) {
+            for (Tag element : list) {
+                collectMentions(element, ids, into);
+            }
+        } else if (tag instanceof StringTag string && string.getAsString().length() == UUID_STRING_LENGTH) {
+            try {
+                UUID id = UUID.fromString(string.getAsString());
+                if (ids.contains(id)) {
+                    into.add(id);
+                }
+            } catch (IllegalArgumentException notAUuid) {
+                // not one
+            }
+        } else if (tag instanceof IntArrayTag ints && ints.size() == 4) {
+            UUID id = UUIDUtil.uuidFromIntArray(ints.getAsIntArray());
+            if (ids.contains(id)) {
+                into.add(id);
+            }
         }
     }
 }

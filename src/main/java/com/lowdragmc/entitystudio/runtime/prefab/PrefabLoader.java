@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabBaker;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabTemplates;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
 import com.lowdragmc.lowdraglib2.LDLib2;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
@@ -121,7 +122,7 @@ public final class PrefabLoader {
      * second can leave the second one unseen until something else moves the timestamp. Worth knowing
      * before spending an afternoon on "my edit did not take".
      */
-    public static final class Cache implements PrefabBaker.Templates {
+    public static final class Cache implements PrefabUtility.Library {
 
         private final PrefabTemplates templates = new PrefabTemplates(FILES);
 
@@ -130,6 +131,23 @@ public final class PrefabLoader {
         @Override
         public ESObject template(ResourceLocation id) {
             return templates.template(id);
+        }
+
+        @Nullable
+        @Override
+        public net.minecraft.nbt.CompoundTag read(ResourceLocation id) {
+            return FILES.read(id);
+        }
+
+        /**
+         * Writes {@code id}'s file and drops every template built from it at once — see
+         * {@link PrefabTemplates#invalidate}, and the warning on this class about timestamps.
+         */
+        @Override
+        public boolean write(ResourceLocation id, net.minecraft.nbt.CompoundTag file) {
+            boolean written = new PrefabFile(fileFor(id)).writeTag(file);
+            templates.invalidate(id);
+            return written;
         }
 
         /** Drops everything. For a server shutting down, so one world does not feed the next. */

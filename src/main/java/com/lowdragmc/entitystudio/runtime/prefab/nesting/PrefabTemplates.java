@@ -133,4 +133,16 @@ public final class PrefabTemplates implements PrefabBaker.Templates {
         baked.clear();
         saidCycle.clear();
     }
+
+    /**
+     * Drops {@code id}'s template and every template built from it — what a writer calls right
+     * after saving {@code id}, rather than trusting the stamp to have moved.
+     *
+     * <p>⚠️ It may not have: a modification time is second-granular on some filesystems, so an Apply
+     * that writes a prefab and re-places its occurrences at once would otherwise place them from the
+     * template it just replaced.
+     */
+    public synchronized void invalidate(ResourceLocation id) {
+        baked.entrySet().removeIf(entry -> entry.getKey().equals(id) || entry.getValue().stamps().containsKey(id));
+    }
 }

@@ -327,6 +327,134 @@ MUTATIONS = [
      PREFAB + "ESObject.java",
      SEARCH_UP,
      SEARCH_UP_STOPPING),
+
+    # ---- P3.1: what an occurrence overrides, reverting, applying, unpacking (doc 42 §6) ----------
+    ("*PrefabEditingTest*",
+     "reverting one property puts back the whole component",
+     NESTING + "PrefabUtility.java",
+     "revertUnder(component.serialize(), occurrence.pristine(sourceComponent), List.of(path));",
+     "revertUnder(component.serialize(), occurrence.pristine(sourceComponent), List.of(List.of()));"),
+
+    ("*PrefabEditingTest*",
+     "a list's size path is not read as the list it is the size of",
+     NESTING + "PrefabUtility.java",
+     "                List<String> under = !prefix.isEmpty() && NbtPatch.SIZE.equals(prefix.getLast())\n"
+     "                        ? prefix.subList(0, prefix.size() - 1) : prefix;",
+     "                List<String> under = prefix;"),
+
+    ("*PrefabEditingTest*",
+     "the source's data is read in the template's ids, so a reverted reference names the template's object",
+     NESTING + "Occurrence.java",
+     "        return ESReferences.remap(source.serialize(), ids);",
+     "        return source.serialize();"),
+
+    ("*PrefabEditingTest*",
+     "reverting the top also takes its name and place back",
+     NESTING + "PrefabUtility.java",
+     "            for (String key : DEFAULT_OVERRIDE_KEYS) {",
+     "            for (String key : List.<String>of()) {"),
+
+    ("*PrefabEditingTest*",
+     "a component put back goes to the front",
+     NESTING + "PrefabUtility.java",
+     "                index = object.components().indexOf(before) + 1;",
+     "                index = 0;"),
+
+    ("*PrefabEditingTest*",
+     "an object put back goes to the front",
+     NESTING + "PrefabUtility.java",
+     "                index = before.siblingIndex() + 1;",
+     "                index = 0;"),
+
+    ("*PrefabEditingTest*",
+     "an object put back answers to its template id",
+     NESTING + "PrefabUtility.java",
+     "                return occurrence.ids.get(original.uuid());",
+     "                return original.uuid();"),
+
+    ("*PrefabEditingTest*",
+     "an object put back is not linked to its occurrence",
+     NESTING + "PrefabUtility.java",
+     "                copy.setPrefabLink(new PrefabLink(handle, original.uuid(), PrefabLink.deeper(original)));",
+     ""),
+
+    ("*PrefabEditingTest*",
+     "revert all takes the top's name and place back too",
+     NESTING + "PrefabUtility.java",
+     "            if (overrides.isDefaultOverride(modification) && !overrides.isUnused(modification)) {",
+     "            if (false) {"),
+
+    ("*PrefabEditingTest*",
+     "an apply writes a value that names an object the prefab has not got",
+     NESTING + "ApplyTarget.java",
+     "        if (!named.isEmpty()) {",
+     "        if (false) {"),
+
+    ("*PrefabEditingTest*",
+     "an applied object is written under its live id, and comes back as another object",
+     NESTING + "ApplyTarget.java",
+     "                    ids.put(object.uuid(), PrefabBaker.xor(object.uuid(), key));",
+     "                    ids.put(object.uuid(), object.uuid());"),
+
+    ("*PrefabEditingTest*",
+     "an apply's key leaves out the inner occurrences, so an inner prefab finds no counterpart",
+     NESTING + "ApplyTarget.java",
+     "        for (PrefabLink.Step step : this.steps) {\n            composed = PrefabBaker.xor(composed, step.instance());\n        }",
+     ""),
+
+    ("*PrefabEditingTest*",
+     "an apply to an inner prefab writes the outer one",
+     NESTING + "ApplyTarget.java",
+     "        ResourceLocation prefab = level == 0 ? occurrence.handle.prefab() : steps.get(level - 1).prefab();",
+     "        ResourceLocation prefab = occurrence.handle.prefab();"),
+
+    ("*PrefabEditingTest*",
+     "what was applied is placed again as the occurrence's own as well",
+     NESTING + "ApplyTarget.java",
+     "    PrefabInstanceRecord withoutApplied(PrefabInstanceRecord record) {\n",
+     "    PrefabInstanceRecord withoutApplied(PrefabInstanceRecord record) {\n        if (true) return record;\n"),
+
+    ("*PrefabEditingTest*",
+     "apply all writes the top's name and place into the source",
+     NESTING + "PrefabUtility.java",
+     "                if (!DEFAULT_OVERRIDE_KEYS.contains(key)) {",
+     "                if (true) {"),
+
+    ("*PrefabEditingTest*",
+     "saving a prefab leaves the templates built from it",
+     NESTING + "PrefabTemplates.java",
+     "        baked.entrySet().removeIf(entry -> entry.getKey().equals(id) || entry.getValue().stamps().containsKey(id));",
+     "        baked.remove(id);"),
+
+    ("*PrefabEditingTest*",
+     "an occurrence whose source did not change is placed again anyway",
+     NESTING + "PrefabUtility.java",
+     "            if (now == null || now == handle.template()) {",
+     "            if (now == null) {"),
+
+    ("*PrefabEditingTest*",
+     "an unpacked inner occurrence keeps its id inside the outer, so its objects answer to other ids",
+     NESTING + "PrefabUtility.java",
+     "                        PrefabBaker.xor(outer.instance(), step.instance()), null, null);",
+     "                        step.instance(), null, null);"),
+
+    ("*PrefabEditingTest*",
+     "a source object can be moved to another parent",
+     PREFAB + "ESObject.java",
+     "        if (parent != null && newParent != null && prefabLink != null && !prefabLink.isRootOf(this)) {",
+     "        if (false) {"),
+
+    ("*PrefabEditingTest*",
+     "the top's name and place count as overrides like any other",
+     NESTING + "PrefabOverrides.java",
+     "                && !path.isEmpty() && PrefabUtility.DEFAULT_OVERRIDE_KEYS.contains(path.getFirst());",
+     "                && false;"),
+
+    ("*PrefabEditingTest*",
+     "a change that did not apply marks its object as overridden",
+     NESTING + "PrefabOverrides.java",
+     "            if (!isUnused(modification) && (includeDefaultOverrides || !isDefaultOverride(modification))) {",
+     "            if (includeDefaultOverrides || !isDefaultOverride(modification)) {"),
 ]
 
 # (label, path, old, new)

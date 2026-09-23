@@ -1,9 +1,17 @@
 package com.lowdragmc.entitystudio.runtime.prefab.nesting;
 
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ESReferences;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -15,6 +23,9 @@ import java.util.UUID;
  * in the world is a copy and knows nothing of where its objects came from.
  */
 public final class PrefabUtility {
+
+    /** An occurrence top's name, position and rotation: Unity's default overrides — see {@link PrefabOverrides#isDefaultOverride}. */
+    static final java.util.Set<String> DEFAULT_OVERRIDE_KEYS = java.util.Set.of("name", "t", "r");
 
     private PrefabUtility() {
     }
@@ -68,6 +79,616 @@ public final class PrefabUtility {
     public static UUID correspondingSource(ESObject object) {
         PrefabLink link = object.prefabLink();
         return link == null ? null : link.source();
+    }
+
+    /** The occurrence's top object, when {@code object} is one — the row a Hierarchy draws with a prefab icon. */
+    public static boolean isOutermostInstanceRoot(ESObject object) {
+        PrefabLink link = object.prefabLink();
+        return link != null && link.isRootOf(object);
+    }
+
+    /**
+     * The prefabs an override of {@code object} can be applied to, outermost first — what "Apply to
+     * Prefab 'X'" and "Apply as Override in Prefab 'Y'" list, one entry per level (doc 42 §6.4). An
+     * object the occurrence added is applied where it hangs, so it lists its parent's.
+     */
+    public static List<ResourceLocation> applyTargets(ESObject object) {
+        ESObject at = object;
+        while (at != null && at.prefabLink() == null) {
+            at = at.parent();
+        }
+        PrefabLink link = at == null ? null : at.prefabLink();
+        if (link == null || !link.instance().isPlaced()) {
+            return List.of();
+        }
+        List<ResourceLocation> out = new ArrayList<>(link.inner().size() + 1);
+        out.add(link.instance().prefab());
+        for (PrefabLink.Step step : link.inner()) {
+            out.add(step.prefab());
+        }
+        return out;
+    }
+
+    // ---- revert: back to what the source says (doc 42 §6.4) ----
+
+    /**
+     * Puts everything under {@code path} of {@code component}'s data — or, for null, of
+     * {@code object}'s own properties — back the way the source has it. Unity's
+     * {@code RevertPropertyOverride}. An empty path is the whole component.
+     *
+     * @return whether anything there differed
+     */
+    public static boolean revertPropertyOverride(ESObject object, @Nullable ESComponent component, List<String> path) {
+        Occurrence occurrence = Occurrence.of(object);
+        ESObject source = occurrence == null ? null : occurrence.sourceOf(object);
+        if (source == null) {
+            return false;
+        }
+        if (component == null) {
+            CompoundTag live = object.ownProperties();
+            CompoundTag reverted = revertUnder(live, source.ownProperties(), List.of(path));
+            if (reverted == null) {
+                return false;
+            }
+            object.applyOwnProperties(reverted);
+            return true;
+        }
+        ESComponent sourceComponent = Occurrence.component(source, component.id());
+        if (sourceComponent == null || component.owner() != object) {
+            return false;   // one the occurrence added: there is nothing to go back to
+        }
+        CompoundTag reverted = revertUnder(component.serialize(), occurrence.pristine(sourceComponent), List.of(path));
+        if (reverted == null) {
+            return false;
+        }
+        component.deserialize(reverted);
+        return true;
+    }
+
+    /**
+     * Puts {@code object}'s own properties and its source components' data back the way the source
+     * has them — Unity's {@code RevertObjectOverride}. Components added or taken off are left as they
+     * are, and so, on the occurrence's top, are its name, position and rotation (default overrides).
+     *
+     * @return whether anything differed
+     */
+    public static boolean revertObjectOverride(ESObject object) {
+        Occurrence occurrence = Occurrence.of(object);
+        ESObject source = occurrence == null ? null : occurrence.sourceOf(object);
+        if (source == null) {
+            return false;
+        }
+        boolean changed = false;
+        CompoundTag pristine = source.ownProperties();
+        if (occurrence.root == object) {
+            CompoundTag live = object.ownProperties();
+            for (String key : DEFAULT_OVERRIDE_KEYS) {
+                Tag kept = live.get(key);
+                if (kept != null) {
+                    pristine.put(key, kept.copy());
+                }
+            }
+        }
+        CompoundTag own = revertUnder(object.ownProperties(), pristine, List.of(List.of()));
+        if (own != null) {
+            object.applyOwnProperties(own);
+            changed = true;
+        }
+        for (ESComponent component : object.components()) {
+            ESComponent sourceComponent = Occurrence.component(source, component.id());
+            if (sourceComponent == null) {
+                continue;
+            }
+            CompoundTag data = revertUnder(component.serialize(), occurrence.pristine(sourceComponent), List.of(List.of()));
+            if (data != null) {
+                component.deserialize(data);
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    /** Takes off a component the occurrence added — Unity's {@code RevertAddedComponent}. */
+    public static boolean revertAddedComponent(ESComponent component) {
+        ESObject owner = component.owner();
+        Occurrence occurrence = owner == null ? null : Occurrence.of(owner);
+        ESObject source = occurrence == null ? null : occurrence.sourceOf(owner);
+        if (source == null || Occurrence.component(source, component.id()) != null) {
+            return false;
+        }
+        owner.removeComponent(component);
+        return true;
+    }
+
+    /**
+     * Puts back a component the occurrence took off {@code object}'s source, where the source has it
+     * among the others — Unity's {@code RevertRemovedComponent}.
+     *
+     * @return the component put back, or null when the source has no such component or it is there already
+     */
+    @Nullable
+    public static ESComponent revertRemovedComponent(ESObject object, UUID componentId) {
+        Occurrence occurrence = Occurrence.of(object);
+        ESObject source = occurrence == null ? null : occurrence.sourceOf(object);
+        ESComponent sourceComponent = source == null ? null : Occurrence.component(source, componentId);
+        if (sourceComponent == null || Occurrence.component(object, componentId) != null) {
+            return null;
+        }
+        CompoundTag envelope = ESObject.writeComponent(sourceComponent);
+        envelope.put("data", occurrence.pristine(sourceComponent));
+        ESComponent restored = ESObject.readComponent(envelope, object.uuid(), 0);
+        object.addComponent(restored);
+        if (restored.owner() != object) {
+            return null;   // the object has one of that kind by now
+        }
+        List<ESComponent> sourceComponents = source.components();
+        int index = 0;
+        for (int i = sourceComponents.indexOf(sourceComponent) - 1; i >= 0; i--) {
+            ESComponent before = Occurrence.component(object, sourceComponents.get(i).id());
+            if (before != null) {
+                index = object.components().indexOf(before) + 1;
+                break;
+            }
+        }
+        object.setComponentIndex(restored, index);
+        return restored;
+    }
+
+    /** Takes out an object the occurrence added, with everything under it — Unity's {@code RevertAddedGameObject}. */
+    public static boolean revertAddedGameObject(ESObject object) {
+        ESObject parent = object.parent();
+        Occurrence occurrence = parent == null ? null : Occurrence.of(parent);
+        if (occurrence == null || !occurrence.isAddedTop(object)) {
+            return false;
+        }
+        object.setParent(null, false);
+        return true;
+    }
+
+    /**
+     * Puts back an object the occurrence left out — {@code source} is its id in the source — where
+     * the source has it — Unity's {@code RevertRemovedGameObject}. Its parent has to be there: an
+     * object left out with its parent comes back with its parent.
+     *
+     * @param anyObject any object of the occurrence
+     * @return the object put back, or null when there is nothing to put back or nowhere to put it
+     */
+    @Nullable
+    public static ESObject revertRemovedGameObject(ESObject anyObject, UUID source) {
+        Occurrence occurrence = Occurrence.of(anyObject);
+        ESObject removed = occurrence == null ? null : occurrence.template.findByUuid(source);
+        if (removed == null || removed.parent() == null || occurrence.liveOf(source) != null) {
+            return null;
+        }
+        ESObject parent = occurrence.liveOf(removed.parent().uuid());
+        if (parent == null) {
+            return null;
+        }
+        PrefabInstanceHandle handle = occurrence.handle;
+        ESObject restored = removed.copy(new ESObject.CopyPlan() {
+            @Override
+            public UUID idOf(ESObject original) {
+                return occurrence.ids.get(original.uuid());
+            }
+
+            @Override
+            public CompoundTag componentData(ESObject original, ESComponent component, CompoundTag data) {
+                return ESReferences.remap(data, occurrence.ids);
+            }
+
+            @Override
+            public void copied(ESObject original, ESObject copy) {
+                copy.setPrefabLink(new PrefabLink(handle, original.uuid(), PrefabLink.deeper(original)));
+            }
+        });
+        if (restored == null) {
+            return null;
+        }
+        parent.addChild(restored);
+        List<ESObject> siblings = removed.parent().childObjects();
+        int index = 0;
+        for (int i = siblings.indexOf(removed) - 1; i >= 0; i--) {
+            ESObject before = occurrence.liveOf(siblings.get(i).uuid());
+            if (before != null && before.parent() == parent) {
+                index = before.siblingIndex() + 1;
+                break;
+            }
+        }
+        restored.setSiblingIndex(index);
+        return restored;
+    }
+
+    /**
+     * Puts the whole occurrence back the way its source has it — everything but its top's name,
+     * position and rotation — Unity's {@code RevertPrefabInstance}. The occurrence is placed again,
+     * answering to the same ids; what it could not apply is dropped with it.
+     *
+     * @return the occurrence's new top, in the old one's place — or, for a tree's root (a variant),
+     *         out of any tree, for the caller to put where the root was; null for no occurrence
+     */
+    @Nullable
+    public static ESObject revertPrefabInstance(ESObject instanceRoot) {
+        Occurrence occurrence = Occurrence.of(instanceRoot);
+        if (occurrence == null || occurrence.root != instanceRoot) {
+            return null;
+        }
+        PrefabOverrides overrides = PrefabOverrides.of(occurrence.handle);
+        List<PrefabInstanceRecord.Modification> defaults = new ArrayList<>();
+        for (PrefabInstanceRecord.Modification modification : overrides.record().modified()) {
+            if (overrides.isDefaultOverride(modification) && !overrides.isUnused(modification)) {
+                defaults.add(modification);
+            }
+        }
+        PrefabInstanceRecord reverted = new PrefabInstanceRecord(occurrence.handle.prefab(),
+                occurrence.handle.instance(), defaults, List.of(), List.of(), List.of(), List.of());
+        ResourceLocation prefab = occurrence.handle.prefab();
+        return replace(occurrence.handle, reverted, id -> id.equals(prefab) ? occurrence.template : null);
+    }
+
+    /** Forgets what the occurrence could not apply — Unity's {@code RemoveUnusedOverrides}. */
+    public static boolean removeUnusedOverrides(ESObject instanceRoot) {
+        PrefabLink link = instanceRoot.prefabLink();
+        if (link == null || !link.instance().hasUnused()) {
+            return false;
+        }
+        link.instance().clearUnused();
+        return true;
+    }
+
+    // ---- apply: into the prefab it came from (doc 42 §6.4) ----
+
+    /** Where prefabs are read from and, for an Apply, written back to — a side's library. */
+    public interface Library extends PrefabBaker.Templates {
+
+        /** The prefab as it is saved, or null when there is none. */
+        @Nullable
+        CompoundTag read(ResourceLocation id);
+
+        /**
+         * Saves a prefab. From then on {@link #template} answers the new one — for it and for every
+         * prefab that holds it — rather than once the file's time has moved, which may be a second later.
+         */
+        boolean write(ResourceLocation id, CompoundTag file);
+    }
+
+    /**
+     * What an Apply did: the occurrence's top once it was placed again from what it was applied to,
+     * or why nothing was written. Refused means refused whole — no prefab was saved.
+     */
+    public record ApplyResult(@Nullable ESObject root, @Nullable String refused) {
+
+        public boolean applied() {
+            return refused == null;
+        }
+
+        static ApplyResult refusal(String why) {
+            return new ApplyResult(null, why);
+        }
+    }
+
+    /**
+     * Writes what is under {@code path} of {@code component}'s data — or, for null, of
+     * {@code object}'s own properties — into the prefab at {@code level} ({@link #applyTargets}):
+     * Unity's {@code ApplyPropertyOverride}. An empty path is the whole component.
+     */
+    public static ApplyResult applyPropertyOverride(ESObject object, @Nullable ESComponent component, List<String> path,
+                                                    int level, Library library) {
+        return apply(object, level, library, target -> target.setProperties(object, component, List.of(path)));
+    }
+
+    /**
+     * Writes {@code object}'s own properties and its source components' data into the prefab at
+     * {@code level} — Unity's {@code ApplyObjectOverride}. On the occurrence's top, its name, position
+     * and rotation stay behind.
+     */
+    public static ApplyResult applyObjectOverride(ESObject object, int level, Library library) {
+        return apply(object, level, library, target -> applyObject(target, object));
+    }
+
+    /** Adds a component the occurrence added to the prefab at {@code level} — Unity's {@code ApplyAddedComponent}. */
+    public static ApplyResult applyAddedComponent(ESComponent component, int level, Library library) {
+        ESObject owner = component.owner();
+        if (owner == null) {
+            return ApplyResult.refusal("the component is on nothing");
+        }
+        return apply(owner, level, library, target -> target.addComponent(component));
+    }
+
+    /** Takes a component the occurrence took off out of the prefab at {@code level} — Unity's {@code ApplyRemovedComponent}. */
+    public static ApplyResult applyRemovedComponent(ESObject object, UUID componentId, int level, Library library) {
+        return apply(object, level, library, target -> target.removeComponent(object, componentId));
+    }
+
+    /** Adds an object the occurrence added, with what is under it, to the prefab at {@code level} — Unity's {@code ApplyAddedGameObject}. */
+    public static ApplyResult applyAddedGameObject(ESObject object, int level, Library library) {
+        ESObject parent = object.parent();
+        if (parent == null) {
+            return ApplyResult.refusal("'" + object.name() + "' hangs off nothing");
+        }
+        return apply(parent, level, library, target -> target.addObject(object));
+    }
+
+    /** Takes an object the occurrence left out — {@code source} is its source id — out of the prefab at {@code level}. */
+    public static ApplyResult applyRemovedGameObject(ESObject anyObject, UUID source, int level, Library library) {
+        Occurrence occurrence = Occurrence.of(anyObject);
+        ESObject removed = occurrence == null ? null : occurrence.template.findByUuid(source);
+        if (removed == null) {
+            return ApplyResult.refusal("the occurrence's source has no such object");
+        }
+        // the levels an object left out has are its template object's: what it was part of in there
+        PrefabLink templateLink = removed.prefabLink();
+        List<PrefabLink.Step> steps = templateLink == null ? List.of() : stepsOfTemplate(templateLink);
+        return apply(occurrence, steps, level, library, target -> target.removeObject(source));
+    }
+
+    /**
+     * Writes everything the occurrence changes into the prefab it is an occurrence of — Unity's
+     * {@code ApplyPrefabInstance}, "Apply All". Its top's name, position and rotation stay behind,
+     * and so does whatever it could not apply.
+     */
+    public static ApplyResult applyPrefabInstance(ESObject instanceRoot, Library library) {
+        Occurrence occurrence = Occurrence.of(instanceRoot);
+        if (occurrence == null || occurrence.root != instanceRoot) {
+            return ApplyResult.refusal("'" + instanceRoot.name() + "' is not the top of a nested prefab");
+        }
+        PrefabOverrides overrides = PrefabOverrides.of(occurrence.handle);
+        return apply(occurrence, List.of(), 0, library, target -> {
+            boolean ok = true;
+            List<ESObject> changed = new ArrayList<>();
+            occurrence.root.forEachInSubtree(object -> {
+                if (occurrence.sourceOf(object) != null) {
+                    changed.add(object);
+                }
+            });
+            for (ESObject object : changed) {
+                ok &= applyObject(target, object);
+            }
+            for (ESObject object : changed) {
+                for (ESComponent component : object.components()) {
+                    if (overrides.isAdded(component)) {
+                        ok &= target.addComponent(component);
+                    }
+                }
+                for (UUID removed : overrides.removedComponents(object)) {
+                    ok &= target.removeComponent(object, removed);
+                }
+            }
+            for (ESObject added : overrides.addedObjects()) {
+                ok &= target.addObject(added);
+            }
+            for (UUID removed : overrides.removedObjects()) {
+                ok &= target.removeObject(removed);
+            }
+            return ok;
+        });
+    }
+
+    /**
+     * Own properties and every source component's data of one object. On the top of the occurrence
+     * the target is a prefab of — its root there — the name, position and rotation stay behind:
+     * where an occurrence is put is its own business, not its prefab's.
+     */
+    private static boolean applyObject(ApplyTarget target, ESObject object) {
+        ESObject source = target.occurrence.sourceOf(object);
+        List<List<String>> own = new ArrayList<>();
+        if (target.counterpart(object) == target.root && source != null) {
+            // keys of either side: a key the live object dropped is a change too
+            java.util.Set<String> keys = new java.util.TreeSet<>(object.ownProperties().getAllKeys());
+            keys.addAll(source.ownProperties().getAllKeys());
+            for (String key : keys) {
+                if (!DEFAULT_OVERRIDE_KEYS.contains(key)) {
+                    own.add(List.of(key));
+                }
+            }
+        } else {
+            own.add(List.of());
+        }
+        boolean ok = own.isEmpty() || target.setProperties(object, null, own);
+        for (ESComponent component : object.components()) {
+            if (source != null && Occurrence.component(source, component.id()) != null) {
+                ok &= target.setProperties(object, component, List.of(List.of()));
+            }
+        }
+        return ok;
+    }
+
+    private static ApplyResult apply(ESObject object, int level, Library library,
+                                     java.util.function.Predicate<ApplyTarget> change) {
+        ESObject at = object;
+        while (at != null && at.prefabLink() == null) {
+            at = at.parent();
+        }
+        PrefabLink link = at == null ? null : at.prefabLink();
+        Occurrence occurrence = at == null ? null : Occurrence.of(at);
+        if (link == null || occurrence == null) {
+            return ApplyResult.refusal("'" + object.name() + "' is not part of a nested prefab");
+        }
+        return apply(occurrence, link.inner(), level, library, change);
+    }
+
+    private static ApplyResult apply(Occurrence occurrence, List<PrefabLink.Step> steps, int level, Library library,
+                                     java.util.function.Predicate<ApplyTarget> change) {
+        ApplyTarget target = ApplyTarget.open(occurrence, steps, level, library);
+        if (target == null) {
+            return ApplyResult.refusal("there is no prefab at that level, or it could not be read");
+        }
+        // what the occurrence changes, against what it was placed from — taken before anything is
+        // written, since the comparison is with the template the occurrence holds
+        PrefabInstanceRecord changes = PrefabWriter.recordOf(occurrence.handle);
+        if (!change.test(target) || !target.save()) {
+            String why = target.refused();
+            return ApplyResult.refusal(why != null ? why : "nothing could be applied");
+        }
+        ESObject document = occurrence.root;
+        while (document.parent() != null) {
+            document = document.parent();
+        }
+        // this occurrence placed again on its source as it is now, with what is still its own
+        ResourceLocation prefab = occurrence.handle.prefab();
+        ESObject now = library.template(prefab);
+        ESObject placed = now == null ? null
+                : replace(occurrence.handle, target.withoutApplied(changes), id -> id.equals(prefab) ? now : library.template(id));
+        // and every other occurrence whose source that changed, as any edit to a source reaches them
+        refreshInstances(document, library);
+        return new ApplyResult(placed != null ? placed : occurrence.root, null);
+    }
+
+    /** A template object's steps seen from the occurrence placing its template: its own occurrence first. */
+    private static List<PrefabLink.Step> stepsOfTemplate(PrefabLink templateLink) {
+        List<PrefabLink.Step> steps = new ArrayList<>(templateLink.inner().size() + 1);
+        steps.add(new PrefabLink.Step(templateLink.instance().prefab(), templateLink.instance().instance(),
+                templateLink.source()));
+        steps.addAll(templateLink.inner());
+        return steps;
+    }
+
+    // ---- unpack, refresh ----
+
+    /**
+     * Turns an occurrence into objects of the tree it is in — Unity's {@code UnpackPrefabInstance}.
+     * Ids are kept. The prefabs nested inside it become occurrences of this tree's own, answering to
+     * the same ids (XOR composes, doc 42 §2.3) and keeping what the unpacked one changed about them,
+     * unless {@code completely}, which unpacks them too.
+     *
+     * @param templates where the inner prefabs' templates come from
+     * @return whether {@code instanceRoot} was the top of an occurrence
+     */
+    public static boolean unpackPrefabInstance(ESObject instanceRoot, boolean completely, PrefabBaker.Templates templates) {
+        PrefabLink rootLink = instanceRoot.prefabLink();
+        if (rootLink == null || !rootLink.isRootOf(instanceRoot)) {
+            return false;
+        }
+        PrefabInstanceHandle outer = rootLink.instance();
+        Map<List<Object>, PrefabInstanceHandle> inner = new java.util.LinkedHashMap<>();
+        List<ESObject> members = new ArrayList<>();
+        instanceRoot.forEachInSubtree(object -> {
+            PrefabLink link = object.prefabLink();
+            if (link != null && link.instance() == outer) {
+                members.add(object);
+            }
+        });
+        for (ESObject object : members) {
+            PrefabLink link = object.prefabLink();
+            if (completely || link.inner().isEmpty()) {
+                object.setPrefabLink(null);
+                continue;
+            }
+            PrefabLink.Step step = link.inner().getFirst();
+            PrefabInstanceHandle handle = inner.computeIfAbsent(List.of(step.prefab(), step.instance()), key -> {
+                PrefabInstanceHandle made = new PrefabInstanceHandle(step.prefab(),
+                        PrefabBaker.xor(outer.instance(), step.instance()), null, null);
+                ESObject template = templates.template(step.prefab());
+                if (template != null) {
+                    made.setTemplate(template);
+                }
+                return made;
+            });
+            object.setPrefabLink(new PrefabLink(handle, step.source(), link.inner().subList(1, link.inner().size())));
+        }
+        for (PrefabInstanceHandle handle : inner.values()) {
+            for (ESObject object : members) {
+                PrefabLink link = object.prefabLink();
+                if (link != null && link.instance() == handle
+                        && (object.parent() == null || object.parent().prefabLink() == null
+                        || object.parent().prefabLink().instance() != handle)) {
+                    handle.setRoot(object);
+                    break;
+                }
+            }
+            if (handle.template() == null) {
+                // the inner prefab is not there any more: what it placed stays, as this tree's own
+                EntityStudio.LOGGER.warn("[es] {} could not be read while unpacking; its objects become plain ones",
+                        handle.prefab());
+                for (ESObject object : members) {
+                    PrefabLink link = object.prefabLink();
+                    if (link != null && link.instance() == handle) {
+                        object.setPrefabLink(null);
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Places again every occurrence in {@code root}'s tree whose source has changed since it was
+     * placed, keeping everything it changes — how an edit to a nested prefab reaches a document that
+     * holds it (doc 42 §6.5). An occurrence inside one that is placed again comes along with it.
+     *
+     * @return each replaced occurrence's old top → its new one, for a caller holding on to objects
+     */
+    public static Map<ESObject, ESObject> refreshInstances(ESObject root, PrefabBaker.Templates templates) {
+        List<PrefabInstanceHandle> handles = new ArrayList<>();
+        root.forEachInSubtree(object -> {
+            PrefabLink link = object.prefabLink();
+            if (link != null && link.isRootOf(object)) {
+                handles.add(link.instance());
+            }
+        });
+        Map<ESObject, ESObject> replaced = new java.util.LinkedHashMap<>();
+        for (PrefabInstanceHandle handle : handles) {
+            ESObject top = handle.root();
+            if (top == null || !handle.isPlaced() || (top != root && !top.isDescendantOf(root))) {
+                continue;   // gone with an occurrence around it that was placed again
+            }
+            ESObject now = templates.template(handle.prefab());
+            if (now == null || now == handle.template()) {
+                continue;
+            }
+            ESObject placed = replace(handle, PrefabWriter.recordOf(handle), id -> id.equals(handle.prefab()) ? now : templates.template(id));
+            if (placed != null) {
+                replaced.put(top, placed);
+            }
+        }
+        return replaced;
+    }
+
+    /** Places {@code record} again from {@code templates} and puts it where {@code handle}'s occurrence is. */
+    @Nullable
+    private static ESObject replace(PrefabInstanceHandle handle, PrefabInstanceRecord record, PrefabBaker.Templates templates) {
+        ESObject old = handle.root();
+        ESObject placed = new PrefabBaker(templates).place(record);
+        if (old == null || placed == null) {
+            return placed;
+        }
+        ESObject parent = old.parent();
+        if (parent != null) {
+            int index = old.siblingIndex();
+            old.setParent(null, false);
+            parent.addChild(placed);
+            placed.setSiblingIndex(index);
+        }
+        return placed;
+    }
+
+    // ---- the one comparison both directions use ----
+
+    /** The changes turning {@code from} into {@code to} under any of {@code prefixes}; an empty prefix is everything. */
+    static List<NbtPatch.Change> changesUnder(CompoundTag from, CompoundTag to, List<List<String>> prefixes) {
+        List<NbtPatch.Change> out = new ArrayList<>();
+        for (NbtPatch.Change change : NbtPatch.diff(from, to)) {
+            for (List<String> prefix : prefixes) {
+                // a list's size is its own path segment, and what it is the size of is the list
+                List<String> under = !prefix.isEmpty() && NbtPatch.SIZE.equals(prefix.getLast())
+                        ? prefix.subList(0, prefix.size() - 1) : prefix;
+                if (startsWith(change.path(), under)) {
+                    out.add(change);
+                    break;
+                }
+            }
+        }
+        return out;
+    }
+
+    /** {@code live} with what is under {@code prefixes} as {@code pristine} has it; null when nothing there differs. */
+    @Nullable
+    private static CompoundTag revertUnder(CompoundTag live, CompoundTag pristine, List<List<String>> prefixes) {
+        List<NbtPatch.Change> changes = changesUnder(live, pristine, prefixes);
+        return changes.isEmpty() ? null : NbtPatch.apply(live, changes).tag();
+    }
+
+    private static boolean startsWith(List<String> path, List<String> prefix) {
+        return path.size() >= prefix.size() && path.subList(0, prefix.size()).equals(prefix);
     }
 
     /**
