@@ -13,9 +13,9 @@ import java.util.List;
  * One EntityStudio prefab carried by one entity — the unit {@link IESEntity} is a set of.
  *
  * <p>A prefab nested <i>inside</i> another prefab is a different thing and is authored, not mounted:
- * it is an object carrying a {@code prefab_instance} component, so a sword on a hand is part of the
- * character's own tree. This is a level up — a Minecraft entity, any entity, additionally wearing
- * some EntityStudio content.
+ * the prefab that contains it saves it as a record and places it when read (doc 42), so a sword on a
+ * hand is part of the character's own tree. This is a level up — a Minecraft entity, any entity,
+ * additionally wearing some EntityStudio content.
  *
  * <p><b>Only a name travels.</b> The prefab is a {@link ResourceLocation} each side resolves
  * against its own library; a server that has no assets installed still replicates the mount

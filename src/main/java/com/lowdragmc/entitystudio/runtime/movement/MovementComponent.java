@@ -2887,14 +2887,14 @@ public abstract class MovementComponent extends ESComponent
      * Producers at or below this mover's object, cached against the tree's shape.
      *
      * <p><b>At or below</b>, which is the inverse of how a producer finds its mover
-     * ({@code getComponentInParent}) and therefore the same relation seen from the other end. That a
-     * nested prefab is skipped is no longer stated here: it is the tree search's rule now, for every
-     * search, which is why this method is a cache and no longer a walk.
+     * ({@code getComponentInParent}) and therefore the same relation seen from the other end. Nested
+     * prefabs included, as in every search (doc 42 §7.1): a producer inside a nested model steers
+     * the character it is nested in.
      *
      * <p>Cached because this runs every tick on every driven mover and the walk is over objects, not
      * components. Invalidated by {@code structureEpoch}, which every path that attaches, detaches or
-     * reparents already bumps — including the one that matters here, a nested prefab expanding
-     * during its own update.
+     * reparents already bumps — including a script or a line of Java adding a producer to a tree
+     * that is already running.
      */
     private List<InputProducerComponent> producers() {
         ESObject root = owner();
@@ -3839,9 +3839,11 @@ public abstract class MovementComponent extends ESComponent
      * polling went with it — including "a mover with no montages to ask never ends a travel early",
      * which was the quiet failure the lookup was said to protect against.
      *
-     * <p>This tree's, not the entity's: a sword hanging off a hand plays its own montages and a
-     * montage of the <i>character's</i> travel must not be confused with one of them. The lookup is
-     * the boundary-respecting one, so a nested prefab's is out of reach for the same reason.
+     * <p>This tree's, not the entity's: a sword mounted beside the character plays its own montages,
+     * and a montage of the <i>character's</i> travel must not be confused with one of them. A
+     * sword <i>nested</i> in the character is part of this tree (doc 42 §7.1), so a blueprint of its
+     * own is within reach; the first in document order is the one asked, and a tree's own blueprint
+     * sits on its root, which comes first.
      *
      * <p>⚠️ From the tree's <b>root</b>, not from this component's own object, which is the one
      * difference from {@link #bodyShape()}: a body shape belongs to whatever object carries the

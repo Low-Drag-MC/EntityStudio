@@ -83,7 +83,6 @@ public final class ESClientComponents {
                 BlockDrawer.INSTANCE);
         // and what each kind looks like in a list — see ComponentIcons for why this is not a field
         // on the type, which is where the display name and the category do live
-        ComponentIcons.register(ESComponents.of("prefab_instance"), Icons.PROJECT);
         ComponentIcons.register(ESComponents.of("skinned_mesh_renderer"), Icons.MESH);
         ComponentIcons.register(ESComponents.of("mesh_renderer"), Icons.MODEL);
         // an item picture for the three that draw items and blocks: no glyph in Icons says "a block",

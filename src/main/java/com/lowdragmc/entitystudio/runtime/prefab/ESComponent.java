@@ -678,9 +678,9 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      * {@code SetComponentTickEnabled}.
      *
      * <p>Per <b>instance</b> and at runtime, where {@link #participatesInTick()} is per class and for
-     * ever. The case it exists for is a component that has finished: a nested prefab reference that
-     * resolved has nothing left to do until somebody changes it, and it can stand down without its
-     * owner knowing anything about it.
+     * ever. The case it exists for is a component that has finished: one waiting for a reference to
+     * resolve has nothing left to do once it has, until somebody changes it, and it can stand down
+     * without its owner knowing anything about it.
      *
      * <p>⚠️ Switching it off does <b>not</b> take the component out of the list, and that is
      * deliberate: the list is rebuilt from {@code structureEpoch}, so leaving and re-entering it would
@@ -713,8 +713,8 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
 
     /**
      * Ticks remaining before the next run. Starts at zero, so a fresh component runs immediately
-     * rather than waiting out its first interval — a nested prefab that took three seconds to appear
-     * because it was authored with a cooldown would be a bug nobody could find.
+     * rather than waiting out its first interval — a component that did nothing for its first three
+     * seconds because it was authored with a slow retry would be a bug nobody could find.
      */
     private short tickCountdown;
 

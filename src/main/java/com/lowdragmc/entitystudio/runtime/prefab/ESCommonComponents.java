@@ -64,11 +64,6 @@ public final class ESCommonComponents {
             return;
         }
         registered = true;
-        shipped(ESComponentType.of("prefab_instance", PrefabInstanceComponent::new)
-                .category(ESComponentType.STRUCTURE)
-                // first: it is what puts new objects in the tree, so anything downstream sees them a
-                // tick sooner than it otherwise would
-                .tickOrder(ESComponentType.TickOrder.STRUCTURE));
         // The renderers hold what to draw and where — facts a server needs and neither of them needs
         // any update to maintain: neither class overrides either hook, so neither is in any list.
         // Drawing is a separate object registered on the client (ComponentDrawers).

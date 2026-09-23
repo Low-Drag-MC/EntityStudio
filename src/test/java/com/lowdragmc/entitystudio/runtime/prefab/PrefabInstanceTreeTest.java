@@ -67,8 +67,8 @@ class PrefabInstanceTreeTest {
         ESObject root = rig("character");
         PrefabInstance tree = adopt(root);
 
-        // a whole branch, built detached and hung on later — which is exactly what a nested prefab
-        // expanding inside PrefabInstanceComponent.updateTick does, long after instantiation
+        // a whole branch, built detached and hung on later — what an author's drop or a line of Java
+        // does to a tree that is already running
         ESObject sword = rig("sword");
         assertWholeTree(sword, null);
         root.findByName("hand.R").addChild(sword);

@@ -11,13 +11,14 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESCommonComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstanceComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -160,107 +161,63 @@ public final class PrefabInstanceGameTest {
     }
 
     /**
-     * <b>A nested prefab is left at the size it was authored, and inherits its parent's transform.</b>
+     * <b>A nested prefab is left at the size it was authored, inherits its parent's transform, and
+     * is there from the moment the prefab holding it is.</b>
      *
-     * <p>⚠️ This is the opposite of what it used to assert, and the reversal is the point. Two
-     * prefabs from two sources used to arrive in two different unit spaces — the Khronos fox 79
+     * <p>⚠️ The size half is the opposite of what it used to assert, and the reversal is the point.
+     * Two prefabs from two sources used to arrive in two different unit spaces — the Khronos fox 79
      * units tall, a Mixamo rig about 1 — so a sword mounted in a fox's hand was a sub-pixel speck
      * unless the ratio of their recorded heights was applied on the way in. The import converts both
      * into blocks now, so there is nothing to convert; and the scale an author puts on the parent
      * has to reach the child, which is what nesting means in Unity and in Unreal.
+     *
+     * <p>The last half is doc 42 §7.3. A nested prefab used to be expanded by a component, on a tick,
+     * one level per tick — the gem in this sword arrived two ticks after the character did, and
+     * everything that looked the tree over in between saw a hand holding nothing. It is placed when
+     * the prefab is read now, so an instance is whole before it has ticked at all.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aNestedPrefabIsRescaledIntoItsHostUnits(GameTestHelper helper) {
+    public static void aNestedPrefabKeepsItsSizeAndIsThereBeforeTheFirstTick(GameTestHelper helper) {
         Map<ResourceLocation, ESObject> library = installLibrary();
+        library.put(id("gem"), imported("gem"));
+        ESObject sword = imported("sword");
+        ESObject socket = new ESObject("socket");
+        sword.addChild(socket);
+        PrefabUtility.instantiatePrefab(socket, id("gem"), library::get);
+        library.put(id("sword"), sword);
         ESObject character = imported("character");
-        // the sword hangs off the character in the character's own asset, which is how a nested
-        // prefab is authored: an object carrying a prefab_instance component
         ESObject hand = new ESObject("hand.R");
         // ⚠️ …and the hand is scaled by half, which is the assertion with teeth: whatever a nested
         // prefab does with its own size, an author's scale above it has to keep applying
         hand.transform().localScale(0.5f, 0.5f, 0.5f);
-        hand.addComponent(new PrefabInstanceComponent()).setPrefabId(id("sword"));
         character.addChild(hand);
-        ESObject sword = imported("sword");
-        ESObject socket = new ESObject("socket");
-        socket.addComponent(new PrefabInstanceComponent()).setPrefabId(id("gem"));
-        sword.addChild(socket);
-        ESObject gem = imported("gem");
+        PrefabUtility.instantiatePrefab(hand, id("sword"), library::get);
         library.put(id("character"), character);
-        library.put(id("sword"), sword);
-        library.put(id("gem"), gem);
 
         PrefabInstance instance = home.instantiate(id("character"));
         assertTrue(helper, "the character instantiated", instance != null);
         ESObject mount = instance.root().findByName("hand.R");
         assertTrue(helper, "the hand came across in the copy", mount != null);
-        instance.updateTick();
 
-        ESObject expandedSword = mount.getComponent(PrefabInstanceComponent.class).expanded();
-        assertTrue(helper, "the sword expanded", expandedSword != null);
+        // not one tick yet
+        ESObject placedSword = mount.childObjects().isEmpty() ? null : mount.childObjects().getFirst();
+        assertTrue(helper, "the sword is in the hand before the first tick",
+                placedSword != null && placedSword.name().equals("sword"));
         assertEq(helper, "the sword keeps its own scale, untouched by nesting",
-                1f, expandedSword.transform().localScale().x, 1e-4f);
+                1f, placedSword.transform().localScale().x, 1e-4f);
         // …and the half on the hand still reaches it, which is what makes the line above a statement
         // about units rather than about the parent being ignored
         assertEq(helper, "and the hand's own scale still applies to it",
-                0.5f, expandedSword.transform().localToWorld().getScale(new org.joml.Vector3f()).x,
+                0.5f, placedSword.transform().localToWorld().getScale(new org.joml.Vector3f()).x,
                 1e-4f);
 
-        // ⚠️ A SECOND tick, and it has to be: the socket's component arrived in the tree during the
-        // first one, and the flat ticking list is built at the top of a tick. Nesting one deep now
-        // costs one tick per level instead of resolving all the way down inside a live walk — which
-        // is the better definition, and is exactly what this line is here to pin.
-        ESObject nestedSocket = expandedSword.childObjects().getFirst();
-        instance.updateTick();
-        ESObject expandedGem = nestedSocket.getComponent(PrefabInstanceComponent.class).expanded();
-        assertTrue(helper, "the gem expanded", expandedGem != null);
-        assertEq(helper, "and so does the one nested inside that",
-                1f, expandedGem.transform().localScale().x, 1e-4f);
-        helper.succeed();
-    }
-
-    /**
-     * <b>One prefab nested twice in one tree: each copy's references stay in that copy.</b>
-     *
-     * <p>Two swords, one on each hand. Every lookup by id is scoped to the tree's root, so if both
-     * swords answered to the same ids the second sword's rig would resolve to the first sword's grip —
-     * a perfectly plausible-looking bone, on the wrong hand. Instantiation keeps ids now, so the
-     * nesting has to hand out new ones itself.
-     */
-    @GameTest(template = "empty")
-    @PrefixGameTestTemplate(false)
-    public static void aPrefabNestedTwiceKeepsEachCopysReferencesInThatCopy(GameTestHelper helper) {
-        Map<ResourceLocation, ESObject> library = installLibrary();   // registers the shipped kinds
-        ESObject sword = imported("sword");
-        ESObject grip = new ESObject("grip");
-        sword.addChild(grip);
-        sword.addComponent(new com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent())
-                .setRootBoneRef(new com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef(grip));
-        ESObject character = imported("character");
-        for (String hand : new String[]{"hand.L", "hand.R"}) {
-            ESObject mount = new ESObject(hand);
-            mount.addComponent(new PrefabInstanceComponent()).setPrefabId(id("sword"));
-            character.addChild(mount);
-        }
-        library.put(id("character"), character);
-        library.put(id("sword"), sword);
-
-        PrefabInstance instance = home.instantiate(id("character"));
-        assertTrue(helper, "the character instantiated", instance != null);
-        instance.updateTick();
-
-        ESObject root = instance.root();
-        for (String hand : new String[]{"hand.L", "hand.R"}) {
-            ESObject expanded = root.findByName(hand).getComponent(PrefabInstanceComponent.class).expanded();
-            assertTrue(helper, "the sword on " + hand + " expanded", expanded != null);
-            ESObject ownGrip = expanded.findByName("grip");
-            ESObject resolved = expanded.getComponent(
-                    com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent.class)
-                    .rootBone().resolve(root);
-            assertTrue(helper, "the sword on " + hand + " is rigged to its own grip, not the other sword's",
-                    resolved == ownGrip);
-        }
+        ESObject placedSocket = placedSword.findByName("socket");
+        ESObject placedGem = placedSocket == null || placedSocket.childObjects().isEmpty()
+                ? null : placedSocket.childObjects().getFirst();
+        assertTrue(helper, "and so is the gem nested inside the sword",
+                placedGem != null && placedGem.name().equals("gem"));
+        assertEq(helper, "at its own size too", 1f, placedGem.transform().localScale().x, 1e-4f);
         helper.succeed();
     }
 
@@ -272,7 +229,7 @@ public final class PrefabInstanceGameTest {
         ESObject template = new ESObject("character");
         template.addComponent(new StateProbe()).value = "angry";
         ESObject silent = new ESObject("silent");
-        silent.addComponent(new PrefabInstanceComponent());   // does not opt in
+        silent.addComponent(new AnimationComponent());   // asset data, and none of it opted in
         template.addChild(silent);
         library.put(id("character"), template);
 
@@ -395,5 +352,43 @@ public final class PrefabInstanceGameTest {
     private static int probeTicks(Entity entity) {
         TickProbe probe = ESEntityRuntime.find(entity, TickProbe.class);
         return probe == null ? 0 : probe.ticks;
+    }
+
+    /**
+     * <b>A nested prefab's components tick from the entity's first tick</b>, in step with the prefab
+     * holding them (doc 42 §7.3).
+     *
+     * <p>A nested prefab used to be expanded by a component, on a tick — after the list of what ticks
+     * had been built for that tick — so everything it carried ran one tick behind the prefab around
+     * it, one more per level. It is placed with the prefab now, so the first list already has it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aNestedPrefabsComponentsTickInStepWithTheirHolder(GameTestHelper helper) {
+        ESComponents.register(TickProbe.TYPE, TickProbe::new);
+        Map<ResourceLocation, ESObject> library = new HashMap<>();
+        ESObject inner = new ESObject("inner");
+        inner.addComponent(new TickProbe());
+        library.put(id("ticking_inner"), inner);
+        ESObject outer = new ESObject("outer");
+        outer.addComponent(new TickProbe());
+        PrefabUtility.instantiatePrefab(outer, id("ticking_inner"), library::get);
+        library.put(id("ticking_outer"), outer);
+        PrefabAssets.installServer(new LibraryStub(library));
+
+        var entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
+        IESEntity.of(entity).addESMount(new ESMount("body", id("ticking_outer"), ESMountFlags.CONTROL_ONLY));
+        ESGameTestHelpers.tick(entity);
+        ESGameTestHelpers.tick(entity);
+
+        PrefabInstance tree = ESEntityRuntime.instance(entity, "body");
+        assertTrue(helper, "the tree was built", tree != null);
+        ESObject nested = tree.root().findByName("inner");
+        assertTrue(helper, "with the nested prefab in it", nested != null);
+        int outerTicks = tree.root().getComponent(TickProbe.class).ticks;
+        assertTrue(helper, "the holder ticked, " + outerTicks + " times", outerTicks > 0);
+        assertEq(helper, "and the nested prefab's component ticked every time it did",
+                outerTicks, nested.getComponent(TickProbe.class).ticks);
+        helper.succeed();
     }
 }

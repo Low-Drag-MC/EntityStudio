@@ -82,15 +82,20 @@ public class HierarchyView extends View {
                     if (req.mode() != TreeList.DropMode.INTO && target.parent() == null) {
                         return false;
                     }
-                    // Derived rows are a view of something else (bone objects mirrored from the
-                    // pose, a nested prefab's content). Moving one, or moving anything under one,
-                    // edits data that is regenerated — and since derived subtrees are skipped by
-                    // serialization, an authored object dropped there would vanish on save.
-                    if (target.isDerived() || (target.parent() != null && target.parent().isDerived())) {
-                        return false;
+                    // A nested prefab's own objects stay where their prefab put them (doc 42 §6.1,
+                    // Unity's "Cannot restructure Prefab instance"): an occurrence can only say
+                    // what it changed, not that one of its source's objects moved. Asked of the
+                    // link, which every object an occurrence placed carries however deep it is —
+                    // the old rule looked two levels up and let a drop three levels in through,
+                    // to vanish on the next save.
+                    if (req.mode() != TreeList.DropMode.INTO && isSourceObject(target)) {
+                        return false;   // among the source's own children, whose order is the source's
+                    }
+                    if (req.mode() == TreeList.DropMode.INTO && isStandIn(target)) {
+                        return false;   // a nested prefab that could not be read saves what it read, nothing more
                     }
                     for (var dragged : req.dragged()) {
-                        if (dragged.getKey().isDerived()) {
+                        if (isSourceObject(dragged.getKey())) {
                             return false;
                         }
                         // can't drop onto self, nor into a node's own subtree
@@ -181,6 +186,21 @@ public class HierarchyView extends View {
 
     public void setEditor(@Nullable ESEditor editor) {
         this.editor = editor;
+    }
+
+    /**
+     * One of a nested prefab's own objects, other than the top of an occurrence — the top is where
+     * this prefab put the occurrence, so it moves like anything of this prefab's.
+     */
+    static boolean isSourceObject(ESObject object) {
+        var link = object.prefabLink();
+        return link != null && !link.isRootOf(object);
+    }
+
+    /** The stand-in for a nested prefab that could not be read. */
+    static boolean isStandIn(ESObject object) {
+        var link = object.prefabLink();
+        return link != null && !link.instance().isPlaced();
     }
 
     public void showPrefab(@Nullable ESObject root) {

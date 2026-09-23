@@ -50,9 +50,10 @@ import java.util.function.BooleanSupplier;
  *
  * <p><b>Trees on one entity are not isolated from each other</b> — a pair of wings must be able to
  * read the boss's mover. That is {@link #entity()}, and it is the <i>only</i> route: a component
- * asking {@code owner().getComponentInChildren} is asking about its own asset and stops at a nested
- * prefab's boundary, while a component asking {@code tree().entity().find} is asking about the whole
- * entity. Two different questions, two different calls, neither one an accident of iteration.
+ * asking {@code owner().getComponentInChildren} is asking about its own tree — nested prefabs
+ * included, since once read they are part of it (doc 42 §7.1) — while a component asking
+ * {@code tree().entity().find} is asking about the whole entity. Two different questions, two
+ * different calls, neither one an accident of iteration.
  */
 public final class PrefabInstance {
 

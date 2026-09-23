@@ -417,13 +417,14 @@ public final class StudioEntityGameTest {
     }
 
     /**
-     * <b>A replicating component inside a <i>nested</i> prefab gets a slot too.</b>
+     * <b>A replicating component inside a <i>nested</i> prefab gets a slot too, from the first tick.</b>
      *
-     * <p>The case the slot cache is one line away from breaking. A nested prefab is expanded by
-     * {@code PrefabInstanceComponent.updateTick} — on a tick, long after the outer tree was
-     * instantiated — so a cache built when the tree set last changed would never have seen it, and a
-     * mover or a blueprint inside a sword would replicate nothing. Nothing would throw and nothing
-     * would log; the component would simply never be sent.
+     * <p>A mover or a blueprint inside a sword that never got a slot would replicate nothing, and
+     * nothing would throw or log; the component would simply never be sent. The slot list is derived
+     * when the set of trees changes, so it sees the nested mover only if the mover is already there.
+     * It used not to be: a nested prefab was expanded by a component on a tick, after the list was
+     * built, and the cache had to notice the tree changing underneath it. It is placed with the
+     * prefab now (doc 42 §7.3), so the first list is already the whole one.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -434,11 +435,8 @@ public final class StudioEntityGameTest {
         var handle = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.of(entity);
         assertTrue(helper, "the tree exists", handle != null);
         ESGameTestHelpers.tick(entity);
-        ESGameTestHelpers.tick(entity);
 
-        // two: the outer prefab's mover, and the one inside the prefab it nests. The second only
-        // exists after PrefabInstanceComponent expanded it on a tick, which is the gap the slot
-        // cache has to notice — without that, this reads 1 and nothing else looks wrong.
+        // two: the outer prefab's mover, and the one inside the prefab it nests
         assertEq(helper, "the nested prefab's mover has a slot of its own",
                 2, handle.replicating().size());
         helper.succeed();

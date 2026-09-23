@@ -4,7 +4,9 @@ import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -16,6 +18,7 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -222,100 +225,125 @@ class ESObjectTest {
         assertEquals(5f, sword.transform().worldPosition().y, 1e-4f);
     }
 
+    // ---- a nested prefab is no wall (doc 42 §7.1) ----
+
+    private static final ResourceLocation NESTED = ResourceLocation.fromNamespaceAndPath("estest", "object_search_nested");
+
     /**
-     * The pose search stops at another prefab's content.
-     *
-     * <p>A mounted prefab with no animation of its own must not adopt the host's skeleton: its
-     * meshes skin to joint names the host does not have, so the palette would be all identity and
-     * the model would draw collapsed at the host's origin.
+     * Places {@code template} under {@code parent} the way reading a prefab does, every object of it
+     * linked to the occurrence — so a search that singled nested content out would have something to
+     * single it out by. Building the same shape by hand would prove nothing about nesting.
      */
-    @Test
-    void poseSearchStopsAtAPrefabBoundary() {
-        ESObject host = new ESObject("host");
-        FakePose hostPose = host.addComponent(new FakePose(twoJointSkeleton()));
-
-        ESObject mount = new ESObject("mount");
-        host.addChild(mount);
-        ESObject nested = new ESObject("nested").setPrefabBoundary(true);
-        mount.addChild(nested);
-        ESObject nestedMesh = new ESObject("nestedMesh");
-        nested.addChild(nestedMesh);
-
-        assertSame(hostPose, mount.findPoseSource(), "the mount itself rides the host's rig");
-        assertNull(nestedMesh.findPoseSource(), "but its content does not");
-        assertNull(nested.findPoseSource());
+    private static ESObject place(ESObject parent, ESObject template) {
+        ESComponents.register(Marker.TYPE, Marker::new);
+        ESComponents.register("fake_pose", () -> new FakePose(twoJointSkeleton()));
+        ESObject placed = PrefabUtility.instantiatePrefab(parent, NESTED, id -> template);
+        assertNotNull(placed);
+        assertTrue(PrefabUtility.isPartOfPrefabInstance(placed), "linked, as a read prefab's would be");
+        return placed;
     }
 
     /**
-     * <b>A nested prefab's content is a different asset, in both directions.</b>
+     * <b>A nested prefab is posed by the nearest pose source</b>: its own if it carries one,
+     * otherwise whatever poses the object it hangs from — how far a Unity Animator reaches.
      *
-     * <p>The rule used to be decided per call site: the pose search honoured boundaries, a mover's
-     * producer walk honoured them, {@code getComponentInChildren} did not. So whether the sword you
-     * are holding could steer you depended on which method the caller reached for — four call sites,
-     * three answers, and no decision anywhere.
-     *
-     * <p>The example is the one that makes it concrete. Hang a sword prefab off {@code hand.R}; the
-     * sword carries a mover of its own, because it is a prefab and prefabs may. Ask the character
-     * what moves it and the honest answer is "nothing here" — <b>not</b> the sword's.
+     * <p>This used to stop at the nested prefab, for a reason that no longer holds: a mesh found the
+     * pose it skinned to by this search, and a model with no animation of its own would have skinned
+     * to the host's joints. A rig is stated now, not searched for (see {@link PoseSourceComponent}).
      */
     @Test
-    void aSearchDownStopsAtANestedPrefab() {
+    void aNestedPrefabIsPosedByTheNearestPoseSource() {
+        ESObject host = new ESObject("host");
+        FakePose hostPose = host.addComponent(new FakePose(twoJointSkeleton()));
+        ESObject mount = new ESObject("mount");
+        host.addChild(mount);
+
+        ESObject bare = new ESObject("bare");
+        bare.addChild(new ESObject("mesh"));
+        ESObject placedBare = place(mount, bare);
+        assertSame(hostPose, placedBare.findByName("mesh").findPoseSource(),
+                "with no pose of its own, it follows the host's");
+
+        ESObject animated = new ESObject("animated");
+        animated.addComponent(new FakePose(twoJointSkeleton()));
+        animated.addChild(new ESObject("mesh"));
+        ESObject placedAnimated = place(mount, animated);
+        IPoseSource its = placedAnimated.getComponent(IPoseSource.class);
+        assertNotNull(its);
+        assertSame(its, placedAnimated.findByName("mesh").findPoseSource(), "with its own, its own");
+    }
+
+    /**
+     * <b>A search down goes straight through a nested prefab.</b>
+     *
+     * <p>It used to stop at the top of one, which is the rule the user overturned for Unity's (doc 42
+     * §7.1): the use that matters most is a character that carries the blueprint, the mover and the
+     * colliders with its model nested inside, and every one of those finds what it works on by
+     * searching down into the model. The price is knowingly paid — a sword hung off a hand is part of
+     * the character's tree, and what the character finds in its tree includes the sword's.
+     */
+    @Test
+    void aSearchDownGoesThroughANestedPrefab() {
         ESObject character = new ESObject("character");
         ESObject hand = new ESObject("hand.R");
         character.addChild(hand);
-        ESObject sword = new ESObject("sword").setPrefabBoundary(true);
-        hand.addChild(sword);
-        Marker inTheSword = sword.addComponent(new Marker());
+        ESObject sword = new ESObject("sword");
+        sword.addComponent(new Marker());
         ESObject gem = new ESObject("gem");
+        gem.addComponent(new Marker());
         sword.addChild(gem);
-        Marker deeperStill = gem.addComponent(new Marker());
+        ESObject placed = place(hand, sword);
 
-        assertNull(character.getComponentInChildren(Marker.class),
-                "the character carries none of its own, and the sword's are the sword's");
-        assertSame(inTheSword, sword.getComponentInChildren(Marker.class),
-                "asked from inside, the nested root is its own");
-        assertSame(deeperStill, gem.getComponentInChildren(Marker.class));
+        assertSame(placed.getComponent(Marker.class), character.getComponentInChildren(Marker.class),
+                "the character finds the sword's, the first one in document order");
+        assertSame(placed.findByName("gem").getComponent(Marker.class),
+                character.getComponentInChildren(Marker.class, marker -> marker.owner() != placed),
+                "and the one deeper inside it");
     }
 
     /** The plural obeys the same rule, or the two would disagree about the same tree. */
     @Test
-    void thePluralSearchStopsThereToo() {
+    void thePluralSearchGoesThroughToo() {
         ESObject character = new ESObject("character");
         Marker mine = character.addComponent(new Marker());
-        ESObject sword = new ESObject("sword").setPrefabBoundary(true);
-        character.addChild(sword);
+        ESObject sword = new ESObject("sword");
         sword.addComponent(new Marker());
+        ESObject gem = new ESObject("gem");
+        gem.addComponent(new Marker());
+        sword.addChild(gem);
+        ESObject placed = place(character, sword);
 
         var found = character.getComponentsInChildren(Marker.class, new java.util.ArrayList<Marker>());
 
-        assertEquals(1, found.size(), "one, and it is this asset's");
-        assertSame(mine, found.getFirst());
+        assertEquals(java.util.List.of(mine, placed.getComponent(Marker.class),
+                placed.findByName("gem").getComponent(Marker.class)), found, "all three, in document order");
     }
 
     /**
-     * <b>And up.</b> A component inside a nested prefab is about that prefab, so it must not reach
-     * past its own root and find the host's — which is the same statement as the one above, seen
-     * from the object that would have been wrong.
+     * <b>And up</b>: something inside a nested prefab finds what the prefab around it carries — the
+     * blueprint inside a nested model finding the character's mover. The nearest one still wins, so
+     * a nested prefab that carries its own is answered by its own.
      */
     @Test
-    void aSearchUpStopsAtItsOwnPrefabRoot() {
+    void aSearchUpGoesPastANestedPrefabsTop() {
         ESObject character = new ESObject("character");
-        Marker theHosts = character.addComponent(new Marker());
+        Marker theCharacters = character.addComponent(new Marker());
         ESObject hand = new ESObject("hand.R");
         character.addChild(hand);
-        ESObject sword = new ESObject("sword").setPrefabBoundary(true);
-        hand.addChild(sword);
-        ESObject gem = new ESObject("gem");
-        sword.addChild(gem);
 
-        assertNull(gem.getComponentInParent(Marker.class),
-                "it is inside the sword, and the sword has none");
-        assertSame(theHosts, hand.getComponentInParent(Marker.class),
-                "the mount point itself is the character's, so it does find one");
+        ESObject bare = new ESObject("sword");
+        bare.addChild(new ESObject("gem"));
+        ESObject placedBare = place(hand, bare);
+        assertSame(theCharacters, placedBare.findByName("gem").getComponentInParent(Marker.class),
+                "a sword that carries none finds the character's");
 
-        Marker theSwords = sword.addComponent(new Marker());
-        assertSame(theSwords, gem.getComponentInParent(Marker.class),
-                "and when the sword does carry one, that is the one it gets");
+        ESObject carrying = new ESObject("sword");
+        carrying.addComponent(new Marker());
+        carrying.addChild(new ESObject("gem"));
+        ESObject placedCarrying = place(hand, carrying);
+        assertSame(placedCarrying.getComponent(Marker.class),
+                placedCarrying.findByName("gem").getComponentInParent(Marker.class),
+                "a sword that carries one is answered by its own");
     }
 
     /**
@@ -344,9 +372,11 @@ class ESObjectTest {
 
     /** A component to look for, carrying nothing. */
     static final class Marker extends ESComponent {
+        static final String TYPE = "estest_object_marker";
+
         @Override
         public String type() {
-            return "marker";
+            return TYPE;
         }
     }
 
@@ -390,18 +420,6 @@ class ESObjectTest {
         assertNotEquals(root.uuid(), copy.uuid());
         assertNotEquals(child.uuid(), copy.childObjects().getFirst().uuid(), "all the way down");
         assertNotEquals(copy.uuid(), copy.childObjects().getFirst().uuid(), "and each its own");
-    }
-
-    /** Derived objects are a view (bone mirrors, nested prefab content), never asset content. */
-    @Test
-    void derivedChildrenAreNotSerialized() {
-        ESObject root = new ESObject("root");
-        root.addChild(new ESObject("real"));
-        root.addChild(new ESObject("bone").setDerived(true));
-
-        ESObject reloaded = ESObject.deserialize(root.serialize());
-        assertEquals(1, reloaded.childObjects().size());
-        assertEquals("real", reloaded.childObjects().getFirst().name());
     }
 
     @Test

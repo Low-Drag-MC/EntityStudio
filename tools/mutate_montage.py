@@ -808,11 +808,9 @@ GAMETEST_MUTATIONS = [
      "            var mover = interrupted ? hostMover() : null;\n"
      "            boolean byRequest = carriedByRequest;\n"),
 
-    # re-anchored 2026-09-05 when the variable kinds became a registry (doc 24 §12.9)
-    ("a reference variable does not follow the prefab's uuid remap",
-     "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
-     "                entry.setValue(ScriptVariableKinds.wrap(kind, kind.remap(stored, oldToNew), null));\n",
-     ""),
+    # (a reference variable following a remap is no longer the script's to do: since doc 42 P0.3
+    # every reference is re-pointed on the saved data, by ESReferences, for every component at once —
+    # tools/mutate_prefab_nesting.py carries that, a GameTest entry included)
 
     ("only one script component fits on an object",
      "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/ESCommonComponents.java",
@@ -976,10 +974,11 @@ GAMETEST_MUTATIONS = [
      "            ctx.setOutput(\"enabled\", component != null && component.isEnabled());\n",
      "            ctx.setOutput(\"enabled\", component != null);\n"),
 
-    ("a component reference resolves to the first of its type, whatever its index",
+    # re-anchored 2026-09-24: a component reference names the component's own id now (doc 42 P0.2)
+    ("a component reference resolves to the first component on its object, whatever its id",
      "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/ESComponentRef.java",
-     "                if (seen == index) {\n                    return candidate;\n                }\n                seen++;\n",
-     "                return candidate;\n"),
+     "            if (component.equals(candidate.id())) {\n                return candidate;\n            }\n",
+     "            return candidate;\n"),
 
     ("an asset variable is saved as a plain constant, not as an asset",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptVariableKinds.java",

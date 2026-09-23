@@ -828,10 +828,18 @@ public final class EsUiTest {
         return total[0];
     }
 
-    /** Objects that are part of the asset; nested prefab content and other derived nodes are not. */
+    /**
+     * Objects this prefab saves as objects of its own. What a nested prefab placed is not among them:
+     * the prefab saves that as a record (doc 42 §3), although what the occurrence added is its own.
+     */
     public static int countAuthored(ESObject object) {
-        if (object.isDerived()) {
-            return 0;
+        var link = object.prefabLink();
+        if (link != null) {
+            int added = 0;
+            for (ESObject child : object.childObjects()) {
+                added += countAuthored(child);
+            }
+            return added;
         }
         int total = 1;
         for (ESObject child : object.childObjects()) {

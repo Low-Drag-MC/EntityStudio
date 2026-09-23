@@ -22,10 +22,12 @@ import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.movement.ReplayBackend;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -322,24 +324,27 @@ public final class InputProducerGameTest {
     }
 
     /**
-     * A producer inside another prefab's content steers that prefab, not whatever it hangs on.
+     * <b>A producer inside a nested prefab is asked</b> (doc 42 §7.1).
      *
-     * <p>A sword prefab under {@code hand.R} is another asset with its own components; if the outer
-     * mover swept the whole subtree it would be driven by the sword. {@code ESObject} marks that
-     * frontier — {@code PrefabInstanceComponent} sets it on the content it expands — and the
-     * producer walk stops there, exactly as the pose search does.
+     * <p>This used to assert the opposite: the producer walk stopped at a nested prefab, so a sword
+     * under {@code hand.R} could not steer the character holding it. The user overturned that for
+     * Unity's rule — once a prefab is read, a nested one is part of its tree and every search goes
+     * through it — because the use that matters is a character with its model, and whatever the model
+     * carries, nested inside. The price is knowingly paid: a sword that steers, hung off a hand, steers
+     * whoever holds it.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aProducerBeyondAPrefabBoundaryIsNotAsked(GameTestHelper helper) {
+    public static void aProducerInsideANestedPrefabIsAsked(GameTestHelper helper) {
         registerTestTypes();
         StudioEntity entity = spawn(helper);
+        ResourceLocation nestedRef = ResourceLocation.fromNamespaceAndPath("estest", "producer_nested");
+        ESObject nestedTemplate = new ESObject("nested");
+        nestedTemplate.addComponent(new ScriptedProducer().named("nested").asking(1f, 0f, MoveFlags.NONE));
         MoverPrefabs.giveBody(entity, () -> {
             ESObject root = new ESObject("Outer");
             root.addComponent(new CharacterMovementComponent());
-            ESObject nested = new ESObject("nested").setPrefabBoundary(true);
-            nested.addComponent(new ScriptedProducer().named("nested").asking(1f, 0f, MoveFlags.NONE));
-            root.addChild(nested);
+            PrefabUtility.instantiatePrefab(root, nestedRef, ref -> nestedTemplate);
             return root;
         });
         MovementComponent mover = ESEntityRuntime.mover(entity);
@@ -350,9 +355,10 @@ public final class InputProducerGameTest {
 
         ScriptedProducer.CALLS.clear();
         ESGameTestHelpers.tick(entity);
-        assertTrue(helper, "the nested producer was never asked, calls were "
-                + ScriptedProducer.CALLS, ScriptedProducer.CALLS.isEmpty());
-        assertEq(helper, "so the outer mover is standing still", 0f, mover.horizontalSpeed(), 1e-4f);
+        assertTrue(helper, "the nested producer was asked, calls were " + ScriptedProducer.CALLS,
+                ScriptedProducer.CALLS.contains("nested"));
+        assertTrue(helper, "and the outer mover moved, got " + mover.horizontalSpeed(),
+                mover.horizontalSpeed() > 0.5f);
         helper.succeed();
     }
 
@@ -361,8 +367,8 @@ public final class InputProducerGameTest {
      *
      * <p>The list is cached against {@code ESObject.structureEpoch}, because walking the objects
      * every tick on every driven mover is the kind of cost that only shows up at a thousand of them.
-     * A cache that never invalidates is worse than no cache: the nested prefab case expands
-     * <i>during</i> a tick, so the shape genuinely does change under it, and the failure is a
+     * A cache that never invalidates is worse than no cache: a script or a line of Java can add a
+     * component to a running tree, so the shape genuinely does change under it, and the failure is a
      * producer that exists and is silently never asked.
      */
     @GameTest(template = "empty")

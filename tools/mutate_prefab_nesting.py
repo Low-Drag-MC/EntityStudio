@@ -292,6 +292,29 @@ MUTATIONS = [
      NESTING + "PrefabTemplates.java",
      "            if (!cutByALoop.remove(id)) {",
      "            if (cutByALoop.remove(id) || true) {"),
+
+    # ---- P2: a nested prefab is no wall (doc 42 §7.1) ---------------------------------------------
+    # The runtime copy carries no links, so the old boundary coming back could only ever bite on a
+    # tree that has them — an editor document, which is what these tests build.
+    ("*ESObjectTest*",
+     "the search down stops at a nested prefab again",
+     PREFAB + "ESObject.java",
+     "        for (int i = 0; i < children.size(); i++) {\n            T found = children.get(i).getComponentInChildren(type, accept);",
+     "        for (int i = 0; i < children.size(); i++) {\n"
+     "            if (children.get(i).prefabLink() != null && children.get(i).prefabLink().isRootOf(children.get(i))) continue;\n"
+     "            T found = children.get(i).getComponentInChildren(type, accept);"),
+
+    ("*ESObjectTest*",
+     "the plural search stops at a nested prefab again",
+     PREFAB + "ESObject.java",
+     "            children.get(i).getComponentsInChildren(type, out);",
+     "            if (children.get(i).prefabLink() == null || !children.get(i).prefabLink().isRootOf(children.get(i))) children.get(i).getComponentsInChildren(type, out);"),
+
+    ("*ESObjectTest*",
+     "the search up stops at the top of a nested prefab again",
+     PREFAB + "ESObject.java",
+     "        for (ESObject object = this; object != null; object = object.parent) {",
+     "        for (ESObject object = this; object != null; object = object.prefabLink() != null && object.prefabLink().isRootOf(object) ? null : object.parent) {"),
 ]
 
 # (label, path, old, new)
@@ -302,13 +325,23 @@ GAMETEST_MUTATIONS = [
      "            standIn.setId(component.id());\n            addComponent(standIn);",
      "            addComponent(standIn);"),
 
-    # ---- P0.3 ----
-    ("the old nesting keeps ids, so two copies of one prefab in a tree answer to the same ones",
-     PREFAB + "PrefabInstanceComponent.java",
-     "        ESObject content = instantiated.copyWithNewIds();",
-     "        ESObject content = instantiated;"),
+    # (P0.3's entry — the old nesting component handing out new ids — went with the component in P2;
+    # the same statement is pinned by the bake's XOR ids, here and in the JUnit table)
+
+    # ---- P0.3, on real components: the saved data of every kind is re-pointed, a script's included ----
+    ("a copy with new ids leaves every component's references naming the originals",
+     PREFAB + "ESObject.java",
+     "            public CompoundTag componentData(ESObject original, ESComponent component, CompoundTag data) {\n"
+     "                return ESReferences.remap(data, remap);",
+     "            public CompoundTag componentData(ESObject original, ESComponent component, CompoundTag data) {\n"
+     "                return data;"),
 
     # ---- P1, on real files and real components ----
+    ("a placed object answers to its source id, so a rig nested twice is rigged to one grip",
+     NESTING + "PrefabBaker.java",
+     "            template.forEachInSubtree(object -> ids.put(object.uuid(), xor(record.instance(), object.uuid())));",
+     "            template.forEachInSubtree(object -> ids.put(object.uuid(), object.uuid()));"),
+
     ("a positional override of an annotated array lands on the wrong slot",
      NESTING + "NbtPatch.java",
      "        return index == list.size() ? list.addTag(index, copy) : list.setTag(index, copy);",

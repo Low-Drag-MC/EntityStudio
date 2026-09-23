@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import net.minecraft.nbt.CompoundTag;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.util.Set;
@@ -19,11 +18,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * visibly — it just empties everyone's saved prefabs.
  */
 class PrefabNbtContractTest {
-
-    @BeforeAll
-    static void registerTypes() {
-        ESComponents.register("prefab_instance", PrefabInstanceComponent::new);
-    }
 
     @Test
     void keySetIsStable() {

@@ -46,7 +46,6 @@ class PrefabInstanceTest {
 
     @BeforeEach
     void setUp() {
-        ESComponents.register("prefab_instance", PrefabInstanceComponent::new);
         ESComponents.register("state_probe", StateProbe::new);
         library.clear();
     }

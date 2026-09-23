@@ -143,9 +143,7 @@ public final class PrefabWriter {
             compareComponents(source, object);
             compareChildren(source, object);
             for (ESObject child : source.childObjects()) {
-                if (!child.isDerived()) {
-                    compare(child, source);
-                }
+                compare(child, source);
             }
         }
 
@@ -189,9 +187,6 @@ public final class PrefabWriter {
         private void compareChildren(ESObject source, ESObject object) {
             UUID after = null;
             for (ESObject child : object.childObjects()) {
-                if (child.isDerived()) {
-                    continue;
-                }
                 PrefabLink link = child.prefabLink();
                 if (link != null && link.instance() == handle) {
                     after = link.source();   // one of the source's own; compare() visits it

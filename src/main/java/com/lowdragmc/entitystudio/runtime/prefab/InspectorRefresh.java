@@ -41,7 +41,7 @@ public final class InspectorRefresh {
      * see {@link #whileLoading()}.
      *
      * <p>A depth rather than a flag because the scopes nest: a prefab's tree deserializes an object,
-     * which deserializes a component, and a nested prefab expands inside that.
+     * which deserializes a component, and a nested prefab is placed inside that.
      *
      * <p>⚠️⚠️ <b>Per thread, and that is the bug this used to be.</b> It was one process-wide
      * {@code int}, and <b>both sides of a single-player game deserialize components</b> — the

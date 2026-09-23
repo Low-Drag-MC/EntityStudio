@@ -50,17 +50,15 @@ class ESCommonComponentsTest {
     /**
      * Ordering is declared where it matters and nowhere else.
      *
-     * <p>Not "these are the four numbers" — that would just restate the registration file. What is
-     * worth pinning is the one relation the flat list exists for: whatever reads the movement runs
-     * after the movement decided, and the structure that puts objects in the tree runs before either.
+     * <p>Not "these are the numbers" — that would just restate the registration file. What is worth
+     * pinning is the one relation the flat list exists for: whatever reads the movement runs after
+     * the movement decided.
      */
     @Test
     void movementIsDecidedBeforeAnimationReadsIt() {
-        int structure = ESComponents.of("prefab_instance").tickOrder();
         int movement = ESComponents.of("character_movement").tickOrder();
         int animation = ESComponents.of("animation_blueprint").tickOrder();
 
-        assertTrue(structure < movement, "expanding a nested prefab comes first");
         assertTrue(movement < animation, "a graph that read the mover before it ran would be a tick "
                 + "behind, which looks exactly like animation blending");
     }

@@ -44,9 +44,9 @@ import java.util.Comparator;
  *
  * <h2>⚠️ The list is a snapshot, and that is safe for one specific reason</h2>
  *
- * <p>Components legitimately restructure the tree from inside their own update — a nested prefab
- * expands during {@code PrefabInstanceComponent}'s — so the array being iterated can name a component
- * that has since been detached. It is not re-derived to cope with that, and it does not have to be:
+ * <p>Components legitimately restructure the tree from inside their own update — a script adding or
+ * removing an object — so the array being iterated can name a component that has since been
+ * detached. It is not re-derived to cope with that, and it does not have to be:
  * leaving a tree pushes {@link ESComponent#onDisable()} through the subtree, and the flag that push
  * maintains is the same flag the poll gates on. A component that stopped running this pass is skipped
  * this pass, without anything having to notice that the list changed underneath it.
@@ -142,10 +142,8 @@ public final class ESUpdateList {
     /**
      * Adds every component of one tree that takes part in this phase, in document order.
      *
-     * <p><b>Including a nested prefab's content</b>, which the boundary-respecting searches skip. A
-     * nested prefab's components are entity data like any other: they are saved, they are sent, and a
-     * sword that stopped ticking because it was somebody else's asset would be a sword that never
-     * resolved its own nested gem.
+     * <p><b>Including a nested prefab's content</b>: once a prefab is read, a nested one is part of its
+     * tree (doc 42 §7.1), and its components tick like any other.
      */
     public void add(ESObject root) {
         collect(root);

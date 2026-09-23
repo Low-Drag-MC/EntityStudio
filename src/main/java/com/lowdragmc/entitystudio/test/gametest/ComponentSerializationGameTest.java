@@ -10,7 +10,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstanceComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIBlendMode;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIFacing;
@@ -264,18 +263,6 @@ public final class ComponentSerializationGameTest {
         helper.succeed();
     }
 
-    @GameTest(template = "empty")
-    @PrefixGameTestTemplate(false)
-    public static void prefabInstanceCarriesItsReference(GameTestHelper helper) {
-        registerTypes();
-        PrefabInstanceComponent nested = new PrefabInstanceComponent();
-        nested.setPrefabId(ResourceLocation.parse("estest:sword"));
-
-        PrefabInstanceComponent reloaded = (PrefabInstanceComponent) roundTrip(helper, nested);
-        assertEq(helper, "prefab", "estest:sword", reloaded.prefabRef());
-        helper.succeed();
-    }
-
     /**
      * A whole tree, through the envelope {@code ESObject} writes.
      *
@@ -295,8 +282,7 @@ public final class ComponentSerializationGameTest {
         renderer.setBones(new ESObject[]{bone});
         ESObject hand = new ESObject("Hand");
         bone.addChild(hand);
-        hand.addComponent(new PrefabInstanceComponent())
-                .setPrefabId(ResourceLocation.parse("estest:sword"));
+        hand.addComponent(new MeshRendererComponent()).setMeshName("file(sword)");
 
         ESObject reloaded = ESObject.deserialize(root.serialize());
         assertEq(helper, "tree shape", 1, reloaded.childObjects().size());
@@ -309,8 +295,8 @@ public final class ComponentSerializationGameTest {
 
         ESObject reloadedHand = reloaded.findByName("Hand");
         assertTrue(helper, "hand survived", reloadedHand != null);
-        assertEq(helper, "nested prefab", "estest:sword",
-                reloadedHand.getComponent(PrefabInstanceComponent.class).prefabRef());
+        assertEq(helper, "a component two levels down", "file(sword)",
+                reloadedHand.getComponent(MeshRendererComponent.class).meshName());
         helper.succeed();
     }
 
@@ -330,7 +316,7 @@ public final class ComponentSerializationGameTest {
     @PrefixGameTestTemplate(false)
     public static void everyComponentTypeExistsOnTheServer(GameTestHelper helper) {
         com.lowdragmc.entitystudio.runtime.prefab.ESCommonComponents.register();
-        for (String type : new String[]{"prefab_instance", "mesh_renderer", "skinned_mesh_renderer",
+        for (String type : new String[]{"mesh_renderer", "skinned_mesh_renderer",
                 "animation", "animation_blueprint", "character_movement"}) {
             assertTrue(helper, "the server can build a '" + type + "'",
                     com.lowdragmc.entitystudio.runtime.prefab.ESComponents.create(type) != null);
@@ -355,8 +341,7 @@ public final class ComponentSerializationGameTest {
     public static void unknownComponentTypesKeepTheirData(GameTestHelper helper) {
         registerTypes();
         ESObject object = new ESObject("o");
-        object.addComponent(new PrefabInstanceComponent())
-                .setPrefabId(ResourceLocation.parse("estest:known"));
+        object.addComponent(new MeshRendererComponent()).setMeshName("file(known)");
         CompoundTag tag = object.serialize();
         CompoundTag unknown = new CompoundTag();
         unknown.putString("type", "from_a_mod_we_do_not_have");
@@ -368,7 +353,7 @@ public final class ComponentSerializationGameTest {
 
         ESObject reloaded = ESObject.deserialize(tag);
         assertEq(helper, "both components are there", 2, reloaded.components().size());
-        assertEq(helper, "the known one is itself", "prefab_instance",
+        assertEq(helper, "the known one is itself", "mesh_renderer",
                 reloaded.components().getFirst().type());
         assertEq(helper, "and the unknown one still reports its own type",
                 "from_a_mod_we_do_not_have", reloaded.components().get(1).type());

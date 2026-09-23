@@ -53,9 +53,10 @@ import java.util.List;
  * object). Keep an id or a reference across ticks, not one of these.
  *
  * <p><b>The searches say which way they go.</b> {@code getComponentInChildren} and
- * {@code getComponentInParent} stop at a nested prefab's root from opposite sides and are not
- * interchangeable (README §3.0.3). A node that searches upward says so in its name; the ones that
- * search downward are the {@code Get ESComponent}s that already existed.
+ * {@code getComponentInParent} answer different questions — what is under me, what am I inside —
+ * and are not interchangeable, even though neither stops at a nested prefab any more (doc 42 §7.1).
+ * A node that searches upward says so in its name; the ones that search downward are the
+ * {@code Get ESComponent}s that already existed.
  */
 public final class EsPrefabNodes {
 

@@ -15,7 +15,7 @@ import java.util.Arrays;
  * <p>A slot is a position, so the two sides have to agree about what is in each one. They usually
  * do, and then the message is applied where it arrives. They can legitimately disagree for a tick —
  * a mount arrives in the pairing bundle and its prefab is instantiated by the entity tick that
- * follows, a nested prefab expands — and during that window the server's slot 0 and this side's slot
+ * follows, a component adds objects from its own tick — and during that window the server's slot 0 and this side's slot
  * 0 can be different components. Each message therefore carries the shape its slot numbers were
  * numbered against ({@code ESEntityRuntime.shapeHash}); a mismatch is <b>held, not
  * applied</b>, because decoding it would interpret one component's field mask against another

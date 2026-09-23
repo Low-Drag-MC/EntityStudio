@@ -35,7 +35,7 @@ import java.util.List;
  * <h2>One search, stated once</h2>
  *
  * <p>{@link #component} looks at the target object's own components first and then <b>down</b>,
- * depth-first, stopping at a nested prefab's root ({@code getComponentInChildren}). That is one
+ * depth-first, nested prefabs included ({@code getComponentInChildren}, doc 42 §7.1). That is one
  * decision for every node rather than one per node: before this, montage and animation-variable
  * nodes searched down, the FX nodes looked only at the object's own components, and which you got
  * depended on which node you had picked up — the shape README §3.0.3 names ("five traversals, three

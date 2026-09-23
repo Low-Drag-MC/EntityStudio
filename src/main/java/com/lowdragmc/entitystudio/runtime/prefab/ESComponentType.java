@@ -41,7 +41,6 @@ import java.util.function.Supplier;
 public final class ESComponentType {
 
     /** Categories the Add Component menu groups by. Lang keys, not an enum — add-ons need their own. */
-    public static final String STRUCTURE = "es.category.structure";
     public static final String RENDERING = "es.category.rendering";
     public static final String ANIMATION = "es.category.animation";
     public static final String MOVEMENT = "es.category.movement";
@@ -58,6 +57,13 @@ public final class ESComponentType {
      * is what the body <i>is</i> and <i>can do</i>, which every other category asks it about.
      */
     public static final String GAMEPLAY = "es.category.gameplay";
+    /**
+     * Where a kind that names no category is listed — Unity's Miscellaneous. It used to be
+     * "Structure", which was the nested prefab component's category and a fallback by accident;
+     * that component is gone (doc 42 §7.2), and a folder called Structure holding whatever an add-on
+     * forgot to categorise said something untrue about all of it.
+     */
+    public static final String MISCELLANEOUS = "es.category.miscellaneous";
 
     /**
      * Where a kind of component sits in a tick, lower first — Unreal's {@code ETickingGroup} with the
@@ -72,8 +78,6 @@ public final class ESComponentType {
      * lang keys: somebody else's component has to be able to sit between two of ours.
      */
     public static final class TickOrder {
-        /** Anything that changes the shape of the tree — nested prefabs expanding. */
-        public static final int STRUCTURE = -200;
         /** Movement, which almost everything else is downstream of. */
         public static final int MOVEMENT = -100;
         /** Where a kind that says nothing lands. */
@@ -124,7 +128,7 @@ public final class ESComponentType {
     @Nullable
     private final Supplier<ESComponent> factory;
     private String displayName;
-    private String category = STRUCTURE;
+    private String category = MISCELLANEOUS;
     private boolean allowsMultiple;
     private boolean clientOnly;
     private List<String> companions = List.of();
@@ -143,8 +147,8 @@ public final class ESComponentType {
     /**
      * Declares a type. Chain the setters, then hand it to {@link ESComponents#register}.
      *
-     * <p>Defaults are today's behaviour exactly: unique per object, category "structure", and the id
-     * as the label — so a type that declares nothing behaves as it always did.
+     * <p>Defaults are what a type that declares nothing gets: unique per object, listed under
+     * {@link #MISCELLANEOUS}, and the id as the label.
      */
     public static ESComponentType of(String id, Supplier<? extends ESComponent> factory) {
         @SuppressWarnings("unchecked")

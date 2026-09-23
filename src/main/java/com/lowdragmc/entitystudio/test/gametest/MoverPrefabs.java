@@ -175,8 +175,8 @@ public final class MoverPrefabs {
     /**
      * Attaches a prefab that <b>contains another prefab</b>, each with a mover.
      *
-     * <p>The nested one is expanded by {@code PrefabInstanceComponent} on a tick, not at
-     * instantiation — which is the gap anything caching the tree's shape has to notice.
+     * <p>The nested one is placed into the outer template the way reading a prefab places the ones it
+     * holds (doc 42 §4), so an instance carries both movers from the moment it exists.
      */
     @Nullable
     public static com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance giveNesting(Entity entity) {
@@ -186,7 +186,7 @@ public final class MoverPrefabs {
         return com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(entity, MOUNT);
     }
 
-    /** An outer prefab carrying a mover and a socket that expands into a second one. */
+    /** An outer prefab carrying a mover and, on a socket, an occurrence of a second one. */
     private record NestingResolver() implements PrefabAssets.Resolver {
 
         @Override
@@ -195,9 +195,9 @@ public final class MoverPrefabs {
                 ESObject root = new ESObject("Outer");
                 root.addComponent(new CharacterMovementComponent());
                 ESObject socket = new ESObject("socket");
-                socket.addComponent(new com.lowdragmc.entitystudio.runtime.prefab.PrefabInstanceComponent())
-                        .setPrefabId(NESTED_REF);
                 root.addChild(socket);
+                com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility.instantiatePrefab(
+                        socket, NESTED_REF, this::prefabTemplate);
                 return root;
             }
             if (NESTED_REF.equals(ref)) {

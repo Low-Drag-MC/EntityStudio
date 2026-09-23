@@ -104,8 +104,7 @@ public final class StudioProfiler {
      *                              had an empty {@code updateTick} and were virtual-called into once
      *                              per instance per tick. A class that does not override the hook is
      *                              not in the ticking list at all — which is now read off the class
-     *                              rather than declared. A sixth stands itself down once it has resolved
-     *                              ({@code PrefabInstanceComponent}).
+     *                              rather than declared.
      *
      *                              <p>⚠️ It is a <b>count, not a cost</b>. The tick time beside it is
      *                              dominated by what the movement solver and {@code entity.move()} do

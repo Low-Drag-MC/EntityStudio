@@ -26,7 +26,7 @@ import java.util.Map;
  * boss's mover to blend at its real speed. This class is that channel, and it is the only one:
  *
  * <pre>
- * owner().getComponentInChildren(T)   "what is in MY asset"    — one tree, stops at a nested prefab
+ * owner().getComponentInChildren(T)   "what is in MY asset"    — one tree, nested prefabs included
  * tree().entity().find(T)             "what is on this ENTITY" — every mount, CONTROL first
  * tree().host()                       the Minecraft entity itself
  * </pre>
@@ -459,10 +459,11 @@ public final class ESEntityRuntime {
         }
         int componentTicks = ticking.runTick();
 
-        // AFTER the pump, and that is the whole point: a nested prefab expands inside
-        // PrefabInstanceComponent.updateTick, so a tree gains objects — and possibly replicating
-        // components — on a tick long after it was instantiated. Rebuilding only when the set of
-        // trees changed would leave those components without a slot for ever, silently.
+        // AFTER the pump, and that is the whole point: a component may add objects — and possibly
+        // replicating components — to its tree from inside its own tick, long after the tree was
+        // instantiated. Rebuilding only when the set of trees changed would leave those components
+        // without a slot for ever, silently. (A nested prefab is not one of those any more: it is
+        // placed when the prefab is read, so its components are in the tree from the first tick.)
         int after = shapeEpoch(mounts);
         if (after != builtShape) {
             builtShape = after;
@@ -537,10 +538,10 @@ public final class ESEntityRuntime {
      * against it, as {@code MovementComponent.bodyShape()} memoises against one tree's
      * {@code structureEpoch}.
      *
-     * <p><b>Computed now rather than handed back from the last reconcile.</b> A nested prefab
-     * expands <i>during</i> the tick's pump ({@code PrefabInstanceComponent.updateTick}), which is
-     * exactly when components move around and exactly when the recorded value is still the previous
-     * tick's. Recomputing is a field read per mount, which is what it is replacing a tree walk with.
+     * <p><b>Computed now rather than handed back from the last reconcile.</b> A component may add
+     * objects to its tree <i>during</i> the tick's pump, which is exactly when components move
+     * around and exactly when the recorded value is still the previous tick's. Recomputing is a
+     * field read per mount, which is what it is replacing a tree walk with.
      *
      * <p>⚠️ <b>Two changes are invisible to it, and a consumer has to cover them itself.</b>
      * <ul>
@@ -649,8 +650,8 @@ public final class ESEntityRuntime {
      * A fingerprint of the slot list's component types, in slot order.
      *
      * <p><b>Two sides that disagree about the tree must not exchange deltas.</b> A slot is a
-     * position, and the two sides are allowed to differ for a tick — a mount arrives, a nested
-     * prefab expands — during which the server's slot 0 and the client's slot 0 can be different
+     * position, and the two sides are allowed to differ for a tick — a mount arrives on one before
+     * the other, a component adds objects from its own tick — during which the server's slot 0 and the client's slot 0 can be different
      * components. The frame length stops that from corrupting the slots <i>after</i> it; nothing
      * stopped the mask being interpreted against the wrong schema and one component's bytes being
      * decoded into another's. A full snapshot carries a per-slot schema digest and is safe; a delta
@@ -798,11 +799,9 @@ public final class ESEntityRuntime {
     }
 
     /**
-     * Every replicating component of a whole tree, <b>including nested prefabs' content</b>.
-     *
-     * <p>Deliberately not the boundary-respecting search: a nested prefab's components are entity
-     * data too, they are saved and sent like any other, and a slot number that skipped them would
-     * mean different things on the two sides the moment one expanded.
+     * Every replicating component of a whole tree, <b>including nested prefabs' content</b> — which
+     * every search includes now (doc 42 §7.1); this walk always did, because a nested prefab's
+     * components are entity data too, saved and sent like any other.
      */
     private static void collectSlots(ESObject object, List<ESComponent> into) {
         List<ESComponent> components = object.components();
