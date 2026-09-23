@@ -3,13 +3,16 @@ package com.lowdragmc.entitystudio.runtime.control;
 import com.lowdragmc.entitystudio.runtime.input.ActionInstance;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
 import com.lowdragmc.entitystudio.core.movement.OrientationPolicy;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.input.ActionSource;
+import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.input.ScriptInputHost;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
@@ -98,6 +101,18 @@ import org.joml.Vector3f;
  * its example character ({@link #orientRotationToMovement}, {@link #maintainLastInputOrientation}),
  * applied after the script so a script's own {@code Orient To} wins.
  *
+ * <h2>Extending it from Java</h2>
+ *
+ * <p>Subclass it, and register the subclass under its own id with {@link #declare}. Then override
+ * the narrowest of:
+ * <ul>
+ *   <li>{@link #produceOrientation} — face some other way; everything else is still gathered;</li>
+ *   <li>{@link #onProduceInput} — Unreal's {@code OnProduceInput}: call super and change what it
+ *       gathered, or gather it yourself;</li>
+ *   <li>{@link #onSteeringInterrupted} — forget whatever your own rule remembers.</li>
+ * </ul>
+ * <p>{@link #produceInput} is final, as Unreal's entry is marked "do not override".
+ *
  * <h2>Not persisted, not replicated — except the authoring</h2>
  *
  * <p>The script reference and the declared flags are the prefab; what was pressed a tick ago is not.
@@ -129,6 +144,38 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
     }
 
     /**
+     * <b>The component type a player input component is declared with</b> — this class's, and the
+     * one a subclass registers under its own id:
+     *
+     * <pre>{@code
+     * ESComponents.register(PlayerInputComponent.declare("mymod:lock_on_input", LockOnInput::new));
+     * }</pre>
+     *
+     * <p>⚠️⚠️ Through here rather than {@code ESComponents.register(id, factory)}, because what is
+     * declared is not decoration. {@code FrameVisibility.ALWAYS} is what runs the scripts in first
+     * person at all (nothing draws the local player's own tree, so the default visibility would
+     * never call {@link #updateFrame} for the person holding the mouse), and the companions are what
+     * make a freshly added component actually bind a key. A subclass registered the short way
+     * would lose both, silently.
+     *
+     * <p>The subclass must answer its own id from {@link #type()}; that is checked here, on a sample,
+     * because a subclass that inherits this class's answer saves as {@code player_input} and loads
+     * back as this class — with every override gone and nothing to say so.
+     */
+    public static ESComponentType declare(String id, Supplier<? extends PlayerInputComponent> factory) {
+        String answered = factory.get().type();
+        if (!id.equals(answered)) {
+            throw new IllegalStateException("a player input component declared as '" + id
+                    + "' answers '" + answered + "' from type(); override type() to return its own"
+                    + " id, or it will save as the base component and load back as one");
+        }
+        return ESComponentType.of(id, factory)
+                .category(ESComponentType.CONTROL)
+                .frameVisibility(ESComponentType.FrameVisibility.ALWAYS)
+                .companions(InputContextComponent.TYPE, ControllerComponent.TYPE);
+    }
+
+    /**
      * The bit a registered name claimed, or 0 for a name nothing registered.
      *
      * <p>⚠️ <b>This used to be a list of names on this component, numbered by their order in it.</b>
@@ -145,11 +192,58 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
     }
 
     // ---- producing ----
+    //
+    // ⭐ Three layers, in Unreal's shape (MoverExamplesCharacter.h:60-68, .cpp:138-146):
+    //
+    //   produceInput          final. ProduceInput_Implementation, "Do not override". Bookkeeping that
+    //                         has to hold however a subclass produces: noticing interrupted steering.
+    //   onProduceInput        protected. OnProduceInput, "override for native types". The whole of
+    //                         what this component asks for; call super and change what it gathered,
+    //                         or don't and gather it yourself.
+    //   produceOrientation    protected. The orientation block of that same method
+    //                         (MoverExamplesCharacter.cpp:221-246), split out so a subclass that only
+    //                         faces differently does not have to take the rest of the method with it.
+    //
+    // ⚠️ The third layer is ours. Unreal's example has the block inline and a subclass that wants a
+    // different facing overrides OnProduceInput and overwrites OrientationIntent after Super — which
+    // still works here, since the builder's facing is last-writer-wins.
 
     /**
-     * <b>States where the controller is looking, then runs whichever input events fired.</b>
+     * <b>The entry, not the extension point</b> — override {@link #onProduceInput} instead.
      *
-     * <p>The two halves answer two different questions and only one of them belongs in a graph:
+     * <p>Final because what it does has to hold for every subclass: it notices a tick this component
+     * had nothing to say for, and tells {@link #onSteeringInterrupted} before the next one it does.
+     * "Had nothing to say" is measured on the builder ({@link MoveIntentBuilder#contributions()})
+     * rather than asked of the subclass, so an override cannot get it wrong by forgetting to report.
+     */
+    @Override
+    public final void produceInput(int simTick, MoveIntentBuilder out) {
+        if (simTick != lastProducedTick + 1 && !interruptionReported) {
+            // A gap in the ticks this answered for is steering that was interrupted — a driver who
+            // got off, a prediction session that restarted its numbering, a tick nothing was asked.
+            // Anything remembered belongs to the request that ended. ONCE per gap, however long
+            // the gap is: a component with no script is silent every tick, and a hook promised
+            // "steering stopped" should not hear it twenty times a second.
+            onSteeringInterrupted();
+            interruptionReported = true;
+        }
+        int before = out.contributions();
+        onProduceInput(simTick, out);
+        if (out.contributions() != before) {
+            lastProducedTick = simTick;
+            interruptionReported = false;
+        }
+    }
+
+    /**
+     * <b>What this component asks for, this tick.</b> Unreal's {@code OnProduceInput}. Override to
+     * change it: call {@code super} and then change what was gathered — {@link MoveIntentBuilder}
+     * is last-writer-wins for the facing and the look, additive for the push — or do not, and
+     * gather it yourself.
+     *
+     * <p>The default states where the controller is looking, runs whichever input events fired, and
+     * then asks for a facing ({@link #produceOrientation}). The two halves answer two different
+     * questions and only one of them belongs in a graph:
      *
      * <ul>
      *   <li><b>The look, and that there is a controller at all, is said here</b> — unconditionally,
@@ -169,9 +263,12 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      * <p>⚠️ <b>Nothing pressed costs one {@code isEmpty()}.</b> That is the whole point of the shape
      * this replaced: there was a fixed {@code On Produce Input} entry that walked the entire graph
      * twenty times a second to discover that no key was down.
+     *
+     * <p>⚠️ With no script listening and nothing asked from outside, this says nothing at all —
+     * which is also a tick of interrupted steering as far as {@link #produceInput} is concerned. A
+     * subclass that produces from Java, with no script, overrides this and does not call super.
      */
-    @Override
-    public void produceInput(int simTick, MoveIntentBuilder out) {
+    protected void onProduceInput(int simTick, MoveIntentBuilder out) {
         boolean external = externalCache.touched();
         if (!anyScriptListens() && !external) {
             // no script, no opinion — which is what a component nobody has finished configuring
@@ -179,14 +276,6 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
             // script asked this body for something since the last tick: that is an opinion too.
             return;
         }
-        if (simTick != lastProducedTick + 1) {
-            // A gap in the ticks this was asked for is steering that was interrupted — a driver who
-            // got off, a prediction session that restarted its numbering. The remembered direction
-            // belongs to the request that ended, and maintaining it would turn the body toward
-            // wherever somebody was heading minutes ago.
-            orientation.forget();
-        }
-        lastProducedTick = simTick;
         out.look(controlYaw(), controlPitch());
         drainInto(out);
         if (external) {
@@ -195,10 +284,51 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
             drain(externalCache, true, out);
             externalCache.reset(controlYaw(), controlPitch());
         }
-        // Last, over everything gathered, and only where nothing above already decided: this is
-        // AMoverExamplesCharacter::ProduceInput's orientation block, and it runs after the push it
-        // reads is complete for the same reason it does there.
+        // Last, over everything gathered: the facing is read off the push, so it runs after the
+        // push is complete — for the same reason it comes last in Unreal's method.
+        produceOrientation(out);
+    }
+
+    /**
+     * <b>Which way to ask the body to face</b>, given everything gathered this tick. The orientation
+     * block of Unreal's {@code AMoverExamplesCharacter::OnProduceInput}
+     * ({@code MoverExamplesCharacter.cpp:221-246}): the push, or the control rotation, and the last
+     * of those after the push stops — {@link #orientRotationToMovement} and
+     * {@link #maintainLastInputOrientation} choose.
+     *
+     * <p>Override to face some other way — a lock-on that faces its target, a vehicle that faces
+     * its velocity. Write the answer with {@link MoveIntentBuilder#orientTo} or
+     * {@link MoveIntentBuilder#orientToYaw}; {@link MoveIntentBuilder#orientToNothing} asks for no
+     * turn at all. Everything to decide from is readable on {@code out}: the push
+     * ({@link MoveIntentBuilder#peekCharacter()}), the look ({@link MoveIntentBuilder#yaw()},
+     * {@link MoveIntentBuilder#pitch()}), whether anyone is looking at all
+     * ({@code MoveFlags.LOOK} in {@link MoveIntentBuilder#flags()}).
+     *
+     * <p>⚠️ <b>{@link MoveIntentBuilder#orientationDecided()} is true when a script's
+     * {@code Orient To} already spoke this tick.</b> The default leaves that alone; an override
+     * should too, unless overruling the script is the point.
+     *
+     * <p>A rule with a memory keeps it in its own fields and forgets it in
+     * {@link #onSteeringInterrupted} — the default's is {@link OrientationPolicy}'s.
+     */
+    protected void produceOrientation(MoveIntentBuilder out) {
         orientation.apply(out, orientRotationToMovement, maintainLastInputOrientation);
+    }
+
+    /**
+     * <b>Steering stopped</b> — a tick went by that this component asked nothing for. Called by
+     * {@link #produceInput} <b>once per gap</b>, on the first tick that does not follow the last
+     * one this component spoke for, and always before anything is produced for it — so a memory
+     * cleared here is never used again. (Also once before the very first tick: there was no
+     * steering before it either.)
+     *
+     * <p>The default forgets the direction {@link #maintainLastInputOrientation} would otherwise
+     * resume: it belongs to the request that ended, and resuming it turns the body toward wherever
+     * somebody was heading minutes ago. Ours, not Unreal's — its example never forgets
+     * {@code LastAffirmativeOrientationIntent}, and has no rollback session to restart.
+     */
+    protected void onSteeringInterrupted() {
+        orientation.forget();
     }
 
     // ---- facing: Unreal's two flags, on the producer where Unreal has them ----
@@ -233,8 +363,11 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
     /** Where the body is asked to face, and the memory that makes releasing a key not spring back. */
     private final OrientationPolicy orientation = new OrientationPolicy();
 
-    /** The tick {@link #produceInput} last answered for — a gap is interrupted steering. */
+    /** The last tick this component said something for — a gap is interrupted steering. */
     private int lastProducedTick = Integer.MIN_VALUE;
+
+    /** Whether the gap since {@link #lastProducedTick} has been reported already. */
+    private boolean interruptionReported;
 
     public boolean orientRotationToMovement() {
         return orientRotationToMovement;

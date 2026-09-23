@@ -584,6 +584,62 @@ public final class InputProducerGameTest {
         helper.succeed();
     }
 
+    /**
+     * A subclass the way {@code PlayerInputComponent}'s javadoc says to write one: its own id, and
+     * one rule of its own — it always faces the camera, whatever the inherited flag says.
+     */
+    public static final class FacesTheCamera extends PlayerInputComponent {
+        public static final String TYPE = "estest_faces_camera";
+
+        @Override
+        public String type() {
+            return TYPE;
+        }
+
+        @Override
+        protected void produceOrientation(MoveIntentBuilder out) {
+            out.orientToYaw(out.yaw());
+        }
+    }
+
+    /**
+     * ⭐ <b>A Java subclass of the player's input component is a component like the base</b>:
+     * registered through {@code declare}, it drives the body by its own rule, and it is still itself
+     * after a save — the half a subclass that inherited the base's {@code type()} would lose without
+     * a word.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPlayerInputSubclassDrivesTheBodyAndSurvivesASave(GameTestHelper helper) {
+        ESComponents.register(PlayerInputComponent.declare(FacesTheCamera.TYPE, FacesTheCamera::new));
+        StudioEntity entity = spawn(helper);
+        MoverPrefabs.giveBody(entity, () -> {
+            ESObject root = new ESObject("Root");
+            root.addComponent(new CharacterMovementComponent());
+            root.addComponent(new FacesTheCamera());
+            return root;
+        });
+        MovementComponent mover = ESEntityRuntime.mover(entity);
+        FacesTheCamera input = ESEntityRuntime.find(entity, FacesTheCamera.class);
+        if (mover == null || input == null) {
+            helper.fail("the tree did not build");
+            return;
+        }
+        mover.settings().characterMovement().turningRate = -1f;
+        input.setOrientRotationToMovement(true);   // which the base would obey: 60 - 90 = -30
+
+        input.externalIntent().look(60f, 0f).move(0f, 1f);
+        ESGameTestHelpers.tick(entity);
+        assertEq(helper, "the subclass's rule, not the flag's", 60f, mover.state().yaw, 1e-3f);
+
+        ESObject saved = new ESObject("Saved");
+        saved.addComponent(new FacesTheCamera());
+        ESObject reloaded = ESObject.deserialize(saved.serialize());
+        assertTrue(helper, "and it comes back as itself, not as the base component",
+                reloaded.getComponent(FacesTheCamera.class) != null);
+        helper.succeed();
+    }
+
     /** A body with a mover and the real player input component, and nothing else. */
     private static StudioEntity spawnWithPlayerInput(GameTestHelper helper) {
         StudioEntity entity = spawn(helper);

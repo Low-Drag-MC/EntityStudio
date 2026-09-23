@@ -212,6 +212,62 @@ MUTATIONS = [
      "        lastAffirmative.zero();\n    }\n}",
      "    }\n}"),
 
+    # ---- the player input component's Java extension points ----
+    ("*PlayerInputComponentHooksTest*",
+     "the facing hook is never called, so a subclass's rule — and the default's — is ignored",
+     PLAYER,
+     "        produceOrientation(out);\n    }",
+     "    }"),
+
+    ("*PlayerInputComponentHooksTest*",
+     "every tick is an interruption, so nothing a rule remembers survives a tick",
+     PLAYER,
+     "        if (simTick != lastProducedTick + 1 && !interruptionReported) {",
+     "        if (true) {"),
+
+    ("*PlayerInputComponentHooksTest*",
+     "a gap is reported on every silent tick of it rather than once",
+     PLAYER,
+     "        if (simTick != lastProducedTick + 1 && !interruptionReported) {",
+     "        if (simTick != lastProducedTick + 1) {"),
+
+    ("*PlayerInputComponentHooksTest*",
+     "a reported gap stays reported, so the next one is never heard",
+     PLAYER,
+     "            interruptionReported = false;",
+     ""),
+
+    ("*PlayerInputComponentHooksTest*",
+     "a tick counts as spoken whether or not anything was said, so a gap is never seen",
+     PLAYER,
+     "        if (out.contributions() != before) {",
+     "        if (true) {"),
+
+    ("*PlayerInputComponentHooksTest*",
+     "nothing is ever counted as spoken, so steering is interrupted every tick",
+     PLAYER,
+     "            lastProducedTick = simTick;",
+     ""),
+
+    ("*PlayerInputComponentHooksTest*",
+     "the builder counts that it was touched rather than how often, so an earlier producer's"
+     " write hides this one's",
+     BUILDER,
+     "        contributions++;",
+     "        contributions = 1;"),
+
+    ("*PlayerInputComponentHooksTest*",
+     "a subclass declared through the base loses the frame visibility the scripts need",
+     PLAYER,
+     "                .frameVisibility(ESComponentType.FrameVisibility.ALWAYS)\n",
+     ""),
+
+    ("*PlayerInputComponentHooksTest*",
+     "a subclass that answers the base's id is let through, and loads back as the base",
+     PLAYER,
+     "        if (!id.equals(answered)) {",
+     "        if (false) {"),
+
     # ---- the graph ----
     ("*MoveGraphContextTest*",
      "the orientation intent's x and z are written to each other's slots",
@@ -239,7 +295,7 @@ GAMETEST_MUTATIONS = [
 
     ("a gap in the steering is not noticed, so an old direction is resumed",
      PLAYER,
-     "        if (simTick != lastProducedTick + 1) {",
+     "        if (simTick != lastProducedTick + 1 && !interruptionReported) {",
      "        if (false) {"),
 
     ("a script's Orient To is dropped in the drain, so the flags overrule it",

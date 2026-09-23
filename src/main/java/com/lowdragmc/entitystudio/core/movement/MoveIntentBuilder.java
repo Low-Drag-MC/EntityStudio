@@ -44,8 +44,8 @@ public final class MoveIntentBuilder {
     private float seedYaw;
     private float seedPitch;
 
-    /** Whether anything at all wrote to this — see {@link #touched()}. */
-    private boolean touched;
+    /** How many writes this gather has had — see {@link #touched()} and {@link #contributions()}. */
+    private int contributions;
 
     /**
      * Whether a producer said anything about the facing, either way.
@@ -75,7 +75,7 @@ public final class MoveIntentBuilder {
         staging.clear(0);
         seedYaw = bodyYaw;
         seedPitch = bodyPitch;
-        touched = false;
+        contributions = 0;
         orientationDecided = false;
     }
 
@@ -87,7 +87,19 @@ public final class MoveIntentBuilder {
      * the second must actively mean stop. A zeroed intent cannot tell them apart, so the flag does.
      */
     public boolean touched() {
-        return touched;
+        return contributions > 0;
+    }
+
+    /**
+     * How many writes this gather has had so far, from every producer.
+     *
+     * <p>For a producer that needs to know whether <i>it</i> said anything — compare before and
+     * after its own turn. {@link #touched()} cannot answer that once an earlier producer has
+     * written. {@code PlayerInputComponent} is the reader: a tick it had nothing to say is steering
+     * that was interrupted.
+     */
+    public int contributions() {
+        return contributions;
     }
 
     /**
@@ -95,10 +107,11 @@ public final class MoveIntentBuilder {
      *
      * <p>Writing to it counts as a contribution, because a producer that only sets its own block is
      * still steering: without that, a prefab whose whole input is one custom flag would be treated
-     * as unsteered and its request never applied.
+     * as unsteered and its request never applied. Every other write here goes through this, which
+     * is what makes {@link #contributions()} a count of all of them.
      */
     public <T extends MoveIntentBlock> T block(MoveIntentBlockType<T> type) {
-        touched = true;
+        contributions++;
         return staging.block(type);
     }
 

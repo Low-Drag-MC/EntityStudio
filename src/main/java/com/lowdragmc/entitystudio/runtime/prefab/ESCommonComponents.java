@@ -156,13 +156,12 @@ public final class ESCommonComponents {
         // third person and do nothing at all in first. The saving WHEN_DRAWN buys is for work whose
         // only product is what is on screen, and where the camera points is not that — it is what
         // decides what is on screen.
-        shipped(ESComponentType.of(
-                        com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent.TYPE,
-                        com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent::new)
-                .category(ESComponentType.CONTROL)
-                .frameVisibility(ESComponentType.FrameVisibility.ALWAYS)
-                .companions(com.lowdragmc.entitystudio.runtime.input.InputContextComponent.TYPE,
-                        com.lowdragmc.entitystudio.runtime.control.ControllerComponent.TYPE));
+        //
+        // ⚠️ Declared by the class itself, so a subclass registered under its own id gets all of
+        // this too — see PlayerInputComponent.declare.
+        shipped(com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent.declare(
+                com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent.TYPE,
+                com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent::new));
         // Unreal's AController: the control rotation and the two input locks. Its own component
         // rather than fields on the two above, which is where both of those used to live — see
         // ControllerComponent for the table of who owns what.
