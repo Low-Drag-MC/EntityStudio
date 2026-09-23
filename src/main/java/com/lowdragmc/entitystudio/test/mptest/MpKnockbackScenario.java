@@ -107,18 +107,19 @@ public class MpKnockbackScenario implements MPScenario {
             // two cannot be confused for one another
             driver.knockback(1.6, 0.0, 1.0);
         });
-        // ⚠️ One tick before looking, and the sanity check is the VELOCITY rather than the layered
-        // move that carried it. Vanilla writes a shove into deltaMovement and the mover notices on
-        // its next tick (MovementComponent.absorbExternalPush) — so at the instant knockback returns
-        // there is nothing queued yet, and one tick later the move has already been spent and
-        // dropped, because a shove lasts exactly one tick. There is no moment at which counting the
-        // group says anything; what the shove leaves behind is the velocity, and that is what the
-        // rest of this scenario is about anyway.
-        s.serverSettle(1);
-        s.server("the shove reached the server's solver", sc -> {
+        // ⚠️ The sanity check is the VELOCITY rather than the layered move that carried it. Vanilla
+        // writes a shove into deltaMovement and the mover notices on its next tick
+        // (MovementComponent.absorbExternalPush) — so at the instant knockback returns there is
+        // nothing queued yet, and one tick later the move has already been spent and dropped,
+        // because a shove lasts exactly one tick. What the shove leaves behind is the velocity.
+        // ⚠️⚠️ WAITED for, not read once a tick later. The server simulates the driver's body only
+        // when a request from it has arrived (ServerPrediction spends one per move), so the tick
+        // after the hit is the tick the shove lands on only if that tick's request was already
+        // there. One run in five it was not, and a single look read the walk.
+        s.serverWaitUntil("the shove reached the server's solver: travelling backwards, against "
+                + "the walk it was doing", sc -> {
             MovementComponent mover = EsMpStage.driverMover(sc);
-            sc.check("it is now travelling backwards, against the walk it was doing",
-                    mover != null && mover.state().velocity.z < -1f);
+            return mover != null && mover.state().velocity.z < -1f;
         });
         s.serverSettle(5);
 
