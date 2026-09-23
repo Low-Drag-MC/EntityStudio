@@ -764,6 +764,20 @@ class PrefabEditingTest {
         assertTrue(PrefabUtility.refreshInstances(knight, library).isEmpty(), "and nothing is stale now");
     }
 
+    /**
+     * A source written back as it was — an undone Apply — is built again, and is still the same
+     * thing: nothing is placed again, so whatever holds the occurrence's objects still holds them.
+     */
+    @Test
+    void aSourceWrittenBackAsItWasPlacesNothingAgain() {
+        ESObject knight = knightWithSword();
+        ESObject sword = sword(knight);
+        save(SWORD, swordRoot);   // the same sword: its template is dropped and built anew
+
+        assertTrue(PrefabUtility.refreshInstances(knight, library).isEmpty());
+        assertSame(sword, sword(knight));
+    }
+
     // ---- structure ----
 
     /** Unity's "Cannot restructure Prefab instance": a source object can be taken out and put back, not moved. */
