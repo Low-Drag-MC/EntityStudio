@@ -120,14 +120,22 @@ class ESReferencesTest {
         assertEquals(before, data);
     }
 
+    /**
+     * Arrays are mutable, so a result that kept the input's own would let an edit to a copy reach
+     * back into the template. Four ints is the length of a uuid — and of a packed quaternion, which is
+     * not one — so that length takes the other branch and is checked on its own.
+     */
     @Test
     void theResultIsNotSharedWithTheInput() {
         CompoundTag data = new CompoundTag();
         data.putIntArray("packed", new int[]{7, 8, 9});
+        data.putIntArray("quaternion", new int[]{1, 2, 3, 4});
 
         CompoundTag out = ESReferences.remap(data, remap);
         ((IntArrayTag) out.get("packed")).set(0, net.minecraft.nbt.IntTag.valueOf(0));
+        ((IntArrayTag) out.get("quaternion")).set(0, net.minecraft.nbt.IntTag.valueOf(0));
 
         assertArrayEquals(new int[]{7, 8, 9}, data.getIntArray("packed"));
+        assertArrayEquals(new int[]{1, 2, 3, 4}, data.getIntArray("quaternion"));
     }
 }
