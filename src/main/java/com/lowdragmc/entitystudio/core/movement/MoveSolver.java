@@ -111,6 +111,7 @@ public final class MoveSolver {
             // whatever walking was about to do, and a rule that only got a say after the mode had
             // already moved the entity would spend a tick doing the wrong physics before correcting.
             // (Before the mode GENERATES, too, where Unreal asks after — see MoveTransition for why.)
+            boolean firstSlice = slice == 0;
             String forced = transitionTo(state, scratch.slice, env, settings, modes, slice);
             slice++;
             if (forced != null) {
@@ -133,6 +134,31 @@ public final class MoveSolver {
                 // this installation does not have should be inert, not fatal to the entity's tick.
                 state.modifiers.postMovement(hooks, scratch.slice);
                 return;
+            }
+
+            // Layered moves first, the mode second, then mixed — Unreal's order in
+            // MovementModeStateMachine, and it has to be this way round: a move that overrides
+            // everything must be able to stop the mode being asked at all, and a move that prefers a
+            // mode has to be able to put the body in it before that mode is asked. Both mixing steps
+            // are the mover's MovementMixer's, as Unreal's are.
+            MovementMixer mixer = scratch.mixer;
+            scratch.layered.reset();
+            boolean layered = state.layered.generate(state, scratch.slice, env, settings, mixer,
+                    scratch.layered);
+
+            // ⭐⭐ A layered move's PREFERRED MODE, taken up now — before the mode is asked, so the
+            // mode that generates this slice is the one the move wanted. Unreal's SetModeImmediately
+            // (MovementModeStateMachine.cpp:351-355), and like it:
+            //   - only on the move's first slice — the group clears it after that
+            //     (LayeredMoveBase.cpp:268-274), so a jump that lands can walk;
+            //   - not when an instant effect already put the body in a mode this slice — that is
+            //     the more specific instruction.
+            String preferred = layered ? scratch.layered.requestedMode : null;
+            if (preferred != null && !(firstSlice && scratch.modeSetByInstantEffect)
+                    && modes.has(preferred) && !preferred.equals(state.modeId)) {
+                changes++;
+                switchMode(state, modes, preferred);
+                mode = modes.get(state.modeId);
             }
 
             scratch.proposed.reset();
@@ -174,16 +200,6 @@ public final class MoveSolver {
                 scratch.proposed.angularYaw = turn.y;
                 scratch.proposed.angularRoll = turn.z;
             }
-
-            // Layered moves first, the mode second, then merged — Unreal's order in
-            // MovementModeStateMachine, and it has to be this way round: a move that overrides
-            // everything must be able to stop the mode being asked at all, and a mode that requested
-            // a transition would otherwise have handed the tick away before the override was seen.
-            // Both mixing steps are the mover's MovementMixer's, as Unreal's are.
-            MovementMixer mixer = scratch.mixer;
-            scratch.layered.reset();
-            boolean layered = state.layered.generate(state, scratch.slice, env, settings, mixer,
-                    scratch.layered);
 
             if (!layered || !scratch.layered.mixMode.overridesEverything()) {
                 mode.generateMove(state, scratch.slice, env, settings, scratch.proposed);
@@ -467,6 +483,12 @@ public final class MoveSolver {
          */
         @org.jetbrains.annotations.Nullable
         public ProcessGeneratedMovement processGeneratedMovement;
+        /**
+         * Whether an instant effect put the body in a mode before this tick — Unreal's
+         * {@code bModeSetFromInstantEffect}, which a layered move's preferred mode does not
+         * overrule. Set by the caller that applied the effects; the first slice reads it.
+         */
+        public boolean modeSetByInstantEffect;
         /**
          * What the modifiers' {@code onPreMovement}/{@code onPostMovement} are handed — the caller's,
          * when it has one to say more than the state: the mover's own knows whether the tick is a

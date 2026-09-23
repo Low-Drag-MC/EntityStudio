@@ -243,10 +243,20 @@ public final class LayeredMoveGroup {
             // the move's own mix mode, which it may change for this tick — Unreal initialises
             // MoveStep.MixMode the same way before GenerateMove
             scratch.mixMode = move.mixMode;
+            // the move's first slice — MIN_VALUE is one whose first slice was handed back whole
+            // (see handBack), which Unreal counts as still the first: no time had passed
+            boolean first = move.elapsed <= Float.MIN_VALUE;
             boolean generated = move.generateMove(state, input, env, settings, scratch);
             move.elapsed += input.dt;
             if (!generated) {
                 continue;
+            }
+            if (!first) {
+                // ⚠️ A preferred mode is honoured on a move's FIRST slice only — Unreal wipes it
+                // after (LayeredMoveBase.cpp:268-274, MovementModeStateMachine.cpp:321-324). A move
+                // that asks every tick is a move that means "start me in this mode", and taking it
+                // every tick pulled a body that had landed back into the air.
+                scratch.requestedMode = null;
             }
             contributed = true;
             mixer.mixLayeredMove(move, scratch, out);

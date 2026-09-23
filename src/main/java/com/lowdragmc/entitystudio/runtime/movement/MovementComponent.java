@@ -1281,13 +1281,16 @@ public abstract class MovementComponent extends ESComponent
      * <p>⭐ Unreal re-reads the mode after applying, because an effect may have changed it
      * ({@code UpdateWorkingStateFromSyncState}). We get that for free: {@code MoveSolver.step}
      * reads {@code state.modeId} at the top of its own loop, which is after this.
+     *
+     * @return whether an effect put the body in a mode — Unreal's {@code bModeSetFromInstantEffect},
+     *         which a layered move's preferred mode then does not overrule
      */
-    private void applyInstantEffects(MoveInput input, MoveExecutor executor) {
+    private boolean applyInstantEffects(MoveInput input, MoveExecutor executor) {
         InstantEffectIntentBlock carried = input.peekIntentBlock(InstantEffectIntentBlock.TYPE);
         boolean any = carried != null && !carried.isEmpty();
         boolean suggested = !input.suggestedMovementMode.isEmpty();
         if (!any && pendingInstantEffects.isEmpty() && !suggested) {
-            return;
+            return false;
         }
         // ⚠️ Remembered so the hooks can be fired below: an effect changes the mode by WRITING
         // `state.modeId`, which skips onExit/onEnter — see MoveSolver.enterModeAfterWrite.
@@ -1313,10 +1316,12 @@ public abstract class MovementComponent extends ESComponent
             pendingInstantEffects.applyAll(state, context);
         }
         // ⚠️ A re-entry is asked for explicitly because the before/after comparison cannot see it.
+        boolean modeSet = reenterModeRequested || !wasMode.equals(state.modeId);
         MoveSolver.enterModeAfterWrite(state, modes(),
                 reenterModeRequested ? null : wasMode, reenterModeRequested);
         reenterModeRequested = false;
         markStateDirty();
+        return modeSet;
     }
 
     /** Set by {@code InstantMoveEffect.Context.reenterMode} for the duration of one apply pass. */
@@ -3124,7 +3129,7 @@ public abstract class MovementComponent extends ESComponent
         // instant effects and only then reads the mode). An effect may force the mode, and the
         // transition rules run inside the step — so applying afterwards would run a whole tick in
         // the mode the caller was trying to replace.
-        applyInstantEffects(input, executor);
+        scratch.modeSetByInstantEffect = applyInstantEffects(input, executor);
         // ⚠️ After the instant effects and before the step. After, because an effect may have
         // forced a mode and a remap modifier is entitled to redirect the mode the tick actually
         // runs in; before, because the settings a tick uses must not change part-way through it.

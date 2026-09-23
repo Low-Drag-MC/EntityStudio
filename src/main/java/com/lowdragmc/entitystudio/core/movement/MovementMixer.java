@@ -216,9 +216,11 @@ public class MovementMixer {
             cumulative.directionIntent.set(moveToMix.directionIntent);
             cumulative.hasDirectionIntent = true;
         }
-        if (moveToMix.requestedMode != null) {
-            cumulative.requestMode(moveToMix.requestedMode, moveToMix.remainingDt);
-        }
+        // ⚠️ The layers' mode request is NOT carried into the mode's proposal: it is a preferred
+        // mode, which the solver takes up before the mode is asked and on the move's first slice
+        // only — Unreal's MixProposedMoves does not carry PreferredMode either. Carried here, it
+        // became a request at the end of every slice for as long as the move ran, and a jump that
+        // landed was pulled back into the air on every tick of it.
     }
 
     /** Clears the round — Unreal's {@code ResetMixerState}, before the layered moves are mixed. */

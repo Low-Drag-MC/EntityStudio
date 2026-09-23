@@ -131,6 +131,53 @@ MUTATIONS = [
      ""),
 ]
 
+PREFERRED = ["*PreferredModeTest*", MOVER_TESTS]
+
+MUTATIONS += [
+    # ---- R7b: a layered move's mode is Unreal's PreferredMode ----
+    (PREFERRED,
+     "a preferred mode is never taken up before the mode is asked",
+     SOLVER,
+     "            if (preferred != null && !(firstSlice && scratch.modeSetByInstantEffect)",
+     "            if (false && preferred != null && !(firstSlice && scratch.modeSetByInstantEffect)"),
+
+    (PREFERRED,
+     "a preferred mode is honoured on every tick, so a landed jump is pulled back up",
+     LAYERED,
+     "                scratch.requestedMode = null;\n",
+     ""),
+
+    (PREFERRED,
+     "a mode an instant effect set is overruled by a preferred one",
+     SOLVER,
+     "            if (preferred != null && !(firstSlice && scratch.modeSetByInstantEffect)",
+     "            if (preferred != null"),
+
+    (PREFERRED,
+     "the mover never tells the solver an effect set the mode",
+     MOVER,
+     "        scratch.modeSetByInstantEffect = applyInstantEffects(input, executor);",
+     "        applyInstantEffects(input, executor);"),
+
+    (PREFERRED,
+     "only a re-entry counts as an effect setting the mode",
+     MOVER,
+     "        boolean modeSet = reenterModeRequested || !wasMode.equals(state.modeId);",
+     "        boolean modeSet = reenterModeRequested;"),
+
+    (PREFERRED,
+     "a first slice handed back whole no longer counts as the first",
+     LAYERED,
+     "            boolean first = move.elapsed <= Float.MIN_VALUE;",
+     "            boolean first = move.elapsed == 0f;"),
+
+    (PREFERRED,
+     "a preferred mode the mover lacks is obeyed",
+     SOLVER,
+     "                    && modes.has(preferred) && !preferred.equals(state.modeId)) {",
+     "                    && !preferred.equals(state.modeId)) {"),
+]
+
 GAMETEST_MUTATIONS = []
 
 main = _mod.main

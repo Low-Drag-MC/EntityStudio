@@ -109,11 +109,17 @@ public final class ProposedMove {
     public float angularRoll;
 
     /**
-     * A mode to switch to instead of executing this move, or null to carry on.
+     * A mode to switch to, or null to carry on — and it means one of two things depending on who
+     * proposed it.
      *
-     * <p>Declared by the mode itself rather than decided centrally: walking is what knows it has
-     * walked off a ledge, and a base class that owned the transition table would have to be edited
-     * every time somebody added a mode.
+     * <ul>
+     *   <li><b>From a mode</b>: switch at the end of this slice, handing {@link #remainingDt} to the
+     *       new mode — Unreal's {@code MovementEndState.NextModeName}. Declared by the mode itself
+     *       rather than decided centrally: walking is what knows it has walked off a ledge.</li>
+     *   <li><b>From a layered move</b>: Unreal's {@code PreferredMode} — the body is put in it
+     *       <i>before</i> the mode is asked, and only on the move's first slice. See
+     *       {@code MoveSolver.step}.</li>
+     * </ul>
      */
     public String requestedMode;
 

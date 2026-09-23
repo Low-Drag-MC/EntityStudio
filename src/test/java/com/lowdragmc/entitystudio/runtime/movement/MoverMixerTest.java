@@ -138,6 +138,46 @@ class MoverMixerTest {
         assertEquals(0f, sidewaysAt(processed.predictTrajectory(0.05f, 4)), 1e-6f, "the hook");
     }
 
+    /**
+     * ⭐ The mover tells the solver when an instant effect put the body in a mode this tick, so a
+     * jump's preferred air mode does not overrule it — Unreal's {@code bModeSetFromInstantEffect}.
+     */
+    @Test
+    void aModeAnInstantEffectSetIsNotOverruledByAPreferredOne() {
+        CharacterMovementComponent mover = new CharacterMovementComponent();
+        mover.addMovementMode(new com.lowdragmc.entitystudio.core.movement.MovementMode() {
+            @Override
+            public String id() {
+                return "test:hover";
+            }
+
+            @Override
+            public void generateMove(com.lowdragmc.entitystudio.core.movement.MoveState state,
+                                     MoveInput input, com.lowdragmc.entitystudio.core.movement.MoveEnv env,
+                                     com.lowdragmc.entitystudio.core.movement.SharedSettings settings,
+                                     ProposedMove out) {
+            }
+
+            @Override
+            public void simulate(com.lowdragmc.entitystudio.core.movement.MoveState state,
+                                 MoveInput input, com.lowdragmc.entitystudio.core.movement.MoveEnv env,
+                                 com.lowdragmc.entitystudio.core.movement.SharedSettings settings,
+                                 ProposedMove proposed, MoveExecutor executor,
+                                 MoveExecutor.SweepResult scratch) {
+            }
+        });
+        mover.state().modeId = MovementModes.WALKING;
+        mover.queueLayeredMove(com.lowdragmc.entitystudio.core.movement.layered.JumpToMove.of(
+                2f, 1f, 0.5f));   // prefers the air mode on its first tick
+        mover.queueNextMode("test:hover");
+
+        MoveInput input = new MoveInput();
+        input.dt = 0.05f;
+        mover.solve(input, NOWHERE);
+
+        assertEquals("test:hover", mover.modeId(), "the effect's mode stood");
+    }
+
     private static float sidewaysAt(MoveTrajectory trajectory) {
         return trajectory.offsetAt(trajectory.count() - 1).x;
     }

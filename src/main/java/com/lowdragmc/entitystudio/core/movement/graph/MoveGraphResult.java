@@ -90,9 +90,9 @@ public final class MoveGraphResult {
 
         int mode = (int) block[offset + MODE];
         if (mode >= 0 && mode < modes.length) {
-            // 0 remaining: the mode is a preference taken up at the end of the tick, not a hand-off
-            // of the rest of it — see MoveSolver's transition loop, where a request naming the mode
-            // already running costs nothing at all.
+            // a preferred mode — Unreal's PreferredMode: the solver takes it up before the mode is
+            // asked, on the move's first slice only (LayeredMoveGroup clears it after that), so a
+            // graph may keep answering it every tick without pinning the body in it
             out.requestMode(modes[mode], 0f);
         }
         return true;

@@ -194,9 +194,9 @@ public final class MoveResultEditorNodes {
             // ⚠️ Blank display name on all three: the row draws the option's own label AND the
             // configurator draws its name, so leaving it produces "mixMode Mix Mode". The reading
             // picker next door already had to do this.
-            // ⚠️ It reads "Request Mode", not "Mode" — see the lang entry. It does not say what mode
-            // the move runs in; it asks the mover to SWITCH, which is a different and much larger
-            // thing, and a row labelled "Mode" beside a move reads as the first.
+            // ⚠️ It reads "Preferred Mode", not "Mode" — see the lang entry, and Unreal's name for it.
+            // It does not say what mode the move runs in; it puts the body in one when the move
+            // starts, which is a different thing, and a row labelled "Mode" reads as the first.
             // ⚠️ The label stays on the configurator rather than moving to a display name here, or
             // the row draws it twice.
             context.addOption("mode", TypeHandles.STRING)
