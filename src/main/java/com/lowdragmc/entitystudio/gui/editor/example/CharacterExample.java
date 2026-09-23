@@ -801,6 +801,10 @@ public final class CharacterExample {
         NodeModel wrapped = addNode(event, EsEventNodes.CalculateDirection.class, new Vector2f(-620, 830));
         wire(event, velocity, "out", wrapped, "velocity");
         wire(event, getFacing, "out", wrapped, "facing");
+        // the facing is an angle about the body's up, so the travel is read about it too — the
+        // world's up until something turns the body (doc 43)
+        wire(event, read(event, mover, EsMovementNodes.GetUpDirection.class, -1020, 930), "out",
+                wrapped, "up");
         set(event, last, "next", DIRECTION, wrapped, "out", 60, 860);
     }
 

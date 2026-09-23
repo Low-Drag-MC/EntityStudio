@@ -758,6 +758,9 @@ public final class SwordCharacterExample {
         NodeModel wrapped = addNode(event, EsEventNodes.CalculateDirection.class, new Vector2f(-620, 590));
         wire(event, velocity, "out", wrapped, "velocity");
         wire(event, getFacing, "out", wrapped, "facing");
+        // about the body's up, as its facing is (doc 43)
+        wire(event, CharacterExample.read(event, mover, EsMovementNodes.GetUpDirection.class, -1020, 690),
+                "out", wrapped, "up");
         CharacterExample.set(event, last, "next", DIRECTION, wrapped, "out", 60, 620);
     }
 

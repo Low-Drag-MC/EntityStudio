@@ -916,6 +916,9 @@ public final class WitheredExample {
         NodeModel wrapped = addNode(event, EsEventNodes.CalculateDirection.class, new Vector2f(-620, 290));
         wire(event, asked, "move", wrapped, "velocity");
         wire(event, getFacing, "out", wrapped, "facing");
+        // about the body's up, as its facing is (doc 43)
+        wire(event, CharacterExample.read(event, mover, EsMovementNodes.GetUpDirection.class, -1020, 390),
+                "out", wrapped, "up");
 
         NodeModel steering = addNode(event, GreaterThanNode.class, new Vector2f(-220, 460));
         wire(event, asked, "amount", steering, "a");
