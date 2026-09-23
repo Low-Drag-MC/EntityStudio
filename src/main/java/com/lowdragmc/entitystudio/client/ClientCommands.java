@@ -12,7 +12,11 @@ import com.lowdragmc.entitystudio.gui.editor.example.SwordSet;
 import com.lowdragmc.entitystudio.gui.editor.example.WitheredExample;
 import com.lowdragmc.entitystudio.gui.editor.example.WitheredGasExample;
 import com.lowdragmc.entitystudio.gui.editor.example.WitheredSet;
+import com.lowdragmc.entitystudio.gui.editor.importer.DefaultPrefabVariants;
+import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.editor.ui.EditorWindow;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
@@ -36,6 +40,7 @@ public class ClientCommands {
                 (LiteralArgumentBuilder<S>) spikesCommand(),
                 (LiteralArgumentBuilder<S>) feetLogCommand(),
                 (LiteralArgumentBuilder<S>) debuggerCommand(),
+                (LiteralArgumentBuilder<S>) prefabVariantsCommand(),
                 (LiteralArgumentBuilder<S>) createLiteral("entitystudio_editor").executes(context -> {
                     if (Platform.getMinecraftServer() != null && !Platform.getMinecraftServer().isSingleplayer()) {
                         context.getSource().sendFailure(Component.literal("This command can only be used in singleplayer"));
@@ -137,6 +142,61 @@ public class ClientCommands {
                                             + "/entitystudio_spikes to read them back."));
                             return 1;
                         }));
+    }
+
+    /**
+     * <b>{@code /entitystudio_prefab_variants [convert]} — the prefabs that are a copy of a model, made
+     * variants of its model prefab</b> (doc 42 §8, {@code DefaultPrefabVariants}).
+     *
+     * <p>On its own it is a dry run: each prefab converted on a copy, saved, read back and compared,
+     * and the matching report written beside the game's log — nothing of anybody's is written. With
+     * {@code convert} it writes the ones whose dry run read back the same, and names the rest.
+     */
+    @SuppressWarnings("unchecked")
+    private static LiteralArgumentBuilder<CommandSourceStack> prefabVariantsCommand() {
+        return ((LiteralArgumentBuilder<CommandSourceStack>) createLiteral("entitystudio_prefab_variants"))
+                .executes(context -> prefabVariants(context.getSource(), false))
+                .then(com.mojang.brigadier.builder.LiteralArgumentBuilder
+                        .<CommandSourceStack>literal("convert")
+                        .executes(context -> prefabVariants(context.getSource(), true)));
+    }
+
+    private static int prefabVariants(CommandSourceStack source, boolean convert) {
+        SourceCache.init();
+        var library = PrefabAssets.client().prefabLibrary();
+        if (library == null) {
+            library = new PrefabLoader.Cache();
+        }
+        var plans = new java.util.ArrayList<DefaultPrefabVariants.Plan>();
+        for (var candidate : DefaultPrefabVariants.candidates(library)) {
+            plans.add(DefaultPrefabVariants.plan(candidate, library));
+        }
+        java.io.File report = new java.io.File(Minecraft.getInstance().gameDirectory, "logs/entitystudio-prefab-variants.txt");
+        try {
+            java.nio.file.Files.createDirectories(report.getParentFile().toPath());
+            java.nio.file.Files.writeString(report.toPath(), DefaultPrefabVariants.describe(plans));
+        } catch (Exception e) {
+            source.sendFailure(Component.literal("[es] could not write " + report + ": " + e.getMessage()));
+        }
+        long same = plans.stream().filter(DefaultPrefabVariants.Plan::readsBackTheSame).count();
+        source.sendSystemMessage(Component.literal("[es] " + plans.size() + " prefab(s) are a copy of a model; "
+                + same + " read back the same as its variant. The matching report: " + report));
+        if (!convert) {
+            source.sendSystemMessage(Component.literal("[es] nothing was written. /entitystudio_prefab_variants convert "
+                    + "writes the ones that read back the same"));
+            return plans.size();
+        }
+        int written = 0;
+        for (var plan : plans) {
+            if (DefaultPrefabVariants.convert(plan, library)) {
+                written++;
+                source.sendSystemMessage(Component.literal("[es]   " + plan.candidate().prefab() + " is a variant of "
+                        + plan.candidate().model() + " now"));
+            } else {
+                source.sendSystemMessage(Component.literal("[es]   " + plan.candidate().prefab() + " left as it is — see the report"));
+            }
+        }
+        return written;
     }
 
     private static int report(CommandSourceStack source) {

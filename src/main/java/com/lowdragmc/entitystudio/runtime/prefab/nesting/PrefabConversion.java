@@ -323,6 +323,15 @@ final class PrefabConversion {
                                  Predicate<ESComponent> fromTheOldPrefab, boolean keepAdded,
                                  Predicate<ESComponent> leaveOut, boolean checkOrder) {
         List<ESComponent> sources = new ArrayList<>(theirs.components());
+        // what the tree did not have goes first: one of the tree's own may be what took its place, and
+        // an object refuses a second of a kind that allows one — an animation blueprint where the
+        // import put an animation component is exactly that
+        for (ESComponent its : sources) {
+            if (leaveOut.test(its)) {
+                removedComponents.add(pathOf(ours) + ": " + its.type());
+                theirs.removeComponent(its);
+            }
+        }
         ESComponent anchor = null;
         int last = -1;
         boolean inOrder = true;
@@ -361,12 +370,6 @@ final class PrefabConversion {
             theirs.setComponentIndex(copy, anchor == null ? 0 : theirs.components().indexOf(anchor) + 1);
             anchor = copy;
             addedComponents.add(pathOf(ours) + ": " + mine.type());
-        }
-        for (ESComponent its : sources) {
-            if (leaveOut.test(its)) {
-                removedComponents.add(pathOf(ours) + ": " + its.type());
-                theirs.removeComponent(its);
-            }
         }
         if (checkOrder && !inOrder) {
             orderNotKept.add(pathOf(ours) + " (components)");
@@ -466,15 +469,20 @@ final class PrefabConversion {
             parent.addChild(placed);
             placed.setSiblingIndex(index);
         }
-        int overrides = 0;
+        List<String> overridden = new ArrayList<>();
         PrefabOverrides now = PrefabOverrides.of(placed);
         for (PrefabInstanceRecord.Modification modification : now.record().modified()) {
-            if (!now.isDefaultOverride(modification) && !now.isUnused(modification)) {
-                overrides++;
+            if (now.isDefaultOverride(modification) || now.isUnused(modification)) {
+                continue;
             }
+            ESObject object = now.liveObject(modification.target());
+            ESComponent component = object == null || modification.component() == null ? null
+                    : Occurrence.component(object, modification.component());
+            overridden.add((object == null ? "?" : pathOf(object)) + ": " + (component == null ? "object" : component.type())
+                    + " · " + modification.change().describePath());
         }
-        ConversionReport report = new ConversionReport(prefab, paired, overrides, added, removed, addedComponents,
-                removedComponents, ambiguous, orderNotKept, notKept);
+        ConversionReport report = new ConversionReport(prefab, paired, overridden.size(), overridden, added, removed,
+                addedComponents, removedComponents, ambiguous, orderNotKept, notKept);
         if (log) {
             EntityStudio.LOGGER.info("[es] '{}' is {}", original.name(), report.describe());
         }

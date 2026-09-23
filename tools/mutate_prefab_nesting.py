@@ -710,6 +710,14 @@ MUTATIONS = [
      "        if (false) {\n            // Unity refuses"),
 
     ("*PrefabConversionTest*",
+     "a component that took the place of the prefab's goes on while the prefab's is still there, and is refused",
+     NESTING + "PrefabConversion.java",
+     "        for (ESComponent its : sources) {\n            if (leaveOut.test(its)) {\n"
+     "                removedComponents.add(pathOf(ours) + \": \" + its.type());\n"
+     "                theirs.removeComponent(its);\n            }\n        }\n        ESComponent anchor = null;",
+     "        ESComponent anchor = null;"),
+
+    ("*PrefabConversionTest*",
      "replacing with the same prefab places it again, dropping nothing but churning every id",
      NESTING + "PrefabConversion.java",
      "        if (occurrence.handle.prefab().equals(prefab)) {",
@@ -904,6 +912,21 @@ VARIANT_UITEST_MUTATIONS = [
      "        return null;"),
 ]
 
+# (label, path, old, new) — each killable in es_prefab_variant_report, on the library the shard is seeded from
+REPORT_UITEST_MUTATIONS = [
+    ("the dry run writes the prefab it plans",
+     GUI + "importer/DefaultPrefabVariants.java",
+     "        CompoundTag converted = PrefabFile.toTag(result.root());\n",
+     "        CompoundTag converted = PrefabFile.toTag(result.root());\n"
+     "        library.write(candidate.prefab(), converted);\n"),
+
+    ("converting writes nothing",
+     GUI + "importer/DefaultPrefabVariants.java",
+     "        return plan.readsBackTheSame() && !plan.madeByTheImport() && plan.converted() != null\n"
+     "                && library.write(plan.candidate().prefab(), plan.converted());",
+     "        return plan.readsBackTheSame() && !plan.madeByTheImport() && plan.converted() != null;"),
+]
+
 
 def run_uitest(scenario="es_nested_prefab"):
     """One scenario through the parallel runner, as the suite runs; None when it passed.
@@ -933,7 +956,8 @@ def run_uitest(scenario="es_nested_prefab"):
 
 
 def main_uitest(only=None):
-    for scenario, mutations in (("es_nested_prefab", UITEST_MUTATIONS), ("es_prefab_variants", VARIANT_UITEST_MUTATIONS)):
+    for scenario, mutations in (("es_nested_prefab", UITEST_MUTATIONS), ("es_prefab_variants", VARIANT_UITEST_MUTATIONS),
+                                ("es_prefab_variant_report", REPORT_UITEST_MUTATIONS)):
         table = _mod.select(mutations, only, 0)
         if not table:
             continue

@@ -62,10 +62,70 @@ class PrefabConversionTest {
         }
     }
 
+    /** An animation source; an object takes one of those, whatever its kind — as the import's clip component and a blueprint. */
+    abstract static class PoseSource extends ESComponent implements com.lowdragmc.entitystudio.runtime.prefab.IPoseSource {
+        String said = "";
+
+        @Override
+        public CompoundTag serialize() {
+            CompoundTag tag = new CompoundTag();
+            tag.putString("said", said);
+            return tag;
+        }
+
+        @Override
+        public void deserialize(CompoundTag tag) {
+            said = tag.getString("said");
+        }
+
+        @Nullable
+        @Override
+        public com.lowdragmc.entitystudio.core.skeleton.Skeleton poseSkeleton() {
+            return null;
+        }
+
+        @Nullable
+        @Override
+        public com.lowdragmc.entitystudio.core.skeleton.ModelPose modelPose() {
+            return null;
+        }
+
+        @Nullable
+        @Override
+        public ESObject poseRoot() {
+            return null;
+        }
+
+        @Override
+        public int poseVersion() {
+            return 0;
+        }
+    }
+
+    static final class Clip extends PoseSource {
+        static final String TYPE = "estest_conversion_clip";
+
+        @Override
+        public String type() {
+            return TYPE;
+        }
+    }
+
+    static final class Blueprint extends PoseSource {
+        static final String TYPE = "estest_conversion_blueprint";
+
+        @Override
+        public String type() {
+            return TYPE;
+        }
+    }
+
     @BeforeAll
     static void register() {
         PrefabEditingTest.register();
         ESComponents.register(ESComponentType.of(Wire.TYPE, Wire::new));
+        ESComponents.register(ESComponentType.of(Clip.TYPE, Clip::new));
+        ESComponents.register(ESComponentType.of(Blueprint.TYPE, Blueprint::new));
     }
 
     private static final ResourceLocation SWORD = id("sword");
@@ -300,6 +360,34 @@ class PrefabConversionTest {
         List<ESObject> paired = result.root().childObjects();
         assertNull(paired.get(0).getComponent(Stats.class), "the first is the prefab's first");
         assertEquals(4f, stats(paired.get(1)).speed, "and the second its second");
+        assertEquals(before, canonical(savedAndRead(result.root())));
+    }
+
+    /**
+     * The import put a clip component on the model; the author swapped it for a blueprint, and an object
+     * takes one animation source. The clip is left out before the blueprint goes on — the other way
+     * round, the object refuses the blueprint and it is lost (every example character, found on the
+     * author's own library).
+     */
+    @Test
+    void aComponentThatTookThePlaceOfOneOfThePrefabsIsCarriedOver() {
+        ESObject fox = new ESObject("fox");
+        fox.addComponent(new Clip()).said = "walk";
+        fox.addChild(new ESObject("tail"));
+        save(SWORD, fox);
+        ESObject copy = fox.copyWithNewIds();
+        copy.removeComponent(copy.getComponent(Clip.class));
+        copy.addComponent(new Blueprint()).said = "locomotion";
+        CompoundTag before = canonical(copy);
+
+        ConversionResult result = PrefabUtility.convertToPrefabInstance(copy, SWORD, RECONNECT, library);
+
+        ConversionReport report = converted(result);
+        assertTrue(report.notKept().isEmpty(), report.describe());
+        assertEquals(List.of("fox: " + Blueprint.TYPE), report.addedComponents());
+        assertEquals(List.of("fox: " + Clip.TYPE), report.removedComponents());
+        assertEquals("locomotion", result.root().getComponent(Blueprint.class).said);
+        assertNull(result.root().getComponent(Clip.class));
         assertEquals(before, canonical(savedAndRead(result.root())));
     }
 

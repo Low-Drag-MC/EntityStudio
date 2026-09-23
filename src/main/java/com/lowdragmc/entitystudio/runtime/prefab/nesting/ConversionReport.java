@@ -13,6 +13,7 @@ import java.util.List;
  * @param paired            objects found in the prefab, the top included
  * @param overrides         values that differ from the prefab's and are overrides now — not counting the
  *                          top's name, position and rotation, which every occurrence has of its own
+ * @param overridden        each of those, as {@code path: what · where in it}
  * @param added             objects the prefab does not have, added by the occurrence now
  * @param removed           objects of the prefab the tree did not have, left out by the occurrence now
  * @param addedComponents   {@code path: kind} of each component the prefab's object does not have
@@ -25,12 +26,13 @@ import java.util.List;
  * @param notKept           what could not be carried over, and why — an override of something the new
  *                          prefab does not have
  */
-public record ConversionReport(ResourceLocation prefab, int paired, int overrides,
+public record ConversionReport(ResourceLocation prefab, int paired, int overrides, List<String> overridden,
                                List<String> added, List<String> removed,
                                List<String> addedComponents, List<String> removedComponents,
                                List<String> ambiguous, List<String> orderNotKept, List<String> notKept) {
 
     public ConversionReport {
+        overridden = List.copyOf(overridden);
         added = List.copyOf(added);
         removed = List.copyOf(removed);
         addedComponents = List.copyOf(addedComponents);
@@ -51,6 +53,7 @@ public record ConversionReport(ResourceLocation prefab, int paired, int override
         StringBuilder out = new StringBuilder();
         out.append("an occurrence of ").append(prefab).append(": ").append(paired).append(" object(s) found in it, ")
                 .append(overrides).append(" value(s) of theirs differing from it\n");
+        section(out, "values differing from it, kept as overrides", overridden);
         section(out, "added (the prefab does not have them)", added);
         section(out, "left out (the prefab has them, the tree did not)", removed);
         section(out, "components added", addedComponents);
