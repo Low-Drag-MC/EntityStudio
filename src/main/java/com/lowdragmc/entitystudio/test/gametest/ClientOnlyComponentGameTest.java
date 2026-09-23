@@ -82,11 +82,13 @@ public final class ClientOnlyComponentGameTest {
         ESComponents.register(ESComponentType.of(ClientProbe.TYPE, ClientProbe::new).clientOnly());
         ClientProbe.enabledOnThisThread = 0;
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(2, 2, 2));
+        java.util.UUID[] probeId = new java.util.UUID[1];
         PrefabInstance tree = MoverPrefabs.giveBody(pig, () -> {
             ESObject root = new ESObject("Root");
             ClientProbe probe = new ClientProbe();
             probe.note = "keep me";
             root.addComponent(probe);
+            probeId[0] = probe.id();
             return root;
         });
         assertTrue(helper, "the tree rides the pig", tree != null && tree.host() == pig);
@@ -98,6 +100,9 @@ public final class ClientOnlyComponentGameTest {
                 standIn instanceof UnknownComponent);
         assertEq(helper, "under the client kind's own id", ClientProbe.TYPE, standIn.type());
         assertEq(helper, "with the data intact", "keep me", standIn.serialize().getString("note"));
+        // a component reference made on the client names it by id; the server's copy of that
+        // reference has to land on the slot the stand-in took, not miss it
+        assertEq(helper, "answering to the client component's id", probeId[0], standIn.id());
         assertEq(helper, "and the client kind's onEnable never ran on the server", 0, ClientProbe.enabledOnThisThread);
         helper.succeed();
     }
@@ -130,6 +135,7 @@ public final class ClientOnlyComponentGameTest {
                 standIn instanceof UnknownComponent);
         assertEq(helper, "under the client kind's own id", ClientProbe.TYPE, standIn.type());
         assertEq(helper, "with the data intact", "added late", standIn.serialize().getString("note"));
+        assertEq(helper, "answering to the probe's id", probe.id(), standIn.id());
         assertTrue(helper, "the probe itself was never attached", probe.owner() == null);
         assertEq(helper, "and its onEnable never ran on the server", 0, ClientProbe.enabledOnThisThread);
         helper.succeed();

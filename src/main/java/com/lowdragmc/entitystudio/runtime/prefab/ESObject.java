@@ -711,6 +711,9 @@ public class ESObject implements ESTarget {
         if (!(component instanceof UnknownComponent) && component.componentType().isClientOnly() && onAServerTree()) {
             UnknownComponent standIn = new UnknownComponent(component.type());
             standIn.deserialize(component.serialize());
+            // the stand-in IS that component as far as the server is concerned: a reference made on
+            // the client names it by this id, and has to find the slot it took
+            standIn.setId(component.id());
             addComponent(standIn);
             return component;
         }
@@ -1048,6 +1051,10 @@ public class ESObject implements ESTarget {
                 clone = new UnknownComponent(component.type());
             }
             clone.deserialize(component.serialize());
+            // the copy's component is that component, in another tree — the same as the objects'
+            // uuids would be if this still re-minted them. ⚠️ Before addComponent: the server swap in
+            // there takes the id it finds
+            clone.setId(component.id());
             copy.addComponent(clone);
         }
         for (ESObject child : children) {
@@ -1067,6 +1074,9 @@ public class ESObject implements ESTarget {
             return;
         }
         components.set(at, replacement);
+        // the slot, and with it the identity: a server's stand-in has to answer to the id the
+        // client's component has, or a reference from one side misses on the other
+        replacement.setId(current.id());
         current.setOwner(null);
         replacement.setOwner(this);
         bumpStructure();
@@ -1089,6 +1099,7 @@ public class ESObject implements ESTarget {
         ListTag componentsTag = new ListTag();
         for (ESComponent component : components) {
             CompoundTag componentTag = new CompoundTag();
+            componentTag.putString("id", component.id().toString());
             componentTag.putString("type", component.type());
             componentTag.put("data", component.serialize());
             componentsTag.add(componentTag);
@@ -1107,13 +1118,17 @@ public class ESObject implements ESTarget {
     }
 
     public static ESObject deserialize(CompoundTag tag) {
+        return deserialize(tag, null, 0);
+    }
+
+    /**
+     * @param parent       the uuid of the object this one is being read under, or null for a root —
+     *                     only used to give an object saved without a uuid a stable one
+     * @param siblingIndex its place among its parent's children, for the same reason
+     */
+    private static ESObject deserialize(CompoundTag tag, @Nullable UUID parent, int siblingIndex) {
         ESObject object = new ESObject(tag.getString("name"));
-        if (tag.contains("uuid")) {
-            try {
-                object.uuid = UUID.fromString(tag.getString("uuid"));
-            } catch (IllegalArgumentException ignored) {
-            }
-        }
+        object.uuid = readUuid(tag, parent, siblingIndex);
         // an absent switch means on, for both: a tree written by anything that did not know about
         // them is a tree that was running and drawn
         object.enabled = !tag.contains("enabled") || tag.getBoolean("enabled");
@@ -1122,6 +1137,8 @@ public class ESObject implements ESTarget {
         object.transform.readFrom(tag);
 
         ListTag componentsTag = tag.getList("components", Tag.TAG_COMPOUND);
+        // how many of each type came before, for a component saved before components had ids
+        Map<String, Integer> seenOfType = new HashMap<>();
         for (int i = 0; i < componentsTag.size(); i++) {
             CompoundTag componentTag = componentsTag.getCompound(i);
             String type = componentTag.getString("type");
@@ -1132,15 +1149,51 @@ public class ESObject implements ESTarget {
                 // the add-on that declares the type — see UnknownComponent
                 component = new UnknownComponent(type);
             }
+            int indexOfType = seenOfType.merge(type, 1, Integer::sum) - 1;
+            component.setId(readId(componentTag, object.uuid, type, indexOfType));
             component.deserialize(componentTag.getCompound("data"));
             object.addComponent(component);
         }
 
         ListTag childrenTag = tag.getList("children", Tag.TAG_COMPOUND);
         for (int i = 0; i < childrenTag.size(); i++) {
-            object.addChild(deserialize(childrenTag.getCompound(i)));
+            object.addChild(deserialize(childrenTag.getCompound(i), object.uuid, i));
         }
         return object;
+    }
+
+    /**
+     * An object's saved uuid, or a stable one for an object saved without it (a hand-written file):
+     * derived from where it sits, never random. A random one would give the same file different ids
+     * on every load, and everything that addresses an object by id — a reference, a nested prefab's
+     * override (doc 42 §2.1) — would lose it between one load and the next.
+     */
+    private static UUID readUuid(CompoundTag tag, @Nullable UUID parent, int siblingIndex) {
+        if (tag.contains("uuid", Tag.TAG_STRING)) {
+            try {
+                return UUID.fromString(tag.getString("uuid"));
+            } catch (IllegalArgumentException ignored) {
+                // damaged: fall through to the derived one rather than a random one
+            }
+        }
+        return UUID.nameUUIDFromBytes((parent + "|" + siblingIndex + "|" + tag.getString("name"))
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    /**
+     * A component's saved id, or — for one saved before components had ids, or a hand-edited file —
+     * {@link ESComponent#legacyId}: derived, never random, so the file agrees with itself on every
+     * load and an old "type and place" reference converts to this very component.
+     */
+    private static UUID readId(CompoundTag componentTag, UUID object, String type, int indexOfType) {
+        if (componentTag.contains("id", Tag.TAG_STRING)) {
+            try {
+                return UUID.fromString(componentTag.getString("id"));
+            } catch (IllegalArgumentException ignored) {
+                // damaged: fall through to the derived one rather than a random one
+            }
+        }
+        return ESComponent.legacyId(object, type, indexOfType);
     }
 
     @Override

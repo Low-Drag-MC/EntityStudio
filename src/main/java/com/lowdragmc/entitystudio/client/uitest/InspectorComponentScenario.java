@@ -530,14 +530,13 @@ public class InspectorComponentScenario implements UIScenario {
                 ctx -> center(labelledRow(ctx, "brainScript")));
         s.settleMs(400)
                 .check("the group did not fold on the press", ctx -> !scriptGroup(ctx).isCollapse())
-                .check("the component holds a reference to that component: this object's script[0]", ctx -> {
+                .check("the component holds a reference to that component: this object's script", ctx -> {
                     var script = (com.lowdragmc.entitystudio.runtime.script.ScriptComponent) component(ctx, "script");
                     Object own = script.variableOverride("brainScript");
                     ctx.log("brainScript override = " + own);
                     return own instanceof com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef ref
                             && subject(ctx).uuid().equals(ref.object())
-                            && com.lowdragmc.entitystudio.runtime.script.ScriptComponent.TYPE.equals(ref.type())
-                            && ref.index() == 0;
+                            && script.id().equals(ref.component());
                 })
                 .check("and the runner's store resolves it to the component itself", ctx -> {
                     var script = (com.lowdragmc.entitystudio.runtime.script.ScriptComponent) component(ctx, "script");

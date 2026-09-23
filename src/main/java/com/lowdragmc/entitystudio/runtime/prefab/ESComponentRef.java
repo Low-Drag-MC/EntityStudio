@@ -9,21 +9,23 @@ import java.util.UUID;
 
 /**
  * A reference to one component of an object of the same prefab: the object by its persisted uuid,
- * the component by its type and its place among the object's components of that type.
+ * the component by its own persisted {@linkplain ESComponent#id() id}.
  *
  * <p>The companion of {@link ESObjectRef}, for when a script or a field wants <i>the</i> weapon
- * script rather than the weapon. Components carry no uuid of their own — they are ordered children
- * of an object — so "the second script component on {@code weapon}" is the whole identity, and it
- * is what survives a save, an undo and a prefab copy (the uuid is remapped with the object's). It
- * does not survive reordering the object's components of that type in the Inspector, which is the
- * same rule an index into any list has; the row shows what it currently points at.
+ * script rather than the weapon. It survives a save, an undo, a prefab copy and — which the old
+ * "type and place among its kind" form did not — the Inspector reordering the object's components or
+ * adding another of the same kind above it. That form moved with the list; an id does not.
+ *
+ * <p>A reference saved in the old form still loads, and lands on the component it meant: a component
+ * saved without an id is given {@link ESComponent#legacyId} from the same three facts, so the two
+ * conversions meet.
  */
 public final class ESComponentRef {
 
     @Nullable
     private UUID object;
-    private String type = "";
-    private int index;
+    @Nullable
+    private UUID component;
 
     public ESComponentRef() {
     }
@@ -34,50 +36,37 @@ public final class ESComponentRef {
     }
 
     public boolean isSet() {
-        return object != null && !type.isEmpty();
+        return object != null && component != null;
     }
 
+    /** The uuid of the object the component is on. */
     @Nullable
     public UUID object() {
         return object;
     }
 
-    /** The component's type id — {@code script}, {@code animation_blueprint}. */
-    public String type() {
-        return type;
+    /** The component's own id. */
+    @Nullable
+    public UUID component() {
+        return component;
     }
 
-    /** Its place among the object's components of that type, from 0. */
-    public int index() {
-        return index;
-    }
-
-    public void set(@Nullable ESComponent component) {
-        ESObject owner = component == null ? null : component.owner();
+    public void set(@Nullable ESComponent target) {
+        ESObject owner = target == null ? null : target.owner();
         if (owner == null) {
             clear();
             return;
         }
         object = owner.uuid();
-        type = component.type();
-        index = 0;
-        for (ESComponent candidate : owner.components()) {
-            if (candidate == component) {
-                break;
-            }
-            if (type.equals(candidate.type())) {
-                index++;
-            }
-        }
+        component = target.id();
     }
 
     public void clear() {
         object = null;
-        type = "";
-        index = 0;
+        component = null;
     }
 
-    /** The referenced component, or null when unset, the object is gone, or it has fewer of that type now. */
+    /** The referenced component, or null when unset, or when the object or the component is gone. */
     @Nullable
     public ESComponent resolve(@Nullable ESObject searchRoot) {
         if (!isSet() || searchRoot == null) {
@@ -87,14 +76,10 @@ public final class ESComponentRef {
         if (owner == null) {
             return null;
         }
-        int seen = 0;
         List<ESComponent> components = owner.components();
         for (ESComponent candidate : components) {
-            if (type.equals(candidate.type())) {
-                if (seen == index) {
-                    return candidate;
-                }
-                seen++;
+            if (component.equals(candidate.id())) {
+                return candidate;
             }
         }
         return null;
@@ -115,12 +100,19 @@ public final class ESComponentRef {
         if (object != null) {
             tag.putUUID("object", object);
         }
-        tag.putString("type", type);
-        tag.putInt("index", index);
+        if (component != null) {
+            tag.putUUID("component", component);
+        }
         return tag;
     }
 
-    /** Lenient like {@link ESObjectRef#deserialize}: a damaged save comes back unset. */
+    /**
+     * Lenient like {@link ESObjectRef#deserialize}: a damaged save comes back unset.
+     *
+     * <p>Reads the old form too — {@code {object, type, index}}, the component's place among those of
+     * its kind — and converts it with {@link ESComponent#legacyId}, which is the id that very component
+     * was given when its own file was read without one.
+     */
     public static ESComponentRef deserialize(@Nullable CompoundTag tag) {
         ESComponentRef ref = new ESComponentRef();
         if (tag == null) {
@@ -130,21 +122,41 @@ public final class ESComponentRef {
             if (tag.hasUUID("object")) {
                 ref.object = tag.getUUID("object");
             }
-            ref.type = tag.getString("type");
-            ref.index = Math.max(0, tag.getInt("index"));
+            if (tag.hasUUID("component")) {
+                ref.component = tag.getUUID("component");
+            } else if (ref.object != null && !tag.getString("type").isEmpty()) {
+                ref.component = ESComponent.legacyId(ref.object, tag.getString("type"),
+                        Math.max(0, tag.getInt("index")));
+            }
         } catch (IllegalArgumentException ignored) {
             ref.clear();
         }
         return ref;
     }
 
-    /** {@code type[index]} — what a row shows beside the object's name. */
-    public String describe() {
-        return isSet() ? type + "[" + index + "]" : "unset";
+    /**
+     * {@code type[n]} — what a row shows beside the object's name: the component's kind and its place
+     * among its object's components of that kind, worked out from the live component because the
+     * place is no longer part of the reference.
+     */
+    public static String describe(ESComponent target) {
+        int index = 0;
+        ESObject owner = target.owner();
+        if (owner != null) {
+            for (ESComponent candidate : owner.components()) {
+                if (candidate == target) {
+                    break;
+                }
+                if (candidate.type().equals(target.type())) {
+                    index++;
+                }
+            }
+        }
+        return target.type() + "[" + index + "]";
     }
 
     @Override
     public String toString() {
-        return isSet() ? object + "." + describe() : "unset";
+        return isSet() ? object + "." + component : "unset";
     }
 }

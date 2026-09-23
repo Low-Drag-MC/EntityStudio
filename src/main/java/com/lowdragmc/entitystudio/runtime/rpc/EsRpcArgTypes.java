@@ -52,36 +52,33 @@ public final class EsRpcArgTypes {
             (out, value) -> out.utf(((ESObjectRef) value).serialize().getAsString()),
             in -> ESObjectRef.deserialize(in.utf()));
 
-    /** One component of one object, by the same rule: the object's uuid, the type, and which of it. */
+    /** One component of one object, by the same rule: the object's uuid and the component's own id. */
     public static final RpcArgType COMPONENT_REF = RpcArgTypes.register("component_ref", ESComponentRef.class,
             new ESComponentRef(), value -> new ESComponentRef(), EsRpcArgTypes::asComponentRef,
             (out, value) -> {
                 ESComponentRef ref = (ESComponentRef) value;
-                UUID uuid = ref.object();
-                out.utf(uuid == null ? "" : uuid.toString());
-                out.utf(ref.type());
-                out.varInt(ref.index());
+                out.utf(ref.object() == null ? "" : ref.object().toString());
+                out.utf(ref.component() == null ? "" : ref.component().toString());
             },
             in -> {
-                String uuid = in.utf();
-                String type = in.utf();
-                int index = in.varInt();
-                CompoundTag tag = new CompoundTag();
-                if (!uuid.isEmpty()) {
-                    // ⚠️ Parsed leniently, like every other reader on this path. This runs inside
-                    // the packet handler, where the rule is a log line and a dropped call rather
-                    // than an exception ({@code RpcArgType.read}); letting UUID.fromString throw
-                    // here let thirty-six bytes from a client take the connection down, on any
-                    // script that happens to declare a component reference.
-                    try {
-                        // the same key its own serialize() writes, so one reader serves both
-                        tag.putUUID("object", UUID.fromString(uuid));
-                    } catch (IllegalArgumentException malformed) {
-                        return new ESComponentRef();
-                    }
+                String object = in.utf();
+                String component = in.utf();
+                if (object.isEmpty() || component.isEmpty()) {
+                    return new ESComponentRef();
                 }
-                tag.putString("type", type);
-                tag.putInt("index", index);
+                // ⚠️ Parsed leniently, like every other reader on this path. This runs inside the
+                // packet handler, where the rule is a log line and a dropped call rather than an
+                // exception ({@code RpcArgType.read}); letting UUID.fromString throw here let
+                // thirty-six bytes from a client take the connection down, on any script that
+                // happens to declare a component reference.
+                CompoundTag tag = new CompoundTag();
+                try {
+                    // the same keys its own serialize() writes, so one reader serves both
+                    tag.putUUID("object", UUID.fromString(object));
+                    tag.putUUID("component", UUID.fromString(component));
+                } catch (IllegalArgumentException malformed) {
+                    return new ESComponentRef();
+                }
                 return ESComponentRef.deserialize(tag);
             });
 

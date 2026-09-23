@@ -80,7 +80,8 @@ public final class InspectorFields {
             return new StringConfigurator(name, () -> {
                 ESComponentRef ref = getter.get();
                 ESComponent target = ref.resolve(root.get());
-                return target == null ? "" : (target.owner() == null ? "?" : target.owner().name()) + "." + ref.describe();
+                return target == null ? "" : (target.owner() == null ? "?" : target.owner().name()) + "."
+                        + ESComponentRef.describe(target);
             }, value -> {
             }, "", false);
         }

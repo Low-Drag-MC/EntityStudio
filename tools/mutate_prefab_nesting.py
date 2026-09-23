@@ -45,10 +45,71 @@ MUTATIONS = [
      PREFAB + "PrefabLoader.java",
      "        if (!prefab.mayBeRegenerated()) {\n            return false;\n        }\n        ESObject root = build.get();",
      "        ESObject root = build.get();"),
+
+    # ---- P0.2: a component is addressed by its own id --------------------------------------------
+    ("*ESComponentIdTest*",
+     "a component's id is not written into its envelope",
+     PREFAB + "ESObject.java",
+     "            componentTag.putString(\"id\", component.id().toString());\n",
+     ""),
+
+    ("*ESComponentIdTest*",
+     "a component saved without an id gets a random one",
+     PREFAB + "ESObject.java",
+     "        return ESComponent.legacyId(object, type, indexOfType);",
+     "        return UUID.randomUUID();"),
+
+    ("*ESComponentIdTest*",
+     "the derived id forgets the place among its kind",
+     PREFAB + "ESObject.java",
+     "            int indexOfType = seenOfType.merge(type, 1, Integer::sum) - 1;",
+     "            int indexOfType = 0;"),
+
+    ("*ESComponentIdTest*",
+     "a reference resolves to the first component of its object",
+     PREFAB + "ESComponentRef.java",
+     "            if (component.equals(candidate.id())) {",
+     "            if (true) {"),
+
+    ("*ESComponentIdTest*",
+     "an old-style reference converts at the wrong place",
+     PREFAB + "ESComponentRef.java",
+     "                        Math.max(0, tag.getInt(\"index\")));",
+     "                        0);"),
+
+    ("*ESComponentIdTest*",
+     "a copy mints its components new ids",
+     PREFAB + "ESObject.java",
+     "            clone.setId(component.id());\n            copy.addComponent(clone);",
+     "            copy.addComponent(clone);"),
+
+    ("*ESComponentIdTest*",
+     "a stand-in keeps an identity of its own",
+     PREFAB + "ESObject.java",
+     "        replacement.setId(current.id());\n",
+     ""),
+
+    ("*ESComponentIdTest*",
+     "an object saved without a uuid gets a random one",
+     PREFAB + "ESObject.java",
+     "        return UUID.nameUUIDFromBytes((parent + \"|\" + siblingIndex + \"|\" + tag.getString(\"name\"))\n"
+     "                .getBytes(java.nio.charset.StandardCharsets.UTF_8));",
+     "        return UUID.randomUUID();"),
+
+    ("*EsRpcArgTypesTest*",
+     "a component reference crosses the wire without its component",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/rpc/EsRpcArgTypes.java",
+     "                out.utf(ref.component() == null ? \"\" : ref.component().toString());",
+     "                out.utf(\"\");"),
 ]
 
 # (label, path, old, new)
 GAMETEST_MUTATIONS = [
+    # ---- P0.2 ----
+    ("a live server tree's stand-in keeps an identity of its own",
+     PREFAB + "ESObject.java",
+     "            standIn.setId(component.id());\n            addComponent(standIn);",
+     "            addComponent(standIn);"),
 ]
 
 

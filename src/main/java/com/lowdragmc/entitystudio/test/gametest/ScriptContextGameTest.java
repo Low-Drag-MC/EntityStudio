@@ -1693,8 +1693,8 @@ public final class ScriptContextGameTest {
 
     /**
      * An exposed <b>ESComponent</b> variable: set to the brain's script component, the running
-     * script reads that component; the component keeps it as a reference by object uuid, type and
-     * place, which survives its NBT and follows a uuid remap.
+     * script reads that component; the component keeps it as a reference by object uuid and the
+     * component's own id, which survives its NBT and follows a uuid remap.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1721,7 +1721,7 @@ public final class ScriptContextGameTest {
         Object stored = root.variableOverride("brainScript");
         assertTrue(helper, "kept as a reference: " + stored,
                 stored instanceof com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef ref
-                        && brain.uuid().equals(ref.object()) && ScriptComponent.TYPE.equals(ref.type()) && ref.index() == 1);
+                        && brain.uuid().equals(ref.object()) && scripts.get(1).id().equals(ref.component()));
         ESLevelRuntime.tick(entity);
         assertTrue(helper, "and the running script reads the second script component itself",
                 runner.variable("seenComponent") == scripts.get(1));
@@ -1731,7 +1731,7 @@ public final class ScriptContextGameTest {
         copy.deserialize(saved);
         assertTrue(helper, "the reference survives the component's NBT, readable off any tree",
                 copy.variableOverride("brainScript") instanceof com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef ref
-                        && ref.index() == 1);
+                        && scripts.get(1).id().equals(ref.component()));
 
         java.util.UUID elsewhere = java.util.UUID.randomUUID();
         root.remapReferences(java.util.Map.of(brain.uuid(), elsewhere));

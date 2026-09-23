@@ -55,7 +55,7 @@ public class ComponentRefConfigurator extends ValueConfigurator<ESComponent> {
                 return Component.literal(emptyLabel);
             }
             String owner = value.owner() == null ? "?" : value.owner().name();
-            return Component.literal(owner + "." + new ESComponentRef(value).describe());
+            return Component.literal(owner + "." + ESComponentRef.describe(value));
         }));
         label.setOverflowVisible(false);
         label.textStyle(textStyle -> {
