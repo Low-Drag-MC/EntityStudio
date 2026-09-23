@@ -404,18 +404,75 @@ public final class MovementUtils {
         // about the axis world-up × up, by the angle between them. Not joml's rotationTo, whose
         // "opposite" branch opens at a dot of -1 + 1e-6 and so turns an up a thousandth of a radian
         // off straight down into straight down
-        // — and the half angle in doubles, through java.lang.Math: the angle is taken from the length
-        // of the cross product, which stays exact near straight down where up.y does not, and joml's
-        // own trigonometry may be its fast approximation, which is 1e-5 out
+        // — and the half angle in doubles, through StrictMath: the angle is taken from the length
+        // of the cross product, which stays exact near straight down where up.y does not; joml's
+        // own trigonometry may be its fast approximation, which is 1e-5 out; and both ends of a
+        // prediction turn the same velocity by this, so it has to come out to the same bit on both
         double axisX = up.z();
         double axisZ = -up.x();
-        double sin = Math.sqrt(axisX * axisX + axisZ * axisZ);
+        double sin = StrictMath.sqrt(axisX * axisX + axisZ * axisZ);
         if (sin < 1e-7) {
             return up.y() >= 0f ? dest.identity() : dest.set(1f, 0f, 0f, 0f);   // a half turn about x
         }
-        double half = Math.atan2(sin, up.y()) * 0.5;
-        double scale = Math.sin(half) / sin;
-        return dest.set((float) (axisX * scale), 0f, (float) (axisZ * scale), (float) Math.cos(half));
+        double half = StrictMath.atan2(sin, up.y()) * 0.5;
+        double scale = StrictMath.sin(half) / sin;
+        return dest.set((float) (axisX * scale), 0f, (float) (axisZ * scale), (float) StrictMath.cos(half));
+    }
+
+    /**
+     * <b>How far a body's yaw turns when its up turns and the body turns with it</b> (doc 43).
+     *
+     * <p>The body is carried from {@code from} to {@code to} by the shortest arc between them — the
+     * way a body stepping from the floor onto a wall tips forward onto it — and its angles, which are
+     * measured in the frame {@link #worldToGravity} names, stay what they were but for this: two
+     * frames that are each the shortest arc from the world's up are not the shortest arc from each
+     * other, and the difference is a turn about the new up. Zero whenever either up is the world's.
+     *
+     * <p>⚠️ When the two are opposite, every half turn is as short as every other; the one taken is
+     * about the body's own level forward, so a body flipped onto the ceiling keeps looking where it
+     * looked — which is also what Unreal's {@code MakeFromZX} leaves it doing.
+     *
+     * @param yaw the body's yaw before the turn, degrees — only read when the ups are opposite
+     * @return degrees to add to the yaw
+     */
+    public static float twistDegrees(Vector3fc from, Vector3fc to, float yaw) {
+        org.joml.Quaternionf fromFrame = worldToGravity(from, new org.joml.Quaternionf());
+        org.joml.Quaternionf arc = shortestArc(from, to,
+                fromFrame.transform(Orientation.forward(yaw, 0f, new Vector3f())), new org.joml.Quaternionf());
+        // what is left of the arc once both frames are taken out: a turn about +y by θ, which is
+        // (0, sin θ/2, 0, cos θ/2) — and a yaw of −θ, yaw being a left-handed turn (Orientation)
+        org.joml.Quaternionf twist = worldToGravity(to, new org.joml.Quaternionf()).conjugate()
+                .mul(arc).mul(fromFrame);
+        double theta = 2.0 * StrictMath.atan2(twist.y, twist.w);
+        return wrapDegrees((float) -StrictMath.toDegrees(theta));
+    }
+
+    /**
+     * The shortest rotation taking the unit vector {@code from} onto {@code to}; when they are
+     * opposite, the half turn about {@code axisIfOpposite} (which must be at right angles to
+     * {@code from}). In doubles, through {@link StrictMath}, for {@link #worldToGravity}'s reasons.
+     */
+    public static org.joml.Quaternionf shortestArc(Vector3fc from, Vector3fc to, Vector3fc axisIfOpposite,
+                                                   org.joml.Quaternionf dest) {
+        double ax = (double) from.y() * to.z() - (double) from.z() * to.y();
+        double ay = (double) from.z() * to.x() - (double) from.x() * to.z();
+        double az = (double) from.x() * to.y() - (double) from.y() * to.x();
+        double sin = StrictMath.sqrt(ax * ax + ay * ay + az * az);
+        double cos = (double) from.x() * to.x() + (double) from.y() * to.y() + (double) from.z() * to.z();
+        if (sin < 1e-7) {
+            if (cos >= 0.0) {
+                return dest.identity();
+            }
+            double length = StrictMath.sqrt((double) axisIfOpposite.x() * axisIfOpposite.x()
+                    + (double) axisIfOpposite.y() * axisIfOpposite.y()
+                    + (double) axisIfOpposite.z() * axisIfOpposite.z());
+            return dest.set((float) (axisIfOpposite.x() / length), (float) (axisIfOpposite.y() / length),
+                    (float) (axisIfOpposite.z() / length), 0f);
+        }
+        double half = StrictMath.atan2(sin, cos) * 0.5;
+        double scale = StrictMath.sin(half) / sin;
+        return dest.set((float) (ax * scale), (float) (ay * scale), (float) (az * scale),
+                (float) StrictMath.cos(half));
     }
 
     /** Into [−180, 180), the same range and the same arithmetic as {@code Mth.wrapDegrees}. */

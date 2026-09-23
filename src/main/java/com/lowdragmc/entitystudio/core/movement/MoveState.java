@@ -738,24 +738,31 @@ public final class MoveState {
     }
 
     /**
-     * <b>Changes the gravity or up and keeps the body facing where it faced</b> — what a change of
-     * up must do to three angles measured against it, or a body flipped onto the ceiling would also
-     * be spun round to face the other way. The angles are re-expressed in the new frame; a body
-     * that stays upright then turns its pitch and roll back out the ordinary way, so the flip is a
-     * turn rather than a jump.
+     * <b>Changes the gravity or up, and turns the body with it</b> — by the shortest arc from the
+     * old up to the new one, the way a body stepping off the floor onto the wall ahead tips forward
+     * onto it and ends up facing up the wall. The three angles, being measured against the up,
+     * therefore stay what they were, but for the turn about the new up that
+     * {@link MovementUtils#twistDegrees} works out.
+     *
+     * <p>⚠️ <b>Not Unreal's rule, and the difference is deliberate.</b> Unreal leaves a world
+     * orientation where it was and then stands it up against the new up on the next tick
+     * ({@code WalkingMode.cpp:185-189}, {@code MakeFromZX(UpDirection, Forward)}): the forward is kept
+     * and projected. For a small change the two agree to first order; for the change a wall-walker
+     * makes most — stepping onto the wall it is facing — the kept forward points straight along the
+     * new up, the projection has nothing left to keep, and {@code MakeFromZX} picks an axis of its
+     * own. Turning with the arc never runs out of direction. A flip onto the ceiling turns about the
+     * body's own level forward, which is exactly what Unreal's projection does there too.
      *
      * @return what {@code change} returned — whether anything changed
      */
-    public boolean keepingFacing(java.util.function.BooleanSupplier change) {
-        org.joml.Quaternionf world = orientation(new org.joml.Quaternionf());
+    public boolean turningWithUp(java.util.function.BooleanSupplier change) {
         Vector3f before = up(new Vector3f());
         boolean changed = change.getAsBoolean();
-        if (changed && !up(new Vector3f()).equals(before)) {
-            org.joml.Quaternionf local = worldToGravity(new org.joml.Quaternionf()).conjugate().mul(world);
-            Vector3f angles = Orientation.yawPitchRollOf(local, new Vector3f());
-            yaw = angles.x;
-            pitch = angles.y;
-            roll = angles.z;
+        if (changed) {
+            Vector3f after = up(new Vector3f());
+            if (!after.equals(before)) {
+                yaw = MovementUtils.wrapDegrees(yaw + MovementUtils.twistDegrees(before, after, yaw));
+            }
         }
         return changed;
     }

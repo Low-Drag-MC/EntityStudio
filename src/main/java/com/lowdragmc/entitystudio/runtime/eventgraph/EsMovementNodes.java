@@ -176,6 +176,50 @@ public final class EsMovementNodes {
     }
 
     /**
+     * <b>Which way is up for the body</b> — Unreal's {@code UMoverComponent::GetUpDirection}: its
+     * override, else away from its gravity, else the world's up. Never zero (doc 43).
+     *
+     * <p>What {@code es_calculate_direction} measures a facing about, and what any graph that means
+     * "up" should read rather than assume: a body's yaw, pitch and roll are all relative to this.
+     */
+    @NodeAttribute(name = "es_get_up_direction", group = GROUP, graphTypes = EsEventGraph.class)
+    public static class GetUpDirection extends AnnotatedNode {
+        /** Which mover to read. Unwired means nothing to read — see {@link #target}. */
+        @InputPort
+        public MovementView target;
+
+        @OutputPort
+        public Vector3f out;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            MovementView view = target(ctx, target);
+            ctx.setOutput("out", view == null ? new Vector3f(0f, 1f, 0f) : view.upDirection(new Vector3f()));
+        }
+    }
+
+    /**
+     * <b>What the body falls under</b>, blocks per second squared — Unreal's
+     * {@code UMoverComponent::GetGravityAcceleration}: its override, zero included, or the world's
+     * pull straight down.
+     */
+    @NodeAttribute(name = "es_get_gravity", group = GROUP, graphTypes = EsEventGraph.class)
+    public static class GetGravity extends AnnotatedNode {
+        /** Which mover to read. Unwired means nothing to read — see {@link #target}. */
+        @InputPort
+        public MovementView target;
+
+        @OutputPort
+        public Vector3f out;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            MovementView view = target(ctx, target);
+            ctx.setOutput("out", view == null ? new Vector3f() : view.gravityAcceleration(new Vector3f()));
+        }
+    }
+
+    /**
      * The current mode's speed ceiling.
      *
      * <p>Dividing speed by this is how a walk cycle keeps its feet planted at any max speed: the

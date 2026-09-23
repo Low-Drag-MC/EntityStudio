@@ -129,6 +129,26 @@ class MoverGravityTest {
         assertEquals(-1f, mover.upDirection(new Vector3f()).y, 1e-6f, "on 10 + 2: pulled up, so up is down");
     }
 
+    /**
+     * Speed is along the body's ground and across its up — a body running along a wall is running,
+     * and one falling toward it is falling — so an animation graph reading it on a wall reads what it
+     * reads on the floor.
+     */
+    @Test
+    void speedIsMeasuredAgainstTheBodysUp() {
+        CharacterMovementComponent mover = mover();
+        mover.setUpDirectionOverride(true, new Vector3f(1f, 0f, 0f));
+        mover.solve(tick(1), TARGET);
+
+        mover.state().velocity.set(0f, 3f, 4f);   // along the +x wall
+        assertEquals(5f, mover.horizontalSpeed(), 1e-5f, "running along it");
+        assertEquals(0f, mover.verticalSpeed(), 1e-5f);
+
+        mover.state().velocity.set(-2f, 0f, 0f);   // toward it
+        assertEquals(0f, mover.horizontalSpeed(), 1e-5f);
+        assertEquals(-2f, mover.verticalSpeed(), 1e-5f, "falling onto it");
+    }
+
     /** ⚠️ A proxy does not simulate, so it cannot be told to — as it cannot be queued anything. */
     @Test
     void aProxyIsRefused() {

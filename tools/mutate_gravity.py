@@ -25,11 +25,16 @@ SET_UP = CORE + "instant/SetUpDirectionEffect.java"
 INTENT = CORE + "MoveIntent.java"
 GRAPH = CORE + "graph/MoveGraphContext.java"
 MOVER = "src/main/java/com/lowdragmc/entitystudio/runtime/movement/MovementComponent.java"
+DRAWN = "src/main/java/com/lowdragmc/entitystudio/runtime/movement/DrawnFrame.java"
+DIRECTION = "src/main/java/com/lowdragmc/entitystudio/runtime/eventgraph/EsEventNodes.java"
+ENTITY_MIXIN = "src/main/java/com/lowdragmc/entitystudio/mixin/EntityMixin.java"
 
 # ⚠️ both: "*GravityTest*" does not match GravityFrameTest, and the first sweep of the R9.2 entries
 # ran without it — ten survivors that were the pattern, not the tests
 TESTS = ["*GravityTest*", "*GravityFrameTest*", "*GravityModesTest*"]
 MOVER_TESTS = "*MoverGravityTest*"
+DRAWN_TESTS = "*DrawnFrameTest*"
+DIRECTION_TESTS = "*CalculateDirectionTest*"
 
 # (suites, label, path, old, new)
 MUTATIONS = [
@@ -131,8 +136,8 @@ MUTATIONS = [
     (TESTS,
      "the turn is by the whole angle rather than half of it",
      UTILS,
-     "        double half = Math.atan2(sin, up.y()) * 0.5;",
-     "        double half = Math.atan2(sin, up.y());"),
+     "        double half = StrictMath.atan2(sin, up.y()) * 0.5;",
+     "        double half = StrictMath.atan2(sin, up.y());"),
 
     # ---- the modes run in the body's frame (R9.3) ----
     (TESTS,
@@ -232,13 +237,15 @@ MUTATIONS = [
     (TESTS,
      "the gravity effect says nothing changed",
      SET_GRAVITY,
-     "        return state.keepingFacing(() -> state.gravity.setGravity(override, gravity));",
+     "        return state.turningWithUp(() -> state.gravity.setGravity(override, gravity));",
      "        state.gravity.setGravity(override, gravity);\n        return false;"),
 
+    # ⚠️ Killed only by a flip from one turned up to another: from the world's up there is no twist,
+    # and a test that only ever flipped away from the world's up could not see this at all
     (TESTS,
-     "turning gravity spins the body round",
+     "turning gravity does not turn the body with it",
      SET_GRAVITY,
-     "        return state.keepingFacing(() -> state.gravity.setGravity(override, gravity));",
+     "        return state.turningWithUp(() -> state.gravity.setGravity(override, gravity));",
      "        return state.gravity.setGravity(override, gravity);"),
 
     (TESTS,
@@ -256,21 +263,47 @@ MUTATIONS = [
     (TESTS,
      "the up effect overrides nothing",
      SET_UP,
-     "        return state.keepingFacing(() -> state.gravity.setUp(override, up));",
+     "        return state.turningWithUp(() -> state.gravity.setUp(override, up));",
      "        return false;"),
 
     (TESTS,
-     "turning up spins the body round",
+     "turning up does not turn the body with it",
      SET_UP,
-     "        return state.keepingFacing(() -> state.gravity.setUp(override, up));",
+     "        return state.turningWithUp(() -> state.gravity.setUp(override, up));",
      "        return state.gravity.setUp(override, up);"),
 
-    # ---- the angles are the body's own (R9.2) ----
+    # ---- a body turned with its up (R9.6) ----
     (TESTS,
-     "turning up keeps the angles as they were",
+     "the twist is never taken",
      STATE,
-     "            yaw = angles.x;\n            pitch = angles.y;\n            roll = angles.z;\n",
+     "                yaw = MovementUtils.wrapDegrees(yaw + MovementUtils.twistDegrees(before, after, yaw));\n",
      ""),
+
+    (TESTS,
+     "the twist is taken the wrong way round",
+     UTILS,
+     "        return wrapDegrees((float) -StrictMath.toDegrees(theta));",
+     "        return wrapDegrees((float) StrictMath.toDegrees(theta));"),
+
+    (TESTS,
+     "a flip onto the ceiling turns about a fixed axis rather than the body's forward",
+     UTILS,
+     "                fromFrame.transform(Orientation.forward(yaw, 0f, new Vector3f())), new org.joml.Quaternionf());",
+     "                new Vector3f(1f, 0f, 0f), new org.joml.Quaternionf());"),
+
+    (TESTS,
+     "opposite ups are no turn at all",
+     UTILS,
+     "            if (cos >= 0.0) {\n                return dest.identity();\n            }\n",
+     "            if (true) {\n                return dest.identity();\n            }\n"),
+
+    (TESTS,
+     "the arc is by the whole angle rather than half of it",
+     UTILS,
+     "        double half = StrictMath.atan2(sin, cos) * 0.5;",
+     "        double half = StrictMath.atan2(sin, cos);"),
+
+    # ---- the angles are the body's own (R9.2) ----
 
     (TESTS,
      "the world orientation is the angles alone",
@@ -326,9 +359,130 @@ MUTATIONS = [
      MOVER,
      "        return worldToGravity(dest).conjugate();",
      "        return worldToGravity(dest);"),
+
+    (MOVER_TESTS,
+     "speed is the world's horizontal on a wall",
+     MOVER,
+     "        float along = state.velocity.dot(state.up(new Vector3f()));\n"
+     "        return (float) Math.sqrt(Math.max(0f, state.velocity.lengthSquared() - along * along));",
+     "        return state.horizontalSpeed();"),
+
+    (MOVER_TESTS,
+     "vertical speed is the world's y on a wall",
+     MOVER,
+     "        return state.velocity.dot(state.up(new Vector3f()));",
+     "        return state.velocity.y;"),
+
+    # ---- the drawn frame (R9.6) ----
+    (DRAWN_TESTS,
+     "a flip is cut rather than drawn",
+     DRAWN,
+     "        length = Math.max(1f, blendTicks * Math.min(1f, turn / QUARTER_TURN));",
+     "        length = 1f;"),
+
+    (DRAWN_TESTS,
+     "a flip is not eased",
+     DRAWN,
+     "        float eased = length > 1f ? t * t * (3f - 2f * t) : t;",
+     "        float eased = t;"),
+
+    (DRAWN_TESTS,
+     "a one-tick step is eased too, and stalls at every tick",
+     DRAWN,
+     "        float eased = length > 1f ? t * t * (3f - 2f * t) : t;",
+     "        float eased = t * t * (3f - 2f * t);"),
+
+    (DRAWN_TESTS,
+     "a blend starts from the simulation's old frame rather than the drawing",
+     DRAWN,
+     "        evaluate(clock - 1f, from);\n",
+     "        from.set(to);\n"),
+
+    (DRAWN_TESTS,
+     "the twist is left in where the frame starts",
+     DRAWN,
+     "        if (twistDegrees != 0f) {\n            from.mul(",
+     "        if (false) {\n            from.mul("),
+
+    (DRAWN_TESTS,
+     "the first up is blended to from the world's",
+     DRAWN,
+     "            to.set(scratch);\n            from.set(scratch);",
+     "            to.set(scratch);\n            from.identity();"),
+
+    (DRAWN_TESTS,
+     "upright while still turning back",
+     DRAWN,
+     "        return isSettled(time) && MovementUtils.isWorldUp(up);",
+     "        return MovementUtils.isWorldUp(up);"),
+
+    # ---- an animation graph reads a direction about the body's up ----
+    (DIRECTION_TESTS,
+     "a direction is read about the world's up on a wall",
+     DIRECTION,
+     "                com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal(\n"
+     "                        new Vector3f(up).normalize(), local);",
+     ""),
+
+    (DIRECTION_TESTS,
+     "an unwired up is normalised into nothing",
+     DIRECTION,
+     "            if (up.lengthSquared() > 1e-12f) {\n"
+     "                com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal(",
+     "            if (true) {\n"
+     "                com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal("),
 ]
 
-GAMETEST_MUTATIONS = []
+# (label, path, old, new) — one full runGameTestServer each
+GAMETEST_MUTATIONS = [
+    ("the eyes stay up the world's up",
+     ENTITY_MIXIN,
+     "    private void entitystudio$eyesUpTheBodysUp(\n"
+     "            org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<net.minecraft.world.phys.Vec3> callback) {\n"
+     "        org.joml.Vector3f up = entitystudio$turnedUp();",
+     "    private void entitystudio$eyesUpTheBodysUp(\n"
+     "            org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<net.minecraft.world.phys.Vec3> callback) {\n"
+     "        org.joml.Vector3f up = null;"),
+
+    ("the eyes between ticks stay up the world's up",
+     ENTITY_MIXIN,
+     "            float partialTicks,\n"
+     "            org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<net.minecraft.world.phys.Vec3> callback) {\n"
+     "        org.joml.Vector3f up = entitystudio$turnedUp();",
+     "            float partialTicks,\n"
+     "            org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<net.minecraft.world.phys.Vec3> callback) {\n"
+     "        org.joml.Vector3f up = null;"),
+
+    ("a look is left in the body's frame",
+     ENTITY_MIXIN,
+     "            float xRot, float yRot,\n"
+     "            org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<net.minecraft.world.phys.Vec3> callback) {\n"
+     "        org.joml.Vector3f up = entitystudio$turnedUp();",
+     "            float xRot, float yRot,\n"
+     "            org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<net.minecraft.world.phys.Vec3> callback) {\n"
+     "        org.joml.Vector3f up = null;"),
+
+    ("a mover never tells the entity it is turned",
+     MOVER,
+     "            if (body.esBodyFrame() != this) {\n                body.esSetBodyFrame(this);\n            }",
+     "            if (false) {\n                body.esSetBodyFrame(this);\n            }"),
+
+    ("a body back upright is never told",
+     MOVER,
+     "        } else if (body.esBodyFrame() == this) {\n            body.esSetBodyFrame(null);\n        }",
+     "        }"),
+
+    ("a stopped mover leaves its frame on the entity",
+     MOVER,
+     "        if (entity != null && IESEntity.of(entity).esBodyFrame() == this) {\n"
+     "            IESEntity.of(entity).esSetBodyFrame(null);\n        }",
+     ""),
+
+    ("a server takes a client's time to draw a flip",
+     MOVER,
+     "            float blendTicks = entity.level().isClientSide ? upBlendTime * 20f : 1f;",
+     "            float blendTicks = upBlendTime * 20f;"),
+]
 
 main = _mod.main
 

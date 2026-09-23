@@ -3,14 +3,27 @@ package com.lowdragmc.entitystudio.mixin.client;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.lowdragmc.entitystudio.client.camera.ESCameraDriver;
+import com.lowdragmc.entitystudio.client.camera.GravityView;
 import com.lowdragmc.entitystudio.client.camera.ViewPoint;
 import net.minecraft.client.Camera;
+import net.minecraft.client.Minecraft;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * <b>Slides the third-person camera off the shoulder.</b>
+ * <b>Slides the third-person camera off the shoulder</b> — and turns the camera over with a body
+ * whose up is not the world's (doc 43, {@link GravityView}): its rotation, and the eyes it starts
+ * from.
  *
  * <p>The angle and the arm length are both NeoForge events
  * ({@code ViewportEvent.ComputeCameraAngles}, {@code CalculateDetachedCameraDistanceEvent}) and the
@@ -70,7 +83,20 @@ public abstract class CameraMixin {
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setPosition(DDD)V",
                     ordinal = 0))
     private void entitystudio$armOrigin(Camera self, double x, double y, double z,
-                                        Operation<Void> original) {
+                                        Operation<Void> original, BlockGetter level, Entity entity,
+                                        boolean detached, boolean thirdPersonReverse, float partialTick) {
+        // ⭐ the eyes are up the body's up (doc 43): vanilla lifts them along the world's y by its own
+        // smoothed eye height, which is what is left of y once the feet are taken off it
+        if (self == Minecraft.getInstance().gameRenderer.getMainCamera()) {
+            Quaternionf frame = GravityView.frame(partialTick, new Quaternionf());
+            if (frame != null) {
+                double feetY = Mth.lerp(partialTick, entity.yo, entity.getY());
+                Vector3f eye = frame.transform(new Vector3f(0f, (float) (y - feetY), 0f));
+                x += eye.x;
+                z += eye.z;
+                y = feetY + eye.y;
+            }
+        }
         ViewPoint pose = ESCameraDriver.viewPointFor(self);
         if (pose == null) {
             original.call(self, x, y, z);
@@ -78,6 +104,36 @@ public abstract class CameraMixin {
         }
         Vec3 origin = pose.armOrigin(x, y, z);
         original.call(self, origin.x, origin.y, origin.z);
+    }
+
+    @Shadow
+    @Final
+    private Quaternionf rotation;
+
+    /**
+     * <b>The camera turns over with the body it is behind</b> (doc 43, R9.6) — the one place a
+     * camera's rotation is made, so the one place it needs turning: the view matrix
+     * ({@code GameRenderer.renderLevel}: {@code camera.rotation().conjugate()}), the frustum, the
+     * third-person arm and its collision pull-in, the look/up/left vectors the audio listener and
+     * the fog read, and every billboard all come from here. After {@code rotationYXZ} and before
+     * the three vectors are taken from it; the angles it was made from are the body's frame's
+     * ({@link GravityView}), so the frame goes on the outside.
+     *
+     * <p>⚠️ NeoForge's three-argument overload — the two-argument one only forwards to it.
+     */
+    @Inject(method = "setRotation(FFF)V",
+            at = @At(value = "INVOKE",
+                    target = "Lorg/joml/Quaternionf;rotationYXZ(FFF)Lorg/joml/Quaternionf;",
+                    shift = At.Shift.AFTER, remap = false))
+    private void entitystudio$turnWithTheBody(float yRot, float xRot, float roll, CallbackInfo callback) {
+        if ((Object) this != Minecraft.getInstance().gameRenderer.getMainCamera()) {
+            return;
+        }
+        Quaternionf frame = GravityView.frame(((Camera) (Object) this).getPartialTickTime(),
+                new Quaternionf());
+        if (frame != null) {
+            rotation.premul(frame);
+        }
     }
 
     @WrapOperation(method = "setup",

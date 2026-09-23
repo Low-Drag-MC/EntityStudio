@@ -314,6 +314,18 @@ public class FollowCameraComponent extends ESComponent {
      *
      * @param deltaSeconds real seconds since the previous frame
      */
+    /**
+     * <b>Carries what this camera has eased toward across a turn of the body's up</b> (doc 43): its
+     * angles are measured against that up, and the view's yaw has just taken the twist between the
+     * old frame and the new ({@code GravityView}). Without the same twist here a lagging camera
+     * would swing through it.
+     */
+    public void twistYaw(float degrees) {
+        if (placed) {
+            yaw += degrees;
+        }
+    }
+
     public void followTowards(float targetYaw, float targetPitch, float deltaSeconds) {
         if (rotationLagSpeed <= 0f || !placed) {
             setRotation(targetYaw, targetPitch);
@@ -412,11 +424,16 @@ public class FollowCameraComponent extends ESComponent {
     }
 
     /**
-     * The rotation of the object this component is on, in world terms.
+     * The rotation of the object this component is on, as the body's up sees it.
      *
      * <p>The same chain the pivot's position goes through ({@link #pivotOffset}) minus the scale:
      * the object's own rotation, the half turn Minecraft's models are authored against, and the
      * body's orientation. ⚠️ All three, or a camera on a turned body points somewhere else.
+     *
+     * <p>⚠️ <b>The body's orientation without its frame</b> (doc 43): a camera's angles are measured
+     * against the up of the body it is behind, like the view's they stand in for, and
+     * {@code CameraMixin} turns the camera by that frame afterwards. A world rotation here would be
+     * turned twice.
      */
     private Vector3f ownRotation(float partialTicks, Vector3f dest) {
         ESObject object = owner();
@@ -428,7 +445,7 @@ public class FollowCameraComponent extends ESComponent {
         Quaternionf model = new Quaternionf().rotationY((float) Math.toRadians(PrefabInstance.MODEL_HALF_TURN));
         Entity host = tree.host();
         Quaternionf world = host == null ? model.mul(rotation)
-                : IESEntity.of(host).esOrientation(partialTicks, new Quaternionf())
+                : IESEntity.of(host).esLocalOrientation(partialTicks, new Quaternionf())
                         .mul(model).mul(rotation);
         return Orientation.yawPitchRollOf(world, dest);
     }

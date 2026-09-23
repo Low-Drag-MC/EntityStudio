@@ -660,7 +660,10 @@ public final class EsEventNodes {
     @NodeAttribute(name = "es_calculate_direction", group = GROUP, graphTypes = EsEventGraph.class)
     public static class CalculateDirection extends AnnotatedNode {
 
-        /** World-space velocity, or any world direction the body is travelling. The Y is ignored. */
+        /**
+         * World-space velocity, or any world direction the body is travelling. The part along
+         * {@link #up} is ignored.
+         */
         @InputPort
         public Vector3f velocity;
 
@@ -676,14 +679,40 @@ public final class EsEventNodes {
         @InputPort
         public float deadZone;
 
+        /**
+         * <b>The up the facing is measured about</b> — {@code es_get_up_direction}, Unreal's
+         * {@code GetUpDirection}. A body's yaw is an angle about its own up (doc 43), so a body
+         * running along a wall is running along the wall's ground, not the world's. Unwired — a zero
+         * vector — is the world's up, which is every body nothing has turned.
+         *
+         * <p>Unreal's node takes the whole rotation instead of a yaw
+         * ({@code CalculateDirection(Velocity, BaseRotation)}); a yaw and the up it is about are
+         * the same thing in two pieces, and keeps {@code facing} the number it always was.
+         */
+        @InputPort
+        public Vector3f up;
+
         @OutputPort
         public float out;
 
         @Override
         public void evaluate(EvalContext ctx) {
-            Vector3f velocity = vectorInput(ctx, "velocity");
-            ctx.setOutput("out", directionOf(velocity.x, velocity.z,
+            ctx.setOutput("out", directionAbout(vectorInput(ctx, "velocity"), vectorInput(ctx, "up"),
                     ctx.getFloat("facing", 0f), ctx.getFloat("deadZone", 0.01f)));
+        }
+
+        /**
+         * {@link #directionOf} for a body whose facing is measured about {@code up}: the velocity is
+         * turned into the body's frame (doc 43) and the rest is the same. A zero {@code up} is the
+         * world's, which is what an unwired pin reads as.
+         */
+        public static float directionAbout(Vector3f velocity, Vector3f up, float facing, float deadZone) {
+            Vector3f local = new Vector3f(velocity);
+            if (up.lengthSquared() > 1e-12f) {
+                com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal(
+                        new Vector3f(up).normalize(), local);
+            }
+            return directionOf(local.x, local.z, facing, deadZone);
         }
 
         /**

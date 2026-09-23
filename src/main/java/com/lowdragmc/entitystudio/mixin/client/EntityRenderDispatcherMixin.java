@@ -1,11 +1,23 @@
 package com.lowdragmc.entitystudio.mixin.client;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
+import com.llamalad7.mixinextras.sugar.Share;
+import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import com.lowdragmc.entitystudio.client.runtime.MoverVisualOffset;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.movement.MovementView;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
@@ -68,5 +80,96 @@ public class EntityRenderDispatcherMixin {
                                         PoseStack poseStack, MultiBufferSource bufferSource,
                                         int packedLight) {
         return z + MoverVisualOffset.of(entity, partialTicks).z;
+    }
+
+    // ---- a body standing in a frame of its own (doc 43, R9.6) ----
+
+    @Shadow
+    private boolean shouldRenderShadow;
+
+    /**
+     * <b>A turned body is drawn in its frame</b>, whoever draws it — the vanilla model with its
+     * layers and held items, and our meshes on top ({@code ESMountRenderer} draws them in the body's
+     * own angles for exactly this reason). The angles a renderer turns the body by — vanilla's
+     * {@code yBodyRot}, our three — are measured against the body's up, so turning the whole entity
+     * by that frame once, here, is what makes every one of them right.
+     *
+     * <p>⚠️ <b>The renderer's own offset goes inside the frame</b>: it is the body's — a crouching
+     * player sinks 0.125 toward its feet — and applied in the world a player crouching on a wall
+     * would sink sideways. So the translation vanilla makes to {@code position + offset} is split
+     * round the turn.
+     *
+     * <p>⚠️ Only in the world's pass. {@code shouldRenderShadow} is false exactly while something
+     * draws an entity into a screen — the inventory doll — and a doll is drawn upright.
+     */
+    @WrapOperation(method = "render",
+            at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;translate(DDD)V",
+                    ordinal = 0))
+    private void entitystudio$intoTheBodysFrame(PoseStack stack, double x, double y, double z,
+                                                Operation<Void> original, Entity entity, double entityX,
+                                                double entityY, double entityZ, float rotationYaw,
+                                                float partialTicks, PoseStack poseStack,
+                                                MultiBufferSource bufferSource, int packedLight,
+                                                @Local(ordinal = 0) Vec3 offset,
+                                                @Share("frame") LocalRef<Quaternionf> turned) {
+        Quaternionf frame = shouldRenderShadow ? entitystudio$frameOf(entity, partialTicks) : null;
+        if (frame == null) {
+            original.call(stack, x, y, z);
+            return;
+        }
+        original.call(stack, x - offset.x, y - offset.y, z - offset.z);
+        stack.mulPose(frame);
+        stack.translate(offset.x, offset.y, offset.z);
+        turned.set(frame);
+    }
+
+    /**
+     * Back out of the frame where vanilla takes the offset back off, so the shadow and the hit box
+     * are drawn from where vanilla draws them. In place rather than a push and a pop: the dispatcher
+     * has pushed its own pose round all of this, so nothing here can unbalance the stack.
+     */
+    @WrapOperation(method = "render",
+            at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;translate(DDD)V",
+                    ordinal = 1))
+    private void entitystudio$outOfTheBodysFrame(PoseStack stack, double x, double y, double z,
+                                                 Operation<Void> original,
+                                                 @Share("frame") LocalRef<Quaternionf> turned) {
+        original.call(stack, x, y, z);
+        Quaternionf frame = turned.get();
+        if (frame != null) {
+            stack.mulPose(frame.conjugate(new Quaternionf()));
+        }
+    }
+
+    /**
+     * ⏳ No shadow under a turned body. Vanilla's is cast straight down onto the blocks below the
+     * feet, which for a body on a wall is the ledge under it and for a body on a ceiling is its own
+     * head; casting it along the body's down is a rewrite of {@code renderShadow} and is on doc 43's
+     * list. Nothing is better than something in the wrong place.
+     */
+    @WrapOperation(method = "render",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;"
+                    + "renderShadow(Lcom/mojang/blaze3d/vertex/PoseStack;"
+                    + "Lnet/minecraft/client/renderer/MultiBufferSource;Lnet/minecraft/world/entity/Entity;"
+                    + "FFLnet/minecraft/world/level/LevelReader;F)V"))
+    private void entitystudio$noShadowOffTheFloor(PoseStack stack, MultiBufferSource buffers, Entity entity,
+                                                  float weight, float partialTicks,
+                                                  net.minecraft.world.level.LevelReader level, float size,
+                                                  Operation<Void> original,
+                                                  @Share("frame") LocalRef<Quaternionf> turned) {
+        if (turned.get() == null) {
+            original.call(stack, buffers, entity, weight, partialTicks, level, size);
+        }
+    }
+
+    /** The frame {@code entity} is drawn in, or null for the world's — the ordinary case. */
+    @Unique
+    @Nullable
+    private static Quaternionf entitystudio$frameOf(Entity entity, float partialTicks) {
+        MovementView frame = IESEntity.of(entity).esBodyFrame();
+        if (frame == null || frame.isDrawnUpright(partialTicks)) {
+            return null;
+        }
+        return frame.renderGravityFrame(partialTicks, new Quaternionf());
     }
 }

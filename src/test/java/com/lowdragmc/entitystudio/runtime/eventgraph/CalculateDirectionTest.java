@@ -94,6 +94,36 @@ class CalculateDirectionTest {
         }
     }
 
+    /**
+     * ⭐ On a wall the same property holds about the wall's up (doc 43): the facing is an angle about
+     * the body's up, so the travel is read in that frame — or a body running along a wall would read
+     * as standing still, its whole velocity being "vertical" to the world.
+     */
+    @Test
+    void onAWallTheDirectionIsReadAboutTheWallsUp() {
+        Vector3f[] ups = {new Vector3f(1f, 0f, 0f), new Vector3f(0f, 0f, -1f), new Vector3f(0f, -1f, 0f),
+                new Vector3f(1f, 1f, 0f).normalize()};
+        for (Vector3f up : ups) {
+            for (float facing : FACINGS) {
+                Vector3f left = com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(up,
+                        travel(facing, 0f, 4f));
+                assertEquals(-90f, EsEventNodes.CalculateDirection.directionAbout(left, up, facing, 0.01f), EPS,
+                        () -> "strafing left should read -90 on " + up + ", facing " + facing);
+                Vector3f ahead = com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(up,
+                        travel(facing, 4f, 0f));
+                assertEquals(0f, EsEventNodes.CalculateDirection.directionAbout(ahead, up, facing, 0.01f), EPS,
+                        () -> "straight ahead should read 0 on " + up + ", facing " + facing);
+            }
+        }
+        // on the +x wall a body at yaw 0 has its left along world -y: read about the world's up, that
+        // is no travel at all
+        Vector3f down = new Vector3f(0f, -4f, 0f);
+        assertEquals(-90f, EsEventNodes.CalculateDirection.directionAbout(down, new Vector3f(1f, 0f, 0f), 0f,
+                0.01f), EPS);
+        assertEquals(0f, EsEventNodes.CalculateDirection.directionAbout(down, new Vector3f(), 0f, 0.01f), EPS,
+                "unwired is the world's up");
+    }
+
     @Test
     void aBodyThatIsNotMovingHasNoDirectionRatherThanTheDirectionOfItsLastMillimetre() {
         assertEquals(0f, directionOf(0f, 0f, 37f, 0.01f), EPS);

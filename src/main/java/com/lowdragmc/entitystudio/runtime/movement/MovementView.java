@@ -129,6 +129,32 @@ public interface MovementView {
      */
     org.joml.Quaternionf renderOrientation(float partialTicks, org.joml.Quaternionf dest);
 
+    /**
+     * {@link #renderOrientation} without the body's frame: the three angles alone, which are
+     * measured against the body's up (doc 43). What a renderer that has already turned into
+     * {@link #renderGravityFrame} draws with.
+     */
+    org.joml.Quaternionf renderLocalOrientation(float partialTicks, org.joml.Quaternionf dest);
+
+    /**
+     * <b>The frame the body is drawn in</b> — the rotation taking the world's up onto the body's,
+     * eased across a change of up rather than cut to it (see {@code DrawnFrame}). The identity for a
+     * body standing the world's way up, which is every body nothing has turned.
+     */
+    org.joml.Quaternionf renderGravityFrame(float partialTicks, org.joml.Quaternionf dest);
+
+    /** Whether {@link #renderGravityFrame} is the identity — nothing to turn — at this moment. */
+    boolean isDrawnUpright(float partialTicks);
+
+    /** <b>Which way is up for this body</b> — Unreal's {@code GetUpDirection}. Never zero. */
+    Vector3f upDirection(Vector3f dest);
+
+    /**
+     * <b>What this body falls under</b>, blocks per second squared — Unreal's
+     * {@code GetGravityAcceleration}.
+     */
+    Vector3f gravityAcceleration(Vector3f dest);
+
     /** The interpolated body yaw on its own, for callers that only turn about one axis. */
     float renderYaw(float partialTicks);
 

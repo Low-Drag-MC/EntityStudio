@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>A body's angles are measured against its up</b> (doc 43, R9.2): what goes in from the world is
@@ -50,29 +51,121 @@ class GravityFrameTest {
         assertEquals(angles.w, orientation.w, 0f);
     }
 
+    private static Vector3f forwardOf(MoveState state) {
+        return state.orientation(new Quaternionf()).transform(new Vector3f(0f, 0f, 1f));
+    }
+
     /**
-     * ⭐ Turning up keeps the body facing where it faced: the angles are re-expressed in the new
-     * frame, and the world orientation does not jump.
+     * ⭐⭐⭐ <b>A body stepping onto the wall ahead ends up facing up it</b> — turned with its up by
+     * the shortest arc, and still upright in its new frame. The case the rule exists for: Unreal's
+     * would keep the world forward, which now points straight into the new floor.
      */
     @Test
-    void turningUpKeepsTheFacing() {
+    void steppingOntoTheWallAheadFacesUpIt() {
+        MoveState state = new MoveState();   // facing +z, the wall's face looking back along -z
+
+        SetUpDirectionEffect.of(0f, 0f, -1f).apply(state, null);
+
+        assertVec(0f, 1f, 0f, forwardOf(state), "facing up the wall");
+        assertVec(0f, 0f, -1f, state.orientation(new Quaternionf()).transform(new Vector3f(0f, 1f, 0f)),
+                "standing on it");
+        assertEquals(0f, state.pitch, 1e-4f, "and upright in its frame");
+        assertEquals(0f, state.roll, 1e-4f);
+    }
+
+    /**
+     * ⭐ A flip onto the ceiling turns about the body's own forward: it keeps looking where it looked,
+     * upside down — which is also what Unreal's projection leaves it doing.
+     */
+    @Test
+    void aFlipOntoTheCeilingKeepsLookingWhereItLooked() {
+        for (float yaw : new float[] {0f, 40f, -135f, 90f}) {
+            MoveState state = new MoveState();
+            state.yaw = yaw;
+            Vector3f before = forwardOf(state);
+
+            SetUpDirectionEffect.of(0f, -1f, 0f).apply(state, null);
+
+            assertVec(before.x, before.y, before.z, forwardOf(state), "still facing the same way at " + yaw);
+            assertVec(0f, -1f, 0f, state.up(new Vector3f()), "with the new up");
+        }
+    }
+
+    /** From the world's up there is nothing to twist: the angles are simply the same numbers. */
+    @Test
+    void turningFromTheWorldsUpTwistsNothing() {
+        Vector3f[] ups = {new Vector3f(1f, 0f, 0f), new Vector3f(0f, 0f, 1f), new Vector3f(-1f, 0f, 0f),
+                new Vector3f(1f, 1f, 1f).normalize(), new Vector3f(0.3f, -0.9f, 0.1f).normalize()};
+        for (Vector3f up : ups) {
+            assertEquals(0f, MovementUtils.twistDegrees(new Vector3f(0f, 1f, 0f), up, 25f), 1e-3f,
+                    "onto " + up);
+        }
+    }
+
+    /** Turning back undoes the twist — between two turned ups, where it is not zero. */
+    @Test
+    void turningBackUndoesTheTwist() {
+        Vector3f a = new Vector3f(1f, 0f, 0f);
+        Vector3f b = new Vector3f(0f, 0f, 1f);
+        float there = MovementUtils.twistDegrees(a, b, 10f);
+        float back = MovementUtils.twistDegrees(b, a, 10f + there);
+        assertTrue(Math.abs(there) > 1f, "a real twist between two walls: " + there);
+        assertEquals(0f, MovementUtils.wrapDegrees(there + back), 1e-3f);
+
+        // and the body is carried the shortest way: its forward turns by the arc, no further
         MoveState state = new MoveState();
-        state.yaw = 40f;
-        Vector3f before = state.orientation(new Quaternionf()).transform(new Vector3f(0f, 0f, 1f));
+        state.gravity.setUp(true, a);
+        state.yaw = 10f;
+        Vector3f before = forwardOf(state);
+        SetUpDirectionEffect.of(b.x, b.y, b.z).apply(state, null);
+        Vector3f carried = MovementUtils.shortestArc(a, b, new Vector3f(), new Quaternionf())
+                .transform(new Vector3f(before));
+        assertVec(carried.x, carried.y, carried.z, forwardOf(state), "turned by the arc from one wall to the other");
+    }
 
-        SetUpDirectionEffect.of(0f, -1f, 0f).apply(state, null);   // onto the ceiling
+    /**
+     * ⭐⭐ <b>Walking over the bottom of a planet does not spin the body.</b> The frame the angles
+     * are measured in is the shortest arc from the world's up, which whirls round as the up passes
+     * under straight down; a body carried by the twist is carried smoothly through it. Here the
+     * forward is along the axis the up turns about, so it must not move at all.
+     */
+    @Test
+    void walkingOverTheBottomOfAPlanetDoesNotSpin() {
+        MoveState state = new MoveState();
+        state.gravity.setUp(true, new Vector3f(1f, 0f, 0f));
+        state.yaw = MovementUtils.wrapDegrees(
+                yawFacing(state, new Vector3f(0f, 0f, 1f)));
+        assertVec(0f, 0f, 1f, forwardOf(state), "set up facing +z");
+        for (int i = 1; i <= 180; i++) {
+            // round the z axis from +x, under -y, to -x
+            double angle = -Math.PI * i / 180.0;
+            Vector3f up = new Vector3f((float) Math.cos(angle), (float) Math.sin(angle), 0f);
+            SetUpDirectionEffect.of(up.x, up.y, up.z).apply(state, null);
+            Vector3f forward = forwardOf(state);
+            assertEquals(1f, forward.z, 1e-3f, "still facing +z at step " + i + ": " + forward);
+        }
+    }
 
-        Vector3f after = state.orientation(new Quaternionf()).transform(new Vector3f(0f, 0f, 1f));
-        assertVec(before.x, before.y, before.z, after, "still facing the same way");
-        assertVec(0f, -1f, 0f, state.up(new Vector3f()), "with the new up");
+    /** The yaw a body with the state's up needs to face {@code world}, which lies across that up. */
+    private static float yawFacing(MoveState state, Vector3f world) {
+        Vector3f local = MovementUtils.worldToLocal(state.up(new Vector3f()), new Vector3f(world));
+        return Orientation.yawOf(local.x, local.z);
+    }
 
-        // and gravity turning it does the same: pulled toward +x, up is -x
-        com.lowdragmc.entitystudio.core.movement.instant.SetUpDirectionEffect.cleared().apply(state, null);
-        before = state.orientation(new Quaternionf()).transform(new Vector3f(0f, 0f, 1f));
+    /** Gravity turning the up turns the body the same way — twist and all, from one wall to the next. */
+    @Test
+    void gravityTurningTheUpTurnsTheBodyToo() {
+        MoveState state = new MoveState();
+        com.lowdragmc.entitystudio.core.movement.instant.SetGravityEffect.of(0f, 0f, 20f).apply(state, null);
+        assertVec(0f, 0f, -1f, state.up(new Vector3f()), "gravity's up");
+        assertVec(0f, 1f, 0f, forwardOf(state), "and facing up the wall it fell onto");
+
+        state.yaw = 30f;
+        Vector3f before = forwardOf(state);
         com.lowdragmc.entitystudio.core.movement.instant.SetGravityEffect.of(20f, 0f, 0f).apply(state, null);
-        after = state.orientation(new Quaternionf()).transform(new Vector3f(0f, 0f, 1f));
-        assertVec(before.x, before.y, before.z, after, "still facing the same way after gravity turned");
-        assertVec(-1f, 0f, 0f, state.up(new Vector3f()), "with gravity's up");
+        Vector3f carried = MovementUtils.shortestArc(new Vector3f(0f, 0f, -1f), new Vector3f(-1f, 0f, 0f),
+                new Vector3f(), new Quaternionf()).transform(new Vector3f(before));
+        assertVec(carried.x, carried.y, carried.z, forwardOf(state), "carried by the arc onto the next wall");
     }
 
     /**

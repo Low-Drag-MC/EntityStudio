@@ -50,10 +50,10 @@ public final class SetGravityEffect extends InstantMoveEffect {
         return TYPE;
     }
 
-    /** Keeping the body facing where it faced — see {@link MoveState#keepingFacing}. */
+    /** Turning the body with its up — see {@link MoveState#turningWithUp}. */
     @Override
     public boolean apply(MoveState state, Context context) {
-        return state.keepingFacing(() -> state.gravity.setGravity(override, gravity));
+        return state.turningWithUp(() -> state.gravity.setGravity(override, gravity));
     }
 
     @Override

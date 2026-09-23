@@ -167,7 +167,12 @@ public final class ESMountRenderer {
             // The extra half turn is the MODEL's convention rather than the orientation's: Minecraft
             // models face −Z, so a body facing yaw is drawn at 180 − yaw. Applied after the
             // orientation, in model space, exactly where LivingEntityRenderer.setupRotations puts it.
-            poseStack.mulPose(studio.esOrientation(partialTicks, orientation));
+            //
+            // ⚠️ The LOCAL orientation — the angles against the body's own up (doc 43). A body whose
+            // up is not the world's has already been turned into its frame by the time anything
+            // draws it (EntityRenderDispatcherMixin), vanilla model and all; the world orientation
+            // here would turn it twice. A doll in a screen is drawn outside that frame, and upright.
+            poseStack.mulPose(studio.esLocalOrientation(partialTicks, orientation));
             // ⚠️ Both of the lines here are shared with PrefabInstance.toHostSpace, which is how the
             // camera layer finds where a mounted object ended up without drawing it. The scale is
             // shared as a method and the half turn as a constant — see MODEL_HALF_TURN for why it

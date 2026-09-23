@@ -186,11 +186,59 @@ public interface IESEntity {
         if (mover != null) {
             return mover.renderOrientation(partialTicks, dest);
         }
+        return esLocalOrientation(partialTicks, dest);
+    }
+
+    /**
+     * {@link #esOrientation} without the frame the body stands in (doc 43): the orientation as its
+     * own up sees it, which is the whole of it for anything nothing has turned. What a renderer
+     * already turned into {@link #esGravityFrame} draws with — {@code EntityRenderDispatcherMixin}
+     * turns the whole entity, vanilla model and our meshes alike.
+     */
+    default Quaternionf esLocalOrientation(float partialTicks, Quaternionf dest) {
+        MovementView mover = esDrivingMovement();
+        if (mover != null) {
+            return mover.renderLocalOrientation(partialTicks, dest);
+        }
         Entity self = esSelf();
         float yaw = self instanceof LivingEntity living
                 ? Mth.rotLerp(partialTicks, living.yBodyRotO, living.yBodyRot)
                 : Mth.rotLerp(partialTicks, self.yRotO, self.getYRot());
         return Orientation.toQuaternion(yaw, 0f, 0f, dest);
+    }
+
+    /**
+     * <b>The frame this body is drawn in</b> — {@code MovementView.renderGravityFrame} of the mover
+     * that turned it, or the identity. Cheap for every body nothing has turned: see
+     * {@link #esBodyFrame}.
+     */
+    default Quaternionf esGravityFrame(float partialTicks, Quaternionf dest) {
+        MovementView frame = esBodyFrame();
+        return frame == null ? dest.identity() : frame.renderGravityFrame(partialTicks, dest);
+    }
+
+    /**
+     * <b>The mover this body stands in a frame of, when that frame is not the world's</b> (doc 43)
+     * — null for every body standing the world's way up, which is every body but the ones
+     * something turned. Kept on the entity rather than looked up, because the vanilla code that
+     * has to ask — where are its eyes, which way is it looking, how is it drawn — asks for every
+     * entity, many times a tick, and the answer is nearly always no.
+     *
+     * <p>Written by the mover that writes this body's angles, and only by it
+     * ({@code MovementComponent.publishFrame}); it stays set until the drawing has come back
+     * upright, which is after the simulation has — ask {@link MovementView#upDirection} for the
+     * simulation's answer.
+     *
+     * <p>A default only so that {@code StudioEntity} compiles: {@code EntityMixin} keeps the field on
+     * every entity and overrides both of these.
+     */
+    @Nullable
+    default MovementView esBodyFrame() {
+        return null;
+    }
+
+    /** See {@link #esBodyFrame}. */
+    default void esSetBodyFrame(@Nullable MovementView frame) {
     }
 
     /**

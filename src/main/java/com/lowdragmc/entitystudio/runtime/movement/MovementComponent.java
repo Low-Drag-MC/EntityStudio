@@ -51,7 +51,9 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.EndTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -1819,14 +1821,28 @@ public abstract class MovementComponent extends ESComponent
         state.stop();
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Along the body's ground — across its up (doc 43) — which is the world's horizontal for as
+     * long as its up is the world's. A body running along a wall is running, not falling.
+     */
     @Override
     public float horizontalSpeed() {
-        return state.horizontalSpeed();
+        if (!state.gravity.hasUp() && !state.gravity.hasGravity()) {
+            return state.horizontalSpeed();
+        }
+        float along = state.velocity.dot(state.up(new Vector3f()));
+        return (float) Math.sqrt(Math.max(0f, state.velocity.lengthSquared() - along * along));
     }
 
+    /** {@inheritDoc} Along the body's up (doc 43). */
     @Override
     public float verticalSpeed() {
-        return state.velocity.y;
+        if (!state.gravity.hasUp() && !state.gravity.hasGravity()) {
+            return state.velocity.y;
+        }
+        return state.velocity.dot(state.up(new Vector3f()));
     }
 
     @Override
@@ -1868,21 +1884,147 @@ public abstract class MovementComponent extends ESComponent
     /**
      * {@inheritDoc}
      *
-     * <p>The three angles are measured against the body's up (doc 43), so the drawn body is turned
-     * into the world by the frame they are in. ⏳ A change of up is drawn in one frame for now; the
-     * smoothing Minecraft's gravity mods give it is doc 43's R9.6.
+     * <p>The three angles are measured against the body's up (doc 43), so the drawn body is the
+     * angles turned by the frame they are in — {@link #renderGravityFrame}, which eases a change of
+     * up rather than cutting to it.
      */
     @Override
     public Quaternionf renderOrientation(float partialTicks, Quaternionf dest) {
-        Orientation.toQuaternion(
+        renderLocalOrientation(partialTicks, dest);
+        float time = drawClock - 1 + partialTicks;
+        if (!drawnFrame.isPlaced()) {
+            // never ticked — an editor preview, or the moment before the first tick — so there is
+            // no drawing to ease: the state's own frame
+            return state.gravity.hasUp() || state.gravity.hasGravity()
+                    ? dest.premul(state.worldToGravity(new Quaternionf())) : dest;
+        }
+        if (drawnFrame.isWorldFrame(time)) {
+            return dest;
+        }
+        return dest.premul(drawnFrame.evaluate(time, new Quaternionf()));
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Last tick's angles to this tick's, as {@code yBodyRotO} to {@code yBodyRot}.
+     */
+    @Override
+    public Quaternionf renderLocalOrientation(float partialTicks, Quaternionf dest) {
+        return Orientation.toQuaternion(
                 net.minecraft.util.Mth.rotLerp(partialTicks, renderYawO, state.yaw),
                 net.minecraft.util.Mth.rotLerp(partialTicks, renderPitchO, state.pitch),
                 net.minecraft.util.Mth.rotLerp(partialTicks, renderRollO, state.roll),
                 dest);
-        if (!state.gravity.hasUp() && !state.gravity.hasGravity()) {
-            return dest;
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>⚠️ On a server the blend is one tick long whatever {@link #upBlendTime} says, so that at
+     * {@code partialTicks = 1} this is exactly the simulation's frame: where a collider or an attack
+     * is on the server must not depend on how long a client takes to draw a flip. A client draws
+     * what it draws, and everything it places from the drawn body — a bone, an effect's anchor, a
+     * dangling chain — goes with the drawing.
+     */
+    @Override
+    public Quaternionf renderGravityFrame(float partialTicks, Quaternionf dest) {
+        if (!drawnFrame.isPlaced()) {
+            return state.worldToGravity(dest);
         }
-        return dest.premul(state.worldToGravity(new Quaternionf()));
+        return drawnFrame.evaluate(drawClock - 1 + partialTicks, dest);
+    }
+
+    @Override
+    public boolean isDrawnUpright(float partialTicks) {
+        if (!drawnFrame.isPlaced()) {
+            return !state.gravity.hasUp() && !state.gravity.hasGravity();
+        }
+        return drawnFrame.isWorldFrame(drawClock - 1 + partialTicks);
+    }
+
+    // ---- the frame the body is drawn in (doc 43, R9.6) ----
+
+    /**
+     * <b>How long a change of up takes to draw</b>, seconds, for a quarter turn or more — a smaller
+     * turn takes its share, and never less than the tick it happened in. Drawing only: the body has
+     * turned in the simulation the tick the change landed. ⭐ Not Unreal's, which draws nothing of a
+     * change of up; the half second is what Minecraft's gravity mods settled on (GravityChanger's
+     * {@code rotationTime}).
+     */
+    @Configurable(name = "es.movement.up_blend_time", tips = "es.movement.up_blend_time.tips")
+    @com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber(range = {0, 5})
+    protected float upBlendTime = 0.5f;
+
+    public float upBlendTime() {
+        return upBlendTime;
+    }
+
+    public void setUpBlendTime(float seconds) {
+        this.upBlendTime = Math.max(0f, seconds);
+    }
+
+    /** Where the drawing of this body's frame is — see {@link DrawnFrame}. Not state. */
+    private final DrawnFrame drawnFrame = new DrawnFrame();
+    /** Ticks this mover has run, on this side — {@link #drawnFrame}'s clock. */
+    private int drawClock;
+
+    /**
+     * <b>Catches the drawing up with the frame the tick left the body in</b>, and tells the entity
+     * which frame it is standing in — see {@link #publishFrame}.
+     *
+     * <p>A body turned with its up keeps its angles but for a twist about the new up
+     * ({@code MoveState.turningWithUp}); the angles it is drawn <i>from</i> — this tick's
+     * {@link #renderYawO}, vanilla's {@code yBodyRotO} — were captured before the turn, so they take
+     * the same twist here, or the body would spin through it on the way to the next tick.
+     */
+    private void followDrawnFrame(Entity entity) {
+        Vector3f up = state.up(new Vector3f());
+        if (!drawnFrame.isPlaced() || !up.equals(drawnFrame.up())) {
+            float twist = com.lowdragmc.entitystudio.core.movement.MovementUtils.twistDegrees(
+                    drawnFrame.up(), up, renderYawO);
+            float blendTicks = entity.level().isClientSide ? upBlendTime * 20f : 1f;
+            if (drawnFrame.follow(up, drawClock, twist, blendTicks) && twist != 0f) {
+                renderYawO = net.minecraft.util.Mth.wrapDegrees(renderYawO + twist);
+                if (ownsTarget && entity instanceof LivingEntity living) {
+                    living.yBodyRotO += twist;
+                }
+            }
+        }
+        publishFrame(entity);
+    }
+
+    /**
+     * <b>Tells the entity it is standing in a frame of its own</b>, for the vanilla code that asks
+     * the entity rather than the mover — where its eyes are, which way it is looking, how to draw it
+     * (see {@code IESEntity.esBodyFrame}). Only a mover that writes this body's angles says so, as
+     * {@link #applyOrientation} is the only one that writes them; and it keeps saying so until the
+     * drawing has come back upright, which is after the simulation has.
+     */
+    private void publishFrame(Entity entity) {
+        IESEntity body = IESEntity.of(entity);
+        // upright for the whole of the window about to be drawn — which starts a tick back
+        boolean mine = ownsTarget && !drawnFrame.isWorldFrame(drawClock - 1);
+        if (mine) {
+            if (body.esBodyFrame() != this) {
+                body.esSetBodyFrame(this);
+            }
+        } else if (body.esBodyFrame() == this) {
+            body.esSetBodyFrame(null);
+        }
+    }
+
+    /**
+     * Nothing may go on believing a body is turned by a mover that has stopped — a detached prefab
+     * would leave its player drawn on the wall for good.
+     */
+    @Override
+    public void onDisable() {
+        super.onDisable();
+        Entity entity = hostEntity();
+        if (entity != null && IESEntity.of(entity).esBodyFrame() == this) {
+            IESEntity.of(entity).esSetBodyFrame(null);
+        }
     }
 
     @Override
@@ -2606,6 +2748,7 @@ public abstract class MovementComponent extends ESComponent
         renderYawO = state.yaw;
         renderPitchO = state.pitch;
         renderRollO = state.roll;
+        drawClock++;
         double wasX = entity.getX();
         double wasY = entity.getY();
         double wasZ = entity.getZ();
@@ -2614,6 +2757,7 @@ public abstract class MovementComponent extends ESComponent
         frameOverride = NO_FRAME_YET;   // this tick's, taken or not — never the next one's
         rememberOurOwnVelocity(entity);
         applyOrientation();
+        followDrawnFrame(entity);
         if (ownsTarget) {
             ServerPlayerBookkeeping.afterMoved(entity, wasX, wasY, wasZ);
             clearFallDistanceIfTheModeSaysSo(entity);

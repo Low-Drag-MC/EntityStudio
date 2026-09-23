@@ -109,6 +109,104 @@ public abstract class EntityMixin implements IESEntity {
                         ? self.getDeltaMovement() : null;
     }
 
+    // ---- a body standing in a frame of its own (doc 43, R9.6) ----
+
+    /** See {@link IESEntity#esBodyFrame}: null for every body standing the world's way up. */
+    @Unique
+    @org.jetbrains.annotations.Nullable
+    private com.lowdragmc.entitystudio.runtime.movement.MovementView entitystudio$bodyFrame;
+
+    @Override
+    @org.jetbrains.annotations.Nullable
+    public com.lowdragmc.entitystudio.runtime.movement.MovementView esBodyFrame() {
+        return entitystudio$bodyFrame;
+    }
+
+    @Override
+    public void esSetBodyFrame(
+            @org.jetbrains.annotations.Nullable com.lowdragmc.entitystudio.runtime.movement.MovementView frame) {
+        entitystudio$bodyFrame = frame;
+    }
+
+    /**
+     * The body's up as the simulation has it when that is not the world's, else null — the question
+     * every hook below asks first, and answers with a field read for every entity nothing turned.
+     */
+    @Unique
+    @org.jetbrains.annotations.Nullable
+    private org.joml.Vector3f entitystudio$turnedUp() {
+        var frame = entitystudio$bodyFrame;
+        if (frame == null) {
+            return null;
+        }
+        org.joml.Vector3f up = frame.upDirection(new org.joml.Vector3f());
+        return com.lowdragmc.entitystudio.core.movement.MovementUtils.isWorldUp(up) ? null : up;
+    }
+
+    /**
+     * <b>The eyes are up the body's up</b>, not up the world's. {@code getEyePosition} is where
+     * every look starts — the crosshair's ray, reach, line of sight, what a projectile is fired
+     * from — so a body standing on a wall with its eyes a metre and a half above its feet in the
+     * world's sense would be looking out of the wall.
+     *
+     * <p>⚠️ {@code getEyeY()} is {@code final} and still the world's, and it has its own readers
+     * (drowning, {@code updateFluidOnEyes}, a mob's line of sight). Those are doc 43's list of
+     * what is still the world's up, and are fixed where they are met.
+     */
+    @Inject(method = "getEyePosition()Lnet/minecraft/world/phys/Vec3;", at = @At("HEAD"), cancellable = true)
+    private void entitystudio$eyesUpTheBodysUp(
+            org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<net.minecraft.world.phys.Vec3> callback) {
+        org.joml.Vector3f up = entitystudio$turnedUp();
+        if (up == null) {
+            return;
+        }
+        Entity self = (Entity) (Object) this;
+        double eye = self.getEyeHeight();
+        callback.setReturnValue(new net.minecraft.world.phys.Vec3(self.getX() + up.x * eye,
+                self.getY() + up.y * eye, self.getZ() + up.z * eye));
+    }
+
+    /** {@link #entitystudio$eyesUpTheBodysUp}, part way between two ticks. */
+    @Inject(method = "getEyePosition(F)Lnet/minecraft/world/phys/Vec3;", at = @At("HEAD"), cancellable = true)
+    private void entitystudio$eyesUpTheBodysUpBetweenTicks(
+            float partialTicks,
+            org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<net.minecraft.world.phys.Vec3> callback) {
+        org.joml.Vector3f up = entitystudio$turnedUp();
+        if (up == null) {
+            return;
+        }
+        Entity self = (Entity) (Object) this;
+        double eye = self.getEyeHeight();
+        callback.setReturnValue(new net.minecraft.world.phys.Vec3(
+                net.minecraft.util.Mth.lerp(partialTicks, self.xo, self.getX()) + up.x * eye,
+                net.minecraft.util.Mth.lerp(partialTicks, self.yo, self.getY()) + up.y * eye,
+                net.minecraft.util.Mth.lerp(partialTicks, self.zo, self.getZ()) + up.z * eye));
+    }
+
+    /**
+     * <b>A look is measured in the body's frame</b>: {@code xRot}/{@code yRot} are the control
+     * rotation, and on a turned body that is as its own up sees it (doc 43) — so the mouse turns
+     * about the body's up and the pitch clamp is against it, with nothing else changed. What the
+     * rest of the game reads as a direction in the world is turned out of that frame here, which is
+     * {@code getViewVector}, {@code getLookAngle} and {@code getUpVector} all at once.
+     *
+     * <p>⚠️ Vanilla AI computes look angles from world directions ({@code LookControl}), so a
+     * turned mob run by its own AI looks the wrong way — on doc 43's list with the rest of it.
+     */
+    @Inject(method = "calculateViewVector", at = @At("RETURN"), cancellable = true)
+    private void entitystudio$lookOutOfTheBodysFrame(
+            float xRot, float yRot,
+            org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<net.minecraft.world.phys.Vec3> callback) {
+        org.joml.Vector3f up = entitystudio$turnedUp();
+        if (up == null) {
+            return;
+        }
+        net.minecraft.world.phys.Vec3 local = callback.getReturnValue();
+        org.joml.Vector3f world = com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(up,
+                new org.joml.Vector3f((float) local.x, (float) local.y, (float) local.z));
+        callback.setReturnValue(new net.minecraft.world.phys.Vec3(world.x, world.y, world.z));
+    }
+
     @Inject(method = "checkInsideBlocks", at = @At("TAIL"))
     private void entitystudio$absorbWhatTheBlocksDid(CallbackInfo callback) {
         net.minecraft.world.phys.Vec3 before = entitystudio$beforeBlocksTouched;
