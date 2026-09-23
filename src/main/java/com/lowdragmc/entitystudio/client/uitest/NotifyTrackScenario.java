@@ -780,12 +780,13 @@ public class NotifyTrackScenario implements UIScenario {
                     int wereThere = EsUiTest.pixelsDiffering(with, without, 24);
                     ctx.log("pixels differing: clean pass vs now " + stillThere + ", with-particles frame vs now "
                             + wereThere + ", of " + clean.length + "; particles now " + effects(ctx).liveParticles());
-                    // ⚠️ The two numbers are an order of magnitude apart and that is the claim; the
-                    // "same as clean" bound is loose on purpose. Two frames of the same pose in a lit
-                    // scene differ by a few hundred pixels of a million and a half whatever the
-                    // effects do — measured at 154 against a 150 bound once, which said nothing about
-                    // particles and failed anyway.
-                    return clean.length == without.length && stillThere < 400 && wereThere > 1500;
+                    // ⚠️ The two numbers are an order of magnitude apart and that is the claim, so it is
+                    // what is checked. Two frames of the same pose differ by a few hundred pixels
+                    // whatever the effects do, and by how many varies from run to run: 154 against a
+                    // 150 bound once, then 185, 230 and 626 against 400 on the same code, with no
+                    // particles alive each time. A fixed bound on that noise failed on a run, not on
+                    // a regression.
+                    return clean.length == without.length && wereThere > 1500 && stillThere * 10 < wereThere;
                 });
 
         // ---- 4c-bis. Attached is a NUMBER over the window, not a flag: Constant 1 follows the bone
