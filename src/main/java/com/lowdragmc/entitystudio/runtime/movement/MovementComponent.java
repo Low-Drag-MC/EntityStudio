@@ -823,6 +823,19 @@ public abstract class MovementComponent extends ESComponent
         return true;
     }
 
+    /**
+     * <b>This mover's blackboard</b> — Unreal's {@code GetSimBlackboard} /
+     * {@code GetSimBlackboard_Mutable} ({@code MoverComponent.h:594-596}), one method here since
+     * Java has no {@code const}. What the modes and moves left for each other; see
+     * {@link com.lowdragmc.entitystudio.core.movement.MoverBlackboard} for what it is and is not.
+     *
+     * <p>Local to this copy of the mover and forgotten on every correction. A proxy, which does not
+     * simulate, has an empty one.
+     */
+    public final com.lowdragmc.entitystudio.core.movement.MoverBlackboard simBlackboard() {
+        return env.blackboard;
+    }
+
     // ---- how proposals are combined, and the last say over them ----
 
     /**
@@ -1319,6 +1332,9 @@ public abstract class MovementComponent extends ESComponent
         boolean modeSet = reenterModeRequested || !wasMode.equals(state.modeId);
         MoveSolver.enterModeAfterWrite(state, modes(),
                 reenterModeRequested ? null : wasMode, reenterModeRequested);
+        if (modeSet) {
+            MoveSolver.recordModeChange(env.blackboard, state.modeId, wasMode, input.tick);
+        }
         reenterModeRequested = false;
         markStateDirty();
         return modeSet;
@@ -1340,7 +1356,14 @@ public abstract class MovementComponent extends ESComponent
             instantContext = new InstantMoveEffect.Context() {
                 @Override
                 public boolean teleportTo(double x, double y, double z) {
-                    return aimed != null && aimed.teleportResolved(x, y, z);
+                    if (aimed == null || !aimed.teleportResolved(x, y, z)) {
+                        return false;
+                    }
+                    // the floor it was standing on is somewhere else now — Unreal's teleport
+                    // effects forget it (BasicInstantMovementEffects.cpp:71, 174)
+                    env.blackboard.invalidate(
+                            com.lowdragmc.entitystudio.core.movement.CommonBlackboard.LAST_FLOOR_RESULT);
+                    return true;
                 }
 
                 @Override
@@ -1874,6 +1897,10 @@ public abstract class MovementComponent extends ESComponent
      */
     void notifySimulationRollback() {
         rollbackEpoch++;
+        // what the pieces left each other describes a timeline that has just been thrown away —
+        // Unreal invalidates its board here too (KinematicActorSimulation.cpp:144)
+        env.blackboard.invalidate(com.lowdragmc.entitystudio.core.movement.MoverBlackboard
+                .InvalidationReason.ROLLBACK);
         ModeTable table = modes();
         for (MovementMode mode : table.all()) {
             mode.onSimulationRollback(state);

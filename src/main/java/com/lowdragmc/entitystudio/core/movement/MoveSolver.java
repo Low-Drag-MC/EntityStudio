@@ -120,8 +120,9 @@ public final class MoveSolver {
                     // a rule that allows re-entry, naming the mode that runs: out and back in, so
                     // the mode is told to start over — see MoveTransition.allowModeReentry
                     enterModeAfterWrite(state, modes, null, true);
+                    recordModeChange(env.blackboard, state.modeId, state.modeId, input.tick);
                 } else {
-                    switchMode(state, modes, forced);
+                    switchMode(state, modes, forced, env, input.tick);
                 }
                 // Unreal ends every sub-step with OnPostMovement, one a transition took included
                 state.modifiers.postMovement(hooks, scratch.slice);
@@ -157,7 +158,7 @@ public final class MoveSolver {
             if (preferred != null && !(firstSlice && scratch.modeSetByInstantEffect)
                     && modes.has(preferred) && !preferred.equals(state.modeId)) {
                 changes++;
-                switchMode(state, modes, preferred);
+                switchMode(state, modes, preferred, env, input.tick);
                 mode = modes.get(state.modeId);
             }
 
@@ -303,7 +304,7 @@ public final class MoveSolver {
             state.layered.handBack(remaining - consumed);
             remaining = Math.max(0f, scratch.proposed.remainingDt);
             changes++;
-            switchMode(state, modes, next);
+            switchMode(state, modes, next, env, input.tick);
             if (consumed <= 0f && remaining >= input.dt) {
                 // a mode that switched without consuming any time — allowed once, but if the next
                 // one does the same we would spin. The change counter is what stops it.
@@ -444,7 +445,8 @@ public final class MoveSolver {
         }
     }
 
-    private static void switchMode(MoveState state, ModeTable modes, String next) {
+    private static void switchMode(MoveState state, ModeTable modes, String next, MoveEnv env,
+                                   int tick) {
         MovementMode from = modes.get(state.modeId);
         MovementMode to = modes.get(next);
         if (from != null) {
@@ -455,6 +457,17 @@ public final class MoveSolver {
         if (to != null) {
             to.onEnter(state, previous);
         }
+        recordModeChange(env.blackboard, next, previous, tick);
+    }
+
+    /**
+     * Leaves the change on the blackboard — Unreal's state machine writes its
+     * {@code LastModeChangeRecord} as it switches ({@code MovementModeStateMachine.cpp:867-877}).
+     * Public for the other place a mode changes: an instant effect, applied before the step.
+     */
+    public static void recordModeChange(MoverBlackboard board, String to, String from, int tick) {
+        board.getOrAdd(CommonBlackboard.LAST_MODE_CHANGE_RECORD, ModeChangeRecord.class,
+                ModeChangeRecord::new).set(to, from, tick);
     }
 
     /**

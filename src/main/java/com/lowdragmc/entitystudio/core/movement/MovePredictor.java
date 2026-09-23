@@ -79,13 +79,19 @@ public final class MovePredictor {
         // ⚠️ The modifiers' hooks run in a prediction too, on the copy — and are told it is not a
         // lived tick, or one that plays a sound would play it once per predicted step
         scratch.solver.modifierContext = scratch.predicting;
+        // ⚠️ An environment of its own, so the prediction's modes write their floor results and the
+        // like into a blackboard of their own — the live mover's must not learn about a floor it has
+        // only been predicted to stand on. Empty, as a mode just entered finds it: Unreal's walking
+        // tests the floor itself on entry for the same reason.
+        scratch.env.copyFrom(env);
+        scratch.env.blackboard.invalidateAll();
 
         // ⚠️ NOT capped against the trajectory's capacity here. It was, and that made the capacity
         // check inside `add` unreachable — a guard no test could kill, and two copies of one rule
         // that could disagree. The loop stops when the trajectory says it is full, which is the
         // only place that knows.
         for (int i = 0; i < samples; i++) {
-            MoveSolver.step(scratch.state, scratch.input, env, scratch.derived, modes,
+            MoveSolver.step(scratch.state, scratch.input, scratch.env, scratch.derived, modes,
                     scratch.executor, scratch.solver);
             scratch.taken.add(scratch.executor.moved);
             scratch.executor.moved.zero();
@@ -132,6 +138,8 @@ public final class MovePredictor {
         final MoveSolver.Scratch solver = new MoveSolver.Scratch();
         final NoWorld executor = new NoWorld();
         final Vector3f taken = new Vector3f();
+        /** The caller's environment, copied — with a blackboard of its own. */
+        final MoveEnv env = new MoveEnv();
         /** Mixes and processes the prediction as the mover's own ticks are. */
         public void simulateWith(MovementMixer mixer,
                                  @org.jetbrains.annotations.Nullable ProcessGeneratedMovement process) {

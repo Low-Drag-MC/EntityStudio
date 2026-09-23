@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.movement.modes;
 
 import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
+import com.lowdragmc.entitystudio.core.movement.CommonBlackboard;
 import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
@@ -158,6 +159,8 @@ public class SwimmingMode implements MovementMode {
                          ProposedMove proposed, MoveExecutor executor,
                          MoveExecutor.SweepResult scratch) {
         CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
+        // a swimming body is not standing on anything, as a falling or flying one is not
+        env.blackboard.invalidate(CommonBlackboard.LAST_FLOOR_RESULT);
 
         scratch.reset();
         executor.sweep(proposed.delta, scratch);

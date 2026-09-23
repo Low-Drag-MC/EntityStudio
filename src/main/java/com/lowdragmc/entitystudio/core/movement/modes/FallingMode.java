@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.core.movement.modes;
 
 import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
+import com.lowdragmc.entitystudio.core.movement.CommonBlackboard;
+import com.lowdragmc.entitystudio.core.movement.FloorCheckResult;
 import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
@@ -137,6 +139,9 @@ public class FallingMode implements MovementMode {
         boolean airJumped = character != null && MovementUtils.jumpPressed(input, legs)
                 && legs.jumpCount < character.maxJumps;
 
+        // "falling = no valid floor" — Unreal's falling says it in these words (FallingMode.cpp:171)
+        env.blackboard.invalidate(CommonBlackboard.LAST_FLOOR_RESULT);
+
         scratch.reset();
         executor.sweep(proposed.delta, scratch);
         state.velocity.set(proposed.velocity);
@@ -155,6 +160,10 @@ public class FallingMode implements MovementMode {
         if (scratch.onGround) {
             legs.land(1f);
             state.velocity.y = 0f;
+            // and the floor it landed on — Unreal's LandingFloor (FallingMode.cpp:239)
+            env.blackboard.getOrAdd(CommonBlackboard.LAST_FLOOR_RESULT, FloorCheckResult.class,
+                    FloorCheckResult::new).standingOn(legs.groundNormal, state.locationX(),
+                    state.locationY(), state.locationZ());
             // land, and spend what is left of the tick walking — otherwise a landing costs a tick
             // of standing still, which is visible as a hitch at the bottom of every jump
             proposed.requestMode(settings.groundMode(), 0f);

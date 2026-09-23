@@ -33,8 +33,8 @@ MUTATIONS = [
     ("*MovePredictorTest*",
      "the state is stepped in place, so asking the question moves the body",
      PREDICTOR,
-     "            MoveSolver.step(scratch.state, scratch.input, env, scratch.derived, modes,",
-     "            MoveSolver.step(state, scratch.input, env, scratch.derived, modes,"),
+     "            MoveSolver.step(scratch.state, scratch.input, scratch.env, scratch.derived, modes,",
+     "            MoveSolver.step(state, scratch.input, scratch.env, scratch.derived, modes,"),
 
     ("*MovePredictorTest*",
      "the prediction runs on the author's settings, so a slowed body is predicted at full speed",

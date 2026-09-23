@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.movement.modes;
 
 import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
+import com.lowdragmc.entitystudio.core.movement.CommonBlackboard;
 import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
@@ -169,6 +170,8 @@ public class ClimbingMode implements MovementMode {
                          ProposedMove proposed, MoveExecutor executor,
                          MoveExecutor.SweepResult scratch) {
         CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
+        // a body on a ladder is held by it, not standing on a floor
+        env.blackboard.invalidate(CommonBlackboard.LAST_FLOOR_RESULT);
 
         scratch.reset();
         executor.sweep(proposed.delta, scratch);

@@ -165,6 +165,30 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
         return legs != null && legs.sprinting;
     }
 
+    /**
+     * <b>What the last look for the floor found</b>, copied into {@code out} — Unreal's
+     * {@code TryGetFloorCheckHitResult} ({@code MoverComponent.cpp:2548-2557}), which reads the
+     * same thing off the same blackboard.
+     *
+     * <p>⚠️ Not the same question as {@link #isGrounded()}: that is replicated state, answered on
+     * every copy; this is what the simulation on <i>this</i> copy last found, and a proxy — which does
+     * not simulate — has never looked. It is also forgotten on a correction, as the whole blackboard
+     * is, until the replay walks again.
+     *
+     * @return whether there was one — false in the air, in water, on a ladder, straight after a
+     *         teleport, and wherever nothing has simulated
+     */
+    public boolean tryGetFloorCheckHitResult(com.lowdragmc.entitystudio.core.movement.FloorCheckResult out) {
+        var found = simBlackboard().tryGet(
+                com.lowdragmc.entitystudio.core.movement.CommonBlackboard.LAST_FLOOR_RESULT,
+                com.lowdragmc.entitystudio.core.movement.FloorCheckResult.class);
+        if (found == null) {
+            return false;
+        }
+        out.copyFrom(found);
+        return true;
+    }
+
     /** Straight up when there is no floor state to read — see {@link #isGrounded()}. */
     @Override
     public Vector3f groundNormal(Vector3f dest) {

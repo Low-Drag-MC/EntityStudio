@@ -248,6 +248,17 @@ public final class MoveEnv {
      */
     public float baseCarryYaw;
 
+    /**
+     * <b>This mover's blackboard</b> — Unreal's {@code SimBlackboard}, which its modes are handed with
+     * every tick. Here because the environment is what every mode, move and rule is already given;
+     * see {@link MoverBlackboard} for what may go on it.
+     *
+     * <p>⚠️ Owned by this environment and never reset by it, since it outlives the tick: neither
+     * {@link #reset()} nor {@link #copyFrom} touches it. An environment that is a copy — a
+     * prediction's — therefore has a board of its own, and cannot write into the live mover's.
+     */
+    public final MoverBlackboard blackboard = new MoverBlackboard();
+
     public void reset() {
         baseCarry.zero();
         baseCarryYaw = 0f;

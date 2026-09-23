@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.core.movement.modes;
 
 import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
+import com.lowdragmc.entitystudio.core.movement.CommonBlackboard;
+import com.lowdragmc.entitystudio.core.movement.FloorCheckResult;
 import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
@@ -263,12 +265,18 @@ public class WalkingMode implements MovementMode {
         if (scratch.onGround) {
             legs.land(1f);
             state.velocity.y = 0f;
+            // Unreal's walking leaves what its floor check found on the blackboard
+            // (WalkingMode.cpp:423) — in place, since it does so every tick it walks
+            env.blackboard.getOrAdd(CommonBlackboard.LAST_FLOOR_RESULT, FloorCheckResult.class,
+                    FloorCheckResult::new).standingOn(legs.groundNormal, state.locationX(),
+                    state.locationY(), state.locationZ());
             return;
         }
 
         // walked off the edge: hand the rest of the tick to falling rather than hanging in the air
-        // until the next one
+        // until the next one — and there is no floor to remember
         legs.grounded = false;
+        env.blackboard.invalidate(CommonBlackboard.LAST_FLOOR_RESULT);
         proposed.requestMode(settings.airMode(), 0f);
     }
 }
