@@ -71,8 +71,7 @@ public final class EsWorldUINodes {
 
         @Override
         public void evaluate(EvalContext ctx) {
-            WorldUIComponent component = ScriptTargets.component(ctx, EsScriptEnv.contextOf(ctx),
-                    "Get User Widget Object", WorldUIComponent.class);
+            WorldUIComponent component = aimed(ctx, "Get User Widget Object");
             ModularUI widget = component == null ? null : component.userWidget();
             ctx.setOutput("widget", widget);
             ctx.setOutput("root", widget == null ? null : widget.ui.rootElement);
@@ -83,8 +82,8 @@ public final class EsWorldUINodes {
     /**
      * Shows an interface built in the graph — {@code Load UI Xml}, {@code Parse UI Xml},
      * {@code Make UI} — in place of the one the component names. Unreal's {@code SetWidget}; see
-     * {@link WorldUIComponent#setWidget} for the one way it differs (nothing goes back to the
-     * component's own) and why.
+     * {@link WorldUIComponent#setWidget} for the one way it differs (unwired, it brings the
+     * component's own back, where Unreal's shows nothing) and why.
      */
     @NodeAttribute(name = "es_world_ui_set_widget", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class SetWidget extends UINode {
@@ -130,13 +129,11 @@ public final class EsWorldUINodes {
 
         @Override
         public void execute(ExecContext ctx) {
-            WorldUIComponent component = ScriptTargets.component(ctx, EsScriptEnv.contextOf(ctx),
-                    "Request Redraw", WorldUIComponent.class);
+            WorldUIComponent component = aimed(ctx, "Request Redraw");
             if (component != null) {
                 component.requestRedraw();
             }
-            ctx.setOutput("ok", component != null);
-            ctx.flow("next");
+            done(ctx, component);
         }
     }
 
@@ -151,8 +148,7 @@ public final class EsWorldUINodes {
 
         @Override
         public void evaluate(EvalContext ctx) {
-            WorldUIComponent component = ScriptTargets.component(ctx, EsScriptEnv.contextOf(ctx),
-                    "Is Widget Visible", WorldUIComponent.class);
+            WorldUIComponent component = aimed(ctx, "Is Widget Visible");
             ctx.setOutput("visible", component != null && component.isWidgetVisible());
         }
     }
@@ -173,7 +169,7 @@ public final class EsWorldUINodes {
         return ScriptTargets.component(ctx, EsScriptEnv.contextOf(ctx), node, WorldUIComponent.class);
     }
 
-    /** Sets {@code ok} and carries on — the tail every setter shares. */
+    /** Sets {@code ok} to whether there was a component, and carries on — the tail the setters share. */
     private static void done(ExecContext ctx, @Nullable WorldUIComponent component) {
         ctx.setOutput("ok", component != null);
         ctx.flow("next");
@@ -614,8 +610,7 @@ public final class EsWorldUINodes {
 
         @Override
         public void evaluate(EvalContext ctx) {
-            WorldUIComponent component = ScriptTargets.component(ctx, EsScriptEnv.contextOf(ctx),
-                    "Get Current Draw Size", WorldUIComponent.class);
+            WorldUIComponent component = aimed(ctx, "Get Current Draw Size");
             ctx.setOutput("width", component == null ? 0 : component.currentDrawWidth());
             ctx.setOutput("height", component == null ? 0 : component.currentDrawHeight());
         }
