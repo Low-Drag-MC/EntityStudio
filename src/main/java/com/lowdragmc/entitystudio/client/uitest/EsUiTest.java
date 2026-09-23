@@ -1232,6 +1232,76 @@ public final class EsUiTest {
     }
 
     /**
+     * The framebuffer pixels inside an element as rows of ABGR ints — {@code [y][x]}, for a check that
+     * needs to know where a pixel is and not only whether it differs. Empty when the element is off
+     * screen. Reads the frame back.
+     */
+    public static int[][] pixelRows(UIElement element) {
+        var bounds = com.lowdragmc.lowdraglib2.uitest.ElementBounds.of(element);
+        try (var frame = com.lowdragmc.lowdraglib2.uitest.capture.FrameCapture.grab()) {
+            var region = com.lowdragmc.lowdraglib2.uitest.capture.FrameCapture.crop(frame, bounds, 0f);
+            if (region == null) {
+                return new int[0][];
+            }
+            try (region) {
+                int[][] rows = new int[region.getHeight()][region.getWidth()];
+                for (int y = 0; y < rows.length; y++) {
+                    for (int x = 0; x < rows[y].length; x++) {
+                        rows[y][x] = region.getPixelRGBA(x, y);
+                    }
+                }
+                return rows;
+            }
+        }
+    }
+
+    /** Whether an ABGR pixel from {@link #pixelRows} is within {@code tolerance} per channel of an ARGB colour. */
+    public static boolean near(int abgr, int argb, int tolerance) {
+        return Math.abs((abgr & 0xFF) - ((argb >> 16) & 0xFF)) <= tolerance
+                && Math.abs(((abgr >> 8) & 0xFF) - ((argb >> 8) & 0xFF)) <= tolerance
+                && Math.abs(((abgr >> 16) & 0xFF) - (argb & 0xFF)) <= tolerance;
+    }
+
+    /**
+     * Where inside an element the pixels near a colour are: {@code {minX, minY, maxX, maxY, count}}
+     * in framebuffer pixels from the element's corner, or null when there are none.
+     *
+     * <p>{@link #countPixels}' answer to "how much" says nothing about "where", and a picture that
+     * is the right size in the wrong place counts the same. Reads the frame back.
+     */
+    @Nullable
+    public static int[] pixelBounds(UIElement element, int argb, int tolerance) {
+        var bounds = com.lowdragmc.lowdraglib2.uitest.ElementBounds.of(element);
+        try (var frame = com.lowdragmc.lowdraglib2.uitest.capture.FrameCapture.grab()) {
+            var region = com.lowdragmc.lowdraglib2.uitest.capture.FrameCapture.crop(frame, bounds, 0f);
+            if (region == null) {
+                return null;
+            }
+            try (region) {
+                int wantR = (argb >> 16) & 0xFF;
+                int wantG = (argb >> 8) & 0xFF;
+                int wantB = argb & 0xFF;
+                int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, maxX = -1, maxY = -1, count = 0;
+                for (int y = 0; y < region.getHeight(); y++) {
+                    for (int x = 0; x < region.getWidth(); x++) {
+                        int abgr = region.getPixelRGBA(x, y);   // NativeImage packs ABGR
+                        if (Math.abs((abgr & 0xFF) - wantR) <= tolerance
+                                && Math.abs(((abgr >> 8) & 0xFF) - wantG) <= tolerance
+                                && Math.abs(((abgr >> 16) & 0xFF) - wantB) <= tolerance) {
+                            minX = Math.min(minX, x);
+                            minY = Math.min(minY, y);
+                            maxX = Math.max(maxX, x);
+                            maxY = Math.max(maxY, y);
+                            count++;
+                        }
+                    }
+                }
+                return count == 0 ? null : new int[]{minX, minY, maxX, maxY, count};
+            }
+        }
+    }
+
+    /**
      * The whole framebuffer as ABGR ints, for {@link #pixelsDiffering}.
      *
      * <p>The screen-wide twin of {@link #pixelSnapshot(UIElement)}, and needed for the same reason

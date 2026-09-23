@@ -78,7 +78,7 @@ public final class WorldUIDrawer implements IComponentDrawer<WorldUIComponent> {
         // ⚠️ Not a component that has stopped. The walk draws by the switches alone, and a stopped
         // one reaching seen() would be given an interface and a framebuffer that the next frame
         // takes back — and again, every frame it was drawn.
-        if (owner == null || !component.isActive() || component.template().isEmpty()) {
+        if (owner == null || !component.isActive() || !WorldUIs.hasSomethingToShow(component)) {
             return;
         }
         // Not into a shader pack's shadow map. The pass re-runs entity rendering from the sun, so
@@ -114,7 +114,7 @@ public final class WorldUIDrawer implements IComponentDrawer<WorldUIComponent> {
                 return;
             }
 
-            applyFacing(component, poseStack, pose, viewInverse);
+            applyFacing(component, poseStack, viewInverse);
             VertexConsumer consumer = context.bufferSource().getBuffer(renderType(component, texture));
             emit(component, live, poseStack.last().pose(), consumer);
         } finally {
@@ -170,22 +170,26 @@ public final class WorldUIDrawer implements IComponentDrawer<WorldUIComponent> {
      * local {@code +x} to its right on screen, so only the canvas counting downwards needs undoing.
      * Negating x too drew every interface <b>mirrored</b>, which a screenshot shows the moment there
      * is a letter in it and nothing else does.
+     *
+     * <p>Public, with the camera read here, for the editor's outline of the panel
+     * ({@code WorldUIGizmo}): an outline turned any other way than the picture is an outline of
+     * something else.
      */
-    private static void applyFacing(WorldUIComponent component, PoseStack poseStack, Matrix4f pose,
-                                    Matrix4f viewInverse) {
+    public static void applyFacing(WorldUIComponent component, PoseStack poseStack) {
+        applyFacing(component, poseStack, RenderSystem.getModelViewMatrix().invert(new Matrix4f()));
+    }
+
+    private static void applyFacing(WorldUIComponent component, PoseStack poseStack, Matrix4f viewInverse) {
         switch (component.facing()) {
             case COMPONENT -> {
                 // Nothing to do but the flip below: the object's own basis is the answer.
             }
             case BILLBOARD -> {
-                // Drop everything the bone chain accumulated and keep only where it ended up. The
-                // fourth column of an affine chain is the position in the outermost space, so this
-                // leaves a pure translation to the object.
-                pose.set3x3(new Matrix3f());
+                keepPositionAndScale(poseStack.last());
                 poseStack.mulPose(viewInverse.getNormalizedRotation(new Quaternionf()));
             }
             case BILLBOARD_Y -> {
-                pose.set3x3(new Matrix3f());
+                keepPositionAndScale(poseStack.last());
                 // The camera's heading alone. Taken from its right vector rather than its forward
                 // one, because a camera turns about its own right to pitch — so this stays defined
                 // looking straight down, where the forward vector has no horizontal part left.
@@ -198,40 +202,61 @@ public final class WorldUIDrawer implements IComponentDrawer<WorldUIComponent> {
     }
 
     /**
-     * Emits the surface in canvas coordinates.
+     * Drops the rotation the bone chain accumulated, keeping where it ended up and how big it is.
+     * The fourth column of an affine chain is the position in the outermost space, so only the
+     * 3×3 part has to be replaced.
      *
-     * <p>⚠️ <b>{@code v} runs the other way.</b> A framebuffer's first row of texels is the bottom of
-     * the image, while the interface was laid out with the origin at the top — so the canvas's top
-     * edge samples {@code v = 1}. Getting this wrong draws the interface upside down, which is at
-     * least the one kind of mistake a screenshot settles immediately.
+     * <p>⚠️ <b>The scale is kept</b>, and the first version did not keep it: it cleared the 3×3 to
+     * identity, so scaling the object grew a {@code component} panel and left a billboard exactly as
+     * it was. One number, the largest axis's — what Unreal's camera-facing sprite does
+     * ({@code FSpriteSceneProxy}: {@code GetComponentTransform().GetMaximumAxisScale()}), because a
+     * picture turned to the camera has no axis of the object's left for a non-uniform scale to mean
+     * anything along.
+     *
+     * <p>⚠️ <b>The normal matrix goes with it.</b> The quad never reads a normal (the text shader does
+     * not shade), so leaving the chain's rotation in it would be invisible here — but the editor's
+     * outline is drawn in this basis, and vanilla's line shader widens a line across the direction
+     * its <i>normal</i> points on screen. On a turned object the turn would stay in the normals after
+     * it had left the positions, and the outline's lines would be widened along themselves.
      */
-    private static void emit(WorldUIComponent component, WorldUIs.Live live,
-                             Matrix4f pose, VertexConsumer consumer) {
+    private static void keepPositionAndScale(PoseStack.Pose last) {
+        Matrix4f pose = last.pose();
+        Vector3f scale = pose.getScale(new Vector3f());
+        pose.set3x3(new Matrix3f().scaling(Math.max(scale.x, Math.max(scale.y, scale.z))));
+        // a uniform scale's normal matrix is the identity: lengths aside, it turns nothing
+        last.normal().identity();
+    }
+
+    /**
+     * Where the surface is, in canvas orientation and blocks: the edges of its columns left to right
+     * — two for a plane — and the canvas's top and bottom edges, the origin being the object's.
+     *
+     * <p>One answer for the quad and for the editor's outline of it, so the outline is where the
+     * picture is by construction rather than by two pieces of arithmetic agreeing.
+     */
+    public record Surface(float top, float bottom, float[] x, float[] z) {
+
+        public int columns() {
+            return x.length - 1;
+        }
+    }
+
+    /**
+     * The surface for a canvas of this size — see {@link Surface}.
+     *
+     * @param canvasWidth  the canvas the interface got, in interface pixels. ⚠️ Not
+     *                     {@code component.drawWidth()}: they differ under {@code drawAtDesiredSize},
+     *                     and cutting the quad to the request would show a slice of the picture —
+     *                     {@code currentDrawWidth()} is the one to pass.
+     */
+    public static Surface surface(WorldUIComponent component, float canvasWidth, float canvasHeight) {
         float pixelsPerBlock = component.pixelsPerBlock();
-        // ⚠️ The canvas the interface got, not the one the component asked for — they differ under
-        // drawAtDesiredSize, and cutting the quad to the request would show a slice of the picture.
-        float width = live.canvasWidth();
-        float height = live.canvasHeight();
-        float left = -component.pivotX() * width / pixelsPerBlock;
-        float right = (width - component.pivotX() * width) / pixelsPerBlock;
-        float top = -component.pivotY() * height / pixelsPerBlock;
-        float bottom = (height - component.pivotY() * height) / pixelsPerBlock;
-
-        int tint = vertexColor(component);
-        // Full bright: it is an interface, and one that dimmed at dusk would be unreadable exactly
-        // when a health bar matters most. With the text shader's lack of shading, this is Unreal's
-        // unlit material.
-        int light = LightTexture.FULL_BRIGHT;
-        // Only a panel that faces where its object points can be seen from behind. A billboard is
-        // turned to face the camera, so its back strip would be culled every frame without fail.
-        boolean backFace = component.twoSided() && component.facing() == WorldUIFacing.COMPONENT;
-
+        float left = -component.pivotX() * canvasWidth / pixelsPerBlock;
+        float right = (canvasWidth - component.pivotX() * canvasWidth) / pixelsPerBlock;
+        float top = -component.pivotY() * canvasHeight / pixelsPerBlock;
+        float bottom = (canvasHeight - component.pivotY() * canvasHeight) / pixelsPerBlock;
         if (component.geometryMode() != WorldUIGeometryMode.CYLINDER) {
-            strip(consumer, pose, left, right, 0f, 0f, top, bottom, 0f, 1f, tint, light, false);
-            if (backFace) {
-                strip(consumer, pose, left, right, 0f, 0f, top, bottom, 0f, 1f, tint, light, true);
-            }
-            return;
+            return new Surface(top, bottom, new float[]{left, right}, new float[]{0f, 0f});
         }
 
         // ⚠️ A real arc, which the first version was not: it spaced the columns evenly across the
@@ -246,19 +271,48 @@ public final class WorldUIDrawer implements IComponentDrawer<WorldUIComponent> {
         float radius = (right - left) / arc;
         float apothem = radius * Mth.cos(arc * 0.5f);
         float middle = (left + right) * 0.5f;
-        for (int i = 0; i < CYLINDER_SEGMENTS; i++) {
-            float u0 = (float) i / CYLINDER_SEGMENTS;
-            float u1 = (float) (i + 1) / CYLINDER_SEGMENTS;
-            float a0 = (u0 - 0.5f) * arc;
-            float a1 = (u1 - 0.5f) * arc;
+        float[] x = new float[CYLINDER_SEGMENTS + 1];
+        float[] z = new float[CYLINDER_SEGMENTS + 1];
+        for (int i = 0; i <= CYLINDER_SEGMENTS; i++) {
+            float a = ((float) i / CYLINDER_SEGMENTS - 0.5f) * arc;
+            x[i] = middle + radius * Mth.sin(a);
             // +z is the side the panel faces (the viewer's, for a billboard), so receding is -z.
-            float x0 = middle + radius * Mth.sin(a0);
-            float x1 = middle + radius * Mth.sin(a1);
-            float z0 = -(radius * Mth.cos(a0) - apothem);
-            float z1 = -(radius * Mth.cos(a1) - apothem);
-            strip(consumer, pose, x0, x1, z0, z1, top, bottom, u0, u1, tint, light, false);
+            z[i] = -(radius * Mth.cos(a) - apothem);
+        }
+        return new Surface(top, bottom, x, z);
+    }
+
+    /**
+     * Emits the surface in canvas coordinates.
+     *
+     * <p>⚠️ <b>{@code v} runs the other way.</b> A framebuffer's first row of texels is the bottom of
+     * the image, while the interface was laid out with the origin at the top — so the canvas's top
+     * edge samples {@code v = 1}. Getting this wrong draws the interface upside down, which is at
+     * least the one kind of mistake a screenshot settles immediately.
+     */
+    private static void emit(WorldUIComponent component, WorldUIs.Live live,
+                             Matrix4f pose, VertexConsumer consumer) {
+        Surface surface = surface(component, live.canvasWidth(), live.canvasHeight());
+        int tint = vertexColor(component);
+        // Full bright: it is an interface, and one that dimmed at dusk would be unreadable exactly
+        // when a health bar matters most. With the text shader's lack of shading, this is Unreal's
+        // unlit material.
+        int light = LightTexture.FULL_BRIGHT;
+        // Only a panel that faces where its object points can be seen from behind. A billboard is
+        // turned to face the camera, so its back strip would be culled every frame without fail.
+        boolean backFace = component.twoSided() && component.facing() == WorldUIFacing.COMPONENT;
+
+        int columns = surface.columns();
+        float[] x = surface.x();
+        float[] z = surface.z();
+        for (int i = 0; i < columns; i++) {
+            float u0 = (float) i / columns;
+            float u1 = (float) (i + 1) / columns;
+            strip(consumer, pose, x[i], x[i + 1], z[i], z[i + 1], surface.top(), surface.bottom(),
+                    u0, u1, tint, light, false);
             if (backFace) {
-                strip(consumer, pose, x0, x1, z0, z1, top, bottom, u0, u1, tint, light, true);
+                strip(consumer, pose, x[i], x[i + 1], z[i], z[i + 1], surface.top(), surface.bottom(),
+                        u0, u1, tint, light, true);
             }
         }
     }

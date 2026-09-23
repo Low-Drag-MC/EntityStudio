@@ -5,10 +5,13 @@ import com.lowdragmc.entitystudio.client.prefab.BuiltInWorldUIs;
 import com.lowdragmc.entitystudio.client.prefab.WorldUIProviders;
 import com.lowdragmc.entitystudio.client.prefab.WorldUIs;
 import com.lowdragmc.entitystudio.gui.editor.configurator.UIRefConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.prefab.ComponentGizmos;
+import com.lowdragmc.entitystudio.gui.editor.prefab.WorldUIGizmo;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIFacing;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUIGeometryMode;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUITickMode;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
@@ -20,7 +23,12 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
+
+import java.util.Arrays;
 
 /**
  * <b>A world UI in the editor's preview</b> — the half {@code es_world_ui} cannot reach, because
@@ -41,6 +49,10 @@ import net.minecraft.resources.ResourceLocation;
  * no entity, so the built-in bar reads the local player's health ({@code VanillaDrawing.hostFor}) —
  * without which it is an empty track — and the Inspector's UI row is the one that offers interfaces
  * built in code.
+ *
+ * <p>And the gizmo ({@code WorldUIGizmo}), which is what answers "what does Draw Width change, and
+ * where is this thing": its outline is held edge for edge to the red panel's, through a change of
+ * pivot, of Draw Width, of the object's scale and of geometry — each of which moves both or neither.
  */
 @LDLRegisterClient(name = "es_world_ui_editor", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
@@ -50,7 +62,10 @@ public class WorldUIEditorScenario implements UIScenario {
     private static final String FACING_GAME = "es.world_ui_editor.facing_game";
     private static final String GAME_HEADING = "es.world_ui_editor.game_heading";
     private static final String LIVE_WITH_EDITOR = "es.world_ui_editor.live_with_editor";
+    private static final String OUTLINE = "es.world_ui_editor.outline";
     private static final int TOLERANCE = 24;
+    /** Framebuffer pixels an outline's edge may sit off the panel's: its own line width, and rounding. */
+    private static final int EDGE_SLACK = 6;
 
     /**
      * A test-only interface: bar red, the whole canvas.
@@ -146,6 +161,80 @@ public class WorldUIEditorScenario implements UIScenario {
                     return ratio > 0.9 && ratio < 1.1;
                 });
 
+        // ---- the gizmo: where the canvas is, and what Draw Width and the object's scale do to it
+        // ⚠️ Off-centre on purpose. At the default pivot (0.5, 0.5) the panel is symmetric about its
+        // origin, and an outline drawn upside down or mirrored would sit exactly where the right one
+        // does. At (0.25, 0.75) either mistake moves it by half the panel.
+        s.step("pin the panel's origin off-centre", ctx -> panelOf(ctx).setPivot(0.25f, 0.75f))
+                .settleMs(800)
+                .step("let it draw", ctx -> {})
+                .screenshot("world_ui_editor_outline")
+                .check("the selected World UI is outlined exactly round the panel it draws", ctx -> {
+                    int[] outline = outlineRoundPanel(ctx);
+                    ctx.put(OUTLINE, outline);
+                    return outline != null;
+                })
+                // ⚠️ The bounds above are satisfied by fragments, and the first build drew fragments:
+                // vanilla sized every line against the window while LDLib2 drew the scene into a
+                // narrow viewport of it, so upright lines were 0.8 px and the left edge and the
+                // cross's upright came out as nothing — and the check above passed. Fixed in LDLib2
+                // (ShaderInstanceMixin); this one walks the edges.
+                .check("drawn whole: four unbroken edges, and both arms of the pivot's cross", ctx ->
+                        outlineWhole(ctx));
+        s.step("halve Draw Width", ctx -> panelOf(ctx).setDrawSize(32, 20))
+                .settleMs(800)
+                .step("let it draw", ctx -> {})
+                .check("the outline follows: half as wide, as tall, and still round the panel", ctx ->
+                        followed(ctx, 0.5));
+        // ⚠️ A billboard used to ignore its object's scale — its facing cleared the whole 3x3 — while
+        // a panel facing along its object grew with it. Turned as well: a billboard ignores its
+        // object's turn, and the outline has to, down to its normals (see
+        // WorldUIDrawer.keepPositionAndScale) or its lines are widened along themselves.
+        s.step("double the object's scale, and turn it a quarter round", ctx -> {
+                    var transform = ctx.<ESObject>get(PREVIEW_OBJECT).transform();
+                    transform.localScale(2f, 2f, 2f);
+                    transform.localRotation(new Quaternionf().rotationY((float) Math.toRadians(90)));
+                })
+                .settleMs(800)
+                .step("let it draw", ctx -> {})
+                .screenshot("world_ui_editor_outline_scaled")
+                .check("a billboard grows with its object, and the outline with it", ctx ->
+                        followed(ctx, 2.0))
+                .check("and the outline is still drawn whole", ctx -> outlineWhole(ctx));
+        // Bent: the outline is cut from the same columns as the picture, so it bends with it. And the
+        // Inspector's arc row exists only under the mode it belongs to — the row is built by name,
+        // through @ConfigSelector, so a renamed builder is a runtime failure this is the one place to see.
+        s.step("bend it round a cylinder, and inspect it again", ctx -> {
+                    panelOf(ctx).setGeometryMode(WorldUIGeometryMode.CYLINDER);
+                    panelOf(ctx).setCylinderArcAngle(120f);
+                    EsUiTest.editor(ctx).onObjectSelected(ctx.get(PREVIEW_OBJECT));
+                })
+                .settleMs(800)
+                .step("let it draw", ctx -> {})
+                .screenshot("world_ui_editor_outline_cylinder")
+                .check("the outline bends with the panel", ctx -> outlineRoundPanel(ctx) != null)
+                .check("and the Inspector offers the arc", ctx -> inspectorSays(ctx, "es.ui.cylinder_arc"))
+                .step("flatten it, and inspect it again", ctx -> {
+                    panelOf(ctx).setGeometryMode(WorldUIGeometryMode.PLANE);
+                    EsUiTest.editor(ctx).onObjectSelected(ctx.get(PREVIEW_OBJECT));
+                })
+                .settleMs(400)
+                .step("let the Inspector settle", ctx -> {})
+                .check("a flat panel has no arc to set", ctx -> !inspectorSays(ctx, "es.ui.cylinder_arc"))
+                .check("and still has its mode to choose", ctx -> inspectorSays(ctx, "es.ui.geometry_mode"));
+        // The control: everything above is measured in the gizmo's colour, so it has to be the
+        // gizmo's pixels and not something else in the scene that happens to share it.
+        s.step("switch the World UI gizmo off", ctx -> ComponentGizmos.setShown(WorldUIGizmo.KIND, false))
+                .settleMs(400)
+                .step("let it draw", ctx -> {})
+                .check("and the outline is gone", ctx -> {
+                    int[] outline = EsUiTest.pixelBounds(EsUiTest.editor(ctx).sceneView,
+                            WorldUIGizmo.SELECTED, TOLERANCE);
+                    ctx.log("outline with its kind off: " + Arrays.toString(outline));
+                    return outline == null;
+                })
+                .step("switch it back on", ctx -> ComponentGizmos.setShown(WorldUIGizmo.KIND, true));
+
         // ---- and closing the editor lets go of the framebuffer
         // ⚠️ Closed with the object still in the document: taking it out first would stop the
         // component and free it that way, which is the path es_world_ui already covers. Closing the
@@ -171,6 +260,8 @@ public class WorldUIEditorScenario implements UIScenario {
             }
         });
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
+        // an editor preference, which outlives the scenario
+        s.teardown("leave the World UI gizmo on", ctx -> ComponentGizmos.setShown(WorldUIGizmo.KIND, true));
         s.teardownServer("give the game camera its heading back", sc -> {
             Heading heading = sc.get(GAME_HEADING);
             if (heading != null) {
@@ -179,6 +270,112 @@ public class WorldUIEditorScenario implements UIScenario {
                         heading.yaw(), heading.pitch());
             }
         });
+    }
+
+    private static WorldUIComponent panelOf(TestContext ctx) {
+        ESObject anchor = ctx.get(PREVIEW_OBJECT);
+        WorldUIComponent ui = anchor == null ? null : anchor.getComponent(WorldUIComponent.class);
+        ctx.require("the preview object still carries its world UI", ui != null);
+        return ui;
+    }
+
+    /**
+     * The outline's bounds in the preview, if its four edges are where the panel's are — null if
+     * either is missing or they disagree.
+     *
+     * <p>Compared edge by edge rather than by size, so an outline of the right size in the wrong
+     * place — flipped, mirrored, off by the pivot — fails as surely as one of the wrong size.
+     */
+    @Nullable
+    private static int[] outlineRoundPanel(TestContext ctx) {
+        var view = EsUiTest.editor(ctx).sceneView;
+        int[] outline = EsUiTest.pixelBounds(view, WorldUIGizmo.SELECTED, TOLERANCE);
+        int[] panel = EsUiTest.pixelBounds(view, ColorPattern.RED.color, TOLERANCE);
+        ctx.log("outline " + Arrays.toString(outline) + ", panel " + Arrays.toString(panel));
+        if (outline == null || panel == null) {
+            return null;
+        }
+        for (int edge = 0; edge < 4; edge++) {
+            if (Math.abs(outline[edge] - panel[edge]) > EDGE_SLACK) {
+                return null;
+            }
+        }
+        return outline;
+    }
+
+    /**
+     * Whether the last outline measured is unbroken along all four edges, and has a cross at the pivot
+     * (0.25, 0.75) reaching both ways on both axes.
+     */
+    private static boolean outlineWhole(TestContext ctx) {
+        int[] box = ctx.get(OUTLINE);
+        if (box == null) {
+            return false;
+        }
+        int[][] rows = EsUiTest.pixelRows(EsUiTest.editor(ctx).sceneView);
+        int minX = box[0], minY = box[1], maxX = box[2], maxY = box[3];
+        int top = 0, bottom = 0, left = 0, right = 0;
+        for (int x = minX + EDGE_SLACK; x <= maxX - EDGE_SLACK; x++) {
+            top += outlineAt(rows, x, x, minY, minY + EDGE_SLACK) ? 0 : 1;
+            bottom += outlineAt(rows, x, x, maxY - EDGE_SLACK, maxY) ? 0 : 1;
+        }
+        for (int y = minY + EDGE_SLACK; y <= maxY - EDGE_SLACK; y++) {
+            left += outlineAt(rows, minX, minX + EDGE_SLACK, y, y) ? 0 : 1;
+            right += outlineAt(rows, maxX - EDGE_SLACK, maxX, y, y) ? 0 : 1;
+        }
+        // The arms are 0.08 of a block each way, on a panel 0.5 tall and 1.6 wide: a tenth of the
+        // height and a thirty-second of the width are both inside them.
+        int cx = minX + (maxX - minX) / 4;
+        int cy = minY + (maxY - minY) * 3 / 4;
+        int up = (maxY - minY) / 10;
+        int across = (maxX - minX) / 32;
+        boolean upright = outlineAt(rows, cx - 3, cx + 3, cy - up, cy - up)
+                && outlineAt(rows, cx - 3, cx + 3, cy + up, cy + up);
+        boolean level = outlineAt(rows, cx - across, cx - across, cy - 3, cy + 3)
+                && outlineAt(rows, cx + across, cx + across, cy - 3, cy + 3);
+        ctx.log("columns/rows without outline: top=" + top + " bottom=" + bottom + " left=" + left
+                + " right=" + right + "; cross upright=" + upright + " level=" + level);
+        return top == 0 && bottom == 0 && left == 0 && right == 0 && upright && level;
+    }
+
+    /** Whether any pixel of the outline's colour is in this rectangle of the preview. */
+    private static boolean outlineAt(int[][] rows, int x0, int x1, int y0, int y1) {
+        for (int y = Math.max(0, y0); y <= Math.min(rows.length - 1, y1); y++) {
+            for (int x = Math.max(0, x0); x <= Math.min(rows[y].length - 1, x1); x++) {
+                if (EsUiTest.near(rows[y][x], WorldUIGizmo.SELECTED, TOLERANCE)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether the outline is still round the panel, and its width changed by {@code widthFactor}
+     * from the last one measured — and its height by as much as the object's scale changed.
+     */
+    private static boolean followed(TestContext ctx, double widthFactor) {
+        int[] before = ctx.get(OUTLINE);
+        int[] after = outlineRoundPanel(ctx);
+        if (before == null || after == null) {
+            return false;
+        }
+        ctx.put(OUTLINE, after);
+        double width = (double) (after[2] - after[0]) / (before[2] - before[0]);
+        double height = (double) (after[3] - after[1]) / (before[3] - before[1]);
+        // halving the width leaves the height alone; doubling the scale doubles both
+        double heightFactor = widthFactor < 1 ? 1.0 : widthFactor;
+        ctx.log("outline width x" + width + " (want " + widthFactor + "), height x" + height
+                + " (want " + heightFactor + ")");
+        return Math.abs(width / widthFactor - 1) < 0.15 && Math.abs(height / heightFactor - 1) < 0.15;
+    }
+
+    /** Whether a row labelled with this lang key is anywhere in the Inspector. */
+    private static boolean inspectorSays(TestContext ctx, String langKey) {
+        String label = Component.translatable(langKey).getString();
+        boolean found = EsUiTest.textOf(EsUiTest.editor(ctx).inspectorView).contains(label);
+        ctx.log("Inspector has '" + label + "': " + found);
+        return found;
     }
 
     private static UI solidRedPanel() {

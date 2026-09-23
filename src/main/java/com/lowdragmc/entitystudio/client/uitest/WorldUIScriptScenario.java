@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIFacing;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUITickMode;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsWorldUINodes;
@@ -127,6 +128,7 @@ public class WorldUIScriptScenario implements UIScenario {
                 .step("let more than the unseen timeout pass with nobody looking", ctx -> {})
                 .check("unseen, it says so", ctx -> !WorldUIFixture.component(ctx).isWidgetVisible())
                 .check("and its interface is still alive", ctx -> WorldUIs.liveCount() == 1)
+                .check("while its picture was given back", ctx -> WorldUIs.pictureCount() == 0)
                 .server("look back at it", sc -> {
                     var player = sc.player();
                     player.connection.teleport(player.getX(), player.getY(), player.getZ(), 0f, 0f);
@@ -145,6 +147,32 @@ public class WorldUIScriptScenario implements UIScenario {
                     return SCRIPTED.equals(labelText(ctx));
                 })
                 .check("and its picture came back", ctx -> WorldUIPixels.countBarRed(ctx) > 200);
+
+        // ---- and ENABLED, which runs while nobody looks: the interface does, the picture does not
+        // ⚠️ It used to redraw its picture every frame out of sight, and keep it for good — a render
+        // into a texture per mob per frame, for nobody. Unreal's default (TickWhenOffscreen false)
+        // does not draw an unseen widget either.
+        s.step("keep it running while nobody looks", ctx ->
+                        WorldUIFixture.component(ctx).setTickMode(WorldUITickMode.ENABLED))
+                .server("turn the camera away again", sc -> {
+                    var player = sc.player();
+                    player.connection.teleport(player.getX(), player.getY(), player.getZ(), 180f, 0f);
+                })
+                .settleMs(4000)
+                .step("let the unseen timeout pass again", ctx -> {})
+                .check("running, it still gave back its picture: nobody was reading it", ctx -> {
+                    ctx.log("interfaces " + WorldUIs.liveCount() + ", pictures " + WorldUIs.pictureCount());
+                    return WorldUIs.liveCount() == 1 && WorldUIs.pictureCount() == 0;
+                })
+                .server("look back at it again", sc -> {
+                    var player = sc.player();
+                    player.connection.teleport(player.getX(), player.getY(), player.getZ(), 0f, 0f);
+                })
+                .settleMs(1000)
+                .step("give the picture a moment to come back", ctx -> {})
+                .check("and it is drawn again on sight", ctx -> WorldUIPixels.countBarRed(ctx) > 200)
+                .step("back to the default", ctx ->
+                        WorldUIFixture.component(ctx).setTickMode(WorldUITickMode.AUTOMATIC));
 
         // ---- Unreal's SetWidget: an interface built elsewhere, then the component's own again
         s.step("hand the World UI an interface built in code", ctx ->
@@ -166,6 +194,22 @@ public class WorldUIScriptScenario implements UIScenario {
                     int red = WorldUIPixels.countBarRed(ctx);
                     ctx.log("after clearing: magenta=" + magenta + " red=" + red + ", label '" + labelText(ctx) + "'");
                     return magenta == 0 && red > 200 && WAITING.equals(labelText(ctx));
+                });
+
+        // ⚠️ And on a World UI that names nothing at all, which Unreal draws too (SetWidget on a
+        // component with no WidgetClass). The drawer gave up on an empty reference before it asked
+        // whether anything had been handed in, so this showed nothing.
+        s.step("point the World UI at nothing, and hand it the panel", ctx -> {
+                    WorldUIComponent ui = WorldUIFixture.component(ctx);
+                    ui.setTemplate(AssetRef.EMPTY);
+                    ctx.check("the client took it", ui.setWidget(UI.of(magentaPanel())));
+                })
+                .settleMs(800)
+                .step("let it draw", ctx -> {})
+                .check("it shows the one it was handed", ctx -> {
+                    int magenta = EsUiTest.countPixelsOnScreen(MAGENTA, 24);
+                    ctx.log("no reference, after Set Widget: magenta=" + magenta);
+                    return magenta > 200;
                 });
 
         WorldUIFixture.cleanUp(s);

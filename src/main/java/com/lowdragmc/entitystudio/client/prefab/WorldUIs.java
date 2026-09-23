@@ -56,7 +56,8 @@ import java.util.Map;
  * ({@link WorldUIComponent#userWidget()}), and built again only when what it is built from changes.
  *
  * <p>The <b>picture</b> — the off-screen target and the texture name the quad samples — is only a
- * cache of what the interface looks like, and is what an unseen {@code AUTOMATIC} one gives back.
+ * cache of what the interface looks like: redrawn only while something draws the quad, and given
+ * back when nothing has for a while, unless it is a frozen one.
  *
  * <h2>⚠️ How things are let go of — the component cannot say so</h2>
  *
@@ -73,8 +74,9 @@ import java.util.Map;
  *   <li><b>An editor's tree nobody has drawn for {@link #UNSEEN_NANOS_BEFORE_RELEASE}</b>, and
  *       everything goes too — see {@link Live#isEditorTree()}. That is what catches a tree whose owner
  *       went away <i>without</i> destroying it, which the first rule cannot see.</li>
- *   <li><b>An {@code AUTOMATIC} one in a world nobody has seen for as long</b> gives back its
- *       picture and keeps its interface.</li>
+ *   <li><b>One in a world nobody has seen for as long</b> gives back its picture and keeps its
+ *       interface — unless the picture is frozen ({@code DISABLED} or manually redrawn), which is
+ *       the one thing that could not be drawn again as it was.</li>
  * </ul>
  *
  * <h2>Why the redraw is a frame hook rather than part of the draw</h2>
@@ -115,11 +117,11 @@ public final class WorldUIs {
      * <p>⚠️ <b>Time, not frames.</b> It was twenty frames — a third of a second at 60 fps and a
      * seventh at 144 — so glancing away and back redrew every interface behind you.
      *
-     * <p>⚠️ <b>Only {@code AUTOMATIC}, in a world.</b> The other two modes are promises about the
-     * picture: {@code ENABLED} keeps redrawing whether or not anyone looks, and {@code DISABLED} (or a
-     * manually redrawn one) keeps showing the picture it has — redrawn on the next sighting, a frozen
-     * readout would come back with fresh numbers. In a world those keep their picture until their
-     * component stops.
+     * <p>⚠️ <b>Not a frozen picture, in a world.</b> {@code DISABLED} (or a manually redrawn one)
+     * keeps showing the picture it has — redrawn on the next sighting, a frozen readout would come
+     * back with fresh numbers — so it keeps it until its component stops. Any other is redrawn at
+     * its next sighting regardless, which makes its picture a cache. {@code ENABLED} used to be kept
+     * as well, while it was also redrawn out of sight; see {@link Live#redrawIfDueUnguarded}.
      */
     private static final long UNSEEN_NANOS_BEFORE_RELEASE = 3_000_000_000L;
 
@@ -208,6 +210,21 @@ public final class WorldUIs {
     }
 
     /**
+     * Whether a component has anything to show: a reference, or an interface handed to it by
+     * {@link WorldUIComponent#setWidget}.
+     *
+     * <p>⚠️ The drawer asked only about the reference, so an interface handed to a component that
+     * names nothing was never drawn — while Unreal draws a widget set on a component with no class.
+     */
+    static boolean hasSomethingToShow(WorldUIComponent component) {
+        if (!component.template().isEmpty()) {
+            return true;
+        }
+        Live live = LIVE.get(component);
+        return live != null && live.assigned != null;
+    }
+
+    /**
      * The live UI for a component the drawer is about to draw, registering the sighting.
      *
      * <p>Returns null until it has a picture — see the class note on the first frame.
@@ -293,6 +310,20 @@ public final class WorldUIs {
     /** How many interfaces are alive. For tests and for the profiler overlay. */
     public static int liveCount() {
         return LIVE.size();
+    }
+
+    /**
+     * How many of them hold a picture — an off-screen target. For tests: an interface kept while its
+     * picture is given back is the difference between this and {@link #liveCount()}.
+     */
+    public static int pictureCount() {
+        int count = 0;
+        for (Live live : LIVE.values()) {
+            if (live.surface != null) {
+                count++;
+            }
+        }
+        return count;
     }
 
     /**
@@ -424,7 +455,7 @@ public final class WorldUIs {
 
         /** Whether an unseen one gives back its picture — see {@link #UNSEEN_NANOS_BEFORE_RELEASE}. */
         private boolean dropsPictureWhenUnseen() {
-            return component.tickMode() == WorldUITickMode.AUTOMATIC && !component.manuallyRedraw();
+            return component.tickMode() != WorldUITickMode.DISABLED && !component.manuallyRedraw();
         }
 
         /**
@@ -598,10 +629,14 @@ public final class WorldUIs {
             if (ui == null) {
                 return;
             }
-            // A picture is only made for something being looked at, or that promised to run regardless.
-            // An interface a script built for an entity nobody can see waits for its first sighting,
-            // as Unreal's does for its first draw.
-            if (surface == null && !seenRecently() && component.tickMode() != WorldUITickMode.ENABLED) {
+            // ⚠️ A picture is only drawn for something drawn on the last frame, whatever the tick
+            // mode. ENABLED used to be let through, on the reading that "always runs" covers the
+            // picture too — but the picture has no reader except the quad, so an ENABLED health bar
+            // on every mob out of sight was a render into a texture per mob per frame, for nobody.
+            // Unreal's default draws the same line (TickWhenOffscreen false: ShouldDrawWidget skips a
+            // widget not rendered in the last half second). What ENABLED keeps is the interface
+            // running, on the tick clock; a request made meanwhile is drawn at the next sighting.
+            if (!seenRecently()) {
                 return;
             }
             Minecraft minecraft = Minecraft.getInstance();

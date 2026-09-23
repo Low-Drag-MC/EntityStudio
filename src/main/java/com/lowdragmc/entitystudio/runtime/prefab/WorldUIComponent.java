@@ -2,9 +2,14 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigColor;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSelector;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
+import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
+import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -56,8 +61,11 @@ public class WorldUIComponent extends ESComponent {
      * The UI's canvas, in interface pixels — Unreal's {@code DrawSize}.
      *
      * <p>⚠️ Not a size in blocks. This is how large the UI thinks it is while it lays itself out;
-     * {@link #pixelsPerBlock} turns that into a size in the world. Raising it makes the UI sharper
-     * and gives layout more room, at a bigger off-screen target.
+     * {@link #pixelsPerBlock} turns that into a size in the world. Raising it at the same
+     * {@code pixelsPerBlock} gives layout more room and makes the panel <b>bigger</b> — not sharper:
+     * the picture is this times the player's GUI scale, so its texels per block are
+     * {@code pixelsPerBlock × guiScale} whatever this is. (This said "sharper" until the question of
+     * what decides the resolution was actually asked.)
      */
     @Configurable(name = "es.ui.draw_width", tips = "es.ui.draw_size.tips")
     @ConfigNumber(range = {1, 1024})
@@ -168,13 +176,25 @@ public class WorldUIComponent extends ESComponent {
     @Configurable(name = "es.ui.blend_mode", tips = "es.ui.blend_mode.tips")
     private WorldUIBlendMode blendMode = WorldUIBlendMode.TRANSPARENT;
 
-    /** Flat or bent — see {@link WorldUIGeometryMode}. Unreal's {@code GeometryMode}. */
+    /**
+     * Flat or bent — see {@link WorldUIGeometryMode}. Unreal's {@code GeometryMode}.
+     *
+     * <p>A selector whose rows below it are the chosen mode's own ({@link #geometryRows}), so the arc
+     * angle is only on screen when there is an arc — the rule {@code EsShape} set for a collider's
+     * kind. ⚠️ A deviation: Unreal shows {@code CylinderArcAngle} under {@code Plane} too, editable —
+     * its {@code UPROPERTY} has no {@code EditCondition} ({@code WidgetComponent.h:639}).
+     */
     @Configurable(name = "es.ui.geometry_mode", tips = "es.ui.geometry_mode.tips")
+    @ConfigSelector(subConfiguratorBuilder = "geometryRows")
     private WorldUIGeometryMode geometryMode = WorldUIGeometryMode.PLANE;
 
-    /** Degrees of arc under {@link WorldUIGeometryMode#CYLINDER}. Unreal's {@code CylinderArcAngle}. */
-    @Configurable(name = "es.ui.cylinder_arc", tips = "es.ui.cylinder_arc.tips")
-    @ConfigNumber(range = {1, 180}, wheel = 1)
+    /**
+     * Degrees of arc under {@link WorldUIGeometryMode#CYLINDER}. Unreal's {@code CylinderArcAngle}.
+     *
+     * <p>{@code @Persisted} rather than {@code @Configurable}: its row is {@link #geometryRows}'s to
+     * draw, under the mode it belongs to, and the annotation walk would draw it a second time.
+     */
+    @Persisted
     private float cylinderArcAngle = 45f;
 
     /**
@@ -339,6 +359,23 @@ public class WorldUIComponent extends ESComponent {
 
     public void setCylinderArcAngle(float cylinderArcAngle) {
         this.cylinderArcAngle = cylinderArcAngle;
+    }
+
+    /**
+     * The rows under {@link #geometryMode}'s selector — the chosen mode's own settings. Called by
+     * LDLib2's enum row through {@code @ConfigSelector}, by name.
+     */
+    @SuppressWarnings("unused")
+    private void geometryRows(WorldUIGeometryMode mode, ConfiguratorGroup rows) {
+        if (mode != WorldUIGeometryMode.CYLINDER) {
+            return;
+        }
+        NumberConfigurator arc = new NumberConfigurator("es.ui.cylinder_arc",
+                () -> cylinderArcAngle, value -> cylinderArcAngle = value.floatValue(), 45f, false);
+        arc.setRange(1, 180);
+        arc.setWheel(1);
+        arc.setTips(Component.translatable("es.ui.cylinder_arc.tips"));
+        rows.addConfigurator(arc);
     }
 
     public int tintColorAndOpacity() {
