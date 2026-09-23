@@ -433,6 +433,7 @@ public final class ESCommands {
                         .executes(ESCommands::moveLogReport)
                         .then(Commands.argument("enabled", BoolArgumentType.bool())
                                 .executes(ESCommands::setMoveLog)))
+                .then(com.lowdragmc.entitystudio.runtime.collision.CollisionDebugCommands.create())
                 .then(Commands.literal("clear").executes(ESCommands::clear));
     }
 

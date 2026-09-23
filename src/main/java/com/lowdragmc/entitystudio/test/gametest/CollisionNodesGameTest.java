@@ -5,6 +5,8 @@ import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
+import com.lowdragmc.entitystudio.runtime.debug.DebugDraw;
+import com.lowdragmc.entitystudio.runtime.debug.DrawDebugTrace;
 import com.lowdragmc.entitystudio.runtime.script.EsCollisionQueryNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
@@ -24,6 +26,9 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
+
+import java.util.ArrayList;
+import java.util.List;
 
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
@@ -83,6 +88,10 @@ public final class CollisionNodesGameTest {
         GraphAuthoring.setInputConstant(trace, "from", new Vector3f(traceFrom));
         GraphAuthoring.setInputConstant(trace, "to", new Vector3f(traceTo));
         GraphAuthoring.setInputConstant(trace, "filter", CollisionChannels.HURT_ID);
+        // drawn, in this test's own colours: the pins reaching the query is asserted from the lines
+        GraphAuthoring.setInputConstant(trace, "drawDebugType", DrawDebugTrace.FOR_ONE_FRAME);
+        GraphAuthoring.setInputConstant(trace, "traceColor", NODE_WAY);
+        GraphAuthoring.setInputConstant(trace, "traceHitColor", NODE_WAY_ON);
         GraphAuthoring.wire(model, hit, "next", trace, "trigger");
         NodeModel traceHit = setFrom(model, "traceHit", trace, "hit", 1200, 0);
         GraphAuthoring.wire(model, trace, "next", traceHit, "trigger");
@@ -97,8 +106,12 @@ public final class CollisionNodesGameTest {
         return set;
     }
 
-    /** The running script and the body it rides, which one test has to move. */
-    private record Running(EsScriptRunner runner, Pig attacker) {
+    /** The Line Trace's debug colours — this class's own, so no other test's lines are read. */
+    private static final int NODE_WAY = 0xFF0A0B0C;
+    private static final int NODE_WAY_ON = 0xFF0C0B0A;
+
+    /** The running script, the body it rides, which one test has to move, and where its trace went. */
+    private record Running(EsScriptRunner runner, Pig attacker, Vector3f traceFrom, Vector3f traceTo) {
     }
 
     private static EsScriptRunner run(GameTestHelper helper, boolean withVictim) {
@@ -161,7 +174,19 @@ public final class CollisionNodesGameTest {
             frameThenTick(attacker);
         }
         assertTrue(helper, "the script ran", scripted.runner() != null);
-        return new Running(scripted.runner(), attacker);
+        return new Running(scripted.runner(), attacker, traceFrom, traceTo);
+    }
+
+    /** The Line Trace's debug lines along this test's own trace, in its own colours. */
+    private static List<DebugDraw.Mark> traceMarks(GameTestHelper helper, Running running, int colour) {
+        List<DebugDraw.Mark> out = new ArrayList<>();
+        for (DebugDraw.Mark mark : DebugDraw.marks(helper.getLevel())) {
+            if (mark.argb() == colour && Math.abs(mark.ax() - running.traceFrom().x) < 1.0E-3
+                    && Math.abs(mark.az() - running.traceFrom().z) < 1.0E-3) {
+                out.add(mark);
+            }
+        }
+        return out;
     }
 
     /** ⭐ A script asks its own attack volume what it is touching, and is told. */
@@ -172,11 +197,20 @@ public final class CollisionNodesGameTest {
             helper.succeed();
             return;
         }
-        EsScriptRunner runner = run(helper, true);
+        Running running = running(helper, true);
+        EsScriptRunner runner = running.runner();
 
         assertEq(helper, "Component Overlap Actors found the other body", true, runner.variable("hit"));
         assertEq(helper, "and Line Trace met it too", true, runner.variable("traceHit"));
         assertTrue(helper, "the script never gave up", !runner.hasFailed());
+        // ⭐ the node's debug pins reach the query: its way drawn in the colour it was given, split
+        // where the victim stopped it
+        assertTrue(helper, "the trace drew its way in, in its trace colour",
+                traceMarks(helper, running, NODE_WAY).stream().anyMatch(m -> !m.isPoint()));
+        assertTrue(helper, "and on past the victim in its hit colour",
+                !traceMarks(helper, running, NODE_WAY_ON).isEmpty());
+        assertTrue(helper, "with a point where it was stopped",
+                traceMarks(helper, running, NODE_WAY).stream().anyMatch(DebugDraw.Mark::isPoint));
         helper.succeed();
     }
 
@@ -239,11 +273,15 @@ public final class CollisionNodesGameTest {
             helper.succeed();
             return;
         }
-        EsScriptRunner runner = run(helper, false);
+        Running running = running(helper, false);
+        EsScriptRunner runner = running.runner();
 
         assertEq(helper, "Component Overlap Actors found nothing", false, runner.variable("hit"));
         assertEq(helper, "and neither did Line Trace", false, runner.variable("traceHit"));
         assertTrue(helper, "the script never gave up", !runner.hasFailed());
+        assertTrue(helper, "the clear trace is drawn in its trace colour alone",
+                !traceMarks(helper, running, NODE_WAY).isEmpty()
+                        && traceMarks(helper, running, NODE_WAY_ON).isEmpty());
         helper.succeed();
     }
 

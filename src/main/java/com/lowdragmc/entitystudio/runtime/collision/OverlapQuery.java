@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.collision.ChannelResponse;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfile;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.runtime.debug.DrawDebugTrace;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
@@ -73,6 +74,15 @@ public final class OverlapQuery extends CollisionQuery<OverlapQuery> {
             collectBodies(out);
         }
         collectBlocks(out);
+        if (drawsDebug()) {
+            if (debugType != DrawDebugTrace.NONE) {
+                CollisionDebug.drawOverlap(level, shape, rotation, at, out, debugType, drawTime, traceColor,
+                        traceHitColor);
+            }
+            if (CollisionDebug.drawsTag(traceTag)) {
+                CollisionDebug.drawTaggedOverlap(level, shape, rotation, at, out);
+            }
+        }
         return out;
     }
 

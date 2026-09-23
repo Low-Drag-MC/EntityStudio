@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.collision.ChannelResponse;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfile;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.runtime.debug.DrawDebugTrace;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
@@ -52,25 +53,19 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
         this.myVolume = myVolume;
     }
 
-    /** Whether anything blocks the way. */
+    /** Whether anything blocks the way. Drawn, when asked to, as {@link #single()} is. */
     public boolean test() {
-        for (HitResult hit : collect(new ArrayList<>(4))) {
-            if (hit.blocking()) {
-                return true;
-            }
-        }
-        return false;
+        return single() != null;
     }
 
     /** The first thing that blocks the way, or null. */
     @Nullable
     public HitResult single() {
-        for (HitResult hit : collect(new ArrayList<>(4))) {
-            if (hit.blocking()) {
-                return hit;
-            }
+        HitResult blocking = HitResult.firstBlocking(collect(new ArrayList<>(4)));
+        if (drawsDebug()) {
+            draw(blocking == null ? List.of() : List.of(blocking), false);
         }
-        return null;
+        return blocking;
     }
 
     /** Everything met, nearest first, up to and including the first blocker. */
@@ -90,7 +85,20 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
                 }
             }
         }
+        if (drawsDebug()) {
+            draw(out, true);
+        }
         return out;
+    }
+
+    private void draw(List<HitResult> hits, boolean multi) {
+        if (debugType != DrawDebugTrace.NONE) {
+            CollisionDebug.drawTrace(level, shape, rotation, from, to, hits, multi, debugType, drawTime, traceColor,
+                    traceHitColor);
+        }
+        if (CollisionDebug.drawsTag(traceTag)) {
+            CollisionDebug.drawTaggedTrace(level, shape, rotation, from, to, hits);
+        }
     }
 
     /** Everything along the way, sorted, not yet cut. */

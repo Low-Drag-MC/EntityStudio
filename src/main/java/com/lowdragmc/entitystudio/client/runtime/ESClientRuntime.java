@@ -148,6 +148,9 @@ public final class ESClientRuntime {
         ColliderOutlines.render(event.getPoseStack(),
                 net.minecraft.client.Minecraft.getInstance().renderBuffers().bufferSource(),
                 event.getCamera().getPosition());
+        // and what queries asked to be drawn with — on no switch but their own
+        com.lowdragmc.entitystudio.client.render.DebugDrawRenderer.render(event.getPoseStack(),
+                net.minecraft.client.Minecraft.getInstance().renderBuffers().bufferSource(), event.getCamera());
     }
 
     /**

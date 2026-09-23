@@ -5,6 +5,8 @@ import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfile;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.ResponseTable;
+import com.lowdragmc.entitystudio.runtime.debug.DebugDraw;
+import com.lowdragmc.entitystudio.runtime.debug.DrawDebugTrace;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
@@ -52,6 +54,15 @@ public abstract class CollisionQuery<Q extends CollisionQuery<Q>> {
     protected boolean volumes = true;
     @Nullable
     protected Predicate<Entity> filter;
+    protected DrawDebugTrace debugType = DrawDebugTrace.NONE;
+    protected float drawTime = DEFAULT_DRAW_TIME;
+    protected int traceColor = DebugDraw.RED;
+    protected int traceHitColor = DebugDraw.GREEN;
+    @Nullable
+    protected String traceTag;
+
+    /** Unreal's default {@code DrawTime} on every Kismet trace. */
+    public static final float DEFAULT_DRAW_TIME = 5f;
 
     protected CollisionQuery(Level level) {
         this.level = level;
@@ -183,6 +194,44 @@ public abstract class CollisionQuery<Q extends CollisionQuery<Q>> {
     public Q filter(Predicate<Entity> filter) {
         this.filter = this.filter == null ? filter : this.filter.and(filter);
         return self();
+    }
+
+    // ---- drawing itself (CollisionDebug) ----
+
+    /** Draws this query and what it met, for {@link #DEFAULT_DRAW_TIME} when timed — Unreal's {@code DrawDebugType}. */
+    public Q debug(DrawDebugTrace type) {
+        return debug(type, DEFAULT_DRAW_TIME);
+    }
+
+    /** As {@link #debug(DrawDebugTrace)}, with Unreal's red and green. */
+    public Q debug(DrawDebugTrace type, float drawTime) {
+        return debug(type, drawTime, DebugDraw.RED, DebugDraw.GREEN);
+    }
+
+    /**
+     * Unreal's four debug parameters on a Kismet trace: how long, and the colour up to what blocked the
+     * way ({@code TraceColor}) and after it ({@code TraceHitColor}). ARGB.
+     */
+    public Q debug(DrawDebugTrace type, float drawTime, int traceColor, int traceHitColor) {
+        this.debugType = type == null ? DrawDebugTrace.NONE : type;
+        this.drawTime = drawTime;
+        this.traceColor = traceColor;
+        this.traceHitColor = traceHitColor;
+        return self();
+    }
+
+    /**
+     * Unreal's {@code FCollisionQueryParams::TraceTag}: a name {@code /es collision tracetag <name>}
+     * draws every query of, whatever its own {@code debug} says.
+     */
+    public Q tag(@Nullable String traceTag) {
+        this.traceTag = traceTag;
+        return self();
+    }
+
+    /** Whether asking this query draws anything — its own debug, or its tag switched on. */
+    protected boolean drawsDebug() {
+        return level != null && (debugType != DrawDebugTrace.NONE || CollisionDebug.drawsTag(traceTag));
     }
 
     // ---- what the concrete queries share ----

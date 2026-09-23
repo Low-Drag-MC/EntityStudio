@@ -8,6 +8,8 @@ import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionQuery;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.collision.OverlapResult;
+import com.lowdragmc.entitystudio.runtime.debug.DebugDraw;
+import com.lowdragmc.entitystudio.runtime.debug.DrawDebugTrace;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
@@ -18,6 +20,7 @@ import com.lowdragmc.kilagraph.graph.core.Option;
 import com.lowdragmc.kilagraph.graph.core.OutputPort;
 import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigColor;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
 import net.minecraft.world.entity.Entity;
@@ -52,6 +55,27 @@ public final class EsCollisionQueryNodes {
     public static void init() {
     }
 
+    /**
+     * <b>The four pins every trace and overlap node ends with</b> — Unreal's, on every Kismet trace:
+     * {@code DrawDebugType}, {@code TraceColor}, {@code TraceHitColor}, {@code DrawTime}
+     * ({@code KismetSystemLibrary.h:1270}). Declared here so they sit below each node's own inputs: a
+     * node's fields are read before its superclass's.
+     *
+     * <p>⚠️ Unreal's overlap nodes have none of these; ours draw too — see {@code CollisionDebug}.
+     */
+    public abstract static class QueryNode extends AnnotatedNode {
+        @InputPort
+        public DrawDebugTrace drawDebugType = DrawDebugTrace.NONE;
+        @InputPort
+        @ConfigColor
+        public int traceColor = DebugDraw.RED;
+        @InputPort
+        @ConfigColor
+        public int traceHitColor = DebugDraw.GREEN;
+        @InputPort
+        public float drawTime = CollisionQuery.DEFAULT_DRAW_TIME;
+    }
+
     /** How a query node filters — Unreal's three families. */
     public enum QueryBy {
         /** {@code filter} is a channel: whoever answers it. */
@@ -63,6 +87,22 @@ public final class EsCollisionQueryNodes {
     }
 
     // ---- shared ----
+
+    /**
+     * The debug pins onto the query, and the node's id as its trace tag — so
+     * {@code /es collision tracetag es_line_trace} draws every Line Trace node's query, the way
+     * Unreal's Kismet traces are tagged with their function's name.
+     */
+    private static <Q extends CollisionQuery<Q>> Q debugged(Q query, ExecContext ctx, String node) {
+        DrawDebugTrace type = ctx.getInput("drawDebugType", DrawDebugTrace.class, DrawDebugTrace.NONE);
+        Integer traceColor = ctx.getInput("traceColor", Integer.class, DebugDraw.RED);
+        Integer traceHitColor = ctx.getInput("traceHitColor", Integer.class, DebugDraw.GREEN);
+        return query.debug(type == null ? DrawDebugTrace.NONE : type,
+                        number(ctx, "drawTime", CollisionQuery.DEFAULT_DRAW_TIME),
+                        traceColor == null ? DebugDraw.RED : traceColor,
+                        traceHitColor == null ? DebugDraw.GREEN : traceHitColor)
+                .tag(node);
+    }
 
     private static <Q extends CollisionQuery<Q>> Q filtered(Q query, QueryBy by, @Nullable String filter,
                                                           @Nullable Entity self, boolean ignoreSelf) {
@@ -122,15 +162,16 @@ public final class EsCollisionQueryNodes {
                 .rotateZ((float) Math.toRadians(degrees.z));
     }
 
-    private static void traceOut(ExecContext ctx, @Nullable EsShape shape, Quaternionf rotation, QueryBy by) {
+    private static void traceOut(ExecContext ctx, String node, @Nullable EsShape shape, Quaternionf rotation,
+                                 QueryBy by) {
         Level level = level(ctx);
         List<HitResult> hits = new ArrayList<>(2);
         if (level != null) {
             var query = shape == null
                     ? Collision.trace(level, vec(ctx, "from"), vec(ctx, "to"))
                     : Collision.sweep(level, shape, rotation, vec(ctx, "from"), vec(ctx, "to"));
-            filtered(query, by, ctx.getInput("filter", String.class, ""), self(ctx),
-                    flag(ctx, "ignoreSelf", true)).multi(hits);
+            debugged(filtered(query, by, ctx.getInput("filter", String.class, ""), self(ctx),
+                    flag(ctx, "ignoreSelf", true)), ctx, node).multi(hits);
         }
         HitResult blocking = HitResult.firstBlocking(hits);
         ctx.setOutput("hits", hits);
@@ -170,13 +211,15 @@ public final class EsCollisionQueryNodes {
     }
 
     /** The {@code ...Overlap Actors} nodes: entities only, as the name says — blocks are not actors. */
-    private static void overlapShape(ExecContext ctx, String node, EsShape shape, Quaternionf rotation, QueryBy by) {
+    private static void overlapShape(ExecContext ctx, String node, String tag, EsShape shape, Quaternionf rotation,
+                                     QueryBy by) {
         Level level = level(ctx);
         Vec3 at = centre(ctx, node);
         List<OverlapResult> found = new ArrayList<>(2);
         if (level != null && at != null) {
-            filtered(Collision.overlap(level, shape, rotation, at), by, ctx.getInput("filter", String.class, ""),
-                    self(ctx), flag(ctx, "ignoreSelf", true)).world(false).multi(found);
+            debugged(filtered(Collision.overlap(level, shape, rotation, at), by,
+                    ctx.getInput("filter", String.class, ""), self(ctx), flag(ctx, "ignoreSelf", true)), ctx, tag)
+                    .world(false).multi(found);
         }
         overlapOut(ctx, found);
     }
@@ -185,7 +228,7 @@ public final class EsCollisionQueryNodes {
 
     /** <b>A line between two points</b> — Unreal's {@code LineTraceSingle / Multi}. */
     @NodeAttribute(name = "es_line_trace", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class LineTrace extends AnnotatedNode {
+    public static class LineTrace extends QueryNode {
         @Option
         public QueryBy by = QueryBy.CHANNEL;
         @ExecInputPort
@@ -210,13 +253,13 @@ public final class EsCollisionQueryNodes {
 
         @Override
         public void execute(ExecContext ctx) {
-            traceOut(ctx, null, new Quaternionf(), optionValue("by", QueryBy.class, QueryBy.CHANNEL));
+            traceOut(ctx, "es_line_trace", null, new Quaternionf(), optionValue("by", QueryBy.class, QueryBy.CHANNEL));
         }
     }
 
     /** <b>A sphere travelling between two points</b> — Unreal's {@code SphereTraceSingle / Multi}. */
     @NodeAttribute(name = "es_sphere_trace", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class SphereTrace extends AnnotatedNode {
+    public static class SphereTrace extends QueryNode {
         @Option
         public QueryBy by = QueryBy.CHANNEL;
         @ExecInputPort
@@ -242,14 +285,14 @@ public final class EsCollisionQueryNodes {
 
         @Override
         public void execute(ExecContext ctx) {
-            traceOut(ctx, EsShape.sphere(number(ctx, "radius", 0.5f)), new Quaternionf(),
+            traceOut(ctx, "es_sphere_trace", EsShape.sphere(number(ctx, "radius", 0.5f)), new Quaternionf(),
                     optionValue("by", QueryBy.class, QueryBy.CHANNEL));
         }
     }
 
     /** <b>A box travelling between two points</b> — Unreal's {@code BoxTraceSingle / Multi}. */
     @NodeAttribute(name = "es_box_trace", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class BoxTrace extends AnnotatedNode {
+    public static class BoxTrace extends QueryNode {
         @Option
         public QueryBy by = QueryBy.CHANNEL;
         @ExecInputPort
@@ -279,13 +322,14 @@ public final class EsCollisionQueryNodes {
 
         @Override
         public void execute(ExecContext ctx) {
-            traceOut(ctx, box(ctx, 0.5f), turn(ctx, "rotation"), optionValue("by", QueryBy.class, QueryBy.CHANNEL));
+            traceOut(ctx, "es_box_trace", box(ctx, 0.5f), turn(ctx, "rotation"),
+                    optionValue("by", QueryBy.class, QueryBy.CHANNEL));
         }
     }
 
     /** <b>A capsule travelling between two points</b> — Unreal's {@code CapsuleTraceSingle / Multi}. */
     @NodeAttribute(name = "es_capsule_trace", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class CapsuleTrace extends AnnotatedNode {
+    public static class CapsuleTrace extends QueryNode {
         @Option
         public QueryBy by = QueryBy.CHANNEL;
         @ExecInputPort
@@ -317,8 +361,8 @@ public final class EsCollisionQueryNodes {
 
         @Override
         public void execute(ExecContext ctx) {
-            traceOut(ctx, EsShape.capsule(number(ctx, "radius", 0.3f), number(ctx, "halfHeight", 0.5f)),
-                    turn(ctx, "rotation"), optionValue("by", QueryBy.class, QueryBy.CHANNEL));
+            traceOut(ctx, "es_capsule_trace", EsShape.capsule(number(ctx, "radius", 0.3f),
+                    number(ctx, "halfHeight", 0.5f)), turn(ctx, "rotation"), optionValue("by", QueryBy.class, QueryBy.CHANNEL));
         }
     }
 
@@ -326,7 +370,7 @@ public final class EsCollisionQueryNodes {
 
     /** <b>Everything in a sphere</b> — Unreal's {@code SphereOverlapActors}. */
     @NodeAttribute(name = "es_sphere_overlap_actors", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class SphereOverlapActors extends AnnotatedNode {
+    public static class SphereOverlapActors extends QueryNode {
         @Option
         public QueryBy by = QueryBy.CHANNEL;
         @ExecInputPort
@@ -355,14 +399,14 @@ public final class EsCollisionQueryNodes {
         @Override
         public void execute(ExecContext ctx) {
             float radius = Math.max(0.01f, number(ctx, "radius", 3f));
-            overlapShape(ctx, "Sphere Overlap Actors", EsShape.sphere(radius), new Quaternionf(),
-                    optionValue("by", QueryBy.class, QueryBy.CHANNEL));
+            overlapShape(ctx, "Sphere Overlap Actors", "es_sphere_overlap_actors", EsShape.sphere(radius),
+                    new Quaternionf(), optionValue("by", QueryBy.class, QueryBy.CHANNEL));
         }
     }
 
     /** <b>Everything in a box</b> — Unreal's {@code BoxOverlapActorsWithOrientation}. */
     @NodeAttribute(name = "es_box_overlap_actors", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class BoxOverlapActors extends AnnotatedNode {
+    public static class BoxOverlapActors extends QueryNode {
         @Option
         public QueryBy by = QueryBy.CHANNEL;
         @ExecInputPort
@@ -391,14 +435,14 @@ public final class EsCollisionQueryNodes {
 
         @Override
         public void execute(ExecContext ctx) {
-            overlapShape(ctx, "Box Overlap Actors", box(ctx, 1f), turn(ctx, "rotation"),
+            overlapShape(ctx, "Box Overlap Actors", "es_box_overlap_actors", box(ctx, 1f), turn(ctx, "rotation"),
                     optionValue("by", QueryBy.class, QueryBy.CHANNEL));
         }
     }
 
     /** <b>Everything in a capsule</b> — Unreal's {@code CapsuleOverlapActorsWithOrientation}. */
     @NodeAttribute(name = "es_capsule_overlap_actors", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class CapsuleOverlapActors extends AnnotatedNode {
+    public static class CapsuleOverlapActors extends QueryNode {
         @Option
         public QueryBy by = QueryBy.CHANNEL;
         @ExecInputPort
@@ -428,7 +472,7 @@ public final class EsCollisionQueryNodes {
 
         @Override
         public void execute(ExecContext ctx) {
-            overlapShape(ctx, "Capsule Overlap Actors",
+            overlapShape(ctx, "Capsule Overlap Actors", "es_capsule_overlap_actors",
                     EsShape.capsule(number(ctx, "radius", 0.5f), number(ctx, "halfHeight", 1f)),
                     turn(ctx, "rotation"), optionValue("by", QueryBy.class, QueryBy.CHANNEL));
         }
@@ -445,7 +489,7 @@ public final class EsCollisionQueryNodes {
      * <p>Ours: the volume's current place rather than a transform pin, and {@code ignoreSelf}.
      */
     @NodeAttribute(name = "es_component_overlap_actors", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class ComponentOverlapActors extends AnnotatedNode {
+    public static class ComponentOverlapActors extends QueryNode {
         @ExecInputPort
         public ExecutionFlow trigger;
         @ExecOutputPort
@@ -471,7 +515,7 @@ public final class EsCollisionQueryNodes {
                     "Component Overlap Actors", ColliderComponent.class);
             List<OverlapResult> found = new ArrayList<>(2);
             if (volume != null) {
-                var query = Collision.overlapVolume(volume).world(false);
+                var query = debugged(Collision.overlapVolume(volume).world(false), ctx, "es_component_overlap_actors");
                 String types = ctx.getInput("objectTypes", String.class, "");
                 if (types != null && !types.isBlank()) {
                     query.byObjectTypes(types.trim().split("\\s*,\\s*"));
@@ -482,6 +526,28 @@ public final class EsCollisionQueryNodes {
                 query.multi(found);
             }
             overlapOut(ctx, found);
+        }
+    }
+
+    /**
+     * <b>Every persistent debug line in this script's level, gone</b> — Unreal's
+     * {@code FlushPersistentDebugLines}: what the {@code Persistent} debug type draws stays until this.
+     * Each side flushes its own level, as each side drew into its own.
+     */
+    @NodeAttribute(name = "es_flush_persistent_debug_lines", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class FlushPersistentDebugLines extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            Level level = level(ctx);
+            if (level != null) {
+                DebugDraw.flushPersistent(level);
+            }
+            ctx.flow("next");
         }
     }
 
