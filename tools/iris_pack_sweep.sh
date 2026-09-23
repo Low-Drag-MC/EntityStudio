@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-# Runs the es_iris scenario once per shader pack in runs/clientIris/shaderpacks.
+# Runs the es_iris scenario once per shader pack in runs/clientIris/shaderpacks — or another
+# scenario of the entitystudio_iris group, named by SCENARIO:
+#
+#   SCENARIO=es_iris_world_ui tools/iris_pack_sweep.sh
 #
 # The acceptance question for doc 37 is not "does it work under Complementary" but "does it work
 # under the packs people actually have", and packs disagree with each other about far more than
@@ -16,9 +19,10 @@ set -u
 
 cd "$(dirname "$0")/.." || exit 1
 
+SCENARIO="${SCENARIO:-es_iris}"
 PACKS_DIR="runs/clientIris/shaderpacks"
 CONFIG="runs/clientIris/config/iris.properties"
-OUT="build/iris-packs"
+OUT="build/iris-packs/$SCENARIO"
 SUMMARY="$OUT/summary.txt"
 
 mkdir -p "$OUT"
@@ -49,15 +53,15 @@ EOF
 
     echo "=== $name"
     log="$OUT/${name%.zip}.log"
-    ./gradlew runClientIris -PesIris -PldTest=es_iris -PldTestWindow=1920x1080 \
+    ./gradlew runClientIris -PesIris -PldTest="$SCENARIO" -PldTestWindow=1920x1080 \
         --console=plain > "$log" 2>&1
 
     verdict="NO REPORT"
-    if grep -q "scenario 'es_iris' PASS" "$log"; then
+    if grep -q "scenario '$SCENARIO' PASS" "$log"; then
         verdict="PASS"
-    elif grep -q "scenario 'es_iris' FAIL" "$log"; then
+    elif grep -q "scenario '$SCENARIO' FAIL" "$log"; then
         verdict="FAIL"
-    elif grep -q "scenario 'es_iris' ERROR" "$log"; then
+    elif grep -q "scenario '$SCENARIO' ERROR" "$log"; then
         verdict="ERROR"
     fi
 
@@ -68,8 +72,8 @@ EOF
     shots="$OUT/${name%.zip}"
     rm -rf "$shots"
     mkdir -p "$shots"
-    if [ -d build/ldlib2-uitest/screenshots/es_iris ]; then
-        cp build/ldlib2-uitest/screenshots/es_iris/*.png "$shots"/ 2>/dev/null
+    if [ -d "build/ldlib2-uitest/screenshots/$SCENARIO" ]; then
+        cp "build/ldlib2-uitest/screenshots/$SCENARIO"/*.png "$shots"/ 2>/dev/null
     fi
     # ⚠️ The scenario's own numbers — the pixel counts and the lighting ratio — go to report.json
     # and NOT to the console, so without this line every per-pack measurement is destroyed by the

@@ -311,6 +311,26 @@ public final class EsMpClient {
         return player == null ? -1 : IESEntity.of(player).esMounts().size();
     }
 
+    /**
+     * The World UI in the tree this client built for one of {@code username}'s mounts, or null.
+     *
+     * <p>The component type is common, so it is safe in a signature; what is client-only is
+     * {@code ESEntityRuntime}'s client half, which is only reached from here.
+     */
+    @Nullable
+    public static com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent worldUiOf(
+            TestContext ctx, String username, String mountId) {
+        Player player = playerNamed(ctx, username);
+        var tree = player == null ? null : ESEntityRuntime.instance(player, mountId);
+        return tree == null ? null
+                : tree.root().getComponentInChildren(com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent.class);
+    }
+
+    /** The world-UI scenarios' own bar-red counter, on this client's last frame. */
+    public static int barRedOnScreen(TestContext ctx) {
+        return com.lowdragmc.entitystudio.client.uitest.WorldUIPixels.countBarRed(ctx);
+    }
+
     /** Whether this client actually built a tree for one of {@code username}'s mounts. */
     public static boolean hasInstance(TestContext ctx, String username, String mountId) {
         Player player = playerNamed(ctx, username);

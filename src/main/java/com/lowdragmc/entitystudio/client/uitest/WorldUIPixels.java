@@ -19,7 +19,7 @@ import com.mojang.blaze3d.platform.NativeImage;
  * comes near; the hurt overlay lands around {@code (230, 85, 85)} and misses it on every channel.
  * The tolerance is wide enough for the framebuffer's own rounding and no wider.
  */
-final class WorldUIPixels {
+public final class WorldUIPixels {
 
     /** Per-channel slack when matching the fill — framebuffer rounding, nothing more. */
     private static final int TOLERANCE = 24;
@@ -66,8 +66,8 @@ final class WorldUIPixels {
         }
     }
 
-    /** Framebuffer pixels of the bar's fill colour. */
-    static int countBarRed(TestContext ctx) {
+    /** Framebuffer pixels of the bar's fill colour. Public for the multi-client scenario's {@code EsMpClient}. */
+    public static int countBarRed(TestContext ctx) {
         int wanted = ColorPattern.RED.color;
         int wantR = (wanted >> 16) & 0xFF;
         int wantG = (wanted >> 8) & 0xFF;

@@ -1,0 +1,90 @@
+package com.lowdragmc.entitystudio.client.uitest;
+
+import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+
+/**
+ * <b>A health bar under a shader pack</b> — the world-UI half of doc 37.
+ *
+ * <p>A world UI draws through vanilla's text shader, the one name tags use, so under a pack it is
+ * whatever program the pack substitutes for that — and packs disagree about everything that could
+ * make it disappear: which gbuffer program it lands in, whether that program is lit, what blend it
+ * forces, whether it runs in a deferred pass at all. So the question is only whether it is drawn.
+ *
+ * <h2>Measured by A/B, not by colour</h2>
+ *
+ * <p>{@code es_iris}' method and its reason: a pack tone-maps, grades and lights, so "is bar red on
+ * screen" would be a threshold to re-tune per pack. The frame with the bar and the frame with the
+ * component switched off are compared instead, and the bar has to account for a region of pixels —
+ * which needs no knowledge of what the pack did to its colour.
+ *
+ * <p>⚠️ In {@code es_iris}' group, for the same reason: meaningless without Iris and a pack, and
+ * Sodium under the ordinary sweep would move every pixel assertion in it.
+ *
+ * <pre>
+ *   ./gradlew runClientIris -PesIris -PldTest=es_iris_world_ui verifyUiTest
+ * </pre>
+ */
+@LDLRegisterClient(name = "es_iris_world_ui", group = "entitystudio_iris", registry = UIScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class IrisWorldUIScenario implements UIScenario {
+
+    /** Per channel, above which a pixel counts as changed rather than as frame-to-frame noise — {@code es_iris}'. */
+    private static final int PIXEL_TOLERANCE = 16;
+
+    /**
+     * How many pixels the bar has to account for. Low on purpose, as in {@code es_iris}: what this
+     * guards against is nothing at all. In the 1920×1080 window the pack sweep uses, the bar and its
+     * label change 7272 pixels under Complementary.
+     */
+    private static final int VISIBLE_PIXELS = 2000;
+
+    private static final String WITH_UI = "es.iris_world_ui.with";
+    private static final String WITHOUT_UI = "es.iris_world_ui.without";
+
+    @Override
+    public void configure(ScenarioOptions options) {
+        options.tags("entitystudio", "render", "iris", "ui").guiScale(2).scenarioTimeoutMs(180_000)
+                .settleAfterAssertions(false);
+    }
+
+    @Override
+    public void define(ScenarioBuilder s) {
+        s.step("ask what this client is running", ctx -> {
+            ctx.log("Iris installed = " + IrisCompat.isModInstalled()
+                    + ", pack = '" + IrisCompat.packName() + "', in use = " + IrisCompat.isUsingShaderPack());
+            ctx.require("Iris is installed — run this with runClientIris -PesIris", IrisCompat.isModInstalled());
+            ctx.require("a shader pack is in use — put one in runs/clientIris/shaderpacks and "
+                    + "enable it in runs/clientIris/config/iris.properties", IrisCompat.isUsingShaderPack());
+        });
+        WorldUIFixture.spawnSubject(s)
+                // ⚠️ Waits hang off empty steps: settleMs binds to the NEXT step and waits after it.
+                .settleMs(1500)
+                .step("let the pack settle on the first picture", ctx -> {})
+                .screenshot("iris_world_ui_with")
+                .step("remember the frame with the bar", ctx -> ctx.put(WITH_UI, EsUiTest.screenSnapshot()))
+                .step("switch the World UI off", ctx -> component(ctx).setEnabled(false))
+                .settleMs(600)
+                .step("let the frame lose it", ctx -> {})
+                .step("and the frame without it", ctx -> ctx.put(WITHOUT_UI, EsUiTest.screenSnapshot()))
+                .check("the bar accounted for a region of the frame", ctx -> {
+                    int changed = EsUiTest.pixelsDiffering(ctx.get(WITH_UI), ctx.get(WITHOUT_UI), PIXEL_TOLERANCE);
+                    ctx.log("pixels that changed when the World UI was switched off: " + changed
+                            + " (pack '" + IrisCompat.packName() + "')");
+                    return changed > VISIBLE_PIXELS;
+                })
+                .step("switch it back on", ctx -> component(ctx).setEnabled(true));
+        WorldUIFixture.cleanUp(s);
+    }
+
+    private static WorldUIComponent component(com.lowdragmc.lowdraglib2.uitest.TestContext ctx) {
+        WorldUIComponent ui = WorldUIFixture.component(ctx);
+        ctx.require("the client's copy of the component was found", ui != null);
+        return ui;
+    }
+}
