@@ -346,8 +346,21 @@ public final class CombatNodesGameTest {
         // nothing" apart from "the sweep never met the shield" — those are different bugs with the
         // same symptom, and this test spent a long afternoon on the second one.
         java.util.List<String> seen = new java.util.ArrayList<>();
-        com.lowdragmc.entitystudio.runtime.combat.HitEvents.Listener spy =
-                h -> seen.add(h.targetPartName() + (h.blocked() ? ":blocked" : ":open"));
+        // ⚠️ Both halves of the listener: onHit hears every hit, onBlocked hears the refused ones.
+        // A Java addon that could see every hit and not which were blocked — while a script on the
+        // defending body could — would be exactly the one-way street this layer exists to remove.
+        var blockedGlobally = new java.util.ArrayList<String>();
+        var spy = new com.lowdragmc.entitystudio.runtime.combat.HitEvents.Listener() {
+            @Override
+            public void onHit(com.lowdragmc.entitystudio.runtime.combat.Hit h) {
+                seen.add(h.targetPartName() + (h.blocked() ? ":blocked" : ":open"));
+            }
+
+            @Override
+            public void onBlocked(com.lowdragmc.entitystudio.runtime.combat.Hit h) {
+                blockedGlobally.add(h.targetPartName());
+            }
+        };
         com.lowdragmc.entitystudio.runtime.combat.HitEvents.addListener(spy);
         try {
             assertTrue(helper, "the sweep runs", fight.script().callEvent("lunge"));
@@ -363,6 +376,8 @@ public final class CombatNodesGameTest {
         // reached the shield looks like, and those are different bugs.
         assertTrue(helper, "the sweep met the shield and was blocked by it, saw " + seen,
                 seen.contains(GUARD_VOLUME + ":blocked"));
+        assertEq(helper, "a global Java listener heard it too, saw " + blockedGlobally,
+                java.util.List.of(GUARD_VOLUME), blockedGlobally);
         assertEq(helper, "the guard heard the block", GUARD_VOLUME,
                 guard.runner().variable("blockedPart"));
         assertEq(helper, "and which window it was", LUNGE, guard.runner().variable("blockedWindow"));

@@ -1358,6 +1358,16 @@ GAMETEST_MUTATIONS = [
      "src/main/java/com/lowdragmc/entitystudio/runtime/combat/HitEvents.java",
      "                publishBlocked(hit);",
      "                { }"),
+    # ⚠️ The Java route. A script on the defending body could hear a block and a Java listener could
+    # not — the one-way street this layer exists to remove, and it shipped that way for a round.
+    ("a global listener hears every hit but never which of them were blocked",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/combat/HitEvents.java",
+     "        for (Listener listener : LISTENERS) {\n"
+     "            try {\n"
+     "                listener.onBlocked(hit);",
+     "        for (Listener listener : List.<Listener>of()) {\n"
+     "            try {\n"
+     "                listener.onBlocked(hit);"),
     ("a block is announced to the attacker's tree instead of the one that stopped it",
      "src/main/java/com/lowdragmc/entitystudio/runtime/combat/HitEvents.java",
      "        PrefabInstance tree = hit.targetTree();",

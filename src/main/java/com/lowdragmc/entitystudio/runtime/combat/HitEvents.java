@@ -35,6 +35,24 @@ public final class HitEvents {
     @FunctionalInterface
     public interface Listener {
         void onHit(Hit hit);
+
+        /**
+         * <b>A hit that a volume stopped</b>, told to everybody rather than only to the body that
+         * stopped it.
+         *
+         * <p>⚠️ A default, so the commonest listener — one that counts hits — is still a lambda.
+         * It was left off the first time, which meant a Java addon or a debug overlay could see
+         * every hit in the game and not which of them were blocked, while a <i>script</i> on the
+         * defending body could. The point of this layer is that neither route can do something the
+         * other cannot.
+         *
+         * <p>⚠️⚠️ The hit is also delivered through {@link #onHit} — a block is a hit that landed on
+         * a volume and was refused, not a separate event. A listener that counted both would count
+         * it twice, which is why this one is named for the thing that is extra rather than being a
+         * second stream.
+         */
+        default void onBlocked(Hit hit) {
+        }
     }
 
     private static final List<Listener> LISTENERS = new CopyOnWriteArrayList<>();
@@ -94,15 +112,23 @@ public final class HitEvents {
             return;
         }
         PrefabInstance tree = hit.targetTree();
-        if (tree == null) {
-            return;
+        if (tree != null) {
+            for (HitReceiver receiver : tree.root().getComponentsInChildren(
+                    HitReceiver.class, new ArrayList<>(2))) {
+                try {
+                    receiver.onBlocked(hit);
+                } catch (RuntimeException e) {
+                    EntityStudio.LOGGER.error("[es] a block receiver threw on {}", hit, e);
+                }
+            }
         }
-        for (HitReceiver receiver : tree.root().getComponentsInChildren(
-                HitReceiver.class, new ArrayList<>(2))) {
+        // ⚠️ Outside the tree check: a block by a body that rides no tree is still a block, and a
+        // global listener has no reason to care whose volume stopped it.
+        for (Listener listener : LISTENERS) {
             try {
-                receiver.onBlocked(hit);
+                listener.onBlocked(hit);
             } catch (RuntimeException e) {
-                EntityStudio.LOGGER.error("[es] a block receiver threw on {}", hit, e);
+                EntityStudio.LOGGER.error("[es] a block listener threw on {}", hit, e);
             }
         }
     }
