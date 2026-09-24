@@ -2,9 +2,11 @@ package com.lowdragmc.entitystudio.runtime.combat;
 
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.BodyEvents;
+import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -21,8 +23,10 @@ import org.jetbrains.annotations.Nullable;
  * <h2>Two moments, on purpose</h2>
  *
  * <ul>
- *   <li>{@link Incoming} — <b>before</b>, and it can be refused. Minecraft's own
- *       {@code LivingIncomingDamageEvent} is cancellable and this is that moment.</li>
+ *   <li>{@link Incoming} — <b>before</b>, and it can be refused or changed. Minecraft's own
+ *       {@code LivingIncomingDamageEvent} is this moment; in Unreal it is an override of
+ *       {@code TakeDamage} ({@code APawn::ShouldTakeDamage}, {@code Pawn.cpp:567–597}), which is C++
+ *       there and a graph here.</li>
  *   <li>{@link Info} — <b>after</b>, when the health bar already says it. This is the only moment
  *       {@code getHealth()} is the number a player can see.</li>
  * </ul>
@@ -31,11 +35,17 @@ import org.jetbrains.annotations.Nullable;
  * need different moments, and a single one would make a reaction that plays a sound either fire for
  * damage that was then cancelled, or arrive too late to stop anything.
  *
- * <p>⚠️⚠️ <b>Read-only apart from the refusal.</b> There is deliberately no "set the amount": the
- * number is the effect formula's to decide ({@code incomingDamage}, the vanilla mitigation dials),
- * and a second place to change it would be two subsystems quietly disagreeing about a body's armour.
- * Unreal's {@code OnTakeAnyDamage} is read-only for the same reason; mitigation there is a C++
- * override, here it is the formula.
+ * <p>⚠️ <b>Changing the amount is not a second armour.</b> A body's own formula
+ * ({@code incomingDamage}) and Minecraft's mitigations still work on whatever arrives, later in the
+ * same sequence; what an incoming listener changes is what arrives — a headshot doubles the blow,
+ * the armour then takes its share of the doubled one.
+ *
+ * <h2>Where the hit is</h2>
+ *
+ * <p>On the {@link DamageSource} ({@link EsDamageSource}) for ours, and remembered from vanilla's own
+ * aiming for an arrow or a player's swing — {@link EsDamage#hitOf} reads both. The rest of the world
+ * listens on NeoForge's own {@code LivingIncomingDamageEvent} / {@code LivingDamageEvent.Post} and
+ * asks {@link EsDamage} the same questions.
  *
  * <h2>Server only</h2>
  *
@@ -47,30 +57,104 @@ public final class DamageEvents {
     /**
      * One arrival of damage.
      *
-     * @param origin what produced it — {@link HitContext.Origin#VANILLA} for the world's own
-     * @param hit    the attack window's hit behind it, when there was one. Null for a creeper, for
-     *               fall damage, and for an effect nobody swung for.
+     * @param amount what arrived — before this body's own mitigations for {@link Incoming}, what got
+     *               through them after
+     * @param hit    where it landed on the victim ({@link EsDamage#hitOf}); null for a creeper, for fall
+     *               damage, for a mob's melee
      */
-    public record Info(LivingEntity victim, @Nullable Entity attacker, float amount,
-                       HitContext.Origin origin, @Nullable Hit hit, DamageSource source) {
+    public record Info(LivingEntity victim, DamageSource source, float amount, @Nullable HitResult hit) {
 
-        /** The hurt volume's object name, when an attack window named one — {@code Head}, {@code Chest}. */
+        public static Info of(LivingEntity victim, DamageSource source, float amount) {
+            return new Info(victim, source, amount, EsDamage.hitOf(source, victim));
+        }
+
+        /** Who is responsible — Unreal's instigator, the source's causing entity: an arrow's shooter. */
+        @Nullable
+        public Entity attacker() {
+            return source.getEntity();
+        }
+
+        /** What did it — Unreal's {@code DamageCauser}, the source's direct entity: the arrow itself. */
+        @Nullable
+        public Entity causer() {
+            return source.getDirectEntity();
+        }
+
+        public EsDamageSource.Origin origin() {
+            return EsDamage.origin(source);
+        }
+
+        /** The damage type's id — {@code minecraft:arrow}, {@code minecraft:player_attack}. */
+        public String damageType() {
+            return source.typeHolder().unwrapKey().map(key -> key.location().toString()).orElse("");
+        }
+
+        /** The struck volume's object name — {@code Head}, {@code Chest} — or empty. */
         public String partName() {
-            return hit == null ? "" : hit.targetPartName();
+            return hit == null ? "" : hit.partName();
+        }
+
+        /** The attack of ours behind it, or null. */
+        @Nullable
+        public AttackInfo attack() {
+            return EsDamage.attackOf(source);
+        }
+
+        /** That attack's Name — the window's — or empty. */
+        public String window() {
+            AttackInfo attack = attack();
+            return attack == null ? "" : attack.name();
+        }
+
+        @Nullable
+        public RadialDamage radial() {
+            return EsDamage.radialOf(source);
+        }
+
+        /** A blast's: Unreal's {@code FRadialDamageEvent}. */
+        public boolean isRadial() {
+            return radial() != null;
+        }
+
+        /** Landed somewhere and not a blast: Unreal's {@code FPointDamageEvent}. */
+        public boolean isPoint() {
+            return hit != null && !isRadial();
+        }
+
+        /** Which way it travelled — {@link EsDamage#directionOf}. */
+        public Vec3 direction() {
+            return EsDamage.directionOf(source, victim);
         }
     }
 
-    /** {@link Info} before it happens, which can still be refused. */
+    /** {@link Info} before it happens, which can still be refused or changed. */
     public static final class Incoming {
         private final Info info;
+        private float amount;
         private boolean cancelled;
 
         public Incoming(Info info) {
             this.info = info;
+            this.amount = info.amount();
         }
 
         public Info info() {
             return info;
+        }
+
+        /** What is about to arrive, with every listener's change so far. */
+        public float amount() {
+            return amount;
+        }
+
+        /** Changes what arrives — Minecraft's own event is given the new number. */
+        public void setAmount(float amount) {
+            this.amount = amount;
+        }
+
+        /** Whether a listener changed the number. */
+        public boolean changed() {
+            return amount != info.amount();
         }
 
         /** Refuses the damage outright — Minecraft's own event is cancelled. */
@@ -87,7 +171,7 @@ public final class DamageEvents {
     }
 
     /**
-     * Damage about to arrive: the victim's {@code Body#onDamageIncoming} listeners, then the bus.
+     * Damage about to arrive: the victim's {@code Body#onDamageIncoming} listeners.
      *
      * <p>⚠️ Subscribed on the victim's <b>entity</b>, not on a tree: every tree it wears hears it, and
      * so does a plain Minecraft mob anybody subscribed to — a character can want a hit reaction
@@ -100,15 +184,13 @@ public final class DamageEvents {
         if (victim != null) {
             victim.damageIncoming.broadcast(incoming);
         }
-        BodyEvents.post(new EsDamageEvent.Incoming(incoming));
         return incoming.cancelled();
     }
 
     /**
-     * Damage that arrived: the victim's {@code Body#onAnyDamage}, then the attacker's
-     * {@code Body#onInstigatedAnyDamage} — Unreal tells both (the victim's {@code OnTakeAnyDamage} and
-     * the instigating controller's {@code InstigatedAnyDamage}, {@code Actor.cpp:3468–3477}) — then
-     * the bus.
+     * Damage that arrived, in Unreal's order ({@code AActor::TakeDamage}, {@code Actor.cpp:3417–3481}):
+     * the victim's {@code Body#onPointDamage} or {@code Body#onRadialDamage} when it was one, then its
+     * {@code Body#onAnyDamage}, then the attacker's {@code Body#onInstigatedAnyDamage}.
      *
      * <p>⚠️ <b>Nothing got through, nobody is told</b> — Unreal's {@code if (ActualDamage != 0.f)}
      * ({@code Actor.cpp:3470}). Minecraft posts its own event for a hit a raised shield or absorption
@@ -120,12 +202,16 @@ public final class DamageEvents {
         }
         BodyEvents victim = Body.events(info.victim());
         if (victim != null) {
+            if (info.isRadial()) {
+                victim.radialDamage.broadcast(info);
+            } else if (info.isPoint()) {
+                victim.pointDamage.broadcast(info);
+            }
             victim.anyDamage.broadcast(info);
         }
         BodyEvents attacker = Body.events(info.attacker());
         if (attacker != null) {
             attacker.instigatedAnyDamage.broadcast(info);
         }
-        BodyEvents.post(new EsDamageEvent.Post(info));
     }
 }

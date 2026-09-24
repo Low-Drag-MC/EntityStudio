@@ -65,7 +65,14 @@ COLLISION_NODES = "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsCol
 COLLIDER = "src/main/java/com/lowdragmc/entitystudio/runtime/collision/ColliderComponent.java"
 #: doc 41 — the query layer and its nodes.
 QUERY_NODES = "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsCollisionQueryNodes.java"
-HIT_CONTEXT = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/HitContext.java"
+#: doc 41 C4 — damage and where it came from.
+ES_DAMAGE = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/EsDamage.java"
+RADIAL = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/RadialDamage.java"
+DAMAGE_EVENTS = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/DamageEvents.java"
+COMBAT_NODES = "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsCombatNodes.java"
+VANILLA_HITS = "src/main/java/com/lowdragmc/entitystudio/runtime/collision/VanillaHits.java"
+PROJECTILE_MIXIN = "src/main/java/com/lowdragmc/entitystudio/mixin/ProjectileUtilMixin.java"
+CONTAINER_MIXIN = "src/main/java/com/lowdragmc/entitystudio/mixin/LivingEntityDamageContainerMixin.java"
 ASSETS = "src/main/java/com/lowdragmc/entitystudio/runtime/ability/GameplayAssets.java"
 BUILTIN = "src/main/java/com/lowdragmc/entitystudio/gui/editor/resource/RegistryBuiltinProvider.java"
 
@@ -1065,8 +1072,7 @@ GAMETEST_MUTATIONS = [
      "        { }"),
     ("Minecraft mitigates a hit we already worked out with that body's own numbers, twice over",
      BRIDGE,
-     "            if (com.lowdragmc.entitystudio.runtime.combat.PlainBodyTarget\n"
-     "                    .isOurComputedHit(container.getSource())) {\n"
+     "            if (PlainBodyTarget.isOurComputedHit(container.getSource())) {\n"
      "                standDown(container);\n            }",
      "            { }"),
     # ⚠️ "a lasting effect on a plain body is applied to an object that is about to be thrown away"
@@ -1340,11 +1346,11 @@ GAMETEST_MUTATIONS = [
      ASC,
      "        living.invulnerableTime = 0;\n        // ⚠️⚠️⚠️ <b>This number is final.</b>",
      "        // ⚠️⚠️⚠️ <b>This number is final.</b>"),
+    # ⚠️ Re-anchored 2026-09-25 (doc 41 C4): an effect's damage source is built in one place now.
     ("the hit has no attacker, so a kill credits nobody and nothing aggroes",
-     ASC,
-     "        DamageSource source = DamageSources.of(living.level(),\n"
-     "                spec.context().instigator(living.level()), \"\");",
-     "        DamageSource source = DamageSources.of(living.level(), null, \"\");"),
+     ES_DAMAGE,
+     "        Entity instigator = spec == null ? null : spec.context().instigator(level);",
+     "        Entity instigator = null;"),
     ("our health is not brought back in line after the hit, so every reading lags Minecraft's",
      ASC,
      "        mirrorVanillaHealth(living);\n    }\n\n    /** The same, upwards",
@@ -1403,18 +1409,18 @@ GAMETEST_MUTATIONS = [
     # a hit whose Blocked is set — told to the struck volume and to its body.
     ("the body that blocked is never told, so only the attacker learns a block happened",
      "src/main/java/com/lowdragmc/entitystudio/runtime/combat/HitEvents.java",
-     "                target.takeHit.broadcast(hit);",
-     "                target.takeHit.size();"),
+     "            target.takeHit.broadcast(hit);",
+     "            target.takeHit.size();"),
     # ⚠️ The Java route. A script on the defending body could hear a block and a Java listener could
     # not — the one-way street this layer exists to remove, and it shipped that way for a round.
     ("a global listener hears every hit but never which of them were blocked",
      "src/main/java/com/lowdragmc/entitystudio/runtime/combat/HitEvents.java",
-     "            BodyEvents.post(new AttackHitEvent(hit));",
-     "            new AttackHitEvent(hit);"),
+     "        BodyEvents.post(new AttackHitEvent(hit));",
+     "        new AttackHitEvent(hit);"),
     ("a block is announced to the attacker's volume instead of the one that stopped it",
      "src/main/java/com/lowdragmc/entitystudio/runtime/combat/HitEvents.java",
-     "                hit.targetPart().broadcastTakeHit(hit);",
-     "                hit.targetPart().broadcastHit(hit);"),
+     "            hit.targetPart().broadcastTakeHit(hit);",
+     "            hit.targetPart().broadcastHit(hit);"),
     # ⚠️ The maintained set, read by Get/Is Overlapping. Answering from a fresh sweep instead would
     # let the node and the events disagree.
     ("the overlapping set is never published, so nothing can ask what is inside a volume",
@@ -1427,42 +1433,138 @@ GAMETEST_MUTATIONS = [
     # zombie hitting an authored character reached no graph anywhere in the world.
     ("a body is never told it was damaged, so only the attacker ever hears about a hit",
      BRIDGE,
-     "        com.lowdragmc.entitystudio.runtime.combat.DamageEvents.publishDamaged(",
+     "        DamageEvents.publishDamaged(DamageEvents.Info.of(",
      "        if (system != null) return;\n"
-     "        com.lowdragmc.entitystudio.runtime.combat.DamageEvents.publishDamaged("),
+     "        DamageEvents.publishDamaged(DamageEvents.Info.of("),
     ("a graph cannot refuse damage, so Cancel Damage does nothing",
      BRIDGE,
-     "        if (com.lowdragmc.entitystudio.runtime.combat.DamageEvents.publishIncoming(incoming)) {\n"
-     "            event.setCanceled(true);\n        }",
-     "        com.lowdragmc.entitystudio.runtime.combat.DamageEvents.publishIncoming(incoming);"),
+     "        if (DamageEvents.publishIncoming(incoming)) {\n"
+     "            event.setCanceled(true);\n        } else if (incoming.changed()) {",
+     "        DamageEvents.publishIncoming(incoming);\n        if (incoming.changed()) {"),
     # ⭐⭐ The origin. Without it a parry answers a creeper and fall damage, because our own hits go
     # out spelled exactly like the world's (playerAttack / mobAttack / generic).
+    # ⚠️ Re-anchored 2026-09-25 (doc 41 C4): the origin is on the source now, not in a static.
     ("every hit reads as the world's, so nothing can tell an authored attack apart",
-     HIT_CONTEXT,
-     "        return now == null ? Origin.VANILLA : now.origin;",
-     "        return Origin.VANILLA;"),
-    # ⚠️ The restore. Clearing instead would end the OUTER context too, so the rest of a swing — and
-    # then every later hit in the game — would look like the world's.
-    ("a hit's origin outlives the hit, so everything after it reads as ours",
-     HIT_CONTEXT,
-     "        return () -> CURRENT.set(previous);",
-     "        return () -> CURRENT.set(CURRENT.get());"),
-    # ⚠️ The identity check. A graph answering a hit may damage somebody else from inside the same
-    # window, and that second hit is a fresh one nobody has computed — letting it through untouched
-    # takes the armour off twice.
-    ("any hit during one of ours counts as already computed, so its armour is skipped",
-     HIT_CONTEXT,
-     "        return now != null && now.computed && now.source != null && now.source == against;",
-     "        return now != null && now.computed;"),
+     ES_DAMAGE,
+     "        return source instanceof EsDamageSource ours ? ours.origin() : EsDamageSource.Origin.VANILLA;",
+     "        return EsDamageSource.Origin.VANILLA;"),
+    # ⚠️ Computed is one source's, and Apply Damage's raw number is not — letting every source of ours
+    # through untouched takes the armour off nobody's formula ever took it off.
+    ("every hit of ours counts as already computed, so Apply Damage's number skips the armour",
+     ES_DAMAGE,
+     "        return source instanceof EsDamageSource ours && ours.computed();",
+     "        return source instanceof EsDamageSource;"),
     # ⚠️ The victim check (doc 41 C2 review). The defender hears a hit too, and a riposte it deals
     # from inside On Take Hit is a new blow — carried in, the attacker would read its own window and
     # the defender's shield off the damage it took.
-    ("a riposte inherits the hit it answers, so the attacker is told it hit itself",
-     HIT_CONTEXT,
-     "        Hit inherited = outer != null && victim != null && outer.target() == victim ? outer : null;",
-     "        Hit inherited = outer;"),
-    # (Per thread — the client's own sweep delivering on the client thread — is JUnit's to judge:
-    # tools/mutate_collision.py, *HitContextTest*.)
+    ("a riposte's effect carries the hit it answers, so the attacker is told it hit itself",
+     ES_DAMAGE,
+     "        if (hit != null && hit.target() == victim) {\n"
+     "            source.hit(hit.result(), travel(hit.result(), hit.attacker())).attack(hit.attack());",
+     "        if (hit != null) {\n"
+     "            source.hit(hit.result(), travel(hit.result(), hit.attacker())).attack(hit.attack());"),
+    ("an effect's damage forgets the hit that applied it, so a headshot never reaches the damage",
+     ES_DAMAGE,
+     "            source.hit(hit.result(), travel(hit.result(), hit.attacker())).attack(hit.attack());",
+     "            source.attack(hit.attack());"),
+
+    # ---- C4 (doc 41 §8): the damage source, the damage events and vanilla's parts ----
+    # ⭐⭐⭐ The gate: a graph's Set Damage in On Damage Incoming changes what arrives.
+    ("Set Damage changes nothing, so a headshot is never doubled",
+     BRIDGE,
+     "        } else if (incoming.changed()) {\n            event.setAmount(incoming.amount());\n        }",
+     "        }"),
+    ("the Set Damage node writes nothing",
+     COMBAT_NODES,
+     "                incoming.setAmount(Math.max(0f, amount == null ? 0f : amount));",
+     "                incoming.changed();"),
+    # ⭐⭐ Point and radial are told before any, and only when they are what arrived.
+    ("point damage is never told, so On Point Damage never runs",
+     DAMAGE_EVENTS,
+     "                victim.pointDamage.broadcast(info);",
+     "                victim.pointDamage.size();"),
+    ("radial damage is never told, so On Radial Damage never runs",
+     DAMAGE_EVENTS,
+     "                victim.radialDamage.broadcast(info);",
+     "                victim.radialDamage.size();"),
+    # ⭐⭐⭐ Vanilla's own damage names a part: an arrow's flight, a player's swing.
+    ("a vanilla damage never names where it landed",
+     ES_DAMAGE,
+     "        return source == null ? null : VanillaHits.aimedHit(source.getDirectEntity(), victim);",
+     "        return null;"),
+    ("a blast's damage never names the part it reached",
+     ES_DAMAGE,
+     "            return ours.radial() != null ? ours.radial().closest() : ours.hit();",
+     "            return ours.hit();"),
+    ("an arrow does not remember the volume its flight met",
+     PROJECTILE_MIXIN,
+     "            if (thrown) {\n                VanillaHits.aimed(shooter, ours);\n            }",
+     "            if (thrown) {\n                VanillaHits.aimed(shooter, null);\n            }"),
+    ("an arrow into a plain body remembers nothing, so it is not point damage",
+     PROJECTILE_MIXIN,
+     "            VanillaHits.aimed(shooter, vanilla == null ? null\n"
+     "                    : VanillaHits.bodyHit(vanilla.getEntity(), startVec, endVec, inflation));",
+     "            VanillaHits.aimed(shooter, null);"),
+    ("a player's swing is not found again on the server, so a melee names no part",
+     VANILLA_HITS,
+     "        aimed(player, met);\n    }",
+     "        aimed(player, null);\n    }"),
+    ("a remembered hit names whatever the aimer hurts next, whoever it is",
+     VANILLA_HITS,
+     "        return hit != null && hit.entity() == victim && aimed.tick() == aimer.level().getGameTime() ? hit : null;",
+     "        return hit != null && aimed.tick() == aimer.level().getGameTime() ? hit : null;"),
+    ("a remembered hit outlives its tick, so a later blow from the same aimer names the old part",
+     VANILLA_HITS,
+     "        return hit != null && hit.entity() == victim && aimed.tick() == aimer.level().getGameTime() ? hit : null;",
+     "        return hit != null && hit.entity() == victim ? hit : null;"),
+    # ⭐⭐ What an apply answers is what got through.
+    ("an apply answers what it asked for, not what got through",
+     ES_DAMAGE,
+     "        if (target instanceof LivingEntity) {\n            return source.dealt();\n        }",
+     "        if (target instanceof LivingEntity) {\n            return amount;\n        }"),
+    ("what got through is never recorded, so every apply answers nothing",
+     BRIDGE,
+     "            ours.recordDealt(event.getNewDamage());",
+     "            ours.dealt();"),
+    # ⭐⭐ Apply Damage answering a hit on the body it struck is point damage with that hit.
+    ("Apply Damage in On Hit forgets the hit, so the victim never learns the part",
+     COMBAT_NODES,
+     "                actual = hit != null && hit.target() == victim\n"
+     "                        ? EsDamage.applyPoint(hit, raw, blame, causer, type)\n"
+     "                        : EsDamage.apply(victim, raw, blame, causer, type);",
+     "                actual = EsDamage.apply(victim, raw, blame, causer, type);"),
+    # ⭐⭐⭐ The blast (Unreal's ApplyRadialDamageWithFalloff), every rule its own line.
+    ("a wall that is met first is taken for the victim, so nothing is sheltered",
+     ES_DAMAGE,
+     "                return blocking.entity() == part.entity() && blocking.volume() == part.volume() ? blocking : null;",
+     "                return blocking;"),
+    ("a blast is measured to whichever part came first, not the nearest",
+     ES_DAMAGE,
+     "            hits.sort(Comparator.comparingDouble(hit -> hit.impactPoint().distanceToSqr(origin)));",
+     "            hits.sort(Comparator.comparingDouble(hit -> -hit.impactPoint().distanceToSqr(origin)));"),
+    # ⚠️ The overlap's ignore is the one gate (a second check on the victim, as Unreal also writes, was
+    # a survivor here: nothing could reach it).
+    ("a blast hurts its own causer",
+     ES_DAMAGE,
+     "                .byObjectTypes(dynamicObjectTypes()).ignore(left).ignore(causer).multi();",
+     "                .byObjectTypes(dynamicObjectTypes()).ignore(left).multi();"),
+    ("the falloff is linear whatever the exponent",
+     RADIAL,
+     "            return (float) Math.pow(1.0 - (distance - inner) / (outer - inner), falloff);",
+     "            return (float) (1.0 - (distance - inner) / (outer - inner));"),
+    ("the minimum damage is never the floor",
+     RADIAL,
+     "            return minimumDamage + (baseDamage - minimumDamage) * scale;",
+     "            return baseDamage * scale;"),
+    ("full damage reaches past the inner radius",
+     RADIAL,
+     "            if (falloff == 0f || distance <= inner) {",
+     "            if (falloff == 0f || distance <= outer) {"),
+    # ⭐⭐ NeoForge's leaked container (doc 41 §8.6).
+    ("a refused hit leaves its damage container on the body",
+     CONTAINER_MIXIN,
+     "            while (damageContainers.size() > depth) {\n                damageContainers.pop();\n            }",
+     "            damageContainers.size();"),
 
     # ---- overlap as a pair (doc 33 §34): Unreal's OnComponentBegin/EndOverlap ----
     # ⭐⭐⭐ THE half that is easy to leave out, and Unreal writes a comment on the line that does it.

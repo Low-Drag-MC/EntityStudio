@@ -147,9 +147,22 @@ public final class Body {
         return events().takeHit.add(listener);
     }
 
-    /** Damage about to arrive, which the listener may refuse — server only. */
+    /** Damage about to arrive, which the listener may refuse or change — server only. */
     public Subscription onDamageIncoming(Consumer<DamageEvents.Incoming> listener) {
         return events().damageIncoming.add(listener);
+    }
+
+    /**
+     * Damage that arrived and landed somewhere — Unreal's {@code OnTakePointDamage}: our aimed damage, a
+     * vanilla arrow, a vanilla player's swing. Told before {@link #onAnyDamage}; server only.
+     */
+    public Subscription onPointDamage(Consumer<DamageEvents.Info> listener) {
+        return events().pointDamage.add(listener);
+    }
+
+    /** A blast's damage — Unreal's {@code OnTakeRadialDamage}; told before {@link #onAnyDamage}; server only. */
+    public Subscription onRadialDamage(Consumer<DamageEvents.Info> listener) {
+        return events().radialDamage.add(listener);
     }
 
     /** Damage that arrived — Unreal's {@code OnTakeAnyDamage}; server only. */

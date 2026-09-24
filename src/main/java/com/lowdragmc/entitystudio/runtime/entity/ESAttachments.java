@@ -48,6 +48,15 @@ public final class ESAttachments {
                     .builder(com.lowdragmc.entitystudio.runtime.collision.BodyState::new)
                     .build());
 
+    /**
+     * Where an entity's own aiming last met something — an arrow's flight, a player's swing — so the
+     * damage that follows in the same tick can name the part (doc 41 §8.5). Neither saved nor sent.
+     */
+    public static final Supplier<AttachmentType<com.lowdragmc.entitystudio.runtime.collision.VanillaHits.Aimed>> AIMED =
+            TYPES.register("aimed", () -> AttachmentType
+                    .builder(() -> com.lowdragmc.entitystudio.runtime.collision.VanillaHits.Aimed.NONE)
+                    .build());
+
     private ESAttachments() {
     }
 

@@ -40,33 +40,30 @@ public final class HitEvents {
 
     /** Tells both sides of one hit, then the bus, then runs the attack's actions — see the class note. */
     public static void dispatch(Hit hit) {
-        // ⚠️⚠️ The whole delivery is inside the hit's context, so that anything the handlers do — an
-        // Apply Damage, an effect — is recognisable on the receiving side as THIS swing rather than
-        // as damage from nowhere. That is the single reason a defender can ask which window hit it
-        // and which part.
-        try (var scope = HitContext.enter(HitContext.Origin.ATTACK_WINDOW, hit)) {
-            BodyEvents attacker = Body.events(hit.attacker());
-            if (attacker != null) {
-                attacker.hit.broadcast(hit);
-            }
-            if (hit.source() != null) {
-                hit.source().broadcastHit(hit);
-            }
-            BodyEvents target = Body.events(hit.target());
-            if (target != null) {
-                target.takeHit.broadcast(hit);
-            }
-            if (hit.targetPart() != null) {
-                hit.targetPart().broadcastTakeHit(hit);
-            }
-            BodyEvents.post(new AttackHitEvent(hit));
-            HitReceiver actions = actionsOf(hit.attacker());
-            if (actions != null) {
-                try {
-                    actions.onHit(hit);
-                } catch (RuntimeException e) {
-                    EntityStudio.LOGGER.error("[es] a hit action threw on {}", hit, e);
-                }
+        // ⚠️ Damage a handler deals for this hit names it on its own source — an effect through its
+        // context's hit, Apply Damage through EsDamage.applyPoint — so the defender can ask which
+        // window and which part without anything held open around this delivery.
+        BodyEvents attacker = Body.events(hit.attacker());
+        if (attacker != null) {
+            attacker.hit.broadcast(hit);
+        }
+        if (hit.source() != null) {
+            hit.source().broadcastHit(hit);
+        }
+        BodyEvents target = Body.events(hit.target());
+        if (target != null) {
+            target.takeHit.broadcast(hit);
+        }
+        if (hit.targetPart() != null) {
+            hit.targetPart().broadcastTakeHit(hit);
+        }
+        BodyEvents.post(new AttackHitEvent(hit));
+        HitReceiver actions = actionsOf(hit.attacker());
+        if (actions != null) {
+            try {
+                actions.onHit(hit);
+            } catch (RuntimeException e) {
+                EntityStudio.LOGGER.error("[es] a hit action threw on {}", hit, e);
             }
         }
     }

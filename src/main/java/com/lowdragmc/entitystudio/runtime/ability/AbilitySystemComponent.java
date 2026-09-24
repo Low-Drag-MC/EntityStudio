@@ -42,7 +42,7 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigList;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
-import com.lowdragmc.entitystudio.runtime.combat.DamageSources;
+import com.lowdragmc.entitystudio.runtime.combat.EsDamage;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -1478,7 +1478,7 @@ public class AbilitySystemComponent extends ESComponent
      * counter.
      *
      * <p>So for a {@link LivingEntity} the number goes into {@code hurt()} with the attacker's
-     * damage source ({@link DamageSources}), and {@code es:health} becomes a <b>mirror</b> of what
+     * damage source ({@link EsDamage#effectSource}), and {@code es:health} becomes a <b>mirror</b> of what
      * Minecraft decided — which may be less than asked for, or nothing at all. That is the answer
      * being correct, not the hit being lost.
      *
@@ -1506,18 +1506,10 @@ public class AbilitySystemComponent extends ESComponent
         // ⚠️⚠️⚠️ <b>This number is final.</b> An execution already read the attacker, the victim and
         // their armour and said what the hit is worth; the incoming-damage bridge must let it
         // through rather than working it out a second time off a body that would subtract armour
-        // again. Marked by the DamageSource's own identity — hurt() is synchronous, so the window is
-        // exactly this call, and the finally closes it even if a listener throws.
-        DamageSource source = DamageSources.of(living.level(),
-                spec.context().instigator(living.level()), "");
-        // ⚠️ The origin travels with it now: a receiving graph can tell an authored effect's bite
-        // apart from a creeper. The hit, if this effect is being applied from inside an attack
-        // window's delivery to the body it struck, is inherited — see HitContext's note on nesting.
-        try (var scope = com.lowdragmc.entitystudio.runtime.combat.HitContext.enter(
-                com.lowdragmc.entitystudio.runtime.combat.HitContext.Origin.EFFECT,
-                source, living, spec, true)) {
-            living.hurt(source, amount);
-        }
+        // again. The source says so itself (computed), and it carries the effect, its origin and —
+        // when a hit on this body applied it — that hit, so a receiving graph can tell an authored
+        // effect's bite from a creeper and read which part it landed on.
+        EsDamage.deal(living, amount, EsDamage.effectSource(living, spec, null));
         mirrorVanillaHealth(living);
     }
 
@@ -1580,9 +1572,8 @@ public class AbilitySystemComponent extends ESComponent
      *         on it is already the answer
      */
     public boolean isOwnComputedHit(DamageSource source) {
-        // ⚠️ One marker for the whole project now. This was a field here and a second, identical one
-        // on PlainBodyTarget — two places to keep in step about the same fact.
-        return com.lowdragmc.entitystudio.runtime.combat.HitContext.isComputed(source);
+        // ⚠️ One marker for the whole project, and it is on the source itself — see EsDamageSource.
+        return EsDamage.isComputed(source);
     }
 
     /** @return whether this component is in the middle of delivering a heal it already worked out */

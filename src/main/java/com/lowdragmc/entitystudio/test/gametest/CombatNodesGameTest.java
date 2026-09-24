@@ -514,7 +514,7 @@ public final class CombatNodesGameTest {
         // ⚠️ By identity: both bodies are pigs, and "Pig" blamed on "Pig" reads the same either way round
         assertTrue(helper, "blamed on the defender, not on itself", taken.get(0).attacker() == fight.victim());
         assertTrue(helper, "a new one — not its own swing into the defender's shield", taken.get(0).hit() == null);
-        assertEq(helper, "and from a script", com.lowdragmc.entitystudio.runtime.combat.HitContext.Origin.SCRIPT,
+        assertEq(helper, "and from a script", com.lowdragmc.entitystudio.runtime.combat.EsDamageSource.Origin.SCRIPT,
                 taken.get(0).origin());
         helper.succeed();
     }

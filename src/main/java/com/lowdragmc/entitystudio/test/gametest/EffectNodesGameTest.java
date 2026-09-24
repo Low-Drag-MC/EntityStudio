@@ -266,7 +266,7 @@ public class EffectNodesGameTest {
         Fixture f = fixture(helper, damageScript(false));
         ticks(f.pig, 2);
 
-        hurtBy(f, f.pig.level().damageSources().cactus(), 3f, null);
+        hurtBy(f, f.pig.level().damageSources().cactus(), 3f);
 
         assertTrue(helper, "the graph heard it",
                 f.script.runner().variable("lastAmount") != null);
@@ -279,26 +279,18 @@ public class EffectNodesGameTest {
         helper.succeed();
     }
 
-    /** One hit, delivered as the world's or as one of ours, with the graph given two ticks to hear it. */
-    private static void hurtBy(Fixture f, net.minecraft.world.damagesource.DamageSource source,
-                               float amount,
-                               @org.jetbrains.annotations.Nullable
-                               com.lowdragmc.entitystudio.runtime.combat.HitContext.Origin as) {
+    /** One hit, with the graph given two ticks to hear it. */
+    private static void hurtBy(Fixture f, net.minecraft.world.damagesource.DamageSource source, float amount) {
         f.pig.invulnerableTime = 0;
-        if (as == null) {
-            ((net.minecraft.world.entity.LivingEntity) f.pig).hurt(source, amount);
-        } else {
-            try (var scope = com.lowdragmc.entitystudio.runtime.combat.HitContext.enter(as, null)) {
-                ((net.minecraft.world.entity.LivingEntity) f.pig).hurt(source, amount);
-            }
-        }
+        ((net.minecraft.world.entity.LivingEntity) f.pig).hurt(source, amount);
         ticks(f.pig, 2);
     }
 
     /**
-     * ⭐⭐ <b>And it can tell our own damage apart from the world's</b> — the thing
-     * {@code DamageSources.of} makes impossible without {@code HitContext}, because our hits are
-     * spelled as {@code playerAttack} / {@code mobAttack} exactly like everybody else's.
+     * ⭐⭐ <b>And it can tell our own damage apart from the world's</b> — by the source alone, since
+     * our hits are spelled with the same damage types as everybody else's.
+     *
+     * <p>⚠️ The SAME damage type both times: nothing but the {@code EsDamageSource} tells them apart.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -306,69 +298,48 @@ public class EffectNodesGameTest {
         Fixture f = fixture(helper, damageScript(false));
         ticks(f.pig, 2);
 
-        // ⚠️ The SAME damage source both times. That is the point: our hits go out as playerAttack /
-        // mobAttack / generic, so nothing on the wire tells them apart and only the context does.
         var cactus = f.pig.level().damageSources().cactus();
-        hurtBy(f, cactus, 1f, null);
+        hurtBy(f, cactus, 1f);
         assertEq(helper, "the world's", "VANILLA", f.script.runner().variable("lastOrigin"));
 
-        hurtBy(f, cactus, 1f, com.lowdragmc.entitystudio.runtime.combat.HitContext.Origin.EFFECT);
+        hurtBy(f, com.lowdragmc.entitystudio.runtime.combat.EsDamageSource.builder(cactus.typeHolder())
+                .origin(com.lowdragmc.entitystudio.runtime.combat.EsDamageSource.Origin.EFFECT).build(), 1f);
         assertEq(helper, "ours", "EFFECT", f.script.runner().variable("lastOrigin"));
+
+        hurtBy(f, cactus, 1f);
+        assertEq(helper, "and the next one is the world's again", "VANILLA",
+                f.script.runner().variable("lastOrigin"));
         helper.succeed();
     }
 
     /**
-     * ⚠️ And the context does not leak past the hit it was opened for: the third one is the world's
-     * again. A scope that cleared instead of restoring, or one a throw escaped, would make every
-     * later hit in the game look like ours.
-     */
-    @GameTest(template = "empty")
-    @PrefixGameTestTemplate(false)
-    public static void theOriginDoesNotOutliveTheHit(GameTestHelper helper) {
-        Fixture f = fixture(helper, damageScript(false));
-        ticks(f.pig, 2);
-        var cactus = f.pig.level().damageSources().cactus();
-
-        hurtBy(f, cactus, 1f, com.lowdragmc.entitystudio.runtime.combat.HitContext.Origin.ATTACK_WINDOW);
-        assertEq(helper, "ours", "ATTACK_WINDOW", f.script.runner().variable("lastOrigin"));
-
-        hurtBy(f, cactus, 1f, null);
-        assertEq(helper, "and the next one is the world's again",
-                "VANILLA", f.script.runner().variable("lastOrigin"));
-        helper.succeed();
-    }
-
-    /**
-     * ⭐⭐⭐ <b>"Already computed" is about ONE hit, not about a moment in time.</b>
+     * ⭐⭐⭐ <b>"Already computed" is about ONE hit, and it is on the hit.</b>
      *
      * <p>A formula that has read this body's own armour hands Minecraft a final number, and the
      * incoming pipeline must let that one through untouched or the mitigations come off twice
-     * (measured: nine damage against three armour arrived as 5.856 instead of 6). But other damage
-     * can happen <b>inside</b> that {@code hurt()} — vanilla's own thorns reflects onto the attacker
-     * from in there, and a graph answering {@code On Damage Incoming} can hit a third body — and
-     * none of that has been computed by anybody.
+     * (measured: nine damage against three armour arrived as 5.856 instead of 6). Other damage — thorns
+     * reflected from inside that {@code hurt()}, a graph hitting a third body — has been computed by
+     * nobody.
      *
-     * <p>⚠️⚠️ So the check is against the <b>identity of the source being delivered</b>, not merely
-     * "a computed context is open". Found by a surviving mutant: nothing here covered a second hit
-     * during one of ours, and with the identity comparison dropped every suite still passed.
+     * <p>⚠️⚠️ And the level's {@code generic()} source is one shared instance: the per-thread context
+     * this replaced compared sources by identity, so any generic damage arriving while ours was open
+     * — a {@code /kill}, another mod's — was waved through as ours (doc 41 §2.4).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void onlyTheHitWeComputedCountsAsComputed(GameTestHelper helper) {
         Fixture f = fixture(helper, damageScript(false));
-        var ours = f.pig.level().damageSources().generic();
-        var somebodyElses = f.pig.level().damageSources().cactus();
+        var generic = f.pig.level().damageSources().generic();
+        var ours = com.lowdragmc.entitystudio.runtime.combat.EsDamageSource.builder(generic.typeHolder())
+                .origin(com.lowdragmc.entitystudio.runtime.combat.EsDamageSource.Origin.EFFECT).computed(true).build();
 
-        try (var scope = com.lowdragmc.entitystudio.runtime.combat.HitContext.enter(
-                com.lowdragmc.entitystudio.runtime.combat.HitContext.Origin.EFFECT,
-                ours, null, null, true)) {
-            assertTrue(helper, "the hit we worked out is let through untouched",
-                    com.lowdragmc.entitystudio.runtime.combat.HitContext.isComputed(ours));
-            assertTrue(helper, "⚠️ and a different hit arriving inside it is NOT — thorns, a riposte",
-                    !com.lowdragmc.entitystudio.runtime.combat.HitContext.isComputed(somebodyElses));
-        }
-        assertTrue(helper, "and nothing is computed once it is over",
-                !com.lowdragmc.entitystudio.runtime.combat.HitContext.isComputed(ours));
+        assertTrue(helper, "the hit we worked out is let through untouched",
+                com.lowdragmc.entitystudio.runtime.combat.EsDamage.isComputed(ours));
+        assertTrue(helper, "⚠️ and the level's own generic() is not, though it is the same type",
+                !com.lowdragmc.entitystudio.runtime.combat.EsDamage.isComputed(generic));
+        assertTrue(helper, "nor a hit of ours nobody worked out — Apply Damage's raw number",
+                !com.lowdragmc.entitystudio.runtime.combat.EsDamage.isComputed(
+                        com.lowdragmc.entitystudio.runtime.combat.EsDamageSource.builder(generic.typeHolder()).build()));
         helper.succeed();
     }
 
@@ -394,8 +365,8 @@ public class EffectNodesGameTest {
         float openBefore = ((net.minecraft.world.entity.LivingEntity) open.pig).getHealth();
         float guardedBefore = ((net.minecraft.world.entity.LivingEntity) guarded.pig).getHealth();
 
-        hurtBy(open, open.pig.level().damageSources().cactus(), 3f, null);
-        hurtBy(guarded, guarded.pig.level().damageSources().cactus(), 3f, null);
+        hurtBy(open, open.pig.level().damageSources().cactus(), 3f);
+        hurtBy(guarded, guarded.pig.level().damageSources().cactus(), 3f);
 
         float openAfter = ((net.minecraft.world.entity.LivingEntity) open.pig).getHealth();
         assertTrue(helper, "the unguarded one took it: " + openBefore + " -> " + openAfter,

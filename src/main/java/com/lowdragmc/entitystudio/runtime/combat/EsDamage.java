@@ -1,0 +1,382 @@
+package com.lowdragmc.entitystudio.runtime.combat;
+
+import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
+import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.core.effects.EffectSpec;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.runtime.collision.Collision;
+import com.lowdragmc.entitystudio.runtime.collision.HitResult;
+import com.lowdragmc.entitystudio.runtime.collision.OverlapResult;
+import com.lowdragmc.entitystudio.runtime.collision.VanillaHits;
+import net.minecraft.core.Holder;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageType;
+import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * <b>Dealing damage and reading where it came from</b> — Unreal's {@code UGameplayStatics} damage
+ * functions ({@code GameplayStatics.h:450–505}) and {@code FDamageEvent::GetBestHitInfo}, over
+ * Minecraft's {@code hurt()} (doc 41 §8.2).
+ *
+ * <p>Every apply builds an {@link EsDamageSource} and hands it to {@code hurt()}, so the whole of
+ * Minecraft's sequence runs — armour, shields, invulnerability frames, the death message, the kill
+ * credit — and every NeoForge damage event can read the hit back with {@link #hitOf}.
+ *
+ * <p>The damage type is Minecraft's own registry ({@code minecraft:magic}, a mod's), not a class as
+ * in Unreal: data-driven, and every vanilla rule already reads its tags ({@code bypasses_armor} …).
+ * Empty picks the attacker's own kind — a player's {@code player_attack}, a mob's
+ * {@code mob_attack}, otherwise {@code generic}.
+ *
+ * <p>⚠️ Server only, as Unreal's are {@code BlueprintAuthorityOnly}: health is the server's, and a
+ * call on a client is said once and does nothing.
+ */
+public final class EsDamage {
+
+    /** Unreal's nudge when a blast goes off exactly on a part's centre (0.01 cm), so the trace has a length. */
+    private static final double NUDGE = 1.0E-4;
+
+    private EsDamage() {
+    }
+
+    // ---- the type ----
+
+    /**
+     * @param id a registered damage type id, or empty for the attacker's own kind
+     * @return never null; a type from a mod that is not installed falls back to the attacker's kind,
+     *         said once — it should cost the flavour, not the hit
+     */
+    public static Holder<DamageType> type(Level level, @Nullable Entity attacker, @Nullable String id) {
+        Registry<DamageType> registry = level.registryAccess().registryOrThrow(Registries.DAMAGE_TYPE);
+        if (id != null && !id.isBlank()) {
+            ResourceLocation location = ResourceLocation.tryParse(id.trim());
+            Holder<DamageType> holder = location == null ? null
+                    : registry.getHolder(ResourceKey.create(Registries.DAMAGE_TYPE, location)).orElse(null);
+            if (holder != null) {
+                return holder;
+            }
+            WarnOnce.warn("damage-type-" + id,
+                    "[es] the damage type '{}' is not registered — falling back to the attacker's own kind", id);
+        }
+        ResourceKey<DamageType> own = attacker instanceof Player ? DamageTypes.PLAYER_ATTACK
+                : attacker instanceof LivingEntity ? DamageTypes.MOB_ATTACK : DamageTypes.GENERIC;
+        return registry.getHolderOrThrow(own);
+    }
+
+    // ---- dealing it ----
+
+    /**
+     * Unreal's {@code ApplyDamage}: damage with nothing aimed about it.
+     *
+     * @param instigator who is responsible — the kill credit, the death message, the aggro
+     * @param causer     what did it (the arrow, the grenade); null is the instigator
+     * @return what got through — see {@link #deal}
+     */
+    public static float apply(Entity target, float amount, @Nullable Entity instigator, @Nullable Entity causer,
+                              @Nullable String damageType) {
+        if (target == null) {
+            return 0f;
+        }
+        return deal(target, amount, EsDamageSource.builder(type(target.level(), instigator, damageType))
+                .instigator(instigator).causer(causer == null ? instigator : causer).build());
+    }
+
+    /**
+     * Unreal's {@code ApplyPointDamage}: damage that landed somewhere — the victim's damage events
+     * read the part, the point and the direction.
+     *
+     * @param hitFromDirection which way the blow travelled; null works it out from the hit
+     */
+    public static float applyPoint(Entity target, float amount, @Nullable Vec3 hitFromDirection, HitResult hitInfo,
+                                   @Nullable Entity instigator, @Nullable Entity causer, @Nullable String damageType) {
+        return point(target, amount, hitFromDirection, hitInfo, null, instigator, causer, damageType);
+    }
+
+    /**
+     * One of our attack's hits, dealt as point damage to what it struck: the victim hears which part,
+     * and which attack (its window's Name).
+     *
+     * @param instigator who is responsible; null is the hit's attacker
+     */
+    public static float applyPoint(Hit hit, float amount, @Nullable Entity instigator, @Nullable Entity causer,
+                                   @Nullable String damageType) {
+        Entity blame = instigator == null ? hit.attacker() : instigator;
+        return point(hit.target(), amount, travel(hit.result(), hit.attacker()), hit.result(), hit.attack(),
+                blame, causer, damageType);
+    }
+
+    private static float point(@Nullable Entity target, float amount, @Nullable Vec3 direction, HitResult hitInfo,
+                               @Nullable AttackInfo attack, @Nullable Entity instigator, @Nullable Entity causer,
+                               @Nullable String damageType) {
+        if (target == null) {
+            return 0f;
+        }
+        return deal(target, amount, EsDamageSource.builder(type(target.level(), instigator, damageType))
+                .instigator(instigator).causer(causer == null ? instigator : causer)
+                .hit(hitInfo, direction == null ? travel(hitInfo, instigator) : direction)
+                .attack(attack).build());
+    }
+
+    /**
+     * Unreal's {@code ApplyRadialDamage}: full damage at the centre, falling off linearly to nothing at
+     * {@code radius} — or full everywhere with {@code fullDamage}.
+     */
+    public static List<Entity> applyRadial(Level level, float baseDamage, Vec3 origin, float radius,
+                                           @Nullable String damageType, Collection<? extends Entity> ignore,
+                                           @Nullable Entity causer, @Nullable Entity instigator, boolean fullDamage,
+                                           @Nullable String preventionChannel) {
+        // GameplayStatics.cpp:721–725, word for word
+        return applyRadialWithFalloff(level, baseDamage, 0f, origin, 0f, radius, fullDamage ? 0f : 1f, damageType,
+                ignore, causer, instigator, preventionChannel);
+    }
+
+    /**
+     * Unreal's {@code ApplyRadialDamageWithFalloff} ({@code GameplayStatics.cpp:727–783}):
+     * <ol>
+     *   <li>everything of every object type but the world's in a sphere of {@code outerRadius} —
+     *       bodies and volumes alike; the causer and {@code ignore} left out;</li>
+     *   <li>each part is struck only if a line from the epicentre to its centre on
+     *       {@code preventionChannel} ({@code es:visibility} normally) meets nothing else first — a
+     *       wall shelters what stands behind it; empty skips the test;</li>
+     *   <li>per entity, the nearest part it reached decides: {@code Lerp(minimum, base, scale)} with
+     *       Unreal's falloff ({@link RadialDamage.Params#damageAt}).</li>
+     * </ol>
+     *
+     * @return every entity the blast reached — Unreal answers only whether there was one
+     */
+    public static List<Entity> applyRadialWithFalloff(Level level, float baseDamage, float minimumDamage, Vec3 origin,
+                                                      float innerRadius, float outerRadius, float falloff,
+                                                      @Nullable String damageType,
+                                                      Collection<? extends Entity> ignore,
+                                                      @Nullable Entity causer, @Nullable Entity instigator,
+                                                      @Nullable String preventionChannel) {
+        if (level == null || origin == null || outerRadius <= 0f) {
+            return List.of();
+        }
+        if (level.isClientSide()) {
+            WarnOnce.warn("radial-damage-client", "[es] radial damage asked for on a client did nothing: "
+                    + "health is the server's");
+            return List.of();
+        }
+        Entity[] left = ignore == null ? new Entity[0] : ignore.toArray(new Entity[0]);
+        List<OverlapResult> overlaps = Collision.overlap(level, EsShape.sphere(outerRadius), Collision.NO_TURN, origin)
+                .byObjectTypes(dynamicObjectTypes()).ignore(left).ignore(causer).multi();
+        Map<Entity, List<HitResult>> reached = new LinkedHashMap<>();
+        for (OverlapResult part : overlaps) {
+            Entity victim = part.entity();
+            if (victim == null || victim.isRemoved()) {
+                continue;
+            }
+            HitResult hit = struckFrom(level, part, origin, causer, left, preventionChannel);
+            if (hit != null) {
+                reached.computeIfAbsent(victim, e -> new ArrayList<>(2)).add(hit);
+            }
+        }
+        RadialDamage.Params params = new RadialDamage.Params(baseDamage, minimumDamage, innerRadius, outerRadius,
+                falloff);
+        List<Entity> victims = new ArrayList<>(reached.size());
+        for (Map.Entry<Entity, List<HitResult>> each : reached.entrySet()) {
+            List<HitResult> hits = each.getValue();
+            hits.sort(Comparator.comparingDouble(hit -> hit.impactPoint().distanceToSqr(origin)));
+            RadialDamage radial = new RadialDamage(origin, params, hits);
+            Entity victim = each.getKey();
+            deal(victim, params.damageAt(radial.distance()), EsDamageSource
+                    .builder(type(level, instigator, damageType))
+                    .instigator(instigator).causer(causer).at(origin).radial(radial).build());
+            victims.add(victim);
+        }
+        return victims;
+    }
+
+    /**
+     * Unreal's {@code ComponentIsDamageableFrom} ({@code GameplayStatics.cpp:668–719}): a line from the
+     * epicentre to the part's centre. Blocked by the part itself — it is struck there; by anything else
+     * — sheltered; by nothing — struck at its own place, facing the epicentre.
+     */
+    @Nullable
+    private static HitResult struckFrom(Level level, OverlapResult part, Vec3 origin, @Nullable Entity causer,
+                                        Entity[] ignore, @Nullable String channel) {
+        Vec3 centre = part.volume() != null ? part.volume().worldPositionAbsolute()
+                : part.entity().getBoundingBox().getCenter();
+        if (channel != null && !channel.isBlank()) {
+            Vec3 from = origin.distanceToSqr(centre) < NUDGE * NUDGE ? origin.add(0.0, NUDGE, 0.0) : origin;
+            HitResult blocking = Collision.trace(level, from, centre).byChannel(channel)
+                    .ignore(ignore).ignore(causer).single();
+            if (blocking != null) {
+                return blocking.entity() == part.entity() && blocking.volume() == part.volume() ? blocking : null;
+            }
+        }
+        Vector3f facing = new Vector3f((float) (origin.x - centre.x), (float) (origin.y - centre.y),
+                (float) (origin.z - centre.z));
+        if (facing.lengthSquared() > 1.0E-12f) {
+            facing.normalize();
+        } else {
+            facing.set(0f, 1f, 0f);
+        }
+        return new HitResult(part.entity(), part.volume(), null, null, part.objectType(), centre, centre, facing,
+                1f, origin.distanceTo(centre), origin, centre, false, false, null);
+    }
+
+    /** Unreal's {@code AllDynamicObjects}: every object type but the world's. */
+    private static String[] dynamicObjectTypes() {
+        List<String> types = new ArrayList<>(CollisionChannels.ids(CollisionChannels.Kind.OBJECT));
+        types.remove(CollisionChannels.WORLD_ID);
+        return types.toArray(new String[0]);
+    }
+
+    /**
+     * <b>The source an effect's damage is dealt with</b>: the effect's instigator and causer, already
+     * worked out ({@link EsDamageSource#computed()}), and — when the effect was applied by a hit on this
+     * very body — that hit, so the victim's events say which part and which attack.
+     *
+     * <p>⚠️ The hit rides the effect's context for as long as the effect lives, as Unreal's
+     * {@code FGameplayEffectContext::HitResult} does: every bite of a poison a blade applied to the head
+     * names the head. A hit on somebody else — a riposte the defender deals from inside the swing it
+     * answers — is not this damage's.
+     *
+     * @param fallback who is responsible when the spec names nobody
+     */
+    public static EsDamageSource effectSource(Entity victim, @Nullable EffectSpec spec, @Nullable Entity fallback) {
+        Level level = victim.level();
+        Entity instigator = spec == null ? null : spec.context().instigator(level);
+        if (instigator == null) {
+            instigator = fallback;
+        }
+        Entity causer = spec == null ? null : spec.context().causer(level);
+        EsDamageSource.Builder source = EsDamageSource.builder(type(level, instigator, ""))
+                .instigator(instigator).causer(causer == null ? instigator : causer)
+                .origin(EsDamageSource.Origin.EFFECT).spec(spec).computed(true);
+        Hit hit = spec == null ? null : spec.context().hit();
+        if (hit != null && hit.target() == victim) {
+            source.hit(hit.result(), travel(hit.result(), hit.attacker())).attack(hit.attack());
+        }
+        return source.build();
+    }
+
+    /**
+     * Hands {@code source} to {@code hurt()} — the one door every apply goes through.
+     *
+     * @return what got through: for a living body what {@code LivingDamageEvent.Post} reported reaching
+     *         the health bar, 0 when refused; for anything else {@code amount} if it accepted the hit.
+     *         Unreal's {@code ApplyDamage} answers its {@code ActualDamage} the same way. Nothing is
+     *         dealt for 0, as there (Unreal: {@code BaseDamage != 0.f}).
+     */
+    public static float deal(Entity target, float amount, EsDamageSource source) {
+        if (target == null || source == null || amount == 0f) {
+            return 0f;
+        }
+        if (target.level().isClientSide()) {
+            WarnOnce.warn("damage-client", "[es] damage asked for on a client did nothing: health is the "
+                    + "server's. Gate the graph on Has Authority, or on the hit's own authority pin.");
+            return 0f;
+        }
+        source.resetDealt();
+        boolean took = target.hurt(source, amount);
+        if (target instanceof LivingEntity) {
+            return source.dealt();
+        }
+        return took ? amount : 0f;
+    }
+
+    // ---- reading it ----
+
+    /** Which of our doors a damage came through; {@code VANILLA} for anything that is not ours. */
+    public static EsDamageSource.Origin origin(@Nullable DamageSource source) {
+        return source instanceof EsDamageSource ours ? ours.origin() : EsDamageSource.Origin.VANILLA;
+    }
+
+    /**
+     * <b>Where the damage landed on {@code victim}</b> — Unreal's {@code GetBestHitInfo}:
+     * <ul>
+     *   <li>ours: the point damage's hit, or the nearest part a blast reached;</li>
+     *   <li>a vanilla arrow, snowball or trident: where its flight met the victim — a volume, or the
+     *       body's box ({@code ProjectileUtilMixin});</li>
+     *   <li>a vanilla player's melee: where the player's look meets the victim, found again on the
+     *       server when the swing lands ({@link VanillaHits#onAttack});</li>
+     * </ul>
+     * null for the rest — a mob's melee, a fall, an explosion.
+     *
+     * <p>⚠️ Unreal makes one up for plain damage (the victim's centre, from the instigator); this
+     * answers null instead, because a made-up hit names a part nobody struck.
+     */
+    @Nullable
+    public static HitResult hitOf(@Nullable DamageSource source, @Nullable Entity victim) {
+        if (source instanceof EsDamageSource ours) {
+            return ours.radial() != null ? ours.radial().closest() : ours.hit();
+        }
+        return source == null ? null : VanillaHits.aimedHit(source.getDirectEntity(), victim);
+    }
+
+    /**
+     * Which way the blow travelled — Unreal's {@code OutImpulseDir}: the shot direction, away from a
+     * blast's epicentre, along a vanilla hit's flight, or from the instigator; zero when nothing says.
+     */
+    public static Vec3 directionOf(@Nullable DamageSource source, @Nullable Entity victim) {
+        if (source instanceof EsDamageSource ours) {
+            RadialDamage radial = ours.radial();
+            HitResult closest = radial == null ? null : radial.closest();
+            if (closest != null) {
+                return safeNormal(closest.impactPoint().subtract(radial.origin()));
+            }
+            if (ours.shotDirection() != null) {
+                return ours.shotDirection();
+            }
+        }
+        HitResult hit = hitOf(source, victim);
+        if (hit != null) {
+            return travel(hit, source == null ? null : source.getEntity());
+        }
+        Entity from = source == null ? null : source.getEntity();
+        return from == null || victim == null ? Vec3.ZERO : safeNormal(victim.position().subtract(from.position()));
+    }
+
+    /** The attack of ours behind a damage — its window's Name, its tags — or null. */
+    @Nullable
+    public static AttackInfo attackOf(@Nullable DamageSource source) {
+        return source instanceof EsDamageSource ours ? ours.attack() : null;
+    }
+
+    /** The blast behind a radial damage, or null. */
+    @Nullable
+    public static RadialDamage radialOf(@Nullable DamageSource source) {
+        return source instanceof EsDamageSource ours ? ours.radial() : null;
+    }
+
+    /**
+     * Whether the number on {@code source} is already the answer, so Minecraft's mitigations must let
+     * it through untouched — see {@link EsDamageSource#computed()}.
+     */
+    public static boolean isComputed(@Nullable DamageSource source) {
+        return source instanceof EsDamageSource ours && ours.computed();
+    }
+
+    /** Along the query that found it; from the attacker when it had no length (an overlap). */
+    private static Vec3 travel(HitResult hit, @Nullable Entity attacker) {
+        Vec3 along = hit.traceEnd().subtract(hit.traceStart());
+        if (along.lengthSqr() > 1.0E-8) {
+            return along.normalize();
+        }
+        return attacker == null ? Vec3.ZERO : safeNormal(hit.impactPoint().subtract(attacker.getEyePosition()));
+    }
+
+    private static Vec3 safeNormal(Vec3 v) {
+        return v.lengthSqr() > 1.0E-12 ? v.normalize() : Vec3.ZERO;
+    }
+}

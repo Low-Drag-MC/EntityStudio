@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.collision.VanillaHits;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
@@ -121,7 +122,8 @@ public class ProjectileUtilMixin {
     }
 
     /**
-     * Replaces vanilla's answer only when a collider was met sooner.
+     * Replaces vanilla's answer only when a collider was met sooner — and, for a thrown one, remembers
+     * where it met the target, so the damage it deals next names the part (doc 41 §8.5).
      *
      * <p>⚠️ Strictly sooner. A body whose collider and whose own box are both on the line would
      * otherwise flip between the two on rounding, and the hit location is what an arrow sticks at.
@@ -133,17 +135,23 @@ public class ProjectileUtilMixin {
                                             Predicate<Entity> filter,
                                             CallbackInfoReturnable<EntityHitResult> callback,
                                             float inflation) {
-        VanillaHits.Hit ours = VanillaHits.nearest(shooter, startVec, endVec, filter);
-        if (ours == null) {
-            return;
-        }
+        boolean thrown = inflation >= 0f;
+        HitResult ours = VanillaHits.nearest(shooter, startVec, endVec, filter);
         EntityHitResult vanilla = callback.getReturnValue();
-        if (vanilla != null
-                && entitystudio$vanillaDistanceSqr(vanilla, startVec, endVec, inflation)
-                <= ours.distanceSqr()) {
+        if (ours != null && (vanilla == null || entitystudio$vanillaDistanceSqr(vanilla, startVec, endVec, inflation)
+                > startVec.distanceToSqr(ours.impactPoint()))) {
+            callback.setReturnValue(new EntityHitResult(ours.entity(), ours.impactPoint()));
+            if (thrown) {
+                VanillaHits.aimed(shooter, ours);
+            }
             return;
         }
-        callback.setReturnValue(new EntityHitResult(ours.entity(), ours.location()));
+        // ⚠️ Only a thrown one remembers where it met: its damage follows in this same tick. The
+        // crosshair's pick is the client's, and a swing is found again on the server (VanillaHits.onAttack).
+        if (thrown) {
+            VanillaHits.aimed(shooter, vanilla == null ? null
+                    : VanillaHits.bodyHit(vanilla.getEntity(), startVec, endVec, inflation));
+        }
     }
 
     /**

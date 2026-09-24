@@ -56,7 +56,7 @@ NOTIFY = "src/main/java/com/lowdragmc/entitystudio/runtime/notify/AttackNotify.j
 SOURCE = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/ColliderAttackSource.java"
 #: ⚠️ The damage source moved out of ``EsCombatNodes`` when the ability system became its second
 #: caller (GAS M3b-1). Same text, its own file — the mutation is unchanged, only re-anchored.
-DAMAGE_SOURCES = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/DamageSources.java"
+ES_DAMAGE = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/EsDamage.java"
 BONE_PLACEMENT = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/BonePlacement.java"
 EXCLUSION = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/AttackExclusion.java"
 ABP = "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/AnimationBlueprintComponent.java"
@@ -509,22 +509,17 @@ GAMETEST_MUTATIONS = [
      "        return allied(attacker, entity);"),
 
     # ---- the graph: On Hit, Apply Damage, and the pipeline without a notify ----
+    # ⚠️ Re-anchored 2026-09-25 (doc 41 C4): the attacker rides the EsDamageSource, whatever its type.
     ("damage is dealt with nobody on it — no death message, no aggro, no statistic",
-     DAMAGE_SOURCES,
-     "        if (attacker instanceof Player player) {\n"
-     "            return level.damageSources().playerAttack(player);\n"
-     "        }\n"
-     "        if (attacker instanceof LivingEntity living) {\n"
-     "            return level.damageSources().mobAttack(living);\n"
-     "        }\n",
-     ""),
+     ES_DAMAGE,
+     "                .instigator(instigator).causer(causer == null ? instigator : causer)\n"
+     "                .hit(hitInfo, direction == null ? travel(hitInfo, instigator) : direction)",
+     "                .hit(hitInfo, direction == null ? travel(hitInfo, instigator) : direction)"),
 
     ("Apply Damage ignores the amount it was given and hurts by one",
      NODES,
-     "                damaged = hurt(victim, source, ctx.getInput(\"damageType\", String.class, \"\"),\n"
-     "                        amount == null ? 0f : amount,",
-     "                damaged = hurt(victim, source, ctx.getInput(\"damageType\", String.class, \"\"),\n"
-     "                        1f,"),
+     "                float raw = amount == null ? 0f : amount;",
+     "                float raw = 1f;"),
 
     ("Apply Damage cannot find the hit's own target, so an unwired pin hurts nothing",
      NODES,
@@ -536,12 +531,12 @@ GAMETEST_MUTATIONS = [
     # nothing, and every other assertion in the suite stays green.
     ("Minecraft's invulnerability window swallows every hit after the first",
      NODES,
-     "            if (bypassCooldown) {\n                victim.invulnerableTime = 0;\n            }",
-     "            if (false) {\n                victim.invulnerableTime = 0;\n            }"),
+     "                if (Boolean.TRUE.equals(ctx.getInput(\"bypassCooldown\", Boolean.class, false))) {",
+     "                if (false) {"),
 
     ("the knockback is not applied",
      NODES,
-     "                    living.knockback(knockback, source.getX() - victim.getX(), source.getZ() - victim.getZ());",
+     "                    living.knockback(knockback, blame.getX() - victim.getX(), blame.getZ() - victim.getZ());",
      "                    living.knockback(0f, 0f, 0f);"),
 
     ("a script's own attack produces no hits anybody can answer",
@@ -552,8 +547,7 @@ GAMETEST_MUTATIONS = [
     ("Attack Sweep and Attack Overlap are the same call",
      NODES,
      "        List<Hit> hits = swept\n"
-     "                ? attack.sweep(new net.minecraft.world.phys.Vec3(fromX, fromY, fromZ),\n"
-     "                new net.minecraft.world.phys.Vec3(toX, toY, toZ))\n"
+     "                ? attack.sweep(new Vec3(fromX, fromY, fromZ), new Vec3(toX, toY, toZ))\n"
      "                : attack.overlap();",
      "        List<Hit> hits = attack.overlap();"),
 
@@ -566,8 +560,8 @@ GAMETEST_MUTATIONS = [
     # attacking entity, not by being found on the attacking tree.
     ("a hit reaches no script on the attacking body",
      "src/main/java/com/lowdragmc/entitystudio/runtime/combat/HitEvents.java",
-     "                attacker.hit.broadcast(hit);",
-     "                attacker.hit.size();"),
+     "            attacker.hit.broadcast(hit);",
+     "            attacker.hit.size();"),
 ]
 
 # The example the author actually opens — asserted by es_sword, which swings at a pig and watches its

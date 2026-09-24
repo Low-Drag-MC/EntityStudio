@@ -8,6 +8,7 @@
     "EntityInvoker",
     "EntityMixin",
     "EntityTypeAccessor",
+    "LivingEntityDamageContainerMixin",
     "LivingEntityInvoker",
     "LivingEntityMixin",
     "PlayerInvoker",

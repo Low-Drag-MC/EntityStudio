@@ -6,7 +6,6 @@ import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.effects.DamageExecution;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
-import com.lowdragmc.entitystudio.runtime.combat.DamageSources;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
 import net.minecraft.core.BlockPos;
@@ -67,7 +66,7 @@ public class StudioLivingEntityGameTest {
         StudioLivingEntity body = spawn(helper, new BlockPos(2, 2, 2));
         var attacker = pig(helper, new BlockPos(5, 2, 5));
 
-        body.hurt(DamageSources.of(body.level(), attacker, ""), 6f);
+        body.hurt(body.level().damageSources().mobAttack(attacker), 6f);
 
         assertEq(helper, "six off its health bar", 14f, body.getHealth(), EPS);
         helper.succeed();
@@ -80,7 +79,7 @@ public class StudioLivingEntityGameTest {
         StudioLivingEntity body = spawn(helper, new BlockPos(2, 2, 2));
         var attacker = pig(helper, new BlockPos(5, 2, 5));
 
-        body.hurt(DamageSources.of(body.level(), attacker, ""), 1000f);
+        body.hurt(body.level().damageSources().mobAttack(attacker), 1000f);
 
         assertTrue(helper, "it is dead", body.isDeadOrDying());
         helper.succeed();

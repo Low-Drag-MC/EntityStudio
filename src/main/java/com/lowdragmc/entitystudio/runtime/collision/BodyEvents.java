@@ -30,6 +30,10 @@ public final class BodyEvents {
     /** Somebody's attack found this entity. */
     public final MulticastDelegate<Hit> takeHit = new MulticastDelegate<>();
     public final MulticastDelegate<DamageEvents.Incoming> damageIncoming = new MulticastDelegate<>();
+    /** Damage that landed somewhere — Unreal's {@code OnTakePointDamage}. */
+    public final MulticastDelegate<DamageEvents.Info> pointDamage = new MulticastDelegate<>();
+    /** A blast's — Unreal's {@code OnTakeRadialDamage}. */
+    public final MulticastDelegate<DamageEvents.Info> radialDamage = new MulticastDelegate<>();
     public final MulticastDelegate<DamageEvents.Info> anyDamage = new MulticastDelegate<>();
     /** Damage this entity dealt — Unreal's {@code InstigatedAnyDamage}, which it sends to the controller. */
     public final MulticastDelegate<DamageEvents.Info> instigatedAnyDamage = new MulticastDelegate<>();

@@ -253,25 +253,8 @@ MUTATIONS = [
      DELEGATE,
      "            if (slots[i] == slot) {",
      "            if (slots[i].listener() == slot.listener()) {"),
-    ("*HitContextTest*",
-     "C2: the hit context is one static for every thread",
-     "src/main/java/com/lowdragmc/entitystudio/runtime/combat/HitContext.java",
-     "    private static final ThreadLocal<HitContext> CURRENT = new ThreadLocal<>();",
-     "    private static final ThreadLocal<HitContext> CURRENT = new ThreadLocal<>() {\n"
-     "        private volatile HitContext shared;\n\n"
-     "        @Override\n"
-     "        public HitContext get() {\n"
-     "            return shared;\n"
-     "        }\n\n"
-     "        @Override\n"
-     "        public void set(HitContext value) {\n"
-     "            shared = value;\n"
-     "        }\n\n"
-     "        @Override\n"
-     "        public void remove() {\n"
-     "            shared = null;\n"
-     "        }\n"
-     "    };"),
+    # (The per-thread hit context is gone with the context itself, doc 41 C4: where damage came from
+    # rides its own DamageSource now — tools/mutate_gas.py, the C4 block.)
 ]
 
 # (label, path, old, new)
@@ -313,9 +296,8 @@ GAMETEST_MUTATIONS = [
 
     ("vanilla's aiming is never refined, so a collider outside the body's box is unhittable",
      "src/main/java/com/lowdragmc/entitystudio/mixin/ProjectileUtilMixin.java",
-     "        VanillaHits.Hit ours = VanillaHits.nearest(shooter, startVec, endVec, filter);\n"
-     "        if (ours == null) {\n            return;\n        }",
-     "        VanillaHits.Hit ours = null;\n        if (ours == null) {\n            return;\n        }"),
+     "        HitResult ours = VanillaHits.nearest(shooter, startVec, endVec, filter);",
+     "        HitResult ours = null;"),
 
     ("a volume is placed from the level's zero rather than the collision world's origin",
      "src/main/java/com/lowdragmc/entitystudio/runtime/collision/ColliderComponent.java",
@@ -547,28 +529,28 @@ GAMETEST_MUTATIONS = [
     # ---- C2: hits and damage from both sides ----
     ("C2: the window's effect lands before the defender is told",
      HIT_EVENTS,
-     "            BodyEvents target = Body.events(hit.target());",
-     "            HitReceiver early = actionsOf(hit.attacker());\n"
-     "            if (early != null) {\n                early.onHit(hit);\n            }\n"
-     "            BodyEvents target = Body.events(hit.target());"),
+     "        BodyEvents target = Body.events(hit.target());",
+     "        HitReceiver early = actionsOf(hit.attacker());\n"
+     "        if (early != null) {\n            early.onHit(hit);\n        }\n"
+     "        BodyEvents target = Body.events(hit.target());"),
     # (The defending body never being told is tools/mutate_gas.py's "the body that blocked is never
     # told" — the same line, since a block is a hit whose Blocked is set.)
     ("C2: a side's volume is told before its body, the other way round from Unreal",
      HIT_EVENTS,
-     "            BodyEvents attacker = Body.events(hit.attacker());\n"
-     "            if (attacker != null) {\n"
-     "                attacker.hit.broadcast(hit);\n"
-     "            }\n"
-     "            if (hit.source() != null) {\n"
-     "                hit.source().broadcastHit(hit);\n"
-     "            }\n",
-     "            if (hit.source() != null) {\n"
-     "                hit.source().broadcastHit(hit);\n"
-     "            }\n"
-     "            BodyEvents attacker = Body.events(hit.attacker());\n"
-     "            if (attacker != null) {\n"
-     "                attacker.hit.broadcast(hit);\n"
-     "            }\n"),
+     "        BodyEvents attacker = Body.events(hit.attacker());\n"
+     "        if (attacker != null) {\n"
+     "            attacker.hit.broadcast(hit);\n"
+     "        }\n"
+     "        if (hit.source() != null) {\n"
+     "            hit.source().broadcastHit(hit);\n"
+     "        }\n",
+     "        if (hit.source() != null) {\n"
+     "            hit.source().broadcastHit(hit);\n"
+     "        }\n"
+     "        BodyEvents attacker = Body.events(hit.attacker());\n"
+     "        if (attacker != null) {\n"
+     "            attacker.hit.broadcast(hit);\n"
+     "        }\n"),
     # ⭐⭐ (review) NeoForge's bus rethrows what a listener threw: posted bare from inside a delivery,
     # another mod's bug aborted the window's effect.
     ("C2: a listener throwing on the bus aborts the rest of a delivery",
@@ -591,8 +573,8 @@ GAMETEST_MUTATIONS = [
      "                victim = hit.target();"),
     ("C2: a defender's Apply Damage is blamed on the attacker it answers",
      COMBAT_NODES,
-     "                source = hit != null && hit.attacker() != null && !taken ? hit.attacker() : self;",
-     "                source = hit != null && hit.attacker() != null ? hit.attacker() : self;"),
+     "                blame = hit != null && hit.attacker() != null && !taken ? hit.attacker() : self;",
+     "                blame = hit != null && hit.attacker() != null ? hit.attacker() : self;"),
 
     # ---- C2: script entries are subscriptions ----
     ("C2: a script's event entries never subscribe",
@@ -637,9 +619,8 @@ MP_MUTATIONS = [
 
     ("vanilla's aiming is never refined, so a thrown snowball passes through the volume",
      "src/main/java/com/lowdragmc/entitystudio/mixin/ProjectileUtilMixin.java",
-     "        VanillaHits.Hit ours = VanillaHits.nearest(shooter, startVec, endVec, filter);\n"
-     "        if (ours == null) {\n            return;\n        }",
-     "        VanillaHits.Hit ours = null;\n        if (ours == null) {\n            return;\n        }"),
+     "        HitResult ours = VanillaHits.nearest(shooter, startVec, endVec, filter);",
+     "        HitResult ours = null;"),
 
 ]
 

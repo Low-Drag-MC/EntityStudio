@@ -13,7 +13,6 @@ import com.lowdragmc.entitystudio.core.effects.IncomingHealingExecution;
 import com.lowdragmc.entitystudio.core.effects.VanillaArmorExecution;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.VanillaAttributeBridge;
-import com.lowdragmc.entitystudio.runtime.combat.DamageSources;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -121,15 +120,15 @@ public class VanillaRulesGameTest {
     /**
      * A hit from a body, which is what a hit normally is.
      *
-     * <p>⚠️⚠️⚠️ <b>With an attacker, and that is not decoration.</b> A sourceless
-     * {@link DamageSources#of} is {@code generic()}, and {@code minecraft:generic} is in the
+     * <p>⚠️⚠️⚠️ <b>With an attacker, and that is not decoration.</b> A hit with
+     * nobody on it is {@code generic()}, and {@code minecraft:generic} is in the
      * {@code bypasses_armor} tag — so the first cut of the armour tests hit with something armour
      * was never going to stop, and "the dial at zero means all of it lands" passed against a build
      * that did nothing at all.
      */
     private static void hurtBy(Fixture f, float amount) {
         f.body().invulnerableTime = 0;
-        f.body().hurt(DamageSources.of(f.body().level(), f.attacker, ""), amount);
+        f.body().hurt(f.body().level().damageSources().mobAttack(f.attacker), amount);
     }
 
     /** What Minecraft's armour would take off a hit of this size, for a test to compare against. */
@@ -161,7 +160,7 @@ public class VanillaRulesGameTest {
 
         // and the second hit inside the window is eaten, as Minecraft eats it
         float between = f.health();
-        f.body().hurt(DamageSources.of(f.body().level(), f.attacker, ""), 1f);
+        f.body().hurt(f.body().level().damageSources().mobAttack(f.attacker), 1f);
         assertEq(helper, "and the cooldown ate the next one", between, f.health(), EPS);
         helper.succeed();
     }
@@ -191,12 +190,12 @@ public class VanillaRulesGameTest {
                 vanillaArmourReduction(8f, 20f), 8f - (before - f.health()), 1e-3f);
 
         float between = f.health();
-        f.body().hurt(DamageSources.of(f.body().level(), f.attacker, ""), 1f);
+        f.body().hurt(f.body().level().damageSources().mobAttack(f.attacker), 1f);
         assertEq(helper, "and the cooldown still eats the next one", between, f.health(), EPS);
 
         f.body().invulnerableTime = 0;
         float beforeFall = f.health();
-        f.body().causeFallDamage(13f, 1f, DamageSources.of(f.body().level(), null, ""));
+        f.body().causeFallDamage(13f, 1f, f.body().level().damageSources().generic());
         assertEq(helper, "and falling still hurts", 10f, beforeFall - f.health(), EPS);
         helper.succeed();
     }
@@ -352,8 +351,8 @@ public class VanillaRulesGameTest {
         f.dial(VanillaRule.HURT_COOLDOWN, 0f);
         float before = f.health();
 
-        f.body().hurt(DamageSources.of(f.body().level(), f.attacker, ""), 3f);
-        f.body().hurt(DamageSources.of(f.body().level(), f.attacker, ""), 3f);
+        f.body().hurt(f.body().level().damageSources().mobAttack(f.attacker), 3f);
+        f.body().hurt(f.body().level().damageSources().mobAttack(f.attacker), 3f);
 
         assertEq(helper, "both threes landed", 6f, before - f.health(), EPS);
         helper.succeed();
@@ -411,7 +410,7 @@ public class VanillaRulesGameTest {
         f.dial(VanillaRule.FALL_DAMAGE, 0f);
         float before = f.health();
 
-        f.body().causeFallDamage(13f, 1f, DamageSources.of(f.body().level(), null, ""));
+        f.body().causeFallDamage(13f, 1f, f.body().level().damageSources().generic());
 
         assertEq(helper, "the landing cost nothing", before, f.health(), EPS);
         helper.succeed();
@@ -429,14 +428,14 @@ public class VanillaRulesGameTest {
     public static void theFallDialAtAHalfHalvesTheLanding(GameTestHelper helper) {
         Fixture full = body(helper);
         float beforeFull = full.health();
-        full.body().causeFallDamage(13f, 1f, DamageSources.of(full.body().level(), null, ""));
+        full.body().causeFallDamage(13f, 1f, full.body().level().damageSources().generic());
         float cost = beforeFull - full.health();
         assertEq(helper, "thirteen blocks costs ten", 10f, cost, EPS);
 
         full.dial(VanillaRule.FALL_DAMAGE, 0.5f);
         full.body().invulnerableTime = 0;
         float beforeHalf = full.health();
-        full.body().causeFallDamage(13f, 1f, DamageSources.of(full.body().level(), null, ""));
+        full.body().causeFallDamage(13f, 1f, full.body().level().damageSources().generic());
 
         assertEq(helper, "and half the dial costs five", 5f, beforeHalf - full.health(), EPS);
         helper.succeed();
@@ -493,7 +492,7 @@ public class VanillaRulesGameTest {
                 .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 5f)).build());
         assertTrue(helper, "it is carrying something", !f.system.active().isEmpty());
 
-        f.body().hurt(DamageSources.of(f.body().level(), null, ""), 1000f);
+        f.body().hurt(f.body().level().damageSources().generic(), 1000f);
 
         assertTrue(helper, "the body is dead", f.body().isDeadOrDying());
         assertTrue(helper, "and carrying nothing", f.system.active().isEmpty());
@@ -511,7 +510,7 @@ public class VanillaRulesGameTest {
         f.system.applyEffectToSelf(EffectDef.builder("estest:a_curse").lasting(60f)
                 .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 5f)).build());
 
-        f.body().hurt(DamageSources.of(f.body().level(), null, ""), 1000f);
+        f.body().hurt(f.body().level().damageSources().generic(), 1000f);
 
         assertTrue(helper, "the body is dead", f.body().isDeadOrDying());
         assertTrue(helper, "and still carrying its curse", !f.system.active().isEmpty());

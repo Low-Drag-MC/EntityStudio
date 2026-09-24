@@ -115,9 +115,8 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
      * defensible pick is "the formula that just ran with your numbers is the answer".
      */
     public static boolean isOurComputedHit(@Nullable DamageSource source) {
-        // ⚠️ One marker for the whole project — see HitContext, which this and the ability system's
-        // identical copy were both folded into.
-        return HitContext.isComputed(source);
+        // ⚠️ One marker for the whole project, on the source itself — see EsDamageSource#computed.
+        return EsDamage.isComputed(source);
     }
 
     /** @return null when there is no plain body here — it is one of ours, or not alive */
@@ -257,19 +256,14 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
      */
     @Override
     public void damage(float amount, EffectSpec spec) {
-        Level level = body.level();
-        if (level == null) {
+        if (body.level() == null) {
             return;
         }
         body.invulnerableTime = 0;
         // ⚠️ The spec's instigator first: a parked body is shared by everything that has poisoned it,
         // so the attacker field names whoever landed the FIRST bite and the kill credit would go to
         // them for ever.
-        Entity from = spec == null ? attacker : spec.context().instigator(level);
-        DamageSource source = DamageSources.of(level, from == null ? attacker : from, "");
-        try (var scope = HitContext.enter(HitContext.Origin.EFFECT, source, body, spec, true)) {
-            body.hurt(source, amount);
-        }
+        EsDamage.deal(body, amount, EsDamage.effectSource(body, spec, attacker));
         seed(AttributeSets.HEALTH, body.getHealth());
     }
 

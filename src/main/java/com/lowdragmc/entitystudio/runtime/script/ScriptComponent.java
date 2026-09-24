@@ -152,6 +152,8 @@ public class ScriptComponent extends ESComponent
     private List<NodeModel> onActorOverlapEnd = List.of();
     private List<NodeModel> onDamaged = List.of();
     private List<NodeModel> onDamageIncoming = List.of();
+    private List<NodeModel> onPointDamage = List.of();
+    private List<NodeModel> onRadialDamage = List.of();
     private List<NodeModel> onInstigatedAnyDamage = List.of();
     /**
      * The entity whose events the entries above are subscribed to, the subscriptions, and the
@@ -1206,7 +1208,8 @@ public class ScriptComponent extends ESComponent
         net.minecraft.world.entity.Entity host = tree == null ? null : tree.host();
         boolean wants = !onHit.isEmpty() || !onTakeHit.isEmpty() || !onOverlapBegin.isEmpty()
                 || !onOverlapEnd.isEmpty() || !onActorOverlapBegin.isEmpty() || !onActorOverlapEnd.isEmpty()
-                || !onDamaged.isEmpty() || !onDamageIncoming.isEmpty() || !onInstigatedAnyDamage.isEmpty();
+                || !onDamaged.isEmpty() || !onDamageIncoming.isEmpty() || !onPointDamage.isEmpty()
+                || !onRadialDamage.isEmpty() || !onInstigatedAnyDamage.isEmpty();
         net.minecraft.world.entity.Entity target = wants ? host : null;
         if (target == bodyListenedTo && bodyListenEpoch == runnerEpoch) {
             return;
@@ -1241,6 +1244,12 @@ public class ScriptComponent extends ESComponent
         }
         if (!onDamageIncoming.isEmpty()) {
             bodySubscriptions.add(body.onDamageIncoming(incoming -> runEntries(() -> onDamageIncoming, incoming)));
+        }
+        if (!onPointDamage.isEmpty()) {
+            bodySubscriptions.add(body.onPointDamage(info -> runEntries(() -> onPointDamage, info)));
+        }
+        if (!onRadialDamage.isEmpty()) {
+            bodySubscriptions.add(body.onRadialDamage(info -> runEntries(() -> onRadialDamage, info)));
         }
         if (!onDamaged.isEmpty()) {
             bodySubscriptions.add(body.onAnyDamage(info -> runEntries(() -> onDamaged, info)));
@@ -1625,6 +1634,8 @@ public class ScriptComponent extends ESComponent
             onActorOverlapEnd = List.of();
             onDamaged = List.of();
             onDamageIncoming = List.of();
+            onPointDamage = List.of();
+            onRadialDamage = List.of();
             onInstigatedAnyDamage = List.of();
             onTagChanged = List.of();
             tagListenEpoch = -1;
@@ -1659,6 +1670,8 @@ public class ScriptComponent extends ESComponent
         onActorOverlapEnd = graph.entriesOf(EsCollisionNodes.OnActorEndOverlap.class);
         onDamaged = graph.entriesOf(EsCombatNodes.OnDamaged.class);
         onDamageIncoming = graph.entriesOf(EsCombatNodes.OnDamageIncoming.class);
+        onPointDamage = graph.entriesOf(EsCombatNodes.OnPointDamage.class);
+        onRadialDamage = graph.entriesOf(EsCombatNodes.OnRadialDamage.class);
         onInstigatedAnyDamage = graph.entriesOf(EsCombatNodes.OnInstigatedAnyDamage.class);
         onTagChanged = graph.entriesOf(EsTagNodes.OnTagChanged.class);
         // same memo, same reason as listenEpoch below: re-indexing is not a shape change
