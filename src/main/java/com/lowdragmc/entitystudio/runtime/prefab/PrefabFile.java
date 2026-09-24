@@ -31,11 +31,6 @@ public record PrefabFile(File file) {
     private static final String VERSION_KEY = "version";
     private static final String ROOT_KEY = "root";
     /**
-     * True only on a file an import wrote and nobody has saved since; only such files may be regenerated.
-     * {@link #toTag} never writes it, so a person's first save takes the file out of the importer's hands.
-     */
-    private static final String GENERATED_KEY = "generated";
-    /**
      * 8 — a child entry may be a nested prefab record (doc 42 §3); older builds refuse the file rather
      * than drop records on save.
      *
@@ -47,91 +42,15 @@ public record PrefabFile(File file) {
      * renderer carries its {@code bones[]} and an animation its rig, both baked at import.
      *
      * <p>An older tree still loads. Its name references still resolve while nothing collides, and
-     * unbound bones show as unbound in the inspector with a warning to match. An older file that an
-     * import generated <b>and nobody has saved since</b> ({@link #GENERATED_KEY}) is regenerated
-     * instead. A file a person saved is never regenerated.
+     * unbound bones show as unbound in the inspector with a warning to match.
      */
     public static final int VERSION = 8;
-
-    /**
-     * What an import writes, independent of the format {@link #VERSION}. 1 — a source's default prefab
-     * is a variant of its model prefab (doc 42 §8) instead of a copy.
-     */
-    public static final int IMPORT_GENERATION = 1;
-    private static final String IMPORT_GENERATION_KEY = "importGeneration";
-    /** True on a model prefab: rewritten by every import, never edited; authors work on a variant (doc 42 §8). */
-    private static final String MODEL_KEY = "model";
 
     /** Display name: the file name without the extension. */
     public String name() {
         String fileName = file.getName();
         return fileName.endsWith(EXTENSION)
                 ? fileName.substring(0, fileName.length() - EXTENSION.length()) : fileName;
-    }
-
-    /** The version this file was written with, or 0 when it is missing or unreadable. */
-    public int version() {
-        CompoundTag tag = readQuietly();
-        return tag == null ? 0 : tag.getInt(VERSION_KEY);
-    }
-
-    /** See {@link #GENERATED_KEY}. */
-    public boolean isGenerated() {
-        return isGenerated(readQuietly());
-    }
-
-    public static boolean isGenerated(@Nullable CompoundTag tag) {
-        return tag != null && tag.getBoolean(GENERATED_KEY);
-    }
-
-    /** Whether an import may write this file: absent, or generated at an older version/generation and never saved by a person. */
-    public boolean mayBeRegenerated() {
-        if (!file.isFile()) {
-            return true;
-        }
-        CompoundTag tag = readQuietly();
-        return tag != null && tag.getBoolean(GENERATED_KEY)
-                && (tag.getInt(VERSION_KEY) < VERSION || tag.getInt(IMPORT_GENERATION_KEY) < IMPORT_GENERATION);
-    }
-
-    /** See {@link #MODEL_KEY}. */
-    public boolean isModel() {
-        CompoundTag tag = readQuietly();
-        return tag != null && isModel(tag);
-    }
-
-    public static boolean isModel(@Nullable CompoundTag tag) {
-        return tag != null && tag.getBoolean(MODEL_KEY);
-    }
-
-    /**
-     * A model prefab's saved form. Callers compare before writing, so an unchanged re-import does not
-     * look like a changed source.
-     *
-     * @param source the imported model file, which "Open Model" hands to the OS
-     */
-    public static CompoundTag modelTag(ESObject root, String source) {
-        CompoundTag tag = toTag(root);
-        tag.putBoolean(GENERATED_KEY, true);
-        tag.putBoolean(MODEL_KEY, true);
-        tag.putString(MODEL_SOURCE_KEY, source);
-        return tag;
-    }
-
-    private static final String MODEL_SOURCE_KEY = "modelSource";
-
-    @Nullable
-    public static String modelSource(@Nullable CompoundTag tag) {
-        return isModel(tag) && tag.contains(MODEL_SOURCE_KEY) ? tag.getString(MODEL_SOURCE_KEY) : null;
-    }
-
-    @Nullable
-    private CompoundTag readQuietly() {
-        try {
-            return file.isFile() ? NbtIo.read(file.toPath()) : null;
-        } catch (Exception e) {
-            return null;
-        }
     }
 
     /**
@@ -169,14 +88,6 @@ public record PrefabFile(File file) {
         return writeTag(toTag(root));
     }
 
-    /** Writes an import's output, which a later import may regenerate. Importer only. */
-    public boolean writeGenerated(ESObject root) {
-        CompoundTag tag = toTag(root);
-        tag.putBoolean(GENERATED_KEY, true);
-        tag.putInt(IMPORT_GENERATION_KEY, IMPORT_GENERATION);
-        return writeTag(tag);
-    }
-
     /** Written beside the file and moved over it, so a crash or a concurrent read never sees half a prefab. */
     boolean writeTag(CompoundTag tag) {
         try {
@@ -204,13 +115,18 @@ public record PrefabFile(File file) {
      * <p>Static and separate from the file IO because two things produce this shape: the runtime
      * writer above, and the editor, whose <i>document</i> is a prefab ({@code ESPrefabProject}).
      * A project would otherwise be serialized in LDLib2's {@code {meta, data}} envelope, which would
-     * make {@code .esprefab} mean one thing when the editor wrote it and another when an import did
+     * make {@code .esprefab} mean one thing when the editor wrote it and another when code did
      * — and the failure would not be an exception, it would be a prefab that draws nothing.
      */
     public static CompoundTag toTag(ESObject root) {
+        return wrap(new PrefabWriter().write(root));
+    }
+
+    /** A file holding {@code rootEntry}, a tree as {@link PrefabWriter} writes one. */
+    public static CompoundTag wrap(CompoundTag rootEntry) {
         CompoundTag tag = new CompoundTag();
         tag.putInt(VERSION_KEY, VERSION);
-        tag.put(ROOT_KEY, new PrefabWriter().write(root));
+        tag.put(ROOT_KEY, rootEntry);
         return tag;
     }
 

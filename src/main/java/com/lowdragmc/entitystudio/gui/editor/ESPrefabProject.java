@@ -204,21 +204,9 @@ public class ESPrefabProject implements IProject {
             return folder.isDirectory() || folder.mkdirs() ? folder : projectRoot;
         }
 
-        /**
-         * A model prefab is rewritten at every import, so it is never opened as a document: Unity's Open
-         * Model hands the source to the OS instead (doc 42 §8). A prefab already open is shown, not opened twice.
-         */
+        /** A prefab already open is shown, not opened twice. */
         @Override
         public void openProject(Editor editor, File file) throws Exception {
-            ResourceLocation id = PrefabLoader.idFor(file);
-            if (id != null && NestedPrefabEditing.isModel(id)) {
-                if (editor instanceof ESEditor es) {
-                    es.prefabs.openModelOf(id);
-                } else {
-                    NestedPrefabEditing.openModel(id);
-                }
-                return;
-            }
             if (ESEditor.showIfOpen(editor.getWindow(), file)) {
                 return;
             }
@@ -256,8 +244,12 @@ public class ESPrefabProject implements IProject {
             // through the library, which drops the templates built from this file as it writes (doc 42 §6.5)
             var library = PrefabAssets.client().prefabLibrary();
             if (library != null && project instanceof ESPrefabProject prefab) {
-                if (!library.write(id, prefab.serializeNBT(Platform.getFrozenRegistry()))) {
+                CompoundTag tag = prefab.serializeNBT(Platform.getFrozenRegistry());
+                if (!library.write(id, tag)) {
                     throw new IOException("could not write " + file);
+                }
+                if (prefab.openIn != null) {
+                    prefab.openIn.saved(file, tag);
                 }
                 return;
             }

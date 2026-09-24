@@ -101,13 +101,10 @@ final class PrefabConversion {
                 }
             }
             conversion.carryComponents(ours, theirs, pairs, mine -> keepValues ? null : List.of(), mine -> false,
-                    settings.componentsNotMatchedBecomesOverride(),
-                    its -> settings.prefabObjectsNotMatchedBecomesOverride() && !pairs.containsValue(its), true);
-            if (!settings.prefabObjectsNotMatchedBecomesOverride()) {
-                for (ESComponent its : theirs.components()) {
-                    if (!pairs.containsValue(its) && !conversion.isCarried(its)) {
-                        conversion.appeared.add(conversion.pathOf(ours) + ": " + its.type());
-                    }
+                    settings.componentsNotMatchedBecomesOverride(), its -> false, true);
+            for (ESComponent its : theirs.components()) {
+                if (!pairs.containsValue(its) && !conversion.isCarried(its)) {
+                    conversion.appeared.add(conversion.pathOf(ours) + ": " + its.type());
                 }
             }
             conversion.checkChildOrder(ours, match.pairs);
@@ -116,17 +113,7 @@ final class PrefabConversion {
         placed.setName(settings.changeRootNameToAssetName() ? assetName : from.name());
         conversion.moveExtras(match, settings.objectsNotMatchedBecomesOverride());
         for (ESObject missing : match.toOnly) {
-            if (!settings.prefabObjectsNotMatchedBecomesOverride()) {
-                conversion.appeared.add(conversion.pathOf(missing));
-                continue;
-            }
-            if (conversion.holdsAPair(missing, match)) {
-                conversion.notKept.add(conversion.pathOf(missing) + " — the tree has no such object, but it holds "
-                        + "objects the tree has, so it stays");
-                continue;
-            }
-            conversion.removed.add(conversion.pathOf(missing));
-            missing.setParent(null, false);
+            conversion.appeared.add(conversion.pathOf(missing));
         }
         return conversion.finish(plain, settings.logInfo());
     }
@@ -519,14 +506,6 @@ final class PrefabConversion {
                 carriedObjects.add(child);
             }
         }
-    }
-
-    private boolean holdsAPair(ESObject object, NameMatch match) {
-        Set<ESObject> theirs = Collections.newSetFromMap(new IdentityHashMap<>());
-        theirs.addAll(match.pairs.values());
-        boolean[] found = {false};
-        object.forEachInSubtree(inside -> found[0] |= theirs.contains(inside));
-        return found[0];
     }
 
     /** Re-points references to the tree's objects (in the occurrence and the rest of the document) and swaps the occurrence in. */

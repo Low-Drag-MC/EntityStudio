@@ -17,8 +17,8 @@ import java.util.function.Supplier;
  * used by the importer — and never shown. So {@code rotateY180} was a knob that existed to answer a
  * per-model question and could only be answered one way, and a model authored facing the other way
  * came in backwards with nothing to do about it but rotate the prefab afterwards. That workaround
- * is worse than it looks: an import writes a default prefab, and anything that rebuilds one from
- * the source ({@code CharacterExample}) throws the rotation away again.
+ * is worse than it looks: anything that builds a tree from the source again (a drop into the
+ * Hierarchy, {@code CharacterExample}) throws the rotation away.
  *
  * <p><b>Changing one re-imports.</b> That is not a courtesy either — the derived cache is what the
  * setting produced, so a setting the cache does not match is a lie that survives until the file

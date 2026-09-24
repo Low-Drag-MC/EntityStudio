@@ -93,9 +93,48 @@ public final class PrefabUtility {
         return replacePrefabAssetOfPrefabInstance(instanceRoot, prefab, PrefabReplacingSettings.DEFAULT, templates);
     }
 
-    /** Whether {@code id} is a model prefab (rewritten by every import, so never applied to). */
-    public static boolean isModelPrefab(ResourceLocation id, Library library) {
-        return library.isModel(id);
+    /**
+     * Unity's {@code SaveAsPrefabAssetAndConnect}: writes {@code object}'s subtree as the new prefab {@code id}
+     * and makes {@code object} an occurrence of it, re-pointing every reference to its objects. The top of an
+     * occurrence is saved as a variant of its prefab carrying its overrides, or with {@code original} as a
+     * prefab of its own content (Unity's "Create Prefab or Variant?"); either way it is unpacked one level and
+     * reconnected to the new prefab, which it matches exactly. Refused for part of an occurrence, for a tree's
+     * root, and for an id already taken.
+     */
+    public static ConversionResult saveAsPrefabAssetAndConnect(ESObject object, ResourceLocation id, boolean original,
+                                                               Library library) {
+        if (object.parent() == null) {
+            return ConversionResult.refusal("'" + object.name() + "' is the root of its tree, which is a prefab already");
+        }
+        if (library.exists(id)) {
+            return ConversionResult.refusal(id + " is taken");
+        }
+        PrefabLink link = object.prefabLink();
+        if (link != null && !link.isRootOf(object)) {
+            return ConversionResult.refusal("'" + object.name() + "' is part of a nested prefab; save its top instead");
+        }
+        if (link != null && !link.instance().isPlaced()) {
+            return ConversionResult.refusal("'" + object.name() + "' is a nested prefab that could not be read");
+        }
+        Map<ESObject, PrefabLink> links = new IdentityHashMap<>();
+        object.forEachInSubtree(member -> links.put(member, member.prefabLink()));
+        CompoundTag file = null;
+        if (link != null) {
+            if (!original) {
+                file = PrefabFile.toTag(object);   // the occurrence as a record: a variant carrying its overrides
+            }
+            unpackPrefabInstance(object, false, library);
+        }
+        if (file == null) {
+            file = PrefabFile.wrap(new PrefabWriter().writeDetached(object));
+        }
+        ConversionResult result = library.write(id, file)
+                ? convertToPrefabInstance(object, id, ConvertToPrefabInstanceSettings.RECONNECT.withChangeRootNameToAssetName(false), library)
+                : ConversionResult.refusal("could not write " + id);
+        if (!result.converted()) {
+            links.forEach(ESObject::setPrefabLink);
+        }
+        return result;
     }
 
     /**
@@ -477,11 +516,6 @@ public final class PrefabUtility {
             return list().contains(id);
         }
 
-        /** Whether {@code id} is a model prefab; libraries asked often may cache this. */
-        default boolean isModel(ResourceLocation id) {
-            return PrefabFile.isModel(read(id));
-        }
-
         /** Saves a prefab; {@link #template} answers the new one immediately, for it and its dependents. */
         boolean write(ResourceLocation id, CompoundTag file);
     }
@@ -628,11 +662,6 @@ public final class PrefabUtility {
 
     private static ApplyResult apply(Occurrence occurrence, List<PrefabLink.Step> steps, int level, Library library,
                                      Predicate<ApplyTarget> change) {
-        ResourceLocation targetId = level == 0 ? occurrence.handle.prefab()
-                : level > 0 && level <= steps.size() ? steps.get(level - 1).prefab() : null;
-        if (targetId != null && isModelPrefab(targetId, library)) {
-            return ApplyResult.refusal("'" + targetId + "' is a model prefab, rewritten by every import; apply to a variant of it instead");
-        }
         ApplyTarget target = ApplyTarget.open(occurrence, steps, level, library);
         if (target == null) {
             return ApplyResult.refusal("there is no prefab at that level, or it could not be read");

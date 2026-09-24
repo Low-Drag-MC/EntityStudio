@@ -12,11 +12,7 @@ import com.lowdragmc.entitystudio.gui.editor.example.SwordSet;
 import com.lowdragmc.entitystudio.gui.editor.example.WitheredExample;
 import com.lowdragmc.entitystudio.gui.editor.example.WitheredGasExample;
 import com.lowdragmc.entitystudio.gui.editor.example.WitheredSet;
-import com.lowdragmc.entitystudio.gui.editor.importer.DefaultPrefabVariants;
-import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.editor.ui.EditorWindow;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
@@ -26,9 +22,6 @@ import net.minecraft.network.chat.Component;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 
-import java.io.File;
-import java.nio.file.Files;
-import java.util.ArrayList;
 import java.util.List;
 
 import static com.lowdragmc.lowdraglib2.client.ClientCommands.createLiteral;
@@ -43,7 +36,6 @@ public class ClientCommands {
                 (LiteralArgumentBuilder<S>) spikesCommand(),
                 (LiteralArgumentBuilder<S>) feetLogCommand(),
                 (LiteralArgumentBuilder<S>) debuggerCommand(),
-                (LiteralArgumentBuilder<S>) prefabVariantsCommand(),
                 (LiteralArgumentBuilder<S>) createLiteral("entitystudio_editor").executes(context -> {
                     if (Platform.getMinecraftServer() != null && !Platform.getMinecraftServer().isSingleplayer()) {
                         context.getSource().sendFailure(Component.literal("This command can only be used in singleplayer"));
@@ -145,56 +137,6 @@ public class ClientCommands {
                                             + "/entitystudio_spikes to read them back."));
                             return 1;
                         }));
-    }
-
-    /**
-     * {@code /entitystudio_prefab_variants [convert]}: {@link DefaultPrefabVariants}. A dry run writing a
-     * report to the logs folder; {@code convert} writes the plans that read back the same.
-     */
-    @SuppressWarnings("unchecked")
-    private static LiteralArgumentBuilder<CommandSourceStack> prefabVariantsCommand() {
-        return ((LiteralArgumentBuilder<CommandSourceStack>) createLiteral("entitystudio_prefab_variants"))
-                .executes(context -> prefabVariants(context.getSource(), false))
-                .then(LiteralArgumentBuilder.<CommandSourceStack>literal("convert")
-                        .executes(context -> prefabVariants(context.getSource(), true)));
-    }
-
-    private static int prefabVariants(CommandSourceStack source, boolean convert) {
-        SourceCache.init();
-        var library = PrefabAssets.client().prefabLibrary();
-        if (library == null) {
-            library = new PrefabLoader.Cache();
-        }
-        List<DefaultPrefabVariants.Plan> plans = new ArrayList<>();
-        for (var candidate : DefaultPrefabVariants.candidates(library)) {
-            plans.add(DefaultPrefabVariants.plan(candidate, library));
-        }
-        File report = new File(Minecraft.getInstance().gameDirectory, "logs/entitystudio-prefab-variants.txt");
-        try {
-            Files.createDirectories(report.getParentFile().toPath());
-            Files.writeString(report.toPath(), DefaultPrefabVariants.describe(plans));
-        } catch (Exception e) {
-            source.sendFailure(Component.literal("[es] could not write " + report + ": " + e.getMessage()));
-        }
-        long convertible = plans.stream().filter(DefaultPrefabVariants.Plan::convertible).count();
-        source.sendSystemMessage(Component.literal("[es] " + plans.size() + " prefab(s) are a copy of a model; "
-                + convertible + " would be converted. The matching report: " + report));
-        if (!convert) {
-            source.sendSystemMessage(Component.literal("[es] nothing was written. /entitystudio_prefab_variants convert "
-                    + "writes those " + convertible));
-            return plans.size();
-        }
-        int written = 0;
-        for (var plan : plans) {
-            if (DefaultPrefabVariants.convert(plan, library)) {
-                written++;
-                source.sendSystemMessage(Component.literal("[es]   " + plan.candidate().prefab() + " is a variant of "
-                        + plan.candidate().model() + " now"));
-            } else {
-                source.sendSystemMessage(Component.literal("[es]   " + plan.candidate().prefab() + " left as it is — see the report"));
-            }
-        }
-        return written;
     }
 
     private static int report(CommandSourceStack source) {

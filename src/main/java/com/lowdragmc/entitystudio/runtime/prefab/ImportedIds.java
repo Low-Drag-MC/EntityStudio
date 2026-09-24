@@ -10,9 +10,10 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Deterministic ids for what an import builds (doc 42 §2.4): objects from the source and their name path
- * (each segment with its same-name sibling index), components from their object and index of kind. A
- * re-import keeps ids, so variant overrides survive; a renamed bone gets a new id, as in Unity.
+ * Deterministic ids for a tree built in code (doc 42 §2.4; the built-in prefabs, which both sides build on
+ * their own): objects from a source key and their name path (each segment with its same-name sibling index),
+ * components from their object and index of kind. Building again keeps ids, so overrides survive; a
+ * renamed object gets a new id.
  */
 public final class ImportedIds {
 

@@ -15,6 +15,7 @@ import com.lowdragmc.lowdraglib2.editor.keymap.KeyContext;
 import com.lowdragmc.lowdraglib2.editor.project.IProject;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.editor.ui.EditorWindow;
+import com.lowdragmc.lowdraglib2.editor.ui.browser.AssetBrowser;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -207,6 +208,18 @@ public class ESEditor extends Editor {
         // A click in the viewport selects in THIS editor — through the adapter that owns the proxies,
         // because a proxy belongs to one document and the preview panels build adapters of their own.
         sceneView.adapter.setOnSelect(this::onObjectSelected);
+        // Unity's Create Prefab: a Hierarchy row dragged onto a folder of the asset browser
+        resourceView.getAssetBrowser().addDropHandler(new AssetBrowser.DropHandler() {
+            @Override
+            public boolean accepts(Object payload, File directory) {
+                return payload instanceof ESObject object && prefabs.canCreatePrefab(object, directory);
+            }
+
+            @Override
+            public void drop(Object payload, File directory) {
+                prefabs.createPrefab((ESObject) payload, directory);
+            }
+        });
     }
 
     /**
@@ -242,6 +255,12 @@ public class ESEditor extends Editor {
         ESObject root = prefabRoot();
         diskStamp = file == null ? 0 : file.lastModified();
         diskTag = root == null ? null : PrefabFile.toTag(root);
+    }
+
+    /** This editor wrote {@code tag} to {@code file}: an edit made right after is not a change on disk. */
+    void saved(File file, CompoundTag tag) {
+        diskStamp = file.lastModified();
+        diskTag = tag;
     }
 
     /** The file changed on disk (an Apply from another document): reloads, asking first if this one has edits too. */
@@ -303,11 +322,6 @@ public class ESEditor extends Editor {
     public void openPrefab(ResourceLocation prefab) {
         File file = PrefabLoader.fileFor(prefab);
         if (!file.isFile()) {
-            return;
-        }
-        if (NestedPrefabEditing.isModel(prefab)) {
-            // Unity's Open Model: never a document — see ESPrefabProject's project type
-            prefabs.openModelOf(prefab);
             return;
         }
         if (showIfOpen(getWindow(), file)) {

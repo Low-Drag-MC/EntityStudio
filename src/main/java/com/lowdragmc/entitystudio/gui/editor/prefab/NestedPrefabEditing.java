@@ -2,7 +2,8 @@ package com.lowdragmc.entitystudio.gui.editor.prefab;
 
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.ESPrefabProject;
-import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
+import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
+import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
@@ -35,6 +36,7 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -146,6 +148,26 @@ public final class NestedPrefabEditing {
                 () -> detach(placed)));
         select(placed);
         return placed;
+    }
+
+    /** A source model dropped on the Hierarchy: its tree as plain objects, linked to nothing. */
+    @Nullable
+    public ESObject instantiate(ESObject parent, SourceModel source) {
+        if (!inDocument(parent)) {
+            return null;
+        }
+        ESObject built = PrefabBuilder.instantiate(parent, source);
+        if (built == null) {
+            tell("entitystudio.prefab.nesting", Component.translatable("entitystudio.hierarchy.source_empty",
+                    source.fileName()));
+            return null;
+        }
+        int index = built.siblingIndex();
+        push("entitystudio.hierarchy.history.instantiate_source", EditAction.of(
+                () -> attach(built, parent, index),
+                () -> detach(built)));
+        select(built);
+        return built;
     }
 
     // ---- duplicate, copy, paste ----
@@ -460,7 +482,7 @@ public final class NestedPrefabEditing {
         }
         Set<UUID> unfolded = editor.hierarchyView.unfoldedIds();
         conversion(instanceRoot, PrefabUtility.replacePrefabAssetOfPrefabInstance(instanceRoot, prefab, settings, library),
-                "entitystudio.prefab.history.replace", unfolded);
+                "entitystudio.prefab.history.replace", unfolded, null);
     }
 
     /**
@@ -478,21 +500,109 @@ public final class NestedPrefabEditing {
         }
         Set<UUID> unfolded = editor.hierarchyView.unfoldedIds();
         conversion(plain, PrefabUtility.convertToPrefabInstance(plain, prefab, settings, library),
-                "entitystudio.prefab.history.convert", unfolded);
+                "entitystudio.prefab.history.convert", unfolded, null);
     }
 
-    /** One History entry: the subtree swap plus the re-pointed references around it. */
-    private void conversion(ESObject original, ConversionResult result, String nameKey, Set<UUID> unfolded) {
+    /**
+     * Unity's drag of a Hierarchy object into the Project window: a new prefab in {@code directory}, named after
+     * the object, which the object becomes an occurrence of. The top of an occurrence asks first, as Unity does,
+     * whether the new prefab is an original or a variant.
+     */
+    public void createPrefab(ESObject object, File directory) {
+        PrefabUtility.Library library = library();
+        if (library == null || !inDocument(object)) {
+            return;
+        }
+        ResourceLocation id = newPrefabId(object.name(), directory, library);
+        if (id == null) {
+            tell("entitystudio.prefab.create.title", Component.translatable("entitystudio.prefab.create.outside",
+                    directory.getName()));
+            return;
+        }
+        if (PrefabUtility.isOutermostInstanceRoot(object) && PrefabUtility.instanceOf(object).isPlaced()) {
+            askOriginalOrVariant(original -> createPrefab(object, id, original, library));
+        } else {
+            createPrefab(object, id, false, library);
+        }
+    }
+
+    /** Whether {@code object} dragged onto {@code directory} would make a prefab there. */
+    public boolean canCreatePrefab(ESObject object, File directory) {
+        PrefabUtility.Library library = library();
+        return library != null && inDocument(object) && object.parent() != null
+                && newPrefabId(object.name(), directory, library) != null;
+    }
+
+    private void createPrefab(ESObject object, ResourceLocation id, boolean original, PrefabUtility.Library library) {
+        if (!inDocument(object)) {
+            return;
+        }
+        Set<UUID> unfolded = editor.hierarchyView.unfoldedIds();
+        Map<ESObject, PrefabLink> links = links(object);
+        conversion(object, PrefabUtility.saveAsPrefabAssetAndConnect(object, id, original, library),
+                "entitystudio.prefab.history.create", unfolded, links);
+    }
+
+    /** The object's name as a prefab name in {@code directory}, numbered when taken; null outside a prefab folder. */
+    @Nullable
+    private static ResourceLocation newPrefabId(String name, File directory, PrefabUtility.Library library) {
+        String stem = name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_.-]", "_");
+        if (!stem.matches(".*[a-z0-9].*")) {
+            stem = "prefab";
+        }
+        for (int n = 0; ; n++) {
+            ResourceLocation id = PrefabLoader.idFor(new File(directory, (n == 0 ? stem : stem + "_" + n) + PrefabFile.EXTENSION));
+            if (id == null || !library.exists(id)) {
+                return id;
+            }
+        }
+    }
+
+    /** Unity's "Create Prefab or Variant?" dialog; {@code chosen} gets whether an original was asked for. */
+    private void askOriginalOrVariant(Consumer<Boolean> chosen) {
+        var mui = editor.getModularUI();
+        if (mui == null) {
+            return;
+        }
+        var dialog = new Dialog();
+        dialog.setTitle("entitystudio.prefab.create.title");
+        dialog.addContent(new Label().textStyle(style -> style.textWrap(TextWrap.WRAP).adaptiveHeight(true))
+                .setText("entitystudio.prefab.create.ask").layout(layout -> layout.widthPercent(100)));
+        var original = new Button().setText("entitystudio.prefab.create.original");
+        original.setId("es_create_original");
+        original.setOnClick(e -> {
+            dialog.close();
+            chosen.accept(true);
+        });
+        var variant = new Button().setText("entitystudio.prefab.create.variant");
+        variant.setId("es_create_variant");
+        variant.setOnClick(e -> {
+            dialog.close();
+            chosen.accept(false);
+        });
+        dialog.addButton(original);
+        dialog.addButton(variant);
+        dialog.addButton(new Button().setOnClick(e -> dialog.close()).setText("ldlib.gui.tips.cancel")
+                .addClass("__reject-button__"));
+        dialog.show(mui);
+    }
+
+    /**
+     * One History entry: the subtree swap plus the re-pointed references around it; {@code linksBefore}, when the
+     * operation unpacked the original first, is put back on undo.
+     */
+    private void conversion(ESObject original, ConversionResult result, String nameKey, Set<UUID> unfolded,
+                            @Nullable Map<ESObject, PrefabLink> linksBefore) {
         if (!result.converted()) {
-            tell("entitystudio.prefab.nesting", Component.translatable("entitystudio.prefab.replace.refused",
-                    original.name(), result.refused()));
+            String refusal = linksBefore != null ? "entitystudio.prefab.create.refused" : "entitystudio.prefab.replace.refused";
+            tell("entitystudio.prefab.nesting", Component.translatable(refusal, original.name(), result.refused()));
             return;
         }
         ESObject placed = result.root();
         if (placed == null || placed == original) {
             return;   // the same prefab: nothing changed
         }
-        // never the document root: both convert and replace refuse it
+        // never the document root: convert, replace and create all refuse it
         List<ConversionResult.Repointed> repointed = result.repointed();
         Map<ESObject, ESObject> replaced = Map.of(original, placed);
         EditAction swaps = swaps(replaced);
@@ -504,6 +614,9 @@ public final class NestedPrefabEditing {
                 () -> {
                     swaps.undo();
                     repointed.forEach(one -> restore(one, one.before()));
+                    if (linksBefore != null) {
+                        relink(linksBefore);
+                    }
                 }), false);
         afterSwap(replaced, unfolded);
         InspectorRefresh.request();
@@ -543,49 +656,10 @@ public final class NestedPrefabEditing {
         return false;
     }
 
-    // ---- model prefabs and variants (doc 42 §8) ----
-
-    public static boolean isModel(ResourceLocation prefab) {
-        PrefabUtility.Library library = library();
-        return library != null && PrefabUtility.isModelPrefab(prefab, library);
-    }
+    // ---- variants (doc 42 §8) ----
 
     /**
-     * Unity's Open Model: hands the source model to the OS (a model prefab is never opened as a document).
-     *
-     * @return whether there was a model file to open
-     */
-    public static boolean openModel(ResourceLocation modelPrefab) {
-        PrefabUtility.Library library = library();
-        String source = library == null ? null : PrefabFile.modelSource(library.read(modelPrefab));
-        File file = source == null ? null
-                : new File(SourceCache.sourcesDir(), source);
-        if (file == null || !file.isFile()) {
-            return false;
-        }
-        modelOpener.accept(file);
-        return true;
-    }
-
-    public void openModelOf(ResourceLocation modelPrefab) {
-        if (!openModel(modelPrefab)) {
-            tell("entitystudio.prefab.open_model", Component.translatable("entitystudio.prefab.open_model.missing",
-                    modelPrefab.toString()));
-        }
-    }
-
-    private static final Consumer<File> SYSTEM_OPENER =
-            file -> net.minecraft.Util.getPlatform().openFile(file);
-    private static Consumer<File> modelOpener = SYSTEM_OPENER;
-
-    /** Test hook replacing the OS opener; null restores it. */
-    public static void setModelOpener(@Nullable Consumer<File> opener) {
-        modelOpener = opener == null ? SYSTEM_OPENER : opener;
-    }
-
-    /**
-     * Create &gt; Prefab Variant, named {@code <base>_variant} beside the base (a model prefab's variant takes
-     * the bare name, as Unity's does), numbered when taken.
+     * Create &gt; Prefab Variant, named {@code <base>_variant} beside the base, numbered when taken.
      *
      * @return the new id, or null when nothing was written
      */
@@ -595,10 +669,7 @@ public final class NestedPrefabEditing {
         if (library == null) {
             return null;
         }
-        String path = base.getPath();
-        String name = path.substring(path.lastIndexOf('/') + 1);
-        String folder = path.contains("/") ? path.substring(0, path.lastIndexOf('/') + 1) : "";
-        String stem = PrefabUtility.isModelPrefab(base, library) ? name : folder + name + "_variant";
+        String stem = base.getPath() + "_variant";
         ResourceLocation id = ResourceLocation.fromNamespaceAndPath(base.getNamespace(), stem);
         // an unreadable file still takes its name
         for (int n = 1; library.exists(id); n++) {

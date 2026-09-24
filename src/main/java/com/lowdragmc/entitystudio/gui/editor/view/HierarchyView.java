@@ -2,9 +2,6 @@ package com.lowdragmc.entitystudio.gui.editor.view;
 
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
-import com.lowdragmc.entitystudio.gui.editor.importer.ModelImporter;
-import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
-import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
@@ -437,20 +434,8 @@ public class HierarchyView extends View {
     // ------------------------------------------------------------------ source model drop
 
     private void instantiate(ESObject parent, SourceModel source) {
-        // an occurrence of the model prefab, so it follows re-imports (doc 42 §8)
-        String base = PrefabLoader.nameFrom(ModelImporter.baseName(source.fileName()));
-        if (editor != null && base != null) {
-            ResourceLocation model = SourceCache.modelPrefabId(base);
-            // sources imported before model prefabs existed get one made now
-            if (PrefabLoader.fileFor(model).isFile() || SourceCache.ensureModelPrefab(source)) {
-                editor.prefabs.instantiate(parent, model);
-                return;
-            }
-        }
-        // no valid prefab name: fall back to a plain copy
-        ESObject created = PrefabBuilder.instantiate(parent, source);
-        if (created != null) {
-            select(created);
+        if (editor != null) {
+            editor.prefabs.instantiate(parent, source);
         }
     }
 
@@ -564,10 +549,7 @@ public class HierarchyView extends View {
         editor.openMenu(event.x, event.y, menu);
     }
 
-    /**
-     * Unity's Prefab submenu for an occurrence top, a source object, an added object or a plain object.
-     * Applies into a model prefab are shown disabled, as in Unity.
-     */
+    /** Unity's Prefab submenu for an occurrence top, a source object, an added object or a plain object. */
     private void addPrefabMenu(TreeBuilder.Menu menu, ESObject object) {
         if (editor == null) {
             return;
@@ -585,16 +567,11 @@ public class HierarchyView extends View {
         }
         if (PrefabUtility.isOutermostInstanceRoot(object)) {
             ResourceLocation prefab = PrefabUtility.instanceOf(object).prefab();
-            boolean model = NestedPrefabEditing.isModel(prefab);
             boolean changed = overrides != null && overrides.hasAnyOverrides(false);
             menu.crossLine();
             menu.branch(ESIcons.PREFAB, "entitystudio.prefab.menu", sub -> {
-                if (model) {
-                    sub.leaf("entitystudio.prefab.open_model", () -> owner.prefabs.openModelOf(prefab));
-                } else {
-                    sub.leaf(Component.translatable("entitystudio.prefab.open", PrefabLoader.displayName(prefab)),
-                            () -> owner.openPrefab(prefab));
-                }
+                sub.leaf(Component.translatable("entitystudio.prefab.open", PrefabLoader.displayName(prefab)),
+                        () -> owner.openPrefab(prefab));
                 if (object != root) {
                     // a variant's root cannot replace its base from inside (Unity refuses too)
                     addReplaceEntries(sub, object, changed);
@@ -602,12 +579,8 @@ public class HierarchyView extends View {
                 if (changed) {
                     sub.crossLine();
                     sub.leaf("entitystudio.prefab.revert_all", () -> nested.revertAll(object));
-                    Component applyAll = Component.translatable("entitystudio.prefab.apply_all", PrefabLoader.displayName(prefab));
-                    if (model) {
-                        sub.disabledLeaf(applyAll);
-                    } else {
-                        sub.leaf(applyAll, () -> nested.applyAll(object));
-                    }
+                    sub.leaf(Component.translatable("entitystudio.prefab.apply_all", PrefabLoader.displayName(prefab)),
+                            () -> nested.applyAll(object));
                 }
                 if (overrides != null && overrides.hasUnused()) {
                     sub.leaf("entitystudio.prefab.remove_unused", () -> nested.removeUnused(object));
@@ -625,7 +598,7 @@ public class HierarchyView extends View {
                 sub.leaf("entitystudio.prefab.revert", () -> nested.revertObject(object));
                 for (int level = 0; level < levels.size(); level++) {
                     int at = level;
-                    addApply(sub, levels.get(level), applyLabel(levels, level), () -> nested.applyObject(object, at));
+                    sub.leaf(applyLabel(levels, level), () -> nested.applyObject(object, at));
                 }
             });
         } else if (object.prefabLink() == null) {
@@ -634,7 +607,7 @@ public class HierarchyView extends View {
                 if (overrides != null && overrides.isAdded(object)) {
                     for (int level = 0; level < levels.size(); level++) {
                         int at = level;
-                        addApply(sub, levels.get(level), applyLabel("entitystudio.prefab.apply_added",
+                        sub.leaf(applyLabel("entitystudio.prefab.apply_added",
                                         "entitystudio.prefab.apply_added.override", levels, level),
                                 () -> nested.applyAddedObject(object, at));
                     }
@@ -643,15 +616,6 @@ public class HierarchyView extends View {
                 }
                 addConvertEntries(sub, object);
             });
-        }
-    }
-
-    /** Disabled for a model prefab level. */
-    private static void addApply(TreeBuilder.Menu sub, ResourceLocation level, Component label, Runnable apply) {
-        if (NestedPrefabEditing.isModel(level)) {
-            sub.disabledLeaf(label);
-        } else {
-            sub.leaf(label, apply);
         }
     }
 

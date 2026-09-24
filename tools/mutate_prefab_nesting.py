@@ -29,33 +29,6 @@ SEARCH_UP_STOPPING = ("    public <T> T getComponentInParent(Class<T> type, Pred
 
 # (suites, label, path, old, new)
 MUTATIONS = [
-    # ---- P0.1: an import may only ever overwrite its own output --------------------------------
-    ("*PrefabFileTest*",
-     "an old file is regenerated whoever saved it (the path decides again)",
-     PREFAB + "PrefabFile.java",
-     # re-anchored: import generations (doc 42 §8) joined the version in the same condition
-     "        return tag != null && tag.getBoolean(GENERATED_KEY)\n                && (",
-     "        return tag != null\n                && ("),
-
-    ("*PrefabFileTest*",
-     "the import's output is written without its import mark",
-     PREFAB + "PrefabFile.java",
-     # re-anchored: the import's generation is written beside the mark
-     "        tag.putBoolean(GENERATED_KEY, true);\n        tag.putInt(IMPORT_GENERATION_KEY, IMPORT_GENERATION);",
-     "        tag.putInt(IMPORT_GENERATION_KEY, IMPORT_GENERATION);"),
-
-    ("*PrefabFileTest*",
-     "a person's save keeps the import mark",
-     PREFAB + "PrefabFile.java",
-     "    public boolean write(ESObject root) {\n        return writeTag(toTag(root));",
-     "    public boolean write(ESObject root) {\n        return writeGenerated(root);"),
-
-    ("*PrefabFileTest*",
-     "the loader builds and writes without asking whether it may",
-     PREFAB + "PrefabLoader.java",
-     "        if (!prefab.mayBeRegenerated()) {\n            return false;\n        }\n        ESObject root = build.get();",
-     "        ESObject root = build.get();"),
-
     # ---- P0.2: a component is addressed by its own id --------------------------------------------
     ("*ESComponentIdTest*",
      "a component's id is not written into its envelope",
@@ -475,27 +448,9 @@ MUTATIONS = [
      "            ids.put(member.uuid(), instance != null ? PrefabBaker.xor(instance, link.source()) : UUID.randomUUID());",
      "            ids.put(member.uuid(), instance != null ? PrefabBaker.xor(instance, link.source()) : member.uuid());"),
 
-    # ---- P4: variants, model prefabs, what an import writes (doc 42 §8) -------------------------
-    ("*PrefabFileTest*",
-     "an import of an earlier generation is left as the copy of the model it was",
-     PREFAB + "PrefabFile.java",
-     " || tag.getInt(IMPORT_GENERATION_KEY) < IMPORT_GENERATION);",
-     ");"),
-
-    ("*PrefabFileTest*",
-     "the import's output is written without its generation, so it is written again every time",
-     PREFAB + "PrefabFile.java",
-     "        tag.putInt(IMPORT_GENERATION_KEY, IMPORT_GENERATION);\n",
-     ""),
-
-    ("*PrefabFileTest*",
-     "a model prefab is not marked as one",
-     PREFAB + "PrefabFile.java",
-     "        tag.putBoolean(MODEL_KEY, true);\n",
-     ""),
-
+    # ---- P4: variants, ids built in code, conversions (doc 42 §8) ---------------------------------
     ("*ImportedIdsTest*",
-     "an import rolls its objects' ids at random again",
+     "a tree built in code rolls its objects' ids at random again",
      PREFAB + "ImportedIds.java",
      "        into.put(object, nameUuid(path));",
      "        into.put(object, UUID.randomUUID());"),
@@ -592,12 +547,6 @@ MUTATIONS = [
      "refreshInstances(document == occurrence.root && placed != null ? placed : document, library)",
      "refreshInstances(document, library)"),
 
-    ("*PrefabEditingTest*",
-     "an Apply writes into a model prefab, for the next import to take back",
-     NESTING + "PrefabUtility.java",
-     "        if (targetId != null && isModelPrefab(targetId, library)) {",
-     "        if (false) {"),
-
     ("*ESReferencesTest*",
      "a component reference is re-pointed by its component id alone, whichever object it names",
      PREFAB + "ESReferences.java",
@@ -690,21 +639,15 @@ MUTATIONS = [
      "        placed.setName(from.name());"),
 
     ("*PrefabConversionTest*",
-     "what the tree lacks is always left out, never allowed to appear",
-     NESTING + "PrefabConversion.java",
-     "            if (!settings.prefabObjectsNotMatchedBecomesOverride()) {\n                conversion.appeared.add(conversion.pathOf(missing));",
-     "            if (false) {\n                conversion.appeared.add(conversion.pathOf(missing));"),
-
-    ("*PrefabConversionTest*",
      "an object of the prefab's that appears is not said to",
      NESTING + "PrefabConversion.java",
-     "                conversion.appeared.add(conversion.pathOf(missing));\n",
+     "            conversion.appeared.add(conversion.pathOf(missing));\n",
      ""),
 
     ("*PrefabConversionTest*",
      "a component of the prefab's that appears is not said to",
      NESTING + "PrefabConversion.java",
-     "                        conversion.appeared.add(conversion.pathOf(ours) + \": \" + its.type());",
+     "                    conversion.appeared.add(conversion.pathOf(ours) + \": \" + its.type());",
      ""),
 
     ("*PrefabConversionTest*",
@@ -724,18 +667,6 @@ MUTATIONS = [
      NESTING + "PrefabConversion.java",
      "            conversion.checkPlace(ours, theirs, match.pairs);\n",
      ""),
-
-    ("*PrefabConversionTest*",
-     "Unity's Reconnect Prefab leaves out what the tree lacks",
-     NESTING + "ConvertToPrefabInstanceSettings.java",
-     "            new ConvertToPrefabInstanceSettings(ObjectMatchMode.BY_HIERARCHY, true, true, true, true, false, false);",
-     "            new ConvertToPrefabInstanceSettings(ObjectMatchMode.BY_HIERARCHY, true, true, true, true, false, true);"),
-
-    ("*PrefabConversionTest*",
-     "leaving out what the tree lacks cannot be turned on",
-     NESTING + "ConvertToPrefabInstanceSettings.java",
-     "                recordPropertyOverridesOfMatches, changeRootNameToAssetName, logInfo, leaveOut);",
-     "                recordPropertyOverridesOfMatches, changeRootNameToAssetName, logInfo, prefabObjectsNotMatchedBecomesOverride);"),
 
     ("*PrefabConversionTest*",
      "an added component keeps an id the prefab's object already has",
@@ -785,12 +716,6 @@ MUTATIONS = [
      NESTING + "PrefabUtility.java",
      "        if (!visiting.add(id)) {\n            return Set.of();",
      "        if (false) {\n            return Set.of();"),
-
-    ("*PrefabConversionTest*",
-     "an object of the prefab the tree does not have is kept",
-     NESTING + "PrefabConversion.java",
-     "            conversion.removed.add(conversion.pathOf(missing));\n            missing.setParent(null, false);",
-     "            conversion.removed.add(conversion.pathOf(missing));"),
 
     ("*PrefabConversionTest*",
      "references around the tree keep naming the objects it had",
@@ -918,6 +843,37 @@ MUTATIONS = [
      NESTING + "PrefabConversion.java",
      "        if (occurrence.handle.prefab().equals(prefab)) {",
      "        if (false) {"),
+
+    # ---- SaveAsPrefabAssetAndConnect (Create Prefab) ----
+    ("*PrefabConversionTest*",
+     "an occurrence saved as a variant is written as its own content instead",
+     NESTING + "PrefabUtility.java",
+     "            if (!original) {\n                file = PrefabFile.toTag(object);",
+     "            if (false) {\n                file = PrefabFile.toTag(object);"),
+
+    ("*PrefabConversionTest*",
+     "an occurrence saved as an original is not unpacked first",
+     NESTING + "PrefabUtility.java",
+     "            unpackPrefabInstance(object, false, library);\n        }\n        if (file == null) {",
+     "        }\n        if (file == null) {"),
+
+    ("*PrefabConversionTest*",
+     "a save that fails leaves the occurrence unpacked",
+     NESTING + "PrefabUtility.java",
+     "        if (!result.converted()) {\n            links.forEach(ESObject::setPrefabLink);\n        }",
+     ""),
+
+    ("*PrefabConversionTest*",
+     "an object saved as a prefab takes the prefab's name",
+     NESTING + "PrefabUtility.java",
+     "? convertToPrefabInstance(object, id, ConvertToPrefabInstanceSettings.RECONNECT.withChangeRootNameToAssetName(false), library)",
+     "? convertToPrefabInstance(object, id, ConvertToPrefabInstanceSettings.RECONNECT, library)"),
+
+    ("*PrefabConversionTest*",
+     "part of an occurrence is saved as a prefab of its own",
+     NESTING + "PrefabUtility.java",
+     "        if (link != null && !link.isRootOf(object)) {\n            return ConversionResult.refusal(\"'\" + object.name() + \"' is part of a nested prefab; save its top instead\");",
+     "        if (false) {\n            return ConversionResult.refusal(\"'\" + object.name() + \"' is part of a nested prefab; save its top instead\");"),
 
     # ---- the 2026-09-24 review round ----
     ("*NbtPatchTest*",
@@ -1181,25 +1137,41 @@ VARIANT_UITEST_MUTATIONS = [
      "        if (isStandIn(object)) {\n            ResourceLocation prefab",
      "        if (false) {\n            ResourceLocation prefab"),
 
-    ("an Apply to a model prefab is offered like any other in the Hierarchy",
-     GUI + "view/HierarchyView.java",
-     "                    if (model) {\n                        sub.disabledLeaf(applyAll);",
-     "                    if (false) {\n                        sub.disabledLeaf(applyAll);"),
+    ("a source model dragged in is placed as an occurrence of a prefab written for it",
+     GUI + "prefab/NestedPrefabEditing.java",
+     "        ESObject built = PrefabBuilder.instantiate(parent, source);",
+     "        ESObject built = PrefabBuilder.instantiate(parent, source);\n"
+     "        if (built != null) {\n"
+     "            com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader.write(\n"
+     "                    com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader.defaultId(\"uitest_mutant_source\"), built);\n"
+     "        }"),
 
-    ("a model prefab's Apply All in the Overrides list is left on",
-     GUI + "prefab/PrefabOverridesPanel.java",
-     "            applyAll.setActive(!model);\n",
+    ("a source model dropped on the Hierarchy is not on the History stack",
+     GUI + "prefab/NestedPrefabEditing.java",
+     "        push(\"entitystudio.hierarchy.history.instantiate_source\", EditAction.of(\n"
+     "                () -> attach(built, parent, index),\n"
+     "                () -> detach(built)));",
      ""),
 
-    ("Open Model hands nothing over",
-     GUI + "prefab/NestedPrefabEditing.java",
-     "        modelOpener.accept(file);\n        return true;",
-     "        return true;"),
-
-    ("a model prefab double-clicked in the asset browser opens as a document",
+    ("the editor's own save, followed by an edit, is taken for a change on disk",
      GUI + "ESPrefabProject.java",
-     "            if (id != null && NestedPrefabEditing.isModel(id)) {",
-     "            if (false) {"),
+     "                if (prefab.openIn != null) {\n                    prefab.openIn.saved(file, tag);\n                }",
+     ""),
+
+    ("a Hierarchy row dropped on the asset browser makes no prefab",
+     GUI + "ESEditor.java",
+     "                prefabs.createPrefab((ESObject) payload, directory);",
+     ""),
+
+    ("an occurrence dropped on the asset browser is saved without asking, as an original",
+     GUI + "prefab/NestedPrefabEditing.java",
+     "        if (PrefabUtility.isOutermostInstanceRoot(object) && PrefabUtility.instanceOf(object).isPlaced()) {",
+     "        if (false) {"),
+
+    ("undoing Create Prefab leaves the object unpacked",
+     GUI + "prefab/NestedPrefabEditing.java",
+     "                    if (linksBefore != null) {\n                        relink(linksBefore);\n                    }",
+     ""),
 
     ("Ctrl held makes no difference to a drop on the Hierarchy",
      GUI + "view/HierarchyView.java",
@@ -1238,25 +1210,10 @@ VARIANT_UITEST_MUTATIONS = [
      "                    swaps.undo();\n                    repointed.forEach(one -> restore(one, one.before()));",
      "                    swaps.undo();"),
 
-    ("an import writes its own old output again even while another prefab says something about its objects",
-     GUI + "importer/SourceCache.java",
-     "                if (!naming.isEmpty()) {",
-     "                if (false) {"),
-
-    ("an import never writes its own old output again as a variant",
-     GUI + "importer/SourceCache.java",
-     "        boolean written = PrefabLoader.writeGenerated(id, () -> defaultVariant(source, modelId, library));",
-     "        boolean written = false;"),
-
     ("clicking a row's eye also selects the row",
      GUI + "view/HierarchyView.java",
      "                    eyeButton.addEventListener(UIEvents.CLICK, UIEvent::stopPropagation);\n",
      ""),
-
-    ("an Apply into a model prefab is offered live from an Inspector row",
-     GUI + "prefab/ESObjectInspector.java",
-     "        if (NestedPrefabEditing.isModel(levels.get(level))) {\n            menu.disabledLeaf(label);",
-     "        if (false) {\n            menu.disabledLeaf(label);"),
 
     ("a prefab dropped on a stand-in's row falls through to the document's root",
      GUI + "view/HierarchyView.java",
@@ -1277,16 +1234,6 @@ VARIANT_UITEST_MUTATIONS = [
      GUI + "ESEditor.java",
      "        hierarchyView.unfold(unfolded);\n",
      ""),
-
-    ("Open Model with no model file to open says nothing",
-     GUI + "prefab/NestedPrefabEditing.java",
-     "        if (!openModel(modelPrefab)) {",
-     "        if (!openModel(modelPrefab) && false) {"),
-
-    ("a source dragged in before its model prefab exists is placed as a frozen copy",
-     GUI + "view/HierarchyView.java",
-     "            if (PrefabLoader.fileFor(model).isFile() || SourceCache.ensureModelPrefab(source)) {",
-     "            if (PrefabLoader.fileFor(model).isFile()) {"),
 
     ("Create Prefab Variant stops at a file it cannot read, writing nothing",
      GUI + "prefab/NestedPrefabEditing.java",
@@ -1333,32 +1280,6 @@ VARIANT_UITEST_MUTATIONS = [
      "        return id.toString();"),
 ]
 
-# (label, path, old, new) — each killable in es_prefab_variant_report, on the library the shard is seeded from
-REPORT_UITEST_MUTATIONS = [
-    ("the dry run writes the prefab it plans",
-     GUI + "importer/DefaultPrefabVariants.java",
-     "        CompoundTag converted = PrefabFile.toTag(result.root());\n",
-     "        CompoundTag converted = PrefabFile.toTag(result.root());\n"
-     "        library.write(candidate.prefab(), converted);\n"),
-
-    ("converting writes nothing",
-     GUI + "importer/DefaultPrefabVariants.java",
-     "        return library.write(candidate.prefab(), plan.converted());",
-     "        return true;"),
-
-    ("the dry run writes the model prefab a source imported before them lacks",
-     GUI + "importer/DefaultPrefabVariants.java",
-     "            made = SourceCache.modelPrefab(candidate.source());\n",
-     "            made = SourceCache.modelPrefab(candidate.source());\n"
-     "            if (made != null) {\n                library.write(candidate.model(), made);\n            }\n"),
-
-    ("converting writes the variant without the model prefab it is a variant of",
-     GUI + "importer/DefaultPrefabVariants.java",
-     "            if (there == null ? !library.write(candidate.model(), plan.model()) : !there.equals(plan.model())) {",
-     "            if (false) {"),
-]
-
-
 def run_uitest(scenario="es_nested_prefab"):
     """One scenario through the parallel runner, as the suite runs; None when it passed.
 
@@ -1388,7 +1309,6 @@ def run_uitest(scenario="es_nested_prefab"):
 
 def main_uitest(only=None):
     for scenario, mutations in (("es_nested_prefab", UITEST_MUTATIONS), ("es_prefab_variants", VARIANT_UITEST_MUTATIONS),
-                                ("es_prefab_variant_report", REPORT_UITEST_MUTATIONS),
                                 ("es_inspector", INSPECTOR_UITEST_MUTATIONS)):
         table = _mod.select(mutations, only, 0)
         if not table:

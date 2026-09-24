@@ -25,8 +25,8 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * <b>The ids an import gives what it builds</b> (doc 42 §2.4), and what they are for: a variant of
- * a model prefab that keeps its overrides when the model is imported again (§8).
+ * The ids {@link ImportedIds} gives a tree built in code (doc 42 §2.4), and what they are for: a variant
+ * of such a prefab keeps its overrides when the prefab is built again with a bone added or renamed.
  */
 class ImportedIdsTest {
 
@@ -190,9 +190,9 @@ class ImportedIdsTest {
         assertNotEquals(one.findByName("hips").uuid(), other.findByName("hips").uuid());
     }
 
-    // ---- a variant of the model, through a re-import (doc 42 §8) ----
+    // ---- a variant, through the prefab built again ----
 
-    private static final ResourceLocation MODEL = ResourceLocation.fromNamespaceAndPath("estest", "model/fox");
+    private static final ResourceLocation FOX = ResourceLocation.fromNamespaceAndPath("estest", "built/fox");
     private final Map<ResourceLocation, CompoundTag> files = new HashMap<>();
     private final Map<ResourceLocation, Long> stamps = new HashMap<>();
     private PrefabTemplates templates;
@@ -214,14 +214,14 @@ class ImportedIdsTest {
         });
     }
 
-    private void writeModel(ESObject model) {
-        files.put(MODEL, PrefabFile.modelTag(model, "fox.glb"));
-        stamps.merge(MODEL, 1L, Long::sum);
+    private void writeFox(ESObject fox) {
+        files.put(FOX, PrefabFile.toTag(fox));
+        stamps.merge(FOX, 1L, Long::sum);
     }
 
-    /** The fox's variant, with the tail made faster than the model says, saved and read back. */
+    /** The fox's variant, with the tail made faster than the fox says, saved and read back. */
     private ESObject variantWithAFasterTail() {
-        ESObject placed = new PrefabBaker(templates).place(PrefabInstanceRecord.of(MODEL, UUID.randomUUID()));
+        ESObject placed = new PrefabBaker(templates).place(PrefabInstanceRecord.of(FOX, UUID.randomUUID()));
         placed.findByName("tail").addComponent(new Rig()).speed = 9;   // an added component
         placed.getComponent(Rig.class).speed = 3;                       // and a changed value
         CompoundTag saved = PrefabFile.toTag(placed);
@@ -229,23 +229,23 @@ class ImportedIdsTest {
     }
 
     @Test
-    void aBoneTheModelGainsAppearsInItsVariantWhichKeepsItsOverrides() {
-        writeModel(importFox());
+    void aBoneTheFoxGainsAppearsInItsVariantWhichKeepsItsOverrides() {
+        writeFox(importFox());
         ESObject variant = variantWithAFasterTail();
         CompoundTag saved = PrefabFile.toTag(variant);
 
-        writeModel(importFox("ear"));   // imported again, with a bone added
+        writeFox(importFox("ear"));   // built again, with a bone added
         ESObject reread = PrefabFile.fromTag(saved, templates);
 
-        assertNotNull(reread.findByName("ear"), "what the model gained is in the variant");
+        assertNotNull(reread.findByName("ear"), "what the fox gained is in the variant");
         assertEquals(3f, reread.getComponent(Rig.class).speed, "a changed value still changed");
         assertEquals(9f, reread.findByName("tail").getComponent(Rig.class).speed, "an added component still added");
         assertFalse(PrefabOverrides.of(reread).hasUnused(), "and nothing lost its target");
     }
 
     @Test
-    void aBoneTheModelRenamesTakesItsOverridesIntoUnused() {
-        writeModel(importFox());
+    void aBoneTheFoxRenamesTakesItsOverridesIntoUnused() {
+        writeFox(importFox());
         ESObject variant = variantWithAFasterTail();
         CompoundTag saved = PrefabFile.toTag(variant);
 
@@ -253,10 +253,10 @@ class ImportedIdsTest {
         ESObject hips = new ESObject("hips");
         fox.addChild(hips);
         hips.addChild(new ESObject("spine"));
-        hips.addChild(new ESObject("tail_1"));   // the tail, renamed in the model
+        hips.addChild(new ESObject("tail_1"));   // the tail, renamed
         fox.addComponent(new Rig());
         fox.addComponent(new Rig());
-        writeModel(ImportedIds.assign(fox, SOURCE));
+        writeFox(ImportedIds.assign(fox, SOURCE));
         ESObject reread = PrefabFile.fromTag(saved, templates);
 
         assertTrue(PrefabOverrides.of(reread).hasUnused(), "the component added to the old tail waits for it");

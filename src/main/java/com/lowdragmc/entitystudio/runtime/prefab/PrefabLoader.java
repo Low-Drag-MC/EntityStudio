@@ -13,9 +13,6 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Supplier;
 
 /**
  * <b>Where a {@link ResourceLocation} naming a prefab lives.</b> One mapping, used by both sides and
@@ -121,8 +118,6 @@ public final class PrefabLoader {
     public static final class Cache implements PrefabUtility.Library {
 
         private final PrefabTemplates templates = new PrefabTemplates(FILES);
-        /** id → {stamp, model flag}; the editor asks per row and per menu entry */
-        private final Map<ResourceLocation, long[]> models = new ConcurrentHashMap<>();
 
         @Nullable
         @Override
@@ -136,23 +131,11 @@ public final class PrefabLoader {
             return FILES.read(id);
         }
 
-        @Override
-        public boolean isModel(ResourceLocation id) {
-            long stamp = FILES.stamp(id);
-            long[] known = models.get(id);
-            if (known == null || known[0] != stamp) {
-                known = new long[]{stamp, PrefabFile.isModel(read(id)) ? 1 : 0};
-                models.put(id, known);
-            }
-            return known[1] == 1;
-        }
-
         /** Writes the file and drops every template built from it at once. */
         @Override
         public boolean write(ResourceLocation id, CompoundTag file) {
             boolean written = new PrefabFile(fileFor(id)).writeTag(file);
             templates.invalidate(id);
-            models.remove(id);
             return written;
         }
 
@@ -168,7 +151,6 @@ public final class PrefabLoader {
 
         public void clear() {
             templates.clear();
-            models.clear();
         }
     }
 
@@ -293,20 +275,5 @@ public final class PrefabLoader {
             return false;
         }
         return new PrefabFile(file).write(root);
-    }
-
-    /**
-     * Writes an import's output for {@code id} unless a person saved that file ({@link PrefabFile#mayBeRegenerated}).
-     * {@code build} runs only when writing, since building is the expensive part.
-     *
-     * @return true when a file was written
-     */
-    public static boolean writeGenerated(ResourceLocation id, Supplier<ESObject> build) {
-        PrefabFile prefab = new PrefabFile(fileFor(id));
-        if (!prefab.mayBeRegenerated()) {
-            return false;
-        }
-        ESObject root = build.get();
-        return root != null && prefab.writeGenerated(root);
     }
 }

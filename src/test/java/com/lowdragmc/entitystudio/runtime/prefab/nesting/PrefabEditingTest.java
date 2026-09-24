@@ -1090,26 +1090,6 @@ class PrefabEditingTest {
         assertFalse(PrefabOverrides.of(result.root()).hasAnyOverrides(false), "and the variant overrides nothing");
     }
 
-    /** A model prefab is made again at every import, so an Apply into one would be lost: refused, and nothing written. */
-    @Test
-    void nothingIsAppliedToAModelPrefab() {
-        saveSword();
-        assertTrue(library.write(SWORD, PrefabFile.modelTag(swordRoot, "sword.glb")));
-        CompoundTag before = files.get(SWORD).copy();
-        ESObject knight = new ESObject("knight");
-        ESObject sword = PrefabUtility.instantiatePrefab(knight, SWORD, library);
-        stats(sword.findByName("blade")).speed = 7;
-
-        PrefabUtility.ApplyResult result = PrefabUtility.applyPropertyOverride(sword.findByName("blade"),
-                stats(sword.findByName("blade")), List.of("speed"), 0, library);
-
-        assertFalse(result.applied());
-        assertTrue(result.refused().contains("model prefab"), result.refused());
-        assertEquals(before, files.get(SWORD), "the model is as the import wrote it");
-        assertTrue(PrefabUtility.isModelPrefab(SWORD, library));
-        assertFalse(PrefabUtility.applyPrefabInstance(sword, library).applied(), "nor all of it at once");
-    }
-
     @Test
     void revertingAVariantsRootKeepsItsName() {
         ESObject variant = swordVariantWithAGem();

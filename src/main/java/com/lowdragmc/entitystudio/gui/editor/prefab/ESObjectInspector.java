@@ -255,7 +255,7 @@ public class ESObjectInspector implements IConfigurable {
         menu.crossLine();
         menu.leaf(Icons.REPLAY, Component.translatable("entitystudio.prefab.revert"), revert);
         for (int level = 0; level < levels.size(); level++) {
-            addApplyLeaf(menu, levels, level, HierarchyView.applyLabel(levels, level), apply);
+            addApplyLeaf(menu, level, HierarchyView.applyLabel(levels, level), apply);
         }
     }
 
@@ -263,7 +263,7 @@ public class ESObjectInspector implements IConfigurable {
         List<ResourceLocation> levels = PrefabUtility.applyTargets(object);
         menu.crossLine();
         for (int level = 0; level < levels.size(); level++) {
-            addApplyLeaf(menu, levels, level, HierarchyView.applyLabel(
+            addApplyLeaf(menu, level, HierarchyView.applyLabel(
                             "entitystudio.prefab.apply_added_component", "entitystudio.prefab.apply_added_component.override",
                             levels, level),
                     at -> editor.prefabs.applyAddedComponent(component, at));
@@ -272,14 +272,8 @@ public class ESObjectInspector implements IConfigurable {
                 () -> editor.prefabs.revertAddedComponent(component));
     }
 
-    /** Disabled for a model prefab level. */
-    private static void addApplyLeaf(TreeBuilder.Menu menu, List<ResourceLocation> levels, int level,
-                                     Component label, IntConsumer apply) {
-        if (NestedPrefabEditing.isModel(levels.get(level))) {
-            menu.disabledLeaf(label);
-        } else {
-            menu.leaf(label, () -> apply.accept(level));
-        }
+    private static void addApplyLeaf(TreeBuilder.Menu menu, int level, Component label, IntConsumer apply) {
+        menu.leaf(label, () -> apply.accept(level));
     }
 
     /** Unity's greyed "(Removed)" row per removed component, with Revert and Apply Removal. */
@@ -312,7 +306,7 @@ public class ESObjectInspector implements IConfigurable {
         List<ResourceLocation> levels = PrefabUtility.applyTargets(object);
         var menu = TreeBuilder.Menu.start();
         for (int level = 0; level < levels.size(); level++) {
-            addApplyLeaf(menu, levels, level, HierarchyView.applyLabel(levels, level), apply);
+            addApplyLeaf(menu, level, HierarchyView.applyLabel(levels, level), apply);
         }
         return menu;
     }
@@ -322,20 +316,9 @@ public class ESObjectInspector implements IConfigurable {
         var handle = PrefabUtility.instanceOf(object);
         var header = new Configurator();
         header.setLabel(Component.translatable("entitystudio.prefab.header", PrefabLoader.displayName(handle.prefab())));
-        boolean model = NestedPrefabEditing.isModel(handle.prefab());
         var open = new Button().setText("entitystudio.prefab.header.open");
         open.setId("es_prefab_open");
-        if (model) {
-            // a model prefab opens its source model in the OS, as in Unity
-            open.setOnClick(e -> {
-                if (editor != null) {
-                    editor.prefabs.openModelOf(handle.prefab());
-                }
-            });
-            open.style(style -> style.tooltips(Component.translatable("entitystudio.prefab.open_model.tip")));
-        } else {
-            open.setOnClick(e -> editor.openPrefab(handle.prefab()));
-        }
+        open.setOnClick(e -> editor.openPrefab(handle.prefab()));
         var overrides = new Button().setText("entitystudio.prefab.header.overrides");
         overrides.setId("es_prefab_overrides");
         overrides.setOnClick(e -> PrefabOverridesPanel.show(editor, object));

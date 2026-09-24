@@ -6,7 +6,6 @@ import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
-import com.lowdragmc.entitystudio.gui.editor.prefab.ESObjectInspector;
 import com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility;
 import com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing;
 import com.lowdragmc.entitystudio.gui.editor.view.ESObjectTreeNode;
@@ -36,27 +35,23 @@ import org.lwjgl.glfw.GLFW;
 
 import java.io.File;
 import java.nio.file.Files;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
 
 /**
- * Model prefabs, variants and Replace (doc 42 §8) through the real gestures: the Prefab menu, the
- * Ctrl-drop menu, the file picker, the Overrides list, the asset browser's menu, Ctrl+Z/Ctrl+Y. Open
- * Model goes to a stand-in opener, so the test launches nothing.
+ * Variants, Replace, Reconnect, Create Prefab and a source model dragged in (doc 42 §8) through the real
+ * gestures: the Prefab menu, the Ctrl-drop menu, the file picker, the Overrides list, the asset browser's
+ * menu and drops, Ctrl+Z/Ctrl+Y.
  */
 @LDLRegisterClient(name = "es_prefab_variants", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class PrefabVariantsScenario implements UIScenario {
 
-    private static final String MODEL = "es.variants.model";
+    private static final String FOX = "es.variants.fox";
     private static final String SWORD = "es.variants.sword";
     private static final String SABRE = "es.variants.sabre";
     private static final String KNIGHT = "es.variants.knight";
     private static final String PLAIN = "es.variants.plain";
-    /** What Open Model was handed, each time. */
-    private static final String OPENED = "es.variants.opened";
-    private static final String MODEL_BYTES = "es.variants.model_bytes";
     private static final String BEFORE = "es.variants.before";
     private static final String ORIGINAL = "es.variants.original";
     private static final String REPLACEMENT = "es.variants.replacement";
@@ -72,14 +67,19 @@ public class PrefabVariantsScenario implements UIScenario {
     /** What no prefab file reads as. */
     private static final byte[] DAMAGED = {0x7f, 0x00, 0x13, 0x37};
     private static final String IMPORTED = "es.variants.imported";
-    private static final String IMPORTED_DEFAULT_BYTES = "es.variants.imported_default";
-    private static final String IMPORTED_MODEL_BYTES = "es.variants.imported_model";
-    private static final String IMPORTED_OLD_BYTES = "es.variants.imported_old";
-    private static final ResourceLocation HOLDER_ID = PrefabLoader.defaultId("uitest_variants_holder");
-    private static final String SOURCE_NAME = "uitest_variants_fox.txt";
+    /** Every prefab file's bytes before a gesture that must write none. */
+    private static final String PREFAB_FILES = "es.variants.prefab_files";
+    /** The imported source's own prefabs from earlier builds, set aside for the re-import and put back after. */
+    private static final String SET_ASIDE = "es.variants.set_aside";
+    private static final String LANTERN = "es.variants.lantern";
+    private static final String OLD_PET_8 = "es.variants.old_pet_8";
     /** Fixed, so the picker can be typed the path before the run knows anything. */
-    private static final ResourceLocation MODEL_ID = PrefabLoader.defaultId("model/uitest_variants_fox");
+    private static final ResourceLocation FOX_ID = PrefabLoader.defaultId("uitest_variants_fox");
     private static final ResourceLocation SWORD_ID = PrefabLoader.defaultId("uitest_variants_sword");
+    /** An empty folder for Create Prefab to drop into, and the prefabs it makes there. */
+    private static final File CREATE_DIR = new File(PrefabLoader.folderFor(PrefabLoader.DEFAULT_NAMESPACE), "uitest_create");
+    private static final ResourceLocation LANTERN_ID = PrefabLoader.defaultId("uitest_create/uitestlantern");
+    private static final ResourceLocation PET_VARIANT_ID = PrefabLoader.defaultId("uitest_create/pet");
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -91,24 +91,16 @@ public class PrefabVariantsScenario implements UIScenario {
     public void define(ScenarioBuilder s) {
         EsUiTest.openEditor(s);
 
-        // ---- 0. a model prefab (as an import writes one), a sword, a sabre, a knight holding a sword
-        // and the model, and a prefab that is a plain copy of the model
+        // ---- 0. a fox, a sword, a sabre, a knight holding a sword and the fox, and a kennel holding a plain
+        // copy of the fox
         s.step("write the prefabs", ctx -> {
             var library = NestedPrefabEditing.library();
             ctx.require("the editor's library is installed", library != null);
-            File source = new File(SourceCache.sourcesDir(), SOURCE_NAME);
-            try {
-                Files.createDirectories(source.getParentFile().toPath());
-                Files.writeString(source.toPath(), "a model, as far as Open Model is concerned");
-            } catch (Exception e) {
-                ctx.require("the model's source could be written: " + e, false);
-            }
             ESObject fox = new ESObject("Fox");
             fox.addComponent(new MeshRendererComponent());
             fox.addChild(new ESObject("Tail"));
-            ResourceLocation model = MODEL_ID;
-            ctx.require("the model prefab was written", library.write(model, PrefabFile.modelTag(fox, SOURCE_NAME)));
-            ctx.put(MODEL, model);
+            ctx.require("the fox was written", library.write(FOX_ID, PrefabFile.toTag(fox)));
+            ctx.put(FOX, FOX_ID);
 
             ESObject sword = new ESObject("Sword");
             sword.addComponent(new MeshRendererComponent());
@@ -125,15 +117,19 @@ public class PrefabVariantsScenario implements UIScenario {
             ESObject hand = new ESObject("Hand");
             knight.addChild(hand);
             ctx.require("the sword placed", PrefabUtility.instantiatePrefab(hand, ctx.get(SWORD), library) != null);
-            ESObject pet = PrefabUtility.instantiatePrefab(knight, model, library);
-            ctx.require("the model placed", pet != null);
+            ESObject pet = PrefabUtility.instantiatePrefab(knight, FOX_ID, library);
+            ctx.require("the fox placed", pet != null);
             pet.setName("Pet");
+            // a plain object, to be made a prefab of its own
+            ESObject lantern = new ESObject("UitestLantern");
+            lantern.addComponent(new MeshRendererComponent());
+            knight.addChild(lantern);
             ResourceLocation knightId = PrefabLoader.defaultId("uitest_variants_knight");
             ctx.require("the knight was written", library.write(knightId, PrefabFile.toTag(knight)));
             ctx.put(KNIGHT, knightId);
 
-            // a kennel holding a plain copy of the model, which the author changed
-            ESObject plain = PrefabFile.fromTag(PrefabFile.modelTag(fox, SOURCE_NAME)).copyWithNewIds();
+            // a kennel holding a plain copy of the fox, which the author changed
+            ESObject plain = PrefabFile.fromTag(PrefabFile.toTag(fox)).copyWithNewIds();
             plain.getComponent(MeshRendererComponent.class).setGpuInstancing(false);
             plain.addChild(new ESObject("Collar"));
             ESObject kennel = new ESObject("Kennel");
@@ -154,76 +150,36 @@ public class PrefabVariantsScenario implements UIScenario {
             for (File file : stale == null ? new File[0] : stale) {
                 delete(ctx, file);
             }
-
-            List<File> opened = new ArrayList<>();
-            ctx.put(OPENED, opened);
-            NestedPrefabEditing.setModelOpener(opened::add);
-            ctx.put(MODEL_BYTES, readBytes(PrefabLoader.fileFor(model)));
         });
         open(s, "open the knight", KNIGHT, "Hand");
 
-        // ---- 1. a model prefab's occurrence: Apply is there and switched off; Open Model opens the model
+        // ---- 1. an occurrence's Prefab menu, as wide as its longest entry, naming the prefab by its file
         s.step("change the pet's tail, as an author would", ctx -> pet(ctx).findByName("Tail").setName("Stub"));
         s.step("put the pet's row on screen", ctx -> EsUiTest.editor(ctx).hierarchyView.select(pet(ctx)));
         EsUiTest.rightClickPoint(s, "right-click the pet's row", EsUiTest.at("#es_hier_Pet"));
         EsUiTest.hoverMenuBranch(s, "open the Prefab menu", "Prefab");
         s.waitUntil("the Prefab menu is open", ctx -> !EsUiTest.menuLeaves(ctx).isEmpty())
-                .check("it offers Open Model, not Open Prefab", ctx -> leafSaying(ctx, "Open Model") != null
-                        && leafSaying(ctx, "Open Prefab") == null)
-                .check("and an Apply All that is shown and switched off", ctx -> {
-                    UIElement applyAll = leafSaying(ctx, "Apply All to Prefab");
-                    return applyAll != null && applyAll.hasClass("__menu_disabled-node__");
+                .check("it offers Open Prefab, named as Unity names an asset", ctx ->
+                        leafSaying(ctx, "Open Prefab 'uitest_variants_fox'") != null)
+                .check("and an Apply All that can be picked", ctx -> {
+                    UIElement applyAll = leafSaying(ctx, "Apply All to Prefab 'uitest_variants_fox'");
+                    return applyAll != null && !applyAll.hasClass("__menu_disabled-node__");
                 })
-                .check("naming the model by its file, as Unity names an asset", ctx ->
-                        leafSaying(ctx, "Apply All to Prefab 'uitest_variants_fox'") != null)
                 .waitUntil("the menu as wide as its longest entry", ctx ->
-                        EsUiTest.fitsItsWords(ctx, leafSaying(ctx, "Open Model").getParent()));
-        EsUiTest.clickMenuLeaf(s, "press the Apply All that is off", "Apply All to Prefab");
-        pause(s, "a moment for anything the press would do", 300);
-        s.check("the menu stays open", ctx -> leafSaying(ctx, "Open Model") != null)
-                .check("nothing was even tried: no refusal to read", ctx -> ctx.query().type(Dialog.class).count() == 0)
-                .check("and the model's file is as the import wrote it", ctx -> sameBytes(ctx));
-        EsUiTest.clickMenuLeaf(s, "open the model", "Open Model");
-        s.waitUntil("the model's source was handed over", ctx -> opened(ctx).size() == 1)
-                .check("the model's own source", ctx -> opened(ctx).getFirst().getName().equals(SOURCE_NAME))
-                .check("and no document was opened for it", ctx -> root(ctx).findByName("Hand") != null);
+                        EsUiTest.fitsItsWords(ctx, leafSaying(ctx, "Open Prefab").getParent()));
 
-        // ---- 2. the Overrides list of a model prefab's occurrence says Apply is not possible
-        s.step("select the pet", ctx -> EsUiTest.editor(ctx).hierarchyView.select(pet(ctx)))
-                .waitUntil("the Inspector shows its prefab header", ctx -> ctx.query().select("#es_prefab_overrides").count() == 1);
+        // ---- 2. its Overrides list, as wide as what it lists
+        s.step("close the menu, and select the pet", ctx -> {
+            closeMenus(ctx);
+            EsUiTest.editor(ctx).hierarchyView.select(pet(ctx));
+        }).waitUntil("the Inspector shows its prefab header", ctx -> ctx.query().select("#es_prefab_overrides").count() == 1);
         EsUiTest.clickPoint(s, "open the Overrides list", EsUiTest.at("#es_prefab_overrides"));
         s.waitUntil("the Overrides list is open", ctx -> ctx.query().select("#es_overrides_revert_all").count() == 1)
-                .check("it says applying is not possible", ctx -> ctx.query().select("#es_overrides_model_note").count() == 1)
-                .check("and its Apply All is switched off", ctx ->
-                        !ctx.query().select("#es_overrides_apply_all").one().element().isActive())
+                .check("and its Apply All can be pressed", ctx ->
+                        ctx.query().select("#es_overrides_apply_all").one().element().isActive())
                 .waitUntil("the list as wide as what it lists", ctx ->
                         EsUiTest.fitsItsWords(ctx, ((Dialog) ctx.query().type(Dialog.class).one().element()).overlay));
-        EsUiTest.clickPoint(s, "press it anyway", EsUiTest.at("#es_overrides_apply_all"));
-        pause(s, "a moment for anything the press would do", 300);
-        s.check("nothing was even tried: the list is the only dialog", ctx -> ctx.query().type(Dialog.class).count() == 1)
-                .check("the model's file is still as the import wrote it", ctx -> sameBytes(ctx));
         s.step("close the list", ctx -> closeDialogs(ctx));
-
-        // ---- 2b. and so does the Inspector: a row's Apply into the model is shown and switched off
-        s.step("select the pet's changed tail", ctx -> EsUiTest.editor(ctx).hierarchyView.select(pet(ctx).findByName("Stub")))
-                .waitUntil("the Inspector shows it", ctx -> inspected(ctx) == pet(ctx).findByName("Stub")
-                        && ctx.query().select("#es_own_name").count() == 1);
-        EsUiTest.rightClickPoint(s, "right-click its name row", labelOf("#es_own_name"));
-        s.waitUntil("the row's menu is open", ctx -> leafSaying(ctx, "Revert") != null)
-                .check("its Apply into the model is shown and switched off", ctx -> {
-                    UIElement apply = leafSaying(ctx, "Apply to Prefab");
-                    return apply != null && apply.hasClass("__menu_disabled-node__");
-                });
-        EsUiTest.clickMenuLeaf(s, "press it anyway", "Apply to Prefab");
-        pause(s, "a moment for anything the press would do", 300);
-        s.check("the menu stays open", ctx -> leafSaying(ctx, "Revert") != null)
-                .check("nothing was even tried: no refusal to read", ctx -> ctx.query().type(Dialog.class).count() == 0)
-                .check("and the model's file is as the import wrote it", ctx -> sameBytes(ctx));
-        s.step("close the menu", ctx -> {
-            for (var menu : ctx.query().type(com.lowdragmc.lowdraglib2.gui.ui.elements.Menu.class).list()) {
-                menu.element().removeSelf();
-            }
-        });
 
         // ---- 3. Ctrl-drop: the sword replaced by the sabre, keeping what the knight overrides
         s.step("select the sword's blade", ctx -> EsUiTest.editor(ctx).hierarchyView.select(swordTop(ctx).findByName("Blade")))
@@ -329,15 +285,11 @@ public class PrefabVariantsScenario implements UIScenario {
                 .check("its Open is switched off", ctx -> leafSaying(ctx, "Open Prefab").hasClass("__menu_disabled-node__"))
                 .check("and it offers nothing else", ctx -> leafSaying(ctx, "Unpack") == null
                         && leafSaying(ctx, "Replace") == null && leafSaying(ctx, "Revert") == null);
-        s.step("close the stand-in's menu", ctx -> {
-            for (var menu : ctx.query().type(com.lowdragmc.lowdraglib2.gui.ui.elements.Menu.class).list()) {
-                menu.element().removeSelf();
-            }
-        });
+        s.step("close the stand-in's menu", ctx -> closeMenus(ctx));
         EsUiTest.rightClickPoint(s, "right-click the kennel's root", EsUiTest.at("#es_hier_Kennel"));
         EsUiTest.hoverMenuBranch(s, "open the root's Prefab menu", "Prefab");
-        EsUiTest.clickMenuLeaf(s, "reconnect the root to the model", "Reconnect Prefab...");
-        pick(s, "pick the model for the root", MODEL_ID);
+        EsUiTest.clickMenuLeaf(s, "reconnect the root to the fox", "Reconnect Prefab...");
+        pick(s, "pick the fox for the root", FOX_ID);
         s.waitUntil("refused, saying why", ctx -> dialogSaying(ctx, "including where they stand"))
                 .check("and the kennel is as it was", ctx -> root(ctx) == ctx.get(PLAIN_ROOT)
                         && root(ctx).prefabLink() == null && fox(ctx) == ctx.get(PLAIN_FOX));
@@ -348,10 +300,10 @@ public class PrefabVariantsScenario implements UIScenario {
         s.waitUntil("the collar is hidden", ctx -> EditorVisibility.isHidden(ctx.get(PLAIN_COLLAR)));
         EsUiTest.rightClickPoint(s, "right-click the fox", EsUiTest.at("#es_hier_Fox"));
         EsUiTest.hoverMenuBranch(s, "open the fox's Prefab menu", "Prefab");
-        EsUiTest.clickMenuLeaf(s, "reconnect it to the model", "Reconnect Prefab...");
-        pick(s, "pick the model", MODEL_ID);
-        s.waitUntil("the fox is an occurrence of the model", ctx -> PrefabUtility.isOutermostInstanceRoot(fox(ctx))
-                        && PrefabUtility.instanceOf(fox(ctx)).prefab().equals(ctx.get(MODEL)))
+        EsUiTest.clickMenuLeaf(s, "reconnect it to the fox prefab", "Reconnect Prefab...");
+        pick(s, "pick the fox prefab", FOX_ID);
+        s.waitUntil("the fox is an occurrence of the fox prefab", ctx -> PrefabUtility.isOutermostInstanceRoot(fox(ctx))
+                        && PrefabUtility.instanceOf(fox(ctx)).prefab().equals(ctx.get(FOX)))
                 .check("the collar is an object it adds", ctx -> PrefabOverrides.of(fox(ctx)).isAdded(fox(ctx).findByName("Collar")))
                 .check("its renderer still draws uninstanced, as an override", ctx ->
                         !fox(ctx).getComponent(MeshRendererComponent.class).allowsInstancing()
@@ -364,7 +316,7 @@ public class PrefabVariantsScenario implements UIScenario {
                 .step("remember the occurrence's collar", ctx -> ctx.put(NEW_COLLAR, fox(ctx).findByName("Collar")));
         s.blur();
         s.key(GLFW.GLFW_KEY_S, Keys.MOD_CONTROL).settleMs(400);
-        s.check("saved, the fox is a record of the model under the kennel", ctx -> {
+        s.check("saved, the fox is a record of the fox prefab under the kennel", ctx -> {
             CompoundTag file = new PrefabFile(PrefabLoader.fileFor(ctx.get(PLAIN))).readTag();
             CompoundTag rootEntry = file == null ? null : file.getCompound("root");
             List<CompoundTag> children = rootEntry == null ? List.of() : ESObject.childEntries(rootEntry);
@@ -372,7 +324,7 @@ public class PrefabVariantsScenario implements UIScenario {
             PrefabInstanceRecord record = children.size() == 2 ? PrefabInstanceRecord.read(children.getFirst()) : null;
             PrefabInstanceRecord missing = children.size() == 2 ? PrefabInstanceRecord.read(children.get(1)) : null;
             return rootEntry != null && !PrefabInstanceRecord.isRecord(rootEntry)
-                    && record != null && record.prefab().equals(ctx.get(MODEL)) && record.addedObjects().size() == 1
+                    && record != null && record.prefab().equals(ctx.get(FOX)) && record.addedObjects().size() == 1
                     && missing != null && missing.prefab().equals(MISSING_ID);
         });
         // the kennel's renderer taken off and put back between the Reconnect and its undo: another
@@ -385,6 +337,9 @@ public class PrefabVariantsScenario implements UIScenario {
         s.settleMs(300).awaitElement("#es_menu_remove_component");
         EsUiTest.clickPoint(s, "take the renderer off", EsUiTest.at("#es_menu_remove_component"));
         s.waitUntil("the kennel has no renderer", ctx -> root(ctx).getComponent(SkinnedMeshRendererComponent.class) == null);
+        // the file changed a moment ago, but by this editor's own save: an edit since is not a conflict
+        pause(s, "past the editor's once-a-second look at its file", 1500);
+        s.check("nothing asks to reload the kennel", ctx -> ctx.query().type(Dialog.class).count() == 0);
         // back to before the Reconnect: the very objects. ⚠️ The save's notification first — it holds
         // the focus, and a Ctrl+Z pressed into it undoes nothing
         s.blur();
@@ -400,7 +355,7 @@ public class PrefabVariantsScenario implements UIScenario {
                 .check("the plain collar is hidden again, and the occurrence's forgotten", ctx ->
                         EditorVisibility.isHidden(ctx.get(PLAIN_COLLAR)) && !EditorVisibility.isHidden(ctx.get(NEW_COLLAR)));
 
-        // ---- 6. the asset browser: Create Prefab Variant, and a model prefab opened from there
+        // ---- 6. the asset browser: Create Prefab Variant
         s.step("show the prefabs folder in the asset browser", ctx -> {
             var editor = EsUiTest.editor(ctx);
             editor.resourceView.tabView.selectTab(editor.resourceView.getAssetBrowserTab());
@@ -423,100 +378,113 @@ public class PrefabVariantsScenario implements UIScenario {
             return record != null && record.prefab().equals(ctx.get(SWORD)) && record.isPristine();
         }).check("and the damaged file is as it was", ctx ->
                 java.util.Arrays.equals(DAMAGED, readBytes(PrefabLoader.fileFor(unreadableVariantId(ctx)))));
-        s.step("show the model folder", ctx -> EsUiTest.editor(ctx).resourceView.getAssetBrowser()
-                .openDirectory(PrefabLoader.fileFor(ctx.get(MODEL)).getParentFile()));
-        s.waitUntil("the model's file is in the grid", ctx -> browserCell(ctx, "uitest_variants_fox.esprefab") != null)
-                .step("remember what is open", ctx -> ctx.put(BEFORE, EsUiTest.editor(ctx).prefabRoot()));
-        EsUiTest.doubleClick(s, "double-click the model's file", cell("uitest_variants_fox.esprefab"));
-        s.waitUntil("the model's source was handed over again", ctx -> opened(ctx).size() == 2)
-                .check("and the document is the one that was open", ctx -> EsUiTest.editor(ctx).prefabRoot() == ctx.get(BEFORE))
-                .check("with no dialog asking where to open it", ctx -> ctx.query().type(Dialog.class).count() == 0);
-        s.step("take the model's source away", ctx -> delete(ctx, new File(SourceCache.sourcesDir(), SOURCE_NAME)));
-        EsUiTest.doubleClick(s, "double-click the model's file again", cell("uitest_variants_fox.esprefab"));
-        s.waitUntil("the author is told the model is not there any more", ctx ->
-                        dialogSaying(ctx, "is not in the sources folder any more"))
-                .check("and nothing was handed over", ctx -> opened(ctx).size() == 2);
-        s.step("close the notice", ctx -> closeDialogs(ctx));
 
-        // ---- 6b. a source imported before there were model prefabs, dragged in: its model prefab is made
-        // then and there, and an occurrence of it placed — not a copy of its tree, frozen as it is today
-        s.timeoutMs(120_000).step("choose a real source, and take its model prefab away", ctx -> {
+        // ---- 6b. a source model dragged in: its tree, as plain objects linked to nothing, and no prefab written
+        s.timeoutMs(120_000).step("choose a real source", ctx -> {
             SourceModel[] found = {null};
             AssetLookup.forEachEntry(SourceModelResource.INSTANCE, (name, source) -> {
-                if (found[0] == null || source.fileName().equals("fox.glb")) {
-                    String base = PrefabLoader.nameFrom(ModelImporter.baseName(source.fileName()));
-                    if (base != null && SourceCache.modelPrefab(source) != null) {
-                        found[0] = source;
-                    }
+                if ((found[0] == null || source.fileName().equals("fox.glb")) && SourceCache.cacheDir(source.uuid()).isDirectory()) {
+                    found[0] = source;
                 }
             });
-            ctx.require("the seeded library has a source to import again", found[0] != null);
-            SourceModel source = found[0];
-            String base = PrefabLoader.nameFrom(ModelImporter.baseName(source.fileName()));
-            ctx.put(IMPORTED, source);
-            ctx.put(IMPORTED_DEFAULT_BYTES, readBytes(PrefabLoader.fileFor(PrefabLoader.defaultId(base))));
-            ctx.put(IMPORTED_MODEL_BYTES, readBytes(PrefabLoader.fileFor(SourceCache.modelPrefabId(base))));
-            delete(ctx, PrefabLoader.fileFor(SourceCache.modelPrefabId(base)));
-            ctx.log("dragging " + source.fileName() + " in, with no model prefab");
+            ctx.require("the seeded library has an imported source", found[0] != null);
+            ctx.put(IMPORTED, found[0]);
+            ctx.put(PREFAB_FILES, prefabFiles());
+            ctx.log("dragging " + found[0].fileName() + " in");
         });
         s.step("arm a drag of the source", ctx -> EsUiTest.armSourceDrag(ctx, ctx.get(IMPORTED), "source"));
         s.drag(EsUiTest.DRAG_SOURCE, "#es_hier_Kennel");
-        s.waitUntil("the kennel holds an occurrence of the source's model prefab", ctx -> importedOccurrence(ctx) != null)
-                .check("which is there on disk, as a model prefab", ctx ->
-                        PrefabFile.isModel(new PrefabFile(PrefabLoader.fileFor(importedModel(ctx))).readTag()));
+        s.waitUntil("the kennel holds the source's tree", ctx -> sourceTree(ctx) != null)
+                .check("linked to no prefab, nor is anything under it", ctx -> {
+                    boolean[] linked = {false};
+                    sourceTree(ctx).forEachInSubtree(object -> linked[0] |= object.prefabLink() != null);
+                    return !linked[0];
+                })
+                .check("and no prefab file was written or changed", ctx -> samePrefabFiles(ctx));
         s.blur();
         s.key(GLFW.GLFW_KEY_Z, Keys.MOD_CONTROL)
-                .waitUntil("Ctrl+Z takes it away", ctx -> importedOccurrence(ctx) == null);
+                .waitUntil("Ctrl+Z takes it away", ctx -> sourceTree(ctx) == null);
 
-        // ---- 7. an import's own output from before model prefabs, which nobody saved, is written again
-        // as a variant of the model — but not while another prefab says something about its objects,
-        // which would answer to other ids
-        s.timeoutMs(120_000).step("make the source's default prefab what an import before model prefabs wrote", ctx -> {
-            var library = NestedPrefabEditing.library();
-            SourceModel source = ctx.get(IMPORTED);
-            String base = PrefabLoader.nameFrom(ModelImporter.baseName(source.fileName()));
-            ResourceLocation defaultId = PrefabLoader.defaultId(base);
-            ctx.log("importing " + source.fileName() + " again, its default prefab " + defaultId);
-
-            ESObject copy = PrefabFile.fromTag(SourceCache.modelPrefab(source)).copyWithNewIds();
-            CompoundTag old = PrefabFile.toTag(copy);
-            old.putBoolean("generated", true);
-            old.putInt("importGeneration", 0);
-            ctx.require("the old default prefab was written", library.write(defaultId, old));
-            ESObject holder = new ESObject("Holder");
-            ESObject placed = PrefabUtility.instantiatePrefab(holder, defaultId, library);
-            ctx.require("the default prefab placed", placed != null);
-            placed.transform().localPosition(1, 0, 0);
-            ctx.require("a prefab holding it was written", library.write(HOLDER_ID, PrefabFile.toTag(holder)));
-            ctx.put(IMPORTED_OLD_BYTES, readBytes(PrefabLoader.fileFor(defaultId)));
-        });
-        s.timeoutMs(120_000).step("import it again", ctx -> SourceCache.ensureParsed(ctx.get(IMPORTED)))
-                .check("its default prefab is left as it was: the holder stands its occurrence somewhere", ctx ->
-                        java.util.Arrays.equals(ctx.get(IMPORTED_OLD_BYTES), readBytes(PrefabLoader.fileFor(importedDefault(ctx)))));
-        s.timeoutMs(120_000).step("take the holder away, and import it again", ctx -> {
-            delete(ctx, PrefabLoader.fileFor(HOLDER_ID));
-            SourceCache.ensureParsed(ctx.get(IMPORTED));
-        }).check("its default prefab is a variant of the model now, still the import's own", ctx -> {
-            CompoundTag file = new PrefabFile(PrefabLoader.fileFor(importedDefault(ctx))).readTag();
-            PrefabInstanceRecord record = file == null ? null : PrefabInstanceRecord.read(file.getCompound("root"));
+        // ---- 7. importing it again writes no prefab either, not even where earlier builds wrote one
+        s.timeoutMs(120_000).step("set aside the source's prefabs from earlier builds, and import it again", ctx -> {
             String base = PrefabLoader.nameFrom(ModelImporter.baseName(((SourceModel) ctx.get(IMPORTED)).fileName()));
-            return record != null && record.prefab().equals(SourceCache.modelPrefabId(base)) && record.isPristine()
-                    && PrefabFile.isGenerated(file);
-        });
-
-        s.teardown("put the imported source's prefabs back as they were", ctx -> {
-            SourceModel source = ctx.get(IMPORTED);
-            if (source == null) {
-                return;
+            java.util.Map<File, byte[]> setAside = new java.util.LinkedHashMap<>();
+            if (base != null) {
+                for (ResourceLocation id : List.of(PrefabLoader.defaultId(base), PrefabLoader.defaultId("model/" + base))) {
+                    File file = PrefabLoader.fileFor(id);
+                    if (file.isFile()) {
+                        setAside.put(file, readBytes(file));
+                        delete(ctx, file);
+                    }
+                }
             }
-            String base = PrefabLoader.nameFrom(ModelImporter.baseName(source.fileName()));
-            restore(ctx, PrefabLoader.fileFor(PrefabLoader.defaultId(base)), ctx.get(IMPORTED_DEFAULT_BYTES));
-            restore(ctx, PrefabLoader.fileFor(SourceCache.modelPrefabId(base)), ctx.get(IMPORTED_MODEL_BYTES));
-            delete(ctx, PrefabLoader.fileFor(HOLDER_ID));
+            ctx.put(SET_ASIDE, setAside);
+            ctx.put(PREFAB_FILES, prefabFiles());
+            SourceCache.ensureParsed(ctx.get(IMPORTED));
+        }).check("no prefab file was written or changed", ctx -> samePrefabFiles(ctx));
+
+        // ---- 8. Create Prefab: a Hierarchy row dragged onto a folder of the asset browser. A plain object is
+        // saved as it is; an occurrence's top asks, as Unity does, whether the new prefab is a variant
+        open(s, "open the knight again", KNIGHT, "Hand");
+        s.step("show an empty folder in the asset browser", ctx -> {
+            deleteFolder(ctx, CREATE_DIR);
+            ctx.require("the folder was made", CREATE_DIR.mkdirs());
+            var editor = EsUiTest.editor(ctx);
+            editor.resourceView.tabView.selectTab(editor.resourceView.getAssetBrowserTab());
+            editor.resourceView.getAssetBrowser().openDirectory(CREATE_DIR);
+        }).waitUntil("the folder is on show", ctx ->
+                CREATE_DIR.equals(EsUiTest.editor(ctx).resourceView.getAssetBrowser().getCurrentDirectory()));
+        s.step("put the lantern's row on screen", ctx -> {
+            ctx.put(LANTERN, lantern(ctx));
+            EsUiTest.editor(ctx).hierarchyView.select(lantern(ctx));
+        }).waitUntil("the lantern's row is there", ctx -> ctx.query().select("#es_hier_UitestLantern").count() == 1);
+        s.drag("#es_hier_UitestLantern", ".__asset-browser_grid__");
+        s.waitUntil("the lantern is written in that folder, named after it", ctx -> PrefabLoader.fileFor(LANTERN_ID).isFile())
+                .waitUntil("and it is an occurrence of it now", ctx -> PrefabUtility.isOutermostInstanceRoot(lantern(ctx))
+                        && PrefabUtility.instanceOf(lantern(ctx)).prefab().equals(LANTERN_ID))
+                .check("overriding nothing", ctx -> !PrefabOverrides.of(lantern(ctx)).hasAnyOverrides(false))
+                .check("with no question asked: it was a plain object", ctx -> ctx.query().type(Dialog.class).count() == 0);
+        // renamed through the Inspector, so the History holds it: undone all the way, the knight is its file again
+        s.step("select the pet's tail", ctx -> EsUiTest.editor(ctx).hierarchyView.select(pet(ctx).findByName("Tail")))
+                .waitUntil("the Inspector shows the tail", ctx -> ctx.query().select("#es_object_name").count() == 1);
+        s.typeInto("#es_object_name", "Brush").key(GLFW.GLFW_KEY_ENTER);
+        s.waitUntil("the pet's tail is called Brush", ctx -> pet(ctx).findByName("Brush") != null);
+        s.blur();
+        s.step("put the pet's row on screen", ctx -> {
+            ctx.put(OLD_PET_8, pet(ctx));
+            EsUiTest.editor(ctx).hierarchyView.select(pet(ctx));
+        }).waitUntil("the pet's row is there", ctx -> ctx.query().select("#es_hier_Pet").count() == 1);
+        s.drag("#es_hier_Pet", ".__asset-browser_grid__");
+        s.waitUntil("Unity asks: an original prefab, or a variant", ctx -> ctx.query().select("#es_create_variant").count() == 1);
+        EsUiTest.clickPoint(s, "make it a variant", EsUiTest.at("#es_create_variant"));
+        s.waitUntil("a variant of the fox is written, carrying the pet's rename", ctx -> {
+            CompoundTag file = new PrefabFile(PrefabLoader.fileFor(PET_VARIANT_ID)).readTag();
+            PrefabInstanceRecord record = file == null ? null : PrefabInstanceRecord.read(file.getCompound("root"));
+            return record != null && record.prefab().equals(ctx.get(FOX)) && !record.modified().isEmpty();
+        }).waitUntil("and the pet is an occurrence of the variant", ctx ->
+                        PrefabUtility.instanceOf(pet(ctx)).prefab().equals(PET_VARIANT_ID))
+                .check("its tail still Brush, overriding nothing", ctx -> pet(ctx).findByName("Brush") != null
+                        && !PrefabOverrides.of(pet(ctx)).hasAnyOverrides(false));
+        s.blur();
+        s.key(GLFW.GLFW_KEY_Z, Keys.MOD_CONTROL)
+                .waitUntil("Ctrl+Z puts the very pet back, an occurrence of the fox", ctx -> pet(ctx) == ctx.get(OLD_PET_8)
+                        && PrefabUtility.isOutermostInstanceRoot(pet(ctx)) && PrefabUtility.instanceOf(pet(ctx)).prefab().equals(ctx.get(FOX)));
+        s.key(GLFW.GLFW_KEY_Z, Keys.MOD_CONTROL)
+                .waitUntil("Ctrl+Z names the tail Tail again", ctx -> pet(ctx).findByName("Tail") != null);
+        s.key(GLFW.GLFW_KEY_Z, Keys.MOD_CONTROL)
+                .waitUntil("and the very lantern, plain again", ctx -> lantern(ctx) == ctx.get(LANTERN) && lantern(ctx).prefabLink() == null)
+                .check("the files made stay, as Unity's do", ctx ->
+                        PrefabLoader.fileFor(LANTERN_ID).isFile() && PrefabLoader.fileFor(PET_VARIANT_ID).isFile());
+
+        s.teardown("put the imported source's prefabs back", ctx -> {
+            java.util.Map<File, byte[]> setAside = ctx.get(SET_ASIDE);
+            if (setAside != null) {
+                setAside.forEach((file, bytes) -> restore(ctx, file, bytes));
+            }
         });
-        s.teardown("put Open Model back, and delete what this wrote", ctx -> {
-            NestedPrefabEditing.setModelOpener(null);
-            for (String key : List.of(MODEL, SWORD, SABRE, KNIGHT, PLAIN)) {
+        s.teardown("delete what this wrote", ctx -> {
+            deleteFolder(ctx, CREATE_DIR);
+            for (String key : List.of(FOX, SWORD, SABRE, KNIGHT, PLAIN)) {
                 ResourceLocation id = ctx.get(key);
                 if (id != null) {
                     delete(ctx, PrefabLoader.fileFor(id));
@@ -526,7 +494,6 @@ public class PrefabVariantsScenario implements UIScenario {
                 delete(ctx, PrefabLoader.fileFor(variantId(ctx)));
                 delete(ctx, PrefabLoader.fileFor(unreadableVariantId(ctx)));
             }
-            delete(ctx, new File(SourceCache.sourcesDir(), SOURCE_NAME));
         });
     }
 
@@ -548,20 +515,6 @@ public class PrefabVariantsScenario implements UIScenario {
             long since = ctx.get(PAUSE);
             return System.currentTimeMillis() - since >= ms;
         });
-    }
-
-    private static ESObject inspected(TestContext ctx) {
-        return EsUiTest.editor(ctx).inspectorView.inspector.getInspectedConfigurable() instanceof ESObjectInspector shown
-                ? shown.object() : null;
-    }
-
-    /** The centre of a configurator's label — where a right-click reaches the row rather than its field. */
-    private static Function<TestContext, float[]> labelOf(String selector) {
-        return ctx -> {
-            var row = (com.lowdragmc.lowdraglib2.configurator.ui.Configurator) ctx.query().select(selector).one().element();
-            var bounds = com.lowdragmc.lowdraglib2.uitest.ElementBounds.of(row.label);
-            return new float[]{bounds.centerX(), bounds.centerY()};
-        };
     }
 
     /** The Hierarchy's row for {@code object}, as the Hierarchy builds its rows from the root. */
@@ -589,25 +542,66 @@ public class PrefabVariantsScenario implements UIScenario {
         return EsUiTest.editor(ctx).hierarchyView.treeList.isNodeExpanded(treeNode(ctx, object));
     }
 
-    private static ResourceLocation importedModel(TestContext ctx) {
-        SourceModel source = ctx.get(IMPORTED);
-        return SourceCache.modelPrefabId(PrefabLoader.nameFrom(ModelImporter.baseName(source.fileName())));
-    }
-
-    /** The kennel's occurrence of the dragged source's model prefab, or null. */
+    /** The tree the dragged source built under the kennel, or null. */
     @Nullable
-    private static ESObject importedOccurrence(TestContext ctx) {
+    private static ESObject sourceTree(TestContext ctx) {
+        String name = ModelImporter.baseName(((SourceModel) ctx.get(IMPORTED)).fileName());
         for (ESObject child : root(ctx).childObjects()) {
-            if (PrefabUtility.isOutermostInstanceRoot(child) && PrefabUtility.instanceOf(child).prefab().equals(importedModel(ctx))) {
+            if (child.name().equals(name)) {
                 return child;
             }
         }
         return null;
     }
 
+    /** Every prefab file under the assets folder, as it is now. */
+    private static java.util.Map<File, byte[]> prefabFiles() {
+        java.util.Map<File, byte[]> files = new java.util.HashMap<>();
+        collectPrefabFiles(PrefabLoader.assetsRoot(), files);
+        return files;
+    }
+
+    private static void collectPrefabFiles(File dir, java.util.Map<File, byte[]> into) {
+        File[] entries = dir.listFiles();
+        for (File entry : entries == null ? new File[0] : entries) {
+            if (entry.isDirectory()) {
+                collectPrefabFiles(entry, into);
+            } else if (entry.getName().endsWith(PrefabFile.EXTENSION)) {
+                into.put(entry, readBytes(entry));
+            }
+        }
+    }
+
+    /** Whether every prefab file is as {@link #PREFAB_FILES} last saw it, and no other was written. */
+    private static boolean samePrefabFiles(TestContext ctx) {
+        java.util.Map<File, byte[]> before = ctx.get(PREFAB_FILES);
+        java.util.Map<File, byte[]> now = prefabFiles();
+        for (var entry : now.entrySet()) {
+            if (!java.util.Arrays.equals(before.get(entry.getKey()), entry.getValue())) {
+                ctx.log("written: " + entry.getKey());
+                return false;
+            }
+        }
+        return before.size() == now.size();
+    }
+
+    private static ESObject lantern(TestContext ctx) {
+        return root(ctx).findByName("UitestLantern");
+    }
+
     private static void delete(TestContext ctx, File file) {
         if (file.isFile() && !file.delete()) {
             ctx.log("could not delete " + file);
+        }
+    }
+
+    private static void deleteFolder(TestContext ctx, File dir) {
+        File[] entries = dir.listFiles();
+        for (File entry : entries == null ? new File[0] : entries) {
+            delete(ctx, entry);
+        }
+        if (dir.isDirectory() && !dir.delete()) {
+            ctx.log("could not delete " + dir);
         }
     }
 
@@ -624,11 +618,6 @@ public class PrefabVariantsScenario implements UIScenario {
         }
     }
 
-    private static ResourceLocation importedDefault(TestContext ctx) {
-        SourceModel source = ctx.get(IMPORTED);
-        return PrefabLoader.defaultId(PrefabLoader.nameFrom(ModelImporter.baseName(source.fileName())));
-    }
-
     /**
      * Opens a prefab in the editor, answering the "open it in a new editor?" question with "here", and
      * waits for a tree read from the file — not the one that was open before, which may look alike.
@@ -643,20 +632,25 @@ public class PrefabVariantsScenario implements UIScenario {
                 ctx.require("the prefab opened: " + e, false);
             }
         }).settleMs(300);
-        s.step(label + " :here, not in a new editor", ctx -> {
-            for (var button : ctx.query().select(".__reject-button__").list()) {
-                var bounds = com.lowdragmc.lowdraglib2.uitest.ElementBounds.of(button.element());
-                ctx.input().moveTo(bounds.centerX(), bounds.centerY());
-                ctx.input().mouseDown(bounds.centerX(), bounds.centerY(), Keys.MOUSE_LEFT);
-                ctx.input().mouseUp(bounds.centerX(), bounds.centerY(), Keys.MOUSE_LEFT);
-            }
-        });
+        s.step(label + " :here, not in a new editor", ctx -> reject(ctx)).settleMs(300);
+        // a document changed since it was saved is asked about next: not saved
+        s.step(label + " :without saving the one open", ctx -> reject(ctx));
         s.waitUntil(label + " :read from the file", ctx -> {
             ESObject root = EsUiTest.editor(ctx).prefabRoot();
             java.util.Optional<ESObject> before = ctx.get(BEFORE);
             return root != null && (before == null || before.isEmpty() || before.get() != root)
                     && root.findByName(childName) != null && ctx.query().type(Dialog.class).count() == 0;
         });
+    }
+
+    /** Presses every Reject on screen. */
+    private static void reject(TestContext ctx) {
+        for (var button : ctx.query().select(".__reject-button__").list()) {
+            var bounds = com.lowdragmc.lowdraglib2.uitest.ElementBounds.of(button.element());
+            ctx.input().moveTo(bounds.centerX(), bounds.centerY());
+            ctx.input().mouseDown(bounds.centerX(), bounds.centerY(), Keys.MOUSE_LEFT);
+            ctx.input().mouseUp(bounds.centerX(), bounds.centerY(), Keys.MOUSE_LEFT);
+        }
     }
 
     /**
@@ -725,15 +719,6 @@ public class PrefabVariantsScenario implements UIScenario {
         return false;
     }
 
-    private static List<File> opened(TestContext ctx) {
-        return ctx.get(OPENED);
-    }
-
-    private static boolean sameBytes(TestContext ctx) {
-        byte[] before = ctx.get(MODEL_BYTES);
-        return java.util.Arrays.equals(before, readBytes(PrefabLoader.fileFor(ctx.get(MODEL))));
-    }
-
     private static byte[] readBytes(File file) {
         try {
             return Files.readAllBytes(file.toPath());
@@ -745,6 +730,12 @@ public class PrefabVariantsScenario implements UIScenario {
     private static void closeDialogs(TestContext ctx) {
         for (var dialog : ctx.query().type(Dialog.class).list()) {
             ((Dialog) dialog.element()).close();
+        }
+    }
+
+    private static void closeMenus(TestContext ctx) {
+        for (var menu : ctx.query().type(com.lowdragmc.lowdraglib2.gui.ui.elements.Menu.class).list()) {
+            menu.element().removeSelf();
         }
     }
 
