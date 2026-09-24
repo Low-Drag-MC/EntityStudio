@@ -9,7 +9,9 @@ import org.joml.Vector3f;
 /**
  * A Minecraft entity, as something the solver can push.
  *
- * <p><b>The sweep is {@code Entity.move(MoverType.SELF, …)} and nothing else.</b> That single line
+ * <p><b>For a body standing the world's way up, the sweep is {@code Entity.move(MoverType.SELF, …)}
+ * and nothing else</b> (a body turned onto a wall has its own — {@link #sweep(Vector3f,
+ * org.joml.Vector3fc, SweepResult)}, doc 43 R9.4 — since vanilla's can only step up +y). That single line
  * is the reason this project rewrites the velocity integrator and not the collider: everything
  * vanilla does inside {@code move} — swept collision, step-up, slipperiness, cobwebs, honey,
  * {@code checkInsideBlocks}, pressure plates, footstep sounds, {@code GameEvent}s, fall damage,
@@ -82,9 +84,9 @@ public final class EntityMovementTarget implements IMovementTarget {
      * the slowdown a cobweb or a berry bush leaves for the next move, applied per axis of the body's
      * frame; fall distance counted along -up and spent on landing ({@code checkFallDamage} →
      * {@code fallOn}); the block under the feet along -up stepped on; and every block the body is in
-     * given its touch ({@code checkInsideBlocks} — honey, bubble columns, pressure plates, portals).
-     * ⏳ Not yet: a slime block's or a bed's bounce ({@code updateEntityAfterFallOn} writes the world's
-     * y), footsteps and their vibrations, the fire checks.
+     * given its touch ({@code checkInsideBlocks} — honey, bubble columns, pressure plates, portals);
+     * and the block it lands on turning its fall round along its up ({@link #landOn}).
+     * ⏳ Not yet: footsteps and their vibrations, the fire checks.
      */
     @Override
     public void sweep(Vector3f delta, org.joml.Vector3fc up, SweepResult out) {
@@ -163,10 +165,51 @@ public final class EntityMovementTarget implements IMovementTarget {
         if (entity.isRemoved()) {
             return;
         }
+        if (result.verticalCollision) {
+            landOn(entity, up, () -> state.getBlock().updateEntityAfterFallOn(entity.level(), entity));
+        }
         if (result.onGround) {
             state.getBlock().stepOn(entity.level(), under, state, entity);
         }
         vanilla.entitystudio$tryCheckInsideBlocks();
+    }
+
+    /**
+     * <b>The block a body has just landed on has its say</b> ({@code updateEntityAfterFallOn}): a slime
+     * block turns the fall round, a bed turns part of it round, anything else stops it. What it did
+     * <i>beyond</i> stopping the fall goes to the mover as a push ({@code absorbBlockPush}) — the
+     * solver stops a landing body by itself, and anything more written into {@code deltaMovement}
+     * from inside the sweep is otherwise recorded as the mover's own and written over the next tick.
+     * Measured before this: a driven pig dropped four blocks onto slime rose 0.0.
+     *
+     * <p>The block's rule is about the world's y. A turned body hands it its velocity in its own
+     * frame, its up as y, and takes the answer back out of it — so a slime wall bounces a body back
+     * off the wall, not up the world.
+     *
+     * @param rule the block's rule, which reads and writes the entity's {@code deltaMovement}
+     */
+    public static void landOn(Entity entity, org.joml.Vector3fc up, Runnable rule) {
+        boolean turned = !com.lowdragmc.entitystudio.core.movement.MovementUtils.isWorldUp(up);
+        Vector3f v = new Vector3f();
+        if (turned) {
+            Vec3 world = entity.getDeltaMovement();
+            com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal(up, v.set(world.x, world.y, world.z));
+            entity.setDeltaMovement(v.x, v.y, v.z);
+        }
+        Vec3 before = entity.getDeltaMovement();
+        rule.run();
+        Vec3 after = entity.getDeltaMovement();
+        // an ordinary landing keeps what is across and stops what is along
+        Vector3f push = new Vector3f((float) (after.x - before.x), (float) after.y, (float) (after.z - before.z));
+        if (turned) {
+            com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(up, push);
+            com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(up, v.set(after.x, after.y, after.z));
+            entity.setDeltaMovement(v.x, v.y, v.z);
+        }
+        MovementComponent mover = DrivenEntities.drivingMover(entity);
+        if (mover != null) {
+            mover.absorbBlockPush(new Vec3(push.x, push.y, push.z));
+        }
     }
 
     /**

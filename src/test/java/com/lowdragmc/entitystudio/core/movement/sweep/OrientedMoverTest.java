@@ -37,13 +37,7 @@ class OrientedMoverTest {
     /** Runs {@code c} with the whole world turned so that up is {@code up}, and turns the answer back. */
     private static Answer run(Case c, Vector3f up) {
         int[][] r = rotation(up);
-        BoxList world = new BoxList();
-        for (double[] b : c.boxes) {
-            double[] lo = turn(r, b[0], b[1], b[2]);
-            double[] hi = turn(r, b[3], b[4], b[5]);
-            world.add(Math.min(lo[0], hi[0]), Math.min(lo[1], hi[1]), Math.min(lo[2], hi[2]),
-                    Math.max(lo[0], hi[0]), Math.max(lo[1], hi[1]), Math.max(lo[2], hi[2]));
-        }
+        BoxList world = world(r, c.boxes);
         Quaternionf frame = MovementUtils.worldToGravity(up, new Quaternionf());
         OrientedBox box = new OrientedBox().standing(0, 0, 0, frame, 0.3, 0.9);
         double[] d = turn(r, c.dx, c.dy, c.dz);
@@ -52,6 +46,18 @@ class OrientedMoverTest {
         double[] back = turnBack(r, result.mx, result.my, result.mz);
         return new Answer(back[0], back[1], back[2], result.horizontalCollision, result.verticalCollision,
                 result.onGround, result.steppedUp);
+    }
+
+    /** The blocks of a world written standing up, turned by {@code r}. */
+    private static BoxList world(int[][] r, double[][] boxes) {
+        BoxList world = new BoxList();
+        for (double[] b : boxes) {
+            double[] lo = turn(r, b[0], b[1], b[2]);
+            double[] hi = turn(r, b[3], b[4], b[5]);
+            world.add(Math.min(lo[0], hi[0]), Math.min(lo[1], hi[1]), Math.min(lo[2], hi[2]),
+                    Math.max(lo[0], hi[0]), Math.max(lo[1], hi[1]), Math.max(lo[2], hi[2]));
+        }
+        return world;
     }
 
     /** The frame as a matrix of whole numbers: a quarter turn in floats is a hair off, a block is not. */
@@ -101,6 +107,43 @@ class OrientedMoverTest {
             assertFalse(a.horizontal, up);
             assertFalse(a.stepped, up);
         });
+    }
+
+    /**
+     * ⭐⭐ Where a body lands it rests on the floor, not in it: the next move off the floor is all
+     * made, and meets nothing — a jump, a bounce.
+     *
+     * <p>It used to land a skin deep, and the move after began by being pushed out: it made a little
+     * more along its up than it asked, which is how a collision along up is told, and the solver
+     * dropped the upward velocity as it does for a head meeting a ceiling. Every jump and every
+     * bounce off a surface a turned body had landed on died after one tick — found by a slime wall
+     * that bounced a body half a block (doc 43, R9.5).
+     */
+    @Test
+    void aBodyThatLandedLeavesTheFloorFreely() {
+        for (Vector3f up : UPS) {
+            String at = "up " + up;
+            int[][] r = rotation(up);
+            BoxList world = world(r, new double[][]{FLOOR});
+            Quaternionf frame = MovementUtils.worldToGravity(up, new Quaternionf());
+            double[] air = turn(r, 0, 0.5, 0);
+            OrientedBox box = new OrientedBox().standing(air[0], air[1], air[2], frame, 0.3, 0.9);
+            OrientedMover.Result result = new OrientedMover.Result();
+
+            double[] fall = turn(r, 0, -1, 0);
+            OrientedMover.move(box, world, fall[0], fall[1], fall[2], 0.6, false, result);
+            assertTrue(result.onGround, at + ": landed");
+            assertEquals(-0.5, turnBack(r, result.mx, result.my, result.mz)[1], 1e-12, at + ": on it, not in it");
+
+            double[] jump = turn(r, 0, 0.4, 0.1);
+            OrientedMover.move(box, world, jump[0], jump[1], jump[2], 0.6, true, result);
+            double[] made = turnBack(r, result.mx, result.my, result.mz);
+            assertEquals(0.4, made[1], 1e-12, at + ": all of the jump made");
+            assertEquals(0.1, made[2], 1e-12, at);
+            assertFalse(result.verticalCollision, at + ": and nothing met along up");
+            assertFalse(result.horizontalCollision, at);
+            assertFalse(result.onGround, at);
+        }
     }
 
     /** Into a wall: stopped at it, across blocked, still on the ground. */

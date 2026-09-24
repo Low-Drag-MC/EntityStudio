@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import net.minecraft.world.entity.Entity;
@@ -233,6 +235,52 @@ public abstract class EntityMixin implements IESEntity {
         callback.setReturnValue(new net.minecraft.world.phys.AABB(
                 box.x - box.reach(0), box.y - box.reach(1), box.z - box.reach(2),
                 box.x + box.reach(0), box.y + box.reach(1), box.z + box.reach(2)));
+    }
+
+    /**
+     * <b>What a body stands on is under its feet along its down</b> (doc 43, R9.5). The one method
+     * behind {@code getOnPos}, {@code getOnPosLegacy} and {@code getBlockPosBelowThatAffectsMyMovement},
+     * so whatever asks the entity what it is standing on hears the wall a body stands on: the
+     * particles a sprint kicks up, the block an advancement's "stepping on" matches, the ground a
+     * warden or a breeze reads.
+     *
+     * <p>⚠️ Without vanilla's supporting block ({@code mainSupportingBlockPos}), which is found under
+     * the world box — for a turned body, under whatever it happens to be beside.
+     */
+    @Inject(method = "getOnPos(F)Lnet/minecraft/core/BlockPos;", at = @At("HEAD"), cancellable = true)
+    private void entitystudio$standsOnWhatIsUnderItsFeet(
+            float below,
+            org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<net.minecraft.core.BlockPos> callback) {
+        org.joml.Vector3f up = entitystudio$turnedUp();
+        if (up == null) {
+            return;
+        }
+        Entity self = (Entity) (Object) this;
+        callback.setReturnValue(net.minecraft.core.BlockPos.containing(self.getX() - up.x * below,
+                self.getY() - up.y * below, self.getZ() - up.z * below));
+    }
+
+    /**
+     * <b>What the block a driven body lands on does to it</b> — a slime block's bounce, a bed's —
+     * reaches the mover ({@code EntityMovementTarget.landOn}).
+     *
+     * <p>The same shape of problem as {@link #entitystudio$absorbWhatTheBlocksDid} and a different
+     * moment: {@code updateEntityAfterFallOn} runs inside the mover's own {@code Entity.move} but
+     * before {@code checkInsideBlocks}, outside that bracket, so the bounce was recorded as the
+     * mover's own velocity and written over on the next tick.
+     */
+    @WrapOperation(method = "move", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/level/block/Block;updateEntityAfterFallOn(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/world/entity/Entity;)V"))
+    private void entitystudio$landingReachesTheMover(net.minecraft.world.level.block.Block block,
+                                                     net.minecraft.world.level.BlockGetter level,
+                                                     Entity entity, Operation<Void> original) {
+        if (!com.lowdragmc.entitystudio.runtime.movement.DrivenEntities.isDriven(entity)) {
+            original.call(block, level, entity);
+            return;
+        }
+        com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget.landOn(entity,
+                com.lowdragmc.entitystudio.core.movement.MovementUtils.WORLD_UP,
+                () -> original.call(block, level, entity));
     }
 
     @Inject(method = "checkInsideBlocks", at = @At("TAIL"))

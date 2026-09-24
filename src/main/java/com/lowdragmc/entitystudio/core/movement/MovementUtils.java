@@ -351,6 +351,9 @@ public final class MovementUtils {
 
     // ---- gravity and up (doc 43) ----
 
+    /** The world's up, for the callers that have no body's to hand over. */
+    public static final Vector3fc WORLD_UP = new Vector3f(0f, 1f, 0f);
+
     /**
      * Whether {@code up} is exactly the world's — the case every body is in until something
      * overrides its gravity, and the one that takes no turning into a frame of its own.

@@ -41,6 +41,42 @@ class BoxCastTest {
         assertEquals(0.0, hit.nx, EPS);
     }
 
+    /**
+     * ⭐ A sweep stops where the faces meet, not a skin into what it met: a body comes to rest where
+     * its sweep stopped, and resting inside what it landed on made its next move start inside it —
+     * see {@code OrientedMoverTest.aBodyThatLandedLeavesTheFloorFreely}.
+     */
+    @Test
+    void aSweepStopsWhereTheFacesMeet() {
+        SweepHit hit = new SweepHit();
+        assertTrue(BoxCast.cast(upright(), 0, -1, 0, -1, -1.5, -1, 1, -0.5, 1, hit));
+        assertEquals(0.5, hit.time, 1e-12);
+        assertTrue(BoxCast.cast(body(new Vector3f(1f, 0f, 0f)), -1, 0, 0, -1.25, -1, -1, -0.25, 1, 1, hit));
+        assertEquals(0.25, hit.time, 1e-12);
+    }
+
+    /**
+     * No deeper than the skin is touching, whichever way the box then goes: leaving and sliding meet
+     * nothing, and only closing is a touch — at once, and not from inside.
+     */
+    @Test
+    void touchingIsNotInsideWhicheverWayItMoves() {
+        SweepHit hit = new SweepHit();
+        for (double sunk : new double[]{0.0, BoxCast.SKIN * 0.5}) {
+            OrientedBox box = upright().offset(0, -sunk, 0);
+            assertFalse(BoxCast.cast(box, 0, 0.4, 0, -5, -1, -5, 5, 0, 5, hit), sunk + ": leaving");
+            assertFalse(BoxCast.cast(box, 0.4, 0, 0.1, -5, -1, -5, 5, 0, 5, hit), sunk + ": sliding");
+            assertFalse(BoxCast.cast(box, 0.4, 0.01, 0, -5, -1, -5, 5, 0, 5, hit), sunk + ": sliding off");
+            assertTrue(BoxCast.cast(box, 0.4, -0.01, 0, -5, -1, -5, 5, 0, 5, hit), sunk + ": closing");
+            assertFalse(hit.startPenetrating, sunk + ": from outside");
+            assertEquals(0.0, hit.time, 1e-12, sunk + ": at once");
+            assertEquals(1.0, hit.ny, EPS, sunk + ": the floor's face");
+        }
+        // and deeper than the skin is inside
+        assertTrue(BoxCast.cast(upright().offset(0, -BoxCast.SKIN * 3, 0), 0, 0.4, 0, -5, -1, -5, 5, 0, 5, hit));
+        assertTrue(hit.startPenetrating);
+    }
+
     /** A box standing on a floor slides along it — touching is not overlapping. */
     @Test
     void standingOnAFloorSlidesAlongIt() {

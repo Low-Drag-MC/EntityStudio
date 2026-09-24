@@ -3431,7 +3431,7 @@ public abstract class MovementComponent extends ESComponent
      *                     {@link MoveEnv#resimulating}
      */
     void sampleEnv(Entity entity, boolean resimulating) {
-        MoveEnvSampler.sample(entity, env, settings);
+        MoveEnvSampler.sample(entity, env, settings, state.up(new Vector3f()));
         env.assets = montageAssets();
         env.montages = montagePlayer();
         env.moveGraphs = moveGraphAssets();

@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
+import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
@@ -19,6 +20,8 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.AABB;
+import net.neoforged.neoforge.common.CommonHooks;
+import org.joml.Vector3fc;
 
 /**
  * Reads the world once per tick into a {@link MoveEnv}, so the solver never has to.
@@ -119,12 +122,18 @@ public final class MoveEnvSampler {
      * vines and anything else in {@code BlockTags.CLIMBABLE} answer the first question; only
      * scaffolding answers the second, which is the whole reason it is worth telling them apart.
      */
-    private static void sampleClimbable(Entity entity, MoveEnv env) {
+    private static void sampleClimbable(Entity entity, MoveEnv env, Vector3fc up) {
+        boolean upright = MovementUtils.isWorldUp(up);
+        // ⚠️ A turned body's feet are in the block a hair up its up from them. blockPosition()
+        // floors them, which for an up with any part pointing down an axis is the block it stands
+        // ON — on a ceiling, the ceiling
+        BlockPos feet = upright ? entity.blockPosition() : alongUp(entity, up, 1.0E-5);
+        BlockState at = entity.level().getBlockState(feet);
         if (entity instanceof LivingEntity living) {
-            // through the entity, so NeoForge's ladder hook and the trapdoor-as-ladder rule apply
-            env.climbable = living.onClimbable();
+            // through NeoForge's ladder hook either way, so the trapdoor-as-ladder rule applies
+            env.climbable = upright ? living.onClimbable()
+                    : CommonHooks.isLivingOnLadder(at, entity.level(), feet, living).isPresent();
         }
-        BlockState at = entity.level().getBlockState(entity.blockPosition());
         // scaffolding and ladders are climbable for anything, not just living entities
         if (!env.climbable) {
             env.climbable = at.is(Blocks.SCAFFOLDING) || at.is(BlockTags.CLIMBABLE);
@@ -213,11 +222,26 @@ public final class MoveEnvSampler {
         env.swimSpeedFactor = shed <= 1e-4f ? 1f : (1f - WATER_RETENTION) / shed;
     }
 
+    /** {@link #sample(Entity, MoveEnv, SharedSettings, Vector3fc)} for a body standing the world's way up. */
     public static void sample(Entity entity, MoveEnv env, SharedSettings settings) {
+        sample(entity, env, settings, MovementUtils.WORLD_UP);
+    }
+
+    /**
+     * @param up the body's up (doc 43). The ground it walks on is the block under its feet along
+     *           its down — on a wall, the wall — and the block it stands in is the one up its up
+     *           from them. The fluid it is in stays the world's: a fluid's surface is level in the
+     *           world whichever way the body stands, and Unreal's water is measured the same way,
+     *           along world Z under any gravity ({@code WaterMovementUtils.cpp:84-92},
+     *           {@code SwimmingMode.cpp:58/69}).
+     */
+    public static void sample(Entity entity, MoveEnv env, SharedSettings settings, Vector3fc up) {
         env.reset();
 
-        BlockPos below = BlockPos.containing(entity.getX(),
-                entity.getBoundingBox().minY - 0.5000001, entity.getZ());
+        // vanilla's getBlockPosBelowThatAffectsMyMovement: half a block under the feet
+        BlockPos below = MovementUtils.isWorldUp(up)
+                ? BlockPos.containing(entity.getX(), entity.getBoundingBox().minY - 0.5000001, entity.getZ())
+                : alongUp(entity, up, -0.5000001);
         var state = entity.level().getBlockState(below);
         env.groundFriction = state.getBlock().getFriction();
         // getBlockSpeedFactor is protected; the block below already tells us what we need, and
@@ -257,6 +281,12 @@ public final class MoveEnvSampler {
             env.gravity = 0f;
             env.descentGravity = 0f;
         }
-        sampleClimbable(entity, env);
+        sampleClimbable(entity, env, up);
+    }
+
+    /** The block {@code distance} up the body's up from its feet — down it, for a negative one. */
+    private static BlockPos alongUp(Entity entity, Vector3fc up, double distance) {
+        return BlockPos.containing(entity.getX() + up.x() * distance, entity.getY() + up.y() * distance,
+                entity.getZ() + up.z() * distance);
     }
 }

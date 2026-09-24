@@ -14,10 +14,10 @@ package com.lowdragmc.entitystudio.core.movement.sweep;
  * out along the axis it overlaps least on — the minimum translation, which is what Unreal's
  * {@code ComputePenetrationAdjustment} is handed.
  *
- * <p>⚠️ <b>Touching is not overlapping.</b> Every overlap is measured against the sum of the two
- * reaches less {@link #SKIN}, so a body resting on a floor slides along it rather than being reported
- * as already inside it on every step — vanilla's collider draws the line in the same place, with the
- * same epsilon ({@code Shapes.collide}).
+ * <p>⚠️ <b>Touching is not overlapping.</b> A sweep stops where the faces meet, and two boxes no
+ * deeper into each other than {@link #SKIN} are touching: a body resting on a floor slides along it,
+ * and leaves it, without being reported as inside it — vanilla's collider draws the line in the same
+ * place, with the same epsilon ({@code Shapes.collide}). Only closing on a touching box is a touch.
  *
  * <p>Pure arithmetic in doubles; the caller measures from wherever it likes, and small numbers are
  * the caller's to arrange (a sweep measures from where the body starts).
@@ -129,8 +129,16 @@ public final class BoxCast {
         }
 
         /**
-         * One axis: when the two boxes overlap along it. False when they never do within the sweep,
+         * One axis: when the two boxes touch along it. False when they never do within the sweep,
          * which settles the whole question.
+         *
+         * <p>⚠️⚠️ The touch is <b>exact</b> — the two faces meeting, gap zero — and the skin is only
+         * what decides whether boxes already that close count as inside each other. The touch used
+         * to be where they overlapped by the skin, so a body came to rest a skin deep in what it
+         * landed on and the next move began inside it: pushed out first, it made more than it was
+         * asked along its up, which read as meeting something, and the solver dropped the upward
+         * velocity of every jump and bounce off a surface the body had landed on. Measured: a body
+         * bounced off a slime wall rose half a block and stopped dead.
          */
         boolean test(double lx, double ly, double lz) {
             double[] a = box.axes;
@@ -138,9 +146,9 @@ public final class BoxCast {
                     + box.e1 * Math.abs(a[3] * lx + a[4] * ly + a[5] * lz)
                     + box.e2 * Math.abs(a[6] * lx + a[7] * ly + a[8] * lz);
             double reachB = hx * Math.abs(lx) + hy * Math.abs(ly) + hz * Math.abs(lz);
-            double reach = reachA + reachB - SKIN;
+            double reach = reachA + reachB;
             // where the other box is along the axis, and how the moving one travels along it: the
-            // gap between centres at time t is s - v·t, and they overlap while |s - v·t| < reach
+            // gap between centres at time t is s - v·t, and they touch once |s - v·t| is down to reach
             double s = cx * lx + cy * ly + cz * lz;
             double v = dx * lx + dy * ly + dz * lz;
             double overlap = reach - Math.abs(s);
@@ -152,9 +160,13 @@ public final class BoxCast {
                 outNy = -side * ly;
                 outNz = -side * lz;
             }
+            if (overlap <= SKIN && (Math.abs(v) < EPSILON || s * v <= 0.0)) {
+                // apart, or no closer than touching, and not closing: apart for the whole sweep.
+                // Touching is not overlapping, and leaving is never blocked
+                return false;
+            }
             if (Math.abs(v) < EPSILON) {
-                // not moving along this axis: apart for the whole sweep, or overlapping throughout
-                return overlap > 0.0;
+                return true;   // deeper than touching, and staying so
             }
             double t1 = (s - reach) / v;
             double t2 = (s + reach) / v;
@@ -179,8 +191,8 @@ public final class BoxCast {
             if (first > 1.0 || last < 0.0 || first > last) {
                 return false;
             }
-            if (first <= 0.0) {
-                // overlapping before moving at all: which way out, and how far
+            if (leastOverlap > SKIN) {
+                // inside it before moving at all, deeper than touching: which way out, and how far
                 out.startPenetrating = true;
                 out.time = 0.0;
                 out.nx = outNx;
@@ -189,8 +201,9 @@ public final class BoxCast {
                 out.depth = leastOverlap;
                 return true;
             }
+            // touching already and closing is a touch at once
             out.startPenetrating = false;
-            out.time = first;
+            out.time = Math.max(first, 0.0);
             out.nx = firstNx;
             out.ny = firstNy;
             out.nz = firstNz;

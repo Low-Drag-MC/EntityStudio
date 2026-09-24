@@ -4,7 +4,9 @@ A body whose up is not the world's is not moved by Entity.move: its box is stood
 swept here (BoxCast, the separating-axis test extended to time), moved under Entity.move's contract
 with Unreal Mover's machinery (OrientedMover: safe move, penetration resolve, slide, two-wall,
 step-up), and given what Entity.move does besides colliding (EntityMovementTarget: cobwebs, fall
-damage, stepOn, the blocks it is in).
+damage, the block it lands on, stepOn, the blocks it is in). And what is underfoot read along its
+down (MoveEnvSampler, EntityMixin.getOnPos), and a landing's bounce reaching the mover — upright
+bodies' too, which it never did.
 
     python tools/mutate_sweep.py             # the JUnit table
     python tools/mutate_sweep.py --gametest  # the GameTest table (one full run per entry)
@@ -25,6 +27,8 @@ BOX = SWEEP + "OrientedBox.java"
 LIST = SWEEP + "BoxList.java"
 TARGET = "src/main/java/com/lowdragmc/entitystudio/runtime/movement/EntityMovementTarget.java"
 ENTITY_MIXIN = "src/main/java/com/lowdragmc/entitystudio/mixin/EntityMixin.java"
+SAMPLER = "src/main/java/com/lowdragmc/entitystudio/runtime/movement/MoveEnvSampler.java"
+MOVER_COMPONENT = "src/main/java/com/lowdragmc/entitystudio/runtime/movement/MovementComponent.java"
 
 TESTS = ["*BoxCastTest*", "*OrientedMoverTest*"]
 
@@ -32,10 +36,34 @@ TESTS = ["*BoxCastTest*", "*OrientedMoverTest*"]
 MUTATIONS = [
     # ---- the cast ----
     (TESTS,
-     "touching counts as overlapping, so a body on a floor is stuck to it",
+     "a sweep stops a skin inside what it meets, so the next move starts inside it",
      CAST,
-     "            double reach = reachA + reachB - SKIN;",
-     "            double reach = reachA + reachB;"),
+     "            double reach = reachA + reachB;",
+     "            double reach = reachA + reachB - SKIN;"),
+
+    (TESTS,
+     "touching counts as overlapping, so a body a hair into a floor is stuck to it",
+     CAST,
+     "            if (overlap <= SKIN && (Math.abs(v) < EPSILON || s * v <= 0.0)) {",
+     "            if (overlap <= 0.0 && (Math.abs(v) < EPSILON || s * v <= 0.0)) {"),
+
+    (TESTS,
+     "leaving a box it touches is a touch",
+     CAST,
+     "            if (overlap <= SKIN && (Math.abs(v) < EPSILON || s * v <= 0.0)) {",
+     "            if (overlap <= SKIN && Math.abs(v) < EPSILON) {"),
+
+    (TESTS,
+     "a touch counts as starting inside",
+     CAST,
+     "            if (leastOverlap > SKIN) {",
+     "            if (leastOverlap > 0.0) {"),
+
+    (TESTS,
+     "closing on a box it touches is a touch before the sweep began",
+     CAST,
+     "            out.time = Math.max(first, 0.0);",
+     "            out.time = first;"),
 
     (TESTS,
      "the edge-to-edge axes are never looked at",
@@ -181,6 +209,70 @@ GAMETEST_MUTATIONS = [
      "        Entity self = (Entity) (Object) this;\n        var box = new",
      "        org.joml.Vector3f up = entitystudio$turnedUp();\n        if (true) {\n            return;\n        }\n"
      "        Entity self = (Entity) (Object) this;\n        var box = new"),
+
+    # ---- what is underfoot, along the body's down ----
+    ("a turned body's ground is read under it the world's way up",
+     SAMPLER,
+     "        BlockPos below = MovementUtils.isWorldUp(up)\n",
+     "        BlockPos below = true\n"),
+
+    ("a turned body's ground is read over its feet",
+     SAMPLER,
+     "                : alongUp(entity, up, -0.5000001);",
+     "                : alongUp(entity, up, 0.5000001);"),
+
+    ("the mover samples every body as if it stood up",
+     MOVER_COMPONENT,
+     "        MoveEnvSampler.sample(entity, env, settings, state.up(new Vector3f()));",
+     "        MoveEnvSampler.sample(entity, env, settings);"),
+
+    ("a turned body's feet are in the block blockPosition floors them to",
+     SAMPLER,
+     "        BlockPos feet = upright ? entity.blockPosition() : alongUp(entity, up, 1.0E-5);",
+     "        BlockPos feet = entity.blockPosition();"),
+
+    ("a turned living body is asked vanilla's own ladder question",
+     SAMPLER,
+     "            env.climbable = upright ? living.onClimbable()\n"
+     "                    : CommonHooks.isLivingOnLadder(at, entity.level(), feet, living).isPresent();",
+     "            env.climbable = living.onClimbable();"),
+
+    ("what a turned body stands on is under it the world's way up",
+     ENTITY_MIXIN,
+     "        org.joml.Vector3f up = entitystudio$turnedUp();\n        if (up == null) {\n            return;\n        }\n"
+     "        Entity self = (Entity) (Object) this;\n        callback.setReturnValue(",
+     "        org.joml.Vector3f up = entitystudio$turnedUp();\n        if (true) {\n            return;\n        }\n"
+     "        Entity self = (Entity) (Object) this;\n        callback.setReturnValue("),
+
+    # ---- the landing: a slime block's bounce, a bed's ----
+    ("an upright body's landing never reaches its mover",
+     ENTITY_MIXIN,
+     "        if (!com.lowdragmc.entitystudio.runtime.movement.DrivenEntities.isDriven(entity)) {\n"
+     "            original.call(block, level, entity);",
+     "        if (true) {\n"
+     "            original.call(block, level, entity);"),
+
+    ("what a landing did is never handed over",
+     TARGET,
+     "            mover.absorbBlockPush(new Vec3(push.x, push.y, push.z));",
+     ""),
+
+    ("an ordinary landing is taken for a push",
+     TARGET,
+     "(float) (after.x - before.x), (float) after.y, (float) (after.z - before.z));",
+     "(float) (after.x - before.x), (float) (after.y - before.y), (float) (after.z - before.z));"),
+
+    ("a turned body lands by the world's y",
+     TARGET,
+     "        boolean turned = !com.lowdragmc.entitystudio.core.movement.MovementUtils.isWorldUp(up);\n"
+     "        Vector3f v = new Vector3f();",
+     "        boolean turned = false;\n"
+     "        Vector3f v = new Vector3f();"),
+
+    ("a turned body's landing never asks the block",
+     TARGET,
+     "        if (result.verticalCollision) {\n            landOn(",
+     "        if (false) {\n            landOn("),
 ]
 
 main = _mod.main

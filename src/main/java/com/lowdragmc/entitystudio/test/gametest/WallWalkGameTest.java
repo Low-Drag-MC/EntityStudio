@@ -3,13 +3,20 @@ package com.lowdragmc.entitystudio.test.gametest;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.movement.MoveEnvSampler;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LadderBlock;
+import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -34,21 +41,57 @@ public final class WallWalkGameTest {
     private WallWalkGameTest() {
     }
 
-    /** The wall: stone at x = 4, three high and three wide, its face toward -x at x = 4. */
+    /** The wall: stone at x = 4, five high and three wide, its face toward -x at x = 4. */
     private static void buildWall(GameTestHelper helper) {
-        for (int y = 2; y <= 5; y++) {
-            for (int z = 0; z <= 2; z++) {
-                helper.setBlock(new BlockPos(4, y, z), Blocks.STONE);
+        buildWall(helper, 4, 1, Blocks.STONE);
+    }
+
+    /**
+     * A wall of {@code block} at {@code x}, from y = 3 to 7 and three wide about {@code z}.
+     *
+     * <p>⚠️ <b>Everything a wall test puts a body near starts at y = 3</b>, above the barriers
+     * GameTest rings every structure with at y = 1..2 — this test's own at x = ±1, z = ±1, and the
+     * next row's, seven blocks on in z, at our z = 6..8. A soul sand wall about z = 6 whose body hung
+     * down to y = 2.5 landed on the next row's barrier at x = 1, a block short of the wall, and read
+     * that as the ground.
+     */
+    private static void buildWall(GameTestHelper helper, int x, int z, Block block) {
+        for (int y = 3; y <= 7; y++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                helper.setBlock(new BlockPos(x, y, z + dz), block);
             }
         }
     }
 
     /** A studio entity in the air before the wall, pulled toward it: its up is -x. */
     private static StudioEntity pulledAtTheWall(GameTestHelper helper) {
-        buildWall(helper);
-        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 3, 1));
+        return pulledAtAWallOf(helper, 1, Blocks.STONE);
+    }
+
+    /** {@link #pulledAtTheWall}, at a wall of {@code block} about {@code z}. */
+    private static StudioEntity pulledAtAWallOf(GameTestHelper helper, int z, Block block) {
+        buildWall(helper, 4, z, block);
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 4, z));
         MoverPrefabs.give(entity);
         entity.movement().setGravityOverride(true, new Vector3f(MoveEnv.VANILLA_GRAVITY, 0f, 0f));
+        return entity;
+    }
+
+    /**
+     * A body pulled at a wall of {@code block} on the -x side, about {@code z}: its up is +x and its
+     * feet land on the wall's face at x = 1.
+     *
+     * <p>⚠️ <b>The side the tests about the ground under a turned body have to use.</b> On the +x
+     * wall the feet are on its face at x = 4, and flooring 4.0 lands in the wall — so whatever reads
+     * "the block under the feet" the world's way up finds the wall there by accident, and a mover
+     * that never told its sampler which way was up passed every such test. Here flooring lands in
+     * the air beside the wall, and only the body's own down reaches it.
+     */
+    private static StudioEntity pulledWestAtAWallOf(GameTestHelper helper, int z, Block block) {
+        buildWall(helper, 0, z, block);
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 4, z));
+        MoverPrefabs.give(entity);
+        entity.movement().setGravityOverride(true, new Vector3f(-MoveEnv.VANILLA_GRAVITY, 0f, 0f));
         return entity;
     }
 
@@ -189,6 +232,180 @@ public final class WallWalkGameTest {
         assertTrue(helper, "slowed in the web: " + stuck + " against " + free, stuck < free * 0.5);
         assertEq(helper, "and still on the wall", wallFace(helper), entity.getX(), 1e-3);
         helper.succeed();
+    }
+
+    /**
+     * ⭐ What a body on a wall walks on is the wall (doc 43, R9.5): the block its friction and its
+     * speed come from is the one under its feet along its down, and the block it stands in is the
+     * one up its up from them — which on a ceiling is not the block {@code blockPosition()} floors
+     * its feet to, the ceiling itself.
+     *
+     * <p>The sampler with the up handed to it; that a mover hands it the body's own is
+     * {@link #aSoulSandWallSlowsAWalkAlongIt}'s.
+     */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void theSamplerReadsATurnedBodysGroundAlongItsDown(GameTestHelper helper) {
+        // walls on the -x side, their faces toward +x at x = 1: an up of +x, whose feet floor to the
+        // air beside the wall rather than into it
+        helper.setBlock(new BlockPos(0, 3, 1), Blocks.ICE);
+        helper.setBlock(new BlockPos(0, 3, 3), Blocks.SOUL_SAND);
+        // a ceiling, and a ladder hung under it on a block of its own
+        helper.setBlock(new BlockPos(5, 6, 5), Blocks.STONE);
+        helper.setBlock(new BlockPos(6, 5, 5), Blocks.STONE);
+        helper.setBlock(new BlockPos(5, 5, 5),
+                Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.WEST));
+        StudioEntity body = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 3, 1));
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(3, 3, 5));
+        MoveEnv env = new MoveEnv();
+        SharedSettings settings = SharedSettings.defaults();
+        Vector3f east = new Vector3f(1f, 0f, 0f);
+
+        body.setPos(helper.absoluteVec(new Vec3(1.0, 3.5, 1.5)));
+        MoveEnvSampler.sample(body, env, settings, east);
+        assertEq(helper, "the ice under its feet", Blocks.ICE.getFriction(), env.groundFriction, 1e-6f);
+
+        body.setPos(helper.absoluteVec(new Vec3(1.0, 3.5, 3.5)));
+        MoveEnvSampler.sample(body, env, settings, east);
+        assertEq(helper, "the soul sand under its feet", 0.4f, env.blockSpeedFactor, 1e-6f);
+
+        Vector3f down = new Vector3f(0f, -1f, 0f);
+        body.setPos(helper.absoluteVec(new Vec3(5.5, 6.0, 5.5)));
+        MoveEnvSampler.sample(body, env, settings, down);
+        assertTrue(helper, "on the ceiling, standing in the ladder under it", env.climbable);
+        pig.setPos(helper.absoluteVec(new Vec3(5.5, 6.0, 5.5)));
+        MoveEnvSampler.sample(pig, env, settings, down);
+        assertTrue(helper, "a pig on the ceiling as well", env.climbable);
+
+        // ⚠️ And a living body through NeoForge's ladder hook, which is more than the climbable tag:
+        // an open trapdoor over a ladder facing its way is a ladder there (TrapDoorBlock.isLadder), and
+        // is not in the tag — so only the hook, asked about the block the feet are in, can say so
+        helper.setBlock(new BlockPos(5, 6, 3), Blocks.STONE);
+        helper.setBlock(new BlockPos(6, 4, 3), Blocks.STONE);
+        helper.setBlock(new BlockPos(5, 4, 3),
+                Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.WEST));
+        helper.setBlock(new BlockPos(5, 5, 3), Blocks.OAK_TRAPDOOR.defaultBlockState()
+                .setValue(TrapDoorBlock.FACING, Direction.WEST).setValue(TrapDoorBlock.OPEN, true));
+        pig.setPos(helper.absoluteVec(new Vec3(5.5, 6.0, 3.5)));
+        MoveEnvSampler.sample(pig, env, settings, down);
+        assertTrue(helper, "on the ceiling, in an open trapdoor over a ladder", env.climbable);
+        helper.succeed();
+    }
+
+    /**
+     * A soul sand wall slows a body walking along it as soul sand underfoot does, against the same
+     * body on stone — the mover sampling what is under the feet along the body's down.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aSoulSandWallSlowsAWalkAlongIt(GameTestHelper helper) {
+        StudioEntity onStone = pulledWestAtAWallOf(helper, 3, Blocks.STONE);
+        StudioEntity onSoulSand = pulledWestAtAWallOf(helper, 6, Blocks.SOUL_SAND);
+        tick(onStone, 40);
+        tick(onSoulSand, 40);
+
+        double free = walkUp(onStone, onStone.movement(), 8);
+        double slowed = walkUp(onSoulSand, onSoulSand.movement(), 8);
+        assertTrue(helper, "slowed on the soul sand: " + slowed + " against " + free,
+                slowed < free * 0.6 && slowed > 0.1);
+        helper.succeed();
+    }
+
+    /** And an ice wall is slippery: let go, and a body on it slides on where one on stone stops. */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void anIceWallIsSlippery(GameTestHelper helper) {
+        StudioEntity onStone = pulledWestAtAWallOf(helper, 3, Blocks.STONE);
+        StudioEntity onIce = pulledWestAtAWallOf(helper, 6, Blocks.ICE);
+        tick(onStone, 40);
+        tick(onIce, 40);
+
+        float onStoneAfter = speedAfterLettingGo(onStone);
+        float onIceAfter = speedAfterLettingGo(onIce);
+        assertTrue(helper, "stopped on stone, " + onStoneAfter + " blocks/s", onStoneAfter < 0.3f);
+        assertTrue(helper, "still sliding on ice, " + onIceAfter + " blocks/s", onIceAfter > 1.0f);
+        helper.succeed();
+    }
+
+    /** Its speed along the wall three ticks after six ticks of walking up it. */
+    private static float speedAfterLettingGo(StudioEntity entity) {
+        walkUp(entity, entity.movement(), 6);
+        tick(entity, 3);
+        return entity.movement().horizontalSpeed();
+    }
+
+    /**
+     * And the entity says so to vanilla: what it stands on ({@code getOnPos}, behind every "what is
+     * under this entity" question) is the wall.
+     *
+     * <p>⚠️ On the -x wall ({@link #pulledWestAtAWallOf}), and about z = 5, clear of the barriers
+     * GameTest rings the structure with at x = ±1, z = ±1 and y = 1..2 — at z = 1 the body landed on
+     * the one at x = 1 instead.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyOnAWallStandsOnTheWall(GameTestHelper helper) {
+        StudioEntity entity = pulledWestAtAWallOf(helper, 5, Blocks.GOLD_BLOCK);
+        tick(entity, 40);
+
+        assertEq(helper, "standing on it", MovementModes.WALKING, entity.movement().state().modeId);
+        assertEq(helper, "feet on its face", helper.absolutePos(new BlockPos(1, 0, 0)).getX(),
+                entity.getX(), 1e-4);
+        assertTrue(helper, "and on the wall, says the entity: " + entity.getBlockStateOn(),
+                entity.getBlockStateOn().is(Blocks.GOLD_BLOCK));
+        helper.succeed();
+    }
+
+    /**
+     * A slime wall bounces a body that falls onto it back the way it came — along its up, which is
+     * the way it fell, not up the world ({@code SlimeBlock.updateEntityAfterFallOn} turns round the
+     * world's y).
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aSlimeWallBouncesABodyBackOffIt(GameTestHelper helper) {
+        StudioEntity entity = pulledAtAWallOf(helper, 5, Blocks.SLIME_BLOCK);
+        double face = wallFace(helper);
+
+        double rose = VanillaMovementGameTest.riseAfterLanding(entity, () -> face - entity.getX());
+        assertTrue(helper, "back off the wall after landing on it: " + rose, rose > 1.0);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ A body on a wall jumps off it as high as a body on the floor jumps off that — not one tick of
+     * its jump and then nothing. Its sweep used to leave it a skin inside the wall it had landed on,
+     * and the push back out read as a head meeting a ceiling ({@code BoxCast}).
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyJumpsOffAWallAsHighAsOffTheFloor(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity onTheWall = pulledAtAWallOf(helper, 3, Blocks.STONE);
+        // ⚠️ Clear of every barrier ring at y = 1..2 — (6, 2, 6) is inside the diagonal neighbour's
+        StudioEntity onTheFloor = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 2, 5));
+        MoverPrefabs.give(onTheFloor);
+        tick(onTheWall, 40);
+        tick(onTheFloor, 40);
+        double face = wallFace(helper);
+        double floor = helper.absolutePos(new BlockPos(3, 2, 5)).getY();
+
+        double offTheWall = jumpHeight(onTheWall, () -> face - onTheWall.getX());
+        double offTheFloor = jumpHeight(onTheFloor, () -> onTheFloor.getY() - floor);
+        assertTrue(helper, "it jumped off the floor at all: " + offTheFloor, offTheFloor > 0.8);
+        assertEq(helper, "as high off the wall as off the floor", offTheFloor, offTheWall, 0.02);
+        helper.succeed();
+    }
+
+    /** The highest {@code height} reaches in the second and a half after a jump is asked for. */
+    private static double jumpHeight(StudioEntity body, java.util.function.DoubleSupplier height) {
+        double highest = 0.0;
+        for (int i = 0; i < 30; i++) {
+            body.movement().setIntentFlag(com.lowdragmc.entitystudio.core.movement.MoveFlags.JUMP, i < 2);
+            ESGameTestHelpers.tick(body);
+            highest = Math.max(highest, height.getAsDouble());
+        }
+        return highest;
     }
 
     /** How far up the wall a body walks in {@code ticks}, from wherever it is. */

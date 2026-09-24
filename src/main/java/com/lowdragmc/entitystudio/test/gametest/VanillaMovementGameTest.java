@@ -447,4 +447,45 @@ public final class VanillaMovementGameTest {
         assertEq(helper, "at the effect's own speed", 1f, mover.state().velocity.y, 0.1f);
         helper.succeed();
     }
+
+    /**
+     * <b>A driven body that falls onto slime bounces</b>, as any entity does:
+     * {@code SlimeBlock.updateEntityAfterFallOn} turns the fall round, from inside the mover's own
+     * {@code Entity.move}.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aDrivenBodyBouncesOnSlime(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        // ⚠️ Clear of x = ±1 and z = ±1, where GameTest rings the structure in barriers two high:
+        // a pig dropped at (1, 6, 1) lands on the one at (1, 2, 1) and never reaches the slime
+        helper.setBlock(new BlockPos(5, 1, 5), Blocks.SLIME_BLOCK);
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(5, 6, 5));
+        MoverPrefabs.give(pig);
+        double slime = helper.absolutePos(new BlockPos(5, 2, 5)).getY();
+
+        double rose = riseAfterLanding(pig, () -> pig.getY() - slime);
+        assertTrue(helper, "four blocks down, and back up again: rose " + rose, rose > 1.5);
+        helper.succeed();
+    }
+
+    /**
+     * How far {@code height} climbs again once it has come down to the ground — the ground being
+     * where it first stops falling, within a few hundredths.
+     */
+    static double riseAfterLanding(net.minecraft.world.entity.Entity body,
+                                   java.util.function.DoubleSupplier height) {
+        boolean landed = false;
+        double highest = 0.0;
+        for (int i = 0; i < 100; i++) {
+            ESGameTestHelpers.tick(body);
+            double now = height.getAsDouble();
+            if (!landed) {
+                landed = now < 0.05;
+            } else {
+                highest = Math.max(highest, now);
+            }
+        }
+        return landed ? highest : -1.0;
+    }
 }
