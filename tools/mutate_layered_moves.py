@@ -18,6 +18,7 @@ MOVE_TO = LAYERED + "MoveToMove.java"
 MOVE_TO_DYNAMIC = LAYERED + "MoveToDynamicMove.java"
 RADIAL = LAYERED + "RadialImpulseMove.java"
 LAUNCH = LAYERED + "LaunchMove.java"
+JUMP_TO = LAYERED + "JumpToMove.java"
 VECTOR_CURVE = LAYERED + "VectorCurve.java"
 REGISTRY = LAYERED + "LayeredMoves.java"
 BLEND_CURVE = "src/main/java/com/lowdragmc/entitystudio/core/blend/BlendCurve.java"
@@ -25,6 +26,7 @@ MOVER = "src/main/java/com/lowdragmc/entitystudio/runtime/movement/MovementCompo
 
 MOVES_TESTS = "*UeBasicLayeredMovesTest*"
 BOOTSTRAP_TESTS = "*LayeredMovesBootstrapTest*"
+JUMP_TESTS = "*JumpMovesTest*"
 
 # (suites, label, path, old, new)
 MUTATIONS = [
@@ -191,6 +193,19 @@ MUTATIONS = [
      VECTOR_CURVE,
      "        return keys >= 1 && keys <= MAX_KEYS;",
      "        return keys >= 1;"),
+
+    # ---- JumpTo reads its curves as drawn ----
+    (JUMP_TESTS,
+     "a jump to reads its height profile through a blend's clamp",
+     JUMP_TO,
+     "            profile = heightProfile.valueAcross(fraction);",
+     "            profile = heightProfile.apply(fraction);"),
+
+    (JUMP_TESTS,
+     "a jump to reads its pace through a blend's clamp",
+     JUMP_TO,
+     "        return timeMapping == null ? fraction : timeMapping.valueAcross(fraction);",
+     "        return timeMapping == null ? fraction : timeMapping.apply(fraction);"),
 
     # ---- the registry ----
     (BOOTSTRAP_TESTS,

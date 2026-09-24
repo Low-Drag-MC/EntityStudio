@@ -188,6 +188,44 @@ class JumpMovesTest {
         return slow;
     }
 
+    /**
+     * ⚠️ <b>A profile already in blocks is read as drawn</b> — a negative height says so, Unreal's rule —
+     * so a three-block hump peaks at three blocks. Read through a blend's clamp it could never pass one.
+     */
+    @Test
+    void aHeightProfileInBlocksIsReadAsDrawn() {
+        JumpToMove move = JumpToMove.of(0f, -1f, 0.5f);
+        move.heightProfile = new BlendCurve(Interpolation.LINEAR,
+                new float[]{0f, 0.5f, 1f}, new float[]{0f, 3f, 0f});
+        LayeredMoveGroup group = new LayeredMoveGroup();
+        group.add(move);
+
+        float highest = 0f;
+        float height = 0f;
+        for (int tick = 0; tick < 10; tick++) {
+            generate(group, 0.05f);
+            height += out.velocity.y * 0.05f;
+            highest = Math.max(highest, height);
+        }
+        assertEquals(3f, highest, 1e-3f);
+    }
+
+    /** A pace that dips below the start — a wind-up — draws the body back first, as drawn. */
+    @Test
+    void aPaceThatDipsDrawsTheBodyBackFirst() {
+        JumpToMove move = JumpToMove.of(4f, 1f, 1f);
+        move.timeMapping = new BlendCurve(Interpolation.LINEAR,
+                new float[]{0f, 0.2f, 1f}, new float[]{0f, -0.2f, 1f});
+        LayeredMoveGroup group = new LayeredMoveGroup();
+        group.add(move);
+        float travelled = 0f;
+        for (int tick = 0; tick < 4; tick++) {
+            generate(group, 0.05f);
+            travelled += out.velocity.z * 0.05f;
+        }
+        assertTrue(travelled < -0.5f, "back before forward: " + travelled);
+    }
+
     /** It goes where the body is facing, unless it was told otherwise. */
     @Test
     void aJumpToFollowsTheBodyYawOrItsOwn() {

@@ -78,8 +78,8 @@ public final class JumpToMove extends LayeredMove {
     /**
      * How fast the body moves along the arc — <b>the hang-time knob</b>, see the class note.
      *
-     * <p>Null is linear. Sampled the way {@code AlphaBlend} samples a custom curve, which is what
-     * {@link BlendCurve#apply} is.
+     * <p>Null is linear. Read across its own keys and not clamped, as Unreal's
+     * {@code EvaluateFloatCurveAtFraction} reads it — {@link BlendCurve#valueAcross}.
      */
     @Nullable
     public BlendCurve timeMapping;
@@ -177,14 +177,16 @@ public final class JumpToMove extends LayeredMove {
     }
 
     private float mapped(float fraction) {
-        return timeMapping == null ? fraction : timeMapping.apply(fraction);
+        return timeMapping == null ? fraction : timeMapping.valueAcross(fraction);
     }
 
     /** The arc's height at a fraction of the way along it, in blocks. */
     private float heightAt(float fraction) {
         float profile;
         if (heightProfile != null) {
-            profile = heightProfile.apply(fraction);
+            // ⚠️ as drawn: a profile already in blocks (a negative jumpHeight) is a height, and one
+            // clamped to a blend's [0, 1] could never go above a block
+            profile = heightProfile.valueAcross(fraction);
         } else {
             float phi = 2f * fraction - 1f;
             profile = 1f - phi * phi;
