@@ -93,4 +93,13 @@ public interface IMovementTarget extends MoveExecutor {
         teleportTo(x, y, z);
         return true;
     }
+
+    /**
+     * {@link #teleportResolved(double, double, double)} for a body whose up is {@code up} (doc 43):
+     * a blocked destination is lifted along that, and the body tried there as it stands. The default
+     * is the world's way up, for a target that has nothing turned to try.
+     */
+    default boolean teleportResolved(double x, double y, double z, org.joml.Vector3fc up) {
+        return teleportResolved(x, y, z);
+    }
 }

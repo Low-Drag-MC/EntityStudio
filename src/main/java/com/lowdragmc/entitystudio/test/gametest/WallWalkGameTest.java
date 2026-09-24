@@ -565,6 +565,31 @@ public final class WallWalkGameTest {
         helper.succeed();
     }
 
+    /**
+     * A body on a wall teleported into the wall comes out of the wall's face — the resolve lifts a
+     * blocked destination along the body's up, and tries its box stood along that. Lifted up the
+     * world instead, it stayed in the wall for every try and the teleport was refused.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyTeleportedIntoItsWallComesOutOfTheFace(GameTestHelper helper) {
+        StudioEntity entity = pulledWestAtAWallOf(helper, 3, Blocks.STONE);
+        tick(entity, 40);
+        MovementComponent mover = entity.movement();
+
+        // a spot a little way into the wall, further up it
+        Vec3 into = helper.absoluteVec(new Vec3(0.6, 6.0, 3.5));
+        mover.queueInstantEffect(com.lowdragmc.entitystudio.core.movement.instant.TeleportEffect.to(
+                into.x, into.y, into.z));
+        tick(entity, 10);
+
+        assertEq(helper, "moved up the wall to where it was sent", into.y, entity.getY(), 1e-3);
+        assertEq(helper, "and standing on the face, out of the wall",
+                helper.absoluteVec(new Vec3(1.0, 0.0, 0.0)).x, entity.getX(), 1e-4);
+        assertEq(helper, "on it", MovementModes.WALKING, mover.state().modeId);
+        helper.succeed();
+    }
+
     /** How far up the wall a body walks in {@code ticks}, from wherever it is. */
     private static double walkUp(StudioEntity entity, MovementComponent mover, int ticks) {
         double start = entity.getY();

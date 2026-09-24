@@ -1656,7 +1656,7 @@ public abstract class MovementComponent extends ESComponent
             instantContext = new InstantMoveEffect.Context() {
                 @Override
                 public boolean teleportTo(double x, double y, double z) {
-                    if (aimed == null || !aimed.teleportResolved(x, y, z)) {
+                    if (aimed == null || !aimed.teleportResolved(x, y, z, state.up(new Vector3f()))) {
                         return false;
                     }
                     // the floor it was standing on is somewhere else now — Unreal's teleport

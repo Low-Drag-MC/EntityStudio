@@ -542,6 +542,37 @@ public final class EntityMovementTarget implements IMovementTarget {
     }
 
     /**
+     * {@inheritDoc}
+     *
+     * <p>The same resolve for a turned body (doc 43, R9.5): lifted along its own up, and tried with
+     * its box stood along that, against what its sweep collides with — a body teleported into the
+     * wall it walks on comes out of the wall's face, not up the wall.
+     */
+    @Override
+    public boolean teleportResolved(double x, double y, double z, org.joml.Vector3fc up) {
+        if (com.lowdragmc.entitystudio.core.movement.MovementUtils.isWorldUp(up)) {
+            return teleportResolved(x, y, z);
+        }
+        var frame = com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToGravity(up,
+                new org.joml.Quaternionf());
+        var box = new com.lowdragmc.entitystudio.core.movement.sweep.OrientedBox().standing(0, 0, 0, frame,
+                entity.getBbWidth() * 0.5, entity.getBbHeight() * 0.5);
+        Vector3f still = new Vector3f();
+        for (int step = 0; step <= RESOLVE_STEPS; step++) {
+            double lift = step * RESOLVE_STEP_HEIGHT;
+            double atX = x + up.x() * lift;
+            double atY = y + up.y() * lift;
+            double atZ = z + up.z() * lift;
+            collectObstacles(box, still, 0.0, atX, atY, atZ);
+            if (!OBSTACLES.get().sweep(box, 0.0, 0.0, 0.0, PROBE.get())) {
+                teleportTo(atX, atY, atZ);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * How far up a blocked destination may be lifted, and in what increments.
      *
      * <p>Upwards only, and not far. Searching outwards in every direction finds a spot for almost

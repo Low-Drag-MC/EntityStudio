@@ -309,6 +309,23 @@ GAMETEST_MUTATIONS = [
      "                || !((com.lowdragmc.entitystudio.mixin.PlayerInvoker) player).entitystudio$isStayingOnGroundSurface()",
      "                || !true"),
 
+    # ---- a teleport into something ----
+    ("a turned body's teleport is resolved the world's way up",
+     TARGET,
+     "        if (com.lowdragmc.entitystudio.core.movement.MovementUtils.isWorldUp(up)) {\n"
+     "            return teleportResolved(x, y, z);\n        }",
+     "        if (true) {\n            return teleportResolved(x, y, z);\n        }"),
+
+    ("the mover never says which way is up when it teleports",
+     MOVER_COMPONENT,
+     "!aimed.teleportResolved(x, y, z, state.up(new Vector3f()))",
+     "!aimed.teleportResolved(x, y, z)"),
+
+    ("a blocked turned teleport is lifted down its down",
+     TARGET,
+     "            double atX = x + up.x() * lift;",
+     "            double atX = x - up.x() * lift;"),
+
     ("the ground at an edge is looked for down the world's down",
      TARGET,
      "        Vector3f at = com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(up,\n"
