@@ -33,7 +33,6 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.constant.Constant;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.nbt.EndTag;
 import net.minecraft.nbt.Tag;
 
 import java.util.Collections;
@@ -466,11 +465,9 @@ public class ScriptComponent extends ESComponent
 
     // ---- persistence of the overrides (the @Persisted fields go the usual way) ----
 
+    /** Written even when empty, so a nested prefab's override of one variable is not an override of the whole map. */
     @Override
     public Tag serializeAdditionalNBT(HolderLookup.Provider provider) {
-        if (variableOverrides.isEmpty()) {
-            return EndTag.INSTANCE;   // the parser skips it, so a component with no values adds no key
-        }
         CompoundTag tag = new CompoundTag();
         for (var entry : variableOverrides.entrySet()) {
             tag.put(entry.getKey(), entry.getValue().copy());

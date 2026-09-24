@@ -230,10 +230,46 @@ public final class NbtPatch {
             return -1;
         }
         for (int i = 0; i < segment.length(); i++) {
-            if (!Character.isDigit(segment.charAt(i))) {
+            char c = segment.charAt(i);
+            if (c < '0' || c > '9') {
                 return -1;
             }
         }
         return Integer.parseInt(segment);
+    }
+
+    /**
+     * Whether {@code path} ends in a list's {@link #SIZE} segment in {@code data} — not a compound key
+     * that happens to be called "size".
+     */
+    public static boolean isListSize(CompoundTag data, List<String> path) {
+        if (path.isEmpty() || !SIZE.equals(path.getLast())) {
+            return false;
+        }
+        Tag at = data;
+        for (int i = 0; i < path.size() - 1 && at != null; i++) {
+            at = child(at, path.get(i));
+        }
+        return at instanceof ListTag;
+    }
+
+    /** Whether {@code data} already says what {@code change} says, i.e. applying it would change nothing. */
+    public static boolean holds(CompoundTag data, Change change) {
+        List<String> path = change.path();
+        if (path.isEmpty()) {
+            return false;
+        }
+        Tag at = data;
+        for (int i = 0; i < path.size() - 1 && at != null; i++) {
+            at = child(at, path.get(i));
+        }
+        String last = path.getLast();
+        if (change.remove()) {
+            return !(at instanceof CompoundTag compound) || !compound.contains(last);
+        }
+        if (at instanceof ListTag list && SIZE.equals(last)) {
+            return change.value() instanceof NumericTag number && list.size() <= Math.max(0, number.getAsInt());
+        }
+        return change.value().equals(child(at, last));
     }
 }

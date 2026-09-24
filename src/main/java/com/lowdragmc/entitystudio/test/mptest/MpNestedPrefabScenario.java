@@ -15,22 +15,9 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A prefab nested in another, read by two processes on their own</b> — doc 42 §11 P2's
- * two-sided half.
- *
- * <p>The server and each client read the holder's file and the part's with their own loader, and
- * bake the record into objects by themselves; nothing about the nested prefab is sent. Two things
- * have to come out the same anyway, and they are what this checks:
- *
- * <ol>
- *   <li><b>The names.</b> The nested object answers to the same id on every side — the id an
- *       object reference or an RPC argument sends. A side that derived ids its own way would
- *       resolve every such reference to nothing, silently.</li>
- *   <li><b>The slots.</b> A replicating component inside the nested prefab is at the same position
- *       in every side's slot list, so a weight the server sets on it arrives on the right component
- *       of every client. A side that left the nested prefab out would hold every message for the
- *       entity as addressed to a different tree.</li>
- * </ol>
+ * A prefab nested in another, baked by the server and each client on their own (doc 42 §11 P2): the
+ * nested object has the same id on every side (what references and RPC arguments send), and a
+ * replicating component inside it sits in the same slot, so the server's writes reach it.
  */
 @LDLRegister(name = "es_mp_nested_prefab", group = "entitystudio", registry = MPScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)

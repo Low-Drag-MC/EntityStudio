@@ -5,12 +5,17 @@ import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabBaker;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabTemplates;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
 import com.lowdragmc.lowdraglib2.LDLib2;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 
 /**
  * <b>Where a {@link ResourceLocation} naming a prefab lives.</b> One mapping, used by both sides and
@@ -116,6 +121,8 @@ public final class PrefabLoader {
     public static final class Cache implements PrefabUtility.Library {
 
         private final PrefabTemplates templates = new PrefabTemplates(FILES);
+        /** id → {stamp, model flag}; the editor asks per row and per menu entry */
+        private final Map<ResourceLocation, long[]> models = new ConcurrentHashMap<>();
 
         @Nullable
         @Override
@@ -125,20 +132,32 @@ public final class PrefabLoader {
 
         @Nullable
         @Override
-        public net.minecraft.nbt.CompoundTag read(ResourceLocation id) {
+        public CompoundTag read(ResourceLocation id) {
             return FILES.read(id);
+        }
+
+        @Override
+        public boolean isModel(ResourceLocation id) {
+            long stamp = FILES.stamp(id);
+            long[] known = models.get(id);
+            if (known == null || known[0] != stamp) {
+                known = new long[]{stamp, PrefabFile.isModel(read(id)) ? 1 : 0};
+                models.put(id, known);
+            }
+            return known[1] == 1;
         }
 
         /** Writes the file and drops every template built from it at once. */
         @Override
-        public boolean write(ResourceLocation id, net.minecraft.nbt.CompoundTag file) {
+        public boolean write(ResourceLocation id, CompoundTag file) {
             boolean written = new PrefabFile(fileFor(id)).writeTag(file);
             templates.invalidate(id);
+            models.remove(id);
             return written;
         }
 
         @Override
-        public java.util.Collection<ResourceLocation> list() {
+        public Collection<ResourceLocation> list() {
             return PrefabLoader.list();
         }
 
@@ -147,9 +166,9 @@ public final class PrefabLoader {
             return fileFor(id).isFile();
         }
 
-        /** Drops everything. For a server shutting down, so one world does not feed the next. */
         public void clear() {
             templates.clear();
+            models.clear();
         }
     }
 
@@ -157,7 +176,7 @@ public final class PrefabLoader {
     private static final PrefabTemplates.Source FILES = new PrefabTemplates.Source() {
         @Nullable
         @Override
-        public net.minecraft.nbt.CompoundTag read(ResourceLocation id) {
+        public CompoundTag read(ResourceLocation id) {
             return new PrefabFile(fileFor(id)).readTag();
         }
 
@@ -282,7 +301,7 @@ public final class PrefabLoader {
      *
      * @return true when a file was written
      */
-    public static boolean writeGenerated(ResourceLocation id, java.util.function.Supplier<ESObject> build) {
+    public static boolean writeGenerated(ResourceLocation id, Supplier<ESObject> build) {
         PrefabFile prefab = new PrefabFile(fileFor(id));
         if (!prefab.mayBeRegenerated()) {
             return false;

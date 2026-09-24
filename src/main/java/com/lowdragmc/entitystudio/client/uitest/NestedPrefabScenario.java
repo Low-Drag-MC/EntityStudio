@@ -35,18 +35,9 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * <b>A prefab nested in another, edited the way an author edits one</b> — doc 42 §6, by the real
- * gestures: the prefab dragged out of the asset browser onto a Hierarchy row, a name typed into the
- * Inspector, a switch clicked, rows right-clicked for Revert and Apply, the Hierarchy's own menu for
- * adding and removing, the Overrides list, Ctrl+Z and Ctrl+Y.
- *
- * <p>What each step checks is what the author would see — the row marked, the value back — and
- * where it matters, what reaches the file: the knight saves the sword as a record that says only
- * what changed, and an Apply changes the sword's own file.
- *
- * <p>Selecting an object in the Hierarchy goes through {@code HierarchyView.select}, which is what a
- * click on its row does once the row is on screen; the rows of a nested prefab are two levels down
- * and collapsed, and expanding them is not what is under test here.
+ * A nested prefab edited through the real gestures (doc 42 §6): drop from the asset browser, typing in
+ * the Inspector, Revert/Apply menus, the Hierarchy menu, the Overrides list, Ctrl+Z/Ctrl+Y. Checks what
+ * the author sees and what reaches the files. Objects are selected through {@code HierarchyView.select}.
  */
 @LDLRegisterClient(name = "es_nested_prefab", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
@@ -165,6 +156,26 @@ public class NestedPrefabScenario implements UIScenario {
                 .waitUntil("and the knight's override with it", ctx -> overrides(ctx).isOverridden(swordTop(ctx), false));
         s.key(GLFW.GLFW_KEY_Y, Keys.MOD_CONTROL)
                 .waitUntil("Ctrl+Y applies it again", ctx -> !renderer(swordFile(ctx)).allowsInstancing());
+        // undone after the sword was saved again elsewhere, the Apply leaves that save alone. In one step, so
+        // the refresh the save brings cannot land in between
+        s.step("save the sword from elsewhere, and undo the Apply", ctx -> {
+            var library = NestedPrefabEditing.library();
+            CompoundTag elsewhere = library.read(ctx.get(SWORD)).copy();
+            elsewhere.putBoolean("uitest_saved_elsewhere", true);
+            library.write(ctx.get(SWORD), elsewhere);
+            EsUiTest.editor(ctx).historyView.undo();
+        });
+        s.waitUntil("the author is told why", ctx -> ctx.query().type(Dialog.class).list().stream()
+                        .anyMatch(dialog -> EsUiTest.textOf(dialog.element()).contains("saved again")))
+                .check("and the sword's file is as it was saved elsewhere", ctx ->
+                        NestedPrefabEditing.library().read(ctx.get(SWORD)).contains("uitest_saved_elsewhere")
+                                && !renderer(swordFile(ctx)).allowsInstancing());
+        s.step("close the notice", ctx -> {
+            for (var dialog : ctx.query().type(Dialog.class).list()) {
+                ((Dialog) dialog.element()).close();
+            }
+        });
+        s.waitUntil("the save reaches the knight", ctx -> EsUiTest.editor(ctx).historyView.getRedoStack().isEmpty());
 
         // ---- 3b. the renderer taken off from its bar's menu and put back by Ctrl+Z: the very component,
         // its id with it — or the occurrence reads one of the sword's taken off and one of the kind added

@@ -26,6 +26,9 @@ import net.minecraft.network.chat.Component;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 
+import java.io.File;
+import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.List;
 
 import static com.lowdragmc.lowdraglib2.client.ClientCommands.createLiteral;
@@ -145,20 +148,14 @@ public class ClientCommands {
     }
 
     /**
-     * <b>{@code /entitystudio_prefab_variants [convert]} — the prefabs that are a copy of a model, made
-     * variants of its model prefab</b> (doc 42 §8, {@code DefaultPrefabVariants}).
-     *
-     * <p>On its own it is a dry run: each prefab converted on a copy, saved, read back and compared,
-     * and the matching report written beside the game's log — no prefab is written, not even a model
-     * prefab. With {@code convert} it writes the ones whose dry run read back the same and that no other
-     * prefab says anything about, and names the rest.
+     * {@code /entitystudio_prefab_variants [convert]}: {@link DefaultPrefabVariants}. A dry run writing a
+     * report to the logs folder; {@code convert} writes the plans that read back the same.
      */
     @SuppressWarnings("unchecked")
     private static LiteralArgumentBuilder<CommandSourceStack> prefabVariantsCommand() {
         return ((LiteralArgumentBuilder<CommandSourceStack>) createLiteral("entitystudio_prefab_variants"))
                 .executes(context -> prefabVariants(context.getSource(), false))
-                .then(com.mojang.brigadier.builder.LiteralArgumentBuilder
-                        .<CommandSourceStack>literal("convert")
+                .then(LiteralArgumentBuilder.<CommandSourceStack>literal("convert")
                         .executes(context -> prefabVariants(context.getSource(), true)));
     }
 
@@ -168,14 +165,14 @@ public class ClientCommands {
         if (library == null) {
             library = new PrefabLoader.Cache();
         }
-        var plans = new java.util.ArrayList<DefaultPrefabVariants.Plan>();
+        List<DefaultPrefabVariants.Plan> plans = new ArrayList<>();
         for (var candidate : DefaultPrefabVariants.candidates(library)) {
             plans.add(DefaultPrefabVariants.plan(candidate, library));
         }
-        java.io.File report = new java.io.File(Minecraft.getInstance().gameDirectory, "logs/entitystudio-prefab-variants.txt");
+        File report = new File(Minecraft.getInstance().gameDirectory, "logs/entitystudio-prefab-variants.txt");
         try {
-            java.nio.file.Files.createDirectories(report.getParentFile().toPath());
-            java.nio.file.Files.writeString(report.toPath(), DefaultPrefabVariants.describe(plans));
+            Files.createDirectories(report.getParentFile().toPath());
+            Files.writeString(report.toPath(), DefaultPrefabVariants.describe(plans));
         } catch (Exception e) {
             source.sendFailure(Component.literal("[es] could not write " + report + ": " + e.getMessage()));
         }

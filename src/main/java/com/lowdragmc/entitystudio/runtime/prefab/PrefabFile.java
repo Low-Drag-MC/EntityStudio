@@ -8,6 +8,11 @@ import net.minecraft.nbt.NbtIo;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 
 /**
  * Reading and writing a {@code .esprefab} — a document whose whole content is one object tree
@@ -172,13 +177,20 @@ public record PrefabFile(File file) {
         return writeTag(tag);
     }
 
+    /** Written beside the file and moved over it, so a crash or a concurrent read never sees half a prefab. */
     boolean writeTag(CompoundTag tag) {
         try {
             File parent = file.getParentFile();
             if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
-                throw new java.io.IOException("cannot create " + parent);
+                throw new IOException("cannot create " + parent);
             }
-            NbtIo.write(tag, file.toPath());
+            Path temp = file.toPath().resolveSibling(file.getName() + ".tmp");
+            NbtIo.write(tag, temp);
+            try {
+                Files.move(temp, file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(temp, file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            }
             return true;
         } catch (Exception e) {
             EntityStudio.LOGGER.error("Failed to write prefab {}", file, e);

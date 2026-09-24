@@ -24,6 +24,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
 
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
@@ -285,7 +286,7 @@ public final class EditorAssetBridge {
 
         /** The same files, for an Apply to write back into — see {@link PrefabLoader.Cache#write}. */
         @Override
-        public com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility.Library prefabLibrary() {
+        public PrefabUtility.Library prefabLibrary() {
             return prefabs;
         }
 

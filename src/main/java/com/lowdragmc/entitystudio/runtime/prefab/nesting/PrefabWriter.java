@@ -57,6 +57,14 @@ public final class PrefabWriter {
         PrefabLink link = child.prefabLink();
         if (link != null && !link.isRootOf(child)) {
             ESObject top = link.instance().root();
+            boolean recorded = top != null && child.isDescendantOf(top)
+                    && (detachedFrom == null || top == detachedFrom || top.isDescendantOf(detachedFrom));
+            if (recorded) {
+                // moved within its own occurrence: its record still has it, and puts it back where its source has it
+                EntityStudio.LOGGER.warn("[es] '{}' of {} was moved within it; it is saved where its prefab puts it",
+                        child.name(), link.instance().prefab());
+                return null;
+            }
             boolean copying = detachedFrom != null && (top == null || !top.isDescendantOf(detachedFrom));
             if (!copying) {
                 // moved out of its occurrence against the editor's rules: save it as a plain object rather than lose it

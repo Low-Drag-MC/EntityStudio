@@ -32,13 +32,9 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * <b>Nested prefabs, end to end below the editor</b> (doc 42 §3–§5): placing one, saving what an
- * occurrence changed as a record, reading it back, and what happens to an occurrence when the prefab
- * it came from changes.
- *
- * <p>Everything goes through the real pieces — {@link PrefabTemplates} over an in-memory set of
- * files, {@link PrefabFile}'s reader and writer, {@link PrefabUtility} for an author's placing — so a
- * file here is byte for byte what one on disk would be.
+ * Nested prefabs below the editor (doc 42 §3–§5): placing, saving an occurrence as a record, reading it
+ * back, and the source changing. Real {@link PrefabTemplates}, {@link PrefabFile} and {@link PrefabUtility}
+ * over in-memory files.
  */
 class PrefabNestingTest {
 
@@ -452,6 +448,38 @@ class PrefabNestingTest {
         assertEquals(before, swordRecordIn(KNIGHT));
     }
 
+    /** A change whose component id is damaged is dropped, not read as a change of the object itself. */
+    @Test
+    void aDamagedComponentIdIsNotReadAsAnObjectChange() {
+        PrefabInstanceRecord.Modification change = new PrefabInstanceRecord.Modification(UUID.randomUUID(), UUID.randomUUID(),
+                NbtPatch.Change.set(List.of("enabled"), net.minecraft.nbt.ByteTag.valueOf(false)));
+        CompoundTag saved = new PrefabInstanceRecord(SWORD, UUID.randomUUID(), List.of(change), List.of(), List.of(),
+                List.of(), List.of()).write();
+        saved.getList("modified", Tag.TAG_COMPOUND).getCompound(0).putString("component", "not an id");
+
+        assertTrue(PrefabInstanceRecord.read(saved).modified().isEmpty());
+    }
+
+    /** A stand-in in an open document is placed from its record once its prefab is back, overrides and all. */
+    @Test
+    void aStandInIsPlacedOnceItsPrefabIsBack() {
+        saveKnight();
+        ESObject knight = open(KNIGHT);
+        stats(placedSword(knight).findByName("blade")).speed = 9;
+        save(KNIGHT, knight);
+        CompoundTag sword = files.remove(SWORD);
+        stamps.merge(SWORD, 1L, Long::sum);
+        ESObject opened = open(KNIGHT);
+        assertEquals(opened.uuid(), open(KNIGHT).uuid());
+        assertEquals(placedSword(opened).uuid(), placedSword(open(KNIGHT)).uuid(), "a stand-in has the same id every read");
+
+        files.put(SWORD, sword);
+        stamps.merge(SWORD, 1L, Long::sum);
+        assertEquals(1, PrefabUtility.refreshInstances(opened, templates).size());
+        assertTrue(PrefabUtility.instanceOf(placedSword(opened)).isPlaced());
+        assertEquals(9f, stats(placedSword(opened).findByName("blade")).speed, "with what the knight overrides");
+    }
+
     /** A prefab that contains itself is read — with the loop cut and kept — rather than read for ever. */
     @Test
     void aPrefabThatContainsItselfIsReadWithTheLoopCut() {
@@ -503,6 +531,101 @@ class PrefabNestingTest {
         });
 
         assertEquals(List.of("Missing Prefab (" + KNIGHT + ")"), standIns);
+    }
+
+    /**
+     * Unpacking the sword leaves its gem an occurrence compared against the gem it was placed from —
+     * so a gem saved meanwhile is not pinned to its old values by the knight's next save.
+     */
+    @Test
+    void anUnpackedOccurrenceKeepsFollowingTheInnerPrefab() {
+        ESObject gem = new ESObject("ruby");
+        Stats gemStats = gem.addComponent(new Stats());
+        gemStats.label = "red";
+        save(GEM, gem);
+        ESObject sword = new ESObject("sword");
+        ESObject socket = new ESObject("socket");
+        sword.addChild(socket);
+        assertNotNull(PrefabUtility.instantiatePrefab(socket, GEM, templates));
+        save(SWORD, sword);
+        ESObject knight = new ESObject("knight");
+        assertNotNull(PrefabUtility.instantiatePrefab(knight, SWORD, templates));
+        save(KNIGHT, knight);
+
+        ESObject opened = open(KNIGHT);
+        gemStats.label = "blue";
+        save(GEM, gem);
+        assertTrue(PrefabUtility.unpackPrefabInstance(opened.childObjects().getFirst(), false, templates));
+        save(KNIGHT, opened);
+
+        assertEquals("blue", stats(open(KNIGHT).findByName("ruby")).label, "the unpacked gem follows the gem");
+    }
+
+    /** A change to a key the component no longer reads (a renamed field) is kept, unused, not dropped on save. */
+    @Test
+    void aChangeTheComponentDoesNotTakeIsKeptUnused() {
+        saveKnight();
+        PrefabInstanceRecord record = PrefabInstanceRecord.read(swordRecordIn(KNIGHT));
+        PrefabInstanceRecord.Modification renamed = new PrefabInstanceRecord.Modification(swordBlade.uuid(),
+                swordBlade.getComponent(Stats.class).id(),
+                NbtPatch.Change.set(List.of("oldSpeed"), net.minecraft.nbt.FloatTag.valueOf(9)));
+        CompoundTag hand = files.get(KNIGHT).getCompound("root").getList("children", Tag.TAG_COMPOUND).getCompound(0);
+        hand.getList("children", Tag.TAG_COMPOUND).set(0, new PrefabInstanceRecord(record.prefab(), record.instance(),
+                List.of(renamed), List.of(), List.of(), List.of(), List.of()).write());
+        stamps.merge(KNIGHT, 1L, Long::sum);
+
+        ESObject knight = open(KNIGHT);
+        assertTrue(PrefabOverrides.of(placedSword(knight)).isUnused(renamed));
+        save(KNIGHT, knight);
+        assertTrue(PrefabInstanceRecord.read(swordRecordIn(KNIGHT)).modified().contains(renamed), "written back");
+    }
+
+    /**
+     * A source object detached and hung under something the occurrence added is still in its record:
+     * it is saved once, and comes back where its prefab has it — not twice under one id.
+     */
+    @Test
+    void aSourceObjectMovedWithinItsOccurrenceIsSavedOnce() {
+        saveKnight();
+        ESObject knight = open(KNIGHT);
+        ESObject sword = placedSword(knight);
+        ESObject pouch = new ESObject("pouch");
+        sword.addChild(pouch);
+        ESObject blade = sword.findByName("blade");
+        UUID bladeId = blade.uuid();
+        blade.setParent(null, false);
+        pouch.addChild(blade);
+        save(KNIGHT, knight);
+
+        ESObject reopened = open(KNIGHT);
+        List<ESObject> blades = new ArrayList<>();
+        reopened.forEachInSubtree(object -> {
+            if (object.uuid().equals(bladeId)) {
+                blades.add(object);
+            }
+        });
+        assertEquals(1, blades.size(), "one object answers to the blade's id");
+        assertSame(placedSword(reopened), blades.getFirst().parent(), "back where the sword has it");
+    }
+
+    /** Only the loop's own prefabs depend on where it was entered; a prefab holding the loop is kept. */
+    @Test
+    void aPrefabHoldingALoopIsKept() {
+        saveKnight();
+        files.get(SWORD).getCompound("root").getList("children", Tag.TAG_COMPOUND)
+                .add(PrefabInstanceRecord.of(KNIGHT, UUID.randomUUID()).write());
+        stamps.merge(SWORD, 1L, Long::sum);
+        ResourceLocation castle = id("castle");
+        ESObject castleRoot = new ESObject("castle");
+        castleRoot.addChild(new ESObject("gate"));
+        files.put(castle, PrefabFile.toTag(castleRoot));
+        stamps.merge(castle, 1L, Long::sum);
+        CompoundTag castleFile = files.get(castle);
+        castleFile.getCompound("root").getList("children", Tag.TAG_COMPOUND)
+                .add(PrefabInstanceRecord.of(KNIGHT, UUID.randomUUID()).write());
+
+        assertSame(templates.template(castle), templates.template(castle));
+        assertNotSame(templates.template(KNIGHT), templates.template(KNIGHT), "a member of the loop is built each time");
     }
 
     @Test

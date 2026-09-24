@@ -19,14 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * <b>An import may only ever overwrite its own output.</b>
- *
- * <p>The importer regenerates a default prefab whose format is older than {@link PrefabFile#VERSION}.
- * It used to decide that from the file's path alone, and a path cannot tell the import's output from
- * the prefab an author built on top of it under the same name — so the next version bump would have
- * overwritten every one of those, silently, the first time its model was opened.
- */
+/** An import only ever overwrites its own unsaved output, never a prefab a person saved at that path. */
 class PrefabFileTest {
 
     @TempDir

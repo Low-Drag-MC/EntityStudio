@@ -8,6 +8,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -16,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Reads a saved tree, placing each nested record (doc 42 §4): a copy of the baked template with ids
@@ -70,14 +72,28 @@ public final class PrefabBaker {
         return new Placement(record, template).place();
     }
 
-    /** An empty object that saves back the record it was read from (the same rule as {@code UnknownComponent}). */
+    private static final Set<String> SAID = ConcurrentHashMap.newKeySet();
+
+    /**
+     * An empty object that saves back the record it was read from (the same rule as
+     * {@code UnknownComponent}), with an id derived from the record so every read agrees.
+     */
     private static ESObject standIn(CompoundTag entry, @Nullable PrefabInstanceRecord record, String why) {
         String named = record == null ? "?" : record.prefab().toString();
-        EntityStudio.LOGGER.error("[es] a nested prefab {} — it is kept as it was saved, and nothing is placed", why);
+        if (SAID.add(why)) {
+            EntityStudio.LOGGER.error("[es] a nested prefab {} — it is kept as it was saved, and nothing is placed", why);
+        }
         PrefabInstanceHandle handle = new PrefabInstanceHandle(
                 record == null ? ResourceLocation.withDefaultNamespace("missing") : record.prefab(),
                 record == null ? UUID.randomUUID() : record.instance(), record, entry.copy());
-        ESObject stand = new ESObject("Missing Prefab (" + named + ")");
+        UUID id = record == null ? UUID.randomUUID()
+                : UUID.nameUUIDFromBytes(("stand-in|" + record.instance()).getBytes(StandardCharsets.UTF_8));
+        ESObject stand = new ESObject("Missing Prefab (" + named + ")").copy(new ESObject.CopyPlan() {
+            @Override
+            public UUID idOf(ESObject original) {
+                return id;
+            }
+        });
         stand.setPrefabLink(new PrefabLink(handle, stand.uuid(), List.of()));
         handle.setRoot(stand);
         return stand;
@@ -184,6 +200,29 @@ public final class PrefabBaker {
         public void copied(ESObject original, ESObject copy) {
             placed.put(original.uuid(), copy);
             copy.setPrefabLink(new PrefabLink(handle, original.uuid(), PrefabLink.deeper(original)));
+            // a change the object or its component did not take (a key it no longer reads) is kept as unused
+            keepWhatDidNotHold(copy.ownProperties(), ofObject.get(original.uuid()));
+            for (ESComponent component : original.components()) {
+                List<PrefabInstanceRecord.Modification> modifications =
+                        ofComponent.get(new PrefabInstanceRecord.ComponentKey(original.uuid(), component.id()));
+                ESComponent placedComponent = copy.componentById(component.id());
+                if (modifications != null && placedComponent == null) {
+                    pending.addAll(modifications);   // left out, or refused by the object
+                } else if (modifications != null) {
+                    keepWhatDidNotHold(placedComponent.serialize(), modifications);
+                }
+            }
+        }
+
+        private void keepWhatDidNotHold(CompoundTag data, @Nullable List<PrefabInstanceRecord.Modification> modifications) {
+            if (modifications == null) {
+                return;
+            }
+            for (PrefabInstanceRecord.Modification modification : modifications) {
+                if (!pending.contains(modification) && !NbtPatch.holds(data, modification.change())) {
+                    pending.add(modification);
+                }
+            }
         }
 
         private CompoundTag patched(CompoundTag data, @Nullable List<PrefabInstanceRecord.Modification> modifications) {

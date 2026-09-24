@@ -152,14 +152,8 @@ public final class EsMpFixtures {
     public static final String NESTED_SHAPE = "Smile";
 
     /**
-     * The part's own id, and the occurrence's.
-     *
-     * <p>⚠️ Fixed, which none of the other fixtures bother with and this one has to. The others are
-     * compared by slot, which is a position; a nested prefab's objects are <b>named</b> by an id
-     * derived from these two (doc 42 §2.3), and every process writes its own copy of the files — so
-     * random ones would give each side a nested object of a different name, which in the game (where
-     * both sides read one file) cannot happen, and here would make a scenario about ids agree by luck
-     * or not at all.
+     * The part's own id, and the occurrence's. Fixed: the nested object's id derives from both, and each
+     * process writes its own copy of the files.
      */
     public static final java.util.UUID NESTED_PART_ROOT =
             java.util.UUID.fromString("5e1f0a2b-1c3d-4e5f-8a9b-0c1d2e3f4a5b");

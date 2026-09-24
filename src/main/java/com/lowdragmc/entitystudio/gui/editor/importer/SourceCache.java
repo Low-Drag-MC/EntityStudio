@@ -33,7 +33,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -102,21 +104,9 @@ public final class SourceCache {
     }
 
     /**
-     * Writes what an import makes of a freshly parsed source (design doc 17 Q2, doc 42 §8): its
-     * <b>model prefab</b>, every time, and a <b>default prefab</b> — a variant of the model — when
-     * there is none yet.
-     *
-     * <p>{@code PrefabBuilder} already produces exactly the tree a character needs — a renderer per
-     * mesh, an animation component, the authored unit height — it simply had nowhere to put it.
-     * Landing it as a real {@code .esprefab} is what makes "import a model, get something an entity
-     * can reference" true without any special-case code downstream.
-     *
-     * <p>The model prefab is derived data, as the cache is, so it is written again whenever what it
-     * says changed. The default prefab is where an author starts and is never overwritten once a
-     * person has saved it. The one exception is a file an import wrote at an older format version or
-     * import generation <b>and nobody has saved since</b>, which the importer can reproduce exactly —
-     * see {@link PrefabFile#mayBeRegenerated}. ⚠️ It used to be any older file at this path, which is
-     * how a version bump would have overwritten the prefab an author built on top of the import.
+     * Writes what an import makes of a source (doc 42 §8): its <b>model prefab</b> whenever it says
+     * something new, and a <b>default prefab</b> (a variant of the model) when there is none, or only an
+     * older one no person saved ({@link PrefabFile#mayBeRegenerated}).
      */
     static void ensureDefaultPrefab(SourceModel source) {
         String raw = ModelImporter.baseName(source.fileName());
@@ -142,8 +132,7 @@ public final class SourceCache {
         File target = PrefabLoader.fileFor(id);
         boolean existed = target.isFile();
         if (existed && new PrefabFile(target).mayBeRegenerated()) {
-            // written again, its objects answer to other ids: a prefab saying something about them
-            // would lose it, and nobody chose that — it stays as it is, and the tool can say why
+            // written again its objects get other ids, so a prefab naming them keeps it as it is
             ESObject now = PrefabFile.fromTag(library.read(id), library);
             ESObject variant = defaultVariant(source, modelId, library);
             if (now != null && variant != null) {
@@ -217,8 +206,7 @@ public final class SourceCache {
     }
 
     /**
-     * Writes the source's model prefab when it is not there or says something else — for a source
-     * imported before there were model prefabs, which is dropped into a document all the same.
+     * Writes the source's model prefab if missing or out of date (a source imported before model prefabs).
      *
      * @return whether the model prefab is there now
      */
@@ -229,27 +217,20 @@ public final class SourceCache {
         return model != null && writeModelPrefab(modelPrefabId(base), model, library(), raw);
     }
 
-    /**
-     * The prefabs through the editor's library when there is one: writing there drops every template
-     * built from the file, so a document holding a variant of the model sees the re-import at once.
-     */
+    /** The editor's library when there is one, whose writes drop the templates built from the file at once. */
     static PrefabUtility.Library library() {
         PrefabUtility.Library library = PrefabAssets.client().prefabLibrary();
         return library != null ? library : new PrefabLoader.Cache();
     }
 
-    /**
-     * What an import of {@code source} writes as its model prefab — made, not written; null when the
-     * source has nothing renderable (not an error) or a name no prefab can have.
-     */
+    /** The model prefab an import of {@code source} writes, not written; null when nothing renderable or no valid name. */
     @Nullable
     public static CompoundTag modelPrefab(SourceModel source) {
         String base = PrefabLoader.nameFrom(ModelImporter.baseName(source.fileName()));
         if (base == null) {
             return null;
         }
-        // the builder parents what it makes under the object it is given; the prefab's root IS that
-        // model root, so the unit height and the animation component are on the root an entity sees
+        // the model root the builder makes is the prefab's root
         ESObject built = PrefabBuilder.instantiate(new ESObject(base), source);
         if (built == null) {
             return null;
@@ -266,19 +247,17 @@ public final class SourceCache {
     }
 
     /** The ids {@code now}'s objects answer to that {@code next}'s do not. */
-    static java.util.Set<UUID> idsGoing(ESObject now, ESObject next) {
-        java.util.Set<UUID> going = new java.util.HashSet<>();
+    static Set<UUID> idsGoing(ESObject now, ESObject next) {
+        Set<UUID> going = new HashSet<>();
         now.forEachInSubtree(object -> going.add(object.uuid()));
         next.forEachInSubtree(object -> going.remove(object.uuid()));
         return going;
     }
 
     /**
-     * Writes a source's model prefab when what it says changed — so a re-import that changes nothing
-     * does not look like a changed source to every document holding a variant of it — and never over
-     * a file a person made at that path.
+     * Writes the model prefab only when it changed (so documents do not see every re-import as a change),
+     * and never over a file a person made at that path.
      *
-     * @param tag the model prefab as {@link #modelPrefab} makes it
      * @return whether the model prefab is there to make a variant of
      */
     static boolean writeModelPrefab(ResourceLocation modelId, CompoundTag tag, PrefabUtility.Library library, String raw) {

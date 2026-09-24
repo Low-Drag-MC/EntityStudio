@@ -24,18 +24,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * <b>The prefabs of a real library that are a copy of a model, made variants of its model prefab</b>
- * (doc 42 §8) — on the shard's copy of the library it was seeded from, which is the author's own.
- *
- * <p>First the dry run, exactly as {@code /entitystudio_prefab_variants} runs it, with the matching
- * report written to {@code logs/entitystudio-prefab-variants.txt} in the shard — the report a person
- * reads before anything of theirs is converted. Then every prefab the plan would convert is converted
- * for real, in the copy, and read back from its file.
- *
- * <p>What it holds the conversion to: a prefab the report calls exact reads back the same; planning
- * writes nothing at all — no prefab, and no model prefab a source imported before them lacks; a
- * converted prefab is a variant on disk and reads back as the prefab it was, object for object and
- * value for value, ids aside.
+ * {@link DefaultPrefabVariants} on the shard's copy of the author's library (doc 42 §8): the dry run
+ * writes nothing and its report is written to the shard's logs; then each convertible prefab is
+ * converted, and must be a variant on disk that reads back as it was, with its original backed up.
  */
 @LDLRegisterClient(name = "es_prefab_variant_report", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
@@ -144,6 +135,11 @@ public class PrefabVariantReportScenario implements UIScenario {
                 ESObject reread = PrefabFile.fromTag(file, library);
                 if (reread == null || !canonical(reread).equals(before.get(id))) {
                     ctx.log(id + " does not read back as it was");
+                    return false;
+                }
+                File backup = new File(PrefabLoader.fileFor(id).getPath() + ".bak");
+                if (!plan.madeByTheImport() && !plan.original().equals(new PrefabFile(backup).readTag())) {
+                    ctx.log(id + " was not backed up as it was");
                     return false;
                 }
             }

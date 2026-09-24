@@ -63,11 +63,15 @@ public final class BuiltInPrefabs {
         BY_ID.putIfAbsent(id, build);
     }
 
-    /** A fresh tree for this id, or null when nothing registered one. */
+    /**
+     * A fresh tree for this id, or null when nothing registered one. Its ids are derived from the id,
+     * so both sides (and every instantiation) name its objects and components alike.
+     */
     @Nullable
     public static synchronized ESObject instantiate(ResourceLocation id) {
         Supplier<ESObject> build = id == null ? null : BY_ID.get(id);
-        return build == null ? null : build.get();
+        ESObject tree = build == null ? null : build.get();
+        return tree == null ? null : ImportedIds.assign(tree, "builtin|" + id);
     }
 
     public static synchronized boolean has(@Nullable ResourceLocation id) {

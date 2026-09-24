@@ -104,8 +104,8 @@ MUTATIONS = [
     ("*ESComponentIdTest*",
      "an object saved without a uuid gets a random one",
      PREFAB + "ESObject.java",
-     "        return UUID.nameUUIDFromBytes((parent + \"|\" + siblingIndex + \"|\" + tag.getString(\"name\"))\n"
-     "                .getBytes(java.nio.charset.StandardCharsets.UTF_8));",
+     "        return UUID.nameUUIDFromBytes((parent + \"|\" + nameIndex + \"|\" + tag.getString(\"name\"))\n"
+     "                .getBytes(StandardCharsets.UTF_8));",
      "        return UUID.randomUUID();"),
 
     ("*EsRpcArgTypesTest*",
@@ -342,9 +342,9 @@ MUTATIONS = [
     ("*PrefabEditingTest*",
      "a list's size path is not read as the list it is the size of",
      NESTING + "PrefabUtility.java",
-     "                List<String> under = !prefix.isEmpty() && NbtPatch.SIZE.equals(prefix.getLast())\n"
-     "                        ? prefix.subList(0, prefix.size() - 1) : prefix;",
-     "                List<String> under = prefix;"),
+     "            unders.add(NbtPatch.isListSize(from, prefix) || NbtPatch.isListSize(to, prefix)\n"
+     "                    ? prefix.subList(0, prefix.size() - 1) : prefix);",
+     "            unders.add(prefix);"),
 
     ("*PrefabEditingTest*",
      "the source's data is read in the template's ids, so a reverted reference names the template's object",
@@ -459,8 +459,9 @@ MUTATIONS = [
     ("*PrefabEditingTest*",
      "a change that did not apply marks its object as overridden",
      NESTING + "PrefabOverrides.java",
-     "            if (!isUnused(modification) && (includeDefaultOverrides || !isDefaultOverride(modification))) {",
-     "            if (includeDefaultOverrides || !isDefaultOverride(modification)) {"),
+     "            if (handle.isUnused(modification)) {\n                continue;\n            }\n"
+     "            byTarget.computeIfAbsent(",
+     "            byTarget.computeIfAbsent("),
 
     ("*PrefabEditingTest*",
      "a duplicated occurrence keeps the original's identity, so both answer to one set of ids",
@@ -600,9 +601,11 @@ MUTATIONS = [
     ("*ESReferencesTest*",
      "a component reference is re-pointed by its component id alone, whichever object it names",
      PREFAB + "ESReferences.java",
-     "            UUID newComponent = components.getOrDefault(object, Map.of()).get(component);",
+     "            UUID newComponent = components.getOrDefault(object, Map.of()).get(component);\n"
+     "            CompoundTag out = compound.copy();",
      "            UUID newComponent = components.values().stream().map(m -> m.get(component))"
-     ".filter(java.util.Objects::nonNull).findFirst().orElse(null);"),
+     ".filter(java.util.Objects::nonNull).findFirst().orElse(null);\n"
+     "            CompoundTag out = compound.copy();"),
 
     ("*ESReferencesTest*",
      "a component reference's object is left as it was",
@@ -737,7 +740,7 @@ MUTATIONS = [
     ("*PrefabConversionTest*",
      "an added component keeps an id the prefab's object already has",
      NESTING + "PrefabConversion.java",
-     "            if (Occurrence.component(theirs, mine.id()) != null) {",
+     "            if (theirs.componentById(mine.id()) != null) {",
      "            if (false) {"),
 
     ("*PrefabConversionTest*",
@@ -756,7 +759,7 @@ MUTATIONS = [
     ("*PrefabConversionTest*",
      "an occurrence's overrides of the prefab are not asked about",
      NESTING + "PrefabUtility.java",
-     "                named.addAll(lost(record.prefab(), records, lost, new java.util.HashSet<>()));\n",
+     "                named.addAll(lost(record.prefab(), records, lost, new HashSet<>()));\n",
      ""),
 
     ("*PrefabConversionTest*",
@@ -768,8 +771,8 @@ MUTATIONS = [
     ("*PrefabConversionTest*",
      "a reference to an object that came from the prefab through an occurrence is not asked about",
      NESTING + "PrefabUtility.java",
-     "            java.util.Set<UUID> named = new java.util.HashSet<>(lost(id, records, lost, new java.util.HashSet<>()));",
-     "            java.util.Set<UUID> named = new java.util.HashSet<>();"),
+     "            Set<UUID> named = new HashSet<>(lost(id, records, lost, new HashSet<>()));",
+     "            Set<UUID> named = new HashSet<>();"),
 
     ("*PrefabConversionTest*",
      "an occurrence added inside another is not found",
@@ -780,8 +783,8 @@ MUTATIONS = [
     ("*PrefabConversionTest*",
      "prefabs that hold each other are followed forever",
      NESTING + "PrefabUtility.java",
-     "        if (!visiting.add(id)) {\n            return java.util.Set.of();",
-     "        if (false) {\n            return java.util.Set.of();"),
+     "        if (!visiting.add(id)) {\n            return Set.of();",
+     "        if (false) {\n            return Set.of();"),
 
     ("*PrefabConversionTest*",
      "an object of the prefab the tree does not have is kept",
@@ -828,7 +831,7 @@ MUTATIONS = [
     ("*PrefabConversionTest*",
      "a replaced occurrence carries every value of the old prefab, not only what it overrode",
      NESTING + "PrefabConversion.java",
-     "                    mine -> keepValues ? pathsOf(NbtPatch.diff(old.pristine(Occurrence.component(source, mine.id())),\n"
+     "                    mine -> keepValues ? pathsOf(NbtPatch.diff(old.pristine(source.componentById(mine.id())),\n"
      "                            mine.serialize())) : List.of(),",
      "                    mine -> null,"),
 
@@ -915,6 +918,61 @@ MUTATIONS = [
      NESTING + "PrefabConversion.java",
      "        if (occurrence.handle.prefab().equals(prefab)) {",
      "        if (false) {"),
+
+    # ---- the 2026-09-24 review round ----
+    ("*NbtPatchTest*",
+     "a compound's key called size is taken for a list's length, and its row reverts the whole compound",
+     NESTING + "NbtPatch.java",
+     "        return at instanceof ListTag;\n    }",
+     "        return true;\n    }"),
+
+    ("*NbtPatchTest*",
+     "no change ever holds, so every override placed is called unused",
+     NESTING + "NbtPatch.java",
+     "        return change.value().equals(child(at, last));",
+     "        return false;"),
+
+    ("*PrefabNestingTest*",
+     "a change the component does not take counts as used, and is written back as a live override",
+     NESTING + "PrefabBaker.java",
+     "                if (!pending.contains(modification) && !NbtPatch.holds(data, modification.change())) {",
+     "                if (false) {"),
+
+    ("*ESReferencesTest*",
+     "an old {object, type, index} reference is left naming the object it came from",
+     PREFAB + "ESReferences.java",
+     "        if (tag instanceof CompoundTag compound && compound.hasUUID(\"object\") && !compound.contains(\"component\")",
+     "        if (false && tag instanceof CompoundTag compound && compound.hasUUID(\"object\") && !compound.contains(\"component\")"),
+
+    ("*PrefabNestingTest*",
+     "a source object moved within its occurrence is saved twice: by the record, and as an object of its own",
+     NESTING + "PrefabWriter.java",
+     "            if (recorded) {",
+     "            if (false) {"),
+
+    ("*PrefabNestingTest*",
+     "a prefab holding a loop is built again on every ask",
+     NESTING + "PrefabTemplates.java",
+     "                inLoop |= member.equals(id);\n                if (inLoop) {",
+     "                inLoop = true;\n                if (inLoop) {"),
+
+    ("*PrefabNestingTest*",
+     "an unpacked occurrence's inner prefab compares against the newest file, not what it was placed from",
+     NESTING + "PrefabUtility.java",
+     "                PrefabInstanceHandle placedFrom = innerHandle(outer, step);",
+     "                PrefabInstanceHandle placedFrom = null;"),
+
+    ("*PrefabNestingTest*",
+     "a damaged component id is read as a change of the object's own properties",
+     NESTING + "PrefabInstanceRecord.java",
+     "            if (target != null && change != null && !damaged) {",
+     "            if (target != null && change != null) {"),
+
+    ("*PrefabNestingTest*",
+     "a stand-in stays a stand-in after its prefab is back",
+     NESTING + "PrefabUtility.java",
+     "            ESObject now = templates.template(handle.prefab());\n            if (now == null || now == handle.template()) {",
+     "            ESObject now = templates.template(handle.prefab());\n            if (now == null || now == handle.template() || !handle.isPlaced()) {"),
 ]
 
 # (label, path, old, new)
@@ -958,6 +1016,12 @@ GAMETEST_MUTATIONS = [
      SEARCH_UP,
      SEARCH_UP_STOPPING),
 
+    ("a script with no overridden variables saves none, so its first override is the whole map",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
+     "            tag.put(entry.getKey(), entry.getValue().copy());\n        }\n        return tag;",
+     "            tag.put(entry.getKey(), entry.getValue().copy());\n        }\n"
+     "        return tag.isEmpty() ? net.minecraft.nbt.EndTag.INSTANCE : tag;"),
+
     # ⚠️ No entry for the Animation Blueprint override bug (ReferenceVariableGameTest
     # .anObjectOverrideReachesTheGraphOfEveryInstance): it needs "new ids AND a component that does
     # not re-point its own references", and the second half no longer exists to mutate — references
@@ -980,10 +1044,15 @@ UITEST_MUTATIONS = [
      "            rows.group().setOverridden(added || linked && overrides.isOverridden(object, component, List.of()));",
      "            rows.group().setOverridden(false);"),
 
+    ("undoing an Apply writes over a save made since",
+     GUI + "prefab/NestedPrefabEditing.java",
+     "        if (!Objects.equals(library.read(target), from)) {",
+     "        if (false) {"),
+
     ("an edit typed into a row is not on the History stack",
      GUI + "prefab/ESObjectInspector.java",
-     "    public com.lowdragmc.lowdraglib2.configurator.IConfigurableHistory createHistoryRecorder() {\n        return",
-     "    public com.lowdragmc.lowdraglib2.configurator.IConfigurableHistory createHistoryRecorder() {\n        if (true) return null;\n        return"),
+     "    public IConfigurableHistory createHistoryRecorder() {\n        return",
+     "    public IConfigurableHistory createHistoryRecorder() {\n        if (true) return null;\n        return"),
 
     ("an own-property row's menu offers no Revert",
      GUI + "prefab/ESObjectInspector.java",
@@ -1007,7 +1076,7 @@ UITEST_MUTATIONS = [
 
     ("undoing an Apply leaves the prefab it wrote as it wrote it",
      GUI + "prefab/NestedPrefabEditing.java",
-     "                    if (before != null) {\n                        library.write(target, before);\n                    }",
+     "                    rewrite(library, target, after, before);\n",
      ""),
 
     ("Revert All from the Overrides list does nothing",
@@ -1097,6 +1166,21 @@ INSPECTOR_UITEST_MUTATIONS = [
 
 # (label, path, old, new) — each killable in es_prefab_variants (doc 42 §8: model prefabs, variants, Replace)
 VARIANT_UITEST_MUTATIONS = [
+    ("a stand-in's Inspector shows rows that edit nothing Save writes",
+     GUI + "prefab/ESObjectInspector.java",
+     "        if (object.prefabLink() != null && !object.prefabLink().instance().isPlaced()) {",
+     "        if (false) {"),
+
+    ("a stand-in's Open, Overrides and Replace are left on",
+     GUI + "prefab/ESObjectInspector.java",
+     "        boolean placed = handle.isPlaced();",
+     "        boolean placed = true;"),
+
+    ("a stand-in's Prefab menu offers Replace and Unpack",
+     GUI + "view/HierarchyView.java",
+     "        if (isStandIn(object)) {\n            ResourceLocation prefab",
+     "        if (false) {\n            ResourceLocation prefab"),
+
     ("an Apply to a model prefab is offered like any other in the Hierarchy",
      GUI + "view/HierarchyView.java",
      "                    if (model) {\n                        sub.disabledLeaf(applyAll);",
@@ -1114,7 +1198,7 @@ VARIANT_UITEST_MUTATIONS = [
 
     ("a model prefab double-clicked in the asset browser opens as a document",
      GUI + "ESPrefabProject.java",
-     "            if (id != null && com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing.isModel(id)) {",
+     "            if (id != null && NestedPrefabEditing.isModel(id)) {",
      "            if (false) {"),
 
     ("Ctrl held makes no difference to a drop on the Hierarchy",
@@ -1217,7 +1301,7 @@ VARIANT_UITEST_MUTATIONS = [
      "                    nested.replace(object, prefab, PrefabOverridesOption.keepAllPossibleOverrides())));"),
 
     ("the picker's choice goes nowhere",
-     GUI + "view/HierarchyView.java",
+     GUI + "prefab/NestedPrefabEditing.java",
      "                    if (prefab != null) {\n                        picked.accept(prefab);",
      "                    if (false) {\n                        picked.accept(prefab);"),
 

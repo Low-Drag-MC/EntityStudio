@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -34,6 +35,8 @@ class ComponentOrderTest {
 
     @BeforeAll
     static void registerTypes() {
+        HeadlessAccessors.registerAll();   // a save writes ESComponent.enabled
+
         // same tickOrder on purpose: what is being measured is that the stable sort leaves them in
         // the order the object holds them
         ESComponents.register(ESComponentType.of("order_a", () -> new Ordered("order_a")));

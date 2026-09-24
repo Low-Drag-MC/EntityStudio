@@ -183,4 +183,24 @@ class ESReferencesTest {
         assertEquals(itsCopy, out.getCompound("ref").getUUID("object"));
         assertEquals(component, out.getCompound("ref").getUUID("component"));
     }
+
+    /**
+     * A reference saved before components had ids names its component by kind and place, which is
+     * derived from the object — re-pointing only the object would make it name nothing.
+     */
+    @Test
+    void anOldFormComponentReferenceStillNamesItsComponentOnceRepointed() {
+        CompoundTag old = new CompoundTag();
+        old.putUUID("object", copied);
+        old.putString("type", "script");
+        old.putInt("index", 1);
+        CompoundTag data = new CompoundTag();
+        data.put("ref", old);
+
+        ESComponentRef ref = ESComponentRef.deserialize(ESReferences.remap(data, remap).getCompound("ref"));
+
+        assertEquals(itsCopy, ref.object());
+        assertEquals(ESComponent.legacyId(copied, "script", 1), ref.component(),
+                "the id the component was given when its own file was read");
+    }
 }

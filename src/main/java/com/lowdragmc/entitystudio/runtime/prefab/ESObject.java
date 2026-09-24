@@ -2,12 +2,15 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabBaker;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabLink;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -44,7 +47,7 @@ import java.util.function.Predicate;
 public class ESObject implements ESTarget {
 
     private String name;
-    /** Stable, persisted, and kept by {@link #copy()}; only {@link #copyWithNewIds()} mints new ones. */
+    /** Stable, persisted, and kept by {@link #copy()}. */
     private UUID uuid = UUID.randomUUID();
     /**
      * <b>Whether this object runs at all</b> — Unity's {@code activeSelf}, Unreal's
@@ -76,7 +79,7 @@ public class ESObject implements ESTarget {
     private boolean visible = true;
     /** Set when a nested prefab placed this object (editor trees and templates only); neither saved nor copied. */
     @Nullable
-    private com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabLink prefabLink;
+    private PrefabLink prefabLink;
     /**
      * Root-only: the model-space height the geometry was authored at, or 0 when unknown.
      *
@@ -229,11 +232,11 @@ public class ESObject implements ESTarget {
 
     /** Where a nested prefab placed this object from, or null when it is this tree's own. */
     @Nullable
-    public com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabLink prefabLink() {
+    public PrefabLink prefabLink() {
         return prefabLink;
     }
 
-    public void setPrefabLink(@Nullable com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabLink link) {
+    public void setPrefabLink(@Nullable PrefabLink link) {
         this.prefabLink = link;
     }
 
@@ -778,6 +781,16 @@ public class ESObject implements ESTarget {
         return componentsView;
     }
 
+    @Nullable
+    public ESComponent componentById(UUID id) {
+        for (ESComponent component : components) {
+            if (component.id().equals(id)) {
+                return component;
+            }
+        }
+        return null;
+    }
+
     /**
      * <b>Moves a component within this object's list</b> — Unity's Move Up / Move Down, and the
      * counterpart of {@link #setSiblingIndex} for the other axis of the tree.
@@ -1165,26 +1178,32 @@ public class ESObject implements ESTarget {
         return tag;
     }
 
-    /** How one saved child entry becomes an object; records become placed occurrences. */
+    /**
+     * How one saved child entry becomes an object; records become placed occurrences.
+     * {@code index} counts the siblings before it that carry the same name.
+     */
     @FunctionalInterface
     public interface ChildReader {
         ESObject read(CompoundTag entry, UUID parent, int index);
     }
 
-    /** A saved subtree, every child entry read as a plain object. */
+    /** A saved subtree with no library: nested prefab records become stand-ins that save them back. */
     public static ESObject deserialize(CompoundTag tag) {
-        return deserialize(tag, null, 0, ESObject::deserializePlain);
+        return new PrefabBaker(id -> null).read(tag);
     }
 
     public static ESObject deserialize(CompoundTag tag, ChildReader children) {
         return deserialize(tag, null, 0, children);
     }
 
-    /** {@code parent} and {@code siblingIndex} only derive a stable uuid for an object saved without one. */
-    public static ESObject deserialize(CompoundTag tag, @Nullable UUID parent, int siblingIndex,
+    /**
+     * {@code parent} and {@code nameIndex} (same-named siblings before it) only derive a stable uuid
+     * for an object saved without one (doc 42 §2.1).
+     */
+    public static ESObject deserialize(CompoundTag tag, @Nullable UUID parent, int nameIndex,
                                        ChildReader children) {
         ESObject object = new ESObject(tag.getString("name"));
-        object.uuid = readUuid(tag, parent, siblingIndex);
+        object.uuid = readUuid(tag, parent, nameIndex);
         object.readOwnProperties(tag);
 
         ListTag componentsTag = tag.getList("components", Tag.TAG_COMPOUND);
@@ -1197,14 +1216,13 @@ public class ESObject implements ESTarget {
         }
 
         ListTag childrenTag = tag.getList("children", Tag.TAG_COMPOUND);
+        Map<String, Integer> seenOfName = new HashMap<>();
         for (int i = 0; i < childrenTag.size(); i++) {
-            object.addChild(children.read(childrenTag.getCompound(i), object.uuid, i));
+            CompoundTag entry = childrenTag.getCompound(i);
+            int childIndex = seenOfName.merge(entry.getString("name"), 1, Integer::sum) - 1;
+            object.addChild(children.read(entry, object.uuid, childIndex));
         }
         return object;
-    }
-
-    private static ESObject deserializePlain(CompoundTag entry, UUID parent, int index) {
-        return deserialize(entry, parent, index, ESObject::deserializePlain);
     }
 
     /** A saved object's child entries, for walking a file without reading it. */
@@ -1217,8 +1235,8 @@ public class ESObject implements ESTarget {
         return entries;
     }
 
-    /** The saved uuid, or one derived from position (never random, so ids are stable across loads). */
-    private static UUID readUuid(CompoundTag tag, @Nullable UUID parent, int siblingIndex) {
+    /** The saved uuid, or one derived from parent, name and same-name index (never random, so stable across loads). */
+    private static UUID readUuid(CompoundTag tag, @Nullable UUID parent, int nameIndex) {
         if (tag.contains("uuid", Tag.TAG_STRING)) {
             try {
                 return UUID.fromString(tag.getString("uuid"));
@@ -1226,8 +1244,8 @@ public class ESObject implements ESTarget {
                 // damaged: fall through to the derived one rather than a random one
             }
         }
-        return UUID.nameUUIDFromBytes((parent + "|" + siblingIndex + "|" + tag.getString("name"))
-                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return UUID.nameUUIDFromBytes((parent + "|" + nameIndex + "|" + tag.getString("name"))
+                .getBytes(StandardCharsets.UTF_8));
     }
 
     /** The saved id, or the derived {@link ESComponent#legacyId}. */

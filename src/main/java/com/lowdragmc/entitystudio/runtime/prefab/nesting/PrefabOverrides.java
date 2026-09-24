@@ -2,12 +2,15 @@ package com.lowdragmc.entitystudio.runtime.prefab.nesting;
 
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -18,14 +21,30 @@ public final class PrefabOverrides {
 
     private final PrefabInstanceHandle handle;
     private final PrefabInstanceRecord record;
-    /** source id → modifications of that object and its components */
+    /** source id → used modifications of that object and its components */
     private final Map<UUID, List<PrefabInstanceRecord.Modification>> byTarget = new HashMap<>();
+    /** modifications whose path ends in a list's size (not a compound key named "size") */
+    private final Set<PrefabInstanceRecord.Modification> listSizes = new HashSet<>();
 
     private PrefabOverrides(PrefabInstanceHandle handle) {
         this.handle = handle;
         this.record = PrefabWriter.recordOf(handle);
+        Occurrence occurrence = Occurrence.of(handle);
         for (PrefabInstanceRecord.Modification modification : record.modified()) {
+            if (handle.isUnused(modification)) {
+                continue;
+            }
             byTarget.computeIfAbsent(modification.target(), key -> new ArrayList<>()).add(modification);
+            if (occurrence != null && NbtPatch.SIZE.equals(modification.change().path().getLast())) {
+                ESObject live = occurrence.liveOf(modification.target());
+                ESComponent component = live == null || modification.component() == null ? null
+                        : live.componentById(modification.component());
+                CompoundTag data = live == null ? null : component != null ? component.serialize()
+                        : modification.component() == null ? live.ownProperties() : null;
+                if (data != null && NbtPatch.isListSize(data, modification.change().path())) {
+                    listSizes.add(modification);
+                }
+            }
         }
     }
 
@@ -59,18 +78,21 @@ public final class PrefabOverrides {
     }
 
     public boolean isUnused(PrefabInstanceRecord.Modification modification) {
-        return handle.unusedModified().contains(modification);
+        return handle.isUnused(modification);
     }
 
-    /** Unity's {@code HasPrefabInstanceAnyOverrides}. */
+    /** Unity's {@code HasPrefabInstanceAnyOverrides}; unused overrides do not count. */
     public boolean hasAnyOverrides(boolean includeDefaultOverrides) {
-        for (PrefabInstanceRecord.Modification modification : record.modified()) {
-            if (includeDefaultOverrides || !isDefaultOverride(modification)) {
-                return true;
+        for (List<PrefabInstanceRecord.Modification> modifications : byTarget.values()) {
+            for (PrefabInstanceRecord.Modification modification : modifications) {
+                if (includeDefaultOverrides || !isDefaultOverride(modification)) {
+                    return true;
+                }
             }
         }
-        return !record.removedObjects().isEmpty() || !record.removedComponents().isEmpty()
-                || !record.addedComponents().isEmpty() || !record.addedObjects().isEmpty();
+        return !removedObjects().isEmpty() || record.removedComponents().stream().anyMatch(key -> !handle.isUnused(key))
+                || record.addedComponents().stream().anyMatch(added -> !handle.isUnused(added))
+                || record.addedObjects().stream().anyMatch(added -> !handle.isUnused(added));
     }
 
     /** Whether {@code object}'s properties, components' data or component set differ from its source. */
@@ -80,17 +102,17 @@ public final class PrefabOverrides {
             return false;
         }
         for (PrefabInstanceRecord.Modification modification : byTarget.getOrDefault(source, List.of())) {
-            if (!isUnused(modification) && (includeDefaultOverrides || !isDefaultOverride(modification))) {
+            if (includeDefaultOverrides || !isDefaultOverride(modification)) {
                 return true;
             }
         }
         for (PrefabInstanceRecord.ComponentKey removed : record.removedComponents()) {
-            if (removed.target().equals(source)) {
+            if (removed.target().equals(source) && !handle.isUnused(removed)) {
                 return true;
             }
         }
         for (PrefabInstanceRecord.AddedComponent added : record.addedComponents()) {
-            if (added.target().equals(source)) {
+            if (added.target().equals(source) && !handle.isUnused(added)) {
                 return true;
             }
         }
@@ -106,9 +128,6 @@ public final class PrefabOverrides {
         List<PrefabInstanceRecord.Modification> out = new ArrayList<>();
         for (PrefabInstanceRecord.Modification modification : byTarget.getOrDefault(source, List.of())) {
             UUID of = modification.component();
-            if (isUnused(modification)) {
-                continue;
-            }
             if (component == null ? of == null : component.id().equals(of)) {
                 out.add(modification);
             }
@@ -125,7 +144,7 @@ public final class PrefabOverrides {
         for (PrefabInstanceRecord.Modification modification : modificationsOf(object, component)) {
             List<String> at = modification.change().path();
             // a list's size change belongs to the list
-            List<String> of = !at.isEmpty() && NbtPatch.SIZE.equals(at.getLast()) ? at.subList(0, at.size() - 1) : at;
+            List<String> of = listSizes.contains(modification) ? at.subList(0, at.size() - 1) : at;
             if (of.size() >= path.size() ? of.subList(0, path.size()).equals(path) : path.subList(0, of.size()).equals(of)) {
                 return true;
             }
@@ -139,7 +158,7 @@ public final class PrefabOverrides {
         UUID source = sourceId(object);
         ESObject template = handle.template();
         ESObject sourceObject = source == null || template == null ? null : template.findByUuid(source);
-        return sourceObject == null ? null : Occurrence.component(sourceObject, id);
+        return sourceObject == null ? null : sourceObject.componentById(id);
     }
 
     /** Unity's {@code IsAddedComponentOverride}. */
@@ -151,7 +170,7 @@ public final class PrefabOverrides {
         }
         ESObject template = handle.template();
         ESObject sourceObject = template == null ? null : template.findByUuid(source);
-        return sourceObject != null && Occurrence.component(sourceObject, component.id()) == null;
+        return sourceObject != null && sourceObject.componentById(component.id()) == null;
     }
 
     /** Unity's {@code IsAddedGameObjectOverride}. */
@@ -167,7 +186,7 @@ public final class PrefabOverrides {
         }
         List<UUID> out = new ArrayList<>();
         for (PrefabInstanceRecord.ComponentKey removed : record.removedComponents()) {
-            if (removed.target().equals(source) && !handle.unusedRemovedComponents().contains(removed)) {
+            if (removed.target().equals(source) && !handle.isUnused(removed)) {
                 out.add(removed.component());
             }
         }
@@ -178,7 +197,7 @@ public final class PrefabOverrides {
     public List<UUID> removedObjects() {
         List<UUID> out = new ArrayList<>();
         for (UUID removed : record.removedObjects()) {
-            if (!handle.unusedRemovedObjects().contains(removed)) {
+            if (!handle.isUnusedRemovedObject(removed)) {
                 out.add(removed);
             }
         }

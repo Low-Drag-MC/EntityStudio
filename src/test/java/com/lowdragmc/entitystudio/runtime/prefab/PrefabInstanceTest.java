@@ -67,14 +67,7 @@ class PrefabInstanceTest {
         assertEquals(0f, b.root().childObjects().getFirst().transform().localPosition().x, 1e-6f);
     }
 
-    /**
-     * <b>Every instance of a prefab calls each of its objects by the same id</b> — through the
-     * library's real instantiate path, which is the one both sides of an entity take.
-     *
-     * <p>This is what makes a reference sent from the server's copy of an entity mean something on
-     * the client's copy. {@code ESObjectTest} pins that {@code copy()} keeps ids; this pins that
-     * instantiating <i>is</i> that copy, and not one that hands out new ones.
-     */
+    /** Every instance keeps the template's ids, through the real instantiate path both sides take. */
     @Test
     void everyInstanceAnswersToTheTemplatesIds() {
         ESObject template = new ESObject("character");

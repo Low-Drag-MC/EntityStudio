@@ -36,11 +36,17 @@ import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility;
 
 /**
@@ -49,9 +55,9 @@ import com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility;
  * <ul>
  *   <li>expand/collapse arrows per branch, click = select ({@link ESEditor#onObjectSelected})</li>
  *   <li>drag rows to reorder / reparent objects (multi-selection drags together, undoable)</li>
- *   <li>per-row eye toggle = editor visibility ({@link ESObject#setVisible}; hidden parents hide subtrees)</li>
- *   <li>right-click = context menu: add child object, remove (components live in the Inspector)</li>
- *   <li>drop a Source Model tile on a row = instantiate its object tree under that object
+ *   <li>per-row eye toggle = this session's {@link EditorVisibility} (hidden parents hide subtrees)</li>
+ *   <li>right-click = context menu: add, remove, duplicate, copy, paste, and Unity's Prefab submenu</li>
+ *   <li>drop a Source Model tile or a prefab on a row = place an occurrence of it under that object
  *       (or under the prefab root when dropped on empty space)</li>
  * </ul>
  */
@@ -172,7 +178,7 @@ public class HierarchyView extends View {
                     // the eye is THIS SESSION's, not the asset's — see EditorVisibility. The
                     // object's own saved switches are rows in the inspector, where a change that
                     // ends up in the .esprefab is a change you meant to make
-                    java.util.function.BooleanSupplier shown =
+                    BooleanSupplier shown =
                             () -> !EditorVisibility.isHidden(node.getKey());
                     var eyeButton = new Button().noText().setOnClick(e -> {
                         EditorVisibility.toggle(node.getKey());
@@ -252,7 +258,7 @@ public class HierarchyView extends View {
             return null;
         }
         ResourceLocation found = null;
-        for (java.io.File file : assets.files()) {
+        for (File file : assets.files()) {
             ResourceLocation prefab = PrefabLoader.idFor(file);
             if (prefab != null) {
                 if (found != null) {
@@ -266,7 +272,7 @@ public class HierarchyView extends View {
 
     private static boolean carriesPrefab(@Nullable Object payload) {
         if (payload instanceof AssetBrowser.DraggedAssets assets) {
-            for (java.io.File file : assets.files()) {
+            for (File file : assets.files()) {
                 if (PrefabLoader.idFor(file) != null) {
                     return true;
                 }
@@ -282,7 +288,7 @@ public class HierarchyView extends View {
         }
         boolean any = false;
         ESObject last = null;
-        for (java.io.File file : assets.files()) {
+        for (File file : assets.files()) {
             ResourceLocation prefab = PrefabLoader.idFor(file);
             if (prefab == null) {
                 continue;
@@ -324,15 +330,15 @@ public class HierarchyView extends View {
     }
 
     /** Ids of unfolded rows, so {@link #unfold} can restore folds after a subtree is placed again. */
-    public java.util.Set<java.util.UUID> unfoldedIds() {
-        java.util.Set<java.util.UUID> ids = new java.util.HashSet<>();
+    public Set<UUID> unfoldedIds() {
+        Set<UUID> ids = new HashSet<>();
         if (rootNode != null) {
             collectUnfolded(rootNode, ids);
         }
         return ids;
     }
 
-    private void collectUnfolded(ESObjectTreeNode node, java.util.Set<java.util.UUID> into) {
+    private void collectUnfolded(ESObjectTreeNode node, Set<UUID> into) {
         if (treeList.isNodeExpanded(node)) {
             into.add(node.getKey().uuid());
             for (ESObjectTreeNode child : node.getChildren()) {
@@ -342,7 +348,7 @@ public class HierarchyView extends View {
     }
 
     /** Unfolds exactly the rows whose ids are in {@code ids}; the root stays open. */
-    public void unfold(java.util.Set<java.util.UUID> ids) {
+    public void unfold(Set<UUID> ids) {
         if (rootNode != null) {
             treeList.expandAllNodesIf(rootNode, node -> node.equals(rootNode) || ids.contains(node.getKey().uuid()));
         }
@@ -493,8 +499,8 @@ public class HierarchyView extends View {
             return () -> owner.prefabs.copy(selected);
         }
         if (CommandEvents.PASTE.equals(event.command)
-                && com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing.hasCopied()) {
-            // beside the selection, as Unity pastes; into the root when it is selected
+                && NestedPrefabEditing.hasCopied()) {
+            // a sibling of the selection (last under its parent); into the root when it is selected
             ESObject into = selected == null ? root : selected.parent() != null ? selected.parent() : selected;
             return isStandIn(into) ? null : () -> owner.prefabs.pasteInto(into);
         }
@@ -548,7 +554,7 @@ public class HierarchyView extends View {
             menu.leaf(Icons.COPY, "entitystudio.hierarchy.duplicate", () -> owner.prefabs.duplicate(object));
             menu.leaf(Icons.COPY, "entitystudio.hierarchy.copy", () -> owner.prefabs.copy(object));
         }
-        if (com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing.hasCopied() && !isStandIn(object)) {
+        if (NestedPrefabEditing.hasCopied() && !isStandIn(object)) {
             menu.leaf(Icons.PASTE, "entitystudio.hierarchy.paste", () -> {
                 owner.prefabs.pasteInto(object);
                 treeList.expandNode(node);
@@ -570,6 +576,13 @@ public class HierarchyView extends View {
         var nested = owner.prefabs;
         PrefabOverrides overrides = nested.overridesOf(object);
         List<ResourceLocation> levels = PrefabUtility.applyTargets(object);
+        if (isStandIn(object)) {
+            ResourceLocation prefab = object.prefabLink().instance().prefab();
+            menu.crossLine();
+            menu.branch(ESIcons.PREFAB, "entitystudio.prefab.menu", sub ->
+                    sub.disabledLeaf(Component.translatable("entitystudio.prefab.open", PrefabLoader.displayName(prefab))));
+            return;
+        }
         if (PrefabUtility.isOutermostInstanceRoot(object)) {
             ResourceLocation prefab = PrefabUtility.instanceOf(object).prefab();
             boolean model = NestedPrefabEditing.isModel(prefab);
@@ -672,20 +685,10 @@ public class HierarchyView extends View {
                 nested.convert(object, prefab, ConvertToPrefabInstanceSettings.RECONNECT)));
     }
 
-    /** A file dialog in the prefab folder, accepting prefabs only. */
-    private void pickPrefab(java.util.function.Consumer<ResourceLocation> picked) {
-        if (editor == null || editor.getModularUI() == null) {
-            return;
+    private void pickPrefab(Consumer<ResourceLocation> picked) {
+        if (editor != null) {
+            editor.prefabs.pickPrefab(picked);
         }
-        com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog.showFileDialog("entitystudio.prefab.replace.pick",
-                PrefabLoader.assetsRoot(), true,
-                com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog.suffixFilter(com.lowdragmc.entitystudio.runtime.prefab.PrefabFile.EXTENSION),
-                file -> {
-                    ResourceLocation prefab = file == null ? null : PrefabLoader.idFor(file);
-                    if (prefab != null) {
-                        picked.accept(prefab);
-                    }
-                }).show(editor.getModularUI());
     }
 
     /** Unity's Ctrl-drop menu: replace the row with the prefab, or add it as a child. */

@@ -230,6 +230,39 @@ class NbtPatchTest {
         assertEquals(removal, NbtPatch.Change.read(removal.write()));
     }
 
+    /** "size" is a list's length only under a list; under a compound it is a key like any other. */
+    @Test
+    void aCompoundKeyCalledSizeIsNotAListLength() {
+        CompoundTag from = new CompoundTag();
+        CompoundTag box = new CompoundTag();
+        box.putInt("size", 1);
+        box.putInt("weight", 1);
+        from.put("box", box);
+        from.put("tags", strings("a", "b"));
+        CompoundTag to = from.copy();
+        to.getCompound("box").putInt("size", 2);
+        to.getCompound("box").putInt("weight", 2);
+        to.put("tags", strings("a"));
+
+        assertTrue(NbtPatch.isListSize(from, List.of("tags", NbtPatch.SIZE)));
+        assertTrue(!NbtPatch.isListSize(from, List.of("box", "size")));
+        List<NbtPatch.Change> sizeRow = PrefabUtility.changesUnder(from, to, List.of(List.of("box", "size")));
+        assertEquals(List.of(List.of("box", "size")), sizeRow.stream().map(NbtPatch.Change::path).toList(),
+                "a row for the key \"size\" reverts that key, not the whole compound");
+        assertEquals(1, PrefabUtility.changesUnder(from, to, List.of(List.of("tags", NbtPatch.SIZE))).size());
+    }
+
+    @Test
+    void aChangeHoldsWhereTheValueAlreadySaysIt() {
+        CompoundTag data = mover(4, 9, "walk");
+        assertTrue(NbtPatch.holds(data, NbtPatch.Change.set(List.of("settings", "runSpeed"), FloatTag.valueOf(9))));
+        assertTrue(!NbtPatch.holds(data, NbtPatch.Change.set(List.of("settings", "runSpeed"), FloatTag.valueOf(8))));
+        assertTrue(NbtPatch.holds(data, NbtPatch.Change.remove(List.of("gone"))));
+        assertTrue(!NbtPatch.holds(data, NbtPatch.Change.remove(List.of("mode"))));
+        assertTrue(NbtPatch.holds(withList("l", strings("a")), NbtPatch.Change.set(List.of("l", NbtPatch.SIZE), IntTag.valueOf(1))));
+        assertTrue(!NbtPatch.holds(withList("l", strings("a", "b")), NbtPatch.Change.set(List.of("l", NbtPatch.SIZE), IntTag.valueOf(1))));
+    }
+
     /** The same two values always give the same list, so saving twice never looks like two edits. */
     @Test
     void theDifferenceIsTheSameEveryTime() {

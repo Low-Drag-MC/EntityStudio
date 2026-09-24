@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor;
 
+import com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.TagTableResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
@@ -14,13 +15,17 @@ import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.editor.project.IProject;
 import com.lowdragmc.lowdraglib2.editor.project.ProjectType;
 import com.lowdragmc.lowdraglib2.editor.resource.ColorsResource;
 import com.lowdragmc.lowdraglib2.editor.resource.Resources;
+import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
+import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import lombok.Getter;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -29,6 +34,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
+import java.io.IOException;
 
 /**
  * <b>The editor's document is a prefab.</b> Opening one, editing it and saving it is the whole of
@@ -126,35 +132,22 @@ public class ESPrefabProject implements IProject {
      */
     @Override
     public CompoundTag serializeNBT(@NotNull HolderLookup.Provider provider) {
-        // every nested prefab back to its record — what the occurrence changed, not what it placed
         return PrefabFile.toTag(prefabRoot);
     }
 
-    /**
-     * Reads the document with every nested prefab placed from the client's library (doc 42 §6): the
-     * tree an author edits holds the nested prefabs' objects as real objects, each linked back to
-     * where it came from, so that saving can say what changed.
-     *
-     * <p>A fresh tree, never the library's shared template — the document is going to be edited.
-     */
+    /** Reads the document with every nested prefab placed from the client's library (doc 42 §6). */
     @Override
     public void deserializeNBT(@NotNull HolderLookup.Provider provider, @NotNull CompoundTag nbt) {
-        var library = com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.client();
+        var library = PrefabAssets.client();
         if (openIn != null) {
-            // ⚠️ Not a file being read: the History going back to LDLib2's "Open" entry, which is a
-            // snapshot of this document and restores by reading it back. Every entry of ours undoes by
-            // putting the very objects back, so once they are all undone the document IS the snapshot —
-            // and reading it again would swap every object for a copy that no later entry knows.
+            // the History restoring LDLib2's "Open" snapshot. Once our entries are all undone the document
+            // already is it; reading it again would swap every object for a copy no later entry knows
             if (PrefabFile.toTag(prefabRoot).equals(nbt)) {
                 return;
             }
-            // something changed it outside the History: the snapshot wins, and the views follow. It
-            // used to be only this field that changed, behind the Hierarchy and the viewport — so every
-            // edit after it went to a tree Save no longer wrote
             ESObject root = PrefabFile.fromTag(nbt, library::prefabTemplate);
             openIn.swapDocumentRoot(root == null ? new ESObject("Root") : root);
-            // every entry after this one acts on objects the document no longer holds: redoing one
-            // would change nothing on screen, and nothing Save writes
+            // later entries act on objects the document no longer holds
             openIn.historyView.clearRedo();
             return;
         }
@@ -162,17 +155,17 @@ public class ESPrefabProject implements IProject {
         prefabRoot = root == null ? new ESObject("Root") : root;
     }
 
-    /** The editor this document is open in, while it is — what a History restore has to reach. */
+    /** The editor this document is open in, for a History restore to reach. */
     @Nullable
     private ESEditor openIn;
 
     @Override
-    public void onLoad(com.lowdragmc.lowdraglib2.editor.ui.Editor editor) {
+    public void onLoad(Editor editor) {
         openIn = editor instanceof ESEditor es ? es : null;
     }
 
     @Override
-    public void onClosed(com.lowdragmc.lowdraglib2.editor.ui.Editor editor) {
+    public void onClosed(Editor editor) {
         if (openIn == editor) {
             openIn = null;
         }
@@ -212,34 +205,35 @@ public class ESPrefabProject implements IProject {
         }
 
         /**
-         * A model prefab is not opened as a document: it is written again at every import, so nothing
-         * done to it would last. Unity hands the model to the program the system opens it with ("Open
-         * Model"), and so does this; a variant of it is what an author edits (doc 42 §8).
+         * A model prefab is rewritten at every import, so it is never opened as a document: Unity's Open
+         * Model hands the source to the OS instead (doc 42 §8). A prefab already open is shown, not opened twice.
          */
         @Override
-        public void openProject(com.lowdragmc.lowdraglib2.editor.ui.Editor editor, File file) throws Exception {
+        public void openProject(Editor editor, File file) throws Exception {
             ResourceLocation id = PrefabLoader.idFor(file);
-            if (id != null && com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing.isModel(id)) {
+            if (id != null && NestedPrefabEditing.isModel(id)) {
                 if (editor instanceof ESEditor es) {
                     es.prefabs.openModelOf(id);
                 } else {
-                    com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing.openModel(id);
+                    NestedPrefabEditing.openModel(id);
                 }
+                return;
+            }
+            if (ESEditor.showIfOpen(editor.getWindow(), file)) {
                 return;
             }
             super.openProject(editor, file);
         }
 
-        /** Create &gt; Prefab Variant, on any prefab — Unity's, in the Project window's menu of a prefab. */
+        /** Unity's Create &gt; Prefab Variant, on any prefab. */
         @Override
-        public void appendFileMenu(com.lowdragmc.lowdraglib2.editor.ui.Editor editor, File file,
-                                   com.lowdragmc.lowdraglib2.gui.util.TreeBuilder.Menu menu) {
+        public void appendFileMenu(Editor editor, File file, TreeBuilder.Menu menu) {
             ResourceLocation id = PrefabLoader.idFor(file);
             if (id == null) {
                 return;
             }
             menu.leaf("entitystudio.prefab.create_variant", () -> {
-                ResourceLocation variant = com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing.createVariant(id);
+                ResourceLocation variant = NestedPrefabEditing.createVariant(id);
                 if (variant != null) {
                     editor.resourceView.getAssetBrowser().selectEntry(PrefabLoader.fileFor(variant));
                 }
@@ -259,13 +253,11 @@ public class ESPrefabProject implements IProject {
             if (id == null) {
                 throw new IllegalArgumentException(PrefabLoader.NAMING_RULE);
             }
-            // through the library when there is one: it drops every template built from this file as
-            // it writes, so a document holding this prefab sees the save at once rather than when the
-            // file's time has moved — which may be a second later (doc 42 §6.5)
-            var library = com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.client().prefabLibrary();
+            // through the library, which drops the templates built from this file as it writes (doc 42 §6.5)
+            var library = PrefabAssets.client().prefabLibrary();
             if (library != null && project instanceof ESPrefabProject prefab) {
-                if (!library.write(id, prefab.serializeNBT(com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry()))) {
-                    throw new java.io.IOException("could not write " + file);
+                if (!library.write(id, prefab.serializeNBT(Platform.getFrozenRegistry()))) {
+                    throw new IOException("could not write " + file);
                 }
                 return;
             }

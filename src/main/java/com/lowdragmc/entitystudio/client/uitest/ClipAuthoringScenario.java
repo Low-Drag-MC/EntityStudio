@@ -113,13 +113,8 @@ public class ClipAuthoringScenario implements UIScenario {
     /** The joint clicked in the skeleton tree — the rig's root, the row certain to be on screen. */
     private static final String TREE_JOINT = "tree_joint";
     /**
-     * Per-channel slack when counting the rig's blue.
-     *
-     * <p>⚠️ Not 8, which it was: the scene grid's Z axis is drawn in {@code (117, 138, 196)}, seven off
-     * {@code BONE_COLOR} on red, and 8 counted it as rig. It stayed under the "gone" bound only while
-     * LDLib2 drew every scene line too thin across (its {@code ScreenSize} was the window's, not the
-     * viewport's — fixed in LDLib2 2.2.41.3), and came back as 22 pixels of "rig" once lines had their
-     * real width. The rig itself is drawn in the exact colour: 3108 pixels at every slack from 2 to 5.
+     * Per-channel slack when counting the rig's blue. Under 7: the scene grid's Z axis {@code (117, 138, 196)}
+     * is seven off {@code BONE_COLOR} on red; the rig itself is drawn in the exact colour.
      */
     private static final int BONE_TOLERANCE = 4;
     /** A euler far outside the range a decomposition would hand back unchanged. See the check. */

@@ -40,7 +40,8 @@ final class ApplyTarget {
     private String refused;
 
     // what became the source's own and so is no longer the occurrence's addition or removal
-    private final Set<UUID> appliedComponents = new HashSet<>();
+    /** by source object and id: component ids are only unique per object */
+    private final Set<PrefabInstanceRecord.ComponentKey> appliedComponents = new HashSet<>();
     private final Set<PrefabInstanceRecord.ComponentKey> appliedComponentRemovals = new HashSet<>();
     private final Set<String> appliedObjects = new HashSet<>();
     private final Set<UUID> appliedObjectRemovals = new HashSet<>();
@@ -165,8 +166,8 @@ final class ApplyTarget {
             pristine = source.ownProperties();
             current = live.ownProperties();
         } else {
-            ESComponent sourceComponent = Occurrence.component(source, component.id());
-            targetComponent = Occurrence.component(target, component.id());
+            ESComponent sourceComponent = source.componentById(component.id());
+            targetComponent = target.componentById(component.id());
             if (sourceComponent == null || targetComponent == null) {
                 return refuse("'" + component.type() + "' on '" + live.name() + "' is not part of " + prefab);
             }
@@ -219,20 +220,20 @@ final class ApplyTarget {
         List<ESComponent> components = live.components();
         int index = 0;
         for (int i = components.indexOf(component) - 1; i >= 0; i--) {
-            ESComponent before = Occurrence.component(target, components.get(i).id());
+            ESComponent before = target.componentById(components.get(i).id());
             if (before != null && before != copy) {
                 index = target.components().indexOf(before) + 1;
                 break;
             }
         }
         target.setComponentIndex(copy, index);
-        appliedComponents.add(component.id());
+        appliedComponents.add(new PrefabInstanceRecord.ComponentKey(source.uuid(), component.id()));
         return true;
     }
 
     boolean removeComponent(ESObject live, UUID componentId) {
         ESObject target = counterpart(live);
-        ESComponent there = target == null ? null : Occurrence.component(target, componentId);
+        ESComponent there = target == null ? null : target.componentById(componentId);
         ESObject source = occurrence.sourceOf(live);
         if (there == null || source == null) {
             return refuse("the component is not part of " + prefab);
@@ -301,7 +302,7 @@ final class ApplyTarget {
     PrefabInstanceRecord withoutApplied(PrefabInstanceRecord record) {
         List<PrefabInstanceRecord.AddedComponent> addedComponents = new ArrayList<>();
         for (PrefabInstanceRecord.AddedComponent added : record.addedComponents()) {
-            if (!appliedComponents.contains(idOf(added.component()))) {
+            if (!appliedComponents.contains(new PrefabInstanceRecord.ComponentKey(added.target(), idOf(added.component())))) {
                 addedComponents.add(added);
             }
         }

@@ -213,7 +213,7 @@ public final class ScriptVariableKinds {
         }
     };
 
-    /** A component of an object of the tree: the object by uuid, the component by type and place. */
+    /** A component of an object of the tree: the object by uuid, the component by its id. */
     public static final Kind COMPONENT = new Kind() {
         @Override
         public String id() {

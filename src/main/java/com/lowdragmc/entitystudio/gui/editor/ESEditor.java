@@ -14,21 +14,27 @@ import com.lowdragmc.lowdraglib2.editor.keymap.KeyChord;
 import com.lowdragmc.lowdraglib2.editor.keymap.KeyContext;
 import com.lowdragmc.lowdraglib2.editor.project.IProject;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
+import com.lowdragmc.lowdraglib2.editor.ui.EditorWindow;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import net.minecraft.MethodsReturnNonnullByDefault;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 import javax.annotation.ParametersAreNonnullByDefault;
 import java.io.File;
+import java.util.Set;
+import java.util.UUID;
 import com.lowdragmc.entitystudio.gui.editor.prefab.ESObjectInspector;
 import com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility;
+import com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing;
 
 /**
  * The EntityStudio editor shell — Unity-like layout around a prefab document:
@@ -44,8 +50,7 @@ public class ESEditor extends Editor {
     public final PreviewSceneView sceneView = new PreviewSceneView();
     public final HierarchyView hierarchyView = new HierarchyView();
     /** Nested prefabs: placing, reverting, applying, unpacking — each on the History stack (doc 42 §6). */
-    public final com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing prefabs =
-            new com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing(this);
+    public final NestedPrefabEditing prefabs = new NestedPrefabEditing(this);
     /** Ticks since the document's nested prefabs were last checked against their files. */
     private int sinceSourcesChecked;
 
@@ -141,11 +146,8 @@ public class ESEditor extends Editor {
     }
 
     /**
-     * Makes {@code newRoot} the document's root, in place of the one there — a variant's root placed
-     * again (doc 42 §8), and undoing that. The old root is kept whole for the undo; the Hierarchy and
-     * the viewport are built again, which is what they do for any other document. What was on show
-     * about the old tree is found again in the new one by id: the selection, the Hierarchy's folds and
-     * the eye toggles.
+     * Makes {@code newRoot} the document's root (a variant's root placed again, or its undo). Selection,
+     * folds and eye toggles are carried over by id; the old root is kept whole for the undo.
      */
     public void swapDocumentRoot(ESObject newRoot) {
         if (!(getCurrentProject() instanceof ESPrefabProject prefab) || documentTree == null
@@ -165,7 +167,7 @@ public class ESEditor extends Editor {
         EditorVisibility.forget(old);
         ESObject selected = lastSelected != null && (lastSelected == old || lastSelected.isDescendantOf(old))
                 ? lastSelected : null;
-        java.util.Set<java.util.UUID> unfolded = hierarchyView.unfoldedIds();
+        Set<UUID> unfolded = hierarchyView.unfoldedIds();
         sceneView.showPrefab(documentTree);
         hierarchyView.showPrefab(newRoot);
         hierarchyView.unfold(unfolded);
@@ -221,28 +223,94 @@ public class ESEditor extends Editor {
                 && shown.object() == lastSelected && shown.detailsChanged()) {
             InspectorRefresh.request();
         }
-        // A nested prefab saved in another tab — or re-imported, or written by an Apply from
-        // somewhere else — reaches this document here, keeping what the document overrides (doc 42
-        // §6.5). Once a second and only while on screen: the check is a stamp per file each
-        // occurrence was built from, cheap but not free, and a document nobody looks at can wait.
+        // nested prefabs saved elsewhere, and this document's own file, once a second while on screen
         if (++sinceSourcesChecked >= 20 && isOnScreen()) {
             sinceSourcesChecked = 0;
+            checkDocumentOnDisk();
             prefabs.refreshFromSources();
         }
     }
 
+    /** The file's stamp and content when this editor last agreed with it. */
+    private long diskStamp;
+    @Nullable
+    private CompoundTag diskTag;
+    private boolean askingReload;
+
+    private void rememberDisk() {
+        File file = getCurrentProjectFile();
+        ESObject root = prefabRoot();
+        diskStamp = file == null ? 0 : file.lastModified();
+        diskTag = root == null ? null : PrefabFile.toTag(root);
+    }
+
+    /** The file changed on disk (an Apply from another document): reloads, asking first if this one has edits too. */
+    private void checkDocumentOnDisk() {
+        File file = getCurrentProjectFile();
+        ESObject root = prefabRoot();
+        if (file == null || root == null || askingReload || !file.isFile() || file.lastModified() == diskStamp) {
+            return;
+        }
+        diskStamp = file.lastModified();
+        CompoundTag onDisk = new PrefabFile(file).readTag();
+        CompoundTag mine = PrefabFile.toTag(root);
+        if (onDisk == null || onDisk.equals(mine)) {
+            diskTag = mine;   // this editor's own save
+            return;
+        }
+        if (mine.equals(diskTag)) {
+            reloadDocument(file);
+            return;
+        }
+        askingReload = true;
+        Dialog.showCheckBox("entitystudio.prefab.changed_on_disk",
+                "entitystudio.prefab.changed_on_disk.ask", reload -> {
+                    askingReload = false;
+                    if (reload) {
+                        reloadDocument(file);
+                    } else {
+                        diskTag = onDisk;
+                    }
+                }).show(getModularUI());
+    }
+
+    private void reloadDocument(File file) {
+        try {
+            var project = ESPrefabProject.TYPE.loadProjectFromFile(file);
+            closeCurrentProject(false, () -> loadNewProject(project, file));
+        } catch (Exception e) {
+            EntityStudio.LOGGER.error("could not reload the prefab {}", file, e);
+        }
+    }
+
+    /** Shows the editor in {@code window} that already has {@code file} open; false when there is none. */
+    static boolean showIfOpen(@Nullable EditorWindow window, File file) {
+        if (window == null) {
+            return false;
+        }
+        for (ESEditor editor : open()) {
+            if (editor.getWindow() == window && file.equals(editor.getCurrentProjectFile())) {
+                window.showEditor(editor);
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
-     * Opens a prefab in an editor of its own, in this window — Unity's Open Prefab. Saving it there
-     * reaches this document through {@link #screenTick}.
+     * Unity's Open Prefab: a new editor in this window, or the one that already has it open.
      */
     public void openPrefab(ResourceLocation prefab) {
         File file = PrefabLoader.fileFor(prefab);
         if (!file.isFile()) {
             return;
         }
-        if (com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing.isModel(prefab)) {
+        if (NestedPrefabEditing.isModel(prefab)) {
             // Unity's Open Model: never a document — see ESPrefabProject's project type
             prefabs.openModelOf(prefab);
+            return;
+        }
+        if (showIfOpen(getWindow(), file)) {
             return;
         }
         try {
@@ -494,6 +562,8 @@ public class ESEditor extends Editor {
                         .adopt(ESPrefabProject.idOf(projectFile), root);
         sceneView.showPrefab(documentTree);
         hierarchyView.showPrefab(root);
+        prefabs.reset();
+        rememberDisk();
     }
 
     /**
@@ -528,9 +598,9 @@ public class ESEditor extends Editor {
         File root = type.getRootSavePath(getCurrentProject(), com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir());
         File initial = defaultSaveFile != null ? defaultSaveFile
                 : type.getDefaultSaveFile(getCurrentProject(), com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir());
-        com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog.showFileDialog(
+        Dialog.showFileDialog(
                 "ldlib.gui.editor.tips.save_as", root, false, initial,
-                com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog.suffixFilter(PrefabFile.EXTENSION),
+                Dialog.suffixFilter(PrefabFile.EXTENSION),
                 file -> {
                     if (file == null || file.isDirectory()) {
                         if (onFinish != null) {
@@ -540,10 +610,17 @@ public class ESEditor extends Editor {
                     }
                     File target = file.getName().endsWith(PrefabFile.EXTENSION) ? file
                             : new File(file.getParentFile(), file.getName() + PrefabFile.EXTENSION);
-                    if (PrefabLoader.idFor(target) == null) {
-                        com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog.showNotification(
+                    ResourceLocation id = PrefabLoader.idFor(target);
+                    if (id == null) {
+                        Dialog.showNotification(
                                 "entitystudio.prefab.bad_name",
                                 PrefabLoader.NAMING_RULE,
+                                () -> saveAsProject(initial, onFinish)).show(getModularUI());
+                        return;
+                    }
+                    if (prefabs.wouldHoldItselfAs(id)) {
+                        Dialog.showNotification(
+                                "entitystudio.prefab.nesting", "entitystudio.prefab.save_as.cyclic",
                                 () -> saveAsProject(initial, onFinish)).show(getModularUI());
                         return;
                     }
@@ -572,5 +649,7 @@ public class ESEditor extends Editor {
         ESObjectInspector.forgetFolds(closing);
         sceneView.showPrefab(null);
         hierarchyView.showPrefab(null);
+        prefabs.reset();
+        diskTag = null;
     }
 }

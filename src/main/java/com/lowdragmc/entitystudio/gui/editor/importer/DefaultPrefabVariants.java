@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.importer;
 
+import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -20,34 +21,25 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * <b>The prefabs that were a copy of a model, made variants of its model prefab</b> (doc 42 §8,
- * decided 2026-09-23: "转成 variant，出匹配报告").
- *
- * <p>Before model prefabs, an import wrote the model's whole tree as the source's default prefab, and
- * the examples built their prefabs the same way; everything an author then did was done to that
- * copy. Each such prefab is made an occurrence of its model's prefab by Reconnect Prefab
- * ({@link #SETTINGS}): what it has that the model has is found by name path, what differs is kept as
- * an override, what it added is added, what it took out is left out. So a re-import reaches it from
- * then on, as it reaches any variant. A default prefab the import wrote and nobody saved is not
- * converted but written again, as the import writes one now.
- *
- * <p>A <b>dry run first</b>, always: {@link #plan} converts a copy, saves it, reads it back and says
- * whether that reads back as the prefab did — object for object, value for value, ids aside — with
- * the matching report beside it, and which other prefabs say something about the prefab's objects,
- * whose ids are about to change. It writes nothing, not even a model prefab that is not there yet.
- * {@link #convert} writes only a plan that reads back the same and that no other prefab would lose
- * anything by. Nothing here decides on a person's files by itself.
+ * Makes prefabs that are a copy of a model (written before model prefabs existed) variants of its model
+ * prefab by Reconnect Prefab (doc 42 §8). {@link #plan} is a dry run that writes nothing and says whether
+ * the result reads back the same; {@link #convert} writes only such a plan, backing the original up.
  */
 public final class DefaultPrefabVariants {
 
@@ -55,9 +47,8 @@ public final class DefaultPrefabVariants {
     }
 
     /**
-     * Reconnect Prefab, the top keeping the name its author gave it — and, ours, what the prefab lacks
-     * of the model left out rather than appearing: an author who took a bone's mesh off the copy did
-     * not want it back.
+     * Reconnect Prefab keeping the top's name; what the copy lacks of the model stays out (ours: an
+     * author who took a bone's mesh off did not want it back).
      */
     public static final ConvertToPrefabInstanceSettings SETTINGS = ConvertToPrefabInstanceSettings.RECONNECT
             .withChangeRootNameToAssetName(false).withPrefabObjectsNotMatchedBecomesOverride(true);
@@ -65,8 +56,7 @@ public final class DefaultPrefabVariants {
     /**
      * A prefab that may become a variant of {@code model}.
      *
-     * @param atDefaultId whether it is where the import puts the source's default prefab — otherwise
-     *                    it was recognised by the assets it draws, all of them the source's
+     * @param atDefaultId at the source's default prefab id; otherwise found by the assets it draws
      */
     public record Candidate(ResourceLocation prefab, ResourceLocation model, SourceModel source, boolean atDefaultId) {
     }
@@ -74,20 +64,17 @@ public final class DefaultPrefabVariants {
     /**
      * What converting one candidate would do, worked out on a copy.
      *
-     * @param converted        the prefab as it would be saved, or null when it could not be converted — or is
-     *                         written by the import instead
-     * @param model            the model prefab as it would be written first, when there is none yet — the
-     *                         source was imported before there were model prefabs
-     * @param readsBackTheSame whether that reads back as the prefab does now, ids aside
-     * @param differences      where it would not, path by path — empty when it would
-     * @param dependents       the prefabs that say something about this one's objects — an occurrence of it
-     *                         standing somewhere, first of all — which would stop finding them
-     * @param madeByTheImport  the import's own output, which nobody has saved: written again as a variant,
-     *                         the way every import writes one now, rather than converted
+     * @param converted       the prefab as it would be saved; null when refused or {@code madeByTheImport}
+     * @param model           the model prefab to write first, when there is none yet
+     * @param differences     where the result would not read back the same
+     * @param dependents      prefabs naming this one's objects, which would lose them to the new ids
+     * @param madeByTheImport an import's unsaved output: written again by the import instead of converted
+     * @param original        the file as planned; a file changed since is not converted
      */
     public record Plan(Candidate candidate, @Nullable ConversionReport report, @Nullable CompoundTag converted,
                        @Nullable CompoundTag model, boolean readsBackTheSame, List<String> differences,
-                       List<ResourceLocation> dependents, @Nullable String refused, boolean madeByTheImport) {
+                       List<ResourceLocation> dependents, @Nullable String refused, boolean madeByTheImport,
+                       @Nullable CompoundTag original) {
 
         /** Whether {@link #convert} writes it: it reads back the same, and no other prefab loses anything. */
         public boolean convertible() {
@@ -98,11 +85,7 @@ public final class DefaultPrefabVariants {
     /** A source's cache folder, as the paths of the assets it drew are written. */
     private static final Pattern CACHE = Pattern.compile("/cache/([0-9a-fA-F-]{36})/");
 
-    /**
-     * Every prefab that is a copy of one source's model rather than a variant of it: the source's
-     * default prefab, and any other whose assets are all of one source. Model prefabs, variants, and
-     * prefabs drawing on several sources or none are not.
-     */
+    /** Every plain prefab at a source's default id, or whose assets all come from one source. */
     public static List<Candidate> candidates(PrefabUtility.Library library) {
         Map<String, SourceModel> byUuid = new LinkedHashMap<>();
         Map<ResourceLocation, SourceModel> byDefaultId = new LinkedHashMap<>();
@@ -154,10 +137,7 @@ public final class DefaultPrefabVariants {
         }
     }
 
-    /**
-     * Converts a copy of {@code candidate}, saves the copy, reads it back and compares. Nothing is
-     * written: a model prefab that is not there yet is made in memory, and written by {@link #convert}.
-     */
+    /** Converts a copy of {@code candidate}, saves it to NBT, reads it back and compares; writes nothing. */
     public static Plan plan(Candidate candidate, PrefabUtility.Library library) {
         CompoundTag model = library.read(candidate.model());
         CompoundTag made = null;
@@ -185,7 +165,7 @@ public final class DefaultPrefabVariants {
             List<String> differences = differences(before, variant);
             return new Plan(candidate, null, null, made, differences.isEmpty(), differences,
                     PrefabUtility.dependentsNaming(candidate.prefab(), SourceCache.idsGoing(plain, variant), library),
-                    null, true);
+                    null, true, file);
         }
         ConversionResult result = PrefabUtility.convertToPrefabInstance(plain, candidate.model(), SETTINGS, reading);
         if (!result.converted() || result.root() == null) {
@@ -196,7 +176,7 @@ public final class DefaultPrefabVariants {
         List<String> differences = reread == null ? List.of("the variant could not be read back") : differences(before, reread);
         return new Plan(candidate, result.report(), converted, made, reread != null && differences.isEmpty(), differences,
                 PrefabUtility.dependentsNaming(candidate.prefab(), SourceCache.idsGoing(plain, result.root()), library),
-                null, false);
+                null, false, file);
     }
 
     private static List<String> differences(CompoundTag before, ESObject after) {
@@ -210,7 +190,7 @@ public final class DefaultPrefabVariants {
     }
 
     private static Plan refused(Candidate candidate, @Nullable String why) {
-        return new Plan(candidate, null, null, null, false, List.of(), List.of(), why == null ? "refused" : why, false);
+        return new Plan(candidate, null, null, null, false, List.of(), List.of(), why == null ? "refused" : why, false, null);
     }
 
     /** {@code library}, with {@code id} answering {@code file} — for a dry run, which writes nothing. */
@@ -260,9 +240,8 @@ public final class DefaultPrefabVariants {
     }
 
     /**
-     * Writes a plan's variant over the prefab — only one that {@link Plan#convertible() may be}. The
-     * model prefab goes first when the plan made it; a model prefab written since the plan, other than
-     * the one it made, means the plan is stale, and nothing is written.
+     * Writes a {@linkplain Plan#convertible() convertible} plan, the model prefab first when it made one.
+     * Nothing is written when the prefab or the model prefab changed since the plan.
      *
      * @return whether it was written
      */
@@ -271,6 +250,13 @@ public final class DefaultPrefabVariants {
             return false;
         }
         Candidate candidate = plan.candidate();
+        if (!Objects.equals(library.read(candidate.prefab()), plan.original())) {
+            EntityStudio.LOGGER.warn("[es] {} was saved since it was planned; plan again before converting", candidate.prefab());
+            return false;
+        }
+        if (!plan.madeByTheImport() && !backUp(candidate.prefab())) {
+            return false;
+        }
         if (plan.model() != null) {
             CompoundTag there = library.read(candidate.model());
             if (there == null ? !library.write(candidate.model(), plan.model()) : !there.equals(plan.model())) {
@@ -283,6 +269,20 @@ public final class DefaultPrefabVariants {
             return now != null && PrefabInstanceRecord.isRecord(now.getCompound("root"));
         }
         return library.write(candidate.prefab(), plan.converted());
+    }
+
+    /** Copies the prefab's file to {@code <file>.bak} beside it, so the conversion can be undone by hand. */
+    private static boolean backUp(ResourceLocation prefab) {
+        Path file = PrefabLoader.fileFor(prefab).toPath();
+        Path backup = file.resolveSibling(file.getFileName() + ".bak");
+        try {
+            Files.copy(file, backup, StandardCopyOption.REPLACE_EXISTING);
+            EntityStudio.LOGGER.info("[es] {} backed up to {}", prefab, backup);
+            return true;
+        } catch (IOException e) {
+            EntityStudio.LOGGER.error("[es] could not back up {}; not converting it", prefab, e);
+            return false;
+        }
     }
 
     /** A tree's saved form with every id replaced by where the thing is: "the same tree, whatever its ids". */

@@ -181,8 +181,11 @@ public final class PrefabInstanceRecord {
         for (CompoundTag entry : compounds(tag, "modified")) {
             UUID target = uuid(entry.getString("target"));
             NbtPatch.Change change = NbtPatch.Change.read(entry);
-            if (target != null && change != null) {
-                modified.add(new Modification(target, uuid(entry.getString("component")), change));
+            UUID component = uuid(entry.getString("component"));
+            // a damaged component id must not turn into a change of the object's own properties
+            boolean damaged = component == null && !entry.getString("component").isEmpty();
+            if (target != null && change != null && !damaged) {
+                modified.add(new Modification(target, component, change));
             }
         }
         List<UUID> removedObjects = new ArrayList<>();

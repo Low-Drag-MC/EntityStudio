@@ -31,13 +31,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * <b>Editing an occurrence of a nested prefab</b> (doc 42 §6): what it overrides, putting things
- * back, pushing them into the prefab they came from, unpacking it, and following its source — all
- * through {@link PrefabUtility}, the way the editor does them.
- *
- * <p>The library is in memory and writes like the real one: a save does <b>not</b> move a file's
- * stamp (a real one may not, inside the same second), so every refresh here depends on the save
- * having dropped what was built from the file — which is what the loader's cache promises.
+ * Editing an occurrence through {@link PrefabUtility} (doc 42 §6): overrides, revert, apply, unpack,
+ * refresh. The in-memory library's writes keep the file's stamp (a real save may, within a second), so
+ * refreshes rely on the write dropping the templates.
  */
 class PrefabEditingTest {
 

@@ -62,16 +62,6 @@ final class Occurrence {
         return ESReferences.remap(source.serialize(), ids);
     }
 
-    @Nullable
-    static ESComponent component(ESObject object, UUID id) {
-        for (ESComponent component : object.components()) {
-            if (component.id().equals(id)) {
-                return component;
-            }
-        }
-        return null;
-    }
-
     /** Whether {@code child} is the top of an object added under this occurrence. */
     boolean isAddedTop(ESObject child) {
         ESObject parent = child.parent();

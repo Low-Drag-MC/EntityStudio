@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.prefab.nesting;
 
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.Set;
 
@@ -8,8 +9,8 @@ public record PrefabReplacingSettings(ObjectMatchMode objectMatchMode, Set<Prefa
                                       boolean changeRootNameToAssetName, boolean logInfo) {
 
     public PrefabReplacingSettings {
-        prefabOverridesOptions = prefabOverridesOptions.isEmpty()
-                ? EnumSet.noneOf(PrefabOverridesOption.class) : EnumSet.copyOf(prefabOverridesOptions);
+        prefabOverridesOptions = Collections.unmodifiableSet(prefabOverridesOptions.isEmpty()
+                ? EnumSet.noneOf(PrefabOverridesOption.class) : EnumSet.copyOf(prefabOverridesOptions));
     }
 
     public static final PrefabReplacingSettings DEFAULT =

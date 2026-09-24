@@ -4,10 +4,12 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Predicate;
 
 /**
@@ -121,7 +123,7 @@ final class NameMatch {
     /** Pairs components by id first (unpacked/copied objects keep them), then the rest by kind and order. */
     static Map<ESComponent, ESComponent> components(ESObject from, ESObject to) {
         Map<ESComponent, ESComponent> pairs = new IdentityHashMap<>();
-        java.util.Set<ESComponent> taken = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+        Set<ESComponent> taken = Collections.newSetFromMap(new IdentityHashMap<>());
         for (ESComponent component : from.components()) {
             for (ESComponent candidate : to.components()) {
                 if (!taken.contains(candidate) && candidate.id().equals(component.id())

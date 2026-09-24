@@ -15,13 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 /**
- * <b>A component is addressed by its own id, not by where it sits</b> (doc 42 §2.2).
- *
- * <p>"The second script on {@code weapon}" is an index, and an index moves: another script added
- * above it, or the Inspector reordering the list, and every reference silently names a different
- * component. A nested prefab's override is exactly such a reference, so it would land on a component
- * the author never touched. These pin the identity, the files written before it existed, and the
- * old reference form converting onto the component it meant.
+ * A component is addressed by its own id, not its index, which reordering moves (doc 42 §2.2); files
+ * and references from before ids convert onto the component they meant.
  */
 class ESComponentIdTest {
 

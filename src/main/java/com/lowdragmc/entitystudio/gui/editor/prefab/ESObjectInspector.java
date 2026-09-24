@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.gui.editor.prefab;
 
+import com.lowdragmc.entitystudio.client.prefab.ComponentIcons;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
+import com.lowdragmc.entitystudio.gui.editor.view.HierarchyView;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
@@ -8,13 +10,16 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabOverrides;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabReplacingSettings;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
 import com.lowdragmc.lowdraglib2.configurator.EditAction;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.IConfigurableHistory;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
+import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
@@ -23,17 +28,24 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
+import com.lowdragmc.lowdraglib2.utils.PersistedParser;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
+
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.function.IntConsumer;
 
 /**
  * The Inspector's view of one {@link ESObject} — object name, transform, one collapsible group per
@@ -47,8 +59,8 @@ import java.util.Set;
  * row and a red button buried inside the fold. Both of those are on {@code lineContainer}, which is
  * also what toggles the fold — see {@link #decorateComponentBar}, and the warning in it.
  *
- * <p><b>The three edits that change the panel's shape are undoable</b> — see {@link #pushEdit}, and
- * the note there about what was and was not on the History stack before.
+ * <p>Every edit made here is undoable: row edits through {@link #createHistoryRecorder}, adding,
+ * removing and moving a component through {@link #pushEdit}.
  */
 public class ESObjectInspector implements IConfigurable {
 
@@ -80,6 +92,14 @@ public class ESObjectInspector implements IConfigurable {
         componentRows.clear();
         if (editor != null && PrefabUtility.isOutermostInstanceRoot(object)) {
             father.addConfigurators(createPrefabHeader());
+        }
+        if (object.prefabLink() != null && !object.prefabLink().instance().isPlaced()) {
+            // a stand-in saves back the record it was read from and nothing else: nothing to edit
+            var note = new Configurator();
+            note.setLabel(Component.translatable("entitystudio.prefab.missing.note"));
+            note.setId("es_missing_prefab_note");
+            father.addConfigurators(note);
+            return;
         }
         var nameRow = new StringConfigurator("name", object::name, object::setName, "Object", true);
         nameRow.setId("es_own_name");
@@ -139,20 +159,20 @@ public class ESObjectInspector implements IConfigurable {
             Map.of("localPosition", "t", "localRotation", "r", "localScale", "s");
 
     /** Own-property rows → their path. */
-    private final Map<Configurator, List<String>> ownRows = new java.util.IdentityHashMap<>();
+    private final Map<Configurator, List<String>> ownRows = new IdentityHashMap<>();
 
     /** A component's group and its field rows → path in the component's data. */
     private record ComponentRows(ConfiguratorGroup group, Map<Configurator, List<String>> rows) {
     }
 
-    private final Map<ESComponent, ComponentRows> componentRows = new java.util.IdentityHashMap<>();
+    private final Map<ESComponent, ComponentRows> componentRows = new IdentityHashMap<>();
 
     /**
      * Field rows under {@code group} → path of saved keys (flattened fields add none). Hand-built rows
      * have no field and are skipped; their component is still marked.
      */
     private static Map<Configurator, List<String>> pathsUnder(ConfiguratorGroup group) {
-        Map<Configurator, List<String>> paths = new java.util.IdentityHashMap<>();
+        Map<Configurator, List<String>> paths = new IdentityHashMap<>();
         collectPaths(group, List.of(), paths);
         return paths;
     }
@@ -160,13 +180,13 @@ public class ESObjectInspector implements IConfigurable {
     private static void collectPaths(ConfiguratorGroup group, List<String> at, Map<Configurator, List<String>> into) {
         for (Configurator row : group.getConfigurators()) {
             List<String> path = at;
-            java.lang.reflect.Field field = row.getSourceField();
+            Field field = row.getSourceField();
             if (field != null) {
-                String key = com.lowdragmc.lowdraglib2.utils.PersistedParser.persistedKey(field);
+                String key = PersistedParser.persistedKey(field);
                 if (key == null) {
                     continue;   // not saved, so never overridden
                 }
-                if (!com.lowdragmc.lowdraglib2.utils.PersistedParser.isPersistedFlat(field)) {
+                if (!PersistedParser.isPersistedFlat(field)) {
                     List<String> longer = new ArrayList<>(at);
                     longer.add(key);
                     path = List.copyOf(longer);
@@ -230,20 +250,20 @@ public class ESObjectInspector implements IConfigurable {
                 level -> editor.prefabs.applyProperty(object, component, path, level));
     }
 
-    private void addRevertAndApply(TreeBuilder.Menu menu, Runnable revert, java.util.function.IntConsumer apply) {
-        List<net.minecraft.resources.ResourceLocation> levels = PrefabUtility.applyTargets(object);
+    private void addRevertAndApply(TreeBuilder.Menu menu, Runnable revert, IntConsumer apply) {
+        List<ResourceLocation> levels = PrefabUtility.applyTargets(object);
         menu.crossLine();
         menu.leaf(Icons.REPLAY, Component.translatable("entitystudio.prefab.revert"), revert);
         for (int level = 0; level < levels.size(); level++) {
-            addApplyLeaf(menu, levels, level, com.lowdragmc.entitystudio.gui.editor.view.HierarchyView.applyLabel(levels, level), apply);
+            addApplyLeaf(menu, levels, level, HierarchyView.applyLabel(levels, level), apply);
         }
     }
 
     private void addAddedComponentEntries(TreeBuilder.Menu menu, ESComponent component) {
-        List<net.minecraft.resources.ResourceLocation> levels = PrefabUtility.applyTargets(object);
+        List<ResourceLocation> levels = PrefabUtility.applyTargets(object);
         menu.crossLine();
         for (int level = 0; level < levels.size(); level++) {
-            addApplyLeaf(menu, levels, level, com.lowdragmc.entitystudio.gui.editor.view.HierarchyView.applyLabel(
+            addApplyLeaf(menu, levels, level, HierarchyView.applyLabel(
                             "entitystudio.prefab.apply_added_component", "entitystudio.prefab.apply_added_component.override",
                             levels, level),
                     at -> editor.prefabs.applyAddedComponent(component, at));
@@ -253,8 +273,8 @@ public class ESObjectInspector implements IConfigurable {
     }
 
     /** Disabled for a model prefab level. */
-    private static void addApplyLeaf(TreeBuilder.Menu menu, List<net.minecraft.resources.ResourceLocation> levels, int level,
-                                     Component label, java.util.function.IntConsumer apply) {
+    private static void addApplyLeaf(TreeBuilder.Menu menu, List<ResourceLocation> levels, int level,
+                                     Component label, IntConsumer apply) {
         if (NestedPrefabEditing.isModel(levels.get(level))) {
             menu.disabledLeaf(label);
         } else {
@@ -268,7 +288,7 @@ public class ESObjectInspector implements IConfigurable {
         if (overrides == null || object.prefabLink() == null) {
             return;
         }
-        for (java.util.UUID id : overrides.removedComponents(object)) {
+        for (UUID id : overrides.removedComponents(object)) {
             ESComponent source = overrides.sourceComponent(object, id);
             if (source == null) {
                 continue;
@@ -276,7 +296,7 @@ public class ESObjectInspector implements IConfigurable {
             var row = new Configurator();
             row.setLabel(Component.translatable("entitystudio.prefab.removed_component",
                     Component.translatable(source.componentType().displayName())));
-            row.label.textStyle(style -> style.textColor(com.lowdragmc.lowdraglib2.gui.ColorPattern.LIGHT_GRAY.color));
+            row.label.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color));
             var revert = new Button().setText("entitystudio.prefab.revert");
             revert.setId("es_revert_removed_" + source.type());
             revert.setOnClick(e -> editor.prefabs.revertRemovedComponent(object, id));
@@ -288,11 +308,11 @@ public class ESObjectInspector implements IConfigurable {
         }
     }
 
-    private TreeBuilder.Menu levelsMenu(java.util.function.IntConsumer apply) {
-        List<net.minecraft.resources.ResourceLocation> levels = PrefabUtility.applyTargets(object);
+    private TreeBuilder.Menu levelsMenu(IntConsumer apply) {
+        List<ResourceLocation> levels = PrefabUtility.applyTargets(object);
         var menu = TreeBuilder.Menu.start();
         for (int level = 0; level < levels.size(); level++) {
-            addApplyLeaf(menu, levels, level, com.lowdragmc.entitystudio.gui.editor.view.HierarchyView.applyLabel(levels, level), apply);
+            addApplyLeaf(menu, levels, level, HierarchyView.applyLabel(levels, level), apply);
         }
         return menu;
     }
@@ -318,30 +338,18 @@ public class ESObjectInspector implements IConfigurable {
         }
         var overrides = new Button().setText("entitystudio.prefab.header.overrides");
         overrides.setId("es_prefab_overrides");
-        overrides.setOnClick(e -> PrefabOverridesPanel.show(editor, object, overrides, e.x, e.y));
+        overrides.setOnClick(e -> PrefabOverridesPanel.show(editor, object));
         var replace = new Button().setText("entitystudio.prefab.replace");
         replace.setId("es_prefab_replace");
-        replace.setOnClick(e -> pickPrefab(prefab -> editor.prefabs.replace(object, prefab,
-                com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabReplacingSettings.DEFAULT)));
-        replace.setActive(object.parent() != null);
+        replace.setOnClick(e -> editor.prefabs.pickPrefab(prefab ->
+                editor.prefabs.replace(object, prefab, PrefabReplacingSettings.DEFAULT)));
+        // a stand-in has nothing to open, list or replace
+        boolean placed = handle.isPlaced();
+        open.setActive(placed);
+        overrides.setActive(placed);
+        replace.setActive(placed && object.parent() != null);
         header.addInlineChildren(open, overrides, replace);
         return header;
-    }
-
-    private void pickPrefab(java.util.function.Consumer<net.minecraft.resources.ResourceLocation> picked) {
-        var mui = editor.getModularUI();
-        if (mui == null) {
-            return;
-        }
-        com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog.showFileDialog("entitystudio.prefab.replace.pick",
-                PrefabLoader.assetsRoot(), true,
-                com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog.suffixFilter(com.lowdragmc.entitystudio.runtime.prefab.PrefabFile.EXTENSION),
-                file -> {
-                    var prefab = file == null ? null : PrefabLoader.idFor(file);
-                    if (prefab != null) {
-                        picked.accept(prefab);
-                    }
-                }).show(mui);
     }
 
     private void showMenu(UIElement host, float x, float y, TreeBuilder.Menu menu) {
@@ -371,36 +379,38 @@ public class ESObjectInspector implements IConfigurable {
      * pointer-down, so an undo never also reverts gizmo/script changes made in between.
      */
     @Nullable
-    private ObjectSnapshot known;
+    private ObjectState known;
 
     private void remember() {
-        known = ObjectSnapshot.of(object);
+        known = ObjectState.of(object);
     }
 
-    /** Records each row edit as the object's state before and after (own properties and component data by id). */
+    /** Records each row edit as the object's state before and after, keeping only the components it changed. */
     @Override
-    public com.lowdragmc.lowdraglib2.configurator.IConfigurableHistory createHistoryRecorder() {
+    public IConfigurableHistory createHistoryRecorder() {
         return (stack, name, source) -> {
             if (source == this) {
                 // LDLib2 also records the inspection itself, which is not an edit
                 return new NoHandle();
             }
-            ObjectSnapshot before = known != null ? known : ObjectSnapshot.of(object);
-            ObjectSnapshot after = ObjectSnapshot.of(object);
-            known = after;
+            ObjectState now = ObjectState.of(object);
+            ObjectState was = known != null ? known : now;
+            ObjectState before = was.changedFrom(now);
+            ObjectState after = now.changedFrom(was);
+            known = now;
             Runnable[] onExecute = {null};
             Runnable[] onUndo = {null};
             stack.pushHistory(name, EditAction.of(
                     () -> {
                         after.restore(object);
-                        known = after;
+                        remember();
                         if (onExecute[0] != null) {
                             onExecute[0].run();
                         }
                     },
                     () -> {
                         before.restore(object);
-                        known = before;
+                        remember();
                         if (onUndo[0] != null) {
                             onUndo[0].run();
                         }
@@ -408,15 +418,15 @@ public class ESObjectInspector implements IConfigurable {
             if (editor != null) {
                 editor.prefabs.overridesChanged();
             }
-            return new com.lowdragmc.lowdraglib2.configurator.IConfigurableHistory.Handle() {
+            return new IConfigurableHistory.Handle() {
                 @Override
-                public com.lowdragmc.lowdraglib2.configurator.IConfigurableHistory.Handle setOnExecute(@Nullable Runnable run) {
+                public IConfigurableHistory.Handle setOnExecute(@Nullable Runnable run) {
                     onExecute[0] = run;
                     return this;
                 }
 
                 @Override
-                public com.lowdragmc.lowdraglib2.configurator.IConfigurableHistory.Handle setOnUndo(@Nullable Runnable run) {
+                public IConfigurableHistory.Handle setOnUndo(@Nullable Runnable run) {
                     onUndo[0] = run;
                     return this;
                 }
@@ -424,36 +434,15 @@ public class ESObjectInspector implements IConfigurable {
         };
     }
 
-    private static final class NoHandle implements com.lowdragmc.lowdraglib2.configurator.IConfigurableHistory.Handle {
+    private static final class NoHandle implements IConfigurableHistory.Handle {
         @Override
-        public com.lowdragmc.lowdraglib2.configurator.IConfigurableHistory.Handle setOnExecute(@Nullable Runnable onExecute) {
+        public IConfigurableHistory.Handle setOnExecute(@Nullable Runnable onExecute) {
             return this;
         }
 
         @Override
-        public com.lowdragmc.lowdraglib2.configurator.IConfigurableHistory.Handle setOnUndo(@Nullable Runnable onUndo) {
+        public IConfigurableHistory.Handle setOnUndo(@Nullable Runnable onUndo) {
             return this;
-        }
-    }
-
-    private record ObjectSnapshot(CompoundTag own, Map<java.util.UUID, CompoundTag> components) {
-
-        static ObjectSnapshot of(ESObject object) {
-            Map<java.util.UUID, CompoundTag> components = new HashMap<>();
-            for (ESComponent component : object.components()) {
-                components.put(component.id(), component.serialize());
-            }
-            return new ObjectSnapshot(object.ownProperties(), components);
-        }
-
-        void restore(ESObject object) {
-            object.applyOwnProperties(own);
-            for (ESComponent component : object.components()) {
-                CompoundTag data = components.get(component.id());
-                if (data != null && !data.equals(component.serialize())) {
-                    component.deserialize(data);
-                }
-            }
         }
     }
 
@@ -585,7 +574,7 @@ public class ESObjectInspector implements IConfigurable {
             if (pressed[0]) {
                 pressed[0] = false;
                 group.label.startDrag(component,
-                        com.lowdragmc.entitystudio.client.prefab.ComponentIcons.of(component.componentType()));
+                        ComponentIcons.of(component.componentType()));
             }
         });
 
@@ -596,7 +585,7 @@ public class ESObjectInspector implements IConfigurable {
             layout.height(10);
             layout.marginRight(2);
         }).style(style -> style.backgroundTexture(
-                com.lowdragmc.entitystudio.client.prefab.ComponentIcons.of(component.componentType())));
+                ComponentIcons.of(component.componentType())));
         icon.setId("es_component_icon_" + idKey);
         group.lineContainer.addChildAt(icon, 1);
 
@@ -660,10 +649,6 @@ public class ESObjectInspector implements IConfigurable {
      * entry that is not there is the honest rendering of "there is nothing above this one".
      */
     private void showComponentMenu(UIElement host, ESComponent component, float x, float y) {
-        var mui = host.getModularUI();
-        if (mui == null) {
-            return;
-        }
         int index = object.components().indexOf(component);
         var menu = TreeBuilder.Menu.start();
         PrefabOverrides overrides = editor == null ? null : editor.prefabs.overridesOf(object);
@@ -687,19 +672,7 @@ public class ESObjectInspector implements IConfigurable {
         menu.crossLine();
         menu.leaf(Icons.REMOVE, Component.translatable("entitystudio.inspector.remove_component"),
                 () -> removeComponent(component));
-        var root = mui.ui.rootElement;
-        var offset = root.worldToLocalLayoutOffset(new Vector2f(x, y));
-        root.addChild(new Menu<>(menu.build(), key -> {
-                    var ui = TreeBuilder.Menu.uiProvider(key);
-                    ui.setId(TreeBuilder.Menu.isCrossLine(key) ? "es_menu_separator" : menuId(key.getB()));
-                    return ui;
-                })
-                .setHoverTextureProvider(TreeBuilder.Menu::hoverTextureProvider)
-                .setOnNodeClicked(TreeBuilder.Menu::handle)
-                .layout(layout -> {
-                    layout.left(offset.x);
-                    layout.top(offset.y);
-                }));
+        showMenu(host, x, y, menu);
     }
 
     /**
@@ -715,20 +688,7 @@ public class ESObjectInspector implements IConfigurable {
 
     // ---- the three edits, all undoable ----
 
-    /**
-     * <b>Every structural edit goes on the History stack</b>, the way the Hierarchy's drag-reparent
-     * already did.
-     *
-     * <p>Without this the panel was half undoable and half not, in a way nothing announced: LDLib2's
-     * {@code Inspector} records a row edit through {@code IConfigurable.createHistoryRecorder()},
-     * whose default wants an {@code INBTSerializable} — and {@code ESObjectInspector} is not one, so
-     * the recorder is null and <b>nothing typed into this panel was ever undoable</b>. Explicit
-     * actions with a real inverse are the answer for the three edits that change the panel's shape;
-     * the rows are a separate question (see {@code docs/design/README.md} §7.2.2).
-     *
-     * <p>With no editor open the edit still happens — a headless or test caller is not asking for an
-     * undo stack, it is asking for the component to move.
-     */
+    /** Adds, removes and moves go on the History stack; with no editor the edit just happens. */
     private void pushEdit(String nameKey, EditAction action) {
         if (editor == null) {
             action.execute();

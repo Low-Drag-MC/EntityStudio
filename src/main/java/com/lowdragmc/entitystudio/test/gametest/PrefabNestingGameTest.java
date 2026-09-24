@@ -28,12 +28,8 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertE
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
- * <b>Nested prefabs through real files and real components</b> (doc 42 §4) — the half the JUnit
- * suite cannot reach: the loader's cache over the assets folder, and components whose data LDLib2
- * writes from their annotations, so that what a record changes and what the copy re-points is the
- * shape the game really saves.
- *
- * <p>Each test writes its own prefabs under a namespace of its own and deletes them after.
+ * Nested prefabs through the loader's cache over real files and real registered components (doc 42 §4).
+ * Each test writes its prefabs under its own namespace and deletes them after.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class PrefabNestingGameTest {
@@ -210,6 +206,66 @@ public final class PrefabNestingGameTest {
             delete(sword, knight);
         }
         helper.succeed();
+    }
+
+    /**
+     * A script's variable values are a map: overriding one in the knight, or clearing them all, must
+     * leave the variables the sword sets later following the sword.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aScriptVariableOverrideIsOneVariableAndTheRestFollowTheSource(GameTestHelper helper) {
+        ESCommonComponents.register();
+        ResourceLocation sword = id("variables_sword");
+        ResourceLocation knight = id("variables_knight");
+        ResourceLocation cleared = id("variables_cleared");
+        try {
+            ESObject swordRoot = new ESObject("sword");
+            swordRoot.addComponent(new com.lowdragmc.entitystudio.runtime.script.ScriptComponent());
+            write(sword, swordRoot);
+            PrefabLoader.Cache library = new PrefabLoader.Cache();
+
+            ESObject knightRoot = knightHolding(sword, library);
+            setVariables(knightRoot.findByName("sword"), "damage");
+            write(knight, knightRoot);
+
+            setVariables(swordRoot, "critChance", "range");
+            write(sword, swordRoot);
+            touch(sword, 3);
+            ESObject clearedRoot = knightHolding(sword, library);
+            setVariables(clearedRoot.findByName("sword"));
+            write(cleared, clearedRoot);
+
+            setVariables(swordRoot, "critChance", "range", "speed");
+            write(sword, swordRoot);
+            touch(sword, 6);
+            assertEq(helper, "the knight keeps its variable and gains the sword's",
+                    java.util.Set.of("damage", "critChance", "range", "speed"), variablesOf(library.template(knight)));
+            assertEq(helper, "the knight that cleared the sword's values still gains a new one",
+                    java.util.Set.of("speed"), variablesOf(library.template(cleared)));
+        } finally {
+            delete(sword, knight, cleared);
+        }
+        helper.succeed();
+    }
+
+    /** Sets exactly these variable values on the object's script, as the Inspector's rows store them. */
+    private static void setVariables(ESObject object, String... names) {
+        var script = object.getComponent(com.lowdragmc.entitystudio.runtime.script.ScriptComponent.class);
+        CompoundTag data = script.serialize();
+        CompoundTag values = new CompoundTag();
+        for (String name : names) {
+            CompoundTag value = new CompoundTag();
+            value.putFloat("value", name.length());
+            values.put(name, value);
+        }
+        data.put("_additional", values);
+        script.deserialize(data);
+    }
+
+    private static java.util.Set<String> variablesOf(ESObject root) {
+        return root.findByName("sword").getComponent(com.lowdragmc.entitystudio.runtime.script.ScriptComponent.class)
+                .overriddenVariables();
     }
 
     /**

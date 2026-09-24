@@ -50,6 +50,17 @@ public final class ESReferences {
             out.putUUID("component", newComponent != null ? newComponent : component);
             return out;
         }
+        if (tag instanceof CompoundTag compound && compound.hasUUID("object") && !compound.contains("component")
+                && compound.contains("type", Tag.TAG_STRING) && oldToNew.containsKey(compound.getUUID("object"))) {
+            // an old {object, type, index} ESComponentRef derives its component id from the object: convert first
+            UUID object = compound.getUUID("object");
+            UUID component = ESComponent.legacyId(object, compound.getString("type"), Math.max(0, compound.getInt("index")));
+            UUID newComponent = components.getOrDefault(object, Map.of()).get(component);
+            CompoundTag out = new CompoundTag();
+            out.putUUID("object", oldToNew.get(object));
+            out.putUUID("component", newComponent != null ? newComponent : component);
+            return out;
+        }
         if (tag instanceof CompoundTag compound) {
             CompoundTag out = new CompoundTag();
             for (String key : compound.getAllKeys()) {

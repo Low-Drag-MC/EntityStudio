@@ -808,16 +808,8 @@ public final class ReferenceVariableGameTest {
     }
 
     /**
-     * <b>An object an author picked for a blueprint's variable is what the graph of every entity
-     * built from the prefab reads</b> — its own copy of that object.
-     *
-     * <p>⚠️ It was what none of them read. The override names the object by uuid; instantiating used
-     * to give every copy new uuids and leave each component to rewrite its own references afterwards.
-     * The Script did; the Animation Blueprint, holding the same kind of override, never did — so on
-     * every entity in the world the override named the template's object and the graph read nothing,
-     * while the editor, whose document is not a copy, looked perfect. Copies keep their ids now
-     * (doc 42 §2.5). This goes through the library's real instantiate path, so it catches either half
-     * coming back.
+     * An object picked for a blueprint's variable is what every instance's graph reads, its own copy of
+     * it: copies keep their ids (doc 42 §2.5). Through the library's real instantiate path.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

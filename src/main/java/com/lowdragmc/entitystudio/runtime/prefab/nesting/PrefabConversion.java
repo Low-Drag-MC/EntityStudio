@@ -11,6 +11,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -201,8 +202,8 @@ final class PrefabConversion {
             live.put(ours, theirs);
             Map<ESComponent, ESComponent> pairs = new IdentityHashMap<>();
             NameMatch.components(source, now).forEach((sourceComponent, nowComponent) -> {
-                ESComponent mine = Occurrence.component(ours, sourceComponent.id());
-                ESComponent its = Occurrence.component(theirs, nowComponent.id());
+                ESComponent mine = ours.componentById(sourceComponent.id());
+                ESComponent its = theirs.componentById(nowComponent.id());
                 if (its == null) {
                     return;
                 }
@@ -247,9 +248,9 @@ final class PrefabConversion {
             }
             Map<ESComponent, ESComponent> pairs = components.get(ours);
             conversion.carryComponents(ours, theirs, pairs,
-                    mine -> keepValues ? pathsOf(NbtPatch.diff(old.pristine(Occurrence.component(source, mine.id())),
+                    mine -> keepValues ? pathsOf(NbtPatch.diff(old.pristine(source.componentById(mine.id())),
                             mine.serialize())) : List.of(),
-                    mine -> Occurrence.component(source, mine.id()) != null,
+                    mine -> source.componentById(mine.id()) != null,
                     !settings.clears(PrefabOverridesOption.CLEAR_ADDED_COMPONENTS), removedThere::contains, false);
         });
         // components added to an old-prefab object with no pair are lost; say so
@@ -260,7 +261,7 @@ final class PrefabConversion {
                     return;
                 }
                 for (ESComponent mine : ours.components()) {
-                    if (Occurrence.component(source, mine.id()) == null) {
+                    if (source.componentById(mine.id()) == null) {
                         conversion.notKept.add(conversion.pathOf(ours) + ": " + mine.type() + " — added by the occurrence, and "
                                 + prefab + " has no '" + source.name() + "' to put it on");
                     }
@@ -294,7 +295,7 @@ final class PrefabConversion {
         if (kept > 0) {
             notKept.add(kept + " override(s) the old occurrence could not apply either — kept as unused");
         }
-        Set<UUID> pairedSources = new java.util.HashSet<>();
+        Set<UUID> pairedSources = new HashSet<>();
         match.pairs.keySet().forEach(source -> pairedSources.add(source.uuid()));
         for (PrefabInstanceRecord.Modification modification : PrefabWriter.recordOf(old.handle).modified()) {
             if (already.modified().contains(modification)) {
@@ -304,7 +305,7 @@ final class PrefabConversion {
             boolean onAPair = pairedSources.contains(target);
             if (onAPair && modification.component() != null) {
                 ESObject ours = old.liveOf(target);
-                ESComponent mine = ours == null ? null : Occurrence.component(ours, modification.component());
+                ESComponent mine = ours == null ? null : ours.componentById(modification.component());
                 ESObject theirs = ours == null ? null : live.get(ours);
                 onAPair = mine != null && theirs != null
                         && componentIds.getOrDefault(ours.uuid(), Map.of()).containsKey(mine.id());
@@ -416,7 +417,7 @@ final class PrefabConversion {
                 continue;
             }
             CompoundTag envelope = ESObject.writeComponent(mine);
-            if (Occurrence.component(theirs, mine.id()) != null) {
+            if (theirs.componentById(mine.id()) != null) {
                 // component ids are only unique per object: give the added one a fresh id and re-point to it
                 UUID fresh = UUID.randomUUID();
                 envelope.putString("id", fresh.toString());
@@ -561,7 +562,7 @@ final class PrefabConversion {
             }
             ESObject object = now.liveObject(modification.target());
             ESComponent component = object == null || modification.component() == null ? null
-                    : Occurrence.component(object, modification.component());
+                    : object.componentById(modification.component());
             overridden.add((object == null ? "?" : pathOf(object)) + ": " + (component == null ? "object" : component.type())
                     + " · " + modification.change().describePath());
         }

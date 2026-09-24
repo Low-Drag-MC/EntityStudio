@@ -29,13 +29,9 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * <b>A tree becoming an occurrence of a prefab</b> (doc 42 §8): Unity's {@code ConvertToPrefabInstance}
- * and {@code ReplacePrefabAssetOfPrefabInstance}, each with its settings.
- *
- * <p>The promise the conversion of a prefab that was a copy of a model hangs from: with
- * {@link ConvertToPrefabInstanceSettings#RECONNECT}, the top's name kept and what the tree lacks left
- * out, converting changes <b>nothing but ids</b> — the tree converted, saved and read back is the
- * tree it was, object for object and value for value.
+ * Unity's {@code ConvertToPrefabInstance} and {@code ReplacePrefabAssetOfPrefabInstance} (doc 42 §8).
+ * With {@link ConvertToPrefabInstanceSettings#RECONNECT} (name kept, missing objects left out) converting
+ * changes nothing but ids.
  */
 class PrefabConversionTest {
 

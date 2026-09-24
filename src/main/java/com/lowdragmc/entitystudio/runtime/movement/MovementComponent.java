@@ -47,7 +47,6 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.utils.PersistedParser;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.EndTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -4726,9 +4725,7 @@ public abstract class MovementComponent extends ESComponent
         for (MovementSettings bundle : settings.all()) {
             put(settingTags, bundle.type().root().id(), bundle, provider);
         }
-        if (!settingTags.isEmpty()) {
-            root.put(SETTINGS_KEY, settingTags);
-        }
+        root.put(SETTINGS_KEY, settingTags);
         CompoundTag modeTags = new CompoundTag();
         for (MovementMode mode : table.all()) {
             put(modeTags, mode.id(), mode, provider);
@@ -4743,20 +4740,14 @@ public abstract class MovementComponent extends ESComponent
             for (MoveTransition transition : table.transitionsOf(mode.id())) {
                 put(own, transition.id(), transition, provider);
             }
-            if (!own.isEmpty()) {
-                modeTransitionTags.put(mode.id(), own);
-            }
+            modeTransitionTags.put(mode.id(), own);
         }
-        if (!modeTags.isEmpty()) {
-            root.put(MODES_KEY, modeTags);
-        }
-        if (!transitionTags.isEmpty()) {
-            root.put(TRANSITIONS_KEY, transitionTags);
-        }
-        if (!modeTransitionTags.isEmpty()) {
-            root.put(MODE_TRANSITIONS_KEY, modeTransitionTags);
-        }
-        return root.isEmpty() ? EndTag.INSTANCE : root;
+        // every map written even when empty, so a nested prefab's override of one entry is not an
+        // override of the whole map
+        root.put(MODES_KEY, modeTags);
+        root.put(TRANSITIONS_KEY, transitionTags);
+        root.put(MODE_TRANSITIONS_KEY, modeTransitionTags);
+        return root;
     }
 
     @Override

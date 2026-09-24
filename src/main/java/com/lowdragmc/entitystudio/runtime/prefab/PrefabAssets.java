@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
 import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.resources.ResourceLocation;
@@ -114,7 +115,7 @@ public final class PrefabAssets {
 
         /** The prefabs as writable files, for Apply and nesting (doc 42 §6); null where there are none (server, tests). */
         @Nullable
-        default com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility.Library prefabLibrary() {
+        default PrefabUtility.Library prefabLibrary() {
             return null;
         }
 
@@ -516,7 +517,7 @@ public final class PrefabAssets {
 
             @Nullable
             @Override
-            public com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility.Library prefabLibrary() {
+            public PrefabUtility.Library prefabLibrary() {
                 return inner.prefabLibrary();
             }
 

@@ -9,6 +9,7 @@ import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 /**
@@ -105,7 +106,8 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      * it instead of an index, which reordering would silently retarget (doc 42 §2.2). Saved in the
      * envelope beside {@link #type()}, not in {@link #serialize()}.
      */
-    private UUID id = UUID.randomUUID();
+    @Nullable
+    private UUID id;   // minted on first use: copies and loads assign one, so most never need a random one
 
     /**
      * <b>Whether this component runs</b> — Unity's {@code Behaviour.enabled}, Unreal's
@@ -180,6 +182,9 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     }
 
     public final UUID id() {
+        if (id == null) {
+            id = UUID.randomUUID();
+        }
         return id;
     }
 
@@ -194,7 +199,7 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      */
     public static UUID legacyId(UUID object, String type, int indexOfType) {
         return UUID.nameUUIDFromBytes((object + "|" + type + "|" + indexOfType)
-                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                .getBytes(StandardCharsets.UTF_8));
     }
 
     @Nullable

@@ -171,10 +171,8 @@ public final class PrefabInstanceGameTest {
      * into blocks now, so there is nothing to convert; and the scale an author puts on the parent
      * has to reach the child, which is what nesting means in Unity and in Unreal.
      *
-     * <p>The last half is doc 42 §7.3. A nested prefab used to be expanded by a component, on a tick,
-     * one level per tick — the gem in this sword arrived two ticks after the character did, and
-     * everything that looked the tree over in between saw a hand holding nothing. It is placed when
-     * the prefab is read now, so an instance is whole before it has ticked at all.
+     * <p>Nested prefabs are placed when the prefab is read (doc 42 §7.3), so the instance is whole
+     * before its first tick.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -354,14 +352,7 @@ public final class PrefabInstanceGameTest {
         return probe == null ? 0 : probe.ticks;
     }
 
-    /**
-     * <b>A nested prefab's components tick from the entity's first tick</b>, in step with the prefab
-     * holding them (doc 42 §7.3).
-     *
-     * <p>A nested prefab used to be expanded by a component, on a tick — after the list of what ticks
-     * had been built for that tick — so everything it carried ran one tick behind the prefab around
-     * it, one more per level. It is placed with the prefab now, so the first list already has it.
-     */
+    /** A nested prefab's components tick from the entity's first tick, in step with their holder (doc 42 §7.3). */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aNestedPrefabsComponentsTickInStepWithTheirHolder(GameTestHelper helper) {

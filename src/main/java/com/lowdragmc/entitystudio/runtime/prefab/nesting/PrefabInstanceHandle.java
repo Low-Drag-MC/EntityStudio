@@ -109,6 +109,26 @@ public final class PrefabInstanceHandle {
         return List.copyOf(unusedAddedObjects);
     }
 
+    boolean isUnused(PrefabInstanceRecord.Modification modification) {
+        return unusedModified.contains(modification);
+    }
+
+    boolean isUnusedRemovedObject(UUID id) {
+        return unusedRemovedObjects.contains(id);
+    }
+
+    boolean isUnused(PrefabInstanceRecord.ComponentKey removed) {
+        return unusedRemovedComponents.contains(removed);
+    }
+
+    boolean isUnused(PrefabInstanceRecord.AddedComponent added) {
+        return unusedAddedComponents.contains(added);
+    }
+
+    boolean isUnused(PrefabInstanceRecord.AddedObject added) {
+        return unusedAddedObjects.contains(added);
+    }
+
     public boolean hasUnused() {
         return !unusedModified.isEmpty() || !unusedRemovedObjects.isEmpty() || !unusedRemovedComponents.isEmpty()
                 || !unusedAddedComponents.isEmpty() || !unusedAddedObjects.isEmpty();

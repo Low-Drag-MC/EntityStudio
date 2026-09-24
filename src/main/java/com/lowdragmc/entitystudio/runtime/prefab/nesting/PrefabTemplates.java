@@ -61,7 +61,14 @@ public final class PrefabTemplates implements PrefabBaker.Templates {
             }
             // the asker depends on this file too, so it rebuilds once the cycle is fixed
             dependOn(Map.of(id, source.stamp(id)));
-            cutByALoop.addAll(building);
+            // only the loop's members depend on where it was entered; what holds the loop is cached
+            boolean inLoop = false;
+            for (ResourceLocation member : building) {
+                inLoop |= member.equals(id);
+                if (inLoop) {
+                    cutByALoop.add(member);
+                }
+            }
             return null;
         }
         Entry known = baked.get(id);
@@ -109,6 +116,7 @@ public final class PrefabTemplates implements PrefabBaker.Templates {
     public synchronized void clear() {
         baked.clear();
         saidCycle.clear();
+        cutByALoop.clear();
     }
 
     /**

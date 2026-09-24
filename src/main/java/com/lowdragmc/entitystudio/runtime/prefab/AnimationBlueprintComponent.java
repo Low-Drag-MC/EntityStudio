@@ -2553,16 +2553,11 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * and every existing watcher waited for the audit. {@link #writeMontages} has the same note.
      */
     /**
-     * The overrides — <b>saved, not replicated</b> (see {@link #setVariable}).
-     *
-     * <p>{@code EndTag} for a component with none, so one that overrides nothing adds no key and
-     * keeps a byte-identical tag. The same shape {@code ScriptComponent} uses.
+     * The overrides — <b>saved, not replicated</b> (see {@link #setVariable}). Written even when empty,
+     * so a nested prefab's override of one variable is not an override of the whole map.
      */
     @Override
     public Tag serializeAdditionalNBT(HolderLookup.Provider provider) {
-        if (variableOverrides.isEmpty()) {
-            return net.minecraft.nbt.EndTag.INSTANCE;
-        }
         CompoundTag tag = new CompoundTag();
         for (var entry : variableOverrides.entrySet()) {
             tag.put(entry.getKey(), entry.getValue().copy());

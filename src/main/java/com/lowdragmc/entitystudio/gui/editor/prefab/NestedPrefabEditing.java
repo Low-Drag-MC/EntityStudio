@@ -2,18 +2,23 @@ package com.lowdragmc.entitystudio.gui.editor.prefab;
 
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.ESPrefabProject;
+import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.ConversionResult;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.ConvertToPrefabInstanceSettings;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabBaker;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabInstanceHandle;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabLink;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabOverrides;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabOverridesOption;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabReplacingSettings;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabWriter;
 import com.lowdragmc.lowdraglib2.configurator.EditAction;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
@@ -24,13 +29,19 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
+import java.io.File;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * The editor side of {@link PrefabUtility} (doc 42 §6): each operation on the History stack, with
@@ -90,13 +101,37 @@ public final class NestedPrefabEditing {
         overrides.clear();
     }
 
+    /** Forgets everything about the document that was open, so its trees are not kept alive. */
+    public void reset() {
+        overrides.clear();
+        declined.clear();
+    }
+
+    /** Whether saving the document as {@code id} would make it contain itself. */
+    public boolean wouldHoldItselfAs(ResourceLocation id) {
+        PrefabUtility.Library library = library();
+        ESObject root = editor.prefabRoot();
+        if (library == null || root == null) {
+            return false;
+        }
+        boolean[] found = {false};
+        root.forEachInSubtree(object -> {
+            PrefabLink link = object.prefabLink();
+            if (!found[0] && link != null && link.isRootOf(object)
+                    && PrefabUtility.wouldNest(id, link.instance().prefab(), library)) {
+                found[0] = true;
+            }
+        });
+        return found[0];
+    }
+
     // ---- placing ----
 
     /** A prefab dropped on the Hierarchy; refused when it would nest the document in itself. */
     @Nullable
     public ESObject instantiate(ESObject parent, ResourceLocation prefab) {
         PrefabUtility.Library library = library();
-        if (library == null || refusedAsCycle(prefab, library)) {
+        if (library == null || !inDocument(parent) || refusedAsCycle(prefab, library)) {
             return null;
         }
         ESObject placed = PrefabUtility.instantiatePrefab(parent, prefab, library);
@@ -127,7 +162,7 @@ public final class NestedPrefabEditing {
     public ESObject duplicate(ESObject object) {
         PrefabUtility.Library library = library();
         ESObject parent = object.parent();
-        if (library == null || parent == null) {
+        if (library == null || parent == null || !inDocument(object)) {
             return null;
         }
         ESObject copy = PrefabUtility.duplicate(object, library);
@@ -140,18 +175,18 @@ public final class NestedPrefabEditing {
     }
 
     public void copy(ESObject object) {
-        clipboard = new com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabWriter().writeDetached(object);
+        clipboard = new PrefabWriter().writeDetached(object);
     }
 
     /** Paste as Child, with fresh ids each time; refused when a nested prefab in it holds the document. */
     @Nullable
     public ESObject pasteInto(ESObject parent) {
         PrefabUtility.Library library = library();
-        if (library == null || clipboard == null) {
+        if (library == null || clipboard == null || !inDocument(parent)) {
             return null;
         }
         // read back, then duplicated for fresh ids
-        ESObject copied = new com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabBaker(library).read(clipboard.copy());
+        ESObject copied = new PrefabBaker(library).read(clipboard.copy());
         ResourceLocation document = documentId();
         if (document != null) {
             List<ResourceLocation> held = new ArrayList<>();
@@ -183,17 +218,26 @@ public final class NestedPrefabEditing {
     /** For a nested prefab's object this is a removal override. */
     public void remove(ESObject object) {
         ESObject parent = object.parent();
-        if (parent == null) {
+        if (parent == null || !inDocument(object)) {
             return;
         }
         int index = object.siblingIndex();
+        boolean selected = editor.selectedObject() != null
+                && (editor.selectedObject() == object || editor.selectedObject().isDescendantOf(object));
         push("entitystudio.hierarchy.history.remove", EditAction.of(
                 () -> detach(object),
                 () -> attach(object, parent, index)));
+        if (selected) {
+            select(parent);   // nothing may keep editing what is no longer in the document
+        }
     }
 
     /** Under a nested prefab's object this is an added object. */
+    @Nullable
     public ESObject addChild(ESObject parent) {
+        if (!inDocument(parent)) {
+            return null;
+        }
         ESObject child = new ESObject("Object");
         int index = parent.childObjects().size();
         push("entitystudio.hierarchy.history.add_child", EditAction.of(
@@ -216,7 +260,7 @@ public final class NestedPrefabEditing {
 
     public void revertAddedComponent(ESComponent component) {
         ESObject owner = component.owner();
-        if (owner == null) {
+        if (owner == null || !inDocument(owner)) {
             return;
         }
         int index = owner.components().indexOf(component);
@@ -227,7 +271,7 @@ public final class NestedPrefabEditing {
         }
         push("entitystudio.prefab.history.revert", EditAction.of(
                 () -> {
-                    ESComponent live = componentWithId(owner, id);
+                    ESComponent live = owner.componentById(id);
                     if (live != null) {
                         owner.removeComponent(live);
                     }
@@ -243,18 +287,18 @@ public final class NestedPrefabEditing {
     }
 
     public void revertRemovedComponent(ESObject object, UUID componentId) {
-        if (PrefabUtility.revertRemovedComponent(object, componentId) == null) {
+        if (!inDocument(object) || PrefabUtility.revertRemovedComponent(object, componentId) == null) {
             return;
         }
         push("entitystudio.prefab.history.revert", EditAction.of(
                 () -> {
-                    if (componentWithId(object, componentId) == null) {
+                    if (object.componentById(componentId) == null) {
                         PrefabUtility.revertRemovedComponent(object, componentId);
                     }
                     InspectorRefresh.request();
                 },
                 () -> {
-                    ESComponent live = componentWithId(object, componentId);
+                    ESComponent live = object.componentById(componentId);
                     if (live != null) {
                         object.removeComponent(live);
                     }
@@ -266,7 +310,7 @@ public final class NestedPrefabEditing {
     public void revertAddedObject(ESObject object) {
         ESObject parent = object.parent();
         int index = object.siblingIndex();
-        if (parent == null || !PrefabUtility.revertAddedGameObject(object)) {
+        if (parent == null || !inDocument(object) || !PrefabUtility.revertAddedGameObject(object)) {
             return;
         }
         push("entitystudio.prefab.history.revert", EditAction.of(
@@ -275,7 +319,7 @@ public final class NestedPrefabEditing {
     }
 
     public void revertRemovedObject(ESObject anyObject, UUID source) {
-        ESObject restored = PrefabUtility.revertRemovedGameObject(anyObject, source);
+        ESObject restored = inDocument(anyObject) ? PrefabUtility.revertRemovedGameObject(anyObject, source) : null;
         if (restored == null) {
             return;
         }
@@ -289,8 +333,11 @@ public final class NestedPrefabEditing {
 
     /** Revert All; for a variant's root this swaps the document root. */
     public void revertAll(ESObject instanceRoot) {
+        if (!inDocument(instanceRoot)) {
+            return;
+        }
         boolean documentRoot = instanceRoot == editor.prefabRoot();
-        java.util.Set<UUID> unfolded = editor.hierarchyView.unfoldedIds();
+        Set<UUID> unfolded = editor.hierarchyView.unfoldedIds();
         ESObject placed = PrefabUtility.revertPrefabInstance(instanceRoot);
         if (placed == null) {
             return;
@@ -331,22 +378,31 @@ public final class NestedPrefabEditing {
     }
 
     public void applyRemovedObject(ESObject anyObject, UUID source, int level) {
-        apply(anyObject, level, library -> PrefabUtility.applyRemovedGameObject(anyObject, source, level, library));
+        if (inDocument(anyObject)) {
+            apply(PrefabUtility.applyTargetsOfRemoved(anyObject, source), level,
+                    library -> PrefabUtility.applyRemovedGameObject(anyObject, source, level, library));
+        }
     }
 
     public void applyAll(ESObject instanceRoot) {
         apply(instanceRoot, 0, library -> PrefabUtility.applyPrefabInstance(instanceRoot, library));
     }
 
-    private void apply(ESObject object, int level, java.util.function.Function<PrefabUtility.Library, PrefabUtility.ApplyResult> operation) {
+    private void apply(ESObject object, int level, Function<PrefabUtility.Library, PrefabUtility.ApplyResult> operation) {
+        if (inDocument(object)) {
+            apply(PrefabUtility.applyTargets(object), level, operation);
+        }
+    }
+
+    /** @param targets the levels as the operation will read them, so the file saved for undo is the one it writes */
+    private void apply(List<ResourceLocation> targets, int level, Function<PrefabUtility.Library, PrefabUtility.ApplyResult> operation) {
         PrefabUtility.Library library = library();
-        List<ResourceLocation> targets = PrefabUtility.applyTargets(object);
         if (library == null || level < 0 || level >= targets.size()) {
             return;
         }
         ResourceLocation target = targets.get(level);
         CompoundTag before = library.read(target);
-        java.util.Set<UUID> unfolded = editor.hierarchyView.unfoldedIds();
+        Set<UUID> unfolded = editor.hierarchyView.unfoldedIds();
         PrefabUtility.ApplyResult result = operation.apply(library);
         if (!result.applied()) {
             tell("entitystudio.prefab.apply.title", Component.translatable("entitystudio.prefab.apply.refused",
@@ -362,34 +418,47 @@ public final class NestedPrefabEditing {
         EditAction swaps = swaps(replaced);
         push("entitystudio.prefab.history.apply", EditAction.of(
                 () -> {
-                    if (after != null) {
-                        library.write(target, after);
-                    }
+                    rewrite(library, target, before, after);
                     swaps.execute();
                 },
                 () -> {
-                    if (before != null) {
-                        library.write(target, before);
-                    }
+                    rewrite(library, target, after, before);
                     swaps.undo();
                 }), false);
         afterSwap(replaced, unfolded);
         InspectorRefresh.request();
     }
 
+    /**
+     * Writes {@code to} over {@code target} only while the file still says {@code from}: a save made
+     * elsewhere since (another editor, another Apply) is not thrown away by an undo or a redo.
+     */
+    private void rewrite(PrefabUtility.Library library, ResourceLocation target, @Nullable CompoundTag from,
+                         @Nullable CompoundTag to) {
+        if (to == null) {
+            return;
+        }
+        if (!Objects.equals(library.read(target), from)) {
+            tell("entitystudio.prefab.apply.title", Component.translatable("entitystudio.prefab.apply.changed_since",
+                    PrefabLoader.displayName(target)));
+            return;
+        }
+        library.write(target, to);
+    }
+
     // ---- replace, convert ----
 
     /** Replace… / Replace and Keep Overrides… with Unity's menu settings. */
-    public void replace(ESObject instanceRoot, ResourceLocation prefab, java.util.Set<PrefabOverridesOption> options) {
+    public void replace(ESObject instanceRoot, ResourceLocation prefab, Set<PrefabOverridesOption> options) {
         replace(instanceRoot, prefab, PrefabReplacingSettings.forMenu(options));
     }
 
     public void replace(ESObject instanceRoot, ResourceLocation prefab, PrefabReplacingSettings settings) {
         PrefabUtility.Library library = library();
-        if (library == null || refusedAsCycle(prefab, library)) {
+        if (library == null || !inDocument(instanceRoot) || refusedAsCycle(prefab, library)) {
             return;
         }
-        java.util.Set<UUID> unfolded = editor.hierarchyView.unfoldedIds();
+        Set<UUID> unfolded = editor.hierarchyView.unfoldedIds();
         conversion(instanceRoot, PrefabUtility.replacePrefabAssetOfPrefabInstance(instanceRoot, prefab, settings, library),
                 "entitystudio.prefab.history.replace", unfolded);
     }
@@ -400,20 +469,20 @@ public final class NestedPrefabEditing {
      */
     public void convert(ESObject plain, ResourceLocation prefab, ConvertToPrefabInstanceSettings settings) {
         PrefabUtility.Library library = library();
-        if (library == null || refusedAsCycle(prefab, library)) {
+        if (library == null || !inDocument(plain) || refusedAsCycle(prefab, library)) {
             return;
         }
         if (plain == editor.prefabRoot()) {
             tell("entitystudio.prefab.nesting", Component.translatable("entitystudio.prefab.convert.root_refused"));
             return;
         }
-        java.util.Set<UUID> unfolded = editor.hierarchyView.unfoldedIds();
+        Set<UUID> unfolded = editor.hierarchyView.unfoldedIds();
         conversion(plain, PrefabUtility.convertToPrefabInstance(plain, prefab, settings, library),
                 "entitystudio.prefab.history.convert", unfolded);
     }
 
     /** One History entry: the subtree swap plus the re-pointed references around it. */
-    private void conversion(ESObject original, ConversionResult result, String nameKey, java.util.Set<UUID> unfolded) {
+    private void conversion(ESObject original, ConversionResult result, String nameKey, Set<UUID> unfolded) {
         if (!result.converted()) {
             tell("entitystudio.prefab.nesting", Component.translatable("entitystudio.prefab.replace.refused",
                     original.name(), result.refused()));
@@ -442,10 +511,26 @@ public final class NestedPrefabEditing {
 
     /** Looked up by id: an undo in between may have put another instance in its place. */
     private static void restore(ConversionResult.Repointed repointed, CompoundTag data) {
-        ESComponent live = componentWithId(repointed.owner(), repointed.component());
+        ESComponent live = repointed.owner().componentById(repointed.component());
         if (live != null) {
             live.deserialize(data.copy());
         }
+    }
+
+    /** The file dialog Replace… and Reconnect Prefab… pick with, accepting prefabs only. */
+    public void pickPrefab(Consumer<ResourceLocation> picked) {
+        var mui = editor.getModularUI();
+        if (mui == null) {
+            return;
+        }
+        Dialog.showFileDialog("entitystudio.prefab.replace.pick", PrefabLoader.assetsRoot(), true,
+                Dialog.suffixFilter(PrefabFile.EXTENSION),
+                file -> {
+                    ResourceLocation prefab = file == null ? null : PrefabLoader.idFor(file);
+                    if (prefab != null) {
+                        picked.accept(prefab);
+                    }
+                }).show(mui);
     }
 
     private boolean refusedAsCycle(ResourceLocation prefab, PrefabUtility.Library library) {
@@ -472,9 +557,9 @@ public final class NestedPrefabEditing {
      */
     public static boolean openModel(ResourceLocation modelPrefab) {
         PrefabUtility.Library library = library();
-        String source = library == null ? null : com.lowdragmc.entitystudio.runtime.prefab.PrefabFile.modelSource(library.read(modelPrefab));
-        java.io.File file = source == null ? null
-                : new java.io.File(com.lowdragmc.entitystudio.gui.editor.importer.SourceCache.sourcesDir(), source);
+        String source = library == null ? null : PrefabFile.modelSource(library.read(modelPrefab));
+        File file = source == null ? null
+                : new File(SourceCache.sourcesDir(), source);
         if (file == null || !file.isFile()) {
             return false;
         }
@@ -489,12 +574,12 @@ public final class NestedPrefabEditing {
         }
     }
 
-    private static final java.util.function.Consumer<java.io.File> SYSTEM_OPENER =
+    private static final Consumer<File> SYSTEM_OPENER =
             file -> net.minecraft.Util.getPlatform().openFile(file);
-    private static java.util.function.Consumer<java.io.File> modelOpener = SYSTEM_OPENER;
+    private static Consumer<File> modelOpener = SYSTEM_OPENER;
 
     /** Test hook replacing the OS opener; null restores it. */
-    public static void setModelOpener(@Nullable java.util.function.Consumer<java.io.File> opener) {
+    public static void setModelOpener(@Nullable Consumer<File> opener) {
         modelOpener = opener == null ? SYSTEM_OPENER : opener;
     }
 
@@ -526,7 +611,9 @@ public final class NestedPrefabEditing {
 
     public void unpack(ESObject instanceRoot, boolean completely) {
         PrefabUtility.Library library = library();
-        if (library == null || !PrefabUtility.isOutermostInstanceRoot(instanceRoot)) {
+        // a stand-in placed nothing: unpacking it would drop the record it keeps
+        if (library == null || !inDocument(instanceRoot) || !PrefabUtility.isOutermostInstanceRoot(instanceRoot)
+                || !PrefabUtility.instanceOf(instanceRoot).isPlaced()) {
             return;
         }
         Map<ESObject, PrefabLink> before = links(instanceRoot);
@@ -539,12 +626,12 @@ public final class NestedPrefabEditing {
 
     public void removeUnused(ESObject instanceRoot) {
         PrefabInstanceHandle handle = PrefabUtility.instanceOf(instanceRoot);
-        if (handle == null || !handle.hasUnused()) {
+        if (handle == null || !handle.hasUnused() || !inDocument(instanceRoot)) {
             return;
         }
         PrefabInstanceHandle.Unused kept = handle.unused();
         push("entitystudio.prefab.history.remove_unused", EditAction.of(
-                handle::clearUnused,
+                () -> PrefabUtility.removeUnusedOverrides(instanceRoot),
                 () -> handle.restoreUnused(kept)));
     }
 
@@ -561,7 +648,7 @@ public final class NestedPrefabEditing {
             return false;
         }
         forgetDeclined();
-        java.util.Set<UUID> unfolded = editor.hierarchyView.unfoldedIds();
+        Set<UUID> unfolded = editor.hierarchyView.unfoldedIds();
         Map<ESObject, ESObject> replaced = PrefabUtility.refreshInstances(root, library, handle -> {
             Declined was = declined.get(handle);
             return was != null && was.template() == library.template(handle.prefab());
@@ -606,7 +693,7 @@ public final class NestedPrefabEditing {
         if (declined.isEmpty()) {
             return;
         }
-        java.util.Set<Object> redoable = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+        Set<Object> redoable = Collections.newSetFromMap(new IdentityHashMap<>());
         redoable.addAll(editor.historyView.getRedoStack());
         declined.values().removeIf(was -> !redoable.contains(was.entry()));
     }
@@ -614,36 +701,27 @@ public final class NestedPrefabEditing {
     // ---- helpers ----
 
     /** Runs {@code operation} and, if it changed anything, pushes an entry restoring the object's properties and component data. */
-    private void recordObject(ESObject object, String nameKey, java.util.function.BooleanSupplier operation) {
+    private void recordObject(ESObject object, String nameKey, BooleanSupplier operation) {
+        if (!inDocument(object)) {
+            return;
+        }
         ObjectState before = ObjectState.of(object);
         if (!operation.getAsBoolean()) {
             return;
         }
         ObjectState after = ObjectState.of(object);
-        push(nameKey, EditAction.of(() -> after.restore(object), () -> before.restore(object)), false);
+        ObjectState undo = before.changedFrom(after);
+        ObjectState redo = after.changedFrom(before);
+        push(nameKey, EditAction.of(
+                () -> {
+                    redo.restore(object);
+                    InspectorRefresh.request();
+                },
+                () -> {
+                    undo.restore(object);
+                    InspectorRefresh.request();
+                }), false);
         InspectorRefresh.request();
-    }
-
-    private record ObjectState(CompoundTag own, Map<UUID, CompoundTag> components) {
-
-        static ObjectState of(ESObject object) {
-            Map<UUID, CompoundTag> components = new HashMap<>();
-            for (ESComponent component : object.components()) {
-                components.put(component.id(), component.serialize());
-            }
-            return new ObjectState(object.ownProperties(), components);
-        }
-
-        void restore(ESObject object) {
-            object.applyOwnProperties(own);
-            for (ESComponent component : object.components()) {
-                CompoundTag data = components.get(component.id());
-                if (data != null) {
-                    component.deserialize(data);
-                }
-            }
-            InspectorRefresh.request();
-        }
     }
 
     /** Swaps old subtrees for new ones and back, reusing the same instances. */
@@ -651,7 +729,7 @@ public final class NestedPrefabEditing {
         Map<ESObject, ESObject> forward = new LinkedHashMap<>(replaced);
         Map<ESObject, ESObject> back = new LinkedHashMap<>();
         List<Map.Entry<ESObject, ESObject>> entries = new ArrayList<>(replaced.entrySet());
-        java.util.Collections.reverse(entries);
+        Collections.reverse(entries);
         for (Map.Entry<ESObject, ESObject> entry : entries) {
             back.put(entry.getValue(), entry.getKey());
         }
@@ -659,7 +737,7 @@ public final class NestedPrefabEditing {
     }
 
     private void swap(Map<ESObject, ESObject> outToIn) {
-        java.util.Set<UUID> unfolded = editor.hierarchyView.unfoldedIds();
+        Set<UUID> unfolded = editor.hierarchyView.unfoldedIds();
         for (Map.Entry<ESObject, ESObject> entry : outToIn.entrySet()) {
             ESObject out = entry.getKey();
             ESObject in = entry.getValue();
@@ -680,29 +758,47 @@ public final class NestedPrefabEditing {
     }
 
     /**
-     * Carries folds ({@code unfolded}, taken before the swap), selection and eye toggles over to the
-     * swapped-in subtree by id; eye toggles are moved, so the kept subtree does not pin them.
+     * Carries folds ({@code unfolded}, taken before the swap), selection and eye toggles over by id to
+     * the document as it is after every swap — a swapped-in subtree may itself have been swapped out
+     * by a later entry. Eye toggles are moved, so the kept subtrees do not pin them.
      */
-    private void afterSwap(Map<ESObject, ESObject> outToIn, java.util.Set<UUID> unfolded) {
+    private void afterSwap(Map<ESObject, ESObject> outToIn, Set<UUID> unfolded) {
         ESObject selected = editor.selectedObject();
+        ESObject root = editor.prefabRoot();
         editor.hierarchyView.unfold(unfolded);
+        List<UUID> hidden = new ArrayList<>();
+        ESObject fallback = null;
         for (Map.Entry<ESObject, ESObject> entry : outToIn.entrySet()) {
             ESObject out = entry.getKey();
-            ESObject in = entry.getValue();
             out.forEachInSubtree(old -> {
                 if (EditorVisibility.isHidden(old)) {
-                    ESObject now = in.findByUuid(old.uuid());
-                    if (now != null) {
-                        EditorVisibility.setHidden(now, true);
-                    }
+                    hidden.add(old.uuid());
                 }
             });
             EditorVisibility.forget(out);
             if (selected != null && (selected == out || selected.isDescendantOf(out))) {
-                ESObject now = in.findByUuid(selected.uuid());
-                select(now != null ? now : in);
+                fallback = entry.getValue();
             }
         }
+        if (root == null) {
+            return;
+        }
+        for (UUID id : hidden) {
+            ESObject now = root.findByUuid(id);
+            if (now != null) {
+                EditorVisibility.setHidden(now, true);
+            }
+        }
+        if (selected != null && selected != root && !selected.isDescendantOf(root)) {
+            ESObject now = root.findByUuid(selected.uuid());
+            select(now != null ? now : fallback != null && inDocument(fallback) ? fallback : root);
+        }
+    }
+
+    /** Whether {@code object} is part of the document on screen (not a subtree kept for undo). */
+    private boolean inDocument(ESObject object) {
+        ESObject root = editor.prefabRoot();
+        return root != null && (object == root || object.isDescendantOf(root));
     }
 
     private static Map<ESObject, PrefabLink> links(ESObject root) {
@@ -725,16 +821,6 @@ public final class NestedPrefabEditing {
 
     private static void detach(ESObject object) {
         object.setParent(null, false);
-    }
-
-    @Nullable
-    private static ESComponent componentWithId(ESObject object, UUID id) {
-        for (ESComponent component : object.components()) {
-            if (component.id().equals(id)) {
-                return component;
-            }
-        }
-        return null;
     }
 
     private void select(ESObject object) {

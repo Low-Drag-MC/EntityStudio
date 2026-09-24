@@ -85,15 +85,7 @@ class EsRpcArgTypesTest {
         assertSame(second, ((ESComponentRef) back[0]).resolve(root), "the one that was sent, not its neighbour");
     }
 
-    /**
-     * <b>Across two copies, which is what the two sides of one entity are.</b> The server and the
-     * client each build their tree by copying the same prefab; an address sent by one has to name the
-     * corresponding object in the other.
-     *
-     * <p>⚠️ It did not, until copies kept their ids: each side re-minted every uuid on its own copy,
-     * so what arrived named nothing the receiver had — while the test above, which sends and resolves
-     * within one tree, stayed green.
-     */
+    /** Across two copies of one prefab, as the two sides of an entity are: the address names the same object. */
     @Test
     void anAddressSentFromOneCopyOfAPrefabFindsTheSameObjectInAnother() {
         ESObject template = new ESObject("Root");

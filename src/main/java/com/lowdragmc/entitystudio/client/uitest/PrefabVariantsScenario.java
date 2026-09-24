@@ -41,14 +41,9 @@ import java.util.List;
 import java.util.function.Function;
 
 /**
- * <b>Model prefabs, variants, and a prefab swapped for another</b> — doc 42 §8, by the real gestures:
- * the Hierarchy's Prefab menu, Unity's Ctrl-drop menu, the object picker (the file dialog, a path
- * typed into it), the Overrides list, the asset browser's own menu, Ctrl+Z and Ctrl+Y.
- *
- * <p>What a model prefab refuses is checked where an author meets it: an Apply shown and switched
- * off, in the menu and in the Overrides list, and the model's file untouched after pressing it anyway;
- * opening one hands the model to the system rather than opening a document — here to a stand-in, since
- * a test must not launch a program on the machine it runs on.
+ * Model prefabs, variants and Replace (doc 42 §8) through the real gestures: the Prefab menu, the
+ * Ctrl-drop menu, the file picker, the Overrides list, the asset browser's menu, Ctrl+Z/Ctrl+Y. Open
+ * Model goes to a stand-in opener, so the test launches nothing.
  */
 @LDLRegisterClient(name = "es_prefab_variants", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
@@ -318,6 +313,27 @@ public class PrefabVariantsScenario implements UIScenario {
         pause(s, "a moment for the drop to land anywhere", 300);
         s.check("nothing was placed, in the stand-in or under the root", ctx -> root(ctx).childObjects().size() == 2
                 && root(ctx).childObjects().get(1).childObjects().isEmpty());
+        // nothing of a stand-in can be edited, opened, listed, replaced or unpacked
+        s.step("select the stand-in", ctx -> EsUiTest.editor(ctx).hierarchyView.select(root(ctx).childObjects().get(1)))
+                .waitUntil("the Inspector says the prefab is missing", ctx ->
+                        ctx.query().select("#es_missing_prefab_note").count() == 1)
+                .check("and shows no rows to edit", ctx -> ctx.query().select("#es_own_name").count() == 0
+                        && ctx.query().select("#es_add_component").count() == 0)
+                .check("its Open, Overrides and Replace are switched off", ctx ->
+                        !ctx.query().select("#es_prefab_open").one().element().isActive()
+                                && !ctx.query().select("#es_prefab_overrides").one().element().isActive()
+                                && !ctx.query().select("#es_prefab_replace").one().element().isActive());
+        EsUiTest.rightClickPoint(s, "right-click the stand-in", EsUiTest.at(STAND_IN_ROW));
+        EsUiTest.hoverMenuBranch(s, "open the stand-in's Prefab menu", "Prefab");
+        s.waitUntil("the stand-in's Prefab menu is open", ctx -> leafSaying(ctx, "Open Prefab") != null)
+                .check("its Open is switched off", ctx -> leafSaying(ctx, "Open Prefab").hasClass("__menu_disabled-node__"))
+                .check("and it offers nothing else", ctx -> leafSaying(ctx, "Unpack") == null
+                        && leafSaying(ctx, "Replace") == null && leafSaying(ctx, "Revert") == null);
+        s.step("close the stand-in's menu", ctx -> {
+            for (var menu : ctx.query().type(com.lowdragmc.lowdraglib2.gui.ui.elements.Menu.class).list()) {
+                menu.element().removeSelf();
+            }
+        });
         EsUiTest.rightClickPoint(s, "right-click the kennel's root", EsUiTest.at("#es_hier_Kennel"));
         EsUiTest.hoverMenuBranch(s, "open the root's Prefab menu", "Prefab");
         EsUiTest.clickMenuLeaf(s, "reconnect the root to the model", "Reconnect Prefab...");
