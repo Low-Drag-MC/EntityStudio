@@ -212,6 +212,43 @@ public final class TurnedBodyVanillaGameTest {
     }
 
     /**
+     * ⭐ A rider on a mount standing on a wall sits along the mount's up, and is in the mount's frame
+     * — its eyes and its box the mount's way up, where vanilla would seat it the world's way up,
+     * floating beside the wall.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aRiderOnAMountOnAWallSitsAlongItsUp(GameTestHelper helper) {
+        for (int y = 3; y <= 7; y++) {
+            for (int z = 2; z <= 4; z++) {
+                helper.setBlock(new BlockPos(0, y, z), Blocks.STONE);
+            }
+        }
+        Pig mount = ESGameTestHelpers.pig(helper, new BlockPos(3, 4, 3));
+        MovementComponent mover = MoverPrefabs.give(mount);
+        mover.setGravityOverride(true, new Vector3f(-MoveEnv.VANILLA_GRAVITY, 0f, 0f));
+        for (int i = 0; i < 40; i++) {
+            ESGameTestHelpers.tick(mount);
+        }
+        assertEq(helper, "the mount stands on the wall", MovementModes.WALKING, mover.state().modeId);
+
+        var rider = helper.spawn(com.lowdragmc.entitystudio.runtime.entity.ESEntities.STUDIO_ENTITY.get(),
+                new BlockPos(5, 4, 3));
+        assertTrue(helper, "it gets on", rider.startRiding(mount, true));
+        mount.positionRider(rider);
+
+        Vec3 seat = rider.position().subtract(mount.position());
+        assertTrue(helper, "seated up the mount's up, out from the wall: " + seat, seat.x > 0.5);
+        assertEq(helper, "and not up the world", 0.0, seat.y, 1e-6);
+        assertEq(helper, "nor along the wall", 0.0, seat.z, 1e-6);
+        assertTrue(helper, "in the mount's frame",
+                com.lowdragmc.entitystudio.runtime.entity.IESEntity.of(rider).esBodyFrame() == mover);
+        assertTrue(helper, "its eyes up the mount's up too: " + rider.getEyePosition().subtract(rider.position()),
+                rider.getEyePosition().x - rider.getX() > 1.0);
+        helper.succeed();
+    }
+
+    /**
      * A body on a ceiling is seen from the floor under it, and sees it: line of sight runs eyes to
      * eyes, where the world's way up put the ceiling body's eyes inside the ceiling.
      */

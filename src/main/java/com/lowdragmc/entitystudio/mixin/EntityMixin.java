@@ -118,10 +118,45 @@ public abstract class EntityMixin implements IESEntity {
     @org.jetbrains.annotations.Nullable
     private com.lowdragmc.entitystudio.runtime.movement.MovementView entitystudio$bodyFrame;
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p><b>A rider is in its mount's frame</b> when it has none of its own: a body carried up a wall
+     * is carried turned — seated along the mount's up ({@link #entitystudio$seatedAlongTheMountsUp}),
+     * its eyes, its look, its box and its drawing all the mount's way up, and a camera riding it
+     * turned over with it ({@code GravityView} asks the same question).
+     */
     @Override
     @org.jetbrains.annotations.Nullable
     public com.lowdragmc.entitystudio.runtime.movement.MovementView esBodyFrame() {
-        return entitystudio$bodyFrame;
+        if (entitystudio$bodyFrame != null) {
+            return entitystudio$bodyFrame;
+        }
+        Entity vehicle = ((Entity) (Object) this).getVehicle();
+        return vehicle == null ? null : IESEntity.of(vehicle).esBodyFrame();
+    }
+
+    /**
+     * <b>A rider is seated along its turned mount's up</b> (doc 43): vanilla works the seat out as
+     * an offset turned by the mount's yaw about the world's up, and the rider's own attachment the
+     * same way — both are in the mount's frame when the mount stands in one, and are turned out of
+     * it here, the way they were worked out.
+     */
+    @Inject(method = "positionRider(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/entity/Entity$MoveFunction;)V",
+            at = @At("HEAD"), cancellable = true)
+    private void entitystudio$seatedAlongTheMountsUp(Entity passenger, Entity.MoveFunction place,
+                                                     CallbackInfo callback) {
+        org.joml.Vector3f up = entitystudio$turnedUp();
+        if (up == null) {
+            return;
+        }
+        Entity self = (Entity) (Object) this;
+        net.minecraft.world.phys.Vec3 seat = self.getPassengerRidingPosition(passenger).subtract(self.position())
+                .subtract(passenger.getVehicleAttachmentPoint(self));
+        org.joml.Vector3f offset = com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(up,
+                new org.joml.Vector3f((float) seat.x, (float) seat.y, (float) seat.z));
+        place.accept(passenger, self.getX() + offset.x, self.getY() + offset.y, self.getZ() + offset.z);
+        callback.cancel();
     }
 
     @Override

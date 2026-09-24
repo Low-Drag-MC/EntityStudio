@@ -528,6 +528,19 @@ GAMETEST_MUTATIONS = [
      "        item.setDeltaMovement(world.x, world.y, world.z);\n",
      ""),
 
+    ("a rider is not in its mount's frame",
+     ENTITY_MIXIN,
+     "        return vehicle == null ? null : IESEntity.of(vehicle).esBodyFrame();",
+     "        return null;"),
+
+    ("a rider is seated the world's way up",
+     ENTITY_MIXIN,
+     "        Entity self = (Entity) (Object) this;\n"
+     "        net.minecraft.world.phys.Vec3 seat = self.getPassengerRidingPosition(passenger)",
+     "        if (true) {\n            return;\n        }\n"
+     "        Entity self = (Entity) (Object) this;\n"
+     "        net.minecraft.world.phys.Vec3 seat = self.getPassengerRidingPosition(passenger)"),
+
     ("line of sight is from over the feet, turned or not",
      LIVING_MIXIN,
      "                && com.lowdragmc.entitystudio.runtime.entity.IESEntity.of(other).esTurnedUp() == null) {\n"
