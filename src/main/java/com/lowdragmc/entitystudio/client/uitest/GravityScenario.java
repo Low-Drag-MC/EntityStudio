@@ -35,10 +35,9 @@ import org.joml.Vector3f;
  * pieces meet — that the camera the game draws from, the eyes vanilla asks the entity for and the
  * ray a click is cast along all agree about where the body is looking.
  *
- * <p>⚠️ <b>Weightless on purpose.</b> A body stood on a wall today is still swept by vanilla's
- * world-up collision (doc 43 §4 is the user's call), so one left under gravity would fall sideways
- * across the test world. With no gravity and only its up overridden it stays put and turns over,
- * which is the whole of what this is about.
+ * <p><b>Weightless on purpose.</b> With no gravity and only its up overridden the body stays put and
+ * turns over, which is the whole of what this is about; one left under a turned gravity would go
+ * and stand on whatever it fell against, which is {@code es_wall_walk}'s.
  */
 @LDLRegisterClient(name = "es_gravity", group = "entitystudio", registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
