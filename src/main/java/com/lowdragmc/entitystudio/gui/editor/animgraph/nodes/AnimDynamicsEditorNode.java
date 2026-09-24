@@ -34,8 +34,9 @@ import java.util.function.Function;
  *
  * <h2>Where the properties are</h2>
  *
- * <p>On the node's body: the two bones — Unreal's {@code BoundBone} and {@code ChainEnd}. Everything
- * else is in the graph's <b>Inspector</b> when the node is selected, laid out as Unreal's details
+ * <p>In the node's title: the chain's root. At the top of the graph's <b>Inspector</b> when the node
+ * is selected: the two bones — Unreal's {@code BoundBone} and {@code ChainEnd}. Everything else is
+ * under them, laid out as Unreal's details
  * panel lays it out: <b>named, collapsible categories</b> ({@link #CATEGORIES}), under Unreal's own
  * category and property names, every row with a tooltip saying what it does.
  *
@@ -179,8 +180,8 @@ public class AnimDynamicsEditorNode extends AnimEditorNode {
     @Override
     public void onDefineOptions(IOptionDefinitionContext context) {
         // ---- the chain: Details rows like every other setting, with the root in the node's title ----
-        rows.boneOption(context, "rootBone", "es.node.option.bound_bone", "es.anim_dynamics.bound_bone.tips", true);
-        rows.boneOption(context, "tipBone", "es.node.option.chain_end", "es.anim_dynamics.chain_end.tips", true);
+        rows.boneOption(context, "rootBone", "es.node.option.bound_bone", "es.anim_dynamics.bound_bone.tips");
+        rows.boneOption(context, "tipBone", "es.node.option.chain_end", "es.anim_dynamics.chain_end.tips");
         // ---- the values: one option per property, edited by its category rather than by a row of its own ----
         for (Category category : CATEGORIES) {
             for (String field : category.fields()) {

@@ -49,8 +49,8 @@ public class SplineIkEditorNode extends SkeletalControlEditorNode {
 
     @Override
     protected void defineOwnOptions(IOptionDefinitionContext context) {
-        alphaRows.boneOption(context, "startBone", "es.node.option.start_bone", "es.spline_ik.start_bone.tips", false);
-        alphaRows.boneOption(context, "endBone", "es.node.option.end_bone", "es.spline_ik.end_bone.tips", false);
+        alphaRows.boneOption(context, "startBone", "es.node.option.start_bone", "es.spline_ik.start_bone.tips");
+        alphaRows.boneOption(context, "endBone", "es.node.option.end_bone", "es.spline_ik.end_bone.tips");
         for (String field : settingsFields()) {
             rows.defineOptions(context, field);
         }

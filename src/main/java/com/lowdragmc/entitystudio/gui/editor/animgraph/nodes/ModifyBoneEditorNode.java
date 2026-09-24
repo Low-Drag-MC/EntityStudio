@@ -16,7 +16,7 @@ import java.util.List;
 
 /**
  * <b>Modify Bone</b> — Unreal's node of the same name: three vector pins and, for each, a mode and
- * a space in the Inspector, under Unreal's three categories. The bone is on the node body and the
+ * a space in the Inspector, under Unreal's three categories. The bone is a Details row and the
  * title names it.
  *
  * <p>Every mode starts at {@code Ignore}, as Unreal's does: a freshly placed node changes nothing
@@ -50,7 +50,7 @@ public class ModifyBoneEditorNode extends SkeletalControlEditorNode {
 
     @Override
     protected void defineOwnOptions(IOptionDefinitionContext context) {
-        alphaRows.boneOption(context, "bone", "es.node.option.bone_to_modify", "es.modify_bone.bone_to_modify.tips", false);
+        alphaRows.boneOption(context, "bone", "es.node.option.bone_to_modify", "es.modify_bone.bone_to_modify.tips");
         for (String field : settingsFields()) {
             rows.defineOptions(context, field);
         }

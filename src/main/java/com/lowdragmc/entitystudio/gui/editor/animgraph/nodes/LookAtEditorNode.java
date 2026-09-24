@@ -15,7 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>Look At</b> — Unreal's node of the same name: the bone on the body, the look-at location as
+ * <b>Look At</b> — Unreal's node of the same name: the bone in the title, the look-at location as
  * a vector pin, and Unreal's two categories — Target (the bone looked at) and Skeletal Control
  * (the axes, the clamp, the interpolation) — in the Inspector.
  */
@@ -46,7 +46,7 @@ public class LookAtEditorNode extends SkeletalControlEditorNode {
 
     @Override
     protected void defineOwnOptions(IOptionDefinitionContext context) {
-        alphaRows.boneOption(context, "bone", "es.node.option.bone_to_modify", "es.look_at.bone_to_modify.tips", false);
+        alphaRows.boneOption(context, "bone", "es.node.option.bone_to_modify", "es.look_at.bone_to_modify.tips");
         for (String field : settingsFields()) {
             rows.defineOptions(context, field);
         }

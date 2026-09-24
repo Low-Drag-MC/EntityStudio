@@ -16,7 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>Two Bone IK</b> — Unreal's node of the same name: the IK bone on the body, the effector and
+ * <b>Two Bone IK</b> — Unreal's node of the same name: the IK bone in the title, the effector and
  * joint target as vector pins, and Unreal's three categories — IK, Effector, Joint Target — in the
  * Inspector.
  *
@@ -54,8 +54,8 @@ public class TwoBoneIKEditorNode extends SkeletalControlEditorNode {
 
     @Override
     protected void defineOwnOptions(IOptionDefinitionContext context) {
-        alphaRows.boneOption(context, "ikBone", "es.node.option.ik_bone", "es.two_bone_ik.ik_bone.tips", false);
-        alphaRows.boneOption(context, "lowerBone", "es.node.option.lower_bone", "es.two_bone_ik.lower_bone.tips", false);
+        alphaRows.boneOption(context, "ikBone", "es.node.option.ik_bone", "es.two_bone_ik.ik_bone.tips");
+        alphaRows.boneOption(context, "lowerBone", "es.node.option.lower_bone", "es.two_bone_ik.lower_bone.tips");
         for (String field : settingsFields()) {
             rows.defineOptions(context, field);
         }

@@ -64,7 +64,7 @@ public abstract class SkeletalControlEditorNode extends AnimEditorNode {
         return true;
     }
 
-    /** The node's own options — the bones on its body, its settings tables. Declared before the shared ones. */
+    /** The node's own options — its bones, its settings tables. Declared before the shared ones. */
     protected abstract void defineOwnOptions(IOptionDefinitionContext context);
 
     /** The node's own Inspector categories, drawn above Alpha and Performance as Unreal orders them. */
@@ -160,6 +160,8 @@ public abstract class SkeletalControlEditorNode extends AnimEditorNode {
         }
         context.addOutputPort("pose", AnimTypeHandles.POSE_LOCAL)
                 .withDisplayName(Component.translatable("es.node.port.pose")).build();
+        // the title names the bone, and the bone is a Details row now — so the title has to follow it
+        refreshTitle();
     }
 
     @Override

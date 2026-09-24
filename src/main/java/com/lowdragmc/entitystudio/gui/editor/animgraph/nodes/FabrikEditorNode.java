@@ -19,8 +19,8 @@ import java.util.List;
  * <b>FABRIK</b> — Unreal's node of the same name: a chain between two bones pulled onto an
  * effector, however many bones that is.
  *
- * <p>The two bones are on the body (the chain's ends), the effector is a vector pin, and the
- * Inspector carries Unreal's two categories — End Effector and Solver.
+ * <p>The two bones (the chain's ends) head the Inspector, above Unreal's two categories — End
+ * Effector and Solver — and the effector is a vector pin.
  */
 @NodeAttribute(name = "es.node.fabrik", group = "pose/skeletal_control", graphTypes = AnimGraph.class)
 public class FabrikEditorNode extends SkeletalControlEditorNode {
@@ -49,8 +49,8 @@ public class FabrikEditorNode extends SkeletalControlEditorNode {
 
     @Override
     protected void defineOwnOptions(IOptionDefinitionContext context) {
-        alphaRows.boneOption(context, "tipBone", "es.node.option.tip_bone", "es.fabrik.tip_bone.tips", false);
-        alphaRows.boneOption(context, "rootBone", "es.node.option.root_bone", "es.fabrik.root_bone.tips", false);
+        alphaRows.boneOption(context, "tipBone", "es.node.option.tip_bone", "es.fabrik.tip_bone.tips");
+        alphaRows.boneOption(context, "rootBone", "es.node.option.root_bone", "es.fabrik.root_bone.tips");
         for (String field : settingsFields()) {
             rows.defineOptions(context, field);
         }

@@ -46,8 +46,8 @@ public class CcdIkEditorNode extends SkeletalControlEditorNode {
 
     @Override
     protected void defineOwnOptions(IOptionDefinitionContext context) {
-        alphaRows.boneOption(context, "tipBone", "es.node.option.tip_bone", "es.ccdik.tip_bone.tips", false);
-        alphaRows.boneOption(context, "rootBone", "es.node.option.root_bone", "es.ccdik.root_bone.tips", false);
+        alphaRows.boneOption(context, "tipBone", "es.node.option.tip_bone", "es.ccdik.tip_bone.tips");
+        alphaRows.boneOption(context, "rootBone", "es.node.option.root_bone", "es.ccdik.root_bone.tips");
         for (String field : settingsFields()) {
             rows.defineOptions(context, field);
         }

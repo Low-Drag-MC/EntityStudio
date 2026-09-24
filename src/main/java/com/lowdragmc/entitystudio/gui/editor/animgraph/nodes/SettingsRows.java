@@ -168,16 +168,19 @@ final class SettingsRows {
     }
 
     /**
-     * A bone option on the node body — Unreal's {@code FBoneReference}: typed as a bone
+     * A bone option — Unreal's {@code FBoneReference}: typed as a bone
      * ({@link AnimTypeHandles#BONE}), drawn as the bone field (a text box a bone can be dragged onto
      * from the Skeleton panel, red when the previewed rig has no such bone), persisted through
      * {@code BoneName.CODEC} without which the toolkit would drop it on save.
      *
+     * <p>A Details row like every other setting (design doc 39 §8); the node says which bone it
+     * drives in its title, the way Unreal's does.
+     *
      * <p>⚠️ The field carries <b>no label</b>: both places that draw an option write the name beside
      * it, and passing one here is what once printed {@code Bound Bone Bound Bone} on a node.
      */
-    void boneOption(IOptionDefinitionContext context, String id, String label, String tips, boolean inspectorOnly) {
-        var builder = context.addOption(id, AnimTypeHandles.BONE)
+    void boneOption(IOptionDefinitionContext context, String id, String label, String tips) {
+        context.addOption(id, AnimTypeHandles.BONE)
                 .withDisplayName(Component.translatable(label))
                 .withTooltips(Tooltips.of(tips))
                 .withCodec(BoneName.CODEC)
@@ -186,11 +189,9 @@ final class SettingsRows {
                         group.addConfigurator(new BoneNameConfigurator("",
                                 () -> value.getValue() instanceof BoneName bone ? bone.name() : "",
                                 name -> value.setValue(BoneName.of(name)), true)
-                                .checkAgainst(node::previewSkeleton))));
-        if (inspectorOnly) {
-            builder.showInInspectorOnly();
-        }
-        builder.build();
+                                .checkAgainst(node::previewSkeleton))))
+                .showInInspectorOnly()
+                .build();
     }
 
     /**

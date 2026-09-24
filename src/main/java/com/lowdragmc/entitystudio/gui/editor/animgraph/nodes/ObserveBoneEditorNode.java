@@ -24,8 +24,8 @@ import java.util.Locale;
  * it sits in the graph and shows the numbers. It moves nothing; it is the tool the other skeletal
  * controls are tuned with.
  *
- * <p>On the node body: the bone, and the title reads {@code Observe Bone: Foot_L} the way Unreal's
- * does. In the Inspector: Unreal's {@code SkeletalControl} category (the display space and the
+ * <p>The title reads {@code Observe Bone: Foot_L} the way Unreal's does. In the Inspector: the
+ * bone, then Unreal's {@code SkeletalControl} category (the display space and the
  * ref-pose switch), then an <b>Observed</b> category that is the readout — translation, rotation as
  * Euler degrees, scale — re-read every screen tick from the live preview, which is what Unreal's
  * debugging bubble shows over the node ({@code SGraphNodeObserveBone::GetNodeInfoPopups}). No alpha:
@@ -68,7 +68,7 @@ public class ObserveBoneEditorNode extends SkeletalControlEditorNode {
     @Override
     protected void defineOwnOptions(IOptionDefinitionContext context) {
         alphaRows.boneOption(context, "bone", "es.node.option.bone_to_observe",
-                "es.observe_bone.bone_to_observe.tips", false);
+                "es.observe_bone.bone_to_observe.tips");
         for (String field : SETTINGS_FIELDS) {
             rows.defineOptions(context, field);
         }
@@ -183,7 +183,7 @@ public class ObserveBoneEditorNode extends SkeletalControlEditorNode {
         return List.of(new BoneRef("bone", "es.node.option.bone_to_observe", bone()));
     }
 
-    /** The bone named on the node body, or {@code ""}. */
+    /** The bone the node observes, or {@code ""}. */
     public String bone() {
         return rawOption("bone") instanceof BoneName bone ? bone.name() : "";
     }
