@@ -908,7 +908,10 @@ public class CharacterScenario implements UIScenario {
                 var player = sc.player();
                 var level = player.level();
                 var base = player.blockPosition();
-                for (int y = -12; y <= 12; y++) {
+                // ⚠️ From one below the body, not twelve: the shaft stands on the floor, and
+                // clearing twelve down dug a pit through it — so whether this took off depended on
+                // the double tap landing before the body fell past where the floor had been.
+                for (int y = -1; y <= 12; y++) {
                     for (int x = -2; x <= 2; x++) {
                         for (int z = -2; z <= 2; z++) {
                             remember(sc, base.offset(x, y, z));
@@ -919,15 +922,20 @@ public class CharacterScenario implements UIScenario {
                     }
                 }
                 player.setGameMode(GameType.CREATIVE);
-                // No teleport needed: the shaft has just gone, so the player is falling — and
-                // flight only ends when the body touches down, which is why double-tapping space in
-                // game jumps at the same time.
-                //
                 // ⚠️ Creative mode is the PERMISSION now; the take-off is the double tap below,
                 // because the toggle belongs to the character's own script (doc 28 §4). This
                 // scenario is about the flight animation, so what matters here is only that it does
                 // fly — that it flies BECAUSE the prefab bound the action is es_flight_toggle's.
                 player.onUpdateAbilities();
+            });
+            // ⚠️ Down first. A double tap takes off in game because its first tap is a JUMP, off
+            // the ground, and the second starts the flight on the way up; touching down ends one.
+            // Tapped while still falling off the shaft, the first tap is nothing — there is no jump
+            // in the air, in vanilla or in Unreal — and the flight started just above the floor on
+            // the way down. That only ever worked through the free air jump the old jump count gave.
+            g.timeoutMs(5_000).waitUntil("back on the ground", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                return player != null && player.onGround();
             });
             HeldKeys.doubleTapJump(g, "double-tap to take off");
             g.settleMs(1000).step("hold W", ctx -> {
