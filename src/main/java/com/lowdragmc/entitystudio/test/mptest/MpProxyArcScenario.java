@@ -144,7 +144,9 @@ public class MpProxyArcScenario implements MPScenario {
 
         // ⚠️ The pig goes, and the level goes back to the one every process starts with. Left where
         // it landed, the pig stands in the next scenario's space: es_mp_wall_walk's driver walked
-        // into it, was pushed by it on the server and not on its own client, and was corrected for it
+        // into it, was pushed by it on the server and not on its own client, and was corrected for
+        // it; and es_mp_warp, which looks for "the pig near the driver", found this one at the stage
+        // centre instead of its own, a step from where it stands.
         s.teardownServer("take the pig away", sc -> {
             Integer id = sc.get(PIG);
             Entity pig = id == null ? null : sc.server().overworld().getEntity(id);
