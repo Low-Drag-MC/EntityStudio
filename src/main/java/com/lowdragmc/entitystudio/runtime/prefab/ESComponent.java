@@ -101,17 +101,9 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     protected ESObject owner;
 
     /**
-     * <b>Which component this is</b> — persisted, and the only thing anything outside the component may
-     * hold on to it by. Unity's component fileID.
-     *
-     * <p>It exists because the alternative, "the second script on {@code weapon}", is an index, and an
-     * index moves: adding a component of the same kind above it, or reordering the Inspector, silently
-     * retargets every reference — and a nested prefab's override (doc 42 §2.2) would land on a
-     * different component from the one the author changed, with nothing anywhere saying so.
-     *
-     * <p>Minted fresh for a new component, read back from a save, kept by a copy. Not part of
-     * {@link #serialize()}: it sits beside {@link #type()} in the object's envelope, because it says
-     * which component this is, not what it holds.
+     * Persistent identity (Unity's component fileID), unique per object. References and overrides use
+     * it instead of an index, which reordering would silently retarget (doc 42 §2.2). Saved in the
+     * envelope beside {@link #type()}, not in {@link #serialize()}.
      */
     private UUID id = UUID.randomUUID();
 
@@ -187,23 +179,18 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
         this.owner = owner;
     }
 
-    /** This component's identity. See {@link #id}. */
     public final UUID id() {
         return id;
     }
 
-    /** Only the object's envelope reader and its copies assign an identity; nothing else may. */
+    /** Only envelope readers and copies assign ids. */
     void setId(UUID id) {
         this.id = id;
     }
 
     /**
-     * The id a component saved <b>without</b> one is given.
-     *
-     * <p>Derived rather than random, for two reasons that are the same reason: a file that has never
-     * been re-saved must agree with itself every time it is loaded — an override written against one
-     * load has to find its target on the next — and an {@link ESComponentRef} saved in the old
-     * "type and place" form converts to exactly this component, because the two use this one formula.
+     * The derived id of a component saved without one: stable across loads, and the formula old
+     * {@code {object, type, index}} {@link ESComponentRef}s convert with.
      */
     public static UUID legacyId(UUID object, String type, int indexOfType) {
         return UUID.nameUUIDFromBytes((object + "|" + type + "|" + indexOfType)

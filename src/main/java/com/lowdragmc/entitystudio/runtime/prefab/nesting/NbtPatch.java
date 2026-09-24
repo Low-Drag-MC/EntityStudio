@@ -13,48 +13,22 @@ import java.util.List;
 import java.util.TreeSet;
 
 /**
- * <b>The difference between two saved values</b>, as a list of changes that turns one into the other
- * — which is what a nested prefab's override <i>is</i> (doc 42 §5).
- *
- * <h2>The granularity is the whole point</h2>
- *
- * <p>An override has to be as narrow as the edit, because everything it does not cover keeps
- * following the source prefab. So:
- *
- * <ul>
- *   <li><b>A compound is compared key by key, all the way down.</b> Changing one setting of a
- *       mover's settings block overrides that setting; the others go on tracking the source. The maps
- *       a component keeps under {@code _additional} — movement modes by id, variables by name — are
- *       compounds, so they are keyed for free, the way Unreal saves a {@code TMap}.</li>
- *   <li><b>A list is compared by position</b>, the way Unity's {@code Array.data[i]} is: one changed
- *       material slot is one change. A shorter list is recorded as a {@link #SIZE} change that
- *       truncates; a longer one as the extra elements appended in order. ⚠️ Unity's own manual warns
- *       what this costs, and it costs the same here: if the source list is restructured, a positional
- *       override lands on whatever is at that position now.</li>
- *   <li><b>Anything else is replaced whole</b> — a number, a string, a packed array.</li>
- * </ul>
- *
- * <h2>What cannot be applied is kept, not dropped</h2>
- *
- * <p>{@link #apply} reports every change it could not make — its path no longer exists in the
- * source, an index is past the end, an element is of another type — so the caller can keep it as an
- * unused override instead of losing it (doc 42 §5.4). Unity keeps those too, and says why: the
- * source may come back.
+ * NBT diff/patch — the form of a nested prefab override (doc 42 §5). Compounds diff key by key,
+ * lists by position (a shorter list is a {@link #SIZE} change, a longer one appended elements, as
+ * Unity's {@code Array.data[i]}), anything else whole. {@link #apply} returns what it could not
+ * apply so it can be kept as unused.
  */
 public final class NbtPatch {
 
-    /** The segment of a list's path that names its length rather than one of its elements. */
+    /** The list-path segment naming the list's length. */
     public static final String SIZE = "size";
 
     private NbtPatch() {
     }
 
     /**
-     * One change: set the value at {@code path}, or remove the compound key it ends at.
-     *
-     * <p>A path is read against the structure it walks, which is what keeps it unambiguous with no
-     * escaping: in a compound a segment is a key (any string — a key may well contain {@code /} or
-     * {@code :}), in a list it is a decimal index or {@link #SIZE}.
+     * Set the value at {@code path}, or remove the compound key it ends at. Segments are read against
+     * the structure walked: a key in a compound, an index or {@link #SIZE} in a list.
      */
     public record Change(List<String> path, @Nullable Tag value, boolean remove) {
 
@@ -85,7 +59,7 @@ public final class NbtPatch {
             return tag;
         }
 
-        /** Null for a tag that is not a change at all — a damaged file, read as "no change". */
+        /** Null for a malformed tag. */
         @Nullable
         public static Change read(CompoundTag tag) {
             ListTag segments = tag.getList("path", Tag.TAG_STRING);
@@ -103,19 +77,16 @@ public final class NbtPatch {
             return value == null ? null : set(path, value.copy());
         }
 
-        /** The path as a person reads it, for a log line or an Overrides list. */
         public String describePath() {
             return String.join("/", path);
         }
     }
 
-    /** What {@link #apply} made, and what it could not make. */
     public record Result(CompoundTag tag, List<Change> unused) {
     }
 
     // ---- diff ----
 
-    /** The changes that turn {@code from} into {@code to}. Empty when they are equal. */
     public static List<Change> diff(CompoundTag from, CompoundTag to) {
         List<Change> out = new ArrayList<>();
         diffCompound(new ArrayList<>(), from, to, out);
@@ -123,8 +94,7 @@ public final class NbtPatch {
     }
 
     private static void diffCompound(List<String> path, CompoundTag from, CompoundTag to, List<Change> out) {
-        // sorted, so the same two values always produce the same list — an override written twice
-        // must not look like two different overrides
+        // sorted, so the same values always give the same changes
         for (String key : new TreeSet<>(to.getAllKeys())) {
             Tag target = to.get(key);
             Tag source = from.get(key);
@@ -167,7 +137,7 @@ public final class NbtPatch {
         }
     }
 
-    /** An empty list has no element type yet, so it agrees with anything. */
+    /** An empty list has no element type yet. */
     private static boolean sameElementType(ListTag a, ListTag b) {
         return a.isEmpty() || b.isEmpty() || a.getElementType() == b.getElementType();
     }
@@ -181,10 +151,7 @@ public final class NbtPatch {
 
     // ---- apply ----
 
-    /**
-     * {@code onto} with {@code changes} made, in order. {@code onto} itself is not modified — it is
-     * usually a template's data.
-     */
+    /** A copy of {@code onto} with {@code changes} made in order; {@code onto} is not modified. */
     public static Result apply(CompoundTag onto, List<Change> changes) {
         CompoundTag result = onto.copy();
         List<Change> unused = new ArrayList<>();
@@ -205,7 +172,7 @@ public final class NbtPatch {
         for (int i = 0; i < path.size() - 1; i++) {
             at = child(at, path.get(i));
             if (at == null) {
-                return false;   // the source no longer has what this change was made inside
+                return false;   // the container is gone from the source
             }
         }
         String last = path.getLast();
@@ -232,7 +199,7 @@ public final class NbtPatch {
                 return false;
             }
             int size = Math.max(0, number.getAsInt());
-            // only ever shortens: a longer list is written as the elements appended after it
+            // only shortens; growth is written as appended elements
             while (list.size() > size) {
                 list.remove(list.size() - 1);
             }
@@ -240,7 +207,7 @@ public final class NbtPatch {
         }
         int index = index(segment);
         if (index < 0 || index > list.size()) {
-            return false;   // past the end by more than one: the source list is shorter than it was
+            return false;   // the source list is shorter than it was
         }
         Tag copy = value.copy();
         return index == list.size() ? list.addTag(index, copy) : list.setTag(index, copy);

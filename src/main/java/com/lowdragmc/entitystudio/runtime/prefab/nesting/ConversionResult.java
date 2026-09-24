@@ -8,22 +8,15 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * What {@link PrefabUtility#convertToPrefabInstance} or {@link PrefabUtility#replacePrefabAssetOfPrefabInstance}
- * did — or why it did nothing.
+ * Result of a convert or replace.
  *
- * @param root      the new occurrence's top, where the tree was — or, for a tree's root, out of any tree,
- *                  for the caller to put where the root was; null when refused
- * @param report    what was found and what became of it; null when refused
- * @param repointed components around the tree whose references into it now name its pairs, with what
- *                  each said before and says now — so an undo can put them back
+ * @param root      the new top in the tree's place (detached for a tree's root); null when refused
+ * @param repointed components outside the tree whose references were re-pointed, for undo
  */
 public record ConversionResult(@Nullable ESObject root, @Nullable String refused, @Nullable ConversionReport report,
                                List<Repointed> repointed) {
 
-    /**
-     * One component around the tree that was re-pointed — named by its object and its id rather than
-     * held, because an undo of something else in between may have put another in its place.
-     */
+    /** Identified by owner and id rather than held: an undo in between may have replaced the component. */
     public record Repointed(ESObject owner, UUID component, CompoundTag before, CompoundTag after) {
     }
 

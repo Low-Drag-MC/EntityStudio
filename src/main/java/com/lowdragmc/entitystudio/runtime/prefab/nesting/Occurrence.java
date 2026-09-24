@@ -11,12 +11,8 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * <b>One placed occurrence, read against the template it was placed from</b> — which template object
- * a live object came from, and what a component's data would be had nothing been changed. The reading
- * half of what {@link PrefabUtility} does to an occurrence (doc 42 §6.4).
- *
- * <p>Everything is in the occurrence's own ids: a template's data is re-pointed on the way out, the
- * way placing it was, so it compares with — and can be written straight into — the live data.
+ * A placed occurrence read against its template. Template data is re-pointed into the occurrence's ids,
+ * so it compares directly with live data.
  */
 final class Occurrence {
 
@@ -33,7 +29,7 @@ final class Occurrence {
         template.forEachInSubtree(object -> ids.put(object.uuid(), PrefabBaker.xor(handle.instance(), object.uuid())));
     }
 
-    /** The occurrence {@code object} belongs to; null for a tree's own object and for a stand-in, which placed nothing. */
+    /** Null for a tree's own object and for a stand-in (placed nothing). */
     @Nullable
     static Occurrence of(ESObject object) {
         PrefabLink link = object.prefabLink();
@@ -47,26 +43,25 @@ final class Occurrence {
         return template == null || root == null || !handle.isPlaced() ? null : new Occurrence(handle, template, root);
     }
 
-    /** The template object {@code live} was placed from; null for an object this occurrence did not place. */
+    /** The template object {@code live} was placed from; null when this occurrence did not place it. */
     @Nullable
     ESObject sourceOf(ESObject live) {
         PrefabLink link = live.prefabLink();
         return link == null || link.instance() != handle ? null : template.findByUuid(link.source());
     }
 
-    /** The live object placed from the template object {@code source}; null when this occurrence left it out. */
+    /** The live object placed from template object {@code source}; null when left out. */
     @Nullable
     ESObject liveOf(UUID source) {
         UUID id = ids.get(source);
         return id == null ? null : root.findByUuid(id);
     }
 
-    /** What {@code source} — a component of a template object — says, in this occurrence's ids. */
+    /** A template component's data in this occurrence's ids. */
     CompoundTag pristine(ESComponent source) {
         return ESReferences.remap(source.serialize(), ids);
     }
 
-    /** The component of {@code object} with that id, or null when it has none. */
     @Nullable
     static ESComponent component(ESObject object, UUID id) {
         for (ESComponent component : object.components()) {
@@ -77,7 +72,7 @@ final class Occurrence {
         return null;
     }
 
-    /** Whether {@code child} hangs directly off one of this occurrence's objects without being one — an added object's top. */
+    /** Whether {@code child} is the top of an object added under this occurrence. */
     boolean isAddedTop(ESObject child) {
         ESObject parent = child.parent();
         if (parent == null) {

@@ -44,13 +44,7 @@ import java.util.function.Predicate;
 public class ESObject implements ESTarget {
 
     private String name;
-    /**
-     * Stable identity, persisted. Survives save/load so references and the editor's scene-graph
-     * mirror can address an object across sessions — and survives instantiation too
-     * ({@link #copy()}), so every copy of a prefab, on either side of the wire, calls the same object
-     * by the same id. Only {@link #copyWithNewIds()} mints new ones, for a copy that has to live
-     * beside its original in one tree.
-     */
+    /** Stable, persisted, and kept by {@link #copy()}; only {@link #copyWithNewIds()} mints new ones. */
     private UUID uuid = UUID.randomUUID();
     /**
      * <b>Whether this object runs at all</b> — Unity's {@code activeSelf}, Unreal's
@@ -80,11 +74,7 @@ public class ESObject implements ESTarget {
      * property of this editing session and lives in {@code gui/editor/prefab/EditorVisibility}.
      */
     private boolean visible = true;
-    /**
-     * Where this object came from, when a nested prefab placed it — on editor trees and baked
-     * templates only (doc 42 §4.1). Not saved: the prefab that contains the occurrence saves it as a
-     * record. Not copied: see {@link #copy(CopyPlan)}.
-     */
+    /** Set when a nested prefab placed this object (editor trees and templates only); neither saved nor copied. */
     @Nullable
     private com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabLink prefabLink;
     /**
@@ -468,12 +458,8 @@ public class ESObject implements ESTarget {
             return;
         }
         if (parent != null && newParent != null && prefabLink != null && !prefabLink.isRootOf(this)) {
-            // Unity's "Cannot restructure Prefab instance": an occurrence of a nested prefab can say
-            // what it changed and what it left out, but not that one of its source's objects moved —
-            // the next read would put it back and the move would be lost without a word. Taking one
-            // out (a null parent) is leaving it out, and attaching a detached one is how that is
-            // undone, so only a move from one parent straight to another is refused (doc 42 §6.1).
-            // Detaching and re-attaching elsewhere gets past this; the writer says so when it saves.
+            // Unity's "Cannot restructure Prefab instance": a record cannot express a move. Detaching
+            // (removal) and re-attaching (its undo) stay allowed; the writer warns if that is abused.
             throw new IllegalStateException("'" + name + "' is part of a nested prefab ("
                     + prefabLink.instance().prefab() + ") and stays where that prefab put it");
         }
@@ -854,12 +840,7 @@ public class ESObject implements ESTarget {
      * deeper tree they are deliberately allowed to differ, because a graph on a child of a winged
      * mount is about the wing and not about whatever else is in there.
      *
-     * <p><b>A nested prefab is no wall</b> (doc 42 §7.1). Searches used to stop at the top of one;
-     * they go straight through now, because once a prefab is read a nested one is simply part of its
-     * tree — which is how Unity has it, and what "a character with its model nested inside" needs:
-     * the model's meshes finding the character's blueprint, the blueprint inside the model finding
-     * the character's mover. The price, knowingly paid: a sword with a mover of its own, hung off a
-     * hand, is inside the character's tree like anything else.
+     * <p>Nested prefabs are no boundary (doc 42 §7.1), as in Unity.
      */
     @Nullable
     public <T> T getComponentInParent(Class<T> type) {
@@ -889,16 +870,8 @@ public class ESObject implements ESTarget {
     }
 
     /**
-     * The nearest {@code type} on this object or anywhere <b>below</b> it — Unity's
-     * GetComponentInChildren. Nested prefabs included: see {@link #getComponentInParent(Class)}.
-     *
-     * <p>Depth first, in child order, so "the first one" is a property of the document rather than
-     * of how the search happens to run.
-     *
-     * <p><b>One rule for every search.</b> It used to be decided per call site — this search went
-     * into nested prefabs, the pose search, a mover's producer walk and the hit walks did not, the
-     * replication walk did. That was not four decisions but none: what a component found depended on
-     * which method somebody reached for.
+     * The nearest {@code type} on this object or anywhere below it, depth first in child order —
+     * Unity's GetComponentInChildren. Nested prefabs included.
      */
     @Nullable
     public <T> T getComponentInChildren(Class<T> type) {
@@ -964,17 +937,7 @@ public class ESObject implements ESTarget {
         return out;
     }
 
-    /**
-     * The pose driving this object: its own animation component, or the nearest ancestor's.
-     *
-     * <p>Ancestor lookup rather than "the prefab root's" answers doc 17 Q3 without inventing
-     * anything: a mount-and-rider prefab is two subtrees with a pose source each, and every renderer
-     * under one of them resolves to the right skeleton. A nested prefab with an animation of its own
-     * is driven by it; one without is driven by whatever drives the object it hangs from — the way a
-     * Unity Animator's reach is the hierarchy under it.
-     *
-     * <p>Kept as a name — "which pose drives me" deserves a word — but not as a separate walk.
-     */
+    /** The pose driving this object: its own animation component, or the nearest ancestor's (doc 17 Q3). */
     @Nullable
     public IPoseSource findPoseSource() {
         return getComponentInParent(IPoseSource.class);
@@ -983,36 +946,17 @@ public class ESObject implements ESTarget {
     // ---- copying ----
 
     /**
-     * <b>The same tree, again</b> — an independent copy whose objects and components keep their ids.
-     * What instantiating a prefab into the world means (doc 17 §6, doc 42 §2.5).
-     *
-     * <p>Components are copied through their own NBT, which is the only definition of a component's
-     * state that already exists and is guaranteed to stay in step with saving.
-     *
-     * <p>⚠️ <b>Ids are kept, and that is the point, not a shortcut.</b> They used to be re-minted per
-     * copy, which meant every copy of one prefab — the server's and the client's of the same entity
-     * included — named its hand by a different uuid: an object reference sent over the wire named
-     * something the receiver did not have, and every component holding a reference had to remember to
-     * rewrite it after the copy, which one of them (the Animation Blueprint) never did. Unreal addresses
-     * a component on the network by its authored name for the same reason
-     * ({@code UActorComponent::IsNameStableForNetworking}). Two trees sharing ids is fine: every lookup
-     * by id is scoped to one tree's root.
-     *
-     * <p>Where a tree has to receive a <i>second</i> copy of the same content — an author duplicating
-     * something — that is {@link #copyWithNewIds()}.
+     * An independent copy keeping every id — what instantiating a prefab means (doc 42 §2.5). Server
+     * and client copies must name the same objects by the same ids (cf. Unreal's
+     * {@code IsNameStableForNetworking}); lookups by id are scoped to one tree.
      */
     public ESObject copy() {
         return copy(CopyPlan.SAME_IDS);
     }
 
     /**
-     * An independent copy whose objects all get <b>new</b> ids, with every reference inside it
-     * re-pointed at the copy's own objects ({@link ESReferences}) — for when the copy is going into a
-     * tree that may already hold the original, where two objects answering to one id would make
-     * every lookup by id answer with whichever came first.
-     *
-     * <p>Component ids are kept: a component is addressed through its object, and the object's id is
-     * new.
+     * A copy with new object ids and inner references re-pointed, for a copy living beside its
+     * original. Component ids are kept (they are addressed through their object).
      */
     public ESObject copyWithNewIds() {
         Map<UUID, UUID> remap = new HashMap<>();
@@ -1031,71 +975,49 @@ public class ESObject implements ESTarget {
     }
 
     /**
-     * <b>How a copy is shaped</b> — which ids it answers to, what it leaves out, what it changes on
-     * the way. Every method answers what a plain copy would, so a plan says only what is different.
-     *
-     * <p>One mechanism for every copy there is: an instantiation ({@link #SAME_IDS}), an author's
-     * duplicate ({@link #copyWithNewIds()}), and a nested prefab placed inside another, which is a
-     * copy of the nested prefab's template with ids derived from the occurrence, some objects and
-     * components left out, some values changed, and a link back to where each came from (doc 42 §4).
+     * How a copy is shaped: ids, what is left out, data rewritten on the way. Defaults are a plain copy.
+     * Used for instantiation, duplication and placing nested prefabs (doc 42 §4).
      */
     public interface CopyPlan {
 
-        /** The plain copy: every id kept, nothing left out, nothing changed. */
         CopyPlan SAME_IDS = new CopyPlan() {
         };
 
-        /** The id the copy of {@code original} answers to. */
         default UUID idOf(ESObject original) {
             return original.uuid;
         }
 
-        /** Whether {@code original} — and so its whole subtree — is copied at all. */
+        /** Whether {@code original} and its subtree are copied. */
         default boolean keeps(ESObject original) {
             return true;
         }
 
-        /** The copy's {@linkplain #ownProperties() own properties}, given the original's. */
         default CompoundTag ownProperties(ESObject original, CompoundTag properties) {
             return properties;
         }
 
-        /** Whether one of the original's components is copied. */
         default boolean keeps(ESObject original, ESComponent component) {
             return true;
         }
 
-        /** The saved data the copy of {@code component} is read from, given the original's. */
         default CompoundTag componentData(ESObject original, ESComponent component, CompoundTag data) {
             return data;
         }
 
-        /**
-         * The id the copy of {@code component} answers to — its own, as a component is always
-         * addressed through its object. An import re-identifying what it built is the one caller
-         * that decides otherwise (doc 42 §2.4).
-         */
+        /** Kept by default; only an import re-identifying what it built decides otherwise (doc 42 §2.4). */
         default UUID componentIdOf(ESObject original, ESComponent component) {
             return component.id();
         }
 
-        /** Told once the copy of {@code original} exists, components and children included. */
+        /** Called once the copy of {@code original} is complete, children included. */
         default void copied(ESObject original, ESObject copy) {
         }
     }
 
     /**
-     * A copy of this subtree, shaped by {@code plan}; null when the plan leaves this object out.
-     *
-     * <p>Components are copied through their own NBT, which is the only definition of a component's
-     * state guaranteed to stay in step with saving — and which is also what makes the plan's
-     * {@link CopyPlan#componentData} possible: a change to a copy is a change to data, before any
-     * component sees it. ⚠️ Read once, whole: some components clear what they hold before reading
-     * ({@code ScriptComponent} and the Animation Blueprint drop their variable overrides), so a copy
-     * built by reading part of the data and then the rest would lose the first part.
-     *
-     * <p>{@link #prefabLink()} is not copied: a copy is a new tree, and whether its objects came from
-     * a nested prefab is for the plan to say, in {@link CopyPlan#copied}.
+     * A copy of this subtree shaped by {@code plan}; null when the plan leaves this object out.
+     * Component data is read once, whole: some components clear state before reading. The prefab link
+     * is not copied; the plan may set one in {@link CopyPlan#copied}.
      */
     @Nullable
     public ESObject copy(CopyPlan plan) {
@@ -1117,8 +1039,7 @@ public class ESObject implements ESTarget {
                 clone = new UnknownComponent(component.type());
             }
             clone.deserialize(plan.componentData(this, component, component.serialize()));
-            // the copy's component is that component, in another tree. ⚠️ Before addComponent: the
-            // server swap in there takes the id it finds
+            // before addComponent: its server-side stand-in swap takes the id it finds
             clone.setId(plan.componentIdOf(this, component));
             copy.addComponent(clone);
         }
@@ -1154,12 +1075,7 @@ public class ESObject implements ESTarget {
 
     // ---- serialization (recursive; the NBT shape is the stable contract) ----
 
-    /**
-     * <b>This object's own saved properties</b> — what it is apart from its components and children:
-     * its name, its two switches, its height, its transform. The part of {@link #serialize()} that is
-     * about this object alone, and the unit a nested prefab's override of an object is taken against
-     * (doc 42 §5.3).
-     */
+    /** Saved properties of this object alone (name, switches, height, transform); the unit of an object override. */
     public CompoundTag ownProperties() {
         CompoundTag tag = new CompoundTag();
         tag.putString("name", name);
@@ -1172,11 +1088,7 @@ public class ESObject implements ESTarget {
         return tag;
     }
 
-    /**
-     * Takes on what {@link #ownProperties()} describes, <b>on a live object</b> — through the setters,
-     * so a switch that turns tells the components under it. What putting an object's properties back
-     * the way its nested prefab has them does (doc 42 §6.4).
-     */
+    /** Applies {@link #ownProperties()} to a live object through the setters, so switches notify components. */
     public void applyOwnProperties(CompoundTag tag) {
         setName(tag.getString("name"));
         setEnabled(!tag.contains("enabled") || tag.getBoolean("enabled"));
@@ -1185,21 +1097,17 @@ public class ESObject implements ESTarget {
         transform.readFrom(tag);
     }
 
-    /**
-     * Takes on what {@link #ownProperties()} describes — on an object that is not live yet, since it
-     * sets the switches without telling anybody.
-     */
+    /** As {@link #applyOwnProperties}, for an object not live yet: sets fields without notifying. */
     private void readOwnProperties(CompoundTag tag) {
         name = tag.getString("name");
-        // an absent switch means on, for both: a tree written by anything that did not know about
-        // them is a tree that was running and drawn
+        // absent switches mean on
         enabled = !tag.contains("enabled") || tag.getBoolean("enabled");
         visible = !tag.contains("visible") || tag.getBoolean("visible");
         unitHeight = tag.getFloat("unitHeight");
         transform.readFrom(tag);
     }
 
-    /** A component as an object saves it: its id, its kind and its data. */
+    /** The component envelope {@code {id, type, data}}. */
     public static CompoundTag writeComponent(ESComponent component) {
         CompoundTag tag = new CompoundTag();
         tag.putString("id", component.id().toString());
@@ -1209,19 +1117,14 @@ public class ESObject implements ESTarget {
     }
 
     /**
-     * A component back from what {@link #writeComponent} wrote. Not attached to anything.
-     *
-     * @param object      the object it is on — only used to give a component saved without an id
-     *                    the one it has always had ({@link ESComponent#legacyId})
-     * @param indexOfType how many of its type come before it there, for the same reason
+     * Reads an envelope into an unattached component. {@code object} and {@code indexOfType} only
+     * derive {@link ESComponent#legacyId} for a component saved without an id.
      */
     public static ESComponent readComponent(CompoundTag envelope, UUID object, int indexOfType) {
         String type = envelope.getString("type");
         ESComponent component = ESComponents.create(type);
         if (component == null) {
-            // NOT dropped: an unknown type keeps its bytes and writes them back untouched. Dropping
-            // it silently deleted data from any tree that was loaded and saved without the add-on
-            // that declares the type — see UnknownComponent
+            // kept as UnknownComponent so its data survives a save
             component = new UnknownComponent(type);
         }
         component.setId(readId(envelope, object, type, indexOfType));
@@ -1229,23 +1132,18 @@ public class ESObject implements ESTarget {
         return component;
     }
 
-    /**
-     * How one child is saved, or null to leave it out — {@link #serialize(ChildWriter)}'s hook, which
-     * a nested prefab's writer uses to save an occurrence of another prefab as a record rather than
-     * as the objects it expanded into (doc 42 §3).
-     */
+    /** How one child is saved, or null to leave it out; nested occurrences are written as records. */
     @FunctionalInterface
     public interface ChildWriter {
         @Nullable
         CompoundTag write(ESObject child);
     }
 
-    /** The whole subtree, every child as an object. */
+    /** The whole subtree, every child as a plain object. */
     public CompoundTag serialize() {
         return serialize(ESObject::serialize);
     }
 
-    /** This object, its components, and each child as {@code children} writes it. */
     public CompoundTag serialize(ChildWriter children) {
         CompoundTag tag = ownProperties();
         tag.putString("uuid", uuid.toString());
@@ -1267,35 +1165,22 @@ public class ESObject implements ESTarget {
         return tag;
     }
 
-    /**
-     * How one saved child entry becomes an object — {@link #deserialize(CompoundTag, ChildReader)}'s
-     * hook, which a nested prefab's reader uses to turn a record back into the objects it stands for.
-     *
-     * @param parent the uuid of the object it is read under
-     * @param index  its place among that object's children
-     */
+    /** How one saved child entry becomes an object; records become placed occurrences. */
     @FunctionalInterface
     public interface ChildReader {
         ESObject read(CompoundTag entry, UUID parent, int index);
     }
 
-    /** A saved subtree, every child entry read as an object. */
+    /** A saved subtree, every child entry read as a plain object. */
     public static ESObject deserialize(CompoundTag tag) {
         return deserialize(tag, null, 0, ESObject::deserializePlain);
     }
 
-    /** A saved subtree whose child entries {@code children} reads. */
     public static ESObject deserialize(CompoundTag tag, ChildReader children) {
         return deserialize(tag, null, 0, children);
     }
 
-    /**
-     * One saved object whose child entries {@code children} reads.
-     *
-     * @param parent       the uuid of the object this one is being read under, or null for a root —
-     *                     only used to give an object saved without a uuid a stable one
-     * @param siblingIndex its place among its parent's children, for the same reason
-     */
+    /** {@code parent} and {@code siblingIndex} only derive a stable uuid for an object saved without one. */
     public static ESObject deserialize(CompoundTag tag, @Nullable UUID parent, int siblingIndex,
                                        ChildReader children) {
         ESObject object = new ESObject(tag.getString("name"));
@@ -1322,7 +1207,7 @@ public class ESObject implements ESTarget {
         return deserialize(entry, parent, index, ESObject::deserializePlain);
     }
 
-    /** A saved object's child entries, as {@link #serialize(ChildWriter)} writes them — for walking a file without reading it. */
+    /** A saved object's child entries, for walking a file without reading it. */
     public static List<CompoundTag> childEntries(CompoundTag tag) {
         ListTag childrenTag = tag.getList("children", Tag.TAG_COMPOUND);
         List<CompoundTag> entries = new ArrayList<>(childrenTag.size());
@@ -1332,12 +1217,7 @@ public class ESObject implements ESTarget {
         return entries;
     }
 
-    /**
-     * An object's saved uuid, or a stable one for an object saved without it (a hand-written file):
-     * derived from where it sits, never random. A random one would give the same file different ids
-     * on every load, and everything that addresses an object by id — a reference, a nested prefab's
-     * override (doc 42 §2.1) — would lose it between one load and the next.
-     */
+    /** The saved uuid, or one derived from position (never random, so ids are stable across loads). */
     private static UUID readUuid(CompoundTag tag, @Nullable UUID parent, int siblingIndex) {
         if (tag.contains("uuid", Tag.TAG_STRING)) {
             try {
@@ -1350,11 +1230,7 @@ public class ESObject implements ESTarget {
                 .getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
-    /**
-     * A component's saved id, or — for one saved before components had ids, or a hand-edited file —
-     * {@link ESComponent#legacyId}: derived, never random, so the file agrees with itself on every
-     * load and an old "type and place" reference converts to this very component.
-     */
+    /** The saved id, or the derived {@link ESComponent#legacyId}. */
     private static UUID readId(CompoundTag componentTag, UUID object, String type, int indexOfType) {
         if (componentTag.contains("id", Tag.TAG_STRING)) {
             try {

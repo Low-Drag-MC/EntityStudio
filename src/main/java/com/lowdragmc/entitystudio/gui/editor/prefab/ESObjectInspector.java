@@ -102,8 +102,7 @@ public class ESObjectInspector implements IConfigurable {
         if (proxy != null) {
             int before = father.getConfigurators().size();
             proxy.data().transform().buildConfigurator(father);   // the object's own local TRS
-            // each by the field it edits, which is what the transform is saved as among the own
-            // properties — the key an override of it is written under
+            // keyed by the own-property key each transform field is saved (and overridden) under
             for (Configurator row : List.copyOf(father.getConfigurators().subList(before, father.getConfigurators().size()))) {
                 String key = row.getSourceField() == null ? null : TRANSFORM_KEYS.get(row.getSourceField().getName());
                 if (key != null) {
@@ -127,32 +126,30 @@ public class ESObjectInspector implements IConfigurable {
         }
         addRemovedComponentRows(father);
         father.addConfigurators(createAddComponentRow());
-        // what differs from the nested prefab this object came from, kept marked as values change
         father.addEventListener(UIEvents.TICK, e -> markOverrides());
-        // capture, so it runs before the row the pointer went down on changes anything
+        // capture phase: before the row under the pointer changes anything
         father.addEventListener(UIEvents.MOUSE_DOWN, e -> remember(), true);
         remember();
     }
 
-    // ---- nested prefabs: what differs from the source, and what can be done about it (doc 42 §6.2) ----
+    // ---- nested prefab overrides (doc 42 §6.2) ----
 
-    /** The transform's fields, by the own-property key each is saved as. */
+    /** Transform field → own-property key. */
     private static final Map<String, String> TRANSFORM_KEYS =
             Map.of("localPosition", "t", "localRotation", "r", "localScale", "s");
 
-    /** The rows of the object's own properties, each with its path among them. */
+    /** Own-property rows → their path. */
     private final Map<Configurator, List<String>> ownRows = new java.util.IdentityHashMap<>();
 
-    /** A component's group, and each of its rows made from a field with that field's path in the component's data. */
+    /** A component's group and its field rows → path in the component's data. */
     private record ComponentRows(ConfiguratorGroup group, Map<Configurator, List<String>> rows) {
     }
 
     private final Map<ESComponent, ComponentRows> componentRows = new java.util.IdentityHashMap<>();
 
     /**
-     * Every row under {@code group} that edits a field, with the path to that field's value in the
-     * component's saved data: the saved key of each field on the way down, a flattened one adding
-     * none. A row built by hand has no field and so no path — its component is still marked.
+     * Field rows under {@code group} → path of saved keys (flattened fields add none). Hand-built rows
+     * have no field and are skipped; their component is still marked.
      */
     private static Map<Configurator, List<String>> pathsUnder(ConfiguratorGroup group) {
         Map<Configurator, List<String>> paths = new java.util.IdentityHashMap<>();
@@ -182,7 +179,7 @@ public class ESObjectInspector implements IConfigurable {
         }
     }
 
-    /** Sets every marker to what the object's occurrence says now — cheap: the answer is the editor's, kept a few frames. */
+    /** Per tick; cheap since the editor caches the overrides snapshot. */
     private void markOverrides() {
         PrefabOverrides overrides = editor == null ? null : editor.prefabs.overridesOf(object);
         boolean linked = overrides != null && object.prefabLink() != null;
@@ -195,7 +192,6 @@ public class ESObjectInspector implements IConfigurable {
         });
     }
 
-    /** Revert and Apply beside an own-property row that differs from the source. */
     private void ownPropertyMenu(Configurator clicked, TreeBuilder.Menu menu) {
         List<String> path = ownRows.get(clicked);
         if (path == null || editor == null) {
@@ -209,11 +205,7 @@ public class ESObjectInspector implements IConfigurable {
                 level -> editor.prefabs.applyProperty(object, null, path, level));
     }
 
-    /**
-     * Revert and Apply beside a component row that differs from the source — or, on the component's
-     * own bar, for the whole component; and for a component the occurrence added, applying the
-     * component itself or taking it off.
-     */
+    /** Revert/Apply for a row or (on the bar) the whole component; apply/remove for an added component. */
     private void componentPropertyMenu(ESComponent component, ConfiguratorGroup group, Configurator clicked,
                                        TreeBuilder.Menu menu) {
         if (editor == null) {
@@ -260,7 +252,7 @@ public class ESObjectInspector implements IConfigurable {
                 () -> editor.prefabs.revertAddedComponent(component));
     }
 
-    /** An Apply entry for one level — a model prefab's shown and off, as Unity draws it. */
+    /** Disabled for a model prefab level. */
     private static void addApplyLeaf(TreeBuilder.Menu menu, List<net.minecraft.resources.ResourceLocation> levels, int level,
                                      Component label, java.util.function.IntConsumer apply) {
         if (NestedPrefabEditing.isModel(levels.get(level))) {
@@ -270,10 +262,7 @@ public class ESObjectInspector implements IConfigurable {
         }
     }
 
-    /**
-     * A row per component the occurrence took off its source — Unity's greyed "(Removed)" header — with
-     * putting it back and applying the removal to a level.
-     */
+    /** Unity's greyed "(Removed)" row per removed component, with Revert and Apply Removal. */
     private void addRemovedComponentRows(ConfiguratorGroup father) {
         PrefabOverrides overrides = editor == null ? null : editor.prefabs.overridesOf(object);
         if (overrides == null || object.prefabLink() == null) {
@@ -299,7 +288,6 @@ public class ESObjectInspector implements IConfigurable {
         }
     }
 
-    /** One entry per level an Apply can go to — a model prefab's shown and off, as Unity draws it. */
     private TreeBuilder.Menu levelsMenu(java.util.function.IntConsumer apply) {
         List<net.minecraft.resources.ResourceLocation> levels = PrefabUtility.applyTargets(object);
         var menu = TreeBuilder.Menu.start();
@@ -309,12 +297,7 @@ public class ESObjectInspector implements IConfigurable {
         return menu;
     }
 
-    /**
-     * The top of an occurrence says which prefab it is, with the way into it and into what it
-     * overrides — and, as Unity's prefab field there, a way to swap the prefab for another, keeping
-     * what it overrides (by name, Unity's defaults). Not for the root of a variant being edited: what
-     * it is a variant of is not replaced from inside it.
-     */
+    /** An occurrence top's header: Open, Overrides and Replace… (disabled on a variant's root). */
     private Configurator createPrefabHeader() {
         var handle = PrefabUtility.instanceOf(object);
         var header = new Configurator();
@@ -323,7 +306,7 @@ public class ESObjectInspector implements IConfigurable {
         var open = new Button().setText("entitystudio.prefab.header.open");
         open.setId("es_prefab_open");
         if (model) {
-            // Unity's Open on a model prefab's occurrence: the model, in the program that opens it
+            // a model prefab opens its source model in the OS, as in Unity
             open.setOnClick(e -> {
                 if (editor != null) {
                     editor.prefabs.openModelOf(handle.prefab());
@@ -345,7 +328,6 @@ public class ESObjectInspector implements IConfigurable {
         return header;
     }
 
-    /** Unity's object picker, for a prefab: the file dialog, taking prefabs only. */
     private void pickPrefab(java.util.function.Consumer<net.minecraft.resources.ResourceLocation> picked) {
         var mui = editor.getModularUI();
         if (mui == null) {
@@ -382,13 +364,11 @@ public class ESObjectInspector implements IConfigurable {
                 }));
     }
 
-    // ---- undo for what is typed into a row ----
+    // ---- undo for row edits ----
 
     /**
-     * The object as it was the last time the panel knew it — what an edit made in a row is undone
-     * back to. Taken when the panel is built and after every recorded edit, and again whenever the
-     * pointer goes down in the panel: something else may have changed the object in between (the
-     * gizmo, a script, a Revert), and an undo of the next row edit must not undo that too.
+     * The state a row edit undoes back to; refreshed on build, after each recorded edit and on every
+     * pointer-down, so an undo never also reverts gizmo/script changes made in between.
      */
     @Nullable
     private ObjectSnapshot known;
@@ -397,18 +377,12 @@ public class ESObjectInspector implements IConfigurable {
         known = ObjectSnapshot.of(object);
     }
 
-    /**
-     * <b>Row edits are undoable</b> (doc 42 §6.4). LDLib2 asks the inspected configurable for a
-     * recorder and this one used to have none, because it is not an {@code INBTSerializable} — so
-     * nothing typed into this panel ever went on the History stack, while its structural edits did.
-     * Each edit is recorded as the object before and after it: own properties and each component's
-     * data, by id.
-     */
+    /** Records each row edit as the object's state before and after (own properties and component data by id). */
     @Override
     public com.lowdragmc.lowdraglib2.configurator.IConfigurableHistory createHistoryRecorder() {
         return (stack, name, source) -> {
             if (source == this) {
-                // LDLib2 records the inspection itself too; selecting an object is not an edit
+                // LDLib2 also records the inspection itself, which is not an edit
                 return new NoHandle();
             }
             ObjectSnapshot before = known != null ? known : ObjectSnapshot.of(object);
@@ -450,7 +424,6 @@ public class ESObjectInspector implements IConfigurable {
         };
     }
 
-    /** What the inspection's own record gets: nothing to wire. */
     private static final class NoHandle implements com.lowdragmc.lowdraglib2.configurator.IConfigurableHistory.Handle {
         @Override
         public com.lowdragmc.lowdraglib2.configurator.IConfigurableHistory.Handle setOnExecute(@Nullable Runnable onExecute) {
@@ -463,7 +436,6 @@ public class ESObjectInspector implements IConfigurable {
         }
     }
 
-    /** An object's own properties and each component's data, by component id. */
     private record ObjectSnapshot(CompoundTag own, Map<java.util.UUID, CompoundTag> components) {
 
         static ObjectSnapshot of(ESObject object) {
@@ -695,8 +667,7 @@ public class ESObjectInspector implements IConfigurable {
         int index = object.components().indexOf(component);
         var menu = TreeBuilder.Menu.start();
         PrefabOverrides overrides = editor == null ? null : editor.prefabs.overridesOf(object);
-        // a nested prefab's own component stays where its prefab put it, as in Unity; one the
-        // occurrence added goes where it likes, and is saved after the source component before it
+        // a nested prefab's own components cannot be reordered (as in Unity); added ones can
         boolean movable = object.prefabLink() == null || overrides == null || overrides.isAdded(component);
         if (movable && index > 0) {
             menu.leaf(Icons.UP, Component.translatable("entitystudio.inspector.move_up"),
@@ -773,10 +744,8 @@ public class ESObjectInspector implements IConfigurable {
      * taken at the moment of removal, not of the click, so a component that was edited and then
      * removed comes back with those edits.
      *
-     * <p>⚠️ The snapshot is the object's <b>envelope</b> of it, not its data alone: the envelope carries
-     * its id, which a reference to it and a nested prefab's record name it by. Brought back under a new
-     * id it was another component — every reference to it pointed at nothing, and an occurrence read
-     * one of its prefab's components taken off and one of the kind added.
+     * <p>⚠️ The snapshot is the whole envelope, id included, so references and nested prefab records
+     * still find the component after undo/redo.
      */
     private void addComponent(AddComponentLibrary.Pick pick) {
         ESComponentType type = pick.type();
@@ -861,7 +830,7 @@ public class ESObjectInspector implements IConfigurable {
     private void removeComponent(ESComponent component) {
         int index = object.components().indexOf(component);
         ESComponent[] live = {component};
-        // its envelope, id and all: see addComponent
+        // the envelope, id included: see addComponent
         CompoundTag[] envelope = {ESObject.writeComponent(component)};
         pushEdit("entitystudio.inspector.history.remove", EditAction.of(
                 () -> {

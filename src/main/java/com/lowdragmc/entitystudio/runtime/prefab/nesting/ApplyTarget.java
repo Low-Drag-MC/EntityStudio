@@ -18,19 +18,10 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * <b>One prefab opened to take an Apply</b> — its tree as the editor would open it, and how the ids
- * of the occurrence being applied from read there (doc 42 §6.4).
- *
- * <p>The level says which prefab. 0 is the one the occurrence is of; 1 is the prefab nested in that
- * one which the object came from, and so on inwards — Unity's "Apply to Prefab 'X'" and "Apply as
- * Override in Prefab 'Y'". An object of the level's occurrence answers there to its live id XOR a
- * key: the occurrence's id and every inner occurrence's id down to the level. XOR composes, which is
- * the reason ids are derived the way they are (§2.3): an object applied from here keeps its identity
- * when the occurrence is placed again from what it was applied to.
- *
- * <p>Whatever is written is the <b>live</b> value, re-pointed into the target's ids. A value naming
- * an object the target does not have — something of the containing prefab's own, or of another
- * occurrence — is refused rather than written as a reference to nothing (Unity refuses the same).
+ * The prefab at one Apply level, opened for writing (doc 42 §6.4). Level 0 is the occurrence's prefab,
+ * each further level one nested prefab inwards. A live object's id there is its live id XOR the composed
+ * instance ids down to the level, so identity survives re-placing. Values naming objects outside the
+ * target are refused (as Unity does).
  */
 final class ApplyTarget {
 
@@ -40,16 +31,15 @@ final class ApplyTarget {
     private final List<PrefabLink.Step> steps;
     private final UUID key;
     private final PrefabUtility.Library library;
-    /** The prefab being written, opened with every prefab nested in it placed. */
     final ESObject root;
-    /** live id → id in the opened prefab, for every live object that is part of it */
+    /** live id → id in the target, for live objects that are part of it */
     private final Map<UUID, UUID> ids = new HashMap<>();
-    /** every other object of the document: what the opened prefab cannot refer to */
+    /** every other document object: the target cannot refer to these */
     private final Set<UUID> outside = new HashSet<>();
     @Nullable
     private String refused;
 
-    // what was made the source's own, and so is no longer the occurrence's to add or take away
+    // what became the source's own and so is no longer the occurrence's addition or removal
     private final Set<UUID> appliedComponents = new HashSet<>();
     private final Set<PrefabInstanceRecord.ComponentKey> appliedComponentRemovals = new HashSet<>();
     private final Set<String> appliedObjects = new HashSet<>();
@@ -75,10 +65,7 @@ final class ApplyTarget {
         document.forEachInSubtree(this::sort);
     }
 
-    /**
-     * Opens the prefab at {@code level} along {@code steps} — the inner steps of the object the
-     * Apply starts from — or null when the level is not one the object has, or the prefab cannot be read.
-     */
+    /** Null when the object has no such level or the prefab cannot be read. */
     @Nullable
     static ApplyTarget open(Occurrence occurrence, List<PrefabLink.Step> steps, int level, PrefabUtility.Library library) {
         if (level < 0 || level > steps.size()) {
@@ -89,14 +76,14 @@ final class ApplyTarget {
         return root == null ? null : new ApplyTarget(occurrence, level, steps, prefab, library, root);
     }
 
-    /** Files {@code object} as part of the target or not, by the nearest object of the occurrence at or above it. */
+    /** Classifies {@code object} as in the target or outside, by its nearest ancestor-or-self of the occurrence. */
     private void sort(ESObject object) {
         for (ESObject at = object; at != null; at = at.parent()) {
             PrefabLink link = at.prefabLink();
             if (link != null && link.instance() == occurrence.handle) {
                 if (inLevel(link)) {
                     ids.put(object.uuid(), PrefabBaker.xor(object.uuid(), key));
-                    // an occurrence of another prefab, added in there: it keeps its identity too
+                    // an added occurrence of another prefab keeps its identity too
                     PrefabLink own = object.prefabLink();
                     if (own != null && own.instance() != occurrence.handle && own.isRootOf(object)) {
                         UUID instance = own.instance().instance();
@@ -125,7 +112,6 @@ final class ApplyTarget {
         return true;
     }
 
-    /** Why the Apply was refused, or null while nothing has been. */
     @Nullable
     String refused() {
         return refused;
@@ -138,20 +124,19 @@ final class ApplyTarget {
         return false;
     }
 
-    /** The opened prefab's object for a live one of the level; null when it has none. */
     @Nullable
     ESObject counterpart(ESObject live) {
         UUID id = ids.get(live.uuid());
         return id == null ? null : root.findByUuid(id);
     }
 
-    /** The opened prefab's object for a template object of the occurrence, which may be one it left out. */
+    /** The target's object for a template object of the occurrence, possibly one it left out. */
     @Nullable
     ESObject counterpartOfSource(UUID source) {
         return root.findByUuid(PrefabBaker.xor(PrefabBaker.xor(occurrence.handle.instance(), source), key));
     }
 
-    /** {@code tag} in the target's ids — or null, and the Apply refused, when it names what the target has not got. */
+    /** {@code tag} in the target's ids; null (and refused) when it names something outside the target. */
     @Nullable
     private Tag toTarget(Tag tag) {
         Set<UUID> named = ESReferences.mentions(tag, outside);
@@ -164,12 +149,9 @@ final class ApplyTarget {
         return ESReferences.remap(wrapped, ids).get("v");
     }
 
-    // ---- what can be applied ----
+    // ---- applying ----
 
-    /**
-     * Writes the live values under {@code prefixes} of {@code component}'s data — or, for null, of
-     * {@code live}'s own properties — into the target. An empty prefix is all of it.
-     */
+    /** Writes live values under {@code prefixes} (of the component, or own properties when null); empty prefix = all. */
     boolean setProperties(ESObject live, @Nullable ESComponent component, List<List<String>> prefixes) {
         ESObject source = occurrence.sourceOf(live);
         ESObject target = counterpart(live);
@@ -214,7 +196,6 @@ final class ApplyTarget {
         return true;
     }
 
-    /** Adds a copy of a component the occurrence added, where it sits among the source's own. */
     boolean addComponent(ESComponent component) {
         ESObject live = component.owner();
         ESObject source = live == null ? null : occurrence.sourceOf(live);
@@ -234,7 +215,7 @@ final class ApplyTarget {
             return refuse("'" + target.name() + "' in " + prefab + " cannot take '" + component.type() + "': " + refusal);
         }
         target.addComponent(copy);
-        // after the nearest component before it that the target has too
+        // after the nearest preceding component the target also has
         List<ESComponent> components = live.components();
         int index = 0;
         for (int i = components.indexOf(component) - 1; i >= 0; i--) {
@@ -249,7 +230,6 @@ final class ApplyTarget {
         return true;
     }
 
-    /** Takes a component the occurrence took off its source off the target as well. */
     boolean removeComponent(ESObject live, UUID componentId) {
         ESObject target = counterpart(live);
         ESComponent there = target == null ? null : Occurrence.component(target, componentId);
@@ -262,14 +242,13 @@ final class ApplyTarget {
         return true;
     }
 
-    /** Adds a copy of an object the occurrence added — with anything under it — where it sits. */
     boolean addObject(ESObject added) {
         ESObject parent = added.parent();
         ESObject target = parent == null ? null : counterpart(parent);
         if (target == null) {
             return refuse("'" + added.name() + "' does not hang off an object of " + prefab);
         }
-        // a nested prefab in it that holds the target would make the target hold itself
+        // a nested prefab inside it that holds the target would be a cycle
         List<ResourceLocation> held = new ArrayList<>();
         added.forEachInSubtree(object -> {
             PrefabLink link = object.prefabLink();
@@ -289,7 +268,7 @@ final class ApplyTarget {
         }
         ESObject copy = new PrefabBaker(library).read(saved);
         target.addChild(copy);
-        // after the nearest sibling before it that the target has too
+        // after the nearest preceding sibling the target also has
         List<ESObject> siblings = parent.childObjects();
         int index = 0;
         for (int i = siblings.indexOf(added) - 1; i >= 0; i--) {
@@ -304,7 +283,7 @@ final class ApplyTarget {
         return true;
     }
 
-    /** Takes an object the occurrence left out — {@code source} is its template id — out of the target too. */
+    /** @param source the removed object's template id */
     boolean removeObject(UUID source) {
         ESObject there = counterpartOfSource(source);
         if (there == null || there.parent() == null) {
@@ -316,13 +295,8 @@ final class ApplyTarget {
     }
 
     /**
-     * {@code record} — what the occurrence changed against what it was placed from — less what was
-     * just made the source's own: the objects and components it added, which the source now has, and
-     * the ones it took away, which the source no longer has. What is left is placed on the new source.
-     *
-     * <p>Without this, an added object would come back twice — once as the source's, once as an
-     * addition — and every removal would linger as an override of something that is not there.
-     * Changed values need nothing: a value the source now has is no override, by comparison.
+     * {@code record} minus the additions and removals just applied, to be placed on the new source.
+     * Otherwise applied additions would appear twice; changed values drop out by comparison anyway.
      */
     PrefabInstanceRecord withoutApplied(PrefabInstanceRecord record) {
         List<PrefabInstanceRecord.AddedComponent> addedComponents = new ArrayList<>();
@@ -354,7 +328,7 @@ final class ApplyTarget {
         }
     }
 
-    /** An added object, as the record will name it: its id, or the occurrence it is the top of. */
+    /** An added object as the record names it: its id, or its occurrence's instance. */
     private static String identity(ESObject added) {
         PrefabLink link = added.prefabLink();
         return link != null && link.isRootOf(added) ? "instance:" + link.instance().instance() : "object:" + added.uuid();
@@ -368,7 +342,6 @@ final class ApplyTarget {
         return "object:" + entry.getString("uuid");
     }
 
-    /** Saves the target. */
     boolean save() {
         if (refused != null) {
             return false;

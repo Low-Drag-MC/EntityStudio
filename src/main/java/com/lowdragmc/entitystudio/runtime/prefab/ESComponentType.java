@@ -57,12 +57,7 @@ public final class ESComponentType {
      * is what the body <i>is</i> and <i>can do</i>, which every other category asks it about.
      */
     public static final String GAMEPLAY = "es.category.gameplay";
-    /**
-     * Where a kind that names no category is listed — Unity's Miscellaneous. It used to be
-     * "Structure", which was the nested prefab component's category and a fallback by accident;
-     * that component is gone (doc 42 §7.2), and a folder called Structure holding whatever an add-on
-     * forgot to categorise said something untrue about all of it.
-     */
+    /** The category of a kind that names none (Unity's Miscellaneous). */
     public static final String MISCELLANEOUS = "es.category.miscellaneous";
 
     /**

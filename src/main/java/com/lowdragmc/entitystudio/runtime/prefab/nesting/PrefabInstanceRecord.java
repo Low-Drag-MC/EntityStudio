@@ -12,49 +12,32 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * <b>A nested prefab, as the prefab that contains it saves it</b>: which prefab, which occurrence of
- * it, and how this occurrence differs from it (doc 42 §3). Unity's {@code PrefabInstance} with its
- * {@code m_Modification}; the file holds this where it would otherwise hold a whole subtree.
- *
- * <p>Every id in here is in the <b>source's</b> id space — the id the object or component has inside
- * the nested prefab — except the values of {@link #modified}, which are what the containing prefab
- * sees and so are in its own space. That split is Unity's too, and it is what lets a modification
- * name an object inside a prefab nested inside the nested one: that object's id in the source is
- * already the derived one (doc 42 §2.3).
- *
- * <p>There is no separate list of overrides that no longer apply. An entry whose target the source
- * no longer has is an ordinary entry that did not apply this time; it is written back exactly where
- * it was and tried again on the next load, so it comes back to life if its target does. Unity keeps
- * such overrides in {@code m_Modifications} too.
+ * A nested occurrence as saved by its containing prefab — Unity's {@code PrefabInstance} + {@code m_Modification}
+ * (doc 42 §3). Ids are in the source's id space; modification values are in the container's. Entries that
+ * do not apply are kept in place and retried on the next load.
  */
 public final class PrefabInstanceRecord {
 
     /** The key that makes a child entry a record rather than an object. */
     public static final String PREFAB_KEY = "prefab";
 
-    /** One changed value: of an object's own properties when {@code component} is null. */
+    /** A changed value; of the object's own properties when {@code component} is null. */
     public record Modification(UUID target, @Nullable UUID component, NbtPatch.Change change) {
     }
 
-    /** A component of the source, by the object it is on and its own id. */
     public record ComponentKey(UUID target, UUID component) {
     }
 
     /**
-     * A component the containing prefab put on one of the source's objects.
-     *
-     * @param after     the source component it sits after, or null for first
-     * @param component the component's envelope, exactly as an object saves one: {@code {id, type, data}}
+     * @param after     the source component it follows, or null for first
+     * @param component the component envelope {@code {id, type, data}}
      */
     public record AddedComponent(UUID target, @Nullable UUID after, CompoundTag component) {
     }
 
     /**
-     * An object the containing prefab put under one of the source's objects.
-     *
-     * @param after  the source child it sits after, or null for first
-     * @param object the whole object, saved as the containing prefab saves any of its own — so it may
-     *               carry nested prefabs of its own
+     * @param after  the source child it follows, or null for first
+     * @param object the saved object, which may hold nested records
      */
     public record AddedObject(UUID target, @Nullable UUID after, CompoundTag object) {
     }
@@ -79,7 +62,6 @@ public final class PrefabInstanceRecord {
         this.addedObjects = List.copyOf(addedObjects);
     }
 
-    /** A fresh occurrence of {@code prefab}, differing from it in nothing. */
     public static PrefabInstanceRecord of(ResourceLocation prefab, UUID instance) {
         return new PrefabInstanceRecord(prefab, instance, List.of(), List.of(), List.of(), List.of(), List.of());
     }
@@ -88,7 +70,7 @@ public final class PrefabInstanceRecord {
         return prefab;
     }
 
-    /** This occurrence's identity: every source object's id here is {@code instance ^ its own}. */
+    /** Each source object's id here is {@code instance ^ its own}. */
     public UUID instance() {
         return instance;
     }
@@ -113,7 +95,6 @@ public final class PrefabInstanceRecord {
         return addedObjects;
     }
 
-    /** Whether this occurrence differs from its source in anything at all. */
     public boolean isPristine() {
         return modified.isEmpty() && removedObjects.isEmpty() && removedComponents.isEmpty()
                 && addedComponents.isEmpty() && addedObjects.isEmpty();
@@ -121,7 +102,6 @@ public final class PrefabInstanceRecord {
 
     // ---- the file ----
 
-    /** Whether a child entry of a saved object is a record rather than an object. */
     public static boolean isRecord(CompoundTag entry) {
         return entry.contains(PREFAB_KEY, Tag.TAG_STRING);
     }
@@ -189,11 +169,7 @@ public final class PrefabInstanceRecord {
         return entry;
     }
 
-    /**
-     * The record a saved entry describes, or null when it is not one — a missing or malformed prefab
-     * id or instance id. A single damaged entry inside an otherwise good record is skipped, the way a
-     * damaged reference reads as unset: one bad line must not take the whole nested prefab with it.
-     */
+    /** Null when the prefab or instance id is malformed; a damaged entry inside is skipped. */
     @Nullable
     public static PrefabInstanceRecord read(CompoundTag tag) {
         ResourceLocation prefab = ResourceLocation.tryParse(tag.getString(PREFAB_KEY));

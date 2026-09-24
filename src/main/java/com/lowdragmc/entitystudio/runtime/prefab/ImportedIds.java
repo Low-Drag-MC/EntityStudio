@@ -10,33 +10,20 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * <b>The ids an import gives what it builds</b> — worked out from where each thing is, not rolled
- * at random (doc 42 §2.4).
- *
- * <p>An object's id comes from the source it was imported from and its <b>name path</b>: every name
- * from the top down, each with how many siblings of that name came before it. A component's comes
- * from its object's id and its place among the components of its kind there. So importing a model
- * again gives every object the id it had — which is what lets a variant of the model's prefab, whose
- * overrides name objects by id, keep them when the model is re-imported with a bone added. Renaming
- * a bone gives it a new id, and an override of it waits unused for the old name to come back: the
- * same thing Unity does, for the same reason.
+ * Deterministic ids for what an import builds (doc 42 §2.4): objects from the source and their name path
+ * (each segment with its same-name sibling index), components from their object and index of kind. A
+ * re-import keeps ids, so variant overrides survive; a renamed bone gets a new id, as in Unity.
  */
 public final class ImportedIds {
 
     private ImportedIds() {
     }
 
-    /**
-     * A copy of {@code tree} answering to the ids an import of {@code source} gives it; references
-     * inside it follow.
-     *
-     * @param source what the tree was imported from, as the import names it — a source model's id
-     */
+    /** A copy of {@code tree} with import ids for {@code source}; inner references follow. */
     public static ESObject assign(ESObject tree, String source) {
         Map<ESObject, UUID> objects = new IdentityHashMap<>();
         name(tree, "import|" + segment(source), objects);
         Map<UUID, UUID> remap = new HashMap<>();
-        // per object, as a reference to a component names it: a component id is only unique on its object
         Map<UUID, Map<UUID, UUID>> componentRemap = new HashMap<>();
         Map<ESComponent, UUID> components = new IdentityHashMap<>();
         objects.forEach((object, id) -> {
@@ -82,10 +69,7 @@ public final class ImportedIds {
         }
     }
 
-    /**
-     * A name as one step of a path, told apart from any other path whatever it holds: a bone called
-     * {@code a#0/b} is not {@code b} under {@code a}.
-     */
+    /** Length-prefixed, so a bone named {@code a#0/b} is not {@code b} under {@code a}. */
     private static String segment(String name) {
         return name.length() + ":" + name;
     }

@@ -79,13 +79,10 @@ public class HierarchyView extends View {
         // right-click anywhere (row or empty space) opens the context menu; capture phase so we
         // see it before the TreeList's own row handling.
         scroller.addEventListener(UIEvents.MOUSE_DOWN, this::onMouseDown, true);
-        // Ctrl+D, Ctrl+C and Ctrl+V are the editor's own commands — LDLib2 binds them and sends them
-        // to whatever has the focus, a text field included. With none in the way, they are about
-        // the object selected here, as Unity's are
+        // Ctrl+D/C/V act on the selected object when no text field has focus
         addEventListener(UIEvents.VALIDATE_COMMAND, this::onValidateCommand);
         addEventListener(UIEvents.EXECUTE_COMMAND, this::onExecuteCommand);
-        // drop a Source Model on empty space -> instantiate under the prefab root; a prefab from the
-        // asset browser -> an occurrence of it under the root (doc 42 §6.1)
+        // a Source Model or prefab dropped on empty space goes under the root
         addEventListener(UIEvents.DRAG_PERFORM, e -> {
             if (root == null || isStandIn(root)) {
                 return;   // a variant whose base could not be read: nothing added to it would be saved
@@ -105,12 +102,7 @@ public class HierarchyView extends View {
                     if (req.mode() != TreeList.DropMode.INTO && target.parent() == null) {
                         return false;
                     }
-                    // A nested prefab's own objects stay where their prefab put them (doc 42 §6.1,
-                    // Unity's "Cannot restructure Prefab instance"): an occurrence can only say
-                    // what it changed, not that one of its source's objects moved. Asked of the
-                    // link, which every object an occurrence placed carries however deep it is —
-                    // the old rule looked two levels up and let a drop three levels in through,
-                    // to vanish on the next save.
+                    // a nested prefab's objects cannot be moved (Unity's "Cannot restructure Prefab instance")
                     if (req.mode() != TreeList.DropMode.INTO && isSourceObject(target)) {
                         return false;   // among the source's own children, whose order is the source's
                     }
@@ -147,7 +139,6 @@ public class HierarchyView extends View {
                         layout.setAspectRatio(1);
                         layout.heightPercent(100);
                     }).style(style -> style.backgroundTexture(DynamicTexture.of(() -> {
-                        // the top of a nested prefab reads as the prefab it is, as Unity's does
                         if (PrefabUtility.isOutermostInstanceRoot(node.getKey())) {
                             return ESIcons.PREFAB;
                         }
@@ -199,21 +190,17 @@ public class HierarchyView extends View {
                     // it is supposed to be wired to — which would pass just as happily if somebody
                     // rewired it back to the saved flag
                     eyeButton.setId("es_eye_" + node.getKey().name().replaceAll("[^A-Za-z0-9_]", "_"));
-                    // hiding a row is not choosing it: the row selects on the click this would bubble into
-                    // (Unity's visibility toggle leaves the selection as it is)
+                    // toggling visibility must not select the row (as in Unity)
                     eyeButton.addEventListener(UIEvents.CLICK, UIEvent::stopPropagation);
                     eyeButton.addEventListener(UIEvents.DOUBLE_CLICK, UIEvent::stopPropagation);
                     nodeUI.addChildAt(eyeButton, 0);
-                    // the row itself, by the name it had when it was made — what a UI test clicks,
-                    // right-clicks and drops onto, the way an author does
+                    // for UI tests, by the name at creation
                     nodeUI.setId("es_hier_" + node.getKey().name().replaceAll("[^A-Za-z0-9_]", "_"));
-                    // drop a Source Model on a row -> instantiate under that object; a prefab ->
-                    // an occurrence of it under that object
+                    // a Source Model or prefab dropped on a row goes under that object
                     nodeUI.addEventListener(UIEvents.DRAG_PERFORM, e -> {
                         Object payload = e.dragHandler.getDraggingObject();
                         if (isStandIn(node.getKey()) && (payload instanceof SourceModel || carriesPrefab(payload))) {
-                            // a nested prefab that could not be read saves what it read and nothing more —
-                            // and a drop refused here is not the empty space's to take either
+                            // a stand-in takes nothing, and the drop must not fall through to the root
                             e.stopPropagation();
                             return;
                         }
@@ -222,7 +209,7 @@ public class HierarchyView extends View {
                             instantiate(node.getKey(), source);
                             e.stopPropagation();
                         } else if (single != null) {
-                            // Ctrl: Unity's drop menu — replace the row with it, or add it as a child
+                            // Ctrl: Unity's drop menu
                             openDropMenu(node.getKey(), single, e);
                             e.stopPropagation();
                         } else if (dropPrefabs(node.getKey(), payload)) {
@@ -234,18 +221,17 @@ public class HierarchyView extends View {
 
     // ------------------------------------------------------------------ nested prefabs (doc 42 §6.1)
 
-    /** The blue Unity draws a prefab occurrence's objects in, and the red of one it cannot find. */
+    /** Unity's prefab blue, and red for a missing prefab. */
     private static final int PREFAB_COLOR = 0xFF8CB4FF;
     private static final int MISSING_PREFAB_COLOR = 0xFFFF6B6B;
 
-    /** A row's name, "+" in front of an added one — not bold when it differs from its source, as Unity's is not. */
+    /** A row's name, with "+" before an added object. */
     private Component rowText(ESObject object) {
         Component text = Component.literal(object.name());
         if (editor == null) {
             return text;
         }
-        // added is a question for the occurrence it hangs in, which for the top of another prefab
-        // added in there is not its own
+        // "added" is decided by the occurrence it hangs in, not the one it may itself be the top of
         ESObject parent = object.parent();
         PrefabOverrides around = parent == null ? null : editor.prefabs.overridesOf(parent);
         return around != null && around.isAdded(object) ? Component.literal("+ ").append(text) : text;
@@ -259,7 +245,7 @@ public class HierarchyView extends View {
         return link.instance().isPlaced() ? PREFAB_COLOR : MISSING_PREFAB_COLOR;
     }
 
-    /** The one prefab a drag from the asset browser carries, or null when it carries none or several — Unity's rule for its drop menu. */
+    /** The only prefab a drag carries, or null for none or several (Unity's rule for its drop menu). */
     @Nullable
     private static ResourceLocation singlePrefab(@Nullable Object payload) {
         if (!(payload instanceof AssetBrowser.DraggedAssets assets)) {
@@ -278,7 +264,6 @@ public class HierarchyView extends View {
         return found;
     }
 
-    /** Whether a drag from the asset browser carries any prefab. */
     private static boolean carriesPrefab(@Nullable Object payload) {
         if (payload instanceof AssetBrowser.DraggedAssets assets) {
             for (java.io.File file : assets.files()) {
@@ -290,11 +275,7 @@ public class HierarchyView extends View {
         return false;
     }
 
-    /**
-     * Places an occurrence of every prefab a drag from the asset browser carries under {@code parent}.
-     *
-     * @return whether the drag carried any prefab at all
-     */
+    /** @return whether the drag carried any prefab */
     private boolean dropPrefabs(ESObject parent, @Nullable Object payload) {
         if (editor == null || !(payload instanceof AssetBrowser.DraggedAssets assets)) {
             return false;
@@ -322,16 +303,12 @@ public class HierarchyView extends View {
         this.editor = editor;
     }
 
-    /**
-     * One of a nested prefab's own objects, other than the top of an occurrence — the top is where
-     * this prefab put the occurrence, so it moves like anything of this prefab's.
-     */
+    /** A nested prefab's object other than an occurrence top (tops move freely). */
     static boolean isSourceObject(ESObject object) {
         var link = object.prefabLink();
         return link != null && !link.isRootOf(object);
     }
 
-    /** The stand-in for a nested prefab that could not be read. */
     static boolean isStandIn(ESObject object) {
         var link = object.prefabLink();
         return link != null && !link.instance().isPlaced();
@@ -346,12 +323,7 @@ public class HierarchyView extends View {
         }
     }
 
-    /**
-     * The ids of the objects whose rows are unfolded. A row's fold belongs to its object, so a subtree
-     * placed again — other objects, answering to the same ids — would come up folded; this is what
-     * unfolds it as it was ({@link #unfold}), as Unity's Hierarchy keeps its folds when a prefab changes
-     * under it.
-     */
+    /** Ids of unfolded rows, so {@link #unfold} can restore folds after a subtree is placed again. */
     public java.util.Set<java.util.UUID> unfoldedIds() {
         java.util.Set<java.util.UUID> ids = new java.util.HashSet<>();
         if (rootNode != null) {
@@ -369,7 +341,7 @@ public class HierarchyView extends View {
         }
     }
 
-    /** Unfolds the rows of the objects answering to {@code ids} and folds the others — the root always open. */
+    /** Unfolds exactly the rows whose ids are in {@code ids}; the root stays open. */
     public void unfold(java.util.Set<java.util.UUID> ids) {
         if (rootNode != null) {
             treeList.expandAllNodesIf(rootNode, node -> node.equals(rootNode) || ids.contains(node.getKey().uuid()));
@@ -459,18 +431,17 @@ public class HierarchyView extends View {
     // ------------------------------------------------------------------ source model drop
 
     private void instantiate(ESObject parent, SourceModel source) {
-        // the model's own prefab, placed — an occurrence of it, which follows the model through every
-        // re-import (doc 42 §8), where a copy of its tree would be frozen as it was the day it was dropped
+        // an occurrence of the model prefab, so it follows re-imports (doc 42 §8)
         String base = PrefabLoader.nameFrom(ModelImporter.baseName(source.fileName()));
         if (editor != null && base != null) {
             ResourceLocation model = SourceCache.modelPrefabId(base);
-            // a source imported before there were model prefabs has none until it is made
+            // sources imported before model prefabs existed get one made now
             if (PrefabLoader.fileFor(model).isFile() || SourceCache.ensureModelPrefab(source)) {
                 editor.prefabs.instantiate(parent, model);
                 return;
             }
         }
-        // no model prefab: a source whose name no prefab can have, which the import said as it skipped it
+        // no valid prefab name: fall back to a plain copy
         ESObject created = PrefabBuilder.instantiate(parent, source);
         if (created != null) {
             select(created);
@@ -507,7 +478,7 @@ public class HierarchyView extends View {
 
     // ------------------------------------------------------------------ commands
 
-    /** Which of the three a command is about here, if any — the same answer validating and doing. */
+    /** The action for a duplicate/copy/paste command here, or null; used both to validate and to run. */
     @Nullable
     private Runnable commandFor(UIEvent event) {
         if (editor == null || root == null) {
@@ -523,7 +494,7 @@ public class HierarchyView extends View {
         }
         if (CommandEvents.PASTE.equals(event.command)
                 && com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing.hasCopied()) {
-            // beside the selection, as Unity pastes; into the root when that is what is selected
+            // beside the selection, as Unity pastes; into the root when it is selected
             ESObject into = selected == null ? root : selected.parent() != null ? selected.parent() : selected;
             return isStandIn(into) ? null : () -> owner.prefabs.pasteInto(into);
         }
@@ -565,7 +536,6 @@ public class HierarchyView extends View {
         ESEditor owner = editor;
         var menu = TreeBuilder.Menu.start();
         if (!isStandIn(object)) {
-            // under one of a nested prefab's own objects, that is an object the occurrence adds
             menu.leaf(Icons.ADD_FILE, "entitystudio.hierarchy.add_child", () -> {
                 owner.prefabs.addChild(object);
                 treeList.expandNodeAlongPath(node);
@@ -573,12 +543,8 @@ public class HierarchyView extends View {
             });
         }
         if (object != root) {
-            // one of a nested prefab's own objects taken out is one the occurrence leaves out (Unity
-            // 2022.2+); the top of one taken out is the whole occurrence gone. The TreeList's live
-            // child sync drops the rows (and their selection) next tick
+            // the TreeList's child sync drops the rows (and their selection) next tick
             menu.leaf(Icons.REMOVE_FILE, "entitystudio.hierarchy.remove", () -> owner.prefabs.remove(object));
-            // a copy of the top of a nested prefab is another occurrence of it, and a copy of
-            // anything holding one holds another — see PrefabUtility.duplicate
             menu.leaf(Icons.COPY, "entitystudio.hierarchy.duplicate", () -> owner.prefabs.duplicate(object));
             menu.leaf(Icons.COPY, "entitystudio.hierarchy.copy", () -> owner.prefabs.copy(object));
         }
@@ -593,13 +559,8 @@ public class HierarchyView extends View {
     }
 
     /**
-     * The Prefab entries for {@code object} — Unity's, by what the row is: the top of an occurrence
-     * (open it, replace it, revert or apply everything, unpack it), one of its objects (revert it,
-     * apply it to a level), one it added (apply it to a level, or take it out), or an object of the
-     * document's own (make it an occurrence: Replace…, Reconnect Prefab…).
-     *
-     * <p>An Apply to a model prefab is shown and cannot be picked, as in Unity: the entry saying it
-     * exists matters as much as the entry being off.
+     * Unity's Prefab submenu for an occurrence top, a source object, an added object or a plain object.
+     * Applies into a model prefab are shown disabled, as in Unity.
      */
     private void addPrefabMenu(TreeBuilder.Menu menu, ESObject object) {
         if (editor == null) {
@@ -622,8 +583,7 @@ public class HierarchyView extends View {
                             () -> owner.openPrefab(prefab));
                 }
                 if (object != root) {
-                    // not the root of a variant being edited: what it is a variant of is not replaced
-                    // from inside it (Unity refuses the same)
+                    // a variant's root cannot replace its base from inside (Unity refuses too)
                     addReplaceEntries(sub, object, changed);
                 }
                 if (changed) {
@@ -673,7 +633,7 @@ public class HierarchyView extends View {
         }
     }
 
-    /** An Apply entry — shown and off when the level is a model prefab (Unity: "Applying to a Model Prefab is not possible."). */
+    /** Disabled for a model prefab level. */
     private static void addApply(TreeBuilder.Menu sub, ResourceLocation level, Component label, Runnable apply) {
         if (NestedPrefabEditing.isModel(level)) {
             sub.disabledLeaf(label);
@@ -682,11 +642,7 @@ public class HierarchyView extends View {
         }
     }
 
-    /**
-     * Unity's Replace entries on the top of an occurrence ({@code PrefabReplaceUtility}): with
-     * overrides, "Replace…" clears them and "Replace and Keep Overrides…" keeps what it can; with
-     * none, "Replace…" alone, the other shown and off.
-     */
+    /** Unity's {@code PrefabReplaceUtility} entries: Replace… clears overrides, Replace and Keep Overrides… keeps them. */
     private void addReplaceEntries(TreeBuilder.Menu sub, ESObject object, boolean changed) {
         if (editor == null) {
             return;
@@ -704,10 +660,7 @@ public class HierarchyView extends View {
         }
     }
 
-    /**
-     * Unity's entries on an object of no prefab's: "Replace…" makes it an occurrence with the prefab's
-     * values and nothing the prefab lacks; "Reconnect Prefab…" keeps everything it says as overrides.
-     */
+    /** Replace… (prefab's values) and Reconnect Prefab… (keeps everything as overrides) on a plain object. */
     private void addConvertEntries(TreeBuilder.Menu sub, ESObject object) {
         if (editor == null) {
             return;
@@ -719,7 +672,7 @@ public class HierarchyView extends View {
                 nested.convert(object, prefab, ConvertToPrefabInstanceSettings.RECONNECT)));
     }
 
-    /** Unity's object picker, for a prefab: the file dialog, in the prefab folder, taking prefabs only. */
+    /** A file dialog in the prefab folder, accepting prefabs only. */
     private void pickPrefab(java.util.function.Consumer<ResourceLocation> picked) {
         if (editor == null || editor.getModularUI() == null) {
             return;
@@ -735,10 +688,7 @@ public class HierarchyView extends View {
                 }).show(editor.getModularUI());
     }
 
-    /**
-     * A prefab dropped on a row with Ctrl held: Unity's menu for it — replace the row with the prefab
-     * (the same entries as the Prefab menu), or add it as a child after all.
-     */
+    /** Unity's Ctrl-drop menu: replace the row with the prefab, or add it as a child. */
     private void openDropMenu(ESObject target, ResourceLocation prefab, UIEvent event) {
         if (editor == null) {
             return;
@@ -774,16 +724,12 @@ public class HierarchyView extends View {
         editor.openMenu(event.x, event.y, menu);
     }
 
-    /**
-     * Unity's two wordings: "Apply to Prefab 'x'" for the prefab the object comes from — the
-     * innermost level — and "Apply as Override in Prefab 'x'" for each prefab around that one, where
-     * applying writes an override of the inner prefab rather than the inner prefab itself.
-     */
+    /** "Apply to Prefab" for the innermost level, "Apply as Override in Prefab" for the outer ones (Unity's wording). */
     public static Component applyLabel(List<ResourceLocation> levels, int level) {
         return applyLabel("entitystudio.prefab.apply", "entitystudio.prefab.apply.override", levels, level);
     }
 
-    /** The same, with the two wordings given — each a literal key, so the lang coverage check can see it. */
+    /** Keys passed as literals so the lang coverage check sees them. */
     public static Component applyLabel(String toPrefab, String asOverride, List<ResourceLocation> levels, int level) {
         return Component.translatable(level == levels.size() - 1 ? toPrefab : asOverride,
                 PrefabLoader.displayName(levels.get(level)));

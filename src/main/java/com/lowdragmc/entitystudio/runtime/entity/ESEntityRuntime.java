@@ -459,11 +459,7 @@ public final class ESEntityRuntime {
         }
         int componentTicks = ticking.runTick();
 
-        // AFTER the pump, and that is the whole point: a component may add objects — and possibly
-        // replicating components — to its tree from inside its own tick, long after the tree was
-        // instantiated. Rebuilding only when the set of trees changed would leave those components
-        // without a slot for ever, silently. (A nested prefab is not one of those any more: it is
-        // placed when the prefab is read, so its components are in the tree from the first tick.)
+        // after the pump: a component may add replicating components from its own tick
         int after = shapeEpoch(mounts);
         if (after != builtShape) {
             builtShape = after;
@@ -798,11 +794,7 @@ public final class ESEntityRuntime {
         rebuildRpcSlots(mounts);
     }
 
-    /**
-     * Every replicating component of a whole tree, <b>including nested prefabs' content</b> — which
-     * every search includes now (doc 42 §7.1); this walk always did, because a nested prefab's
-     * components are entity data too, saved and sent like any other.
-     */
+    /** Every replicating component of a whole tree, nested prefabs included. */
     private static void collectSlots(ESObject object, List<ESComponent> into) {
         List<ESComponent> components = object.components();
         for (int i = 0; i < components.size(); i++) {

@@ -18,25 +18,14 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * <b>Reads a saved tree, placing every nested prefab it names</b> — the "bake" of doc 42 §4.
- *
- * <p>A record in the file becomes the objects it stands for: a copy of the nested prefab's
- * already-baked template, every object answering to {@code occurrence ^ its own id} (§2.3), every
- * reference in the copied data re-pointed the same way, and then the record's differences made —
- * objects and components left out, values changed, objects and components added. What comes out is
- * an ordinary tree; the world never sees a record.
- *
- * <p>Every placed object carries a {@link PrefabLink} back to where it came from, which is what the
- * editor and {@link PrefabWriter} need. An entity's tree is a copy and does not carry them.
- *
- * <p>Nothing a record says is ever dropped. A change the source no longer has a place for is kept on
- * the occurrence ({@link PrefabInstanceHandle}) and written back as it was; a record whose source
- * cannot be read at all — it is not installed, or it contains itself — becomes a stand-in object
- * that writes the whole record back untouched (doc 42 §4.3, §4.4).
+ * Reads a saved tree, placing each nested record (doc 42 §4): a copy of the baked template with ids
+ * {@code instance ^ source id}, references re-pointed, then the record's changes applied. Placed objects
+ * carry a {@link PrefabLink}. Nothing is dropped: changes that do not apply stay on the
+ * {@link PrefabInstanceHandle}, and an unreadable record becomes a stand-in that saves it back unchanged.
  */
 public final class PrefabBaker {
 
-    /** The nested prefabs a file names, already baked — and null for one that is missing or cyclic. */
+    /** Baked templates by id; null for a missing or cyclic prefab. */
     @FunctionalInterface
     public interface Templates {
         @Nullable
@@ -49,7 +38,7 @@ public final class PrefabBaker {
         this.templates = templates;
     }
 
-    /** The tree a saved entry describes: an object, or a record — which is how a variant's root is saved. */
+    /** Reads an entry; a variant's root is saved as a record. */
     public ESObject read(CompoundTag entry) {
         return readEntry(entry, null, 0);
     }
@@ -61,11 +50,7 @@ public final class PrefabBaker {
         return ESObject.deserialize(entry, parent, index, this::readEntry);
     }
 
-    /**
-     * Places one occurrence for an <b>author</b> ({@link PrefabUtility#instantiatePrefab}): null when
-     * the prefab cannot be read. A file that names a missing prefab gets a stand-in that keeps what it
-     * said; an author asking for one that is not there gets nothing, and is told.
-     */
+    /** Places one occurrence; null (no stand-in) when the prefab cannot be read. */
     @Nullable
     public ESObject place(PrefabInstanceRecord record) {
         ESObject template = templates.template(record.prefab());
@@ -85,11 +70,7 @@ public final class PrefabBaker {
         return new Placement(record, template).place();
     }
 
-    /**
-     * What stands where a nested prefab could not be placed: an empty object that saves back the
-     * record it was read from, so opening and saving a prefab on a machine missing one of its parts
-     * does not delete that part for everybody (the same rule {@code UnknownComponent} keeps).
-     */
+    /** An empty object that saves back the record it was read from (the same rule as {@code UnknownComponent}). */
     private static ESObject standIn(CompoundTag entry, @Nullable PrefabInstanceRecord record, String why) {
         String named = record == null ? "?" : record.prefab().toString();
         EntityStudio.LOGGER.error("[es] a nested prefab {} — it is kept as it was saved, and nothing is placed", why);
@@ -102,27 +83,26 @@ public final class PrefabBaker {
         return stand;
     }
 
-    /** {@code a ^ b}, all 128 bits — the id an occurrence gives each object it places (doc 42 §2.3). */
+    /** 128-bit XOR: an occurrence's id for each object it places (doc 42 §2.3). */
     public static UUID xor(UUID a, UUID b) {
         return new UUID(a.getMostSignificantBits() ^ b.getMostSignificantBits(),
                 a.getLeastSignificantBits() ^ b.getLeastSignificantBits());
     }
 
-    /** One record being placed: a copy of its template, shaped by what the record says. */
     private final class Placement implements ESObject.CopyPlan {
 
         private final PrefabInstanceRecord record;
         private final ESObject template;
         private final PrefabInstanceHandle handle;
-        /** template id → the id it answers to here */
+        /** template id → id here */
         private final Map<UUID, UUID> ids = new HashMap<>();
-        /** template id → the object placed for it */
+        /** template id → placed object */
         private final Map<UUID, ESObject> placed = new HashMap<>();
 
         private final Map<UUID, List<PrefabInstanceRecord.Modification>> ofObject = new LinkedHashMap<>();
         private final Map<PrefabInstanceRecord.ComponentKey, List<PrefabInstanceRecord.Modification>> ofComponent =
                 new LinkedHashMap<>();
-        /** modifications not yet applied — what is left at the end did not apply */
+        /** what remains at the end did not apply */
         private final Set<PrefabInstanceRecord.Modification> pending = new HashSet<>();
         private final Set<UUID> removedObjects;
         private final Set<PrefabInstanceRecord.ComponentKey> removedComponents;
@@ -150,8 +130,7 @@ public final class PrefabBaker {
         ESObject place() {
             handle.setTemplate(template);
             template.forEachInSubtree(object -> ids.put(object.uuid(), xor(record.instance(), object.uuid())));
-            // the occurrence's top is never left out: removing it is removing the occurrence, which
-            // is the containing prefab not saving the record at all
+            // the top is never left out: removing it means not saving the record
             removedObjects.remove(template.uuid());
             ESObject root = template.copy(this);
             handle.setRoot(root);
@@ -195,8 +174,7 @@ public final class PrefabBaker {
 
         @Override
         public CompoundTag componentData(ESObject original, ESComponent component, CompoundTag data) {
-            // into this occurrence's ids first, so the changes — which are in them already — land on
-            // data that means what they mean
+            // re-point first: the changes are already in this occurrence's ids
             CompoundTag here = ESReferences.remap(data, ids);
             return patched(here, ofComponent.get(
                     new PrefabInstanceRecord.ComponentKey(original.uuid(), component.id())));
@@ -225,11 +203,10 @@ public final class PrefabBaker {
             return result.tag();
         }
 
-        // ---- what the record adds ----
+        // ---- additions ----
 
         private void addComponents() {
-            // the components each anchor has had added after it so far, so that several added after
-            // one source component keep the order the record lists them in
+            // last component added per anchor, so several after one anchor keep the record's order
             Map<Object, ESComponent> lastAfter = new HashMap<>();
             for (PrefabInstanceRecord.AddedComponent added : record.addedComponents()) {
                 ESObject target = placed.get(added.target());
@@ -252,7 +229,7 @@ public final class PrefabBaker {
             }
         }
 
-        /** Right after the component with that id; the end when the source no longer has it. */
+        /** Right after the component with that id; the end when it is gone. */
         private int indexAfter(ESObject object, UUID after) {
             List<ESComponent> components = object.components();
             for (int i = 0; i < components.size(); i++) {

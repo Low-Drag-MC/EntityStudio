@@ -5,28 +5,13 @@ import net.minecraft.resources.ResourceLocation;
 import java.util.List;
 
 /**
- * <b>What making a tree an occurrence of a prefab found</b> — which of its objects the prefab has,
- * and what became of everything else (doc 42 §8). Meant to be read by a person before anything is
- * written, so every line names things by their path from the top.
+ * What a convert or replace found, for a person to read; entries are named by path from the top.
  *
- * @param prefab            what the tree is now an occurrence of
- * @param paired            objects found in the prefab, the top included
- * @param overrides         values that differ from the prefab's and are overrides now — not counting the
- *                          top's name, position and rotation, which every occurrence has of its own
- * @param overridden        each of those, as {@code path: what · where in it}
- * @param added             objects the prefab does not have, added by the occurrence now
- * @param removed           objects of the prefab the tree did not have, left out by the occurrence now
- * @param addedComponents   {@code path: kind} of each component the prefab's object does not have
- * @param removedComponents {@code path: kind} of each component of the prefab's the object did not have
- * @param appeared          objects and {@code path: kind} components of the prefab's the tree did not have,
- *                          there now because the settings do not leave them out — as Unity's Reconnect does
- * @param ambiguous         names more than one sibling carries, on one side or both — paired in order,
- *                          which is right unless those very siblings were reordered
- * @param orderNotKept      objects whose children or components were in an order other than the
- *                          prefab's, or under another parent; an occurrence cannot reorder or move its
- *                          prefab's things, so the prefab's order and place is what it has
- * @param notKept           what could not be carried over, and why — an override of something the new
- *                          prefab does not have, a value of the tree's the settings take the prefab's for
+ * @param overrides    differing values now kept as overrides, not counting the top's default overrides
+ * @param appeared     the prefab's objects/components the tree lacked, present now (settings did not leave them out)
+ * @param ambiguous    sibling names that are not unique, paired in order
+ * @param orderNotKept order or parent the prefab's structure cannot express; the prefab's is kept
+ * @param notKept      what could not be carried over, and why
  */
 public record ConversionReport(ResourceLocation prefab, int paired, int overrides, List<String> overridden,
                                List<String> added, List<String> removed,
@@ -45,13 +30,11 @@ public record ConversionReport(ResourceLocation prefab, int paired, int override
         notKept = List.copyOf(notKept);
     }
 
-    /** Whether everything was found where the prefab has it: nothing added, left out, new, guessed at or lost. */
     public boolean isExact() {
         return added.isEmpty() && removed.isEmpty() && addedComponents.isEmpty() && removedComponents.isEmpty()
                 && appeared.isEmpty() && ambiguous.isEmpty() && orderNotKept.isEmpty() && notKept.isEmpty();
     }
 
-    /** The report as lines of text, one heading per kind of finding that has any. */
     public String describe() {
         StringBuilder out = new StringBuilder();
         out.append("an occurrence of ").append(prefab).append(": ").append(paired).append(" object(s) found in it, ")

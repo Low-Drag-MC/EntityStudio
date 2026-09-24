@@ -7,17 +7,9 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * A reference to one component of an object of the same prefab: the object by its persisted uuid,
- * the component by its own persisted {@linkplain ESComponent#id() id}.
- *
- * <p>The companion of {@link ESObjectRef}, for when a script or a field wants <i>the</i> weapon
- * script rather than the weapon. It survives a save, an undo, a prefab copy and — which the old
- * "type and place among its kind" form did not — the Inspector reordering the object's components or
- * adding another of the same kind above it. That form moved with the list; an id does not.
- *
- * <p>A reference saved in the old form still loads, and lands on the component it meant: a component
- * saved without an id is given {@link ESComponent#legacyId} from the same three facts, so the two
- * conversions meet.
+ * A reference to a component of the same prefab: the object's uuid and the component's
+ * {@linkplain ESComponent#id() id}, so reordering components does not retarget it. The old
+ * {@code {object, type, index}} form still loads via {@link ESComponent#legacyId}.
  */
 public final class ESComponentRef {
 
@@ -38,13 +30,11 @@ public final class ESComponentRef {
         return object != null && component != null;
     }
 
-    /** The uuid of the object the component is on. */
     @Nullable
     public UUID object() {
         return object;
     }
 
-    /** The component's own id. */
     @Nullable
     public UUID component() {
         return component;
@@ -95,13 +85,7 @@ public final class ESComponentRef {
         return tag;
     }
 
-    /**
-     * Lenient like {@link ESObjectRef#deserialize}: a damaged save comes back unset.
-     *
-     * <p>Reads the old form too — {@code {object, type, index}}, the component's place among those of
-     * its kind — and converts it with {@link ESComponent#legacyId}, which is the id that very component
-     * was given when its own file was read without one.
-     */
+    /** Lenient: a damaged save comes back unset. Converts the old {@code {object, type, index}} form. */
     public static ESComponentRef deserialize(@Nullable CompoundTag tag) {
         ESComponentRef ref = new ESComponentRef();
         if (tag == null) {
@@ -123,11 +107,7 @@ public final class ESComponentRef {
         return ref;
     }
 
-    /**
-     * {@code type[n]} — what a row shows beside the object's name: the component's kind and its place
-     * among its object's components of that kind, worked out from the live component because the
-     * place is no longer part of the reference.
-     */
+    /** {@code type[n]}: kind and index among its object's components of that kind, for display. */
     public static String describe(ESComponent target) {
         int index = 0;
         ESObject owner = target.owner();

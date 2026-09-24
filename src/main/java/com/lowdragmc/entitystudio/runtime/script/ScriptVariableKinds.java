@@ -42,9 +42,8 @@ import java.util.function.Supplier;
  *       becomes the live object of this tree;</li>
  *   <li>stored form → the Details row ({@link Kind#row}).</li>
  * </ul>
- * A reference kind ({@link Kind#isReference}) is re-resolved when the tree changes shape. It needs
- * nothing when a prefab is copied — a copy keeps its ids — and when new ids are handed out, the saved
- * form is re-pointed with everything else a component persists ({@code ESReferences}).
+ * A reference kind ({@link Kind#isReference}) is re-resolved when the tree changes shape; new ids
+ * re-point its saved form via {@code ESReferences}.
  *
  * <p>Built in: an {@code ESObject} ({@link ESObjectRef}), an {@code ESComponent}
  * ({@link ESComponentRef}), every asset kind ({@code EsAssetTypeHandles}: the library path, a

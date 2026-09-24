@@ -109,24 +109,14 @@ public final class PrefabLoader {
     }
 
     /**
-     * A resolver's baked prefabs — every nested prefab placed — rebuilt when any file one was built
-     * from changes (doc 42 §4.2). {@link PrefabTemplates} over the files this class maps ids to.
-     *
-     * <p><b>An instance per resolver, not one static table.</b> The two sides of a single-player
-     * game each hold one, which is the same arrangement they had before this class existed — a
-     * shared table would put trees reachable from both sides behind one map, and the rule that keeps
-     * a template safe ("callers copy it; they never mutate it") is a comment rather than a
-     * structure. What is shared is the <i>code</i>.
-     *
-     * <p>⚠️ {@code lastModified} is second-granular on some filesystems, so two saves inside one
-     * second can leave the second one unseen until something else moves the timestamp. Worth knowing
-     * before spending an afternoon on "my edit did not take".
+     * One resolver's baked templates over the prefab files (doc 42 §4.2); one instance per side.
+     * ⚠️ {@code lastModified} can be second-granular: writes through {@link #write} invalidate at once,
+     * but two external saves within a second may go unseen.
      */
     public static final class Cache implements PrefabUtility.Library {
 
         private final PrefabTemplates templates = new PrefabTemplates(FILES);
 
-        /** The baked template for {@code id}, or null when there is none or it contains itself. */
         @Nullable
         @Override
         public ESObject template(ResourceLocation id) {
@@ -139,10 +129,7 @@ public final class PrefabLoader {
             return FILES.read(id);
         }
 
-        /**
-         * Writes {@code id}'s file and drops every template built from it at once — see
-         * {@link PrefabTemplates#invalidate}, and the warning on this class about timestamps.
-         */
+        /** Writes the file and drops every template built from it at once. */
         @Override
         public boolean write(ResourceLocation id, net.minecraft.nbt.CompoundTag file) {
             boolean written = new PrefabFile(fileFor(id)).writeTag(file);
@@ -290,11 +277,8 @@ public final class PrefabLoader {
     }
 
     /**
-     * Writes what an <b>import</b> produced for {@code id} — unless a person has saved that file,
-     * which is never overwritten ({@link PrefabFile#mayBeRegenerated}).
-     *
-     * <p>{@code build} runs only once the answer is yes, because building a character's tree is the
-     * expensive half of an import and most imports of a known model end here with "no".
+     * Writes an import's output for {@code id} unless a person saved that file ({@link PrefabFile#mayBeRegenerated}).
+     * {@code build} runs only when writing, since building is the expensive part.
      *
      * @return true when a file was written
      */

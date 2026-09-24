@@ -20,39 +20,26 @@ import java.util.UUID;
 import java.util.function.Predicate;
 
 /**
- * <b>A tree becoming an occurrence of a prefab</b> — Unity's {@code ConvertToPrefabInstance} and
- * {@code ReplacePrefabAssetOfPrefabInstance} with their settings (doc 42 §8). {@link PrefabUtility}
- * is the way in.
- *
- * <p>Both go the same way: a fresh occurrence of the prefab is placed, its objects are paired with
- * the tree's ({@link NameMatch}), and what the settings keep is carried onto the pairs. Whatever then
- * differs from the prefab is an override, worked out by {@link PrefabWriter} as for any occurrence —
- * nothing here decides what an override is. Every reference to one of the tree's objects, inside what
- * is carried over or anywhere else in the document, is re-pointed at its pair.
- *
- * <p>The tree itself is not touched: the work is done on a copy, and the caller swaps the new
- * occurrence in — and can swap the old tree back.
+ * Unity's {@code ConvertToPrefabInstance} and {@code ReplacePrefabAssetOfPrefabInstance} (doc 42 §8):
+ * place a fresh occurrence, pair its objects with the tree's ({@link NameMatch}), carry over what the
+ * settings keep and re-point references. Works on a copy; the caller swaps the result in.
  */
 final class PrefabConversion {
 
     private final ResourceLocation prefab;
-    /** the new occurrence */
     private final ESObject placed;
-    /** the copy of the tree being carried over; paths in the report are named from its top */
+    /** the copy being carried over; report paths are named from its top */
     private final ESObject from;
     /**
-     * Whether everything in the new occurrence is re-pointed at the end, or only what was carried over
-     * from the tree. A converted tree's ids are its own, which the prefab's data never names; a replaced
-     * occurrence's ids are derived from the old prefab's, and the new prefab may share some of those
-     * (one saved as a copy of the other) — its own data must not be read as naming the old one's.
+     * Whether to re-point the whole new occurrence or only what was carried over. A replaced occurrence's
+     * ids derive from the old prefab's, which the new prefab may share, so its own data must not be touched.
      */
     private final boolean repointEverything;
-    /** what was carried over and still names the tree's objects, when not everything is re-pointed */
     private final List<ESComponent> carriedComponents = new ArrayList<>();
     private final List<ESObject> carriedObjects = new ArrayList<>();
-    /** an object of the tree's → the id of its pair */
+    /** tree object id → its pair's id */
     private final Map<UUID, UUID> ids = new HashMap<>();
-    /** per object of the tree's (by its id), its components' ids → their pairs' */
+    /** tree object id → (component id → its pair's id) */
     private final Map<UUID, Map<UUID, UUID>> componentIds = new HashMap<>();
 
     private int paired;
@@ -74,7 +61,6 @@ final class PrefabConversion {
 
     // ---- ConvertToPrefabInstance ----
 
-    /** See {@link PrefabUtility#convertToPrefabInstance}. */
     static ConversionResult convert(ESObject plain, ResourceLocation prefab, ConvertToPrefabInstanceSettings settings,
                                     PrefabBaker.Templates templates) {
         if (plain.prefabLink() != null) {
@@ -85,10 +71,9 @@ final class PrefabConversion {
         if (placed == null) {
             return ConversionResult.refusal(prefab + " cannot be read");
         }
-        // a copy that keeps ids and nested prefabs: the tree stays whole, for an undo to put back
+        // a copy keeping ids and nested prefabs, so the original stays whole for undo
         ESObject from = baker.read(new PrefabWriter().writeDetached(plain));
-        // an object of a prefab nested in the tree is not the tree's to pair: it goes over with its
-        // occurrence, which keeps its link (Unity unpacks it first instead — see doc 42 §10)
+        // nested occurrences keep their link and go over whole (Unity unpacks them first, doc 42 §10)
         NameMatch match = NameMatch.of(from, placed, settings.objectMatchMode(), object -> object.prefabLink() == null);
         PrefabConversion conversion = new PrefabConversion(prefab, placed, from, true);
         conversion.noteAmbiguities(match);
@@ -108,7 +93,7 @@ final class PrefabConversion {
             } else {
                 conversion.sayValuesNotKept(ours, theirs, pairs);
                 if (ours == from) {
-                    // the prefab's values — but where the tree stood is its own, as in Unity
+                    // the prefab's values, but the tree keeps where it stood (as in Unity)
                     theirs.transform().localPosition().set(ours.transform().localPosition());
                     theirs.transform().localRotation().set(ours.transform().localRotation());
                     theirs.transform().localScale().set(ours.transform().localScale());
@@ -131,7 +116,6 @@ final class PrefabConversion {
         conversion.moveExtras(match, settings.objectsNotMatchedBecomesOverride());
         for (ESObject missing : match.toOnly) {
             if (!settings.prefabObjectsNotMatchedBecomesOverride()) {
-                // Unity: what the tree did not have appears
                 conversion.appeared.add(conversion.pathOf(missing));
                 continue;
             }
@@ -146,7 +130,7 @@ final class PrefabConversion {
         return conversion.finish(plain, settings.logInfo());
     }
 
-    /** With the prefab's values taken, each of the tree's that differs is not kept — said, value by value. */
+    /** Reports each of the tree's values that the prefab's value replaces. */
     private void sayValuesNotKept(ESObject ours, ESObject theirs, Map<ESComponent, ESComponent> pairs) {
         for (NbtPatch.Change change : NbtPatch.diff(theirs.ownProperties(), ours.ownProperties())) {
             boolean placement = ours == from && !change.path().isEmpty()
@@ -165,7 +149,6 @@ final class PrefabConversion {
 
     // ---- ReplacePrefabAssetOfPrefabInstance ----
 
-    /** See {@link PrefabUtility#replacePrefabAssetOfPrefabInstance}. */
     static ConversionResult replace(ESObject instanceRoot, ResourceLocation prefab, PrefabReplacingSettings settings,
                                     PrefabBaker.Templates templates) {
         Occurrence occurrence = Occurrence.of(instanceRoot);
@@ -173,16 +156,16 @@ final class PrefabConversion {
             return ConversionResult.refusal("'" + instanceRoot.name() + "' is not the top of a nested prefab");
         }
         if (instanceRoot.parent() == null) {
-            // Unity refuses a variant's root in Prefab Mode: the variant would stop being one of its base
+            // Unity refuses a variant's root in Prefab Mode
             return ConversionResult.refusal("'" + instanceRoot.name() + "' is the root of the prefab being edited, "
                     + "which is a variant of " + occurrence.handle.prefab() + "; what it is a variant of is not replaced");
         }
         if (occurrence.handle.prefab().equals(prefab)) {
-            return new ConversionResult(instanceRoot, null, null, List.of());   // Unity: the same asset changes nothing
+            return new ConversionResult(instanceRoot, null, null, List.of());
         }
         UUID instance = occurrence.handle.instance();
         PrefabBaker baker = new PrefabBaker(templates);
-        // the same occurrence, of another prefab: it keeps its identity
+        // same instance id: the occurrence keeps its identity
         ESObject placed = baker.place(PrefabInstanceRecord.of(prefab, instance));
         ESObject target = templates.template(prefab);
         if (placed == null || target == null) {
@@ -194,19 +177,18 @@ final class PrefabConversion {
             return ConversionResult.refusal(occurrence.handle.prefab() + " cannot be read");
         }
         PrefabConversion conversion = new PrefabConversion(prefab, placed, from, false);
-        // the two prefabs' objects paired by the names they have there: an occurrence renaming one of
-        // them does not make it another object
+        // pair the two prefabs by their own names, so an occurrence's renames do not break pairing
         NameMatch match = NameMatch.of(old.template, target, settings.objectMatchMode(), object -> true);
         conversion.noteAmbiguities(match);
         boolean keepValues = !settings.clears(PrefabOverridesOption.CLEAR_NON_DEFAULT_PROPERTY_OVERRIDES);
 
-        Map<ESObject, ESObject> live = new LinkedHashMap<>();   // the old occurrence's object → the new one's
+        Map<ESObject, ESObject> live = new LinkedHashMap<>();   // old occurrence's object → new one's
         Map<ESObject, Map<ESComponent, ESComponent>> components = new IdentityHashMap<>();
         Set<ESComponent> removedThere = Collections.newSetFromMap(new IdentityHashMap<>());
         match.pairs.forEach((source, now) -> {
             ESObject theirs = placed.findByUuid(PrefabBaker.xor(instance, now.uuid()));
             if (theirs == null) {
-                return;   // left out already, with an object above it
+                return;   // already left out with an ancestor
             }
             ESObject ours = old.liveOf(source.uuid());
             if (ours == null) {
@@ -227,7 +209,7 @@ final class PrefabConversion {
                 if (mine != null) {
                     pairs.put(mine, its);
                 } else if (!settings.clears(PrefabOverridesOption.CLEAR_REMOVED_COMPONENTS)) {
-                    removedThere.add(its);   // the occurrence took it off
+                    removedThere.add(its);
                 }
             });
             components.put(ours, pairs);
@@ -235,7 +217,7 @@ final class PrefabConversion {
         });
         live.forEach((ours, theirs) -> {
             ESObject source = old.sourceOf(ours);
-            // only what the occurrence changes: everything else is the new prefab's to say
+            // only what the occurrence changed; the rest is the new prefab's
             List<List<String>> own = new ArrayList<>();
             for (NbtPatch.Change change : NbtPatch.diff(source.ownProperties(), ours.ownProperties())) {
                 if (keepValues && ours != from) {
@@ -243,8 +225,7 @@ final class PrefabConversion {
                 }
             }
             if (ours == from) {
-                // the top's place and name are every occurrence's own (Unity's default overrides): where it
-                // stood it stays, whether or not that differed from the old prefab's root
+                // default overrides: the top keeps where it stood regardless
                 own.add(List.of("t"));
                 own.add(List.of("r"));
                 if (!settings.changeRootNameToAssetName()) {
@@ -271,8 +252,7 @@ final class PrefabConversion {
                     mine -> Occurrence.component(source, mine.id()) != null,
                     !settings.clears(PrefabOverridesOption.CLEAR_ADDED_COMPONENTS), removedThere::contains, false);
         });
-        // an object of the old prefab's the new one has no pair for: what the occurrence added to it goes
-        // with it, and is said to
+        // components added to an old-prefab object with no pair are lost; say so
         for (ESObject gone : match.fromOnly) {
             gone.forEachInSubtree(source -> {
                 ESObject ours = old.liveOf(source.uuid());
@@ -287,8 +267,7 @@ final class PrefabConversion {
                 }
             });
         }
-        // what the occurrence changed about something the new prefab does not have stays, unused — Unity
-        // deletes no property override from what is saved
+        // Unity deletes no property override: those without a counterpart stay, unused
         if (keepValues) {
             conversion.keepUnused(old, match, live, placed);
         }
@@ -299,9 +278,8 @@ final class PrefabConversion {
     }
 
     /**
-     * On the new occurrence, kept as unused — named by their old source ids, which the new prefab does
-     * not have: everything the old occurrence could not apply already, of every kind, and each of its
-     * changes to something the new prefab has no pair for.
+     * Keeps as unused, by their old source ids: what the old occurrence already could not apply, and each
+     * of its changes to something the new prefab has no pair for.
      */
     private void keepUnused(Occurrence old, NameMatch match, Map<ESObject, ESObject> live, ESObject newTop) {
         PrefabInstanceHandle handle = newTop.prefabLink().instance();
@@ -340,10 +318,7 @@ final class PrefabConversion {
         }
     }
 
-    /**
-     * What the occurrence added under each of its objects, moved over under the pair — or, for an
-     * object the new prefab has no pair for, under the new top, as Unity does.
-     */
+    /** Moves the occurrence's added objects under their parent's pair, or under the new top when there is none (as Unity). */
     private void moveAdded(Occurrence old, Map<ESObject, ESObject> live) {
         List<ESObject> tops = new ArrayList<>();
         from.forEachInSubtree(object -> {
@@ -369,7 +344,7 @@ final class PrefabConversion {
         return paths;
     }
 
-    // ---- the shared steps ----
+    // ---- shared steps ----
 
     private void noteAmbiguities(NameMatch match) {
         for (NameMatch.Ambiguity ambiguity : match.ambiguous) {
@@ -378,7 +353,6 @@ final class PrefabConversion {
         }
     }
 
-    /** Remembers a pair: references to {@code ours}, and to its paired components, go to {@code theirs} and its. */
     private void pair(ESObject ours, ESObject theirs, Map<ESComponent, ESComponent> components) {
         paired++;
         ids.put(ours.uuid(), theirs.uuid());
@@ -387,7 +361,7 @@ final class PrefabConversion {
         componentIds.put(ours.uuid(), byId);
     }
 
-    /** Which paths of a paired component of ours to carry over; null for all of it, empty for none. */
+    /** Which paths of a paired component to carry over; null for all, empty for none. */
     @FunctionalInterface
     private interface Carried {
         @Nullable
@@ -395,21 +369,17 @@ final class PrefabConversion {
     }
 
     /**
-     * {@code ours}'s components onto {@code theirs}: a paired one's data (all of it, or the paths
-     * {@code carried} says); one without a pair that is the tree's own — not {@code fromTheOldPrefab}
-     * — added after the nearest one before it that has one, when {@code keepAdded}; and each of
-     * theirs {@code leaveOut} says the tree did not have, taken off.
+     * Carries {@code ours}'s components onto {@code theirs}: paired data per {@code carried}; unpaired ones
+     * of the tree's own (not {@code fromTheOldPrefab}) added after their nearest paired predecessor when
+     * {@code keepAdded}; theirs that {@code leaveOut} names removed.
      *
-     * @param checkOrder whether the tree's order of the paired ones is the tree's own to lose — for a
-     *                   plain tree it is; an occurrence's order was its prefab's
+     * @param checkOrder report lost component order (a plain tree's order is its own; an occurrence's is its prefab's)
      */
     private void carryComponents(ESObject ours, ESObject theirs, Map<ESComponent, ESComponent> pairs, Carried carried,
                                  Predicate<ESComponent> fromTheOldPrefab, boolean keepAdded,
                                  Predicate<ESComponent> leaveOut, boolean checkOrder) {
         List<ESComponent> sources = new ArrayList<>(theirs.components());
-        // what the tree did not have goes first: one of the tree's own may be what took its place, and
-        // an object refuses a second of a kind that allows one — an animation blueprint where the
-        // import put an animation component is exactly that
+        // removals first: an added one may replace a removed one of a single-instance kind
         for (ESComponent its : sources) {
             if (leaveOut.test(its)) {
                 removedComponents.add(pathOf(ours) + ": " + its.type());
@@ -426,7 +396,7 @@ final class PrefabConversion {
                 if (paths == null) {
                     its.deserialize(mine.serialize());
                 } else if (!paths.isEmpty()) {
-                    // references re-pointed first, so the comparison is in the new occurrence's ids
+                    // compare in the new occurrence's ids
                     CompoundTag now = its.serialize();
                     CompoundTag wanted = ESReferences.remap(mine.serialize(), ids, componentIds);
                     its.deserialize(NbtPatch.apply(now, PrefabUtility.changesUnder(now, wanted, paths)).tag());
@@ -438,7 +408,7 @@ final class PrefabConversion {
                 continue;
             }
             if (fromTheOldPrefab.test(mine)) {
-                continue;   // the old prefab's, which the new one has no pair for: what it changed stays unused
+                continue;   // no pair in the new prefab: its changes stay unused
             }
             if (!keepAdded) {
                 notKept.add(pathOf(ours) + ": " + mine.type() + " — the prefab's object has none, and unmatched "
@@ -447,8 +417,7 @@ final class PrefabConversion {
             }
             CompoundTag envelope = ESObject.writeComponent(mine);
             if (Occurrence.component(theirs, mine.id()) != null) {
-                // a component id is only unique on its object, and the prefab's already has this one: the
-                // added one answers to another, and references to it follow
+                // component ids are only unique per object: give the added one a fresh id and re-point to it
                 UUID fresh = UUID.randomUUID();
                 envelope.putString("id", fresh.toString());
                 componentIds.computeIfAbsent(ours.uuid(), key -> new HashMap<>()).put(mine.id(), fresh);
@@ -495,10 +464,7 @@ final class PrefabConversion {
         }
     }
 
-    /**
-     * An object found under another parent than the one the prefab has it under — only matching by
-     * name finds one — is where the prefab has it now: an occurrence cannot move its prefab's objects.
-     */
+    /** Reports an object paired under a different parent (by-name matching): it stays where the prefab has it. */
     private void checkPlace(ESObject ours, ESObject theirs, Map<ESObject, ESObject> pairs) {
         if (ours == from || ours.parent() == null) {
             return;
@@ -511,10 +477,8 @@ final class PrefabConversion {
     }
 
     /**
-     * Every object of the tree without a pair, hanging off one with a pair: moved, whole, under that
-     * one's pair — after the pair of the nearest child before it that is also there, so it keeps its
-     * place among the prefab's — or, when {@code keep} is off, left behind. A paired object somewhere
-     * inside one (only when matching by name) does not go with it: its pair has what it said.
+     * Moves each unpaired tree object hanging off a paired one under that pair, after its nearest paired
+     * sibling; or reports it left behind when {@code keep} is off. Paired objects inside it stay behind.
      */
     private void moveExtras(NameMatch match, boolean keep) {
         Set<ESObject> extras = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -556,7 +520,6 @@ final class PrefabConversion {
         }
     }
 
-    /** Whether any object under {@code object} (of the prefab's side) is a pair of the tree's. */
     private boolean holdsAPair(ESObject object, NameMatch match) {
         Set<ESObject> theirs = Collections.newSetFromMap(new IdentityHashMap<>());
         theirs.addAll(match.pairs.values());
@@ -565,11 +528,7 @@ final class PrefabConversion {
         return found[0];
     }
 
-    /**
-     * Every reference to one of the tree's objects re-pointed at its pair — in what the new occurrence
-     * took from the tree, and in the rest of the document around the tree — and the occurrence put
-     * where the tree was.
-     */
+    /** Re-points references to the tree's objects (in the occurrence and the rest of the document) and swaps the occurrence in. */
     private ConversionResult finish(ESObject original, boolean log) {
         if (repointEverything) {
             placed.forEachInSubtree(object -> repoint(object.components(), null));
@@ -627,7 +586,7 @@ final class PrefabConversion {
         }
     }
 
-    /** Names from the top of whichever tree {@code object} is in, down to it. */
+    /** Slash path from the top of {@code object}'s tree ({@link #from} or {@link #placed}). */
     private String pathOf(ESObject object) {
         List<String> names = new ArrayList<>();
         for (ESObject at = object; at != null; at = at.parent()) {

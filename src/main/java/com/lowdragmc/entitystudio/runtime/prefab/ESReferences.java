@@ -13,55 +13,25 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * <b>Re-points every object reference in a piece of saved component data</b> — for the two operations
- * that give a tree's objects new ids: an author duplicating something, and a nested prefab being
- * placed inside another (doc 42 §2.6).
- *
- * <h2>Why on the saved data, and for every component at once</h2>
- *
- * <p>It used to be a method each component had to override, and remember to: a skinned mesh rewrote
- * its bones, a script its variables — and the Animation Blueprint, which holds the same kind of
- * variables, never did, so an object reference an author set on one pointed at nothing on every
- * entity in the world. A rule that has to be remembered per class is a rule some class forgets.
- *
- * <p>Working on the saved form instead reaches everything a component persists — annotated fields,
- * lists of them, and the hand-written maps under {@code _additional} — without the component doing
- * anything. It is the shape of Unreal's instancing graph, which re-points every object pointer that
- * names a subobject of the template, whoever holds it.
- *
- * <h2>What counts as a reference</h2>
- *
- * <p>A value that <b>is</b> the id of an object in the map: the string form ({@link ESObjectRef}
- * writes a bare uuid string) or the four-int form ({@code putUUID}, which {@link ESComponentRef} uses).
- * Nothing else is touched. That is an exact identity match on a 122-bit random value, not a guess —
- * a value that is not a reference cannot equal an object's uuid unless it was copied from it, which
- * is to say unless it is one.
+ * Re-points object references in saved component data, for every component at once (doc 42 §2.6) —
+ * the shape of Unreal's instancing graph. A reference is any value equal to a mapped object id, as a
+ * uuid string ({@link ESObjectRef}) or a 4-int array ({@link ESComponentRef}).
  */
 public final class ESReferences {
 
-    /** The length of {@code UUID.toString()}; anything else is not the string form of one. */
     private static final int UUID_STRING_LENGTH = 36;
 
     private ESReferences() {
     }
 
-    /**
-     * A copy of {@code data} with every reference to a key of {@code oldToNew} replaced by its value.
-     * The input is not modified — it is usually a template's, and a template is never written to.
-     */
+    /** A copy of {@code data} with every reference to a key of {@code oldToNew} replaced; the input is untouched. */
     public static CompoundTag remap(CompoundTag data, Map<UUID, UUID> oldToNew) {
         return (CompoundTag) remapTag(data, oldToNew, Map.of());
     }
 
     /**
-     * As {@link #remap(CompoundTag, Map)}, with components given new ids too — {@code components} is,
-     * per object's <b>old</b> id, each of its components' old id → new id.
-     *
-     * <p>Per object, because a component id is only unique on its object: a copy keeps its
-     * components' ids ({@link ESObject#copyWithNewIds}), so two objects of one tree can each hold a
-     * component with the same id, and a reference to one of them is told apart by the object it
-     * names. So the component half of an {@link ESComponentRef} — {@code {object, component}} — is
-     * re-pointed by the object it names, then the object half as any other reference.
+     * As above, also re-pointing {@link ESComponentRef} components: {@code components} maps each object's
+     * old id to its components' old → new ids (component ids are only unique per object).
      */
     public static CompoundTag remap(CompoundTag data, Map<UUID, UUID> oldToNew,
                                     Map<UUID, Map<UUID, UUID>> components) {
@@ -116,11 +86,7 @@ public final class ESReferences {
         }
     }
 
-    /**
-     * Which of {@code ids} {@code tag} refers to, by the same rule {@link #remap} re-points by —
-     * what an Apply asks before it writes a value into another prefab, which has none of the objects
-     * that are not its own.
-     */
+    /** Which of {@code ids} {@code tag} refers to, by the same rule as {@link #remap}. */
     public static Set<UUID> mentions(Tag tag, Set<UUID> ids) {
         Set<UUID> found = new LinkedHashSet<>();
         collectMentions(tag, ids, found);

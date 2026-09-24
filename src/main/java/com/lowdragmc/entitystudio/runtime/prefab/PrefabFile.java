@@ -26,22 +26,13 @@ public record PrefabFile(File file) {
     private static final String VERSION_KEY = "version";
     private static final String ROOT_KEY = "root";
     /**
-     * Present, and true, only on a file an import wrote and nobody has saved since.
-     *
-     * <p>It is what makes "regenerate an outdated import" safe. That rule used to be decided by the
-     * file's <b>path</b> — anything at a source's default id with an older version was rewritten from
-     * the model — and a path cannot tell an import's output from the prefab the author has spent a week
-     * on under the same name. So bumping {@link #VERSION} would have overwritten every one of those the
-     * next time its source was opened. The editor writes {@link #toTag}, which never carries this key,
-     * so the first save by a person is also what takes the file out of the importer's hands.
+     * True only on a file an import wrote and nobody has saved since; only such files may be regenerated.
+     * {@link #toTag} never writes it, so a person's first save takes the file out of the importer's hands.
      */
     private static final String GENERATED_KEY = "generated";
     /**
-     * 8 — a child entry may be a <b>nested prefab</b>: a record naming another prefab and how this
-     * occurrence of it differs, instead of a subtree (doc 42 §3). A build that does not know records
-     * would read one as a nameless object and drop it on its next save, so it has to refuse the file
-     * instead — which {@link #fromTag} does for any version above its own. (Components carry their
-     * own id since the same line of work; a build without them simply ignores the key.)
+     * 8 — a child entry may be a nested prefab record (doc 42 §3); older builds refuse the file rather
+     * than drop records on save.
      *
      * <p>7 — every distance in a tree is in blocks, because the import scale is baked <b>through</b> the
      * skeleton, the vertices and the clips rather than left on the rig's root joint. So a bone is a
@@ -53,26 +44,17 @@ public record PrefabFile(File file) {
      * <p>An older tree still loads. Its name references still resolve while nothing collides, and
      * unbound bones show as unbound in the inspector with a warning to match. An older file that an
      * import generated <b>and nobody has saved since</b> ({@link #GENERATED_KEY}) is regenerated
-     * instead, since re-deriving it costs nothing and leaving it would mean a character in its bind
-     * pose — or, worse, another model's geometry. A file a person saved is never regenerated.
+     * instead. A file a person saved is never regenerated.
      */
     public static final int VERSION = 8;
 
     /**
-     * <b>What an import writes, by generation</b> — apart from {@link #VERSION}, which is the format.
-     *
-     * <p>1 — a source's default prefab is a <b>variant</b> of its model prefab (doc 42 §8): a record
-     * of the model and nothing else, where it used to be a copy of the model's whole tree. A default
-     * an import wrote at an earlier generation and nobody has saved since is written again, as the
-     * variant; one a person saved never is.
+     * What an import writes, independent of the format {@link #VERSION}. 1 — a source's default prefab
+     * is a variant of its model prefab (doc 42 §8) instead of a copy.
      */
     public static final int IMPORT_GENERATION = 1;
     private static final String IMPORT_GENERATION_KEY = "importGeneration";
-    /**
-     * Present, and true, on a <b>model prefab</b>: what an import makes of a model, written again at
-     * every import — derived data, like the cache it is built from. Nobody edits one; a variant of it
-     * is what an author works on (doc 42 §8, Unity's model prefab).
-     */
+    /** True on a model prefab: rewritten by every import, never edited; authors work on a variant (doc 42 §8). */
     private static final String MODEL_KEY = "model";
 
     /** Display name: the file name without the extension. */
@@ -88,23 +70,16 @@ public record PrefabFile(File file) {
         return tag == null ? 0 : tag.getInt(VERSION_KEY);
     }
 
-    /** Whether an import wrote this file and nobody has saved it since. See {@link #GENERATED_KEY}. */
+    /** See {@link #GENERATED_KEY}. */
     public boolean isGenerated() {
         return isGenerated(readQuietly());
     }
 
-    /** Whether a saved prefab's tag is an import's output that nobody has saved since. */
     public static boolean isGenerated(@Nullable CompoundTag tag) {
         return tag != null && tag.getBoolean(GENERATED_KEY);
     }
 
-    /**
-     * <b>Whether an import may write this file</b>: when it does not exist, or when an import wrote it
-     * with an older {@link #VERSION} and nobody has saved it since.
-     *
-     * <p>Never a file a person saved, however old — that one is read and migrated instead
-     * ({@link #fromTag}), because it may be the only copy of their work.
-     */
+    /** Whether an import may write this file: absent, or generated at an older version/generation and never saved by a person. */
     public boolean mayBeRegenerated() {
         if (!file.isFile()) {
             return true;
@@ -114,25 +89,21 @@ public record PrefabFile(File file) {
                 && (tag.getInt(VERSION_KEY) < VERSION || tag.getInt(IMPORT_GENERATION_KEY) < IMPORT_GENERATION);
     }
 
-    /** Whether this is a model prefab — an import's derived output, see {@link #MODEL_KEY}. */
+    /** See {@link #MODEL_KEY}. */
     public boolean isModel() {
         CompoundTag tag = readQuietly();
         return tag != null && isModel(tag);
     }
 
-    /** Whether a saved prefab's tag is a model prefab's. */
     public static boolean isModel(@Nullable CompoundTag tag) {
         return tag != null && tag.getBoolean(MODEL_KEY);
     }
 
     /**
-     * A model prefab's saved form: {@code root} as a prefab, marked as an import's derived output.
-     * Whoever writes it compares first ({@code SourceCache}): written again only when what it says
-     * changed, so a re-import that changes nothing does not look like a changed source to every
-     * document holding a variant — and never over a file a person made at that path.
+     * A model prefab's saved form. Callers compare before writing, so an unchanged re-import does not
+     * look like a changed source.
      *
-     * @param source the model file it was imported from, as the source library names it — what "Open
-     *               Model" hands to the operating system (Unity opens an FBX in its external tool)
+     * @param source the imported model file, which "Open Model" hands to the OS
      */
     public static CompoundTag modelTag(ESObject root, String source) {
         CompoundTag tag = toTag(root);
@@ -144,7 +115,6 @@ public record PrefabFile(File file) {
 
     private static final String MODEL_SOURCE_KEY = "modelSource";
 
-    /** The model file a model prefab was imported from, or null for any other prefab. */
     @Nullable
     public static String modelSource(@Nullable CompoundTag tag) {
         return isModel(tag) && tag.contains(MODEL_SOURCE_KEY) ? tag.getString(MODEL_SOURCE_KEY) : null;
@@ -160,26 +130,23 @@ public record PrefabFile(File file) {
     }
 
     /**
-     * Reads the object tree with no library to place nested prefabs from: each one it holds becomes
-     * a stand-in that keeps its record. For a caller that only looks; anything that uses the tree
-     * reads it through {@link #readTree(PrefabBaker.Templates)}.
+     * Reads the tree without a library: nested prefabs become stand-ins. Use
+     * {@link #readTree(PrefabBaker.Templates)} for a tree that will be used.
      *
-     * @return null when the file is missing or unreadable — callers degrade rather than throw,
-     *         because a prefab referenced by an entity may simply not be installed on this client
+     * @return null when missing or unreadable
      */
     @Nullable
     public ESObject readTree() {
         return readTree(id -> null);
     }
 
-    /** Reads the object tree, placing every nested prefab it names from {@code templates}. */
     @Nullable
     public ESObject readTree(PrefabBaker.Templates templates) {
         CompoundTag tag = readTag();
         return tag == null ? null : fromTag(tag, templates);
     }
 
-    /** The file as saved, or null when it is missing or unreadable. */
+    /** Null when missing or unreadable. */
     @Nullable
     public CompoundTag readTag() {
         if (!file.isFile()) {
@@ -197,11 +164,7 @@ public record PrefabFile(File file) {
         return writeTag(toTag(root));
     }
 
-    /**
-     * Writes a tree <b>as an import's output</b>, which an import may later regenerate
-     * ({@link #mayBeRegenerated}). Only the importer calls this; anything a person saves goes
-     * through {@link #write} and loses the mark.
-     */
+    /** Writes an import's output, which a later import may regenerate. Importer only. */
     public boolean writeGenerated(ESObject root) {
         CompoundTag tag = toTag(root);
         tag.putBoolean(GENERATED_KEY, true);
@@ -209,7 +172,6 @@ public record PrefabFile(File file) {
         return writeTag(tag);
     }
 
-    /** Writes a prefab's saved form as it is — for an Apply, which has the tag already. */
     boolean writeTag(CompoundTag tag) {
         try {
             File parent = file.getParentFile();
@@ -236,24 +198,17 @@ public record PrefabFile(File file) {
     public static CompoundTag toTag(ESObject root) {
         CompoundTag tag = new CompoundTag();
         tag.putInt(VERSION_KEY, VERSION);
-        // every occurrence of a nested prefab as a record, not as the objects it placed (doc 42 §3)
         tag.put(ROOT_KEY, new PrefabWriter().write(root));
         return tag;
     }
 
-    /**
-     * The inverse, with no library to place nested prefabs from — each becomes a stand-in that keeps
-     * its record. See {@link #fromTag(CompoundTag, PrefabBaker.Templates)}.
-     */
+    /** The inverse, without a library: nested prefabs become stand-ins. */
     @Nullable
     public static ESObject fromTag(@Nullable CompoundTag tag) {
         return fromTag(tag, id -> null);
     }
 
-    /**
-     * The inverse: the tree, with every nested prefab placed from {@code templates}. Null for a tag
-     * that is not a prefab, or is from a build newer than this one.
-     */
+    /** Null for a tag that is not a prefab or is from a newer build. */
     @Nullable
     public static ESObject fromTag(@Nullable CompoundTag tag, PrefabBaker.Templates templates) {
         if (tag == null || !tag.contains(ROOT_KEY)) {

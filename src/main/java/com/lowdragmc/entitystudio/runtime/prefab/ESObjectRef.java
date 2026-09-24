@@ -14,10 +14,8 @@ import java.util.UUID;
  * something suitable. The point is that the dependency is visible in the inspector and settable by
  * dragging, instead of being inferred from where the object happens to sit.
  *
- * <p>Instantiating a prefab keeps every uuid ({@link ESObject#copy()}), so a reference needs no
- * rewriting: resolved against the instance's own root it finds the instance's own object, not the
- * template's. The operations that do hand out new uuids re-point references on the saved data, for
- * every component at once ({@link ESReferences}).
+ * <p>Instantiation keeps uuids, so a reference resolved against the instance's root finds the
+ * instance's object; operations minting new uuids re-point via {@link ESReferences}.
  */
 public final class ESObjectRef {
 

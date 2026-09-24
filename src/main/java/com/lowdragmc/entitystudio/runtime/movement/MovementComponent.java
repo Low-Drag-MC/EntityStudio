@@ -2888,8 +2888,7 @@ public abstract class MovementComponent extends ESComponent
      *
      * <p><b>At or below</b>, which is the inverse of how a producer finds its mover
      * ({@code getComponentInParent}) and therefore the same relation seen from the other end. Nested
-     * prefabs included, as in every search (doc 42 §7.1): a producer inside a nested model steers
-     * the character it is nested in.
+     * prefabs included.
      *
      * <p>Cached because this runs every tick on every driven mover and the walk is over objects, not
      * components. Invalidated by {@code structureEpoch}, which every path that attaches, detaches or
@@ -3840,10 +3839,8 @@ public abstract class MovementComponent extends ESComponent
      * which was the quiet failure the lookup was said to protect against.
      *
      * <p>This tree's, not the entity's: a sword mounted beside the character plays its own montages,
-     * and a montage of the <i>character's</i> travel must not be confused with one of them. A
-     * sword <i>nested</i> in the character is part of this tree (doc 42 §7.1), so a blueprint of its
-     * own is within reach; the first in document order is the one asked, and a tree's own blueprint
-     * sits on its root, which comes first.
+     * and a montage of the <i>character's</i> travel must not be confused with one of them.
+     * Within the tree the first blueprint in document order answers (the root's comes first).
      *
      * <p>⚠️ From the tree's <b>root</b>, not from this component's own object, which is the one
      * difference from {@link #bodyShape()}: a body shape belongs to whatever object carries the

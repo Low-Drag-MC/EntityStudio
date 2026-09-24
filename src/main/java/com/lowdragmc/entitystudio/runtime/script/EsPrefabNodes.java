@@ -54,8 +54,7 @@ import java.util.List;
  *
  * <p><b>The searches say which way they go.</b> {@code getComponentInChildren} and
  * {@code getComponentInParent} answer different questions — what is under me, what am I inside —
- * and are not interchangeable, even though neither stops at a nested prefab any more (doc 42 §7.1).
- * A node that searches upward says so in its name; the ones that search downward are the
+ * and are not interchangeable. A node that searches upward says so in its name; the ones that search downward are the
  * {@code Get ESComponent}s that already existed.
  */
 public final class EsPrefabNodes {

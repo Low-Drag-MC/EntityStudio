@@ -50,8 +50,8 @@ import java.util.function.BooleanSupplier;
  *
  * <p><b>Trees on one entity are not isolated from each other</b> — a pair of wings must be able to
  * read the boss's mover. That is {@link #entity()}, and it is the <i>only</i> route: a component
- * asking {@code owner().getComponentInChildren} is asking about its own tree — nested prefabs
- * included, since once read they are part of it (doc 42 §7.1) — while a component asking
+ * asking {@code owner().getComponentInChildren} is asking about its own tree, nested prefabs
+ * included, while a component asking
  * {@code tree().entity().find} is asking about the whole entity. Two different questions, two
  * different calls, neither one an accident of iteration.
  */
@@ -251,13 +251,10 @@ public final class PrefabInstance {
     }
 
     /**
-     * Puts {@code newRoot} where this document's root is — a variant's root, placed again by a Revert
-     * All, an Apply or its source changing (doc 42 §8). The old root leaves the tree the way a
-     * removed child does: its components are told they stopped, and nothing is destroyed, so an undo
-     * can swap it straight back.
+     * Replaces an edited document's root (a variant's root placed again). The old root is detached like a
+     * removed child, not destroyed, so undo can swap it back.
      *
-     * @throws IllegalStateException for a tree that is not a document being edited — a tree in the
-     *         world is rebuilt when its prefab changes, never re-rooted
+     * @throws IllegalStateException for a tree that is not a document being edited
      */
     public void swapRoot(ESObject newRoot) {
         if (!beingEdited || destroyed) {

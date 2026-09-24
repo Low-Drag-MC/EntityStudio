@@ -112,11 +112,7 @@ public final class PrefabAssets {
         @Nullable
         ESObject prefabTemplate(ResourceLocation ref);
 
-        /**
-         * The same prefabs as files that can be written back — what an Apply writes into and what
-         * dropping one prefab into another reads (doc 42 §6). Null where there is nothing to write
-         * to: a server, a test's library of trees.
-         */
+        /** The prefabs as writable files, for Apply and nesting (doc 42 §6); null where there are none (server, tests). */
         @Nullable
         default com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility.Library prefabLibrary() {
             return null;

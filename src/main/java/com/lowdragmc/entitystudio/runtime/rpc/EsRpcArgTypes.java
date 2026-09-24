@@ -20,17 +20,8 @@ import java.util.UUID;
  *
  * <h2>⚠️ A reference resolves against the RECEIVER's own tree</h2>
  *
- * <p>An {@link ESObjectRef} is a uuid within one prefab instance and an {@link ESComponentRef} adds
- * a component id within one object. Neither is a global address: every copy of a prefab — the
- * server's and the client's of one entity, and every other entity built from it — calls the same
- * object by the same id ({@code ESObject.copy}), so the same uuid on two entities is two different
- * objects. What crosses is therefore "the object at this place in <b>your</b> copy", which is exactly
- * right for the case these exist for — one prefab's script telling another copy of the same prefab
- * which of its own bones or components to act on — and wrong for "that object over there". For
- * that, send the {@link #ENTITY} as well and resolve the reference against its tree.
- *
- * <p>⚠️ That sentence was not true until copies kept their ids: each side used to re-mint every
- * uuid on its own copy, so a reference sent by one side named nothing the other side had.
+ * <p>{@link ESObjectRef} / {@link ESComponentRef} ids are the same in every copy of a prefab, so they
+ * mean "this place in <b>your</b> copy". To name an object of another entity, send its {@link #ENTITY} too.
  *
  * <p>{@link #ENTITY} itself is an id, resolved on arrival in the receiver's level. An entity that
  * has since died, or one the receiving client cannot see, arrives as null — which a handler has to
@@ -70,11 +61,7 @@ public final class EsRpcArgTypes {
                 if (object.isEmpty() || component.isEmpty()) {
                     return new ESComponentRef();
                 }
-                // ⚠️ Parsed leniently, like every other reader on this path. This runs inside the
-                // packet handler, where the rule is a log line and a dropped call rather than an
-                // exception ({@code RpcArgType.read}); letting UUID.fromString throw here let
-                // thirty-six bytes from a client take the connection down, on any script that
-                // happens to declare a component reference.
+                // lenient: this runs in the packet handler, where a malformed id must not throw
                 CompoundTag tag = new CompoundTag();
                 try {
                     // the same keys its own serialize() writes, so one reader serves both

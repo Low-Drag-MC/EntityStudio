@@ -284,7 +284,7 @@ MUTATIONS = [
     ("*PrefabNestingTest*",
      "a removed object is not written",
      NESTING + "PrefabWriter.java",
-     "                removedObjects.add(source.uuid());   // and everything under it goes with it",
+     "                removedObjects.add(source.uuid());   // its subtree goes with it",
      ""),
 
     ("*PrefabNestingTest*",
@@ -689,8 +689,8 @@ MUTATIONS = [
     ("*PrefabConversionTest*",
      "what the tree lacks is always left out, never allowed to appear",
      NESTING + "PrefabConversion.java",
-     "            if (!settings.prefabObjectsNotMatchedBecomesOverride()) {\n                // Unity: what the tree did not have appears",
-     "            if (false) {\n                // Unity: what the tree did not have appears"),
+     "            if (!settings.prefabObjectsNotMatchedBecomesOverride()) {\n                conversion.appeared.add(conversion.pathOf(missing));",
+     "            if (false) {\n                conversion.appeared.add(conversion.pathOf(missing));"),
 
     ("*PrefabConversionTest*",
      "an object of the prefab's that appears is not said to",
