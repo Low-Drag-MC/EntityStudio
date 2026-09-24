@@ -43,6 +43,11 @@ public class WallWalkScenario implements UIScenario {
     private static final String WALL_X = "es.wallwalk.wall_x";
     private static final String START_Z = "es.wallwalk.start_z";
     private static final String SAVED = "es.wallwalk.saved";
+    private static final String WITH_SHADOW = "es.wallwalk.with_shadow";
+    private static final String WITHOUT_SHADOW = "es.wallwalk.without_shadow";
+    private static final String CAMERA = "es.wallwalk.camera";
+    private static final String CAMERA_AFTER = "es.wallwalk.camera_after";
+    private static final String STILL_FRAMES = "es.wallwalk.still_frames";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -58,11 +63,20 @@ public class WallWalkScenario implements UIScenario {
                 .step("close the editor", ctx -> ctx.mc().setScreen(null));
 
         s.setGameMode(GameType.SURVIVAL)
-                .server("stand the player facing +z, a wall of stone two blocks east", sc -> {
+                .server("stand the player on the ground facing +z, a wall of stone two blocks east", sc -> {
                     ServerPlayer player = sc.player();
-                    player.connection.teleport(player.getX(), player.getY(), player.getZ(), 0f, 0f);
+                    // ⚠️ On the ground first. Whatever ran before may have left the player flying, and in
+                    // survival a player in the air falls — measured in a full sweep: it fell below the
+                    // wall built round where it had been, was pulled at it, passed under it and fell
+                    // along +x for good ("timed out waiting for: standing on the wall")
+                    player.getAbilities().flying = false;
+                    player.onUpdateAbilities();
+                    var ground = sc.level().getHeightmapPos(
+                            net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                            player.blockPosition());
+                    player.connection.teleport(player.getX(), ground.getY(), player.getZ(), 0f, 0f);
                     player.setDeltaMovement(0, 0, 0);
-                    BlockPos feet = player.blockPosition();
+                    BlockPos feet = BlockPos.containing(player.getX(), ground.getY(), player.getZ());
                     Map<BlockPos, BlockState> saved = new LinkedHashMap<>();
                     for (int y = 0; y <= 6; y++) {
                         for (int z = -3; z <= 6; z++) {
@@ -129,6 +143,62 @@ public class WallWalkScenario implements UIScenario {
                 return MovementModes.WALKING.equals(mover.state().modeId)
                         && Math.abs(ctx.mc().player.getX() - wall) < 1e-3;
             });
+            // ⭐ Its shadow is cast on the wall under its feet (TurnedShadow) — found by drawing the
+            // frame with shadows on and off, looking straight down the body's down from behind its
+            // head, so the wall is seen square on and the feet are in the middle of the screen.
+            // ⚠️⚠️ Only once the camera has stopped, and from the very same place both times: a body
+            // that has just stopped is still settling by a few ten-thousandths of a block, which
+            // moves every texel edge on the screen — measured, four million pixels changed between
+            // two frames 200 ms apart with nothing touched, round a shadow of twenty thousand. And in
+            // the middle only, on stone only, where the shadow is.
+            g.step("look down at the wall under the feet", ctx -> {
+                ctx.mc().player.setXRot(90f);
+                ctx.mc().options.entityShadows().set(true);
+            });
+            g.timeoutMs(15_000).waitUntil("the camera has come to rest", ctx -> cameraAtRest(ctx, 30));
+            g.step("remember the frame with the shadow", ctx -> {
+                ctx.put(WITH_SHADOW, EsUiTest.screenSnapshot());
+                ctx.put(CAMERA, cameraPose(ctx));
+            });
+            g.screenshot("wall_walk_shadow");
+            g.step("shadows off", ctx -> ctx.mc().options.entityShadows().set(false));
+            g.settleMs(200).step("and remember the frame without it", ctx -> {
+                ctx.put(WITHOUT_SHADOW, EsUiTest.screenSnapshot());
+                ctx.put(CAMERA_AFTER, cameraPose(ctx));
+                ctx.mc().options.entityShadows().set(true);
+                ctx.mc().player.setXRot(0f);
+            });
+            g.check("from the same place", ctx -> {
+                ctx.log("camera " + ctx.get(CAMERA) + " then " + ctx.get(CAMERA_AFTER));
+                return ctx.<String>get(CAMERA).equals(ctx.get(CAMERA_AFTER));
+            });
+            g.check("it casts its shadow on the wall it stands on", ctx -> {
+                int[] with = ctx.get(WITH_SHADOW);
+                int[] without = ctx.get(WITHOUT_SHADOW);
+                int width = ctx.mc().getMainRenderTarget().width;
+                int height = Math.min(with.length, without.length) / width;
+                int reach = height / 4;
+                int darker = 0;
+                int lighter = 0;
+                for (int y = height / 2 - reach; y < height / 2 + reach; y++) {
+                    for (int x = width / 2 - reach; x < width / 2 + reach; x++) {
+                        int i = y * width + x;
+                        if (!isStone(without[i])) {
+                            continue;
+                        }
+                        int difference = brightness(without[i]) - brightness(with[i]);
+                        if (difference > 15) {
+                            darker++;
+                        } else if (difference < -15) {
+                            lighter++;
+                        }
+                    }
+                }
+                // net of the pixels that got lighter: the arms sway on their own between two frames
+                // (measured, some five thousand either way), the shadow only ever darkens
+                ctx.log(darker + " stone pixels round the feet darker with the shadow, " + lighter + " lighter");
+                return darker - lighter > 8000;
+            });
             // ⚠️ NOT "and the server never corrected it". One process is two clocks here, and the
             // client's catches up in bursts: seven requests arrived in one server tick, the server
             // keeps four (ServerPrediction.MAX_PENDING) and the three it dropped were three ticks of
@@ -168,5 +238,40 @@ public class WallWalkScenario implements UIScenario {
     @Nullable
     private static MovementComponent serverMover(ServerContext sc) {
         return ESEntityRuntime.drivingMover(sc.player());
+    }
+
+    /** Where the camera is and which way it faces, exactly — the same string only if nothing moved. */
+    private static String cameraPose(TestContext ctx) {
+        var camera = ctx.mc().gameRenderer.getMainCamera();
+        var rotation = camera.rotation();
+        return camera.getPosition().x + "," + camera.getPosition().y + "," + camera.getPosition().z + " "
+                + rotation.x + "," + rotation.y + "," + rotation.z + "," + rotation.w;
+    }
+
+    /**
+     * Whether the camera has not moved for {@code frames} polls in a row — a poll is a frame. A body
+     * that has just stopped settles for a while by ten-thousandths of a block, which is nothing to
+     * look at and everything to a comparison of two frames.
+     */
+    private static boolean cameraAtRest(TestContext ctx, int frames) {
+        String now = cameraPose(ctx);
+        String before = ctx.get(CAMERA);
+        int still = now.equals(before) ? ctx.<Integer>get(STILL_FRAMES) + 1 : 0;
+        ctx.put(CAMERA, now);
+        ctx.put(STILL_FRAMES, still);
+        return still >= frames;
+    }
+
+    /** A captured pixel's brightness, 0..765 — the order its channels come in does not matter here. */
+    private static int brightness(int pixel) {
+        return (pixel & 0xFF) + ((pixel >> 8) & 0xFF) + ((pixel >> 16) & 0xFF);
+    }
+
+    /** Stone: grey, and darker than a cloud. */
+    private static boolean isStone(int pixel) {
+        int a = pixel & 0xFF;
+        int b = (pixel >> 8) & 0xFF;
+        int c = (pixel >> 16) & 0xFF;
+        return Math.abs(a - b) < 12 && Math.abs(b - c) < 12 && a + b + c < 450;
     }
 }

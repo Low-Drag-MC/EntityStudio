@@ -142,23 +142,28 @@ public class EntityRenderDispatcherMixin {
     }
 
     /**
-     * ⏳ No shadow under a turned body. Vanilla's is cast straight down onto the blocks below the
-     * feet, which for a body on a wall is the ledge under it and for a body on a ceiling is its own
-     * head; casting it along the body's down is a rewrite of {@code renderShadow} and is on doc 43's
-     * list. Nothing is better than something in the wrong place.
+     * <b>A turned body's shadow is cast along its down</b> ({@code TurnedShadow}), onto the wall or
+     * the ceiling it stands on. Vanilla's is cast straight down onto the blocks below the feet, which
+     * for a body on a wall is the ledge under it and for a body on a ceiling is its own head; and a
+     * body standing off the world's axes, or part way through turning, casts none — nothing is better
+     * than something in the wrong place.
      */
     @WrapOperation(method = "render",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;"
                     + "renderShadow(Lcom/mojang/blaze3d/vertex/PoseStack;"
                     + "Lnet/minecraft/client/renderer/MultiBufferSource;Lnet/minecraft/world/entity/Entity;"
                     + "FFLnet/minecraft/world/level/LevelReader;F)V"))
-    private void entitystudio$noShadowOffTheFloor(PoseStack stack, MultiBufferSource buffers, Entity entity,
-                                                  float weight, float partialTicks,
-                                                  net.minecraft.world.level.LevelReader level, float size,
-                                                  Operation<Void> original,
-                                                  @Share("frame") LocalRef<Quaternionf> turned) {
-        if (turned.get() == null) {
+    private void entitystudio$shadowDownTheBodysDown(PoseStack stack, MultiBufferSource buffers, Entity entity,
+                                                     float weight, float partialTicks,
+                                                     net.minecraft.world.level.LevelReader level, float size,
+                                                     Operation<Void> original,
+                                                     @Share("frame") LocalRef<Quaternionf> turned) {
+        Quaternionf frame = turned.get();
+        if (frame == null) {
             original.call(stack, buffers, entity, weight, partialTicks, level, size);
+        } else {
+            com.lowdragmc.entitystudio.client.render.TurnedShadow.render(stack, buffers, entity, weight,
+                    partialTicks, level, size, frame);
         }
     }
 

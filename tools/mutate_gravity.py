@@ -526,6 +526,91 @@ GAMETEST_MUTATIONS = [
      "            return;"),
 ]
 
+SHADOW = "src/main/java/com/lowdragmc/entitystudio/client/render/TurnedShadow.java"
+SHADOW_LAYERS = "src/main/java/com/lowdragmc/entitystudio/client/render/ShadowLayers.java"
+DISPATCHER_MIXIN = "src/main/java/com/lowdragmc/entitystudio/mixin/client/EntityRenderDispatcherMixin.java"
+
+MUTATIONS += [
+    ("*ShadowLayersTest*",
+     "feet a hair inside the face they stand on are floored into the layer below",
+     SHADOW_LAYERS,
+     "        double nudged = feet + 1.0E-4;",
+     "        double nudged = feet;"),
+
+    ("*ShadowLayersTest*",
+     "a face above the feet is shaded",
+     SHADOW_LAYERS,
+     "        return face <= Math.floor(nudged) && face >= Math.floor(nudged - reach);",
+     "        return face <= Math.floor(nudged) + 1 && face >= Math.floor(nudged - reach);"),
+
+    ("*ShadowLayersTest*",
+     "a shadow reaches down without end",
+     SHADOW_LAYERS,
+     "        return face <= Math.floor(nudged) && face >= Math.floor(nudged - reach);",
+     "        return face <= Math.floor(nudged);"),
+
+    ("*ShadowLayersTest*",
+     "feet a hair inside make the shadow darker than on the face",
+     SHADOW_LAYERS,
+     "        return Math.max(0.0, feet - face);",
+     "        return feet - face;"),
+]
+
+# (label, path, old, new) — one es_wall_walk each, headless
+UITEST_MUTATIONS = [
+    ("a turned body casts no shadow",
+     DISPATCHER_MIXIN,
+     "            com.lowdragmc.entitystudio.client.render.TurnedShadow.render(stack, buffers, entity, weight,\n"
+     "                    partialTicks, level, size, frame);",
+     ""),
+
+    ("a turned body's shadow is looked for from the block its feet floor into",
+     SHADOW,
+     "                    double depth = c == 0 ? -1.0 : reach + 1.0;",
+     "                    double depth = c == 0 ? 0.0 : reach + 1.0;"),
+]
+
+
+def run_wall_walk(_entry=None):
+    """One es_wall_walk through the parallel runner, headless; None when it passed (SURVIVED).
+
+    ⚠️ Seeded from the main checkout's client assets: a worktree's own `runs/` can be stale (see the
+    environment notes), and a scenario that dies on a missing asset reads as a mutation killed.
+    """
+    import subprocess
+    main_checkout = pathlib.Path(__file__).resolve().parents[1]
+    while main_checkout.parent.name == "worktrees":
+        main_checkout = main_checkout.parent.parent.parent
+    proc = subprocess.run(
+        _mod.launcher() + ["runParTest", "verifyParTest", "-PldTest=es_wall_walk", "-PldTestJobs=1",
+                           "-PldTestHeadless",
+                           "-PldMpSeedFrom=" + str(main_checkout / "runs" / "client" / "ldlib2"),
+                           "--console=plain"],
+        capture_output=True, **_mod.DECODE, timeout=1800)
+    text = proc.stdout + proc.stderr
+    if _mod.compile_failed(text):
+        return ["(COMPILE FAILED — the mutation is invalid, not killed)"]
+    report = pathlib.Path("build/ldlib2-uitest-par/report.txt")
+    said = report.read_text(encoding="utf-8", errors="replace") if report.is_file() else ""
+    if proc.returncode == 0 and "PASS (1/1" in said:
+        return None
+    lines = [line.strip() for line in said.splitlines() if "FAIL" in line or "ERR" in line]
+    return lines[:5] or ["(failed with no recognisable report)"]
+
+
+def main_uitest(only=None):
+    table = _mod.select(UITEST_MUTATIONS, only, 0)
+    if not table:
+        print("no uitest mutation label contains", repr(only))
+        return
+    fails = run_wall_walk()
+    if fails:
+        print("ABORTED: es_wall_walk does not pass unmutated:", *fails[:5], sep="\n  ")
+        return
+    print("baseline   green")
+    _mod.sweep(table, run_wall_walk, lambda entry: entry)
+
+
 main = _mod.main
 
 if __name__ == "__main__":
@@ -534,5 +619,7 @@ if __name__ == "__main__":
     only = _mod.argv_value("--only")
     if "--gametest" in sys.argv:
         _mod.main_gametest(only)
+    elif "--uitest" in sys.argv:
+        main_uitest(only)
     else:
         main(only)
