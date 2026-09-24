@@ -28,6 +28,10 @@ MOVER = "src/main/java/com/lowdragmc/entitystudio/runtime/movement/MovementCompo
 DRAWN = "src/main/java/com/lowdragmc/entitystudio/runtime/movement/DrawnFrame.java"
 DIRECTION = "src/main/java/com/lowdragmc/entitystudio/runtime/eventgraph/EsEventNodes.java"
 ENTITY_MIXIN = "src/main/java/com/lowdragmc/entitystudio/mixin/EntityMixin.java"
+LIVING_MIXIN = "src/main/java/com/lowdragmc/entitystudio/mixin/LivingEntityMixin.java"
+PROJECTILE_MIXIN = "src/main/java/com/lowdragmc/entitystudio/mixin/ProjectileMixin.java"
+ARROW_MIXIN = "src/main/java/com/lowdragmc/entitystudio/mixin/AbstractArrowMixin.java"
+THROWN_MIXIN = "src/main/java/com/lowdragmc/entitystudio/mixin/ThrowableProjectileMixin.java"
 
 # ⚠️ both: "*GravityTest*" does not match GravityFrameTest, and the first sweep of the R9.2 entries
 # ran without it — ten survivors that were the pattern, not the tests
@@ -482,6 +486,44 @@ GAMETEST_MUTATIONS = [
      MOVER,
      "            float blendTicks = entity.level().isClientSide ? upBlendTime * 20f : 1f;",
      "            float blendTicks = upBlendTime * 20f;"),
+
+    # ---- the vanilla that measures from the feet or the eyes the world's way up ----
+    ("a turned body's eyes are looked for at the height above its feet",
+     ENTITY_MIXIN,
+     "        return entitystudio$turnedUp() == null ? original.call(self) : self.getEyePosition().y;",
+     "        return original.call(self);"),
+
+    ("a turned body's eyes are looked for over its feet",
+     ENTITY_MIXIN,
+     "        return original.call(eye.x, y, eye.z);",
+     "        return original.call(x, y, z);"),
+
+    ("a turned body shoots by its angles the world's way up",
+     PROJECTILE_MIXIN,
+     "        Vector3f up = IESEntity.of(shooter).esTurnedUp();\n        if (up == null) {",
+     "        Vector3f up = IESEntity.of(shooter).esTurnedUp();\n        if (true) {"),
+
+    ("a turned body on the ground lends its shot its motion along its up",
+     PROJECTILE_MIXIN,
+     "        if (shooter.onGround()) {\n            carried.y = 0f;\n        }\n",
+     ""),
+
+    ("an arrow leaves a turned body from over its feet",
+     ARROW_MIXIN,
+     "        Vector3f up = IESEntity.of(owner).esTurnedUp();\n        if (up != null) {",
+     "        Vector3f up = IESEntity.of(owner).esTurnedUp();\n        if (false) {"),
+
+    ("a snowball leaves a turned body from over its feet",
+     THROWN_MIXIN,
+     "        Vector3f up = IESEntity.of(shooter).esTurnedUp();\n        if (up != null) {",
+     "        Vector3f up = IESEntity.of(shooter).esTurnedUp();\n        if (false) {"),
+
+    ("line of sight is from over the feet, turned or not",
+     LIVING_MIXIN,
+     "                && com.lowdragmc.entitystudio.runtime.entity.IESEntity.of(other).esTurnedUp() == null) {\n"
+     "            return;",
+     "                || true) {\n"
+     "            return;"),
 ]
 
 main = _mod.main

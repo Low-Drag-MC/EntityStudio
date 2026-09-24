@@ -4,6 +4,7 @@
   "package": "com.lowdragmc.entitystudio.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "AbstractArrowMixin",
     "EntityInvoker",
     "EntityMixin",
     "EntityTypeAccessor",
@@ -11,9 +12,11 @@
     "LivingEntityMixin",
     "PlayerInvoker",
     "PlayerMixin",
+    "ProjectileMixin",
     "ProjectileUtilMixin",
     "ServerInteractReachMixin",
-    "ServerLevelPartsAccessor"
+    "ServerLevelPartsAccessor",
+    "ThrowableProjectileMixin"
   ],
   "client": [
     "client.CameraMixin",

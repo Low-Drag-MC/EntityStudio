@@ -242,6 +242,21 @@ public interface IESEntity {
     }
 
     /**
+     * <b>This body's up, when something has turned it off the world's</b> — else null. The first
+     * question for the vanilla code that measures from a body's feet or its eyes the world's way up
+     * (doc 43), answered with a field read for every body nothing turned.
+     */
+    @Nullable
+    default org.joml.Vector3f esTurnedUp() {
+        MovementView frame = esBodyFrame();
+        if (frame == null) {
+            return null;
+        }
+        org.joml.Vector3f up = frame.upDirection(new org.joml.Vector3f());
+        return com.lowdragmc.entitystudio.core.movement.MovementUtils.isWorldUp(up) ? null : up;
+    }
+
+    /**
      * True when this entity carries anything at all — the cheap check before doing any work.
      *
      * <p>Genuinely cheap, and it has to be: this runs for every entity in the world every tick.

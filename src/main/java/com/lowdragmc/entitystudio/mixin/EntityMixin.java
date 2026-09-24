@@ -137,12 +137,7 @@ public abstract class EntityMixin implements IESEntity {
     @Unique
     @org.jetbrains.annotations.Nullable
     private org.joml.Vector3f entitystudio$turnedUp() {
-        var frame = entitystudio$bodyFrame;
-        if (frame == null) {
-            return null;
-        }
-        org.joml.Vector3f up = frame.upDirection(new org.joml.Vector3f());
-        return com.lowdragmc.entitystudio.core.movement.MovementUtils.isWorldUp(up) ? null : up;
+        return esTurnedUp();
     }
 
     /**
@@ -235,6 +230,31 @@ public abstract class EntityMixin implements IESEntity {
         callback.setReturnValue(new net.minecraft.world.phys.AABB(
                 box.x - box.reach(0), box.y - box.reach(1), box.z - box.reach(2),
                 box.x + box.reach(0), box.y + box.reach(1), box.z + box.reach(2)));
+    }
+
+    /**
+     * <b>The fluid over a turned body's eyes is the one at its eyes</b> (doc 43) — what drowning, a
+     * swimmer's breath and the fog under water all read ({@code updateFluidOnEyes}). Vanilla takes
+     * the feet's x and z and the eyes' height above them the world's way up: on a ceiling that is
+     * inside the ceiling, on a wall a body's length along it. Its fluid is still measured the world's
+     * way, as fluids are (see {@code MoveEnvSampler.sample}).
+     */
+    @WrapOperation(method = "updateFluidOnEyes",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;getEyeY()D"))
+    private double entitystudio$theEyesHeight(Entity self, Operation<Double> original) {
+        return entitystudio$turnedUp() == null ? original.call(self) : self.getEyePosition().y;
+    }
+
+    /** {@link #entitystudio$theEyesHeight}: and the block the eyes are in. */
+    @WrapOperation(method = "updateFluidOnEyes", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/core/BlockPos;containing(DDD)Lnet/minecraft/core/BlockPos;"))
+    private net.minecraft.core.BlockPos entitystudio$theBlockAtTheEyes(double x, double y, double z,
+                                                                      Operation<net.minecraft.core.BlockPos> original) {
+        if (entitystudio$turnedUp() == null) {
+            return original.call(x, y, z);
+        }
+        net.minecraft.world.phys.Vec3 eye = ((Entity) (Object) this).getEyePosition();
+        return original.call(eye.x, y, eye.z);
     }
 
     /**

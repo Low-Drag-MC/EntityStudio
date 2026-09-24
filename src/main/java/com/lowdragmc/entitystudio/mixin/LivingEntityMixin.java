@@ -61,6 +61,31 @@ public abstract class LivingEntityMixin {
     }
 
     /**
+     * <b>Line of sight is from eyes to eyes</b> (doc 43). Vanilla takes each body's feet and its eyes'
+     * height above them the world's way up, which for a body on a ceiling is inside the ceiling: it
+     * saw nothing and nothing saw it. Either body turned, both are asked where their eyes are.
+     */
+    @Inject(method = "hasLineOfSight", at = @At("HEAD"), cancellable = true)
+    private void entitystudio$eyesToEyes(net.minecraft.world.entity.Entity other,
+                                         org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> callback) {
+        LivingEntity self = (LivingEntity) (Object) this;
+        if (com.lowdragmc.entitystudio.runtime.entity.IESEntity.of(self).esTurnedUp() == null
+                && com.lowdragmc.entitystudio.runtime.entity.IESEntity.of(other).esTurnedUp() == null) {
+            return;
+        }
+        if (other.level() != self.level()) {
+            callback.setReturnValue(false);
+            return;
+        }
+        Vec3 from = self.getEyePosition();
+        Vec3 to = other.getEyePosition();
+        callback.setReturnValue(to.distanceTo(from) <= 128.0 && self.level().clip(
+                new net.minecraft.world.level.ClipContext(from, to, net.minecraft.world.level.ClipContext.Block.COLLIDER,
+                        net.minecraft.world.level.ClipContext.Fluid.NONE, self)).getType()
+                == net.minecraft.world.phys.HitResult.Type.MISS);
+    }
+
+    /**
      * <b>A driven body's stride is its mover's to step</b>, after it has moved the body — see the
      * class javadoc. Every vanilla call reaches here before the move and would feed the limbs a
      * stride of nothing, and a second one each tick besides.

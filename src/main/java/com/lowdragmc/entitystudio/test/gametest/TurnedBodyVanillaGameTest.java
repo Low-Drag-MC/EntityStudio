@@ -1,0 +1,186 @@
+package com.lowdragmc.entitystudio.test.gametest;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.movement.MoveEnv;
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.projectile.Arrow;
+import net.minecraft.world.entity.projectile.Snowball;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Vector3f;
+
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
+/**
+ * <b>The vanilla that measures from a body's feet or its eyes the world's way up, turned</b> (doc 43):
+ * where its eyes are under water, which way what it shoots goes and where it leaves from, what it can
+ * see and be seen from.
+ *
+ * <p>⚠️ Everything above y = 3, clear of the barriers GameTest rings every structure with at y = 1..2
+ * (see {@code WallWalkGameTest.buildWall}).
+ */
+@GameTestHolder(EntityStudio.MODID)
+public final class TurnedBodyVanillaGameTest {
+
+    private TurnedBodyVanillaGameTest() {
+    }
+
+    /** A pig pulled up to a ceiling whose underside is y = 7 over x 3..5, z 3..5, and standing on it. */
+    private static Pig onTheCeiling(GameTestHelper helper) {
+        for (int x = 3; x <= 5; x++) {
+            for (int z = 3; z <= 5; z++) {
+                helper.setBlock(new BlockPos(x, 7, z), Blocks.STONE);
+            }
+        }
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 4, 4));
+        MovementComponent mover = MoverPrefabs.give(pig);
+        mover.setGravityOverride(true, new Vector3f(0f, MoveEnv.VANILLA_GRAVITY, 0f));
+        for (int i = 0; i < 40; i++) {
+            ESGameTestHelpers.tick(pig);
+        }
+        assertEq(helper, "standing on the ceiling", MovementModes.WALKING, mover.state().modeId);
+        assertEq(helper, "feet on its underside", (double) helper.absolutePos(new BlockPos(0, 7, 0)).getY(),
+                pig.getY(), 1e-4);
+        return pig;
+    }
+
+    /**
+     * ⭐ A body on a ceiling has its eyes in the water that is at its eyes — a hand's breadth under
+     * the ceiling, where the world's way up would look inside the ceiling and find it dry. What
+     * drowning, a swimmer's breath and the fog under water read.
+     *
+     * <p>Real ticks, since that is where the eyes are looked for ({@code Entity.baseTick}); the water
+     * a sealed pocket round the head, so none of it runs off into the tests beside this one.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyOnACeilingHasItsEyesInTheWaterAtThem(GameTestHelper helper) {
+        Pig pig = onTheCeiling(helper);
+        BlockPos head = new BlockPos(4, 6, 4);
+        for (BlockPos side : new BlockPos[]{head.below(), head.east(), head.west(), head.north(), head.south()}) {
+            helper.setBlock(side, Blocks.STONE);
+        }
+        helper.setBlock(head, Blocks.WATER);
+        helper.runAfterDelay(3, () -> {
+            boolean wet = pig.isEyeInFluid(FluidTags.WATER);
+            helper.setBlock(head, Blocks.AIR);
+            assertTrue(helper, "its eyes are in the water", wet);
+            helper.succeed();
+        });
+    }
+
+    /**
+     * And on a wall, where its eyes are a body's length out from where its feet are: a body whose
+     * head is in a pool beside the wall has its eyes in the water, though under its feet the world's
+     * way up is dry.
+     *
+     * <p>⚠️ The pocket is sealed on the body's side by a sign, which water will not flow into and a
+     * body walks through: the body lies across two blocks, and the one at its feet has to stay dry.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyOnAWallHasItsEyesInTheWaterAtThem(GameTestHelper helper) {
+        for (int y = 3; y <= 7; y++) {
+            for (int z = 2; z <= 4; z++) {
+                helper.setBlock(new BlockPos(0, y, z), Blocks.STONE);
+            }
+        }
+        var body = helper.spawn(com.lowdragmc.entitystudio.runtime.entity.ESEntities.STUDIO_ENTITY.get(),
+                new BlockPos(3, 4, 3));
+        MovementComponent mover = MoverPrefabs.give(body);
+        mover.setGravityOverride(true, new Vector3f(-MoveEnv.VANILLA_GRAVITY, 0f, 0f));
+        for (int i = 0; i < 40; i++) {
+            ESGameTestHelpers.tick(body);
+        }
+        assertEq(helper, "standing on the wall", MovementModes.WALKING, mover.state().modeId);
+        BlockPos head = BlockPos.containing(body.getEyePosition());
+        BlockPos feet = body.blockPosition();
+        assertTrue(helper, "the eyes are a block out from the feet: " + helper.relativePos(head),
+                head.equals(feet.east()));
+
+        // water flows sideways and down, never up — so nothing over the head, where the body is
+        for (BlockPos side : new BlockPos[]{head.below(), head.east(), head.north(), head.south(), feet.below()}) {
+            helper.getLevel().setBlockAndUpdate(side, Blocks.STONE.defaultBlockState());
+        }
+        helper.getLevel().setBlockAndUpdate(feet, Blocks.OAK_SIGN.defaultBlockState());
+        helper.getLevel().setBlockAndUpdate(head, Blocks.WATER.defaultBlockState());
+        helper.runAfterDelay(3, () -> {
+            boolean wet = body.isEyeInFluid(FluidTags.WATER);
+            boolean feetDry = helper.getLevel().getFluidState(feet).isEmpty();
+            helper.getLevel().setBlockAndUpdate(head, Blocks.AIR.defaultBlockState());
+            assertTrue(helper, "the block at its feet is still dry", feetDry);
+            assertTrue(helper, "and its eyes are in the water", wet);
+            helper.succeed();
+        });
+    }
+
+    /**
+     * ⭐ What a body on a wall throws or shoots leaves from its eyes and goes where it looks — a
+     * snowball's and an arrow's start, and {@code shootFromRotation}'s direction, which vanilla works
+     * out with its own trigonometry the world's way up.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void whatABodyOnAWallShootsGoesWhereItLooks(GameTestHelper helper) {
+        for (int y = 3; y <= 7; y++) {
+            for (int z = 2; z <= 4; z++) {
+                helper.setBlock(new BlockPos(0, y, z), Blocks.STONE);
+            }
+        }
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(3, 4, 3));
+        MovementComponent mover = MoverPrefabs.give(pig);
+        mover.setGravityOverride(true, new Vector3f(-MoveEnv.VANILLA_GRAVITY, 0f, 0f));
+        for (int i = 0; i < 40; i++) {
+            ESGameTestHelpers.tick(pig);
+        }
+        assertEq(helper, "standing on the wall", MovementModes.WALKING, mover.state().modeId);
+        pig.setYRot(35f);
+        pig.setXRot(-20f);
+        Vec3 eye = pig.getEyePosition();
+        Vec3 look = pig.getLookAngle();
+
+        Snowball snowball = new Snowball(helper.getLevel(), pig);
+        assertEq(helper, "the snowball leaves from the eyes, a tenth down the body's down",
+                eye.x - 0.1, snowball.getX(), 1e-6);
+        assertEq(helper, "on the level of the eyes", eye.y, snowball.getY(), 1e-6);
+        // moving along the wall and pushing off it: what a body on the ground lends a shot is its
+        // motion across its up, and none of it along — vanilla's rule, about the body's up
+        pig.setDeltaMovement(0.5, 0.0, 0.2);
+        snowball.shootFromRotation(pig, pig.getXRot(), pig.getYRot(), 0f, 1.5f, 0f);
+        Vec3 expected = look.scale(1.5).add(0.0, 0.0, 0.2);
+        assertTrue(helper, "and goes where the pig looks, carried along the wall: "
+                        + snowball.getDeltaMovement() + " against " + expected,
+                snowball.getDeltaMovement().distanceTo(expected) < 1e-3);
+
+        Arrow arrow = new Arrow(helper.getLevel(), pig, new ItemStack(Items.ARROW), null);
+        assertEq(helper, "an arrow leaves from the eyes too", eye.x - 0.1, arrow.getX(), 1e-6);
+        helper.succeed();
+    }
+
+    /**
+     * A body on a ceiling is seen from the floor under it, and sees it: line of sight runs eyes to
+     * eyes, where the world's way up put the ceiling body's eyes inside the ceiling.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyOnACeilingIsSeenFromTheFloor(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Pig onTheCeiling = onTheCeiling(helper);
+        Pig onTheFloor = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+
+        assertTrue(helper, "seen from the floor", onTheFloor.hasLineOfSight(onTheCeiling));
+        assertTrue(helper, "and seeing it", onTheCeiling.hasLineOfSight(onTheFloor));
+        helper.succeed();
+    }
+}
