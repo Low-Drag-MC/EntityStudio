@@ -369,9 +369,9 @@ public final class SwordCharacterExample {
         // ⚠️⚠️⚠️ <b>The swing's damage is an effect now, not a node in the script.</b> It used to be
         // eight nodes at the bottom of the input graph — On Hit, a Has Authority branch, a payload
         // read, an Apply Damage — and the amount was typed twice, once into the window's payload and
-        // once into the node. Naming an effect on the window makes the hit BE the gameplay effect:
-        // the shipped formula reads the attacker's es:attack_power and the victim's es:armor, the
-        // window's payload rows arrive as its set-by-caller values, and the graph is not involved.
+        // once into the node. Naming an effect in the window's actions makes the hit BE the gameplay
+        // effect: the shipped formula reads the attacker's es:attack_power and the victim's es:armor,
+        // the window's Set By Caller rows arrive in its spec, and the graph is not involved.
         String damageRef = writeAsset(EffectResource.INSTANCE, name + "SwingDamage", swingDamage());
         String lightRef = writeLightMontage(name, set, clips, damageRef);
         boolean heavy = set.hasHeavy() && clips.has(set.heavy());
@@ -660,9 +660,10 @@ public final class SwordCharacterExample {
      * blade is fastest, sweeping the {@code es:attack} volume on the weapon joint through whatever
      * is in front of it.
      *
-     * <p>The damage rides on the notify as a payload row rather than in the script, so the number
-     * sits beside the animation it belongs to and a designer retuning a stage never opens a graph.
-     * {@code SwordInputExample} reads it back with {@code Get Hit Payload}.
+     * <p>What the hit does rides on the notify as its actions rather than in the script — the damage
+     * effect, and the two numbers as Set By Caller rows — so each number sits beside the animation it
+     * belongs to and a designer retuning a stage never opens a graph. {@code SwordInputExample} reads
+     * the launch height back with {@code Get Hit Set By Caller}.
      *
      * <p>⚠️ It is still a montage notify window: an Attack Window broadcasts its Name to the
      * montage's listeners exactly as {@code MontageNotifyWindow} does, so everything that watched
@@ -674,15 +675,15 @@ public final class SwordCharacterExample {
         float start = Math.max(0f, hit - HIT_LEAD);
         float length = Math.min(HIT_LENGTH, Math.max(0.05f, duration - start));
         AttackNotify attack = new AttackNotify(DAMAGE_WINDOW);
-        // ⚠️ The payload row stays, and is now the effect's set-by-caller: retuning a stage is still
-        // an edit on the montage beside the animation rather than a hunt through a script, and one
-        // effect asset serves all three stages.
-        attack.setPayload(CharacterExample.DAMAGE_KEY, String.valueOf(damage));
-        // written even when it is zero, so that a window which forgot to say is indistinguishable
-        // from one that said "no launch" — the graph's fallback is 0 either way, and an author
-        // reading the notify sees the knob rather than its absence
-        attack.setPayload(CharacterExample.LAUNCH_KEY, String.valueOf(launch));
-        attack.setEffect(damageRef);
+        // ⚠️ The number is a Set By Caller row on the window: retuning a stage is still an edit on the
+        // montage beside the animation rather than a hunt through a script, and one effect asset
+        // serves all three stages.
+        // written even when the launch is zero, so that a window which forgot to say is
+        // indistinguishable from one that said "no launch" — the graph's fallback is 0 either way,
+        // and an author reading the notify sees the knob rather than its absence
+        attack.actions().effect(damageRef)
+                .setByCaller(CharacterExample.DAMAGE_TAG, damage)
+                .setByCaller(CharacterExample.LAUNCH_TAG, launch);
         return NotifyEvent.state(0, sectionStart + start, length, 0, attack);
     }
 
@@ -693,7 +694,7 @@ public final class SwordCharacterExample {
      * is the split the whole layer is for: this asset says "a hit is attack power against armour",
      * and the montage says how hard each of the three stages hits.
      */
-    private static com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument swingDamage() {
+    static com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument swingDamage() {
         var document = new com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument();
         var row = new com.lowdragmc.entitystudio.gui.editor.effects.EffectExecutionRow();
         row.calculation = com.lowdragmc.entitystudio.core.effects.DamageExecution.ID;
@@ -711,8 +712,8 @@ public final class SwordCharacterExample {
      *
      * <p>Two and a bit blocks is a body clearly off the ground and still on the screen. The light
      * stages and the heavy carry a zero, which is what makes the finisher read as the end of a
-     * chain rather than as a fourth swing: the payload is the same on every window, and this is the
-     * one that is not nothing.
+     * chain rather than as a fourth swing: every window carries the row, and this is the one that is
+     * not nothing.
      */
     private static final float FINISHER_LAUNCH = 2.2f;
 
@@ -1300,24 +1301,7 @@ public final class SwordCharacterExample {
             throw new IllegalStateException("the importer produced nothing for " + source.fileName());
         }
         root.setParent(null, false);
-
-        boolean dressed = false;
-        for (SkinnedMeshRendererComponent renderer
-                : root.getComponentsInChildren(SkinnedMeshRendererComponent.class, new ArrayList<>())) {
-            if (renderer.owner() != null && bodyMesh.equals(renderer.owner().name())) {
-                String[] materials = renderer.materials();
-                if (materials.length == 0) {
-                    materials = new String[]{""};
-                }
-                materials[0] = skinRef;
-                renderer.setMaterials(materials);
-                dressed = true;
-            }
-        }
-        if (!dressed) {
-            throw new IllegalStateException("no mesh called '" + bodyMesh + "' under " + source.fileName()
-                    + " to put the skin on");
-        }
+        dress(root, source, bodyMesh, skinRef);
 
         AnimationComponent imported = root.getComponent(AnimationComponent.class);
         AnimationBlueprintComponent graph = new AnimationBlueprintComponent();
@@ -1384,6 +1368,30 @@ public final class SwordCharacterExample {
         return root;
     }
 
+    /**
+     * The body mesh's material slot gets the skin material, so the placeholder texture the file carries
+     * is never drawn — and the blade keeps its own.
+     */
+    static void dress(ESObject root, SourceModel source, String bodyMesh, String skinRef) {
+        boolean dressed = false;
+        for (SkinnedMeshRendererComponent renderer
+                : root.getComponentsInChildren(SkinnedMeshRendererComponent.class, new ArrayList<>())) {
+            if (renderer.owner() != null && bodyMesh.equals(renderer.owner().name())) {
+                String[] materials = renderer.materials();
+                if (materials.length == 0) {
+                    materials = new String[]{""};
+                }
+                materials[0] = skinRef;
+                renderer.setMaterials(materials);
+                dressed = true;
+            }
+        }
+        if (!dressed) {
+            throw new IllegalStateException("no mesh called '" + bodyMesh + "' under " + source.fileName()
+                    + " to put the skin on");
+        }
+    }
+
     /** How far the blade's volume reaches from the joint it hangs on, in blocks — see {@link #addBladeVolume}. */
     static final float BLADE_REACH = 0.9f;
 
@@ -1403,7 +1411,7 @@ public final class SwordCharacterExample {
      * <p>The volume is on the joint object itself, so the pose carries it: while a montage plays the
      * server evaluates that pose ({@link #buildPrefab}) and the volume is where the animation put it.
      */
-    private static void addBladeVolume(ESObject root, String upperBodyRoot, String bladeJoint) {
+    static void addBladeVolume(ESObject root, String upperBodyRoot, String bladeJoint) {
         Map<String, ESObject> byName = new LinkedHashMap<>();
         ESObject.collectByName(root, byName);
         ESObject joint = byName.get(bladeJoint);
@@ -1426,7 +1434,7 @@ public final class SwordCharacterExample {
      * @return the copy's reference, or the import's own when there is nothing to copy — a character
      *         without the table still plays, it just blends every bone alike
      */
-    private static String writeRig(String name, String importedRef, String upperBodyRoot) {
+    static String writeRig(String name, String importedRef, String upperBodyRoot) {
         Skeleton imported = AssetLookup.findByRef(SkeletonResource.INSTANCE, importedRef);
         if (imported == null) {
             EntityStudio.LOGGER.warn("[es] {} could not read its imported rig ({}), so it carries no {} table",

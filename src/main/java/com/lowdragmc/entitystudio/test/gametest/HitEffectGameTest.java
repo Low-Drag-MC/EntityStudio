@@ -1,45 +1,49 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.effects.DamageExecution;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.combat.AttackActions;
+import com.lowdragmc.entitystudio.runtime.combat.AttackInfo;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.combat.HitEvents;
-import com.lowdragmc.entitystudio.runtime.combat.HitPayload;
 import com.lowdragmc.entitystudio.runtime.combat.PlainBodyEffects;
-import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3f;
 
-import java.util.Map;
+import java.util.ArrayList;
+import java.util.List;
 
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 /**
- * <b>A swing that applies a gameplay effect</b> — doc 33 §21.
+ * <b>What a hit does</b> — an attack's actions (doc 33 §21, doc 41 §7.5).
  *
- * <p>The window names an effect; the hit <i>is</i> that effect. No graph, no {@code Apply Damage}
- * node, no number typed twice.
+ * <p>The attack names its effects; the hit <i>is</i> those effects. No graph, no {@code Apply Damage}
+ * node, no number typed twice: the numbers ride along as Set By Caller, what kind of blow it was as
+ * attack tags, and the two events go to whoever asked for them.
  *
  * <h2>⚠️ What is being tested, and where the seam is</h2>
  *
- * <p>The hits are <b>delivered through {@code HitEvents.sinkFor}</b> rather than produced by a real
- * sweep. That is deliberate and it is not a shortcut: the sink is exactly what an attack window
- * calls, and going through it proves the thing a hand-written call could not — that the ability
- * system is <b>found as a {@code HitReceiver} on the attacker's tree</b>. Whether a sweep finds the
- * right bodies is {@code AttackWindowGameTest}'s question and is answered there against a real
- * blade; re-deriving that scene here would test the sweep twice and this once.
+ * <p>The hits are <b>delivered through {@link HitEvents#dispatch}</b> rather than produced by a real
+ * sweep. That is deliberate and it is not a shortcut: dispatch is exactly what an attack's sink is, and
+ * going through it proves the thing a hand-written call could not — that the ability system is
+ * <b>found as a {@code HitReceiver} on the attacking body</b>. Whether a sweep finds the right bodies,
+ * and whether a window's actions reach its hits, are {@code AttackWindowGameTest}'s questions and are
+ * answered there against a real blade.
  */
 @GameTestHolder(EntityStudio.MODID)
 public class HitEffectGameTest {
@@ -54,8 +58,17 @@ public class HitEffectGameTest {
     private static final String SHOVE = "estest:hit_shove";
     /** Damage and explicitly no shove — a stab that plants them. */
     private static final String PLANTED = "estest:hit_planted";
-    /** One whose shove comes off the window's payload, like its damage. */
+    /** One whose shove comes off the attack's Set By Caller, like its damage. */
     private static final String CALLED_SHOVE = "estest:hit_called_shove";
+    /** Four more damage, but only from a blow tagged {@link #HEAVY}. */
+    private static final String HEAVY_ONLY = "estest:hit_heavy_only";
+
+    /** The tag the shipped formula reads its damage under. */
+    private static final GameplayTag DAMAGE = GameplayTag.of(DamageExecution.DAMAGE_CALLER);
+    private static final GameplayTag SHOVE_BY = GameplayTag.of("shove");
+    private static final GameplayTag HEAVY = GameplayTag.of("attack.heavy");
+    private static final GameplayTag HIT_LANDED = GameplayTag.of("event.hit.landed");
+    private static final GameplayTag HIT_TAKEN = GameplayTag.of("event.hit.taken");
 
     /** The whole content of a melee effect: run the shipped formula. */
     private static EffectDef strike() {
@@ -66,20 +79,28 @@ public class HitEffectGameTest {
     private static EffectDef withShove(String id, float shove) {
         return EffectDef.builder(id)
                 .execution(DamageExecution.ID)
-                .modifier(com.lowdragmc.entitystudio.core.effects.EffectModifier.of(
-                        AttributeSets.KNOCKBACK,
+                .modifier(EffectModifier.of(AttributeSets.KNOCKBACK,
                         com.lowdragmc.entitystudio.core.attributes.ModOp.ADD_BASE, shove))
                 .build();
     }
 
-    /** The same, reading the window's {@code shove} row instead of a constant. */
+    /** The same, reading the attack's {@code shove} number instead of a constant. */
     private static EffectDef calledShove() {
         return EffectDef.builder(CALLED_SHOVE)
                 .execution(DamageExecution.ID)
-                .modifier(com.lowdragmc.entitystudio.core.effects.EffectModifier.of(
-                        AttributeSets.KNOCKBACK,
+                .modifier(EffectModifier.of(AttributeSets.KNOCKBACK,
                         com.lowdragmc.entitystudio.core.attributes.ModOp.ADD_BASE,
-                        com.lowdragmc.entitystudio.core.effects.EffectMagnitude.setByCaller("shove")))
+                        com.lowdragmc.entitystudio.core.effects.EffectMagnitude.setByCaller(SHOVE_BY.name())))
+                .build();
+    }
+
+    /** Unreal's modifier {@code SourceTags}: the line only counts while the applier — here, the blow — is heavy. */
+    private static EffectDef heavyOnly() {
+        return EffectDef.builder(HEAVY_ONLY)
+                .modifier(new EffectModifier(com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(AttributeSets.DAMAGE),
+                        com.lowdragmc.entitystudio.core.attributes.ModOp.ADD_BASE,
+                        com.lowdragmc.entitystudio.core.effects.EffectMagnitude.constant(4f),
+                        GameplayTagContainer.of(HEAVY), GameplayTagContainer.EMPTY))
                 .build();
     }
 
@@ -92,12 +113,12 @@ public class HitEffectGameTest {
     /** Lasting and periodic: one health a second, the shape a plain body could not hold. */
     private static EffectDef plague() {
         return EffectDef.builder(PLAGUE).lasting(30f).every(1f, false)
-                .modifier(com.lowdragmc.entitystudio.core.effects.EffectModifier.of(
-                        AttributeSets.HEALTH, com.lowdragmc.entitystudio.core.attributes.ModOp.ADD_BASE, -1f))
+                .modifier(EffectModifier.of(AttributeSets.HEALTH,
+                        com.lowdragmc.entitystudio.core.attributes.ModOp.ADD_BASE, -1f))
                 .build();
     }
 
-    private record Fixture(net.minecraft.world.entity.Entity pig, AbilitySystemComponent system,
+    private record Fixture(Entity pig, AbilitySystemComponent system,
                            com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance tree) {
     }
 
@@ -111,6 +132,7 @@ public class HitEffectGameTest {
             case SHOVE -> withShove(SHOVE, 1.2f);
             case PLANTED -> withShove(PLANTED, 0f);
             case CALLED_SHOVE -> calledShove();
+            case HEAVY_ONLY -> heavyOnly();
             default -> null;
         });
         var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"), assets,
@@ -129,20 +151,34 @@ public class HitEffectGameTest {
         return new Fixture(pig, root.getComponent(AbilitySystemComponent.class), root.tree());
     }
 
-    /** A hit as an attack window produces one, carrying {@code payload}. */
-    private static Hit hit(Fixture from, Fixture on, HitPayload payload) {
-        return new Hit(from.pig, from.tree, null, "", on.pig, null,
-                Vec3.ZERO, new Vector3f(0, 0, 1), 0f, false,
-                payload, payload.tag(), 1, 0, true, true);
+    /** An attack that applies {@code effect} — none when empty — and carries {@code damage}. */
+    private static AttackActions doing(String effect, float damage) {
+        return doing(effect).setByCaller(DAMAGE, damage);
     }
 
-    /** Delivers it the way an attack window does — through the attacker's tree. */
-    private static void land(Fixture from, Hit hit) {
-        HitEvents.sinkFor(from.tree).onHit(hit);
+    /** An attack that applies {@code effect} and carries no numbers. */
+    private static AttackActions doing(String effect) {
+        AttackActions actions = new AttackActions();
+        return effect.isEmpty() ? actions : actions.effect(effect);
+    }
+
+    /** A hit as an attack produces one, on {@code target}'s body, by the server. */
+    private static Hit hit(Fixture from, Entity target, AttackActions actions) {
+        return hit(from, target, actions, true);
+    }
+
+    private static Hit hit(Fixture from, Entity target, AttackActions actions, boolean authority) {
+        return Hit.on(target, null, target.position(), new Vector3f(0, 0, 1), false,
+                new AttackInfo(from.pig, from.tree, "Slash", 1, 0, actions, authority));
+    }
+
+    /** Delivers it the way an attack does: both sides, the bus, then the attacker's receiver. */
+    private static void land(Hit hit) {
+        HitEvents.dispatch(hit);
     }
 
     /**
-     * ⭐ <b>The exit gate.</b> A window that names an effect applies it, and the payload's numbers
+     * ⭐ <b>The exit gate.</b> An attack that names an effect applies it, and its Set By Caller numbers
      * are what the formula reads.
      */
     @GameTest(template = "empty")
@@ -153,11 +189,10 @@ public class HitEffectGameTest {
         victim.system.attributes().setBase(AttributeSets.ARMOR, 2f);
         float before = ((LivingEntity) victim.pig).getHealth();
 
-        // ⚠️ damage=7 comes off the WINDOW's payload, which is how one effect asset serves a light
-        // swing and a heavy one — the shipped formula reads the caller's number before it falls back
-        // to the attacker's attack power.
-        land(attacker, hit(attacker, victim,
-                new HitPayload("Slash", STRIKE, Map.of(DamageExecution.DAMAGE_CALLER, "7"))));
+        // ⚠️ damage=7 comes off the ATTACK, which is how one effect asset serves a light swing and a
+        // heavy one — the shipped formula reads the caller's number before it falls back to the
+        // attacker's attack power.
+        land(hit(attacker, victim.pig, doing(STRIKE, 7f)));
 
         assertEq(helper, "seven minus the victim's armour reached the health bar", 5f,
                 before - ((LivingEntity) victim.pig).getHealth(), EPS);
@@ -165,7 +200,7 @@ public class HitEffectGameTest {
     }
 
     /**
-     * ⚠️⚠️ The pair: a window with <b>no</b> effect named still delivers its hit and applies nothing.
+     * ⚠️⚠️ The pair: an attack with <b>no</b> effect named still delivers its hit and applies nothing.
      * Both shapes are ordinary — a hit that opens a parry window does not want an effect.
      */
     @GameTest(template = "empty")
@@ -175,10 +210,28 @@ public class HitEffectGameTest {
         Fixture victim = victim(helper);
         float before = ((LivingEntity) victim.pig).getHealth();
 
-        land(attacker, hit(attacker, victim,
-                new HitPayload("Slash", "", Map.of(DamageExecution.DAMAGE_CALLER, "7"))));
+        land(hit(attacker, victim.pig, doing("", 7f)));
 
         assertEq(helper, "nothing landed", before, ((LivingEntity) victim.pig).getHealth(), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>Every effect in the list lands</b>, each with the attack's numbers — the damage and the
+     * burning are two assets, and one blow brings both.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void everyEffectInTheListLands(GameTestHelper helper) {
+        Fixture attacker = attacker(helper);
+        Fixture victim = victim(helper);
+        float before = ((LivingEntity) victim.pig).getHealth();
+
+        land(hit(attacker, victim.pig, doing(STRIKE, 3f).effect(IGNITE)));
+
+        assertEq(helper, "the damage landed", 3f, before - ((LivingEntity) victim.pig).getHealth(), EPS);
+        assertTrue(helper, "and so did the burning",
+                victim.system.ownedTags().hasTag(GameplayTag.of(BURNING)));
         helper.succeed();
     }
 
@@ -186,7 +239,7 @@ public class HitEffectGameTest {
      * ⚠️⚠️⚠️ <b>Resolved in the attacker's library, which it is by construction.</b> The victim here
      * has no library at all — a mob from another mod — and the attack still exists. This is the M2 /
      * M3a / M3c bug ("who you hit decides whether your attack exists") in the one place it cannot be
-     * written, because {@code sinkFor} finds the receivers on the <i>attacking</i> tree.
+     * written, because {@code HitEvents} runs the actions on the <i>attacking</i> body.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -197,8 +250,7 @@ public class HitEffectGameTest {
                 victim.tree.assets().effect(STRIKE) == null);
         float before = ((LivingEntity) victim.pig).getHealth();
 
-        land(attacker, hit(attacker, victim,
-                new HitPayload("Slash", STRIKE, Map.of(DamageExecution.DAMAGE_CALLER, "4"))));
+        land(hit(attacker, victim.pig, doing(STRIKE, 4f)));
 
         assertEq(helper, "and the attack happened anyway", 4f,
                 before - ((LivingEntity) victim.pig).getHealth(), EPS);
@@ -212,11 +264,114 @@ public class HitEffectGameTest {
         Fixture attacker = attacker(helper);
         Fixture victim = victim(helper);
 
-        land(attacker, hit(attacker, victim, new HitPayload("Slash", IGNITE, Map.of())));
+        land(hit(attacker, victim.pig, doing(IGNITE)));
 
         assertTrue(helper, "the effect's tag is on the victim",
                 victim.system.ownedTags().hasTag(GameplayTag.of(BURNING)));
         helper.succeed();
+    }
+
+    /**
+     * ⭐⭐⭐ <b>An attack's tags are the blow's</b> — Unreal's {@code DynamicAssetTags}: a modifier that
+     * only counts from a heavy source counts for a blow tagged {@code attack.heavy}, and does not for
+     * the same effect from a light one. One asset, two blows, told apart by nothing but the attack.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anAttacksTagsAreWhatTheEffectsRequirementsSee(GameTestHelper helper) {
+        Fixture attacker = attacker(helper);
+        Fixture victim = victim(helper);
+        LivingEntity body = (LivingEntity) victim.pig;
+        float before = body.getHealth();
+
+        land(hit(attacker, victim.pig, doing(HEAVY_ONLY)));
+        assertEq(helper, "a light blow does not qualify", before, body.getHealth(), EPS);
+
+        body.invulnerableTime = 0;
+        land(hit(attacker, victim.pig, doing(HEAVY_ONLY).attackTag(HEAVY)));
+        assertEq(helper, "a heavy one does", 4f, before - body.getHealth(), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>The two events go where they say</b> — Unreal's {@code SendGameplayEventToActor} to the
+     * attacker and to the one hit, carrying the blow's tags as the instigator's and the hit as its
+     * target data: what a combo counter waits on, and what a hit reaction is triggered by.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theAttacksEventsReachTheAttackerAndTheOneHit(GameTestHelper helper) {
+        Fixture attacker = attacker(helper);
+        Fixture victim = victim(helper);
+        List<GameplayEventData> landed = new ArrayList<>();
+        List<GameplayEventData> taken = new ArrayList<>();
+        var toAttacker = attacker.system.addEventListener(HIT_LANDED, landed::add);
+        var toVictim = victim.system.addEventListener(HIT_TAKEN, taken::add);
+        try {
+            land(hit(attacker, victim.pig, doing("").attackTag(HEAVY)
+                    .eventToInstigator(HIT_LANDED).eventToTarget(HIT_TAKEN)));
+        } finally {
+            attacker.system.removeEventListener(toAttacker);
+            victim.system.removeEventListener(toVictim);
+        }
+
+        assertEq(helper, "the attacker heard it landed, once", 1, landed.size());
+        assertEq(helper, "the one hit heard it arrive, once", 1, taken.size());
+        GameplayEventData event = taken.getFirst();
+        assertTrue(helper, "from the attacker", event.instigator() == attacker.pig);
+        assertTrue(helper, "on the victim", event.target() == victim.pig);
+        assertTrue(helper, "tagged as the blow was", event.instigatorTags().hasTag(HEAVY));
+        assertTrue(helper, "carrying the hit", event.targetData() != null && event.targetData().hit() != null);
+        assertTrue(helper, "and the attacker's copy is the same blow", landed.getFirst().instigatorTags().hasTag(HEAVY));
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐⭐ <b>A hit a shield stopped does nothing but tell both sides</b> — the gate's parry: the guard
+     * takes none of the blow it blocked, and neither event goes out. What it does about the block is its
+     * {@code On Take Hit}'s, and the attacker's recoil is its {@code On Hit}'s.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBlockedHitRunsNoneOfTheAttacksActions(GameTestHelper helper) {
+        Fixture attacker = attacker(helper);
+        Fixture victim = victim(helper);
+        float before = ((LivingEntity) victim.pig).getHealth();
+        List<GameplayEventData> taken = new ArrayList<>();
+        var toVictim = victim.system.addEventListener(HIT_TAKEN, taken::add);
+        List<Boolean> told = new ArrayList<>();
+        var defender = com.lowdragmc.entitystudio.runtime.collision.Body.of(victim.pig).onTakeHit(h -> told.add(h.blocked()));
+        try {
+            land(blocked(attacker, victim.pig, doing(STRIKE, 7f).eventToTarget(HIT_TAKEN)));
+        } finally {
+            victim.system.removeEventListener(toVictim);
+            defender.close();
+        }
+
+        assertEq(helper, "the defender was told it blocked", List.of(true), told);
+        assertEq(helper, "and took none of it", before, ((LivingEntity) victim.pig).getHealth(), EPS);
+        assertEq(helper, "and heard no event", 0, taken.size());
+        helper.succeed();
+    }
+
+    /** ⚠️ And the switch that makes a guard break: the same blocked blow, told to land anyway. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aGuardBreakLandsThroughTheBlock(GameTestHelper helper) {
+        Fixture attacker = attacker(helper);
+        Fixture victim = victim(helper);
+        float before = ((LivingEntity) victim.pig).getHealth();
+
+        land(blocked(attacker, victim.pig, doing(STRIKE, 7f).whenBlocked(true)));
+
+        assertEq(helper, "the whole blow landed", 7f, before - ((LivingEntity) victim.pig).getHealth(), EPS);
+        helper.succeed();
+    }
+
+    /** The same hit, on a part that said Block. */
+    private static Hit blocked(Fixture from, Entity target, AttackActions actions) {
+        return Hit.on(target, null, target.position(), new Vector3f(0, 0, 1), true,
+                new AttackInfo(from.pig, from.tree, "Slash", 1, 0, actions, true));
     }
 
     /**
@@ -237,11 +392,7 @@ public class HitEffectGameTest {
         Fixture victim = victim(helper);
         float before = ((LivingEntity) victim.pig).getHealth();
 
-        Hit fromAClient = new Hit(attacker.pig, attacker.tree, null, "", victim.pig, null,
-                Vec3.ZERO, new Vector3f(0, 0, 1), 0f, false,
-                new HitPayload("Slash", STRIKE, Map.of(DamageExecution.DAMAGE_CALLER, "7")),
-                "Slash", 1, 0, true, false);
-        land(attacker, fromAClient);
+        land(hit(attacker, victim.pig, doing(STRIKE, 7f), false));
 
         assertEq(helper, "nothing landed", before, ((LivingEntity) victim.pig).getHealth(), EPS);
         helper.succeed();
@@ -264,10 +415,7 @@ public class HitEffectGameTest {
         plain.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR).setBaseValue(3d);
         float before = plain.getHealth();
 
-        land(attacker, new Hit(attacker.pig, attacker.tree, null, "", plain, null,
-                Vec3.ZERO, new Vector3f(0, 0, 1), 0f, false,
-                new HitPayload("Slash", STRIKE, Map.of(DamageExecution.DAMAGE_CALLER, "9")),
-                "Slash", 1, 0, true, true));
+        land(hit(attacker, plain, doing(STRIKE, 9f)));
 
         assertEq(helper, "nine minus the zombie's own three", 6f, before - plain.getHealth(), EPS);
         helper.succeed();
@@ -285,9 +433,7 @@ public class HitEffectGameTest {
         Fixture attacker = attacker(helper);
         var plain = withPlayerHealth(pig(helper, new BlockPos(5, 2, 5)));
 
-        land(attacker, new Hit(attacker.pig, attacker.tree, null, "", plain, null,
-                Vec3.ZERO, new Vector3f(0, 0, 1), 0f, false,
-                new HitPayload("Slash", IGNITE, Map.of()), "Slash", 1, 0, true, true));
+        land(hit(attacker, plain, doing(IGNITE)));
 
         var parked = PlainBodyEffects.of(plain);
         assertTrue(helper, "the pig is carrying it", parked != null);
@@ -310,9 +456,7 @@ public class HitEffectGameTest {
         Fixture attacker = attacker(helper);
         var plain = withPlayerHealth(pig(helper, new BlockPos(5, 2, 5)));
 
-        land(attacker, new Hit(attacker.pig, attacker.tree, null, "", plain, null,
-                Vec3.ZERO, new Vector3f(0, 0, 1), 0f, false,
-                new HitPayload("Slash", IGNITE, Map.of()), "Slash", 1, 0, true, true));
+        land(hit(attacker, plain, doing(IGNITE)));
         assertTrue(helper, "parked", PlainBodyEffects.of(plain) != null);
 
         // 30 s at a twentieth of a second each, and one more to notice
@@ -338,9 +482,7 @@ public class HitEffectGameTest {
         Fixture attacker = attacker(helper);
         var plain = withPlayerHealth(pig(helper, new BlockPos(5, 2, 5)));
 
-        land(attacker, new Hit(attacker.pig, attacker.tree, null, "", plain, null,
-                Vec3.ZERO, new Vector3f(0, 0, 1), 0f, false,
-                new HitPayload("Slash", IGNITE, Map.of()), "Slash", 1, 0, true, true));
+        land(hit(attacker, plain, doing(IGNITE)));
         var parked = PlainBodyEffects.of(plain);
         assertTrue(helper, "parked", parked != null);
 
@@ -367,9 +509,7 @@ public class HitEffectGameTest {
         // absolute count reads whatever the neighbours happen to have parked.
         int before = PlainBodyEffects.count(helper.getLevel());
 
-        land(attacker, new Hit(attacker.pig, attacker.tree, null, "", plain, null,
-                Vec3.ZERO, new Vector3f(0, 0, 1), 0f, false,
-                new HitPayload("Slash", IGNITE, Map.of()), "Slash", 1, 0, true, true));
+        land(hit(attacker, plain, doing(IGNITE)));
         assertEq(helper, "parked", before + 1, PlainBodyEffects.count(helper.getLevel()));
 
         plain.discard();
@@ -393,9 +533,7 @@ public class HitEffectGameTest {
         var plain = withPlayerHealth(pig(helper, new BlockPos(5, 2, 5)));
         float before = plain.getHealth();
 
-        land(attacker, new Hit(attacker.pig, attacker.tree, null, "", plain, null,
-                Vec3.ZERO, new Vector3f(0, 0, 1), 0f, false,
-                new HitPayload("Slash", PLAGUE, Map.of()), "Slash", 1, 0, true, true));
+        land(hit(attacker, plain, doing(PLAGUE)));
 
         // a second and a bit, so the bite at one second has certainly landed
         for (int tick = 0; tick < 21; tick++) {
@@ -425,10 +563,7 @@ public class HitEffectGameTest {
         // ordinary, and the answer is to do nothing rather than to reach for numbers it has not got.
         var arrow = helper.spawn(net.minecraft.world.entity.EntityType.ARROW, new BlockPos(5, 2, 5));
 
-        land(attacker, new Hit(attacker.pig, attacker.tree, null, "", arrow, null,
-                Vec3.ZERO, new Vector3f(0, 0, 1), 0f, false,
-                new HitPayload("Slash", STRIKE, Map.of(DamageExecution.DAMAGE_CALLER, "9")),
-                "Slash", 1, 0, true, true));
+        land(hit(attacker, arrow, doing(STRIKE, 9f)));
 
         assertTrue(helper, "it is still there and nothing threw", arrow.isAlive());
         helper.succeed();
@@ -457,8 +592,7 @@ public class HitEffectGameTest {
         Fixture victim = victim(helper);
         still(victim);
 
-        land(attacker, hit(attacker, victim,
-                new HitPayload("Slash", STRIKE, Map.of(DamageExecution.DAMAGE_CALLER, "3"))));
+        land(hit(attacker, victim.pig, doing(STRIKE, 3f)));
 
         assertEq(helper, "vanilla's own four tenths", 0.4f, shove(victim), 1e-3f);
         helper.succeed();
@@ -478,8 +612,7 @@ public class HitEffectGameTest {
         Fixture victim = victim(helper);
         still(victim);
 
-        land(attacker, hit(attacker, victim,
-                new HitPayload("Slash", SHOVE, Map.of(DamageExecution.DAMAGE_CALLER, "3"))));
+        land(hit(attacker, victim.pig, doing(SHOVE, 3f)));
 
         assertEq(helper, "exactly what was asked for, not that plus vanilla's", 1.2f,
                 shove(victim), 1e-3f);
@@ -498,8 +631,7 @@ public class HitEffectGameTest {
         still(victim);
         float before = ((LivingEntity) victim.pig).getHealth();
 
-        land(attacker, hit(attacker, victim,
-                new HitPayload("Slash", PLANTED, Map.of(DamageExecution.DAMAGE_CALLER, "3"))));
+        land(hit(attacker, victim.pig, doing(PLANTED, 3f)));
 
         assertEq(helper, "it did not move", 0f, shove(victim), 1e-3f);
         assertEq(helper, "and still took the hit", 3f,
@@ -508,7 +640,7 @@ public class HitEffectGameTest {
     }
 
     /**
-     * ⚠️ And the shove is a number an author can put on the window, like the damage — so one effect
+     * ⚠️ And the shove is a number an author can put on the attack, like the damage — so one effect
      * asset serves a light swing and a heavy one.
      */
     @GameTest(template = "empty")
@@ -518,10 +650,9 @@ public class HitEffectGameTest {
         Fixture victim = victim(helper);
         still(victim);
 
-        land(attacker, hit(attacker, victim, new HitPayload("Slash", CALLED_SHOVE,
-                Map.of(DamageExecution.DAMAGE_CALLER, "3", "shove", "0.9"))));
+        land(hit(attacker, victim.pig, doing(CALLED_SHOVE, 3f).setByCaller(SHOVE_BY, 0.9f)));
 
-        assertEq(helper, "the window's own number", 0.9f, shove(victim), 1e-3f);
+        assertEq(helper, "the attack's own number", 0.9f, shove(victim), 1e-3f);
         helper.succeed();
     }
 
@@ -536,8 +667,7 @@ public class HitEffectGameTest {
         Fixture attacker = attacker(helper);
         Fixture victim = victim(helper);
         still(victim);
-        land(attacker, hit(attacker, victim,
-                new HitPayload("Slash", PLANTED, Map.of(DamageExecution.DAMAGE_CALLER, "1"))));
+        land(hit(attacker, victim.pig, doing(PLANTED, 1f)));
         assertEq(helper, "that one did not move it", 0f, shove(victim), 1e-3f);
 
         still(victim);
@@ -548,39 +678,18 @@ public class HitEffectGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>The author's choice reaches the hit.</b> The one link between "picked an effect in the
-     * Details pane" and "the hit applies one" — a window that dropped it would land hits that did
-     * nothing, and nothing else in this file would notice.
+     * ⚠️ An attack that does not say how much falls back to the attacker's attack power — the shipped
+     * formula's own rule, reached through the actions rather than around them.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void whatTheWindowWasGivenIsWhatItsHitsCarry(GameTestHelper helper) {
-        AttackNotify notify = new AttackNotify("Slash");
-        notify.setEffect(STRIKE);
-        notify.setPayload("damage", "3");
-
-        HitPayload payload = notify.payloadFor();
-
-        assertTrue(helper, "the payload names the effect", STRIKE.equals(payload.effect()));
-        assertTrue(helper, "and says it has one", payload.hasEffect());
-        assertEq(helper, "and carries the author's rows", 3f, payload.number("damage", -1f), EPS);
-        assertTrue(helper, "and keeps the window's name", "Slash".equals(payload.tag()));
-        helper.succeed();
-    }
-
-    /** ⚠️ Only numbers become set-by-caller values; a word is a word and must not become zero. */
-    @GameTest(template = "empty")
-    @PrefixGameTestTemplate(false)
-    public static void aWordInThePayloadDoesNotBecomeANumber(GameTestHelper helper) {
+    public static void anAttackThatSaysNoNumberFallsBackToAttackPower(GameTestHelper helper) {
         Fixture attacker = attacker(helper);
         Fixture victim = victim(helper);
         attacker.system.attributes().setBase(AttributeSets.ATTACK_POWER, 6f);
         float before = ((LivingEntity) victim.pig).getHealth();
 
-        // ⚠️ "damage" is not a number here. If it became 0 the formula would read 0 and the hit
-        // would vanish; it must fall back to the attacker's attack power instead.
-        land(attacker, hit(attacker, victim,
-                new HitPayload("Slash", STRIKE, Map.of(DamageExecution.DAMAGE_CALLER, "heavy"))));
+        land(hit(attacker, victim.pig, doing(STRIKE)));
 
         assertEq(helper, "it fell back to attack power", 6f,
                 before - ((LivingEntity) victim.pig).getHealth(), EPS);
@@ -590,7 +699,7 @@ public class HitEffectGameTest {
     // ---- both sides of a hit (doc 41 §6.3) ----
 
     /**
-     * ⭐⭐⭐ <b>Both sides hear a hit, attacker first, and the defender before the window's effect
+     * ⭐⭐⭐ <b>Both sides hear a hit, attacker first, and the defender before the attack's effect
      * lands</b>.
      *
      * <p>⚠️⚠️ The ordering is the feature, not a detail: a defender told <i>after</i> the damage could
@@ -606,7 +715,7 @@ public class HitEffectGameTest {
         Fixture victim = victim(helper);
         LivingEntity body = (LivingEntity) victim.pig;
         float before = body.getHealth();
-        java.util.List<String> order = new java.util.ArrayList<>();
+        List<String> order = new ArrayList<>();
         float[] healthWhenTold = {Float.NaN};
         var dealt = com.lowdragmc.entitystudio.runtime.collision.Body.of(attacker.pig).onHit(h -> order.add("attacker"));
         var taken = com.lowdragmc.entitystudio.runtime.collision.Body.of(victim.pig).onTakeHit(h -> {
@@ -614,13 +723,12 @@ public class HitEffectGameTest {
             healthWhenTold[0] = body.getHealth();
         });
         try {
-            land(attacker, hit(attacker, victim,
-                    new HitPayload("Slash", STRIKE, Map.of(DamageExecution.DAMAGE_CALLER, "7"))));
+            land(hit(attacker, victim.pig, doing(STRIKE, 7f)));
         } finally {
             dealt.close();
             taken.close();
         }
-        assertEq(helper, "the attacker's side first, then the defender's", java.util.List.of("attacker", "defender"), order);
+        assertEq(helper, "the attacker's side first, then the defender's", List.of("attacker", "defender"), order);
         assertEq(helper, "the defender was told before the effect took anything", before, healthWhenTold[0], EPS);
         assertTrue(helper, "and the effect did land afterwards", body.getHealth() < before);
         helper.succeed();
@@ -639,20 +747,19 @@ public class HitEffectGameTest {
         Fixture attacker = attacker(helper);
         Fixture victim = victim(helper);
         victim.system.attributes().setBase(AttributeSets.ARMOR, 2f);
-        java.util.List<String> heard = new java.util.ArrayList<>();
+        List<String> heard = new ArrayList<>();
         var dealt = com.lowdragmc.entitystudio.runtime.collision.Body.of(attacker.pig).onInstigatedAnyDamage(
                 info -> heard.add("dealt " + info.amount() + " to " + info.victim().getId()));
         var taken = com.lowdragmc.entitystudio.runtime.collision.Body.of(victim.pig).onAnyDamage(
                 info -> heard.add("took " + info.amount() + " from " + (info.attacker() == null ? "?" : info.attacker().getId())));
         try {
-            land(attacker, hit(attacker, victim,
-                    new HitPayload("Slash", STRIKE, Map.of(DamageExecution.DAMAGE_CALLER, "7"))));
+            land(hit(attacker, victim.pig, doing(STRIKE, 7f)));
         } finally {
             dealt.close();
             taken.close();
         }
         assertEq(helper, "the victim heard it arrive, then the attacker heard it dealt — the same five",
-                java.util.List.of("took 5.0 from " + attacker.pig.getId(), "dealt 5.0 to " + victim.pig.getId()), heard);
+                List.of("took 5.0 from " + attacker.pig.getId(), "dealt 5.0 to " + victim.pig.getId()), heard);
         helper.succeed();
     }
 
@@ -674,7 +781,7 @@ public class HitEffectGameTest {
         assertTrue(helper, "a pig can hold absorption hearts", maxAbsorption != null);
         maxAbsorption.setBaseValue(20.0);
         victim.setAbsorptionAmount(10f);
-        java.util.List<String> heard = new java.util.ArrayList<>();
+        List<String> heard = new ArrayList<>();
         var dealt = com.lowdragmc.entitystudio.runtime.collision.Body.of(attacker).onInstigatedAnyDamage(
                 info -> heard.add("dealt " + info.amount()));
         var taken = com.lowdragmc.entitystudio.runtime.collision.Body.of(victim).onAnyDamage(
@@ -683,13 +790,13 @@ public class HitEffectGameTest {
             float before = victim.getHealth();
             victim.hurt(victim.damageSources().mobAttack(attacker), 3f);
             assertEq(helper, "the hearts took it all", before, victim.getHealth(), EPS);
-            assertEq(helper, "so nobody was told", java.util.List.of(), heard);
+            assertEq(helper, "so nobody was told", List.of(), heard);
 
             victim.setAbsorptionAmount(0f);
             victim.invulnerableTime = 0;
             victim.hurt(victim.damageSources().mobAttack(attacker), 3f);
             assertEq(helper, "without them it got through, and both sides heard it",
-                    java.util.List.of("took 3.0", "dealt 3.0"), heard);
+                    List.of("took 3.0", "dealt 3.0"), heard);
         } finally {
             dealt.close();
             taken.close();
@@ -698,7 +805,7 @@ public class HitEffectGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Another mod's listener throwing on the bus stops nothing of ours</b> — the window's
+     * ⭐⭐ <b>Another mod's listener throwing on the bus stops nothing of ours</b> — the attack's
      * effect still lands.
      *
      * <p>⚠️⚠️ NeoForge's bus logs a listener that threw and then rethrows it ({@code EventBus.java:362}).
@@ -718,12 +825,11 @@ public class HitEffectGameTest {
         };
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(broken);
         try {
-            land(attacker, hit(attacker, victim,
-                    new HitPayload("Slash", STRIKE, Map.of(DamageExecution.DAMAGE_CALLER, "7"))));
+            land(hit(attacker, victim.pig, doing(STRIKE, 7f)));
         } finally {
             net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(broken);
         }
-        assertTrue(helper, "the window's effect landed all the same", ((LivingEntity) victim.pig).getHealth() < before);
+        assertTrue(helper, "the attack's effect landed all the same", ((LivingEntity) victim.pig).getHealth() < before);
         helper.succeed();
     }
 }

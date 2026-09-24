@@ -2,16 +2,18 @@
 
     python tools/mutate_hitdetection.py             # the JUnit table   (seconds each)
     python tools/mutate_hitdetection.py --gametest  # the GameTest table (one full run each, ~35 s)
+    python tools/mutate_hitdetection.py --uitest    # es_sword          (one client each, ~90 s)
+    python tools/mutate_hitdetection.py --parry     # es_parry          (one client each, ~80 s)
 
 Same runner as tools/mutate_notify.py; only the tables are ours.
 
 ⚠️ What this does NOT claim to cover, so a green sweep is not read for more than it is:
 
-  * **The inline shape's offset and rotation.** ``BoneAttackSource`` composes the bone's matrix with
-    the window's own offset and turn, and every fixture here authors both as zero — the shape sits on
-    the joint. Deleting the composition therefore changes nothing any test looks at. Covering it
-    needs a fixture whose volume only reaches its target *because* of the offset, which is a second
-    scene for one line; said here rather than left looking covered.
+  * **The inline shape's offset and rotation.** A window's Shape is a carried volume, and its offset
+    and turn are composed onto the bone the same way a collider's are — and every fixture here authors
+    both as zero, so the shape sits on the joint. Deleting the composition therefore changes nothing any
+    test looks at. Covering it needs a fixture whose volume only reaches its target *because* of the
+    offset, which is a second scene for one line; said here rather than left looking covered.
   * **The warnings.** ``ColliderAttackSource.explainAbsence`` and the "no collider on that channel"
     line are diagnostics: deleting them loses the only explanation an author would get, and no
     assertion anywhere reads a log. The states they explain are covered (the window hits nothing);
@@ -38,7 +40,14 @@ _notify.loader.exec_module(_mod)
 
 LEDGER = "src/main/java/com/lowdragmc/entitystudio/core/combat/HitLedger.java"
 WINDOW = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/AttackWindow.java"
-PAYLOAD = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/HitPayload.java"
+HIT = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/Hit.java"
+ACTIONS = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/AttackActions.java"
+ATTACKS = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/Attacks.java"
+COLLIDER = "src/main/java/com/lowdragmc/entitystudio/runtime/collision/ColliderComponent.java"
+COLLISION_WINDOW = "src/main/java/com/lowdragmc/entitystudio/runtime/notify/CollisionWindowNotify.java"
+GUARD = "src/main/java/com/lowdragmc/entitystudio/gui/editor/example/GuardExample.java"
+WITHERED = "src/main/java/com/lowdragmc/entitystudio/gui/editor/example/WitheredExample.java"
+WITHERED_INPUT = "src/main/java/com/lowdragmc/entitystudio/gui/editor/example/WitheredInputExample.java"
 NODES = "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsCombatNodes.java"
 SCRIPT = "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java"
 SWORD = "src/main/java/com/lowdragmc/entitystudio/gui/editor/example/SwordCharacterExample.java"
@@ -48,7 +57,7 @@ SOURCE = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/ColliderAttack
 #: ⚠️ The damage source moved out of ``EsCombatNodes`` when the ability system became its second
 #: caller (GAS M3b-1). Same text, its own file — the mutation is unchanged, only re-anchored.
 DAMAGE_SOURCES = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/DamageSources.java"
-BONE_SOURCE = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/BoneAttackSource.java"
+BONE_PLACEMENT = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/BonePlacement.java"
 EXCLUSION = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/AttackExclusion.java"
 ABP = "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/AnimationBlueprintComponent.java"
 OUTLINE = "src/main/java/com/lowdragmc/entitystudio/core/collision/ShapeOutline.java"
@@ -167,43 +176,122 @@ MUTATIONS = [
      "            if (sweep) {\n                sweep(tracked);",
      "            if (true) {\n                sweep(tracked);"),
 
+    # ⚠️ Re-anchored 2026-09-24 (doc 41 C3): a hit carries the query's HitResult whole, so what it
+    # says about the contact is read off that rather than copied field by field.
     ("*AttackWindowTest*",
      "a blocking contact is reported as an ordinary one",
-     WINDOW,
-     "                    fractionOffset + result.time() * fractionScale, result.blocking(),",
-     "                    fractionOffset + result.time() * fractionScale, false,"),
+     HIT,
+     "    public boolean blocked() {\n        return result.blocking();",
+     "    public boolean blocked() {\n        return false;"),
 
     ("*AttackWindowTest*",
      "the hit names the volume that swung rather than the one that was hit",
+     HIT,
+     "    public ColliderComponent targetPart() {\n        return result.volume();",
+     "    public ColliderComponent targetPart() {\n        return source != null ? source : result.volume();"),
+
+    ("*AttackWindowTest*",
+     "a hit carries none of what its attack does",
      WINDOW,
-     "                    result.entity(), result.volume(),",
-     "                    result.entity(), tracked.source.collider() == null\n"
-     "                            ? result.volume() : tracked.source.collider(),"),
+     "            sink.onHit(new Hit(result, info, tracked.source.collider(), tracked.source.bone(),",
+     "            sink.onHit(new Hit(result, new AttackInfo(info.attacker(), info.attackerTree(), info.name(),\n"
+     "                    info.windowId(), info.montageInstanceId(), new AttackActions(), info.authority()),\n"
+     "                    tracked.source.collider(), tracked.source.bone(),"),
 
     # ---- what the author wrote on the window ----
+    # ⚠️ Re-anchored 2026-09-24 (doc 41 C3): the payload's string rows became Set By Caller rows, and
+    # a window saved with a payload is migrated on load.
     ("*AttackNotifyTest*",
-     "a payload row with no key is carried anyway",
-     PAYLOAD,
-     "            if (entry != null && !entry.key().isBlank()) {",
-     "            if (entry != null) {"),
-
-    ("*AttackNotifyTest*",
-     "a payload number is always the fallback",
-     PAYLOAD,
-     "            return Float.parseFloat(raw.trim());",
-     "            return fallback;"),
-
-    ("*AttackNotifyTest*",
-     "loading a window merges its payload into whatever was there",
+     "a payload row with no key is migrated anyway",
      NOTIFY,
-     "        super.load(tag);\n        payload = new ArrayList<>();",
-     "        super.load(tag);"),
+     "            if (key == null || key.isNone()) {",
+     "            if (key == null) {"),
 
     ("*AttackNotifyTest*",
-     "an empty payload is written anyway, so every window saved carries a list",
+     "an old payload's numbers are not migrated",
      NOTIFY,
-     "        if (!payload.isEmpty()) {",
+     "                actions.setByCaller(key, Float.parseFloat(entry.getString(\"value\").trim()));",
+     "                actions.setByCaller(key, 0f);"),
+
+    ("*AttackNotifyTest*",
+     "an old window's effect is not migrated",
+     NOTIFY,
+     "        if (!effect.isEmpty()) {\n            actions.effect(effect);\n        }",
+     "        if (false) {\n            actions.effect(effect);\n        }"),
+
+    ("*AttackNotifyTest*",
+     "a window saved since carries its actions and the stale payload beside them is migrated over them",
+     NOTIFY,
+     "        if (tag.contains(\"actions\", Tag.TAG_COMPOUND)) {\n"
+     "            actions.load(tag.getCompound(\"actions\"));\n"
+     "        } else {\n"
+     "            migratePayload(tag);\n"
+     "        }",
+     "        if (tag.contains(\"actions\", Tag.TAG_COMPOUND)) {\n"
+     "            actions.load(tag.getCompound(\"actions\"));\n"
+     "        }\n"
+     "        migratePayload(tag);"),
+
+    ("*AttackNotifyTest*",
+     "a window saved in Colliders mode opens with no source at all",
+     NOTIFY,
+     "        if (volume.mode == null) {\n            volume.mode = SourceMode.VOLUMES;",
+     "        if (false) {\n            volume.mode = SourceMode.VOLUMES;"),
+
+    ("*AttackNotifyTest*",
+     "a Set By Caller row is never found, so every number is the fallback",
+     ACTIONS,
+     "            if (row.tag == tag) {\n                return row.value;",
+     "            if (row.tag == tag) {\n                return fallback;"),
+
+    ("*AttackNotifyTest*",
+     "an attack's tags are not saved",
+     ACTIONS,
+     "            tag.putString(\"attackTags\", attackTags.write());",
+     "            ;"),
+
+    ("*AttackNotifyTest*",
+     "loading a window merges its actions into whatever was there",
+     NOTIFY,
+     "        actions = new AttackActions();\n        if (tag == null) {",
+     "        if (tag == null) {"),
+
+    ("*AttackNotifyTest*",
+     "empty actions are written anyway, so every window saved carries them",
+     NOTIFY,
+     "        if (!saved.isEmpty()) {",
      "        if (true) {"),
+
+    # ---- the Collision Window (doc 41 §11.1): borrowed for the window, given back at its end ----
+    ("*CollisionWindowNotifyTest*",
+     "a Collision Window forgets what it borrowed, so its end gives nothing back and the shield stays up",
+     COLLISION_WINDOW,
+     "            leases.add(volume.lease());",
+     "            volume.lease();"),
+
+    ("*CollisionWindowNotifyTest*",
+     "a Collision Window's end keeps what it borrowed",
+     COLLISION_WINDOW,
+     "                lease.close();",
+     "                ;"),
+
+    ("*CollisionWindowNotifyTest*",
+     "a Collision Window lights every volume of the prefab, whatever object it names",
+     COLLISION_WINDOW,
+     "        List<ColliderComponent> volumes = ColliderComponent.find(tree, under.name(), objectTypes());",
+     "        List<ColliderComponent> volumes = ColliderComponent.find(tree, \"\", objectTypes());"),
+
+    ("*CollisionWindowNotifyTest*",
+     "a Collision Window ignores the object types it names",
+     COLLISION_WINDOW,
+     "        List<ColliderComponent> volumes = ColliderComponent.find(tree, under.name(), objectTypes());",
+     "        List<ColliderComponent> volumes = ColliderComponent.find(tree, under.name(), List.of());"),
+
+    ("*AttackNotifyTest*",
+     "whether a blocked hit runs the actions is not saved",
+     ACTIONS,
+     "            tag.putBoolean(\"whenBlocked\", true);",
+     "            ;"),
 
     ("*AttackNotifyTest*",
      "renaming a window to the name it already has reports a change",
@@ -297,14 +385,16 @@ GAMETEST_MUTATIONS = [
      "        collider.syncNow();",
      "        ;"),
 
+    # ⚠️ Re-anchored 2026-09-24 (doc 41 C3): which volumes an author means by a name is
+    # ColliderComponent.find now, for the Attack Window and the Collision Window alike.
     ("every collider on the attacker swings, whatever channel it is on",
-     NOTIFY,
-     "            if (collider.isActive() && channel.equals(collider.objectType())) {",
-     "            if (collider.isActive()) {"),
+     COLLIDER,
+     "            if (volume.isActive() && (types.isEmpty() || types.contains(volume.objectType()))) {",
+     "            if (volume.isActive()) {"),
 
     ("the window swings the whole prefab, ignoring the object it was scoped under",
-     NOTIFY,
-     "        ESObject from = under.isEmpty() ? tree.root() : tree.root().findByName(under);",
+     COLLIDER,
+     "        ESObject from = under == null || under.isEmpty() ? tree.root() : tree.root().findByName(under);",
      "        ESObject from = tree.root();"),
 
     # ---- what F3+B draws: the open window has to be findable, and only while it is open ----
@@ -334,18 +424,42 @@ GAMETEST_MUTATIONS = [
      "            Object target = result.entity() != null ? result.entity() : result.volume();",
      "            Object target = result.volume() != null ? result.volume() : result.entity();"),
 
+    # ⚠️ Re-anchored 2026-09-24 (doc 41 C3): a window's Shape is a carried volume placed by
+    # BonePlacement, in the world as any volume is.
     ("a shape on a bone the pose does not have falls back to the body",
-     BONE_SOURCE,
-     "        } else if (!bones.boneWorld(bone, world, 1f, ox, oy, oz)) {",
-     "        } else if (false) {"),
+     BONE_PLACEMENT,
+     "                        + \"Never. The window cannot hit until it does.\", window, bone);\n        return false;",
+     "                        + \"Never. The window cannot hit until it does.\", window, bone);\n"
+     "        tree.hostToWorld(dest, partialTicks, originX, originY, originZ);\n        return true;"),
 
     # ⚠️ The precision half. Eleven million blocks out — where a game test's structures are — a float
     # holds a level position to about a block, so a volume smaller than a block cannot be placed from
     # one. Forgetting the origin here is silent near spawn and wrong everywhere a test runs.
     ("a shape on a bone is placed from the level's zero rather than from the body",
-     BONE_SOURCE,
-     "        } else if (!bones.boneWorld(bone, world, 1f, ox, oy, oz)) {",
-     "        } else if (!bones.boneWorld(bone, world, 1f, 0.0, 0.0, 0.0)) {"),
+     BONE_PLACEMENT,
+     "        if (bones.boneWorld(bone, dest, partialTicks, originX, originY, originZ)) {",
+     "        if (bones.boneWorld(bone, dest, partialTicks, 0.0, 0.0, 0.0)) {"),
+
+    ("a window's own shape is never taken out of the world, so a blade hangs in the air after the swing",
+     WINDOW,
+     "            owned.get(i).discard();",
+     "            ;"),
+
+    ("a window's own shape is never placed while it is open, so a shield never sees it",
+     WINDOW,
+     "            owned.get(i).updateTick(seconds);",
+     "            ;"),
+
+    # ---- ⭐⭐⭐ a blade does not cut through a wall (doc 41 §7.3) ----
+    ("a wall between the attacker and the point struck stops nothing",
+     WINDOW,
+     "            if (lineOfSight && !seen(result)) {",
+     "            if (false) {"),
+
+    ("line of sight cannot be turned off",
+     WINDOW,
+     "            if (lineOfSight && !seen(result)) {",
+     "            if (!seen(result)) {"),
 
     ("the sweep is cut at the first blocker by the backend's tree order again",
      WINDOW,
@@ -365,10 +479,14 @@ GAMETEST_MUTATIONS = [
      "        if (preciseFirst && mode != Mode.OBJECT_TYPES && Body.answersByVolumes(entity, channel, meetableTypes())) {",
      "        if (false) {"),
 
+    # ⚠️ Re-anchored 2026-09-24 (doc 41 C3): the part a hit names is the HitResult's, so the way a
+    # plain body comes to look as though it had one is the hit naming the attacker's own volume.
     ("a plain body's hit is reported as though it had a part",
-     WINDOW,
-     "                    result.entity(), result.volume(),",
-     "                    result.entity(), result.volume() != null ? result.volume() : tracked.source.collider(),"),
+     HIT,
+     "    public String targetPartName() {\n        return result.partName();",
+     "    public String targetPartName() {\n"
+     "        return result.volume() == null && source != null && source.owner() != null\n"
+     "                ? source.owner().name() : result.partName();"),
 
     # ⚠️ Shrunk rather than grown, and the first version of this taught the lesson: growing the
     # per-entity box changes nothing, because the candidate list is already bounded by the swept box.
@@ -427,21 +545,17 @@ GAMETEST_MUTATIONS = [
      "                    living.knockback(0f, 0f, 0f);"),
 
     ("a script's own attack produces no hits anybody can answer",
-     NODES,
-     "            sink.onHit(hit);",
-     "            ;"),
+     ATTACKS,
+     "                into.add(hit);\n                to.onHit(hit);",
+     "                into.add(hit);"),
 
     ("Attack Sweep and Attack Overlap are the same call",
      NODES,
-     "            if (swept) {\n"
-     "                // ⚠️ Not begin(): that overlaps where the volume happens to be, which for a sweep\n"
-     "                // between two points the author chose is somewhere else entirely.\n"
-     "                window.hold();\n"
-     "                window.sweepBetween(fromX, fromY, fromZ, toX, toY, toZ);\n"
-     "            } else {\n"
-     "                window.begin();   // primes every source where it stands, which IS the overlap\n"
-     "            }",
-     "            window.begin();   // the same call either way"),
+     "        List<Hit> hits = swept\n"
+     "                ? attack.sweep(new net.minecraft.world.phys.Vec3(fromX, fromY, fromZ),\n"
+     "                new net.minecraft.world.phys.Vec3(toX, toY, toZ))\n"
+     "                : attack.overlap();",
+     "        List<Hit> hits = attack.overlap();"),
 
     ("every On Hit entry hears every window, whatever its filter says",
      SCRIPT,
@@ -473,10 +587,10 @@ UITEST_MUTATIONS = [
      "                com.lowdragmc.entitystudio.runtime.prefab.ServerPoseEvaluation.WHILE_MONTAGE_PLAYING);",
      "        ;"),
 
-    ("the window carries no damage, so the graph falls back to its own number",
+    ("the window carries no damage, so the formula falls back to attack power",
      SWORD,
-     "        attack.setPayload(CharacterExample.DAMAGE_KEY, String.valueOf(damage));",
-     "        ;"),
+     "                .setByCaller(CharacterExample.DAMAGE_TAG, damage)\n",
+     ""),
 
     # ⚠️ The half that keeps every OLD listener working: an Attack Window is still a montage notify
     # window. The combo markers in es_sword are montage-notify listeners, so this is what says so.
@@ -485,6 +599,73 @@ UITEST_MUTATIONS = [
      "        MontageNotify.broadcast(ctx, name, true);",
      "        ;"),
 ]
+
+
+# doc 41 C3's gate as played — asserted by es_parry: a blow the guard's shield stops, the withered
+# thrown back, the guard's counter landing, and the light chain landing a blow from every stage.
+#
+#     python tools/mutate_hitdetection.py --parry
+PARRY_MUTATIONS = [
+    ("the guard's stance never raises its shield, so every blow goes through",
+     GUARD,
+     "                new NotifyEvent[]{NotifyEvent.state(1, GUARD_EDGE, length - 2f * GUARD_EDGE, 0, shield)});",
+     "                new NotifyEvent[0]);"),
+
+    ("a blocked blow is never answered",
+     GUARD,
+     "        wire(model, side, \"authority\", counter, \"trigger\");",
+     "        ;"),
+
+    ("a blocked blow throws nothing back",
+     WITHERED_INPUT,
+     "        wire(model, side, \"authority\", recoil, \"trigger\");",
+     "        ;"),
+
+    ("the light chain's blows have no windows, so the chain hits nothing",
+     WITHERED,
+     "                    notifies.add(blowWindow(at + strike - stage.from(), damageRef, LIGHT_DAMAGE));",
+     "                    ;"),
+
+    ("the withered has nothing to swing",
+     WITHERED,
+     "        addWeaponVolume(root, weaponJoint);",
+     "        ;"),
+]
+
+
+def run_parry(_entry=None):
+    """One {@code es_parry} through the parallel runner; None when it passed (SURVIVED) — run_sword's shape."""
+    import os
+    import subprocess
+    environment = dict(os.environ)
+    environment["LDLIB2_TEST_EARLY_WINDOW"] = "false"
+    proc = subprocess.run(
+        _mod.launcher() + ["runParTest", "verifyParTest", "-PldTest=es_parry",
+                           "-PldTestJobs=1", "-PldTestHeadless", "-PldTestWindow=3840x2160",
+                           "--console=plain"],
+        capture_output=True, timeout=1800, env=environment, **_mod.DECODE)
+    text = (proc.stdout or "") + (proc.stderr or "")
+    if _mod.compile_failed(text):
+        return ["(COMPILE FAILED — the mutation is invalid, not killed)"]
+    report = pathlib.Path("build/ldlib2-uitest-par/shard0/report.txt")
+    said = report.read_text(encoding="utf-8", errors="replace") if report.is_file() else ""
+    if proc.returncode == 0 and "status    : PASS" in said:
+        return None
+    lines = [line.strip() for line in said.splitlines() if "[FAIL]" in line or "[ERR ]" in line]
+    return lines[:5] or ["(failed with no recognisable report)"]
+
+
+def main_parry(only=None):
+    table = _mod.select(PARRY_MUTATIONS, only, 0)
+    if not table:
+        print("no parry mutation label contains", repr(only))
+        return
+    fails = run_parry()
+    if fails:
+        print("ABORTED: es_parry does not pass unmutated:", *fails[:5], sep="\n  ")
+        return
+    print("baseline   green")
+    _mod.sweep(table, run_parry, lambda entry: entry)
 
 
 def main(only=None):
@@ -561,5 +742,7 @@ if __name__ == "__main__":
         main_gametest(only)
     elif "--uitest" in sys.argv:
         main_uitest(only)
+    elif "--parry" in sys.argv:
+        main_parry(only)
     else:
         main(only)

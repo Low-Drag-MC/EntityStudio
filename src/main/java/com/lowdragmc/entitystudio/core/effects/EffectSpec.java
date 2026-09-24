@@ -83,6 +83,15 @@ public final class EffectSpec {
      */
     private int stacks = 1;
 
+    /**
+     * <b>Tags this one application carries on top of its effect's own</b> — Unreal's
+     * {@code DynamicAssetTags} ({@code GameplayEffect.h:1248}): what an attack said the blow was
+     * ({@code attack.heavy}), so one {@code Damage} asset can be told a heavy swing from a light one.
+     * Part of the source's tags as every tag requirement and every formula reads them.
+     */
+    private final com.lowdragmc.entitystudio.core.tags.GameplayTagContainer dynamicAssetTags =
+            new com.lowdragmc.entitystudio.core.tags.GameplayTagContainer();
+
     public EffectSpec(EffectDef def, int level, EffectContext context,
                       @Nullable AttributeContainer source) {
         this.def = def;
@@ -118,6 +127,25 @@ public final class EffectSpec {
 
     public EffectContext context() {
         return context;
+    }
+
+    /** Unreal's {@code AppendDynamicAssetTags} — see {@link #dynamicAssetTags()}. */
+    public EffectSpec addDynamicAssetTags(@Nullable com.lowdragmc.entitystudio.core.tags.GameplayTagContainer tags) {
+        dynamicAssetTags.addAll(tags);
+        return this;
+    }
+
+    /** The tags this application carries on top of its effect's — see the field. */
+    public com.lowdragmc.entitystudio.core.tags.GameplayTagContainer dynamicAssetTags() {
+        return dynamicAssetTags;
+    }
+
+    /** The effect's own asset tags and this application's — Unreal's {@code GetAllAssetTags}. */
+    public com.lowdragmc.entitystudio.core.tags.GameplayTagContainer allAssetTags() {
+        var all = new com.lowdragmc.entitystudio.core.tags.GameplayTagContainer();
+        all.addAll(def.assetTags());
+        all.addAll(dynamicAssetTags);
+        return all;
     }
 
     /** The applier's attributes as they were when this spec was made. */

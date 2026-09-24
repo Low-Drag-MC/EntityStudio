@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.runtime.input.InputValueType;
 import com.lowdragmc.entitystudio.runtime.input.KeyCatalogue;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
+import com.lowdragmc.entitystudio.runtime.script.EsCombatNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
@@ -171,7 +172,7 @@ public final class WitheredInputExample {
     private record Wiring(String dodgeAction, String attackAction, String heavyAction,
                           List<String> skillActions, List<String> skillSections,
                           String dodgeMontage, String lightMontage, int lightStages,
-                          String heavyMontage, String skillsMontage) {
+                          String heavyMontage, String skillsMontage, String recoilMontage) {
     }
 
     /**
@@ -317,7 +318,7 @@ public final class WitheredInputExample {
 
     public static Built build(String name, String dodgeMontageRef, String lightMontageRef,
                               int lightStages, String heavyMontageRef, String skillsMontageRef,
-                              List<String> skills) {
+                              List<String> skills, String recoilMontageRef) {
         if (skills.size() > SKILL_KEYS.size()) {
             throw new IllegalStateException("the set names " + skills.size() + " skills and there are "
                     + SKILL_KEYS.size() + " keys to put them on (" + SKILL_KEYS + "); add a key "
@@ -331,7 +332,7 @@ public final class WitheredInputExample {
             skillActions.add(action(name + "Skill" + (i + 1)));
         }
         Wiring wiring = new Wiring(dodge, attack, heavy, skillActions, skills, dodgeMontageRef,
-                lightMontageRef, lightStages, heavyMontageRef, skillsMontageRef);
+                lightMontageRef, lightStages, heavyMontageRef, skillsMontageRef, recoilMontageRef);
         String context = writeAsset(InputContextResource.INSTANCE, name + "Controls",
                 controls(wiring));
         String script = writeAsset(ScriptResource.INSTANCE, name + "Input", buildScript(wiring));
@@ -476,7 +477,33 @@ public final class WitheredInputExample {
         // the editor's eye depends on it, and the editor's eye is the reason to bother.
         serveSection(model, heavyRpc, wiring.heavyMontage(), 11800);
         serveSection(model, skillRpc, wiring.skillsMontage(), 12100);
+        recoilBlock(model, wiring.recoilMontage(), 12400);
         return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * <b>A blow a shield stopped throws the arm back</b> (doc 41 C3's gate): the attacking side of a
+     * block is an {@code On Hit} whose Blocked is set, and what the character does about it is this.
+     *
+     * <pre>
+     * On Hit ─► Branch(Blocked) ─► Switch Has Authority ─► Play Montage(Recoil)
+     * </pre>
+     *
+     * <p>⚠️ <b>The server's alone.</b> Both sides sweep, so the owner hears its own blow blocked too,
+     * but a montage the owner started from a hit of its own would be one the server knew nothing about
+     * — the next record from the server stops it again. Played on the server it replicates to every
+     * copy, the owner's included, and stops the chain it interrupts there as well.
+     */
+    private static void recoilBlock(CustomGraphModelImpl model, String recoilMontage, float y) {
+        NodeModel hit = addNode(model, EsCombatNodes.OnHit.class, new Vector2f(0, y));
+        NodeModel blocked = addNode(model, BranchNode.class, new Vector2f(300, y));
+        wire(model, hit, "next", blocked, "in");
+        wire(model, hit, "blocked", blocked, "cond");
+        NodeModel side = addNode(model, EsScriptNodes.SwitchHasAuthority.class, new Vector2f(560, y));
+        wire(model, blocked, "trueExec", side, "trigger");
+        NodeModel recoil = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, recoilMontage,
+                820, y);
+        wire(model, side, "authority", recoil, "trigger");
     }
 
     /**

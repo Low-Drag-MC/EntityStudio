@@ -7,10 +7,12 @@ import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.collision.ChannelResponse;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
+import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.skeleton.BoneName;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
 import com.lowdragmc.entitystudio.runtime.combat.AttackWindow;
@@ -86,6 +88,9 @@ public final class AttackWindowGameTest {
     private static final float HURT_RADIUS = 0.75f;
     /** See the class note: mid-step, so "tick six" is a claim about the order and not about rounding. */
     private static final float CHEST_HEIGHT = 2.06f;
+    /** A number and a tag an author puts in a window's actions, to be found on its hits. */
+    private static final GameplayTag CARRIED = GameplayTag.of("estest.carried");
+    private static final GameplayTag HEAVY = GameplayTag.of("attack.heavy");
 
     /** The attacker: its pig, its animation component and the collider on its hand. */
     private record Attacker(Pig pig, AnimationBlueprintComponent animation, ColliderComponent hand,
@@ -319,8 +324,12 @@ public final class AttackWindowGameTest {
             helper.succeed();
             return;
         }
-        Scene scene = scene(helper, notify -> {
-        });
+        // ⚠️ What the author put in the window's actions, so that the one link between "typed in the
+        // Details pane" and "the hit carries it" is asserted on a real swing — a window that dropped
+        // it would land hits that did nothing, and nothing else here would notice
+        Scene scene = scene(helper, notify -> notify.actions()
+                .setByCaller(CARRIED, 3f)
+                .attackTag(HEAVY));
         assertTrue(helper, "before the swing the blade's joint has no pose, so it is out of the world",
                 !scene.attacker().hand().isInWorld());
 
@@ -334,7 +343,8 @@ public final class AttackWindowGameTest {
         assertEq(helper, "swung by the collider on the hand", scene.attacker().hand(), hit.source());
         assertEq(helper, "not by a shape on a bone", "", hit.sourceBone());
         assertEq(helper, "named after the window", "Slash", hit.window());
-        assertEq(helper, "which is also its payload's tag", "Slash", hit.payload().tag());
+        assertEq(helper, "carrying the window's Set By Caller", 3f, hit.actions().setByCallerMagnitude(CARRIED, -1f), 1e-6f);
+        assertTrue(helper, "and its attack tags", hit.actions().attackTags.hasTag(HEAVY));
         assertTrue(helper, "decided on the server, so damage may be dealt from it", hit.authority());
         assertTrue(helper, "the first hit on that body", hit.firstHitOnTarget());
         assertTrue(helper, "and nothing blocked it", !hit.blocked());
@@ -628,7 +638,7 @@ public final class AttackWindowGameTest {
     @Nullable
     private static AttackWindow mine(Attacker attacker) {
         for (AttackWindow window : OpenAttackWindows.view()) {
-            if (window.context().attacker() == attacker.pig()) {
+            if (window.info().attacker() == attacker.pig()) {
                 return window;
             }
         }
@@ -655,15 +665,183 @@ public final class AttackWindowGameTest {
         // ⚠️ And the collider on the hand is taken off the attack channel, so a hit can only have
         // come from the window's own shape
         scene.attacker().hand().setObjectType(CollisionChannels.TRIGGER_ID);
+        // one tick first, so the prefab's own volumes are registered and only the window's can change
+        // the count below
+        tick(scene.attacker().pig());
+        CollisionWorld world = CollisionWorld.existing(helper.getLevel());
+        int volumesBefore = world == null ? -1 : world.volumeCount();
 
         Swing swing = swing(helper, scene, 20);
 
+        // ⚠️⚠️ Counted, not asked of the volume: returning the window's borrow already switches it off
+        // and out of isInWorld(), so a window that never discarded it would pass every other reading
+        // here — while the level kept one more dead volume for every swing ever made
+        assertEq(helper, "the window's own volume went with it: nothing was left in the collision world",
+                volumesBefore, world == null ? -1 : world.volumeCount());
         assertEq(helper, "one hit: " + parts(swing), 1, swing.hits.size());
         Hit hit = swing.hits.getFirst();
         assertEq(helper, "the chest", "Chest", hit.targetPartName());
         assertEq(helper, "on tick six, exactly as the collider did: " + parts(swing), 6, swing.onTick.getFirst());
-        assertTrue(helper, "from no collider", hit.source() == null);
+        assertTrue(helper, "from a volume of the window's own, not the hand's",
+                hit.source() != null && hit.source() != scene.attacker().hand());
+        assertEq(helper, "on the attack volume preset", CollisionProfiles.ATTACK_VOLUME, hit.source().profile());
         assertEq(helper, "from the shape on the spine", "spine", hit.sourceBone());
+        assertTrue(helper, "and that volume left the world when the window closed", !hit.source().isInWorld());
+        helper.succeed();
+    }
+
+    /** A trigger volume named {@code name}, {@code height} blocks up its body. */
+    private static ESObject trigger(String name, float height) {
+        ESObject carrier = new ESObject(name);
+        ColliderComponent collider = ColliderComponent.trigger(EsShape.sphere(HURT_RADIUS));
+        collider.offset().set(0f, height, 0f);
+        carrier.addComponent(collider);
+        return carrier;
+    }
+
+    /**
+     * ⭐⭐ <b>A Shape is a volume in the world while its window is open</b> (doc 41 §7.2): a trigger on
+     * the target hears the window's own shape arrive, exactly as it would a lit blade of the prefab's,
+     * and hears it leave when the window ends — which is what lets a shield or a parry zone see a swing
+     * authored on the montage at all.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aShapeIsAVolumeInTheWorldWhileItsWindowIsOpen(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        CollisionChannels.bootstrap();
+        ESGameTestHelpers.buildFloor(helper);
+        Pig right = target(helper, new BlockPos(5, 2, 4), trigger("Ward", CHEST_HEIGHT));
+        AttackNotify notify = new AttackNotify("Slash");
+        notify.setSourceMode(AttackNotify.SourceMode.SHAPE);
+        notify.shape().shape.kind = EsShape.Kind.SPHERE;
+        notify.shape().shape.radius = HAND_RADIUS;
+        notify.shape().bone = BoneName.of("spine");
+        Clip clip = swing();
+        Montage montage = montage(clip, notify, 0.2f, 0.4f);
+        Scene scene = new Scene(attacker(helper, new BlockPos(4, 2, 4), clip, montage), right, null, montage);
+        scene.attacker().hand().setObjectType(CollisionChannels.TRIGGER_ID);
+
+        ColliderComponent ward = part(right, "Ward");
+        List<String> heard = new ArrayList<>();
+        var began = ward.onBeginOverlap(overlap -> {
+            if (overlap.other() == scene.attacker().pig()) {
+                heard.add("begin " + (overlap.otherVolume() == null ? "body" : overlap.otherVolume().profile()));
+            }
+        });
+        var ended = ward.onEndOverlap(overlap -> {
+            if (overlap.other() == scene.attacker().pig()) {
+                heard.add("end " + (overlap.otherVolume() == null ? "body" : overlap.otherVolume().profile()));
+            }
+        });
+        try {
+            swing(helper, scene, 20);
+        } finally {
+            began.close();
+            ended.close();
+        }
+
+        assertEq(helper, "the window's shape arrived, lit, and left with the window: " + heard,
+                List.of("begin " + CollisionProfiles.ATTACK_VOLUME, "end " + CollisionProfiles.ATTACK_VOLUME),
+                heard);
+        helper.succeed();
+    }
+
+    // ---- a wall between (doc 41 §7.3): the blade may be long, the attacker still has to see ----
+
+    /**
+     * The attacker and one target two blocks apart, with a wall between them if {@code wall}, and a
+     * window whose shape on the spine is long enough to reach the target's chest through it.
+     */
+    private static Scene throughAWall(GameTestHelper helper, boolean wall, Consumer<AttackNotify> configure) {
+        CollisionChannels.bootstrap();
+        ESGameTestHelpers.buildFloor(helper);
+        if (wall) {
+            for (int y = 2; y <= 6; y++) {
+                for (int z = 3; z <= 5; z++) {
+                    helper.setBlock(new BlockPos(4, y, z), net.minecraft.world.level.block.Blocks.STONE);
+                }
+            }
+        }
+        Pig right = target(helper, new BlockPos(5, 2, 4), hurt("Chest", CHEST_HEIGHT));
+        AttackNotify notify = new AttackNotify("Slash");
+        notify.setSourceMode(AttackNotify.SourceMode.SHAPE);
+        notify.shape().shape.kind = EsShape.Kind.SPHERE;
+        // two blocks to the chest's centre and its radius of 0.75: a reach of 2.25 at the same height
+        notify.shape().shape.radius = LONG_REACH;
+        notify.shape().bone = BoneName.of("spine");
+        configure.accept(notify);
+        Clip clip = swing();
+        Montage montage = montage(clip, notify, 0.2f, 0.4f);
+        Scene scene = new Scene(attacker(helper, new BlockPos(3, 2, 4), clip, montage), right, null, montage);
+        scene.attacker().hand().setObjectType(CollisionChannels.TRIGGER_ID);
+        return scene;
+    }
+
+    /** A blade that reaches two blocks. */
+    private static final float LONG_REACH = 1.5f;
+
+    /**
+     * ⭐⭐⭐ <b>A blade does not cut through a wall</b> — the C3 gate's "刀不能隔墙打人". The shape is long
+     * enough to reach the chest behind the wall, and its centre never crosses the wall, so nothing in
+     * the sweep itself stops it; what does is that the attacker cannot see the point it struck.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aBladeDoesNotCutThroughAWall(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        Scene scene = throughAWall(helper, true, notify -> {
+        });
+
+        Swing swing = swing(helper, scene, 20);
+
+        assertTrue(helper, "nothing behind the wall was hit: " + parts(swing), swing.hits.isEmpty());
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️ And the pair that makes the one above mean something: the same blade in the open hits the
+     * chest, so the reach is real and it is the wall that stopped it.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void theSameBladeInTheOpenReachesTheChest(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        Scene scene = throughAWall(helper, false, notify -> {
+        });
+
+        Swing swing = swing(helper, scene, 20);
+
+        assertEq(helper, "one hit, on the chest: " + parts(swing), 1, swing.hits.size());
+        assertEq(helper, "the chest", "Chest", swing.hits.getFirst().targetPartName());
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ And with {@link com.lowdragmc.entitystudio.runtime.combat.AttackRules#lineOfSight} off the wall
+     * is the author's business — a ghost's claw, a sweep through a hedge.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void withLineOfSightOffTheBladeGoesThroughTheWall(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        Scene scene = throughAWall(helper, true, notify -> notify.rules().lineOfSight = false);
+
+        Swing swing = swing(helper, scene, 20);
+
+        assertEq(helper, "the chest behind the wall: " + parts(swing), 1, swing.hits.size());
         helper.succeed();
     }
 

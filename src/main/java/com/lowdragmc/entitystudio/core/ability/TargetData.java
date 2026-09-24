@@ -15,10 +15,10 @@ import java.util.List;
  * target datum as its concrete type: {@code GetActors} / {@code GetOrigin} / {@code GetEndPoint} /
  * {@code GetHitResult} is the whole interface.
  *
- * <p>⚠️ {@code origin}, {@code endPoint} and {@code hit} are carried but nothing writes them yet —
- * they are what an effect that cares which direction it was hit from will read, and reconstructing
- * them afterwards from the attacker's position is a different number by the time it is asked. The
- * targeting tasks that fill them are doc 33 §28.2.
+ * <p>⚠️ {@code origin}, {@code endPoint} and {@code hit} are written by an attack's events (doc 41
+ * §7.5) and by nothing else yet — they are what an effect that cares which direction it was hit from
+ * reads, and reconstructing them afterwards from the attacker's position is a different number by the
+ * time it is asked. The targeting tasks that fill them otherwise are doc 33 §28.2.
  *
  * <p>⚠️⚠️ This record is <b>not</b> on the wire yet, so a client cannot report what it hit and a
  * server has nothing to validate. That is the half that makes target data more than a list, and it

@@ -1,20 +1,18 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
-import com.lowdragmc.entitystudio.runtime.combat.AttackExclusion;
-import com.lowdragmc.entitystudio.runtime.combat.AttackWindow;
-import com.lowdragmc.entitystudio.runtime.combat.ColliderAttackSource;
+import com.lowdragmc.entitystudio.runtime.combat.AttackRules;
+import com.lowdragmc.entitystudio.runtime.combat.Attacks;
 import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.combat.HitContext;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
-import com.lowdragmc.entitystudio.runtime.combat.HitEvents;
-import com.lowdragmc.entitystudio.runtime.combat.HitPayload;
-import com.lowdragmc.entitystudio.runtime.combat.LevelSweepQuery;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
 import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
@@ -169,40 +167,71 @@ public final class EsCombatNodes {
     }
 
     /**
-     * A value the window's author wrote on it — the {@code Payload} rows.
+     * <b>A number the attack carries</b> — one of its Set By Caller rows, by tag: the same number its
+     * effects read (Unreal's {@code GetSetByCallerMagnitude}, asked of the hit rather than of a spec).
      *
-     * <p>What it is for: the framework carries numbers it does not understand, so "this swing is
-     * worth 7 and applies slowness" lives on the montage beside the animation rather than in the
-     * graph as a chain of string comparisons. Outside a hit's run there is nothing to read and the
-     * pins answer their fallbacks.
+     * <p>What it is for: "this blow launches its victim eight blocks" lives on the montage beside the
+     * animation, and the graph that queues the launch reads it here. Outside a hit's run there is nothing
+     * to read and the pins answer their fallback.
      */
-    @NodeAttribute(name = "es_get_hit_payload", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class GetHitPayload extends AnnotatedNode {
+    @NodeAttribute(name = "es_get_hit_set_by_caller", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class GetHitSetByCaller extends AnnotatedNode {
 
-        @InputPort
-        public String key = "";
-        /** What {@code number} answers when the key is absent or is not a number. */
+        /** What {@code magnitude} answers when the attack carries no such row. */
         @InputPort
         public float fallback = 0f;
         @OutputPort
-        public String value = "";
-        @OutputPort
-        public float number;
-        /** Whether the window carried that key at all. */
+        public float magnitude;
+        /** Whether the attack carried that row at all. */
         @OutputPort
         public boolean present;
 
         @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            ctx.addInputPort(TAG_PIN, EsTagTypeHandles.TAG).withDefaultValue("").build();
+        }
+
+        @Override
         public void evaluate(EvalContext ctx) {
             Hit hit = hitOf(ctx);
-            String key = ctx.getInput("key", String.class, "");
+            GameplayTag tag = tagInput(ctx);
             Float fallback = ctx.getInput("fallback", Float.class, 0f);
-            HitPayload payload = hit == null ? HitPayload.EMPTY : hit.payload();
-            String value = key == null ? null : payload.get(key);
-            ctx.setOutput("value", value == null ? "" : value);
-            ctx.setOutput("number", key == null ? (fallback == null ? 0f : fallback)
-                    : payload.number(key, fallback == null ? 0f : fallback));
-            ctx.setOutput("present", value != null);
+            float otherwise = fallback == null ? 0f : fallback;
+            boolean present = hit != null && hit.actions().hasSetByCaller(tag);
+            ctx.setOutput("magnitude", present ? hit.actions().setByCallerMagnitude(tag, otherwise) : otherwise);
+            ctx.setOutput("present", present);
+        }
+    }
+
+    /** The pin a tag is typed into — the tag picker's, as every tag node's. */
+    private static final String TAG_PIN = "tag";
+
+    private static GameplayTag tagInput(EvalContext ctx) {
+        GameplayTag tag = GameplayTag.tryOf(ctx.getInput(TAG_PIN, String.class, ""));
+        return tag == null ? GameplayTag.NONE : tag;
+    }
+
+    /**
+     * <b>Whether the attack is tagged so</b> — its Attack Tags, hierarchically ({@code attack} matches
+     * an attack tagged {@code attack.heavy}): what a graph branches on to tell a heavy blow from a light
+     * one without a chain of name comparisons.
+     */
+    @NodeAttribute(name = "es_hit_has_attack_tag", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class HitHasAttackTag extends AnnotatedNode {
+
+        @OutputPort
+        public boolean has;
+
+        @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            ctx.addInputPort(TAG_PIN, EsTagTypeHandles.TAG).withDefaultValue("").build();
+        }
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            Hit hit = hitOf(ctx);
+            GameplayTag tag = tagInput(ctx);
+            ctx.setOutput("has", hit != null && tag.isValid() && hit.actions().attackTags.hasTag(tag));
         }
     }
 
@@ -331,71 +360,84 @@ public final class EsCombatNodes {
 
     /**
      * <b>One sweep or overlap, right now, through the whole pipeline</b> — the answer to "I do not
-     * want to author a notify for this".
+     * want to author a notify for this", put together by {@link Attacks} exactly as a window is.
      *
-     * <p>What it shares with the notify: the volumes, the channels, the exclusions, the ledger and
-     * the event. What it does not have is a window over time — it asks once, and a script that wants
-     * a window calls it from {@code Tick} with a {@code window} name, which is what keeps the
-     * once-per-body rule across those calls.
+     * <p>What it shares with the notify: the volumes, the types, the exclusions, the ledger, the wall
+     * check, the events and the actions. What it does not have is a window over time — it asks once,
+     * and a script that wants a window calls it from {@code Tick} with a {@code window} name.
      */
     private static int run(ExecContext ctx, @Nullable ScriptContext context, String node,
                           boolean swept, double fromX, double fromY, double fromZ,
                           double toX, double toY, double toZ, List<Entity> into) {
         ESObject owner = context == null ? null : context.owner();
         var tree = owner == null ? null : owner.tree();
-        Entity host = tree == null ? null : tree.host();
-        if (host == null) {
+        if (tree == null || tree.host() == null) {
             return 0;
         }
-        ColliderComponent volume = wiredCollider(ctx);
-        String sourceChannel = CollisionChannels.canonical(string(ctx, "sourceChannel", CollisionChannels.ATTACK_ID));
-        List<AttackWindow.Source> sources = new ArrayList<>(2);
-        if (volume != null) {
-            sources.add(new ColliderAttackSource(volume, node));
-        } else {
-            for (ColliderComponent collider : tree.root()
-                    .getComponentsInChildren(ColliderComponent.class, new ArrayList<>(4))) {
-                if (collider.isActive() && sourceChannel.equals(collider.objectType())) {
-                    sources.add(new ColliderAttackSource(collider, node));
-                }
-            }
-        }
-        if (sources.isEmpty()) {
-            WarnOnce.warn("attack-node-no-collider-" + node,
-                    "[es] {} found no active collider on channel '{}' to swing; wire one into its "
-                            + "collider pin, or put one on the prefab", node, sourceChannel);
-            return 0;
-        }
-        boolean hitSelf = flag(ctx, "hitSelf");
-        String only = string(ctx, "onlyObjectTypes", "").trim();
-        AttackWindow.Query query = new LevelSweepQuery(host.level(), sourceChannel,
-                only.isEmpty() ? List.of() : List.of(only.split("\\s*,\\s*")),
-                new AttackExclusion(host, hitSelf, flag(ctx, "hitOwnMount"), flag(ctx, "hitAllies")));
         String name = string(ctx, "window", node);
-        HitPayload payload = HitPayload.of(name, List.of());
-        int[] hits = {0};
-        AttackWindow.Sink sink = HitEvents.sinkFor(tree);
-        AttackWindow window = new AttackWindow(sources, query, hit -> {
-            hits[0]++;
+        String only = string(ctx, "onlyObjectTypes", "").trim();
+        AttackRules rules = new AttackRules()
+                .onlyObjectTypes(only.isEmpty() ? new String[0] : only.split("\\s*,\\s*"))
+                .maxHits(maxHits(ctx))
+                .hitSelf(flag(ctx, "hitSelf"))
+                .hitVehicle(flag(ctx, "hitOwnMount"))
+                .hitAllies(flag(ctx, "hitAllies"))
+                .lineOfSight(!Boolean.FALSE.equals(ctx.getInput("lineOfSight", Boolean.class, true)));
+        Attacks.Attack attack = Attacks.by(tree).named(name).rules(rules).actions(actionsOf(ctx));
+        ColliderComponent volume = wiredCollider(ctx);
+        if (volume != null) {
+            attack.volume(volume);
+        } else {
+            attack.volumes(string(ctx, "sourceChannel", CollisionChannels.ATTACK_ID), "");
+        }
+        List<Hit> hits = swept
+                ? attack.sweep(new net.minecraft.world.phys.Vec3(fromX, fromY, fromZ),
+                new net.minecraft.world.phys.Vec3(toX, toY, toZ))
+                : attack.overlap();
+        for (Hit hit : hits) {
             if (hit.target() != null && !into.contains(hit.target())) {
                 into.add(hit.target());
             }
-            sink.onHit(hit);
-        }, new AttackWindow.Context(host, tree, payload, name, 0, 0, !host.level().isClientSide()),
-                swept, 0f, maxHits(ctx));
-        try {
-            if (swept) {
-                // ⚠️ Not begin(): that overlaps where the volume happens to be, which for a sweep
-                // between two points the author chose is somewhere else entirely.
-                window.hold();
-                window.sweepBetween(fromX, fromY, fromZ, toX, toY, toZ);
-            } else {
-                window.begin();   // primes every source where it stands, which IS the overlap
-            }
-        } finally {
-            window.close();
         }
-        return hits[0];
+        return hits.size();
+    }
+
+    /** The action pins, as the window's table: an effect, a Set By Caller row, the tags and the events. */
+    private static com.lowdragmc.entitystudio.runtime.combat.AttackActions actionsOf(ExecContext ctx) {
+        var actions = new com.lowdragmc.entitystudio.runtime.combat.AttackActions();
+        String effect = ctx.getInput(EsEffectNodes.EFFECT_PIN, String.class, "");
+        if (effect != null && !effect.isEmpty()) {
+            actions.effect(effect);
+        }
+        GameplayTag setByCaller = tagPin(ctx, SET_BY_CALLER_PIN);
+        if (setByCaller.isValid()) {
+            actions.setByCaller(setByCaller, ctx.getFloat("setByCallerMagnitude", 0f));
+        }
+        actions.attackTags = com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse(
+                ctx.getInput(ATTACK_TAGS_PIN, String.class, ""));
+        actions.eventToInstigator(tagPin(ctx, EVENT_TO_INSTIGATOR_PIN));
+        actions.eventToTarget(tagPin(ctx, EVENT_TO_TARGET_PIN));
+        actions.whenBlocked(flag(ctx, "whenBlocked"));
+        return actions;
+    }
+
+    private static final String SET_BY_CALLER_PIN = "setByCaller";
+    private static final String ATTACK_TAGS_PIN = "attackTags";
+    private static final String EVENT_TO_INSTIGATOR_PIN = "eventToInstigator";
+    private static final String EVENT_TO_TARGET_PIN = "eventToTarget";
+
+    private static GameplayTag tagPin(ExecContext ctx, String pin) {
+        GameplayTag tag = GameplayTag.tryOf(ctx.getInput(pin, String.class, ""));
+        return tag == null ? GameplayTag.NONE : tag;
+    }
+
+    /** The action pins both attack nodes share — the picker pins, which are typed rather than Strings. */
+    private static void defineActionPins(IPortDefinitionContext ctx) {
+        EsEffectNodes.defineEffectPin(ctx);
+        ctx.addInputPort(SET_BY_CALLER_PIN, EsTagTypeHandles.TAG).withDefaultValue("").build();
+        ctx.addInputPort(ATTACK_TAGS_PIN, EsTagTypeHandles.TAG_CONTAINER).withDefaultValue("").build();
+        ctx.addInputPort(EVENT_TO_INSTIGATOR_PIN, EsTagTypeHandles.TAG).withDefaultValue("").build();
+        ctx.addInputPort(EVENT_TO_TARGET_PIN, EsTagTypeHandles.TAG).withDefaultValue("").build();
     }
 
     @Nullable
@@ -457,11 +499,26 @@ public final class EsCombatNodes {
          */
         @InputPort
         public String onlyObjectTypes = "";
+        /** A wall between this body's eyes and the point stops the hit — the window's rule of the same name. */
+        @InputPort
+        public boolean lineOfSight = true;
+        /** The number the Set By Caller pin's tag is given. The picker pins beside it are defined below. */
+        @InputPort
+        public float setByCallerMagnitude = 0f;
+        /** Whether the effect and events run for a hit a shield stopped — a guard break. */
+        @InputPort
+        public boolean whenBlocked = false;
         /** How many hits this call produced. */
         @OutputPort
         public int hits;
         @OutputPort
         public List<Entity> entities;
+
+        /** The action pins — an effect, a Set By Caller row, the attack's tags and its two events. */
+        @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            defineActionPins(ctx);
+        }
 
         @Override
         public void execute(ExecContext ctx) {
@@ -506,10 +563,22 @@ public final class EsCombatNodes {
         public boolean hitAllies = false;
         @InputPort
         public String onlyObjectTypes = "";
+        /** A wall between the sweep's start and the point stops the hit — as seen from where it starts. */
+        @InputPort
+        public boolean lineOfSight = true;
+        @InputPort
+        public float setByCallerMagnitude = 0f;
+        @InputPort
+        public boolean whenBlocked = false;
         @OutputPort
         public int hits;
         @OutputPort
         public List<Entity> entities;
+
+        @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            defineActionPins(ctx);
+        }
 
         @Override
         public void execute(ExecContext ctx) {

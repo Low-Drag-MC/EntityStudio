@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -46,7 +47,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.tick;
 /**
  * <b>A hit answered by a graph</b> — design doc 32 §3.4 end to end, headless: the window finds a
  * body, the script's {@code On Hit} runs, {@code Apply Damage} takes the number off the window's own
- * payload and hurts it <b>with the attacker attached</b>.
+ * Set By Caller row and hurts it <b>with the attacker attached</b>.
  *
  * <p>And the other way in: {@link #aScriptRunsTheWholePipelineWithNoNotifyAnywhere} proves the
  * pipeline is callable from a graph — {@code Attack Overlap} produces the same hits through the same
@@ -76,6 +77,8 @@ public final class CombatNodesGameTest {
     /** How far the far pig stands from the attacker: three times the volume's reach. */
     private static final int FAR = 6;
     private static final float DAMAGE = 5f;
+    /** The Set By Caller tag the window carries its damage under. */
+    private static final GameplayTag DAMAGE_TAG = GameplayTag.of("damage");
     /** The reach of the attacker's volume: it sits on the body, so it has to cover the gap itself. */
     private static final float BLADE_REACH = 2f;
 
@@ -83,15 +86,15 @@ public final class CombatNodesGameTest {
      * The graph under test:
      *
      * <pre>
-     *   On Hit("Slash") ─► Apply Damage(amount = payload "damage", bypassCooldown)  ─► Set damaged
-     *                                                                                 Set part
+     *   On Hit("Slash") ─► Apply Damage(amount = Set By Caller "damage", bypassCooldown) ─► Set damaged
+     *                                                                                      Set part
      *   On Hit()        ─► Set window                       // every window, filtered by nothing
      *   Custom Event("smash") ─► Attack Overlap(window = "Smash") ─► Set smashHits
      * </pre>
      *
-     * ⚠️ The damage is <b>not</b> a constant here: it is read back out of the notify's payload with
-     * {@code Get Hit Payload}, which is the arrangement the sword example ships and the one that
-     * would break silently if the payload did not survive the window.
+     * ⚠️ The damage is <b>not</b> a constant here: it is read back out of the notify's Set By Caller
+     * row with {@code Get Hit Set By Caller}, which is the arrangement the sword example ships for its
+     * launch height and the one that would break silently if the row did not survive the window.
      */
     private static CompoundTag script(org.joml.Vector3f lungeFrom, org.joml.Vector3f lungeTo) {
         EsScriptGraph graph = new EsScriptGraph();
@@ -99,12 +102,12 @@ public final class CombatNodesGameTest {
 
         NodeModel hit = GraphAuthoring.addNode(model, EsCombatNodes.OnHit.class, new Vector2f(0, 0));
         GraphAuthoring.setOption(hit, "window", WINDOW);
-        NodeModel payload = GraphAuthoring.addNode(model, EsCombatNodes.GetHitPayload.class, new Vector2f(0, 200));
-        GraphAuthoring.setInputConstant(payload, "key", "damage");
-        GraphAuthoring.setInputConstant(payload, "fallback", 1f);
+        NodeModel carried = GraphAuthoring.addNode(model, EsCombatNodes.GetHitSetByCaller.class, new Vector2f(0, 200));
+        GraphAuthoring.setInputConstant(carried, "tag", DAMAGE_TAG.name());
+        GraphAuthoring.setInputConstant(carried, "fallback", 1f);
         NodeModel damage = GraphAuthoring.addNode(model, EsCombatNodes.ApplyDamage.class, new Vector2f(300, 0));
         GraphAuthoring.wire(model, hit, "next", damage, "trigger");
-        GraphAuthoring.wire(model, payload, "number", damage, "amount");
+        GraphAuthoring.wire(model, carried, "magnitude", damage, "amount");
         GraphAuthoring.setInputConstant(damage, "bypassCooldown", true);
         // ⚠️⚠️ Deliberately FIVE TIMES vanilla's own melee push, and that is what makes the pin
         // assertable at all: Minecraft knocks a body back by 0.4 for <b>any</b> damage from an
@@ -185,7 +188,7 @@ public final class CombatNodesGameTest {
     /** A montage a second long carrying one Attack Window over its middle, worth {@link #DAMAGE}. */
     private static Montage slash(java.util.function.Consumer<AttackNotify> configure) {
         AttackNotify attack = new AttackNotify(WINDOW);
-        attack.setPayload("damage", String.valueOf(DAMAGE));
+        attack.actions().setByCaller(DAMAGE_TAG, DAMAGE);
         configure.accept(attack);
         return ESGameTestHelpers.montageOf("slash", "idle", 1f,
                 java.util.List.of(new com.lowdragmc.entitystudio.core.montage.MontageSection("A", 0f)),
@@ -524,7 +527,7 @@ public final class CombatNodesGameTest {
 
     /**
      * ⭐⭐⭐ <b>The whole chain</b>: a montage's Attack Window meets an ordinary pig, the graph's
-     * {@code On Hit} runs, and the pig loses exactly what the window's payload said — to a damage
+     * {@code On Hit} runs, and the pig loses exactly what the window's Set By Caller said — to a damage
      * source that names the attacker.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -543,7 +546,7 @@ public final class CombatNodesGameTest {
         assertEq(helper, "the graph saw the hit and Apply Damage took", true, runner.variable("damaged"));
         assertEq(helper, "the window it came from", WINDOW, runner.variable("window"));
         assertEq(helper, "a plain body has no part, and the pin says so", "", runner.variable("part"));
-        assertEq(helper, "it lost what the notify's payload carried, not a number out of the graph",
+        assertEq(helper, "it lost what the notify's Set By Caller carried, not a number out of the graph",
                 DAMAGE, lost, 0.01f);
         // ⚠️⚠️ The assertion Apply Damage exists for: KilaGraph's own damage node uses
         // damageSources().generic(), which has nobody on it — no death message, no aggro, no stats.
@@ -790,7 +793,7 @@ public final class CombatNodesGameTest {
         // bar hitting the floor rather than the rule.
         Fight fight = fight(helper, notify -> {
             notify.rules().reHitSeconds = 0.1f;
-            notify.setPayload("damage", "1");
+            notify.actions().setByCaller(DAMAGE_TAG, 1f);
         });
         // ⚠️⚠️ And it must not be knocked back, which the graph's own Apply Damage does: half a block
         // of push takes a body out of a two-block volume's reach, and the second hit then misses for

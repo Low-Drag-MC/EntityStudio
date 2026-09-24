@@ -36,6 +36,8 @@ import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.string.MatchesNode;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -198,14 +200,20 @@ public final class WitheredGasExample {
      */
     public static void addAbilityLayer(ESObject root, List<String> abilityRefs,
                                        String contextRef, String scriptRef) {
-        AbilitySystemComponent system = new AbilitySystemComponent();
+        // ⚠️ The one the character already has, when it has one — the withered carries its own to run
+        // its blows' effects, and a second ability system on one body is two sets of attributes that
+        // disagree about how much health it has
+        AbilitySystemComponent system = root.getComponent(AbilitySystemComponent.class);
+        if (system == null) {
+            system = new AbilitySystemComponent();
+            root.addComponent(system);
+        }
         // ⚠️ VANILLA as well as the numbers: it is how much of each of Minecraft's own behaviours
         // applies to this body, every one defaulting to "exactly as Minecraft does it". Granting it
         // changes nothing until something turns one — which is how the plague stops a fed player
         // healing the bleed back faster than it lands.
         system.setAttributeSets(List.of(AttributeSets.VITALS, AttributeSets.COMBAT, AttributeSets.VANILLA));
         system.setAbilityRefs(abilityRefs);
-        root.addComponent(system);
 
         ScriptComponent script = new ScriptComponent();
         script.setScriptRef(scriptRef);
@@ -283,13 +291,24 @@ public final class WitheredGasExample {
         setInputConstant(play, EsMontageNodes.MONTAGE_PIN, montageRef);
         wire(model, commit, "next", play, "trigger");
 
-        // ⚠️ The blade's own window opening is when the hit happens, not the key going down: the
-        // blade is live for a few frames in the middle of the swing.
-        NodeModel reach = addNode(model, EsCollisionQueryNodes.SphereOverlapActors.class, new Vector2f(820, -180));
+        // ⚠️ The blow's own window opening is when the hit happens, not the key going down: the
+        // weapon is live for a few frames in the middle of the swing.
+        //
+        // ⚠️⚠️ And THAT window, by name — not any window of the montage. This used to fire on every
+        // notify begin, which was one hit while the light chain carried nothing but its ComboWindow;
+        // once the chain's blows got Attack Windows of their own (doc 41 C3) every swing struck twice,
+        // and the scenario's pig died between two readings.
+        NodeModel isBlow = addNode(model, MatchesNode.class, new Vector2f(820, -320));
+        wire(model, play, "notifyName", isBlow, "in");
+        setInputConstant(isBlow, "pattern", WitheredExample.BLOW);
+        NodeModel onBlow = addNode(model, BranchNode.class, new Vector2f(820, -180));
+        wire(model, play, "onNotifyBegin", onBlow, "in");
+        wire(model, isBlow, "out", onBlow, "cond");
+        NodeModel reach = addNode(model, EsCollisionQueryNodes.SphereOverlapActors.class, new Vector2f(1060, -180));
         setInputConstant(reach, "radius", STRIKE_REACH);
-        wire(model, play, "onNotifyBegin", reach, "trigger");
+        wire(model, onBlow, "trueExec", reach, "trigger");
 
-        NodeModel apply = addNode(model, EsEffectNodes.ApplyEffectToTargets.class, new Vector2f(1120, -180));
+        NodeModel apply = addNode(model, EsEffectNodes.ApplyEffectToTargets.class, new Vector2f(1360, -180));
         setInputConstant(apply, EsEffectNodes.EFFECT_PIN, effectRef);
         wire(model, reach, "actors", apply, "targets");
         wire(model, reach, "next", apply, "trigger");

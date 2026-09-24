@@ -891,14 +891,14 @@ public final class SwordInputExample {
         setInputConstant(askCut, EventParams.portId(1), "1");
         setInputConstant(askCut, EventParams.portId(2), false);
 
-        // ---- the hit itself (doc 32 / doc 33 §21): NOT HERE ANY MORE
+        // ---- the hit's DAMAGE (doc 32 / doc 33 §21): NOT HERE ANY MORE
         //
-        // ⚠️⚠️⚠️ This used to be eight nodes — On Hit, a Has Authority branch, a payload read and an
-        // Apply Damage — and the amount was typed twice, once into the window's payload and once
-        // into the node. The window names an effect now (SwordCharacterExample.swingDamage), so the
-        // hit IS the gameplay effect: the shipped formula reads the attacker's es:attack_power and
-        // the victim's es:armor, the payload rows arrive as its set-by-caller values, and the
-        // authority check, the invulnerability bypass and the knockback all come with it.
+        // ⚠️⚠️⚠️ This used to be a payload read and an Apply Damage, and the amount was typed twice,
+        // once into the window's payload and once into the node. The window names an effect now
+        // (SwordCharacterExample.swingDamage), so the hit IS the gameplay effect: the shipped
+        // formula reads the attacker's es:attack_power and the victim's es:armor, the window's Set
+        // By Caller rows arrive in its spec, and the authority check, the invulnerability bypass
+        // and the knockback all come with it. The On Hit below is the knock-up's, not the damage's.
         //
         // ⚠️ Two things that were wrong here and are gone with it:
         //   * the knockback was DOUBLE. LivingEntity.hurt applies 0.4 of its own to every hit
@@ -910,7 +910,7 @@ public final class SwordInputExample {
         // The Apply Damage node still exists and is still the right tool for a hit that is not a
         // gameplay effect — a trap, a falling rock. It is Unreal's UGameplayStatics::ApplyDamage.
 
-        // ---- the knock-up, off the same window's payload: what stays in the script
+        // ---- the knock-up, off the same window's Set By Caller
         //
         // ⚠️⚠️ Still wired by hand, and NOT because the damage above it failed to move: a knock-up
         // is a LAYERED MOVE, and no effect component queues one. The effect carries everything an
@@ -920,15 +920,14 @@ public final class SwordInputExample {
         // action (AbilitySystemComponent.onHit), which HitEvents runs after every listener — so the
         // knock-up is queued before the effect's own hurt() and knockback land (doc 41 §6.3).
         //
-        // ⚠️⚠️ NO branch, and that is the point of reading the height off the notify: every stage of
-        // the chain runs these two nodes, and the ones that do not launch carry a zero — which the
-        // graph answers by not contributing (its Contributed pin is "height above zero"). Which
-        // swing throws a body into the air is then an edit on the montage beside its animation
-        // (SwordCharacterExample.FINISHER_LAUNCH), exactly as the damage above it is, rather than a
-        // shape in this graph that has to be found and understood before it can be changed.
+        // ⚠️⚠️ NO branch on WHICH stage, and that is the point of reading the height off the notify:
+        // every stage of the chain runs these nodes, and the ones that do not launch carry a zero.
+        // Which swing throws a body into the air is then an edit on the montage beside its animation
+        // (SwordCharacterExample.FINISHER_LAUNCH), exactly as its damage is, rather than a shape in
+        // this graph that has to be found and understood before it can be changed.
         //
-        // ⚠️ Behind an authority branch, as the effect is. A layered move a client started on its
-        // own is one the next correction removes, so the victim would twitch and drop.
+        // ⚠️ Behind an authority branch. A layered move a client started on its own is one the next
+        // correction removes, so the victim would twitch and drop.
         NodeModel hit = addNode(model, EsCombatNodes.OnHit.class, new Vector2f(0, y + 800));
         setOption(hit, "window", DAMAGE_WINDOW);
         NodeModel side = addNode(model, EsScriptNodes.SwitchHasAuthority.class, new Vector2f(320, y + 800));
@@ -937,13 +936,13 @@ public final class SwordInputExample {
                 new Vector2f(1000, y + 800));
         // ⚠️ The asset first: naming it is what gives this node its height pin.
         setOption(throwUp, EsMovementNodes.QueueLayeredMove.GRAPH_OPTION, knockUp);
-        NodeModel height = addNode(model, EsCombatNodes.GetHitPayload.class,
+        NodeModel height = addNode(model, EsCombatNodes.GetHitSetByCaller.class,
                 new Vector2f(660, y + 1000));
-        setInputConstant(height, "key", CharacterExample.LAUNCH_KEY);
+        setInputConstant(height, "tag", CharacterExample.LAUNCH_TAG.name());
         setInputConstant(height, "fallback", 0f);
         wire(model, side, "authority", throwUp, "trigger");
         wire(model, hit, "target", throwUp, "target");
-        wire(model, height, "number", throwUp, EventParams.portId(0));
+        wire(model, height, "magnitude", throwUp, EventParams.portId(0));
         // ⚠️⚠️ And nothing is queued at all on a stage that carries no height. Letting the move run
         // and stay silent is NOT the same: a queued move drives the body for its duration, so every
         // mob a light swing touched would be taken away from vanilla — no knockback, no AI — for a
@@ -951,7 +950,7 @@ public final class SwordInputExample {
         NodeModel launches = addNode(model,
                 com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode.class,
                 new Vector2f(830, y + 1000));
-        wire(model, height, "number", launches, "a");
+        wire(model, height, "magnitude", launches, "a");
         setInputConstant(launches, "b", 0f);
         wire(model, launches, "out", throwUp, "condition");
     }

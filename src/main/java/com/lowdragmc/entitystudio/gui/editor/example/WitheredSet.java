@@ -1,16 +1,17 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * <b>Which animation plays which part of a four-way locomotion set</b>, by name, for one source
  * model — {@link ClipSet}'s counterpart for a character that moves sideways and backwards with
  * animations of its own rather than by turning to face wherever it is going.
  *
- * <p>Sixteen clips: movement, a dodge, one light chain, the four heavies that finish it and two
- * skills of their own. A role this character has no verb for is a role it does not name — the block
- * set, the stagger, the death and the rest of the boss's skills are in the same file and deliberately
- * unused here.
+ * <p>Seventeen clips: movement, a dodge, one light chain, the four heavies that finish it, two skills
+ * of their own and the stagger a blocked blow throws it into. A role this character has no verb for is
+ * a role it does not name — the block set, the death and the rest of the boss's skills are in the same
+ * file and deliberately unused here.
  *
  * <h2>⚠️ It is the first set in the project that fills the second axis</h2>
  *
@@ -40,6 +41,11 @@ import java.util.List;
  * @param skills       standalone skills, one key each, in the order
  *                     {@link com.lowdragmc.entitystudio.gui.editor.example.WitheredInputExample#SKILL_KEYS}
  *                     binds them
+ * @param weaponJoint  the joint the attack volume hangs on — see {@link #STRIKES} for why this one
+ * @param strikes      <b>where each attack's blows land</b>, in clip seconds, by clip name: what the
+ *                     attack windows are opened around. A clip with no entry has no blow to open one
+ *                     on — see {@link #STRIKES}
+ * @param recoil       what the character plays when a blow of its own is blocked
  */
 public record WitheredSet(
         String idle,
@@ -54,7 +60,10 @@ public record WitheredSet(
         String light,
         List<Stage> lightStages,
         List<String> heavies,
-        List<String> skills) {
+        List<String> skills,
+        String weaponJoint,
+        Map<String, List<Float>> strikes,
+        String recoil) {
 
     /**
      * <b>One stage of a combo that lives inside a longer clip</b> — an animator's four-hit flourish
@@ -62,20 +71,27 @@ public record WitheredSet(
      *
      * <p>Cutting it up needs no new assets: {@code MontageSegment} carries {@code animStart} /
      * {@code animEnd} (Unreal's {@code FAnimSegment}), so four segments of one clip laid end to end
-     * on a track <i>are</i> four sections.
+     * on a track <i>are</i> four sections. Which of the clip's blows fall in a stage is what
+     * {@link WitheredSet#strikes} says about the clip, cut at the same seconds.
      *
-     * @param from   first clip second of this stage
-     * @param to     last clip second; the next stage starts here, so the pose is continuous across
-     *               the boundary and a jump to the next stage cannot pop
-     * @param strike clip seconds at which this stage's blow lands. ⚠️ <b>Nothing reads it yet</b> —
-     *               the combo window covers the whole stage and the hit windows are not built — but
-     *               it is measured data about the file, so it is written down where the rest of the
-     *               measurement is rather than re-derived when the attack volumes arrive
+     * @param from first clip second of this stage
+     * @param to   last clip second; the next stage starts here, so the pose is continuous across
+     *             the boundary and a jump to the next stage cannot pop
      */
-    public record Stage(float from, float to, float strike) {
+    public record Stage(float from, float to) {
         public float length() {
             return to - from;
         }
+
+        /** Whether a blow at clip second {@code at} belongs to this stage. */
+        public boolean holds(float at) {
+            return at >= from && at < to;
+        }
+    }
+
+    /** The blows of {@code clip}, in clip seconds; empty for a clip that has none. */
+    public List<Float> strikesOf(String clip) {
+        return strikes.getOrDefault(clip, List.of());
     }
 
     /**
@@ -148,12 +164,33 @@ public record WitheredSet(
      * because that is what the animation has; what changed is how many of them a click buys.
      */
     private static final List<Stage> LIGHT_STAGES = List.of(
-            new Stage(0.40f, 1.70f, 1.10f),
-            new Stage(1.70f, 2.28f, 1.85f),
-            // ⚠️ Two blows, at 2.85 and 3.25. {@link Stage#strike} records the first; the second is
-            // written down here rather than dropped, because the hit windows that are not built yet
-            // will want both.
-            new Stage(2.28f, 4.60f, 2.85f));
+            new Stage(0.40f, 1.70f),
+            new Stage(1.70f, 2.28f),
+            // ⚠️ Two blows, at 2.85 and 3.25 — see STRIKES
+            new Stage(2.28f, 4.60f));
+
+    /**
+     * <b>Where every attack's blows land</b>, measured off the {@code Weapon} joint rather than watched.
+     *
+     * <p>⭐ The file has exactly two joints that are not tendrils: {@code Root}, and {@code Weapon} under
+     * {@code Bone001_All}. {@code Weapon} is a socket the animator drives directly — there is no mesh on
+     * it — and its speed has a spike at <b>every</b> blow and nowhere else: in {@code skills5} at 1.08,
+     * 1.88, 2.84 and 3.20–3.28 (35, 25, 24 and 37 units a second, against 1–3 between them), the same
+     * four moments the root's lunges and the rig's own motion were already known to put them at. So it
+     * is where the blow <i>is</i>, and the attack volume hangs on it.
+     *
+     * <p>Each number below is the middle of one such spike, from the file. What is <b>not</b> here:
+     * {@code skills2}, whose socket never moves faster than a walk — it is a cast, not a blow, and
+     * a hit window on it would cut whatever stood near a body that is not swinging anything.
+     */
+    private static final Map<String, List<Float>> STRIKES = Map.of(
+            "skills5", List.of(1.10f, 1.86f, 2.84f, 3.25f),
+            "attacka1", List.of(0.96f),
+            // a flurry: three blows inside half a second
+            "attacka2", List.of(0.26f, 0.45f, 0.60f),
+            "skills1", List.of(0.72f, 1.80f),
+            "skills3", List.of(1.12f),
+            "skillsx", List.of(1.37f, 1.54f, 1.88f, 2.08f, 5.64f, 8.31f));
 
     /**
      * <b>The heavy, by how many lights came before it</b> — the combo table, as four clips.
@@ -184,5 +221,8 @@ public record WitheredSet(
             "walk_f", "walk_b", "walk_l", "walk_r",
             "dodge_f", "dodge_b", "dodge_l", "dodge_r",
             "skills5", LIGHT_STAGES,
-            HEAVIES, SKILLS);
+            HEAVIES, SKILLS,
+            "Weapon", STRIKES,
+            // the stagger: a blow stopped by a shield throws the arm back, and this is the take of it
+            "stiffness");
 }

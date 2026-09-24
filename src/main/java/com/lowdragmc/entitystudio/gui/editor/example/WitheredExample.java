@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageSection;
@@ -24,9 +25,13 @@ import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.EffectResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.camera.FollowCameraComponent;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsMovementNodes;
@@ -213,6 +218,8 @@ public final class WitheredExample {
                             String lightMontageRef,
                             String heavyMontageRef,
                             String skillsMontageRef,
+                            String recoilMontageRef,
+                            String damageEffectRef,
                             boolean orientToMovement,
                             WitheredInputExample.Built input) {
     }
@@ -255,19 +262,26 @@ public final class WitheredExample {
         String blueprintRef = writeAsset(AnimationBlueprintResource.INSTANCE, name + MACHINE,
                 AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint));
 
+        // ⚠️ What every blow does is an effect on its window, not a node in the script — the sword
+        // example's arrangement and the sword example's asset: the shipped formula, one asset for the
+        // light chain, the heavies and the skills, and each window saying how much with a Set By
+        // Caller row
+        String damageRef = writeAsset(EffectResource.INSTANCE, name + "BlowDamage",
+                SwordCharacterExample.swingDamage());
         String dodgeRef = writeDodgeMontage(name, set, clips);
-        String lightRef = writeLightMontage(name, set, clips);
-        String heavyRef = writeHeavyMontage(name, set, clips);
-        String skillsRef = writeSkillsMontage(name, set, clips);
+        String lightRef = writeLightMontage(name, set, clips, damageRef);
+        String heavyRef = writeHeavyMontage(name, set, clips, damageRef);
+        String skillsRef = writeSkillsMontage(name, set, clips, damageRef);
+        String recoilRef = writeRecoilMontage(name, set, clips);
         WitheredInputExample.Built input = WitheredInputExample.build(name, dodgeRef, lightRef,
-                set.lightStages().size(), heavyRef, skillsRef, set.skills());
+                set.lightStages().size(), heavyRef, skillsRef, set.skills(), recoilRef);
 
-        ESObject root = buildPrefab(name, source, blueprintRef, orientToMovement, input);
+        ESObject root = buildPrefab(name, source, blueprintRef, orientToMovement, input, set.weaponJoint());
         extra.accept(root);
         ResourceLocation prefabRef = CharacterExample.writePrefab(name, root);
 
         return new Installed(prefabRef, blueprintRef, spaceRef, dodgeRef, lightRef, heavyRef,
-                skillsRef, orientToMovement, input);
+                skillsRef, recoilRef, damageRef, orientToMovement, input);
     }
 
     // ---- clips ----
@@ -474,7 +488,7 @@ public final class WitheredExample {
      * {@value #COMBO_WINDOW} — Unreal's combo idiom, and what makes the chain one asset rather than a
      * counter the script could drift from.
      */
-    private static String writeLightMontage(String name, WitheredSet set, Clips clips) {
+    private static String writeLightMontage(String name, WitheredSet set, Clips clips, String damageRef) {
         String ref = clips.require(set.light(), LIGHT);
         ref = CharacterExample.offeringRootMotion(name + LIGHT + "Clip", ref,
                 AssetLookup.findByRef(ClipResource.INSTANCE, ref));
@@ -488,6 +502,13 @@ public final class WitheredExample {
             segments.add(new MontageSegment(ref, at, stage.from(), stage.to(), 1f, 1));
             sections.add(new MontageSection(String.valueOf(i + 1), at));
             float end = at + stage.length();
+            // the stage's own blows, from the same seconds it was cut at: a blow belongs to the stage
+            // it falls in, so a chain stopped after stage 1 never swings stage 2's
+            for (float strike : set.strikesOf(set.light())) {
+                if (stage.holds(strike)) {
+                    notifies.add(blowWindow(at + strike - stage.from(), damageRef, LIGHT_DAMAGE));
+                }
+            }
             if (i + 1 < stages.size()) {
                 // ⚠️⚠️ <b>From the stage's first instant, and all but its last quarter</b> — see
                 // COMBO_TAIL for what came off the end and why it had to be the end. The chain
@@ -653,17 +674,18 @@ public final class WitheredExample {
      * in, {@code 0} being a right click on its own. {@link WitheredSet#heavies()} says which clip
      * that is; this only lays them out.
      *
-     * <p>⚠️ <b>No windows at all, cancel or combo.</b> A heavy is committed: it is the end of a chain
-     * rather than a link in one, so there is nothing to queue onto it, and a cancel window would
-     * invite the movement handler to cut it — which on this character is a snap between the planted
-     * attack pose and the floating locomotion, the flash {@link #writeLightMontage} describes.
+     * <p>⚠️ <b>No cancel or combo windows</b> — only its blows' Attack Windows. A heavy is committed: it
+     * is the end of a chain rather than a link in one, so there is nothing to queue onto it, and a
+     * cancel window would invite the movement handler to cut it — which on this character is a snap
+     * between the planted attack pose and the floating locomotion, the flash {@link #writeLightMontage}
+     * describes.
      *
      * @throws IllegalStateException when the table does not cover every place the chain can be
      *                               finished from — a press that reached a section the montage has
      *                               not got plays from the start instead, which reads as the wrong
      *                               attack rather than as a missing one
      */
-    private static String writeHeavyMontage(String name, WitheredSet set, Clips clips) {
+    private static String writeHeavyMontage(String name, WitheredSet set, Clips clips, String damageRef) {
         int wanted = set.lightStages().size() + 1;
         if (set.heavies().size() != wanted) {
             throw new IllegalStateException("the set has " + set.heavies().size() + " heavies but a "
@@ -674,7 +696,8 @@ public final class WitheredExample {
         for (int i = 0; i < wanted; i++) {
             sections.add(heavySection(i));
         }
-        return writeAlternatives(name + HEAVY, sections, set.heavies(), clips, HEAVY);
+        return writeAlternatives(name + HEAVY, sections, set.heavies(), clips, HEAVY, set, damageRef,
+                HEAVY_DAMAGE);
     }
 
     /**
@@ -688,13 +711,71 @@ public final class WitheredExample {
      * <p>The section is the clip's own name, which is what a skill is identified by everywhere else
      * in the set.
      */
-    private static String writeSkillsMontage(String name, WitheredSet set, Clips clips) {
-        return writeAlternatives(name + SKILLS, set.skills(), set.skills(), clips, SKILLS);
+    private static String writeSkillsMontage(String name, WitheredSet set, Clips clips, String damageRef) {
+        return writeAlternatives(name + SKILLS, set.skills(), set.skills(), clips, SKILLS, set, damageRef,
+                SKILL_DAMAGE);
     }
 
     /**
+     * <b>The stagger a blocked blow throws the character into</b> — one section, played by the script's
+     * {@code On Hit} when the hit says Blocked (see {@link WitheredInputExample}).
+     *
+     * <p>A montage of its own rather than a section of the heavy's: it has to <b>stop</b> the attack it
+     * interrupts, which a play in the same group does and a section of another montage cannot.
+     */
+    private static String writeRecoilMontage(String name, WitheredSet set, Clips clips) {
+        // ⚠️ The clip as imported, root motion NOT offered, unlike every attack: the take throws the
+        // body 0.6 of a block back, and a staggered attacker carried out of reach is one the guard's
+        // answer can never land on — the stagger is the opening the parry buys
+        String ref = clips.require(set.recoil(), RECOIL);
+        float duration = durationOf(ref);
+        Montage montage = new Montage(name + RECOIL, Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT,
+                        List.of(new MontageSegment(ref, 0f, duration)))),
+                List.of(new MontageSection(RECOIL, 0f)),
+                // quick in: the arm is thrown back by the shield, it does not drift there
+                new MontageBlend(0.05f, AlphaBlendOption.LINEAR, ""),
+                new MontageBlend(LIGHT_BLEND_OUT, LIGHT_BLEND_CURVE, ""),
+                LIGHT_BLEND_TRIGGER, true, "", 0, new NotifyEvent[0]);
+        return writeAsset(MontageResource.INSTANCE, name + RECOIL, montage);
+    }
+
+    // ---- the blows (doc 41 C3) ----
+
+    /** The asset suffix and section of the stagger — see {@link #writeRecoilMontage}. */
+    public static final String RECOIL = "Recoil";
+    /** What every blow's Attack Window is called, which is what {@code On Hit} filters on. */
+    public static final String BLOW = "Blow";
+    /**
+     * A blow's window opens this long before its measured instant ({@link WitheredSet#strikes}) and
+     * lasts {@link #HIT_LENGTH}: the socket's spike is about a fifth of a second wide either side of
+     * its peak, so this covers the blow and none of the wind-up or the recovery.
+     */
+    static final float HIT_LEAD = 0.10f;
+    static final float HIT_LENGTH = 0.24f;
+    /** How far the attack volume on the weapon socket reaches, in blocks — see {@link #addWeaponVolume}. */
+    static final float WEAPON_REACH = 1.0f;
+    /** What each kind of blow is worth, on its window. */
+    public static final float LIGHT_DAMAGE = 3f;
+    public static final float HEAVY_DAMAGE = 6f;
+    public static final float SKILL_DAMAGE = 5f;
+
+    /**
+     * <b>One blow's Attack Window</b> at montage second {@code strike}: the weapon socket's volume swept
+     * through the blow, landing the character's damage effect with {@code damage} as its number.
+     */
+    private static NotifyEvent blowWindow(float strike, String damageRef, float damage) {
+        float start = Math.max(0f, strike - HIT_LEAD);
+        AttackNotify attack = new AttackNotify(BLOW);
+        attack.actions().effect(damageRef).setByCaller(CharacterExample.DAMAGE_TAG, damage);
+        return NotifyEvent.state(0, start, HIT_LENGTH, 0, attack);
+    }
+
+
+    /**
      * <b>Alternatives laid end to end</b>: one clip per section, the next starting where the last
-     * ended — {@link #writeDodgeMontage}'s shape without the cancel windows.
+     * ended — {@link #writeDodgeMontage}'s shape without the cancel windows, and with an Attack Window
+     * on every blow {@link WitheredSet#strikes} knows the clip for.
      *
      * <p>Every clip is written out with root motion <b>offered</b> (see
      * {@link CharacterExample#offeringRootMotion}), because these attacks lunge: measured, the
@@ -702,9 +783,11 @@ public final class WitheredExample {
      * read as the montage playing and the movement being broken.
      */
     private static String writeAlternatives(String assetName, List<String> sections,
-                                            List<String> clipNames, Clips clips, String role) {
+                                            List<String> clipNames, Clips clips, String role,
+                                            WitheredSet set, String damageRef, float damage) {
         List<MontageSegment> segments = new ArrayList<>();
         List<MontageSection> starts = new ArrayList<>();
+        List<NotifyEvent> notifies = new ArrayList<>();
         float at = 0f;
         for (int i = 0; i < clipNames.size(); i++) {
             String clip = clipNames.get(i);
@@ -716,6 +799,11 @@ public final class WitheredExample {
                     AssetLookup.findByRef(ClipResource.INSTANCE, ref));
             segments.add(new MontageSegment(ref, at, duration));
             starts.add(new MontageSection(sections.get(i), at));
+            for (float strike : set.strikesOf(clip)) {
+                if (strike < duration) {
+                    notifies.add(blowWindow(at + strike, damageRef, damage));
+                }
+            }
             at += duration;
         }
         Montage montage = new Montage(assetName, Montage.DEFAULT_GROUP,
@@ -725,7 +813,7 @@ public final class WitheredExample {
                 // the same long eased hand-back the light chain has, and for the same reason: these
                 // poses are planted on the ground and the locomotion underneath floats
                 new MontageBlend(LIGHT_BLEND_OUT, LIGHT_BLEND_CURVE, ""),
-                LIGHT_BLEND_TRIGGER, true, "", 0, new NotifyEvent[0]);
+                LIGHT_BLEND_TRIGGER, true, "", 0, numbered(notifies));
         return writeAsset(MontageResource.INSTANCE, assetName, montage);
     }
 
@@ -970,7 +1058,8 @@ public final class WitheredExample {
     // ---- the prefab ----
 
     private static ESObject buildPrefab(String name, SourceModel source, String blueprintRef,
-                                        boolean orientToMovement, WitheredInputExample.Built input) {
+                                        boolean orientToMovement, WitheredInputExample.Built input,
+                                        String weaponJoint) {
         ESObject root = PrefabBuilder.instantiate(new ESObject(name), source);
         if (root == null) {
             throw new IllegalStateException("the importer produced nothing for " + source.fileName());
@@ -985,7 +1074,15 @@ public final class WitheredExample {
             root.removeComponent(imported);
         }
         graph.setBlueprintRef(blueprintRef);
+        // ⚠️⚠️ Without this the blows cannot hit anything, and nothing on screen says why: the attack
+        // volume hangs on a joint, a joint has no place to be until something poses it, and a server
+        // poses nothing by default — see SwordCharacterExample.buildPrefab, which found it first
+        graph.setServerPoseEvaluation(
+                com.lowdragmc.entitystudio.runtime.prefab.ServerPoseEvaluation.WHILE_MONTAGE_PLAYING);
         root.addComponent(graph);
+        addWeaponVolume(root, weaponJoint);
+        // what runs a blow's actions: the damage effect on every window lands through this
+        root.addComponent(new AbilitySystemComponent());
 
         CharacterMovementComponent mover = new CharacterMovementComponent();
         // The ring the blend space is laid out at IS the cap, so "moving" is the walk pose — see
@@ -1027,5 +1124,25 @@ public final class WitheredExample {
         camera.positionLagSpeed = CAMERA_POSITION_LAG;
         root.addComponent(camera);
         return root;
+    }
+
+    /**
+     * <b>The attack volume</b>: an {@code AttackVolume} sphere on the weapon socket — dark until one of
+     * the blow windows borrows it (doc 41 §7.1), and the only thing on the prefab that can hurt anything.
+     *
+     * <p>⚠️ A sphere of {@value #WEAPON_REACH} of a block, which is a <b>reach</b> rather than a weapon:
+     * the socket stays within half a block of the body through every blow ({@link WitheredSet#strikes()})
+     * — there is no blade in this file to measure — so the volume is sized to what the animation
+     * visibly covers in front of the body.
+     */
+    private static void addWeaponVolume(ESObject root, String weaponJoint) {
+        Map<String, ESObject> byName = new LinkedHashMap<>();
+        ESObject.collectByName(root, byName);
+        ESObject joint = byName.get(weaponJoint);
+        if (joint == null) {
+            throw new IllegalStateException("no joint called '" + weaponJoint + "' to hang the attack "
+                    + "volume on; the rig has " + byName.keySet());
+        }
+        joint.addComponent(ColliderComponent.attackVolume(EsShape.sphere(WEAPON_REACH)));
     }
 }

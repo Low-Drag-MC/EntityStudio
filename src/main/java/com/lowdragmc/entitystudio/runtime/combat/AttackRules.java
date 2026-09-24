@@ -1,0 +1,116 @@
+package com.lowdragmc.entitystudio.runtime.combat;
+
+import com.lowdragmc.entitystudio.core.collision.ChannelName;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * <b>What an attack may hit and how that is counted</b> (doc 41 §7.3) — the object types it may cut,
+ * the three rules of the ledger, who is left out, and whether a wall stops it. One set for every way
+ * an attack starts: an Attack Window, the {@code Attack Sweep} / {@code Attack Overlap} nodes, and
+ * {@link Attacks} from Java.
+ *
+ * <p>Plain fields, edited in place — the window's {@code Targets} fold draws them — with a setter per
+ * field for Java, each answering {@code this}.
+ */
+public final class AttackRules {
+
+    /**
+     * The only object types this attack may cut — empty for everything that answers the swung
+     * volume's type (doc 41 §7.3). {@code [es:hurt]} is "authored bodies' parts only": plain
+     * Minecraft entities, met as their own box ({@code es:body}), are then left alone.
+     */
+    @Configurable(name = "es.notify.attack.only_object_types", tips = "es.notify.attack.only_object_types.tips")
+    public List<ChannelName> onlyObjectTypes = new ArrayList<>();
+
+    @Configurable(name = "es.notify.attack.sweep", tips = "es.notify.attack.sweep.tips")
+    public boolean sweep = true;
+
+    @Configurable(name = "es.notify.attack.rehit_seconds", tips = "es.notify.attack.rehit_seconds.tips")
+    @ConfigNumber(range = {0, 60}, wheel = 0.05)
+    public float reHitSeconds = 0f;
+
+    @Configurable(name = "es.notify.attack.max_hits", tips = "es.notify.attack.max_hits.tips")
+    @ConfigNumber(range = {0, 1000})
+    public int maxHits = 0;
+
+    @Configurable(name = "es.notify.attack.hit_self", tips = "es.notify.attack.hit_self.tips")
+    public boolean hitSelf = false;
+
+    @Configurable(name = "es.notify.attack.hit_vehicle", tips = "es.notify.attack.hit_vehicle.tips")
+    public boolean hitVehicle = false;
+
+    /** Off, so a swing does not cut down the player's own wolf or a teammate — see {@link AttackExclusion}. */
+    @Configurable(name = "es.notify.attack.hit_allies", tips = "es.notify.attack.hit_allies.tips")
+    public boolean hitAllies = false;
+
+    /**
+     * <b>A wall between the attacker's eyes and what it struck stops the hit</b> — Minecraft's own melee
+     * rule (a player's swing is its crosshair's pick, a mob's {@code MeleeAttackGoal} asks
+     * {@code hasLineOfSight}). Unreal's sweeps have no such rule; this is ours, on by default.
+     *
+     * <p>⚠️ It is what makes "a blade cannot cut through a wall" true: blocks are met along the
+     * <b>centre</b> of a sweep only (doc 41 §16.1 #7), so the reach of a blade past its centre line —
+     * a swing along a wall, its tip through it — would otherwise find the body on the other side.
+     * Floors do not trip it: the point struck or the body's centre in view is enough.
+     */
+    @Configurable(name = "es.notify.attack.line_of_sight", tips = "es.notify.attack.line_of_sight.tips")
+    public boolean lineOfSight = true;
+
+    /** {@link #onlyObjectTypes} as ids. */
+    public List<String> onlyObjectTypeIds() {
+        List<String> ids = new ArrayList<>(onlyObjectTypes.size());
+        for (ChannelName name : onlyObjectTypes) {
+            if (!name.id().isEmpty()) {
+                ids.add(name.id());
+            }
+        }
+        return ids;
+    }
+
+    public AttackRules onlyObjectTypes(String... objectTypes) {
+        onlyObjectTypes = new ArrayList<>(objectTypes.length);
+        for (String type : objectTypes) {
+            onlyObjectTypes.add(ChannelName.of(type));
+        }
+        return this;
+    }
+
+    public AttackRules sweep(boolean sweep) {
+        this.sweep = sweep;
+        return this;
+    }
+
+    public AttackRules reHitSeconds(float seconds) {
+        this.reHitSeconds = Math.max(0f, seconds);
+        return this;
+    }
+
+    public AttackRules maxHits(int maxHits) {
+        this.maxHits = Math.max(0, maxHits);
+        return this;
+    }
+
+    public AttackRules hitSelf(boolean hitSelf) {
+        this.hitSelf = hitSelf;
+        return this;
+    }
+
+    public AttackRules hitVehicle(boolean hitVehicle) {
+        this.hitVehicle = hitVehicle;
+        return this;
+    }
+
+    public AttackRules hitAllies(boolean hitAllies) {
+        this.hitAllies = hitAllies;
+        return this;
+    }
+
+    public AttackRules lineOfSight(boolean lineOfSight) {
+        this.lineOfSight = lineOfSight;
+        return this;
+    }
+}

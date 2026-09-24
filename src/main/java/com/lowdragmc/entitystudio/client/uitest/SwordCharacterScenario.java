@@ -118,7 +118,7 @@ public class SwordCharacterScenario implements UIScenario {
     private static final String WARP_PLAYED = "es.sword.warp.played";
     private static final String WARP_SERVER_AT = "es.sword.warp.server_at";
     /**
-     * What a light stage's window carries as its {@code damage} payload — the same number
+     * What a light stage's window carries as its {@code damage} Set By Caller — the same number
      * {@code SwordCharacterExample} writes onto the notify. Spelled here rather than imported,
      * deliberately: if somebody retunes the example the assertion should fail and be re-read, not
      * follow along silently.
@@ -712,8 +712,8 @@ public class SwordCharacterScenario implements UIScenario {
         //
         // Everything above is about the animation being right. This is about the attack being real:
         // the Damage Window sweeps the es:attack volume on the blade's joint, meets an ordinary
-        // Minecraft pig — which carries no volume of ours and is met as its own box — and the script's
-        // On Hit → Apply Damage takes the number off the notify's payload and hurts it, with the
+        // Minecraft pig — which carries no volume of ours and is met as its own box — and the window's
+        // damage effect lands with the number off the notify's Set By Caller and hurts it, with the
         // player as the attacker, on the server.
         s.group("the blade takes health off an ordinary mob, and the server blames the attacker", g -> {
             g.server("stand still and put a pig within the blade's reach", sc -> {
@@ -766,9 +766,9 @@ public class SwordCharacterScenario implements UIScenario {
                 sc.put(TARGET_LENT,
                         com.lowdragmc.entitystudio.runtime.movement.TemporaryMovers.isLent(pig));
             });
-            g.check("it lost exactly what the notify's payload said", ctx -> {
+            g.check("it lost exactly what the notify's Set By Caller said", ctx -> {
                 float lost = ctx.get(TARGET_LOST);
-                ctx.log("lost " + lost + ", the light stage's payload is " + LIGHT_DAMAGE_EXPECTED);
+                ctx.log("lost " + lost + ", the light stage's Set By Caller is " + LIGHT_DAMAGE_EXPECTED);
                 return Math.abs(lost - LIGHT_DAMAGE_EXPECTED) < 0.01f;
             });
             // ⚠️⚠️ THE assertion the whole Apply Damage node exists for. KilaGraph's own

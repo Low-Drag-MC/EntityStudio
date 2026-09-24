@@ -8,7 +8,7 @@ import com.lowdragmc.entitystudio.core.notify.NotifyTypes;
  * <p><b>This is what puts them in the registry</b>, and it has to be: each type's {@code TYPE} field
  * does call {@link NotifyTypes#register} from its class's static initialiser, but a class initialiser
  * only runs when something first touches that class, and looking an id up in the registry touches
- * nothing. Naming the seven here is what loads them. (Registration is idempotent by id, so the
+ * nothing. Naming them here is what loads them. (Registration is idempotent by id, so the
  * self-registration is harmless and keeps a type that <i>is</i> touched first — by {@code new} in a
  * test — from arriving unregistered.)
  *
@@ -30,6 +30,7 @@ public final class RuntimeNotifyTypes {
         NotifyTypes.register(ScriptNotifyState.TYPE);
         NotifyTypes.register(AttackNotify.TYPE);
         NotifyTypes.register(TagWindowNotify.TYPE);
+        NotifyTypes.register(CollisionWindowNotify.TYPE);
         NotifyTypes.register(MotionWarpNotify.TYPE);
         NotifyTypes.register(RootMotionScaleNotify.TYPE);
         NotifyTypes.register(ScriptRootMotionNotify.TYPE);

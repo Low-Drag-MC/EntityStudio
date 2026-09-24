@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.combat;
 
 import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -108,13 +109,16 @@ class AttackWindowTest {
                 fraction, fraction, Vec3.ZERO, new Vec3(1, 0, 0), blocking, false, null);
     }
 
-    private static AttackWindow.Context context() {
-        return new AttackWindow.Context(null, null, HitPayload.of("Heavy", List.of()), "Heavy", 7, 3, true);
+    private static final AttackActions ACTIONS = new AttackActions().setByCaller(GameplayTag.of("damage"), 7f);
+
+    private static AttackInfo info() {
+        return new AttackInfo(null, null, "Heavy", 7, 3, ACTIONS, true);
     }
 
     private static AttackWindow window(List<AttackWindow.Source> sources, Scripted query, List<Hit> hits,
                                        boolean sweep, float reHit, int maxHits) {
-        return new AttackWindow(sources, query, hits::add, context(), sweep, reHit, maxHits);
+        return new AttackWindow(sources, query, hits::add, info(),
+                new AttackRules().sweep(sweep).reHitSeconds(reHit).maxHits(maxHits));
     }
 
     @Test
@@ -198,7 +202,7 @@ class AttackWindowTest {
     }
 
     @Test
-    void whatTheSweepMeetsBecomesHitsWithThePartAndThePayload() {
+    void whatTheSweepMeetsBecomesHitsWithThePartAndTheAttack() {
         Puppet blade = new Puppet();
         ColliderComponent chest = new ColliderComponent();
         Scripted query = new Scripted();
@@ -216,7 +220,7 @@ class AttackWindowTest {
         assertSame(blade.collider, hit.source(), "which volume of the attacker did it");
         assertEquals(0.25f, hit.fraction(), 1e-6f);
         assertEquals("Heavy", hit.window());
-        assertEquals("Heavy", hit.payload().tag());
+        assertSame(ACTIONS, hit.actions(), "what the attack does travels with each hit");
         assertEquals(7, hit.windowId());
         assertEquals(3, hit.montageInstanceId());
         assertTrue(hit.authority());
@@ -424,7 +428,7 @@ class AttackWindowTest {
             }
         };
         AttackWindow window = new AttackWindow(List.of(blade, tip), silent, hit -> {
-        }, context(), true, 0f, 0);
+        }, info(), new AttackRules());
         window.begin();
         for (int i = 0; i < 2000; i++) {   // warm up
             swing(blade, tip, i);

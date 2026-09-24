@@ -18,11 +18,18 @@ public final class ColliderAttackSource implements AttackWindow.Source {
 
     private final ColliderComponent collider;
     private final String window;
+    private final String bone;
     private final Vector3d position = new Vector3d();
 
     public ColliderAttackSource(ColliderComponent collider, String window) {
+        this(collider, window, "");
+    }
+
+    /** A window's own Shape: {@code bone} is where it hangs, which is what a hit reports as its source bone. */
+    public ColliderAttackSource(ColliderComponent collider, String window, String bone) {
         this.collider = collider;
         this.window = window;
+        this.bone = bone == null ? "" : bone;
     }
 
     @Override
@@ -65,6 +72,6 @@ public final class ColliderAttackSource implements AttackWindow.Source {
 
     @Override
     public String bone() {
-        return "";
+        return bone;
     }
 }

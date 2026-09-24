@@ -3,11 +3,9 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.combat.AttackRules;
 import com.lowdragmc.entitystudio.runtime.combat.AttackWindow;
-import com.lowdragmc.entitystudio.runtime.combat.ColliderAttackSource;
-import com.lowdragmc.entitystudio.runtime.combat.HitEvents;
-import com.lowdragmc.entitystudio.runtime.combat.HitPayload;
-import com.lowdragmc.entitystudio.runtime.combat.LevelSweepQuery;
+import com.lowdragmc.entitystudio.runtime.combat.Attacks;
 import com.lowdragmc.entitystudio.runtime.combat.OpenAttackWindows;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
@@ -245,14 +243,10 @@ public class ColliderOutlineScenario implements UIScenario {
                 var subject = EsUiTest.studioEntity(ctx);
                 ctx.require("the subject is on the client", subject != null);
                 var tree = blade.owner().tree();
-                AttackWindow window = new AttackWindow(
-                        List.of(new ColliderAttackSource(blade, "Damage")),
-                        new LevelSweepQuery(subject.level(), CollisionChannels.ATTACK_ID,
-                                List.of(CollisionChannels.HURT_ID), null),
-                        HitEvents.sinkFor(tree),
-                        new AttackWindow.Context(subject, tree, HitPayload.EMPTY, "Damage", 1, 0, false),
-                        true, 0f, 0);
-                window.begin();
+                AttackWindow window = Attacks.by(tree).named("Damage").activation(1, 0).authority(false)
+                        .rules(new AttackRules().onlyObjectTypes(CollisionChannels.HURT_ID))
+                        .volume(blade).open();
+                ctx.require("the window opened", window != null);
                 OpenAttackWindows.opened(window);
                 ctx.put(WINDOW, window);
             });

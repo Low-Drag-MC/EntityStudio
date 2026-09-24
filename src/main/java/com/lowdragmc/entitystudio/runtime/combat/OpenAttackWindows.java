@@ -82,7 +82,7 @@ public final class OpenAttackWindows {
     public static void unload(Level level) {
         if (!OPEN.isEmpty()) {
             OPEN.removeIf(window -> {
-                Entity attacker = window.context().attacker();
+                Entity attacker = window.info().attacker();
                 return attacker == null || attacker.level() == level;
             });
         }

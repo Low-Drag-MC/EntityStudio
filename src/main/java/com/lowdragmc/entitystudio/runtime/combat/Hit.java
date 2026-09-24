@@ -1,6 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.combat;
 
+import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import net.minecraft.world.entity.Entity;
@@ -9,77 +12,140 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>One thing an attack window found</b> — the target data of design doc 32 §3.3, shaped after
- * Unreal's {@code FGameplayAbilityTargetData_SingleTargetHit}: who did it, with what, to whom, on
- * which part, where, and what the author wrote on the window. Made by {@link AttackWindow} and
- * handed to whoever answers it ({@link HitEvents}); the window itself decides nothing about damage.
+ * <b>One thing an attack found</b> — what was met, as the query layer answers it ({@link HitResult}),
+ * and who attacked, as the attack fixed it when it started ({@link AttackInfo}) — doc 41 §7.4.
+ * Unreal's {@code FGameplayAbilityTargetData_SingleTargetHit} is the same pair: a hit result and the
+ * ability that made it.
  *
- * <p><b>The part is a collider, not a bone name.</b> Unreal reports {@code FHitResult::BoneName},
- * which cannot tell two volumes on one bone apart; {@link #targetPart()} is the volume itself, and
- * the object it is mounted on says what the author called it ({@link #targetPartName()}).
+ * <p><b>The part is a volume, not a bone name.</b> Unreal reports {@code FHitResult::BoneName}, which
+ * cannot tell two volumes on one bone apart; {@link #targetPart()} is the volume itself, and the object
+ * it is mounted on says what the author called it ({@link #targetPartName()}).
  *
  * <p>⚠️ <b>And it is null for a plain Minecraft entity</b> — a cow, a zombie, a boat. Those carry no
  * volume of ours and are met as the box Minecraft gives them (their body, doc 41 §3.4), so there is no
- * part to name and {@link #targetPartName()} is empty. A script that multiplies damage by the part
- * has to cope with a body that has none, which is most bodies in the game.
+ * part to name and {@link #targetPartName()} is empty. A graph that multiplies damage by the part has
+ * to cope with a body that has none, which is most bodies in the game.
  *
- * @param attacker          whose swing it was — the entity the window's tree rides; null for a tree
- *                          riding nothing, which produces no hits in practice
- * @param attackerTree      that entity's prefab tree, for a handler that wants a component or a variable
- * @param source            the attack volume that met the target, in {@code Colliders} mode; null in
- *                          {@code Shape} mode, where {@link #sourceBone()} says where the shape hung
- * @param sourceBone        the bone the inline shape was on; empty in {@code Colliders} mode or for
- *                          a shape on the body itself
- * @param target            the entity that was hit, or null for a volume on a tree riding nothing
- * @param targetPart        the volume that was hit — the part; null for a plain entity
- * @param point             where, in level space
- * @param normal            the surface normal at the point, pointing back at the attack volume
- * @param fraction          how far through this tick's sweep the contact was, {@code [0, 1]}; zero
- *                          for a target the volume was already inside
- * @param blocked           whether the part answers the attack channel with {@code BLOCK} — the
- *                          shield case: the sweep stopped here and nothing behind it was met
- * @param payload           what the author wrote on the window
- * @param window            the window's name — the same string as {@code payload.tag()}
- * @param windowId          which activation of the window — one id from its begin to its end
- * @param montageInstanceId which montage play produced it, or {@code 0} from a clip player
- * @param firstHitOnTarget  whether this is the first hit of this window on this target; false for a
- *                          re-hit under a re-hit interval
- * @param authority         whether this was decided where damage may be dealt — the server. A
- *                          client's own sweep produces hits too, marked false, for things it may
- *                          do on its own: a spark, a sound, a frame of hit-stop (doc 32 §3.5)
+ * @param result           what was met, where and how — the target is its entity, the part its volume
+ * @param attack           who attacked, and as what
+ * @param source           the attack volume that met the target; for a window's own shape, the
+ *                         temporary volume it swings
+ * @param sourceBone       the bone that shape hangs on; empty for a volume of the prefab
+ * @param fraction         how far through this tick's sweep the contact was, {@code [0, 1]}; zero for
+ *                         a target the volume was already inside
+ * @param firstHitOnTarget whether this is the attack's first hit on this target; false for a re-hit
+ *                         under a re-hit interval
  */
-public record Hit(@Nullable Entity attacker, @Nullable PrefabInstance attackerTree,
-                  @Nullable ColliderComponent source, String sourceBone,
-                  @Nullable Entity target, @Nullable ColliderComponent targetPart,
-                  Vec3 point, Vector3f normal, float fraction, boolean blocked,
-                  HitPayload payload, String window, int windowId, int montageInstanceId,
-                  boolean firstHitOnTarget, boolean authority) {
+public record Hit(HitResult result, AttackInfo attack, @Nullable ColliderComponent source, String sourceBone,
+                  float fraction, boolean firstHitOnTarget) {
+
+    public Hit {
+        sourceBone = sourceBone == null ? "" : sourceBone;
+    }
+
+    /**
+     * A hit on {@code target} made up by hand — what an ability or a test hands the pipeline when no
+     * sweep found it: {@code part} the volume struck or null for its body.
+     */
+    public static Hit on(@Nullable Entity target, @Nullable ColliderComponent part, Vec3 point, Vector3f normal,
+                         boolean blocked, AttackInfo attack) {
+        String type = part != null ? part.objectType() : CollisionChannels.BODY_ID;
+        HitResult result = new HitResult(target, part, null, null, type, point, point, new Vector3f(normal),
+                0f, 0.0, point, point, blocked, true, null);
+        return new Hit(result, attack, null, "", 0f, true);
+    }
+
+    // ---- what was met ----
+
+    /** The entity that was hit, or null for a volume on a tree riding nothing. */
+    @Nullable
+    public Entity target() {
+        return result.entity();
+    }
+
+    /** The volume that was hit — the part; null for a plain entity. */
+    @Nullable
+    public ColliderComponent targetPart() {
+        return result.volume();
+    }
+
+    /** Where, in level space. */
+    public Vec3 point() {
+        return result.impactPoint();
+    }
+
+    /** The surface normal at the point, pointing back at the attack volume. */
+    public Vector3f normal() {
+        return result.normal();
+    }
+
+    /**
+     * Whether the part answers the attack with {@code BLOCK} — the shield case: the sweep stopped here
+     * and nothing behind it was met.
+     */
+    public boolean blocked() {
+        return result.blocking();
+    }
+
+    /** The part's surface, for a spark or a sound — {@link GameplayTag#NONE} for a plain body. */
+    public GameplayTag surface() {
+        return result.surface();
+    }
 
     /**
      * The name of the object the part is mounted on — {@code Head}, {@code Chest} — or empty for a
      * plain entity, which has no part.
      */
     public String targetPartName() {
-        ESObject owner = targetPart == null ? null : targetPart.owner();
-        return owner == null ? "" : owner.name();
+        return result.partName();
     }
 
     /** The target's prefab tree, for a handler that wants its components; null when it has none. */
     @Nullable
     public PrefabInstance targetTree() {
-        ESObject owner = targetPart == null ? null : targetPart.owner();
+        ColliderComponent part = result.volume();
+        ESObject owner = part == null ? null : part.owner();
         return owner == null ? null : owner.tree();
     }
 
-    /** Whether this body was met as a plain Minecraft box rather than as a volume of ours. */
-    public boolean plainBody() {
-        return targetPart == null;
+    // ---- who attacked ----
+
+    @Nullable
+    public Entity attacker() {
+        return attack.attacker();
+    }
+
+    @Nullable
+    public PrefabInstance attackerTree() {
+        return attack.attackerTree();
+    }
+
+    /** The attack's name — what {@code On Hit} filters on. */
+    public String window() {
+        return attack.name();
+    }
+
+    public int windowId() {
+        return attack.windowId();
+    }
+
+    public int montageInstanceId() {
+        return attack.montageInstanceId();
+    }
+
+    public AttackActions actions() {
+        return attack.actions();
+    }
+
+    public boolean authority() {
+        return attack.authority();
     }
 
     @Override
     public String toString() {
-        return "Hit[" + window + " on " + (target == null ? "nothing" : target.getName().getString())
-                + (plainBody() ? " (plain)" : "/" + targetPartName()) + " at " + fraction
-                + (blocked ? " blocked" : "") + (authority ? "" : " (client)") + "]";
+        Entity target = target();
+        return "Hit[" + window() + " on " + (target == null ? "nothing" : target.getName().getString())
+                + (targetPart() == null ? " (plain)" : "/" + targetPartName()) + " at " + fraction
+                + (blocked() ? " blocked" : "") + (authority() ? "" : " (client)") + "]";
     }
 }

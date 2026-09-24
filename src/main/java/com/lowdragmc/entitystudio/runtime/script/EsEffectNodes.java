@@ -565,7 +565,7 @@ public final class EsEffectNodes {
                 Float carried = ctx.getInput("magnitude", Float.class, 0f);
                 var context = EsScriptEnv.contextOf(ctx);
                 answered = system.handleGameplayEvent(
-                        new com.lowdragmc.entitystudio.core.ability.GameplayEventData(tag,
+                        com.lowdragmc.entitystudio.core.ability.GameplayEventData.of(tag,
                                 context == null ? null : bodyOf(AbilitySystems.of(context.owner())),
                                 bodyOf(system), carried == null ? 0f : carried));
             }

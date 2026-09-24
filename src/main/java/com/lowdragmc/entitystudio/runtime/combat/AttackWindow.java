@@ -4,8 +4,12 @@ import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.combat.HitLedger;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 
@@ -119,22 +123,6 @@ public final class AttackWindow {
         void onHit(Hit hit);
     }
 
-    /**
-     * What every hit of this window says about the attack — fixed when the window opens.
-     *
-     * @param attacker          whose swing; null for a tree riding nothing
-     * @param attackerTree      its tree
-     * @param payload           what the author wrote on the window
-     * @param name              the window's name
-     * @param windowId          the notify's instance id — one per activation
-     * @param montageInstanceId which montage play, or 0
-     * @param authority         whether this side may act on what it finds
-     */
-    public record Context(@Nullable Entity attacker, @Nullable PrefabInstance attackerTree,
-                          HitPayload payload, String name, int windowId, int montageInstanceId,
-                          boolean authority) {
-    }
-
     /** One source and where it was last sampled. */
     private static final class Tracked {
         final Source source;
@@ -149,33 +137,47 @@ public final class AttackWindow {
     private final List<Tracked> sources;
     private final Query query;
     private final Sink sink;
-    private final Context context;
+    private final AttackInfo info;
     private final boolean sweep;
     private final float reHitSeconds;
     private final int maxHits;
+    private final boolean lineOfSight;
+    /** Where the line of sight is drawn from, when not the attacker's eyes — a sweep's own start. */
+    @Nullable
+    private Vec3 sightFrom;
+    /** Volumes this window made for itself and must take away again — a Shape's. */
+    private final List<ColliderComponent> owned = new ArrayList<>(0);
 
     private final HitLedger ledger = new HitLedger();
     private final Sample current = new Sample();
     private final Quaternionf stepRotation = new Quaternionf();
 
     /**
-     * @param sweep        sweep each source from its last sample to this one; off overlaps in place
-     * @param reHitSeconds {@code 0} hits each target once per window; above that, again after this
-     *                     much window time — see {@link HitLedger#admit}
-     * @param maxHits      {@code 0} for no cap
+     * @param rules {@link AttackRules#sweep} each source from its last sample to this one, or overlap in
+     *              place; {@link AttackRules#reHitSeconds} and {@link AttackRules#maxHits} the ledger's
+     *              — see {@link HitLedger#admit}; {@link AttackRules#lineOfSight} the wall check. The
+     *              query has already taken what it reads (the object types and who is left out).
      */
-    public AttackWindow(List<? extends Source> sources, Query query, Sink sink, Context context,
-                        boolean sweep, float reHitSeconds, int maxHits) {
+    public AttackWindow(List<? extends Source> sources, Query query, Sink sink, AttackInfo info, AttackRules rules) {
         this.sources = new ArrayList<>(sources.size());
         for (Source source : sources) {
             this.sources.add(new Tracked(source));
         }
         this.query = query;
         this.sink = sink;
-        this.context = context;
-        this.sweep = sweep;
-        this.reHitSeconds = Math.max(0f, reHitSeconds);
-        this.maxHits = Math.max(0, maxHits);
+        this.info = info;
+        this.sweep = rules.sweep;
+        this.reHitSeconds = Math.max(0f, rules.reHitSeconds);
+        this.maxHits = Math.max(0, rules.maxHits);
+        this.lineOfSight = rules.lineOfSight;
+    }
+
+    /**
+     * Hands this window a volume it made for itself — a Shape's (doc 41 §7.2) — to keep placed and
+     * reporting every tick it is open, and to take out of the world when it closes.
+     */
+    public void own(ColliderComponent volume) {
+        owned.add(volume);
     }
 
     /**
@@ -198,7 +200,7 @@ public final class AttackWindow {
      * does first; a caller that sweeps with {@link #sweepBetween} and never begins calls it itself.
      */
     public void hold() {
-        close();
+        releaseLeases();
         for (int i = 0; i < sources.size(); i++) {
             ColliderComponent volume = sources.get(i).source.collider();
             if (volume != null) {
@@ -208,10 +210,19 @@ public final class AttackWindow {
     }
 
     /**
-     * Unreal's {@code NotifyEnd}: gives back every switch this window borrowed. Harmless to call twice,
-     * and the owner must call it on every way a window ends — an interrupted montage included.
+     * Unreal's {@code NotifyEnd}: gives back every switch this window borrowed, and takes the volumes it
+     * made for itself out of the world. Harmless to call twice, and the owner must call it on every way a
+     * window ends — an interrupted montage included.
      */
     public void close() {
+        releaseLeases();
+        for (int i = 0; i < owned.size(); i++) {
+            owned.get(i).discard();
+        }
+        owned.clear();
+    }
+
+    private void releaseLeases() {
         for (int i = 0; i < leases.size(); i++) {
             leases.get(i).close();
         }
@@ -222,6 +233,11 @@ public final class AttackWindow {
 
     /** Unreal's {@code NotifyTick}: {@code seconds} of window time, and one sweep per source. */
     public void tick(float seconds) {
+        // the window's own volumes first: placed where their bone is now, and reporting overlaps like
+        // any volume of the prefab — nothing else ticks them
+        for (int i = 0; i < owned.size(); i++) {
+            owned.get(i).updateTick(seconds);
+        }
         ledger.advance(seconds);
         for (int i = 0; i < sources.size(); i++) {
             Tracked tracked = sources.get(i);
@@ -260,6 +276,9 @@ public final class AttackWindow {
      */
     public void sweepBetween(double fromX, double fromY, double fromZ,
                              double toX, double toY, double toZ) {
+        // seen from where the sweep starts rather than from the attacker's eyes: a thrust or a
+        // projectile's step is aimed from its own start, which may be nowhere near the attacker's head
+        sightFrom = new Vec3(fromX, fromY, fromZ);
         for (int i = 0; i < sources.size(); i++) {
             Tracked tracked = sources.get(i);
             if (capped()) {
@@ -320,8 +339,8 @@ public final class AttackWindow {
         return ledger.now();
     }
 
-    public Context context() {
-        return context;
+    public AttackInfo info() {
+        return info;
     }
 
     private boolean capped() {
@@ -406,17 +425,59 @@ public final class AttackWindow {
             if (target == null) {
                 continue;
             }
+            // before the ledger: a body behind a wall this tick is not hit, and may be hit next tick
+            // when the blade comes round the corner
+            if (lineOfSight && !seen(result)) {
+                continue;
+            }
             boolean first = !ledger.hasHit(target);
             if (!ledger.admit(target, reHitSeconds, maxHits)) {
                 continue;
             }
-            sink.onHit(new Hit(context.attacker(), context.attackerTree(),
-                    tracked.source.collider(), tracked.source.bone(),
-                    result.entity(), result.volume(),
-                    result.impactPoint(), result.normal(),
-                    fractionOffset + result.time() * fractionScale, result.blocking(),
-                    context.payload(), context.name(), context.windowId(), context.montageInstanceId(),
-                    first, context.authority()));
+            sink.onHit(new Hit(result, info, tracked.source.collider(), tracked.source.bone(),
+                    fractionOffset + result.time() * fractionScale, first));
         }
+    }
+
+    /**
+     * How far short of the point a wall may be and still not count — a body standing against a wall is
+     * struck on its own surface, a hair in front of the block's.
+     */
+    private static final double SIGHT_SLACK = 0.1;
+
+    /**
+     * <b>Whether the attacker could see what it struck</b> ({@link AttackRules#lineOfSight}): a block
+     * between the eyes — or a sweep's own start — and the point struck makes it no hit, unless the
+     * body struck is in plain view anyway. Minecraft's melee has the same rule, and without it a blade
+     * reaching past its centre line cuts through walls.
+     *
+     * <p>⚠️ The body's centre as well as the point, because the point is not always somewhere an eye
+     * could be: a blade already overlapping a body is reported at its own centre, and a swing into the
+     * ground puts that under the floor — the pig standing in front of the attacker is still seen.
+     */
+    private boolean seen(HitResult result) {
+        Entity attacker = info.attacker();
+        if (attacker == null) {
+            return true;
+        }
+        Vec3 from = sightFrom != null ? sightFrom : attacker.getEyePosition();
+        if (clear(attacker.level(), from, result.impactPoint())) {
+            return true;
+        }
+        Vec3 centre = result.entity() != null ? result.entity().getBoundingBox().getCenter()
+                : result.volume() != null ? result.volume().worldPositionAbsolute() : null;
+        return centre != null && clear(attacker.level(), from, centre);
+    }
+
+    /** Whether no block stands between two points, short of the last {@link #SIGHT_SLACK}. */
+    private static boolean clear(Level level, Vec3 from, Vec3 to) {
+        double length = from.distanceTo(to);
+        if (length < 1.0E-6) {
+            return true;
+        }
+        BlockHitResult wall = level.clip(new ClipContext(from, to, ClipContext.Block.COLLIDER,
+                ClipContext.Fluid.NONE, CollisionContext.empty()));
+        return wall.getType() != net.minecraft.world.phys.HitResult.Type.BLOCK
+                || from.distanceTo(wall.getLocation()) >= length - SIGHT_SLACK;
     }
 }

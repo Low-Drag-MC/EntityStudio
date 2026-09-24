@@ -1082,30 +1082,69 @@ GAMETEST_MUTATIONS = [
      ASC,
      "        if (victim != null) {\n            victim.applyEffect(spec, sourceId);\n            return;\n        }",
      "        if (victim != null) {\n            return;\n        }"),
-    ("the window's payload does not reach the effect, so every swing is worth the same",
+    # ⚠️ Re-anchored 2026-09-24 (doc 41 C3): the window's payload became the attack's actions — a
+    # list of effects, tag → number Set By Caller rows, attack tags and two events.
+    ("the attack's Set By Caller does not reach the effect, so every swing is worth the same",
      ASC,
-     "                spec.setByCaller(value.getKey(), number);",
+     "                spec.setByCaller(row.tag.name(), row.value);",
      "                { }"),
-    ("a word in the payload becomes zero, so a typo silently deletes the damage",
+    ("only the first of an attack's effects lands",
      ASC,
-     "            float number = hit.payload().number(value.getKey(), Float.NaN);\n"
-     "            if (!Float.isNaN(number)) {",
-     "            float number = hit.payload().number(value.getKey(), 0f);\n"
-     "            if (true) {"),
+     "        for (var ref : actions.effects) {\n"
+     "            if (!ref.isEmpty()) {\n"
+     "                applyHitEffect(hit, ref.ref(), context);\n"
+     "            }\n"
+     "        }",
+     "        if (!actions.effects.isEmpty() && !actions.effects.get(0).isEmpty()) {\n"
+     "            applyHitEffect(hit, actions.effects.get(0).ref(), context);\n"
+     "        }"),
+    ("the attack's tags never reach its effects, so a heavy blow is a light one",
+     ASC,
+     "        spec.addDynamicAssetTags(hit.actions().attackTags);",
+     "        ;"),
+    ("a spec's own tags are not the source's, so no requirement ever sees what the blow was",
+     "src/main/java/com/lowdragmc/entitystudio/core/effects/ActiveEffects.java",
+     "        var specTags = spec.allAssetTags();",
+     "        var specTags = new com.lowdragmc.entitystudio.core.tags.GameplayTagContainer();"),
+    ("a spec's tags leave out the ones this application added",
+     SPEC,
+     "        all.addAll(dynamicAssetTags);\n        return all;",
+     "        return all;"),
+    ("the attacker is never sent its event",
+     ASC,
+     "        sendHitEvent(this, actions.eventToInstigator, hit, context);",
+     "        ;"),
+    ("the target's event is sent to the attacker instead",
+     ASC,
+     "                sendHitEvent(victim, actions.eventToTarget, hit, context);",
+     "                sendHitEvent(this, actions.eventToTarget, hit, context);"),
+    ("an attack's events carry none of its tags",
+     ASC,
+     "                hit.actions().attackTags, targetTags, context,",
+     "                GameplayTagContainer.EMPTY, targetTags, context,"),
     ("the effect is looked up in the VICTIM's library, so who you hit decides whether your attack "
      "exists",
      ASC,
-     "        EffectDef def = resolveEffect(hit.payload().effect());",
-     "        EffectDef def = victim.owner() == null || victim.owner().tree() == null ? null\n"
-     "                : victim.owner().tree().assets().effect(hit.payload().effect());"),
-    ("the window forgets the effect it was given, so its hits carry none",
+     "        EffectDef def = resolveEffect(ref);",
+     "        AbilitySystemComponent struck = AbilitySystems.of(hit.target());\n"
+     "        EffectDef def = struck == null || struck.owner() == null || struck.owner().tree() == null ? null\n"
+     "                : struck.owner().tree().assets().effect(ref);"),
+    ("the window forgets what its hits do, so they carry none of it",
      "src/main/java/com/lowdragmc/entitystudio/runtime/notify/AttackNotify.java",
-     "        return HitPayload.of(name, effect.ref(), payload);",
-     "        return HitPayload.of(name, \"\", payload);"),
+     "                .rules(rules).actions(actions);",
+     "                .rules(rules).actions(new AttackActions());"),
     ("a hit from somebody else's client is applied as if it were the server's",
      ASC,
-     "        if (hit == null || !hit.authority() || !hit.payload().hasEffect() || !isAuthority()) {",
-     "        if (hit == null || !hit.payload().hasEffect()) {"),
+     "        if (hit == null || !hit.authority() || !isAuthority() || !hit.actions().runFor(hit)) {",
+     "        if (hit == null || !isAuthority() || !hit.actions().runFor(hit)) {"),
+    ("a blow the guard blocked lands its damage anyway",
+     ASC,
+     "        if (hit == null || !hit.authority() || !isAuthority() || !hit.actions().runFor(hit)) {",
+     "        if (hit == null || !hit.authority() || !isAuthority()) {"),
+    ("a guard break is blocked like any other blow",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/combat/AttackActions.java",
+     "        return whenBlocked || !hit.blocked();",
+     "        return !hit.blocked();"),
 
     # ---- an ability written in Java (doc 33 §20) ----------------------------------------------
     # ⚠️ The point of these is not "Java code ran" — it is that a Java ability goes through the SAME
@@ -1698,18 +1737,18 @@ UITEST_MUTATIONS = [
     ("es_sword",
      "the blade's window never names an effect, so a hit that lands carries nothing",
      SWORD,
-     "        attack.setEffect(damageRef);",
-     "        { }"),
+     "        attack.actions().effect(damageRef)\n",
+     "        attack.actions()\n"),
     ("es_sword",
      "the blade's effect asset has no formula on it, so it applies and decides nothing",
      SWORD,
      "        row.calculation = com.lowdragmc.entitystudio.core.effects.DamageExecution.ID;",
      "        row.calculation = \"\";"),
     ("es_sword",
-     "the blade's payload never reaches the effect, so all three stages hit for the same amount",
+     "the blade's Set By Caller never reaches the effect, so all three stages hit for the same amount",
      SWORD,
-     "        attack.setPayload(CharacterExample.DAMAGE_KEY, String.valueOf(damage));",
-     "        attack.setPayload(CharacterExample.DAMAGE_KEY, String.valueOf(1f));"),
+     "                .setByCaller(CharacterExample.DAMAGE_TAG, damage)\n",
+     "                .setByCaller(CharacterExample.DAMAGE_TAG, 1f)\n"),
 
     # ---- the ability layer on a real character (doc 33 §29) ----------------------------------
     # ⚠️⚠️ The bug this scenario was written against and did not catch until it was made to: the

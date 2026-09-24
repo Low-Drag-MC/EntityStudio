@@ -482,7 +482,7 @@ public class AbilitySystemComponent extends ESComponent
                 if (newCount > 0) {
                     // the count as the magnitude, and the body as both ends — Unreal's
                     // `EventData.EventMagnitude = NewCount` (AbilitySystemComponent_Abilities.cpp:2679)
-                    tryActivateAbility(spec.handle(), new GameplayEventData(
+                    tryActivateAbility(spec.handle(), GameplayEventData.of(
                             tag, hostEntity(), hostEntity(), newCount));
                 } else if (trigger.source() == AbilityTrigger.Source.OWNED_TAG_PRESENT
                         && spec.isActive()) {
@@ -538,47 +538,63 @@ public class AbilitySystemComponent extends ESComponent
     // ---- a hit this body landed (doc 33 §21) --------------------------------------------------
 
     /**
-     * <b>An attack window of ours hit something.</b> If the window named an effect, apply it.
+     * <b>An attack of ours hit something</b> — run its actions ({@code AttackActions}, doc 41 §7.5):
+     * apply its effects to what it hit, and send its events.
      *
      * <p>⚠️⚠️ <b>This is the shape Unreal's melee has.</b> A hit used to reach the character's script
      * as an event, and the graph had to wire up {@code Apply Damage} with a number the author typed
-     * twice — once into the window's payload and once into the node. Naming an effect on the window
-     * makes the hit <i>be</i> the gameplay effect: the execution reads both bodies, the conditional
-     * effects come along, the tags are granted, and no graph has to be involved.
+     * twice. Naming an effect on the attack makes the hit <i>be</i> the gameplay effect: the execution
+     * reads both bodies, the conditional effects come along, the tags are granted, and no graph has to
+     * be involved.
      *
-     * <p>⚠️ <b>We are the attacker here</b> — {@code HitEvents.sinkFor} finds the receivers on the
-     * <i>attacking</i> tree. So the effect resolves in our library, which is the right one by
-     * construction rather than by anybody remembering; the M2/M3a/M3c bug ("who you hit decides
-     * whether your attack exists") cannot be written here.
+     * <p>⚠️ <b>We are the attacker here</b> — {@code HitEvents} finds the attacker's receiver. So every
+     * effect resolves in our library, which is the right one by construction rather than by anybody
+     * remembering; the M2/M3a/M3c bug ("who you hit decides whether your attack exists") cannot be
+     * written here.
      *
-     * <p>⚠️⚠️⚠️ The payload's values become the effect's <b>set-by-caller</b> magnitudes. That is
-     * what set-by-caller is for, and it is what makes one effect asset serve a light swing and a
-     * heavy one: the window says {@code damage = 3}, the shipped formula reads {@code damage}.
+     * <p>⚠️⚠️⚠️ The attack's <b>Set By Caller</b> numbers go into every spec, and its <b>Attack
+     * Tags</b> become each spec's dynamic asset tags: one effect asset serves a light swing and a heavy
+     * one, the window saying {@code damage = 3} and the shipped formula reading {@code damage}.
      */
     @Override
     public void onHit(com.lowdragmc.entitystudio.runtime.combat.Hit hit) {
-        if (hit == null || !hit.authority() || !hit.payload().hasEffect() || !isAuthority()) {
+        if (hit == null || !hit.authority() || !isAuthority() || !hit.actions().runFor(hit)) {
             return;
         }
-        AbilitySystemComponent victim = AbilitySystems.of(hit.target());
-        EffectDef def = resolveEffect(hit.payload().effect());
-        if (def == null) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("hit-effect-" + hit.payload().effect(),
-                    "[es] the attack window '{}' names the effect '{}', which is not in this "
-                            + "prefab's library — the hit landed and applied nothing",
-                    hit.window(), hit.payload().effect());
-            return;
-        }
-        EffectSpec spec = new EffectSpec(def, 1,
-                EffectContext.from(hostEntity(), hostEntity()).withHit(hit), attributes)
-                .fromLibrary(this::resolveEffect, this::calculation);
-        for (Map.Entry<String, String> value : hit.payload().data().entrySet()) {
-            float number = hit.payload().number(value.getKey(), Float.NaN);
-            if (!Float.isNaN(number)) {
-                spec.setByCaller(value.getKey(), number);
+        var actions = hit.actions();
+        EffectContext context = EffectContext.from(hostEntity(), hostEntity()).withHit(hit);
+        for (var ref : actions.effects) {
+            if (!ref.isEmpty()) {
+                applyHitEffect(hit, ref.ref(), context);
             }
         }
+        sendHitEvent(this, actions.eventToInstigator, hit, context);
+        if (actions.eventToTarget.isValid()) {
+            AbilitySystemComponent victim = AbilitySystems.of(hit.target());
+            if (victim != null) {
+                sendHitEvent(victim, actions.eventToTarget, hit, context);
+            }
+        }
+    }
+
+    private void applyHitEffect(com.lowdragmc.entitystudio.runtime.combat.Hit hit, String ref, EffectContext context) {
+        EffectDef def = resolveEffect(ref);
+        if (def == null) {
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("hit-effect-" + ref,
+                    "[es] the attack '{}' names the effect '{}', which is not in this prefab's library "
+                            + "— the hit landed and applied nothing of it", hit.window(), ref);
+            return;
+        }
+        EffectSpec spec = new EffectSpec(def, 1, context, attributes)
+                .fromLibrary(this::resolveEffect, this::calculation);
+        for (var row : hit.actions().setByCaller) {
+            if (row.tag.isValid()) {
+                spec.setByCaller(row.tag.name(), row.value);
+            }
+        }
+        spec.addDynamicAssetTags(hit.actions().attackTags);
         int sourceId = hostEntity() == null ? 0 : hostEntity().getId();
+        AbilitySystemComponent victim = AbilitySystems.of(hit.target());
         if (victim != null) {
             victim.applyEffect(spec, sourceId);
             return;
@@ -592,6 +608,25 @@ public class AbilitySystemComponent extends ESComponent
         if (plain != null) {
             plain.apply(spec, sourceId);
         }
+    }
+
+    /**
+     * One of an attack's events, to {@code to} — Unreal's {@code SendGameplayEventToActor}: the attack's
+     * tags as the instigator's, the struck body's own as the target's, and the hit as its target data.
+     */
+    private static void sendHitEvent(AbilitySystemComponent to, GameplayTag tag,
+                                     com.lowdragmc.entitystudio.runtime.combat.Hit hit, EffectContext context) {
+        if (!tag.isValid()) {
+            return;
+        }
+        AbilitySystemComponent victim = AbilitySystems.of(hit.target());
+        GameplayTagContainer targetTags = victim == null ? GameplayTagContainer.EMPTY : victim.ownedTags();
+        var target = hit.target();
+        to.handleGameplayEvent(new GameplayEventData(tag, hit.attacker(), target, 0f,
+                hit.actions().attackTags, targetTags, context,
+                new com.lowdragmc.entitystudio.core.ability.TargetData(
+                        target == null ? java.util.List.of() : java.util.List.of(target),
+                        hit.attacker() == null ? null : hit.attacker().getEyePosition(), hit.point(), hit)));
     }
 
     // ---- how much of Minecraft applies to this body (doc 33 §18) ----

@@ -326,7 +326,7 @@ GAMETEST_MUTATIONS = [
 
     ("a joint with no pose keeps its volume in the world, at the reference pose",
      "src/main/java/com/lowdragmc/entitystudio/runtime/collision/ColliderComponent.java",
-     "        if (owner.transform().isBoundToJoint() && !owner.transform().isDrivenByPose()) {\n"
+     "        if (owner != null && owner.transform().isBoundToJoint() && !owner.transform().isDrivenByPose()) {\n"
      "            return false;   // a reference pose is a matrix, not a place\n        }",
      "        if (false) {\n            return false;\n        }"),
 
@@ -548,7 +548,8 @@ GAMETEST_MUTATIONS = [
     ("C2: the window's effect lands before the defender is told",
      HIT_EVENTS,
      "            BodyEvents target = Body.events(hit.target());",
-     "            for (HitReceiver early : actions) {\n                early.onHit(hit);\n            }\n"
+     "            HitReceiver early = actionsOf(hit.attacker());\n"
+     "            if (early != null) {\n                early.onHit(hit);\n            }\n"
      "            BodyEvents target = Body.events(hit.target());"),
     # (The defending body never being told is tools/mutate_gas.py's "the body that blocked is never
     # told" — the same line, since a block is a hit whose Blocked is set.)

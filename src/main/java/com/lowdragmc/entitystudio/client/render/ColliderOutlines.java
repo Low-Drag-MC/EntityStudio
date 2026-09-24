@@ -167,7 +167,7 @@ public final class ColliderOutlines {
         Matrix4f pose = poseStack.last().pose();
         for (int i = 0; i < open.size(); i++) {
             AttackWindow window = open.get(i);
-            Entity attacker = window.context().attacker();
+            Entity attacker = window.info().attacker();
             if (attacker == null || attacker.level() != minecraft.level) {
                 continue;
             }

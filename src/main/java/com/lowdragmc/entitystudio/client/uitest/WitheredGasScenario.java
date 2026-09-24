@@ -55,8 +55,20 @@ public class WitheredGasScenario implements UIScenario {
 
     /** How far in front the strike's victim stands — inside the strike's 1.5 reach. */
     private static final float AHEAD = 1.1f;
-    /** How far to the side the other two stand — outside the strike, inside the cleave's 3.5. */
-    private static final float ASIDE = 2.5f;
+    /**
+     * How far to the side the other two stand — outside the strike, inside the cleave's 3.5.
+     *
+     * <p>⚠️ Outside the strike <b>after the lunge</b>, which is where it lands: the strike fires on
+     * the light chain's blow (doc 41 C3), and stage 1 carries the body 1.2 blocks sideways and 0.75
+     * forward before the blow (measured off the file's root). At 2.5 a side pig was a strike away by
+     * then. Every key is pressed from {@link #START}, so the cleave and the plague measure from the
+     * same spot this was laid out round.
+     */
+    private static final float ASIDE = 3.3f;
+    /** Where the player stood when the crowd was laid out, and faced. */
+    private static final String START = "es.wgas.start";
+    /** Where each of the crowd was put, in {@link #CROWD}'s order. */
+    private static final String SPOTS = "es.wgas.spots";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -112,10 +124,14 @@ public class WitheredGasScenario implements UIScenario {
             Vec3 side = new Vec3(ahead.z, 0, -ahead.x);
             List<Integer> ids = new ArrayList<>(3);
             // index 0 is the one the strike should reach; 1 and 2 stand off to either side
-            ids.add(spawn(sc, player.position().add(ahead.scale(AHEAD))));
-            ids.add(spawn(sc, player.position().add(side.scale(ASIDE))));
-            ids.add(spawn(sc, player.position().add(side.scale(-ASIDE))));
+            List<Vec3> spots = List.of(player.position().add(ahead.scale(AHEAD)),
+                    player.position().add(side.scale(ASIDE)), player.position().add(side.scale(-ASIDE)));
+            for (Vec3 spot : spots) {
+                ids.add(spawn(sc, spot));
+            }
             sc.put(CROWD, ids);
+            sc.put(SPOTS, spots);
+            sc.put(START, new Vec3(player.getX(), player.getY(), player.getZ()));
         });
         s.timeoutMs(20_000).waitUntil("all three reach this client", ctx -> crowd(ctx).size() == 3);
         s.server("note what they start with", sc -> sc.put(BEFORE, healths(sc)));
@@ -151,6 +167,7 @@ public class WitheredGasScenario implements UIScenario {
 
         // ---- G: the crowd ------------------------------------------------------------------
         s.timeoutMs(20_000).waitUntil("the swing is over", ctx -> !anyAbilityRunning(ctx));
+        backToTheStart(s);
         s.server("note what they have now", sc -> sc.put(BEFORE, healths(sc)));
         s.group("G cleaves all three at once", g -> {
             g.step("press G", ctx -> HeldKeys.raw(WitheredGasExample.CLEAVE_KEY));
@@ -174,6 +191,7 @@ public class WitheredGasScenario implements UIScenario {
 
         // ---- H: the plague -----------------------------------------------------------------
         s.timeoutMs(20_000).waitUntil("the cleave is over", ctx -> !anyAbilityRunning(ctx));
+        backToTheStart(s);
         s.server("note what they have now", sc -> sc.put(BEFORE, healths(sc)));
         s.group("H plagues them, and it keeps biting after the press", g -> {
             g.step("press H", ctx -> HeldKeys.raw(WitheredGasExample.PLAGUE_KEY));
@@ -234,6 +252,30 @@ public class WitheredGasScenario implements UIScenario {
 
     // ---- readings -----------------------------------------------------------------------
 
+    /**
+     * The player back where the crowd was laid out round, facing it, and the crowd back where it was
+     * put — the attacks lunge, and the character's own blows knock a body back (doc 41 C3), so
+     * without this each key would be pressed at a different layout from the one the checks assume.
+     */
+    private static void backToTheStart(ScenarioBuilder s) {
+        s.server("step back to where the crowd was laid out, and put the crowd back", sc -> {
+            Vec3 start = sc.get(START);
+            sc.player().connection.teleport(start.x, start.y, start.z, 180f, 0f);
+            sc.player().setDeltaMovement(0, 0, 0);
+            List<Integer> ids = sc.get(CROWD);
+            List<Vec3> spots = sc.get(SPOTS);
+            for (int i = 0; i < ids.size(); i++) {
+                Entity pig = sc.level().getEntity(ids.get(i));
+                if (pig != null) {
+                    Vec3 spot = spots.get(i);
+                    pig.teleportTo(spot.x, spot.y, spot.z);
+                    pig.setDeltaMovement(0, 0, 0);
+                }
+            }
+        });
+        s.serverTicks(2);
+    }
+
     private static int spawn(com.lowdragmc.lowdraglib2.uitest.ServerContext sc, Vec3 at) {
         var pig = EntityType.PIG.create(sc.level());
         if (pig == null) {
@@ -242,6 +284,11 @@ public class WitheredGasScenario implements UIScenario {
         // ⚠️ Goals removed rather than setNoAi: a no-AI body skips travel() and could not be
         // knocked back, so half of what an attack does would be untestable.
         pig.goalSelector.removeAllGoals(goal -> true);
+        // ⚠️ Four times a pig's health: the character's own blows land as well as the abilities'
+        // (doc 41 C3 gave every swing an Attack Window), and a vanilla pig in front of both dies
+        // before the third key — after which there is no health to read at all
+        pig.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(40.0);
+        pig.setHealth(40f);
         pig.moveTo(at.x, at.y, at.z, 0f, 0f);
         sc.level().addFreshEntity(pig);
         return pig.getId();

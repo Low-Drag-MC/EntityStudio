@@ -1498,12 +1498,12 @@ public class NotifyTrackScenario implements UIScenario {
     /**
      * <b>An Attack Window as the author meets it</b>: placed from the same menu as every other
      * window, three folds that say what they are, and a volume fold that is <i>rebuilt</i> when the
-     * source mode changes — Colliders needs a channel, Shape needs a shape and a bone, and a row
+     * source mode changes — Volumes needs an object type, Shape needs a shape and a bone, and a row
      * for the mode you are not in is a row that does nothing.
      */
     private static void attackWindowRows(ScenarioBuilder s) {
         String attackWindow = Component.translatable(AttackNotify.TYPE.langKey()).getString();
-        s.group("an Attack Window says what swings, what it hits and what it carries", g -> {
+        s.group("an Attack Window says what swings, what it hits and what a hit does", g -> {
             EsUiTest.rightClickPoint(g, "right-click empty space for an attack window",
                     ctx -> lanePoint(ctx, 0, freeTimeOn(ctx, 0, PLACE_AT + 5f, 0.6f)));
             g.settleMs(300);
@@ -1524,7 +1524,7 @@ public class NotifyTrackScenario implements UIScenario {
                         List<String> expected = List.of(
                                 Component.translatable("es.notify.attack.volume").getString(),
                                 Component.translatable("es.notify.attack.targets").getString(),
-                                Component.translatable("es.notify.attack.payload").getString());
+                                Component.translatable("es.notify.attack.actions").getString());
                         List<String> found = new ArrayList<>();
                         List<String> silent = new ArrayList<>();
                         int fields = 0;
@@ -1543,7 +1543,7 @@ public class NotifyTrackScenario implements UIScenario {
                                 + silent.size() + " without a tooltip: " + silent);
                         return found.equals(expected) && fields >= 7 && silent.isEmpty();
                     })
-                    .check("in Colliders mode it asks which channel and which part of the body, not for a shape", ctx -> {
+                    .check("in Volumes mode it asks which object type and which part of the body, not for a shape", ctx -> {
                         List<String> labels = detailLabels(ctx);
                         ctx.log("rows: " + labels);
                         return labels.contains(Component.translatable("es.notify.attack.source_channel").getString())
@@ -1551,15 +1551,15 @@ public class NotifyTrackScenario implements UIScenario {
                                 // blade in one hand is not the shield volume on the other arm
                                 && labels.contains(Component.translatable("es.notify.attack.source_under").getString())
                                 && !labels.contains(Component.translatable("es.notify.bone").getString())
-                                && attackNotify(ctx).sourceMode() == AttackNotify.SourceMode.COLLIDERS;
+                                && attackNotify(ctx).sourceMode() == AttackNotify.SourceMode.VOLUMES;
                     })
-                    // ⚠️ In Colliders mode there is nothing to drag: the offsets exist on the notify but
+                    // ⚠️ In Volumes mode there is nothing to drag: the offsets exist on the notify but
                     // the volumes are the prefab's colliders, which have gizmos of their own. A gizmo
                     // that wrote fields nothing reads would be worse than none — the author drags it,
                     // the volume does not move, and the asset has changed.
-                    .check("no gizmo while the window swings the prefab's own colliders", ctx -> {
+                    .check("no gizmo while the window swings the prefab's own volumes", ctx -> {
                         var target = view(ctx).preview().gizmoTarget();
-                        ctx.log("gizmo in Colliders mode = "
+                        ctx.log("gizmo in Volumes mode = "
                                 + (target == null ? null : target.getClass().getSimpleName()));
                         return !(target instanceof NotifyOffsetHandle handle
                                 && handle.placed() == attackNotify(ctx));
@@ -1685,7 +1685,7 @@ public class NotifyTrackScenario implements UIScenario {
                             if (label.equals(row.getLabel().getString())) {
                                 @SuppressWarnings("unchecked")
                                 SelectorConfigurator<Object> selector = (SelectorConfigurator<Object>) row;
-                                selector.selector.setSelected(AttackNotify.SourceMode.COLLIDERS);
+                                selector.selector.setSelected(AttackNotify.SourceMode.VOLUMES);
                                 return;
                             }
                         }
@@ -1712,16 +1712,16 @@ public class NotifyTrackScenario implements UIScenario {
                         ctx.require("the source mode row is on screen", false);
                     })
                     .settleMs(400)
-                    .step("give the hit something to carry", ctx ->
-                            EsUiTest.pressIn(ctx, view(ctx).details(), "es_attack_payload_add"))
+                    .step("give the hit a number to carry", ctx ->
+                            EsUiTest.pressIn(ctx, view(ctx).details(), "es_attack_set_by_caller_add"))
                     .settleMs(400)
-                    .check("the window carries a payload row, and it is two fields", ctx -> {
-                        int rows = attackNotify(ctx).payload().size();
+                    .check("the window carries a Set By Caller row, and it is a tag and a number", ctx -> {
+                        int rows = attackNotify(ctx).actions().setByCaller.size();
                         List<String> labels = detailLabels(ctx);
-                        ctx.log("payload rows " + rows + ", labels " + labels);
+                        ctx.log("set by caller rows " + rows + ", labels " + labels);
                         return rows == 1
-                                && labels.contains(Component.translatable("es.notify.attack.payload_key").getString())
-                                && labels.contains(Component.translatable("es.notify.attack.payload_value").getString());
+                                && labels.contains(Component.translatable("es.notify.attack.set_by_caller_tag").getString())
+                                && labels.contains(Component.translatable("es.notify.attack.set_by_caller_value").getString());
                     })
                     .step("take it off the clip again", ctx -> {
                         ClipDocument.NotifyItem item = attackNotifyItem(ctx);

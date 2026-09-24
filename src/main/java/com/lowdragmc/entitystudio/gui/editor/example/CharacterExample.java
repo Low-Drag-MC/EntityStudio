@@ -5,6 +5,8 @@ import com.lowdragmc.entitystudio.client.notify.PlayPhotonFxNotify;
 import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
+import com.lowdragmc.entitystudio.core.effects.DamageExecution;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraphModel;
@@ -170,21 +172,21 @@ public final class CharacterExample {
     /** The notify state over the middle of the attack; the script hears it begin and end. */
     public static final String DAMAGE_WINDOW = "DamageWindow";
     /**
-     * The payload key the sword character's attack windows carry their damage under (doc 32 §3.2):
-     * the number lives on the montage, beside the animation it belongs to, and the script reads it
-     * with {@code Get Hit Payload}. One name, written once, read once.
+     * The Set By Caller tag the sword character's attack windows carry their damage under (doc 41
+     * §7.5): the number lives on the montage, beside the animation it belongs to, and the shipped
+     * damage formula reads it under the same name. One name, written once, read once.
      */
-    public static final String DAMAGE_KEY = "damage";
+    public static final GameplayTag DAMAGE_TAG = GameplayTag.of(DamageExecution.DAMAGE_CALLER);
     /**
      * <b>How high that window's hit throws what it hits</b>, in blocks — 0 for a swing that does not.
      *
-     * <p>The same idea as {@link #DAMAGE_KEY} and for the same reason: which swing of a chain is the
+     * <p>The same idea as {@link #DAMAGE_TAG} and for the same reason: which swing of a chain is the
      * one that knocks a body into the air is a property of <i>that swing</i>, so it is authored on
      * the notify beside the animation rather than as a branch in the script. The graph reads it with
-     * one {@code Get Hit Payload} and hands it to one {@code Launch Entity}, which does nothing for a
-     * height of zero — so every stage runs the same three nodes and only the numbers differ.
+     * one {@code Get Hit Set By Caller} and hands it to one knock-up, which is not queued for a
+     * height of zero — so every stage runs the same nodes and only the numbers differ.
      */
-    public static final String LAUNCH_KEY = "launch";
+    public static final GameplayTag LAUNCH_TAG = GameplayTag.of("launch");
     /** The sound the attack's Play Sound notify makes as the swing starts — a registered vanilla sound. */
     public static final String ATTACK_SOUND = "minecraft:entity.player.attack.sweep";
     /** The Photon FX the attack's Play Effect notify spawns at the body: the project's {@code photon/fx/test.fx}. */

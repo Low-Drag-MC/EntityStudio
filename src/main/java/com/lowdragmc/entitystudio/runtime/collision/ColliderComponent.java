@@ -231,6 +231,84 @@ public class ColliderComponent extends ESComponent {
         return volume;
     }
 
+    /**
+     * <b>The volumes an author means by a name</b> — every active volume on the object called
+     * {@code under} and below it (the whole prefab when empty; none when no object is called that), of
+     * one of {@code objectTypes} (any when empty). What an Attack Window swings and a Collision Window
+     * lights.
+     *
+     * <p>A <b>name</b> and not a reference because both windows live on montages, which are played on
+     * whatever prefab has the animation — the only portable way to point at an object is what it is
+     * called, the same reason a bone is a name.
+     */
+    public static List<ColliderComponent> find(PrefabInstance tree, @Nullable String under,
+                                               java.util.Collection<String> objectTypes) {
+        List<ColliderComponent> found = new ArrayList<>(2);
+        ESObject from = under == null || under.isEmpty() ? tree.root() : tree.root().findByName(under);
+        if (from == null) {
+            return found;
+        }
+        List<String> types = new ArrayList<>(objectTypes.size());
+        for (String type : objectTypes) {
+            if (type != null && !type.isEmpty()) {
+                types.add(CollisionChannels.canonical(type));
+            }
+        }
+        for (ColliderComponent volume : from.getComponentsInChildren(ColliderComponent.class, new ArrayList<>(4))) {
+            if (volume.isActive() && (types.isEmpty() || types.contains(volume.objectType()))) {
+                found.add(volume);
+            }
+        }
+        return found;
+    }
+
+    // ---- a volume no object carries: an attack window's own Shape (doc 41 §7.2) ----
+
+    /**
+     * Where a volume that no object carries is put: its parent's matrix, measured from the collision
+     * world's origin — a bone's, for a window's Shape.
+     */
+    @FunctionalInterface
+    public interface Placement {
+        /** @return false when it has nowhere honest to be this tick */
+        boolean place(Matrix4f dest, float partialTicks, double originX, double originY, double originZ);
+    }
+
+    /** The tree a carried volume is on; null for every volume an object carries. */
+    @Nullable
+    private transient PrefabInstance carriedOn;
+    @Nullable
+    private transient Placement placement;
+    private final transient Matrix4f placementScratch = new Matrix4f();
+
+    /**
+     * <b>A volume no object carries</b> — what an attack window makes for its own Shape (doc 41 §7.2):
+     * on {@code tree}'s entity, put where {@code placement} says every time it is ticked, with
+     * {@code profile}'s collision and its overlap events on. In the world exactly as a volume of the
+     * prefab would be, so a shield's overlaps see it and every query meets it; its owner ticks it
+     * ({@link #updateTick}) and ends it ({@link #discard()}), because no object does.
+     */
+    public static ColliderComponent carried(PrefabInstance tree, String profile, EsShape shape, Vector3f offset,
+                                            Vector3f rotation, Placement placement) {
+        ColliderComponent volume = withProfile(profile, shape, true);
+        volume.carriedOn = tree;
+        volume.placement = placement;
+        volume.offset.set(offset);
+        volume.rotation.set(rotation);
+        return volume;
+    }
+
+    /** Out of the world for good — a carried volume's end: whatever it was overlapping is told so. */
+    public void discard() {
+        release();
+    }
+
+    @Override
+    @Nullable
+    protected PrefabInstance tree() {
+        return carriedOn != null ? carriedOn : super.tree();
+    }
+
     // ---- the three values ----
 
     /** The profile this volume follows, or {@link CollisionProfiles#CUSTOM} — Unreal's {@code GetCollisionProfileName}. */
@@ -1082,6 +1160,10 @@ public class ColliderComponent extends ESComponent {
      * mount's scale. Uniform, because a physics shape is: a non-uniform scale gets its largest axis.
      */
     public float worldScale() {
+        if (placement != null) {
+            // the bone's own scale, which is the host's and the rig's: the shape is sized in the rig's units
+            return placement.place(placementScratch, 1f, 0, 0, 0) ? uniformScale(placementScratch) : 1f;
+        }
         ESObject owner = owner();
         if (owner == null) {
             return 1f;
@@ -1210,10 +1292,10 @@ public class ColliderComponent extends ESComponent {
     private boolean placeInWorld(Matrix4f dest, float partialTicks) {
         ESObject owner = owner();
         PrefabInstance tree = tree();
-        if (owner == null || tree == null || tree.host() == null) {
+        if (tree == null || tree.host() == null || owner == null && placement == null) {
             return false;
         }
-        if (owner.transform().isBoundToJoint() && !owner.transform().isDrivenByPose()) {
+        if (owner != null && owner.transform().isBoundToJoint() && !owner.transform().isDrivenByPose()) {
             return false;   // a reference pose is a matrix, not a place
         }
         // measured from the world's origin, not the level's zero: a float far from spawn is a block out
@@ -1221,7 +1303,13 @@ public class ColliderComponent extends ESComponent {
         double ox = collisionWorld == null ? 0 : collisionWorld.originX();
         double oy = collisionWorld == null ? 0 : collisionWorld.originY();
         double oz = collisionWorld == null ? 0 : collisionWorld.originZ();
-        tree.hostToWorld(dest, partialTicks, ox, oy, oz).mul(owner.transform().localToWorld());
+        if (placement != null) {
+            if (!placement.place(dest, partialTicks, ox, oy, oz)) {
+                return false;
+            }
+        } else {
+            tree.hostToWorld(dest, partialTicks, ox, oy, oz).mul(owner.transform().localToWorld());
+        }
         localTurn.identity()
                 .rotateY((float) Math.toRadians(rotation.y))
                 .rotateX((float) Math.toRadians(rotation.x))

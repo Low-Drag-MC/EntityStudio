@@ -574,10 +574,22 @@ public final class ActiveEffects {
         // ⚠️ The applier's tags are not reachable from here — a spec holds the source's ATTRIBUTES,
         // not its tag container, because an active effect outlives the frame it was applied in and a
         // reference to another body's live tags would be a reference to something that may be gone.
-        // A source-tag filter therefore only counts when the applier is the target, which is the
-        // case a self-applied buff is. The general answer needs the tags captured into the spec,
-        // and is the next thing this layer needs.
-        return spec.source() == null ? null : target.ownedTags();
+        // A source-tag filter therefore only counts the applier's own tags when the applier is the
+        // target, which is the case a self-applied buff is. The general answer needs the tags
+        // captured into the spec, and is the next thing this layer needs.
+        //
+        // What the spec says about ITSELF does count, always: Unreal aggregates the spec's tags into
+        // the source's (CapturedSourceTags.GetSpecTags), which is how an attack's own tags —
+        // attack.heavy — reach a formula and a modifier's tag requirement.
+        var own = spec.source() == null ? null : target.ownedTags();
+        var specTags = spec.allAssetTags();
+        if (specTags.isEmpty()) {
+            return own;
+        }
+        var all = new com.lowdragmc.entitystudio.core.tags.GameplayTagContainer();
+        all.addAll(own);
+        all.addAll(specTags);
+        return all;
     }
 
     /**
