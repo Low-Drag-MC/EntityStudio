@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabOverrides;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
 import com.lowdragmc.lowdraglib2.configurator.EditAction;
@@ -317,7 +318,7 @@ public class ESObjectInspector implements IConfigurable {
     private Configurator createPrefabHeader() {
         var handle = PrefabUtility.instanceOf(object);
         var header = new Configurator();
-        header.setLabel(Component.translatable("entitystudio.prefab.header", handle.prefab().toString()));
+        header.setLabel(Component.translatable("entitystudio.prefab.header", PrefabLoader.displayName(handle.prefab())));
         boolean model = NestedPrefabEditing.isModel(handle.prefab());
         var open = new Button().setText("entitystudio.prefab.header.open");
         open.setId("es_prefab_open");
@@ -351,10 +352,10 @@ public class ESObjectInspector implements IConfigurable {
             return;
         }
         com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog.showFileDialog("entitystudio.prefab.replace.pick",
-                com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader.assetsRoot(), true,
+                PrefabLoader.assetsRoot(), true,
                 com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog.suffixFilter(com.lowdragmc.entitystudio.runtime.prefab.PrefabFile.EXTENSION),
                 file -> {
-                    var prefab = file == null ? null : com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader.idFor(file);
+                    var prefab = file == null ? null : PrefabLoader.idFor(file);
                     if (prefab != null) {
                         picked.accept(prefab);
                     }

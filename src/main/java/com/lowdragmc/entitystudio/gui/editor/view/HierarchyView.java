@@ -17,8 +17,6 @@ import com.lowdragmc.entitystudio.client.prefab.ComponentIcons;
 import com.lowdragmc.lowdraglib2.configurator.EditAction;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.editor.ui.browser.AssetBrowser;
-import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
@@ -240,17 +238,11 @@ public class HierarchyView extends View {
     private static final int PREFAB_COLOR = 0xFF8CB4FF;
     private static final int MISSING_PREFAB_COLOR = 0xFFFF6B6B;
 
-    /** A row's name: bold when the object differs from its source, "+" in front of an added one. */
+    /** A row's name, "+" in front of an added one — not bold when it differs from its source, as Unity's is not. */
     private Component rowText(ESObject object) {
-        MutableComponent text = Component.literal(object.name());
+        Component text = Component.literal(object.name());
         if (editor == null) {
             return text;
-        }
-        if (object.prefabLink() != null) {
-            PrefabOverrides own = editor.prefabs.overridesOf(object);
-            if (own != null && own.isOverridden(object, false)) {
-                text = text.withStyle(ChatFormatting.BOLD);
-            }
         }
         // added is a question for the occurrence it hangs in, which for the top of another prefab
         // added in there is not its own
@@ -626,7 +618,7 @@ public class HierarchyView extends View {
                 if (model) {
                     sub.leaf("entitystudio.prefab.open_model", () -> owner.prefabs.openModelOf(prefab));
                 } else {
-                    sub.leaf(Component.translatable("entitystudio.prefab.open", prefab.toString()),
+                    sub.leaf(Component.translatable("entitystudio.prefab.open", PrefabLoader.displayName(prefab)),
                             () -> owner.openPrefab(prefab));
                 }
                 if (object != root) {
@@ -637,7 +629,7 @@ public class HierarchyView extends View {
                 if (changed) {
                     sub.crossLine();
                     sub.leaf("entitystudio.prefab.revert_all", () -> nested.revertAll(object));
-                    Component applyAll = Component.translatable("entitystudio.prefab.apply_all", prefab.toString());
+                    Component applyAll = Component.translatable("entitystudio.prefab.apply_all", PrefabLoader.displayName(prefab));
                     if (model) {
                         sub.disabledLeaf(applyAll);
                     } else {
@@ -793,6 +785,7 @@ public class HierarchyView extends View {
 
     /** The same, with the two wordings given — each a literal key, so the lang coverage check can see it. */
     public static Component applyLabel(String toPrefab, String asOverride, List<ResourceLocation> levels, int level) {
-        return Component.translatable(level == levels.size() - 1 ? toPrefab : asOverride, levels.get(level).toString());
+        return Component.translatable(level == levels.size() - 1 ? toPrefab : asOverride,
+                PrefabLoader.displayName(levels.get(level)));
     }
 }

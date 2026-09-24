@@ -1050,6 +1050,26 @@ UITEST_MUTATIONS = [
      GUI + "prefab/NestedPrefabEditing.java",
      "        declined.values().removeIf(was -> !redoable.contains(was.entry()));\n",
      ""),
+
+    ("an overridden object's Hierarchy row is bold again",
+     GUI + "view/HierarchyView.java",
+     "        Component text = Component.literal(object.name());",
+     "        Component text = Component.literal(object.name()).withStyle(net.minecraft.ChatFormatting.BOLD);"),
+
+    ("the Overrides list is back to a fixed width, its rows and buttons sticking out",
+     GUI + "prefab/PrefabOverridesPanel.java",
+     "            layout.widthAuto();\n            layout.minWidth(MIN_WIDTH);\n",
+     ""),
+
+    ("an override's words are cut short in the Overrides list",
+     GUI + "prefab/PrefabOverridesPanel.java",
+     "        label.textStyle(style -> style.textAlignVertical(Vertical.CENTER).adaptiveWidth(true))",
+     "        label.textStyle(style -> style.textAlignVertical(Vertical.CENTER))"),
+
+    ("Revert All opens the list again instead of closing it",
+     GUI + "prefab/PrefabOverridesPanel.java",
+     "                nested.revertAll(instanceRoot);\n                dialog.close();",
+     "                nested.revertAll(instanceRoot);\n                after.run();"),
 ]
 
 # (label, path, old, new) — each killable in es_inspector
@@ -1222,6 +1242,11 @@ VARIANT_UITEST_MUTATIONS = [
      GUI + "prefab/NestedPrefabEditing.java",
      "        return PrefabUtility.createVariant(base, id, library) ? id : null;",
      "        return null;"),
+
+    ("a prefab is called by its whole id in the editor, not its file's name",
+     PREFAB + "PrefabLoader.java",
+     "        return path.substring(path.lastIndexOf('/') + 1);",
+     "        return id.toString();"),
 ]
 
 # (label, path, old, new) — each killable in es_prefab_variant_report, on the library the shard is seeded from

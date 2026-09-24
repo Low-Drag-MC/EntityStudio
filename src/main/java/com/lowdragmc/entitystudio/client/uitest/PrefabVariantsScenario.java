@@ -178,7 +178,11 @@ public class PrefabVariantsScenario implements UIScenario {
                 .check("and an Apply All that is shown and switched off", ctx -> {
                     UIElement applyAll = leafSaying(ctx, "Apply All to Prefab");
                     return applyAll != null && applyAll.hasClass("__menu_disabled-node__");
-                });
+                })
+                .check("naming the model by its file, as Unity names an asset", ctx ->
+                        leafSaying(ctx, "Apply All to Prefab 'uitest_variants_fox'") != null)
+                .waitUntil("the menu as wide as its longest entry", ctx ->
+                        EsUiTest.fitsItsWords(ctx, leafSaying(ctx, "Open Model").getParent()));
         EsUiTest.clickMenuLeaf(s, "press the Apply All that is off", "Apply All to Prefab");
         pause(s, "a moment for anything the press would do", 300);
         s.check("the menu stays open", ctx -> leafSaying(ctx, "Open Model") != null)
@@ -196,7 +200,9 @@ public class PrefabVariantsScenario implements UIScenario {
         s.waitUntil("the Overrides list is open", ctx -> ctx.query().select("#es_overrides_revert_all").count() == 1)
                 .check("it says applying is not possible", ctx -> ctx.query().select("#es_overrides_model_note").count() == 1)
                 .check("and its Apply All is switched off", ctx ->
-                        !ctx.query().select("#es_overrides_apply_all").one().element().isActive());
+                        !ctx.query().select("#es_overrides_apply_all").one().element().isActive())
+                .waitUntil("the list as wide as what it lists", ctx ->
+                        EsUiTest.fitsItsWords(ctx, ((Dialog) ctx.query().type(Dialog.class).one().element()).overlay));
         EsUiTest.clickPoint(s, "press it anyway", EsUiTest.at("#es_overrides_apply_all"));
         pause(s, "a moment for anything the press would do", 300);
         s.check("nothing was even tried: the list is the only dialog", ctx -> ctx.query().type(Dialog.class).count() == 1)

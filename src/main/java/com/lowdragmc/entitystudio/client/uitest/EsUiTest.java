@@ -32,12 +32,18 @@ import com.lowdragmc.lowdraglib2.gui.texture.TextTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.uitest.ElementBounds;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import dev.vfyjxf.taffy.style.TaffyPosition;
+import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
@@ -1508,6 +1514,44 @@ public final class EsUiTest {
     }
 
     /** What the open menu's entries say — by their whole subtree's text, as {@link #clickMenuLeaf}. */
+    /**
+     * Whether {@code box} — a dialog's frame, a menu — holds all it shows: every button and one-line
+     * text inside it, and no such text narrower than its words. Menus opened from inside are their
+     * own boxes and are not looked into.
+     */
+    public static boolean fitsItsWords(TestContext ctx, UIElement box) {
+        var outer = ElementBounds.of(box);
+        var font = Minecraft.getInstance().font;
+        List<String> cut = new java.util.ArrayList<>();
+        java.util.ArrayDeque<UIElement> left = new java.util.ArrayDeque<>(box.getChildren());
+        while (!left.isEmpty()) {
+            UIElement element = left.pop();
+            if (!element.isDisplayed() || element instanceof Menu<?, ?>) {
+                continue;
+            }
+            left.addAll(element.getChildren());
+            boolean oneLine = element instanceof TextElement text && text.getTextStyle().textWrap() != TextWrap.WRAP;
+            if (!oneLine && !(element instanceof Button)) {
+                continue;
+            }
+            var at = ElementBounds.of(element);
+            String says = textOf(element);
+            if (at.x() < outer.x() - 0.5f || at.right() > outer.right() + 0.5f) {
+                cut.add("'" + says + "' sticks out (" + at + " in " + outer + ")");
+            }
+            if (element instanceof TextElement text) {
+                float needs = font.width(text.getText()) * text.getTextStyle().fontSize() / font.lineHeight;
+                if (at.width() + 0.5f < needs) {
+                    cut.add("'" + says + "' is " + at.width() + " wide for " + needs + " of words");
+                }
+            }
+        }
+        if (!cut.isEmpty()) {
+            ctx.log("does not fit: " + cut);
+        }
+        return cut.isEmpty();
+    }
+
     public static List<String> menuLeaves(TestContext ctx) {
         List<String> said = new java.util.ArrayList<>();
         for (var ref : ctx.query().select(".__menu_leaf-node__").list()) {

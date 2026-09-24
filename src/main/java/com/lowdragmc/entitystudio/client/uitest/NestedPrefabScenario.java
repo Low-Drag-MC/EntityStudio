@@ -15,6 +15,7 @@ import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -24,6 +25,7 @@ import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
@@ -105,7 +107,10 @@ public class NestedPrefabScenario implements UIScenario {
         s.typeInto("#es_object_name", "Edge").key(GLFW.GLFW_KEY_ENTER);
         s.waitUntil("the blade is called Edge", ctx -> "Edge".equals(blade(ctx).name()))
                 .waitUntil("its name row is marked", ctx -> configurator(ctx, "#es_own_name").isOverridden())
-                .check("and the occurrence says the blade differs", ctx -> overrides(ctx).isOverridden(blade(ctx), false));
+                .check("and the occurrence says the blade differs", ctx -> overrides(ctx).isOverridden(blade(ctx), false))
+                .waitUntil("its Hierarchy row reads Edge", ctx -> rowWords(ctx, "#es_hier_Blade", "Edge") != null)
+                .check("and is not bold: Unity's Hierarchy does not embolden an overridden object", ctx ->
+                        rowWords(ctx, "#es_hier_Blade", "Edge").toFlatList().stream().noneMatch(part -> part.getStyle().isBold()));
         // the menu opens on the press, over the row: the builder's own right-click would then refuse
         // the release as occluded, which is the menu doing its job
         EsUiTest.rightClickPoint(s, "right-click the name row", labelOf("#es_own_name"));
@@ -239,19 +244,17 @@ public class NestedPrefabScenario implements UIScenario {
         // both open a dialog as they are pressed, over themselves: raw clicks, not the builder's
         // occlusion-checked ones
         EsUiTest.clickPoint(s, "open the Overrides list", EsUiTest.at("#es_prefab_overrides"));
-        s.waitUntil("the Overrides list is open", ctx -> ctx.query().select("#es_overrides_revert_all").count() == 1);
+        s.waitUntil("the Overrides list is open", ctx -> ctx.query().select("#es_overrides_revert_all").count() == 1)
+                .waitUntil("as wide as what it lists: every row's words whole, every button inside", ctx ->
+                        EsUiTest.fitsItsWords(ctx, ((Dialog) ctx.query().type(Dialog.class).one().element()).overlay));
         EsUiTest.clickPoint(s, "revert all", EsUiTest.at("#es_overrides_revert_all"));
         s.waitUntil("the gem is back and the blade holds nothing of the knight's", ctx -> {
             ESObject sword = swordTopByName(ctx);
             return sword.findByName("Gem") != null && sword.findByName("Blade").childObjects().isEmpty();
         }).check("and the occurrence overrides nothing", ctx -> !PrefabOverrides.of(swordTopByName(ctx)).hasAnyOverrides(false))
+                .check("the list closed, as Unity's does after Revert All", ctx -> ctx.query().type(Dialog.class).count() == 0)
                 .check("its row is still unfolded: the same object by id, placed again", ctx ->
                         EsUiTest.editor(ctx).hierarchyView.treeList.isNodeExpanded(treeNode(ctx, swordTopByName(ctx))));
-        s.step("close the list", ctx -> {
-            for (var dialog : ctx.query().type(Dialog.class).list()) {
-                ((Dialog) dialog.element()).close();
-            }
-        });
 
         // ---- 9. Unpack, from the Hierarchy's Prefab menu, and undone
         EsUiTest.rightClickPoint(s, "right-click the sword's row", EsUiTest.at("#es_hier_Sword"));
@@ -445,6 +448,32 @@ public class NestedPrefabScenario implements UIScenario {
 
     private static Configurator configurator(TestContext ctx, String selector) {
         return (Configurator) ctx.query().select(selector).one().element();
+    }
+
+    /** The words on a Hierarchy row (by the id it was made with) once they say {@code name}, or null. */
+    @Nullable
+    private static Component rowWords(TestContext ctx, String row, String name) {
+        for (var ref : ctx.query().select(row).list()) {
+            Component words = textSaying(ref.element(), name);
+            if (words != null) {
+                return words;
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    private static Component textSaying(UIElement element, String name) {
+        if (element instanceof TextElement text && text.getText().getString().equals(name)) {
+            return text.getText();
+        }
+        for (UIElement child : element.getChildren()) {
+            Component words = textSaying(child, name);
+            if (words != null) {
+                return words;
+            }
+        }
+        return null;
     }
 
     /** The Hierarchy's row for {@code object}, as the Hierarchy builds its rows from the root. */

@@ -268,6 +268,12 @@ public final class PrefabLoader {
         return ResourceLocation.fromNamespaceAndPath(DEFAULT_NAMESPACE, name);
     }
 
+    /** What the editor calls a prefab — its file's name, as Unity calls an asset: no namespace, no folder. */
+    public static String displayName(ResourceLocation id) {
+        String path = id.getPath();
+        return path.substring(path.lastIndexOf('/') + 1);
+    }
+
     /**
      * Writes a tree to the file an id names, creating the folders.
      *
