@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import com.lowdragmc.entitystudio.core.movement.instant.InstantEffectQueue;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -117,6 +118,19 @@ public final class MoveInput {
     public int flags;
 
     /**
+     * <b>The instant effects this copy queued for this frame itself</b> — a predicting owner's own
+     * {@code queueInstantEffect}, applied before the frame is simulated.
+     *
+     * <p>⚠️⚠️ <b>Never part of a request.</b> {@link MoveIntent} has nothing that carries an effect,
+     * so a server running this frame's request runs only the effects its own code queued: each end
+     * queues its own, as Unreal's do ({@code QueueInstantMovementEffect} puts it in that endpoint's
+     * own simulation and nowhere else). Kept here, beside the request, because this is what
+     * {@code ReplayBackend} records a frame with — a replay of the frame applies the owner's effect
+     * again on the frame it first ran on.
+     */
+    public final InstantEffectQueue localEffects = new InstantEffectQueue();
+
+    /**
      * What each feature asked for this tick, indexed by {@link MoveIntentBlockType#index()}.
      *
      * <p><b>How a mode reads input nobody anticipated.</b> The fields above are the universal ones —
@@ -226,6 +240,7 @@ public final class MoveInput {
         controlPitch = 0;
         orientationIntent.zero();
         flags = 0;
+        localEffects.clear();
     }
 
     /**
@@ -245,5 +260,6 @@ public final class MoveInput {
         orientationIntent.set(other.orientationIntent);
         flags = other.flags;
         blocks = MoveIntentBlocks.mirror(blocks, other.blocks);
+        localEffects.copyFrom(other.localEffects);
     }
 }

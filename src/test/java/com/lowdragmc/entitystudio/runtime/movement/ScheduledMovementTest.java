@@ -2,9 +2,8 @@ package com.lowdragmc.entitystudio.runtime.movement;
 
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveIntent;
+import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
-import com.lowdragmc.entitystudio.core.movement.ScheduledIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.instant.ApplyVelocityEffect;
 import com.lowdragmc.entitystudio.core.movement.instant.TeleportEffect;
 import com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove;
@@ -20,8 +19,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>Scheduling on the mover</b> — Unreal's {@code ScheduleInstantMovementEffect} and
- * {@code ScheduleLayeredMove}: the delay, the frame it counts from, a proxy refusing, and a request
- * scheduling for the frame both ends will agree on.
+ * {@code ScheduleLayeredMove}: the delay, the frame it counts from, a proxy refusing, the authority's
+ * own kind refused anywhere else, and a predicting owner's own effect kept with its frame.
  *
  * <p>What a replay and the network do with it is {@code ScheduledMovementGameTest} and the
  * multiplayer scenario; the queue's own rules are {@code ScheduledMovementQueueTest}.
@@ -162,26 +161,51 @@ class ScheduledMovementTest {
     }
 
     /**
-     * ⭐ A request that schedules is scheduled when it runs, for the frame before it plus the delay —
-     * the frame it was asked on, on every copy that runs that request — and running the request again,
-     * as a replay does, schedules nothing more.
+     * ⭐ <b>An authority's schedule is refused anywhere else</b> — Unreal's "No-ops silently if called
+     * without authority": a client cannot schedule for the server, and a proxy does not simulate.
      */
     @Test
-    void aRequestSchedulesForTheFrameItWasAskedOn() {
+    void onlyTheAuthoritySchedulesAsTheAuthority() {
+        CharacterMovementComponent mover = mover();
+        for (MovementRole role : new MovementRole[]{MovementRole.AUTONOMOUS, MovementRole.SIMULATED}) {
+            mover.setRole(role);
+            assertFalse(mover.scheduleInstantEffectAsAuthority(shove()), role.name());
+            assertFalse(mover.scheduleLayeredMoveAsAuthority(LinearVelocityMove.push(new Vector3f(), 1f,
+                    MoveMixMode.ADDITIVE_VELOCITY)), role.name());
+        }
+        mover.setRole(MovementRole.AUTHORITY);
+        Target target = new Target();
+        mover.solve(tick(10), target);
+        assertTrue(mover.scheduleInstantEffectAsAuthority(shove()));
+        mover.solve(tick(11), target);
+        mover.solve(tick(12), target);
+        assertEquals(0f, mover.state().velocity.x, 1e-6f, "not yet");
+        mover.solve(tick(13), target);
+        assertTrue(mover.state().velocity.x > 2f, "on frame 10 + 3, as any schedule: "
+                + mover.state().velocity.x);
+    }
+
+    /**
+     * ⭐ <b>A predicting owner's own effect is on the input of its frame</b>, which is what a replay
+     * runs again: the same recorded input, run twice from the same start, applies it twice alike —
+     * and a copy of the input, which is how {@code ReplayBackend} records a frame, carries it.
+     */
+    @Test
+    void anEffectOnTheInputRunsEveryTimeTheInputIsRun() {
         CharacterMovementComponent mover = mover();
         Target target = new Target();
-        MoveIntent request = new MoveIntent(7);
-        request.block(ScheduledIntentBlock.TYPE).add(3, shove());
-        MoveInput carrying = tick(7);
-        carrying.copyIntentBlocksFrom(request);
+        MoveInput queued = tick(7);
+        queued.localEffects.add(shove());
+        MoveInput recorded = new MoveInput();
+        recorded.copyFrom(queued);
 
-        mover.solve(carrying, target);
-        mover.solve(carrying, target);   // the same request again: a replay
-        mover.solve(tick(8), target);
-        assertEquals(0f, mover.state().velocity.x, 1e-6f, "not yet");
-        mover.solve(tick(9), target);
-        float shoved = mover.state().velocity.x;
-        assertTrue(shoved > 2f && shoved < 4f,
-                "on 6 + 3, once however often the request was run: " + shoved);
+        MoveState start = mover.state().copy();
+        mover.solve(recorded, target);
+        float first = mover.state().velocity.x;
+        assertTrue(first > 2f, "it ran: " + first);
+
+        mover.state().copyFrom(start);   // back to the start of the frame, as a replay puts it
+        mover.solve(recorded, target);
+        assertEquals(first, mover.state().velocity.x, 0f, "and ran again on the replay");
     }
 }

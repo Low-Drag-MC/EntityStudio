@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
+import com.lowdragmc.entitystudio.core.movement.instant.SetGravityEffect;
+import com.lowdragmc.entitystudio.core.movement.instant.SetUpDirectionEffect;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
@@ -92,10 +94,13 @@ public class GravityScenario implements UIScenario {
                 }));
 
         s.group("onto the +x wall: the view goes over with the body", g -> {
-            g.step("weightless, and up is +x", ctx -> {
-                MovementComponent mover = clientMover(ctx);
-                mover.setGravityOverride(true, new Vector3f());
-                mover.setUpDirectionOverride(true, WALL);
+            // the server's to decide, and scheduled as the authority so the client runs it on the
+            // same frame — a client cannot turn its own gravity for the server
+            g.server("weightless, and up is +x", sc -> {
+                MovementComponent mover = serverMover(sc);
+                sc.check("gravity scheduled", mover.scheduleInstantEffectAsAuthority(SetGravityEffect.of(0f, 0f, 0f)));
+                sc.check("up scheduled", mover.scheduleInstantEffectAsAuthority(
+                        SetUpDirectionEffect.of(WALL.x, WALL.y, WALL.z)));
             });
             g.timeoutMs(10_000).waitUntil("the camera has turned over", ctx -> {
                 Vector3f up = camera(ctx).getUpVector();
@@ -205,7 +210,8 @@ public class GravityScenario implements UIScenario {
                 ctx.put(YAW_BEFORE, ctx.mc().player.getYRot());
                 ctx.put(LOOK_BEFORE, new Vector3f(camera(ctx).getLookVector()));
             });
-            g.step("up is +z", ctx -> ctx.log("queued " + clientMover(ctx).setUpDirectionOverride(true, NEXT_WALL)));
+            g.server("up is +z", sc -> sc.check("scheduled", serverMover(sc).scheduleInstantEffectAsAuthority(
+                    SetUpDirectionEffect.of(NEXT_WALL.x, NEXT_WALL.y, NEXT_WALL.z))));
             g.timeoutMs(10_000).waitUntil("the camera has turned over again", ctx -> {
                 Vector3f up = camera(ctx).getUpVector();
                 MovementComponent mover = clientMover(ctx);
@@ -232,10 +238,10 @@ public class GravityScenario implements UIScenario {
         });
 
         s.group("back upright, the entity is the world's again", g -> {
-            g.step("gravity and up back to the world's", ctx -> {
-                MovementComponent mover = clientMover(ctx);
-                mover.setUpDirectionOverride(false, new Vector3f());
-                mover.setGravityOverride(false, new Vector3f());
+            g.server("gravity and up back to the world's", sc -> {
+                MovementComponent mover = serverMover(sc);
+                sc.check("up scheduled", mover.scheduleInstantEffectAsAuthority(SetUpDirectionEffect.cleared()));
+                sc.check("gravity scheduled", mover.scheduleInstantEffectAsAuthority(SetGravityEffect.cleared()));
             });
             g.timeoutMs(10_000).waitUntil("the view has come back upright", ctx -> {
                 MovementComponent mover = clientMover(ctx);

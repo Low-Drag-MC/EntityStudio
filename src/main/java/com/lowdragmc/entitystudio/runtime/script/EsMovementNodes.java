@@ -781,9 +781,9 @@ public class EsMovementNodes {
         }
         if (entity.level().isClientSide()) {
             WarnOnce.warn("movement-node-client:" + node,
-                    "[es] {} ran on a client and did nothing: an instant effect rides the request "
-                            + "stream or the authority's own queue, and one a client invented would "
-                            + "be undone by the next correction. Gate the graph on Has Authority.",
+                    "[es] {} ran on a client and did nothing: an instant effect is the server's to "
+                            + "queue, and one a client invented would be undone by the next "
+                            + "correction. Gate the graph on Has Authority.",
                     node);
             return false;
         }

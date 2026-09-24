@@ -1,18 +1,23 @@
 """Mutation check for scheduled effects and moves — R6b.
 
 Unreal's `ScheduleInstantMovementEffect` / `ScheduleLayeredMove`: a queue keyed by frame that a
-replay runs again on the frame it ran on, a request that schedules for the frame both ends agree
-on, a server that numbers a client's requests as the client does, a late arrival put in place by a
-replay, and a replay whose velocity is not taken for a shove.
+replay runs again on the frame it ran on, a server that numbers a client's requests as the client
+does, a late arrival put in place by a replay, and a replay whose velocity is not taken for a shove.
+And each end places its own: what the server schedules as the authority is the one thing sent (to the
+client driving the body), a predicting owner's own effect rides the input of its frame and never its
+request, and the two ends' numberings of what they schedule never meet.
 
     python tools/mutate_scheduling.py
     python tools/mutate_scheduling.py --gametest
+    python tools/mutate_scheduling.py --mp
 
 ⚠️ Several of these are about something happening ONCE: a teleport applied twice lands in the same
 place, so the tests that guard "once" use an additive shove.
 """
 import importlib.util
+import os
 import pathlib
+import subprocess
 import sys
 
 _notify = importlib.util.spec_from_file_location(
@@ -22,15 +27,16 @@ _notify.loader.exec_module(_mod)
 
 CORE = "src/main/java/com/lowdragmc/entitystudio/core/movement/"
 QUEUE = CORE + "ScheduledMovementQueue.java"
-BLOCK = CORE + "ScheduledIntentBlock.java"
+INPUT = CORE + "MoveInput.java"
 RUNTIME = "src/main/java/com/lowdragmc/entitystudio/runtime/movement/"
 MOVER = RUNTIME + "MovementComponent.java"
+NETWORK = RUNTIME + "MoveNetwork.java"
 REPLAY = RUNTIME + "ReplayBackend.java"
 SERVER = RUNTIME + "ServerPrediction.java"
 STANDALONE = RUNTIME + "StandaloneBackend.java"
 
 QUEUE_TESTS = "*ScheduledMovementQueueTest*"
-BLOCK_TESTS = "*ScheduledIntentBlockTest*"
+NETWORK_TESTS = "*MoveNetworkItemTest*"
 MOVER_TESTS = "*ScheduledMovementTest*"
 
 # (suites, label, path, old, new)
@@ -109,28 +115,10 @@ MUTATIONS = [
      "        forgetBefore(frame - REPLAY_WINDOW);\n",
      ""),
 
-    # ---- the request's block ----
-    (BLOCK_TESTS,
-     "a copied request shares its effects",
-     BLOCK,
-     "            return new Entry(delay, effect == null ? null : effect.copy(), move == null ? null : move.copy());",
-     "            return new Entry(delay, effect, move);"),
-
-    (BLOCK_TESTS,
-     "a delay under one is kept",
-     BLOCK,
-     "        return add(new Entry(Math.max(1, delay), effect.copy(), null));",
-     "        return add(new Entry(delay, effect.copy(), null));"),
-
-    (BLOCK_TESTS,
-     "a hostile delay is not capped",
-     BLOCK,
-     "            if (entry.delay() > MAX_DELAY) {",
-     "            if (false) {"),
-
-    (BLOCK_TESTS,
+    # ---- what the authority sends its driving client ----
+    (NETWORK_TESTS,
      "an effect of a kind this build lacks is read anyway",
-     BLOCK,
+     NETWORK,
      "            InstantMoveEffectType<?> type = InstantMoveEffects.byIndex(index);\n"
      "            if (type == null) {\n"
      "                return null;\n"
@@ -145,25 +133,29 @@ MUTATIONS = [
      "        int frame = lastSimFrame + 1 + delay;"),
 
     (MOVER_TESTS,
-     "a request's schedule runs a frame late",
-     MOVER,
-     "                int frame = input.tick - 1 + entry.delay();",
-     "                int frame = input.tick + entry.delay();"),
-
-    (MOVER_TESTS,
-     "a request schedules again every time it is run",
-     MOVER,
-     "                long origin = ((long) input.tick << 8) | i;",
-     "                long origin = nextLocalOrigin--;"),
-
-    (MOVER_TESTS,
      "a proxy schedules",
      MOVER,
-     "        if (role == MovementRole.SIMULATED) {\n"
-     "            return false;\n"
-     "        }\n"
-     "        int delay = schedulingDelayFrames();",
-     "        int delay = schedulingDelayFrames();"),
+     "        if (role == MovementRole.SIMULATED || (asAuthority && role != MovementRole.AUTHORITY)) {",
+     "        if (asAuthority && role != MovementRole.AUTHORITY) {"),
+
+    (MOVER_TESTS,
+     "a client schedules as the authority",
+     MOVER,
+     "        if (role == MovementRole.SIMULATED || (asAuthority && role != MovementRole.AUTHORITY)) {",
+     "        if (role == MovementRole.SIMULATED) {"),
+
+    (MOVER_TESTS,
+     "an owner's own effect is used up by the first run of its frame",
+     MOVER,
+     "            scratchInstantEffects.copyFrom(input.localEffects);\n"
+     "            scratchInstantEffects.applyAll(state, context);",
+     "            input.localEffects.applyAll(state, context);"),
+
+    (MOVER_TESTS,
+     "a recorded input leaves the owner's effect behind",
+     INPUT,
+     "        localEffects.copyFrom(other.localEffects);\n",
+     ""),
 
     (MOVER_TESTS,
      "before any frame a schedule counts from nothing and runs at once",
@@ -271,9 +263,25 @@ GAMETEST_MUTATIONS = [
      "            mover.startNumberingByRequests();\n",
      ""),
 
-    ("an owner's schedule never leaves for its request",
+    # ---- a predicting owner's own ----
+    ("an owner's own effect never reaches the input of its frame",
      MOVER,
-     "            intentBuilder.block(ScheduledIntentBlock.TYPE).drainFrom(scheduledRequest);\n",
+     "        input.localEffects.drainFrom(ownEffects);\n",
+     ""),
+
+    ("an owner's own effect is queued as if nobody replayed it",
+     MOVER,
+     "            return ownEffects.add(effect);",
+     "            return pendingInstantEffects.add(effect);"),
+
+    ("an input keeps last frame's effects",
+     INPUT,
+     "        flags = 0;\n        localEffects.clear();\n",
+     "        flags = 0;\n"),
+
+    ("a prediction that ended leaves its effect to the next role",
+     MOVER,
+     "            ownEffects.clear();\n",
      ""),
 
     # ---- a client's prediction starting over (MoveBatch.session) ----
@@ -293,6 +301,57 @@ GAMETEST_MUTATIONS = [
      "        pending.clear();\n        claims.clear();\n"),
 ]
 
+# Mutations only a real connection can judge: what the server sends its driving client, and whether
+# what the two ends schedule can be taken for each other's. One es_mp_scheduled run each.
+#
+#     python tools/mutate_scheduling.py --mp
+MP_MUTATIONS = [
+    ("what the server schedules plainly is sent as if it were the authority's",
+     MOVER,
+     "        if (added && asAuthority && prediction != null",
+     "        if (added && prediction != null"),
+
+    ("what the authority sends is numbered as the copy's own, so a client takes it for one it has",
+     MOVER,
+     "        long origin = asAuthority ? nextAuthorityOrigin++ : nextLocalOrigin--;",
+     "        long origin = nextLocalOrigin--;"),
+]
+
+
+def run_mp_scheduled():
+    """One es_mp_scheduled run — see mutate_collision.run_mp for why no -q and why the environment."""
+    environment = dict(os.environ)
+    environment["LDLIB2_TEST_EARLY_WINDOW"] = "false"
+    proc = subprocess.run(_mod.launcher()
+                          + ["runMpTest", "-PldMpTest=es_mp_scheduled", "-PldTestHeadless",
+                             "--console=plain"],
+                          capture_output=True, timeout=1800, env=environment,
+                          **_mod.DECODE)
+    text = (proc.stdout or "") + (proc.stderr or "")
+    if _mod.compile_failed(text):
+        return ["(COMPILE FAILED — the mutation is invalid, not killed)"]
+    passed = "multi-process test: PASS" in text or "scenarios passed" in text
+    if proc.returncode == 0 and passed and "0/1" not in text:
+        return None
+    fails = [line.strip() for line in text.splitlines()
+             if "scenarios passed" in line or "multi-process test" in line
+             or "FAILED scenario" in line or "-> FAIL" in line or "FAIL " in line]
+    return fails[:5] or ["(build failed for another reason — read the output)"]
+
+
+def main_mp(only=None):
+    table = _mod.select(MP_MUTATIONS, only, 0)
+    if not table:
+        print("no MP mutation label contains", repr(only))
+        return
+    fails = run_mp_scheduled()
+    if fails:
+        print("ABORTED: es_mp_scheduled does not pass unmutated:", *fails[:5], sep="\n  ")
+        return
+    print("baseline   green")
+    _mod.sweep(table, lambda entry: run_mp_scheduled(), lambda entry: entry)
+
+
 main = _mod.main
 
 if __name__ == "__main__":
@@ -301,5 +360,7 @@ if __name__ == "__main__":
     only = _mod.argv_value("--only")
     if "--gametest" in sys.argv:
         _mod.main_gametest(only)
+    elif "--mp" in sys.argv:
+        main_mp(only)
     else:
         main(only)

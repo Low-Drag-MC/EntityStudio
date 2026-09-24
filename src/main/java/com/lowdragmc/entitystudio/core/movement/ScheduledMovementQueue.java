@@ -14,9 +14,10 @@ import java.util.List;
  * ({@code MoverSimulationTypes.h:81-180}).
  *
  * <p>What {@code ScheduleInstantMovementEffect} and {@code ScheduleLayeredMove} put things into: an
- * effect or a move to happen a little in the future, on the <b>same frame</b> on every copy that
- * simulates the body, so that the owner predicting it and the server simulating the owner's request
- * both run it on that frame and neither has to be corrected.
+ * effect or a move to happen a little in the future, on a frame both ends number the same — so that
+ * an effect the server scheduled as the authority, and told the client driving the body about, runs
+ * on that frame on both and neither has to be corrected. Each copy's own: what this copy scheduled
+ * itself, and what an authority told it of. Nothing a client schedules reaches a server.
  *
  * <h2>⭐ A correction needs nothing from here</h2>
  *
@@ -42,7 +43,7 @@ import java.util.List;
  */
 public final class ScheduledMovementQueue {
 
-    /** More than this waiting at once is a bug or a hostile packet — the queue is fed from the wire. */
+    /** More than this waiting at once is a bug — what an authority sends arrives here too. */
     public static final int MAX_ENTRIES = 32;
 
     /**
@@ -81,8 +82,7 @@ public final class ScheduledMovementQueue {
     /**
      * Schedules an effect for {@code executeFrame}.
      *
-     * @param origin what identifies this scheduling, so hearing of it twice schedules it once: a
-     *               replay re-runs the frame that issued it, and the network may deliver it twice
+     * @param origin what identifies this scheduling, so hearing of it twice schedules it once
      * @return false when it was already scheduled or the queue is full
      */
     public boolean schedule(long origin, int executeFrame, InstantMoveEffect effect) {

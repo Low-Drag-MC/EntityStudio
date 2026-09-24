@@ -29,10 +29,12 @@ import com.lowdragmc.entitystudio.core.state.ESStateOut;
  *
  * <h2>⚠️ When it runs</h2>
  *
- * <p>Before the solver, on the tick it was queued for, on <b>every</b> copy that simulates that
- * tick — the owner predicting it, the server simulating the owner's request, and the owner
- * replaying a corrected tick. That is what {@code MoveIntentBlock} buys and it is the same path
- * {@code MontageMoveIntentBlock} takes; see {@link InstantEffectIntentBlock}.
+ * <p>Before the solver, on the next frame of the copy it was queued on — <b>and only that copy</b>.
+ * Each end queues its own, as Unreal's do ({@code QueueInstantMovementEffect} is that endpoint's
+ * and is not networked): a server runs the effects its own code queued and never one a client
+ * asked for, and a predicting owner's own effect is its prediction, run again when a replay goes
+ * back over that frame ({@code MoveInput.localEffects}). An effect the server decides on and the
+ * client has to run on the same frame is {@code scheduleInstantEffectAsAuthority}.
  */
 public abstract class InstantMoveEffect {
 

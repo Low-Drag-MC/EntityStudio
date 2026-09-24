@@ -1,7 +1,15 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.movement.instant.InstantMoveEffect;
+import com.lowdragmc.entitystudio.core.movement.instant.InstantMoveEffectType;
+import com.lowdragmc.entitystudio.core.movement.instant.InstantMoveEffects;
+import com.lowdragmc.entitystudio.core.movement.layered.LayeredMove;
+import com.lowdragmc.entitystudio.core.movement.layered.LayeredMoveType;
+import com.lowdragmc.entitystudio.core.movement.layered.LayeredMoves;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import com.lowdragmc.entitystudio.core.state.ESStateIn;
+import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -45,8 +53,12 @@ public final class MoveNetwork {
     }
 
     /**
-     * The server scheduling something for one of this client's own frames. Handed to the mover and
-     * put in place on its next predicted tick, as a correction is.
+     * The server scheduling something for one of this client's own frames — its
+     * {@code scheduleInstantEffectAsAuthority} / {@code scheduleLayeredMoveAsAuthority}. Handed to
+     * the mover and put in place on its next predicted tick, as a correction is.
+     *
+     * <p>⚠️ The only movement message that carries an effect or a move, and it runs server to
+     * client. Nothing a client sends does: a server runs the effects its own code queued.
      */
     private static void scheduled(MovePayloads.Scheduled payload, IPayloadContext context) {
         MovementComponent mover = drivingMover(context.player());
@@ -56,7 +68,7 @@ public final class MoveNetwork {
         ESStateBytes in = ESStateBytes.reading(payload.message());
         long origin = in.varLong();
         int frame = in.i32();
-        Object item = com.lowdragmc.entitystudio.core.movement.ScheduledIntentBlock.readItem(in);
+        Object item = readItem(in);
         if (item != null) {
             mover.receiveScheduled(origin, frame, item);
         }
@@ -64,14 +76,65 @@ public final class MoveNetwork {
 
     /** Tells the client driving a body what the server scheduled for which of its frames. */
     static void sendScheduled(ServerPlayer player, long origin, int frame,
-                              @Nullable com.lowdragmc.entitystudio.core.movement.instant.InstantMoveEffect effect,
-                              @Nullable com.lowdragmc.entitystudio.core.movement.layered.LayeredMove move) {
+                              @Nullable InstantMoveEffect effect, @Nullable LayeredMove move) {
         ESStateBytes out = new ESStateBytes(64);
         out.varLong(origin);
         out.i32(frame);
-        com.lowdragmc.entitystudio.core.movement.ScheduledIntentBlock.writeItem(out, effect, move);
+        writeItem(out, effect, move);
         com.lowdragmc.entitystudio.runtime.entity.ESPackets.sendTo(player,
                 new MovePayloads.Scheduled(out.toByteArray()));
+    }
+
+    private static final int EFFECT = 0;
+    private static final int MOVE = 1;
+
+    /**
+     * One effect or move: which of the two, its kind's wire index, and its bytes — length-prefixed,
+     * as {@code LayeredMoveGroup} writes its moves, so that a kind the receiver lacks is skipped on
+     * its own rather than desynchronising what follows.
+     */
+    static void writeItem(ESStateOut out, @Nullable InstantMoveEffect effect, @Nullable LayeredMove move) {
+        ESStateBytes payload = new ESStateBytes(32);
+        if (effect != null) {
+            out.varInt(EFFECT);
+            out.varInt(effect.type().index());
+            effect.write(payload);
+        } else if (move != null) {
+            out.varInt(MOVE);
+            out.varInt(move.type().index());
+            move.write(payload);
+        } else {
+            throw new IllegalArgumentException("nothing to write");
+        }
+        byte[] bytes = payload.toByteArray();
+        out.bytes(bytes, 0, bytes.length);
+    }
+
+    /** @return the effect or move read, or null when this build has no kind of that index */
+    @Nullable
+    static Object readItem(ESStateIn in) {
+        int kind = in.varInt();
+        int index = in.varInt();
+        byte[] raw = in.bytes();
+        if (kind == EFFECT) {
+            InstantMoveEffectType<?> type = InstantMoveEffects.byIndex(index);
+            if (type == null) {
+                return null;
+            }
+            InstantMoveEffect effect = type.create();
+            effect.read(ESStateBytes.reading(raw));
+            return effect;
+        }
+        if (kind == MOVE) {
+            LayeredMoveType<?> type = LayeredMoves.byIndex(index);
+            if (type == null) {
+                return null;
+            }
+            LayeredMove move = type.create();
+            move.read(ESStateBytes.reading(raw));
+            return move;
+        }
+        return null;
     }
 
     /**

@@ -28,8 +28,9 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 /**
  * <b>Scheduled effects on real bodies</b> — Unreal's {@code ScheduleInstantMovementEffect}: that a
  * replay runs one again on the frame it ran on, that one arriving too late is put on its frame by a
- * replay and ends where an on-time one would, and that a server running a client's requests counts
- * frames the way that client does — which is what lets the two agree on "frame N" at all.
+ * replay and ends where an on-time one would, that a predicting owner's own schedule and effect are
+ * its own and kept with its frames, and that a server running a client's requests counts frames the
+ * way that client does — which is what lets the two agree on "frame N" at all.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class ScheduledMovementGameTest {
@@ -133,19 +134,15 @@ public final class ScheduledMovementGameTest {
     }
 
     /**
-     * ⭐ <b>A predicting owner's schedule rides its request</b>, and is scheduled when that request
-     * runs — for the frame before it plus the delay, which is the frame the server will schedule it
-     * for when it runs the same request.
+     * ⭐ <b>A predicting owner's schedule is its own</b>, counted in its own frames — the last one it
+     * ran plus the delay, which is the number a server running its requests gives the same frame.
+     * Nothing about it is sent: the server runs what its own code schedules.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aPredictingOwnersScheduleRidesItsRequest(GameTestHelper helper) {
+    public static void aPredictingOwnersScheduleCountsItsOwnFrames(GameTestHelper helper) {
         StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
-        CharacterMovementComponent mover = entity.movement();
-        // something producing input — at a speed of nothing — is what makes this copy one with a
-        // request stream to ride
-        mover.owner().addComponent(new com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent());
-        mover.assumeRole(MovementRole.AUTONOMOUS);
+        CharacterMovementComponent mover = predictingOwner(entity);
         mover.setEventSchedulingMinDelay(0.15f);   // three frames
         ESGameTestHelpers.tick(entity);   // frame 0
         ESGameTestHelpers.tick(entity);   // frame 1
@@ -153,12 +150,84 @@ public final class ScheduledMovementGameTest {
         double x = entity.getX();
         assertTrue(helper, "scheduled", mover.scheduleInstantEffect(
                 TeleportEffect.to(x + 1.0, entity.getY(), entity.getZ())));
-        ESGameTestHelpers.tick(entity);   // frame 2 carries it: scheduled for 1 + 3
+        ESGameTestHelpers.tick(entity);   // frame 2
         ESGameTestHelpers.tick(entity);   // frame 3
         assertTrue(helper, "not yet", Math.abs(entity.getX() - x) < 0.5);
         ESGameTestHelpers.tick(entity);   // frame 4
-        assertEq(helper, "on frame 4", 1f, (float) (entity.getX() - x), 1e-3f);
+        assertEq(helper, "on frame 1 + 3", 1f, (float) (entity.getX() - x), 1e-3f);
         helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>A predicting owner's own effect runs again when a replay goes back over its frame</b> —
+     * it is on the input of that frame ({@code MoveInput.localEffects}), which is what
+     * {@link ReplayBackend} records and replays, so a correction that reaches back past it does not
+     * lose it. Never on the request, which is the other half: the server runs its own.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPredictingOwnersOwnEffectRunsAgainOnAReplay(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
+        CharacterMovementComponent mover = predictingOwner(entity);
+        ReplayBackend backend = new ReplayBackend(64);
+        mover.setBackend(backend);
+        for (int i = 0; i < 4; i++) {
+            ESGameTestHelpers.tick(entity);
+        }
+        int mark = backend.latestTick();
+        double startZ = entity.getZ();
+        assertTrue(helper, "queued", mover.queueInstantEffect(shove()));
+        for (int i = 0; i < 20; i++) {
+            ESGameTestHelpers.tick(entity);
+        }
+        double z = entity.getZ();
+        MoveState expected = mover.state().copy();
+        assertTrue(helper, "the shove happened: moved " + (z - startZ), z - startZ > 0.1);
+        // ⚠️ and once: an input that kept last frame's effects would hop the body on every frame after
+        assertTrue(helper, "once, and the body has landed and stopped: " + mover.state().modeId + " at "
+                        + mover.state().velocity.z,
+                MovementModes.WALKING.equals(mover.state().modeId) && Math.abs(mover.state().velocity.z) < 0.05f);
+
+        assertTrue(helper, "replayed", backend.replayFrom(mover, entity, mark + 1));
+
+        assertEq(helper, "the replay ended where the run did (off by " + (entity.getZ() - z) + ")",
+                0f, (float) (entity.getZ() - z), 1e-6f);
+        assertTrue(helper, "in the same state", mover.state().matches(expected));
+        helper.succeed();
+    }
+
+    /**
+     * <b>What a prediction queued for a frame it will not run is dropped with it</b> — a copy that
+     * stops predicting before its next frame does not carry the old prediction's effect into the new
+     * role's first tick.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anEffectQueuedForAPredictionThatEndedIsDropped(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
+        CharacterMovementComponent mover = predictingOwner(entity);
+        for (int i = 0; i < 4; i++) {
+            ESGameTestHelpers.tick(entity);
+        }
+        double startZ = entity.getZ();
+        assertTrue(helper, "queued", mover.queueInstantEffect(shove()));
+        mover.assumeRole(MovementRole.AUTHORITY);
+        for (int i = 0; i < 10; i++) {
+            ESGameTestHelpers.tick(entity);
+        }
+        assertEq(helper, "never shoved", 0f, (float) (entity.getZ() - startZ), 1e-3f);
+        helper.succeed();
+    }
+
+    /**
+     * A copy predicting its own body: something producing input — at a speed of nothing — is what
+     * makes it one, and the role is the rest.
+     */
+    private static CharacterMovementComponent predictingOwner(StudioEntity entity) {
+        CharacterMovementComponent mover = entity.movement();
+        mover.owner().addComponent(new com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent());
+        mover.assumeRole(MovementRole.AUTONOMOUS);
+        return mover;
     }
 
     /**

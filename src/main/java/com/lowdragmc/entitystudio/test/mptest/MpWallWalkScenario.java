@@ -90,7 +90,7 @@ public class MpWallWalkScenario implements MPScenario {
                         ctx.put(CORRECTIONS, EsMpClient.ownMover(ctx).correctionsApplied())));
 
         s.server("pull the driver at the wall, scheduled so both ends turn on the same frame", sc ->
-                sc.check("scheduled", EsMpStage.driverMover(sc).scheduleInstantEffect(
+                sc.check("scheduled", EsMpStage.driverMover(sc).scheduleInstantEffectAsAuthority(
                         SetGravityEffect.of(MoveEnv.VANILLA_GRAVITY, 0f, 0f))));
 
         s.client(EsMpStage.DRIVER, "the driver lands on the wall and walks along it", b -> b

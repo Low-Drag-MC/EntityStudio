@@ -173,43 +173,6 @@ class InstantMoveEffectTest {
     }
 
     /**
-     * ⚠️⚠️ An unknown kind must be SKIPPABLE rather than fatal, and the rest of the frame has to
-     * survive it — which is what the length prefix is for. Simulated by decoding a queue written
-     * with a deliberately out-of-range index.
-     */
-    @Test
-    void aQueueRoundTripsAndSurvivesAnUnknownKind() {
-        InstantMoveEffects.bootstrap();
-        InstantEffectQueue queue = new InstantEffectQueue();
-        queue.add(JumpImpulseEffect.of(7f));
-        queue.add(ApplyVelocityEffect.of(1f, 0f, 0f));
-
-        ESStateBytes out = new ESStateBytes(64);
-        queue.write(out);
-        InstantEffectQueue back = new InstantEffectQueue();
-        back.read(ESStateBytes.reading(out.toByteArray()));
-        assertEquals(2, back.size());
-        assertTrue(back.get(0) instanceof JumpImpulseEffect jump && jump.upwardsSpeed == 7f);
-
-        // one unknown index, then a real one: the real one still has to arrive
-        ESStateBytes mixed = new ESStateBytes(64);
-        mixed.varInt(2);
-        mixed.varInt(9999);
-        byte[] nonsense = {1, 2, 3, 4};
-        mixed.bytes(nonsense, 0, nonsense.length);
-        mixed.varInt(JumpImpulseEffect.TYPE.index());
-        ESStateBytes payload = new ESStateBytes(16);
-        JumpImpulseEffect.of(3f).write(payload);
-        byte[] real = payload.toByteArray();
-        mixed.bytes(real, 0, real.length);
-
-        InstantEffectQueue survivors = new InstantEffectQueue();
-        survivors.read(ESStateBytes.reading(mixed.toByteArray()));
-        assertEquals(1, survivors.size(), "the unknown one is dropped and the known one is not");
-        assertTrue(survivors.get(0) instanceof JumpImpulseEffect jump && jump.upwardsSpeed == 3f);
-    }
-
-    /**
      * ⭐ <b>Changing the mode is an instant effect</b> — Unreal's own summary of this channel lists
      * "changing Movement Modes directly" as one of its uses, which is why there is no fourth
      * channel for {@code QueueNextMode}.

@@ -8,8 +8,6 @@ import com.lowdragmc.entitystudio.core.movement.MoveInputType;
 import com.lowdragmc.entitystudio.core.movement.MovementBase;
 import com.lowdragmc.entitystudio.core.movement.MoveIntent;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
-import com.lowdragmc.entitystudio.core.movement.InstantEffectIntentBlock;
-import com.lowdragmc.entitystudio.core.movement.ScheduledIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.MontageMoveIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.instant.InstantEffectQueue;
 import com.lowdragmc.entitystudio.core.movement.instant.ChangeModeEffect;
@@ -1116,20 +1114,23 @@ public abstract class MovementComponent extends ESComponent
      *
      * <p>Takes effect on the <b>next</b> tick this mover simulates, once, and is then gone.
      *
-     * <h2>⚠️ Two routes, and the caller does not choose</h2>
+     * <h2>⚠️⚠️⚠️ On this copy only — each end queues its own</h2>
      *
-     * <p>On the predicting owner it rides the request stream, so the owner's tick, the server's
-     * simulation of that same request and any replay of it all apply it at the same point — see
-     * {@link InstantEffectIntentBlock}, which is the whole reason this is not a setter. On an
-     * authority it goes into a local queue that the next {@link #solve} drains, because there is no
-     * request to ride and none is needed: the authority is the only copy simulating.
+     * <p>Unreal's is not networked ({@code MoverComponent.h:396}: only its Chaos mover networks
+     * them), and neither is this. A server runs the effects its own code queued and <b>never one a
+     * client asked for</b>: there is nothing on a request that could carry one. A predicting owner's
+     * effect is that owner's prediction — it goes on the input of its next frame
+     * ({@link MoveInput#localEffects}), so a replay of that frame applies it again, and the server
+     * agrees only if the server's own code queued the same effect for the same frame. One the server
+     * decides on alone reaches the owner as a correction, or on the same frame with
+     * {@link #scheduleInstantEffectAsAuthority}.
      *
      * <p>⚠️⚠️ A proxy answers <b>false</b> and queues nothing. It does not simulate its own
      * movement, so an effect applied there would be overwritten by the next packet — and worse,
      * under {@link ProxyNetworkLod#FORWARD_PREDICT} it would be applied twice, once locally and
      * once in the state that arrives.
      *
-     * @return whether it was queued anywhere
+     * @return whether it was queued
      */
     public boolean queueInstantEffect(InstantMoveEffect effect) {
         if (effect == null) {
@@ -1139,7 +1140,7 @@ public abstract class MovementComponent extends ESComponent
             return false;
         }
         if (role == MovementRole.AUTONOMOUS && !producers().isEmpty()) {
-            return instantRequest.add(effect);
+            return ownEffects.add(effect);
         }
         return pendingInstantEffects.add(effect);
     }
@@ -1147,59 +1148,79 @@ public abstract class MovementComponent extends ESComponent
     // ---- scheduled for a later frame ----
 
     /**
-     * <b>Schedules an instant effect for a few frames from now, to run on the same frame on every
-     * copy that simulates this body</b> — Unreal's {@code ScheduleInstantMovementEffect}
-     * ({@code MoverComponent.h:393-402}): "applied as early as possible while ensuring it gets
-     * executed on the same frame on all networked end points".
+     * <b>Schedules an instant effect for a few frames from now</b> — Unreal's
+     * {@code ScheduleInstantMovementEffect} ({@code MoverComponent.h:395-402}): the current frame
+     * plus {@link #eventSchedulingMinDelay}.
      *
-     * <p>What it is for is an effect the predicting owner cannot see coming — a server's launch, a
-     * knockback, a teleport — which {@link #queueInstantEffect} applies at once on the server and the
-     * owner then learns of by being corrected. Scheduled {@link #eventSchedulingMinDelay} ahead, the
-     * owner hears of it before it happens and applies it on the same frame; one that arrives late
-     * is put in its place by a replay on the owner, still without a correction. The cost is the
-     * delay, which Unreal's documentation says to hide with an anticipation animation.
+     * <p>⚠️⚠️ <b>On this copy only</b>, as {@link #queueInstantEffect} is, and as Unreal's is
+     * ("this will only become relevant … when Instant Movement Effects are automatically networked").
+     * Each end schedules its own; a client's schedule is its own prediction and a server never runs
+     * it. The frame is this copy's — a predicting owner's request numbers, which a server running
+     * that owner's requests numbers the same way — so two ends whose own code schedules the same
+     * effect for the same frame run it together.
      *
-     * <h2>Three routes, and the caller does not choose</h2>
+     * <p>What a server decides on alone, and wants the owner to run on the same frame rather than be
+     * corrected into, is {@link #scheduleInstantEffectAsAuthority}.
      *
-     * <ul>
-     *   <li><b>The predicting owner</b>: it rides the next request, as {@link #queueInstantEffect}
-     *       does, and both ends schedule it for that request's number plus the delay — see
-     *       {@link ScheduledIntentBlock}.</li>
-     *   <li><b>A server with a client driving the body</b>: scheduled for the request that many
-     *       after the last one run, and sent to that client, who schedules it for the same
-     *       request.</li>
-     *   <li><b>An authority nobody drives</b>: a delayed queue, as Unreal's base mover has it.</li>
-     * </ul>
+     * @return false for a proxy, which does not simulate, and when the queue is full
+     */
+    public boolean scheduleInstantEffect(InstantMoveEffect effect) {
+        return effect != null && schedule(effect, null, false);
+    }
+
+    /**
+     * <b>Schedules a layered move</b> the same way — Unreal's {@code ScheduleLayeredMove}
+     * ({@code MoverComponent.h:314-334}). On this copy only; see {@link #scheduleInstantEffect}.
+     */
+    public boolean scheduleLayeredMove(com.lowdragmc.entitystudio.core.movement.layered.LayeredMove move) {
+        return move != null && schedule(null, move, false);
+    }
+
+    /**
+     * <b>Schedules an instant effect the server decided on, for the same frame on the server and on
+     * the client driving the body</b> — Unreal's {@code Schedule Instant Movement Effect (Authority)}
+     * ({@code ChaosMoverBlueprintLibrary.h:102-114}): "Server-only. Schedules an instant movement
+     * effect as an authoritative sim action, far enough in the future for all endpoints to apply it
+     * on the same physics frame (no correction)" — a knockback, a launch pad, a teleport.
+     *
+     * <p>Scheduled here as {@link #scheduleInstantEffect} would be, and sent to the driving client,
+     * who schedules it for the same frame: {@link #eventSchedulingMinDelay} ahead, it hears of it
+     * before it happens, and one that arrives late is put in its place by a replay — still without a
+     * correction. The cost is the delay, which Unreal's documentation says to hide with an
+     * anticipation animation. Server to client only: nothing travels the other way.
+     *
+     * <p>⚠️ A client that also schedules the same effect itself runs it twice — one of the two ends
+     * owns an event, and this is for the one the server owns.
      *
      * <p>⚠️ Not the same frame on a watching client: a proxy does not simulate on a clock shared with
      * the server — it is shown the server's state as it arrives — so it sees the effect when the
      * state that has it does. Unreal's Chaos mover can put a proxy on the same frame; ours cannot.
      *
-     * @return false for a proxy, which does not simulate, and when the queue is full
+     * @return false anywhere but on the authority, and when the queue is full
      */
-    public boolean scheduleInstantEffect(InstantMoveEffect effect) {
-        return effect != null && schedule(effect, null);
+    public boolean scheduleInstantEffectAsAuthority(InstantMoveEffect effect) {
+        return effect != null && schedule(effect, null, true);
     }
 
     /**
-     * <b>Schedules a layered move</b> the same way — Unreal's {@code ScheduleLayeredMove}
-     * ({@code MoverComponent.h:314-334}): "everybody executes on the same frame … Cons: delay in
-     * execution". See {@link #scheduleInstantEffect}.
+     * <b>Schedules a layered move the server decided on</b> the same way — Unreal's
+     * {@code Schedule Layered Move (Authority)} ({@code ChaosMoverBlueprintLibrary.h:73-86}). See
+     * {@link #scheduleInstantEffectAsAuthority}.
      */
-    public boolean scheduleLayeredMove(com.lowdragmc.entitystudio.core.movement.layered.LayeredMove move) {
-        return move != null && schedule(null, move);
+    public boolean scheduleLayeredMoveAsAuthority(com.lowdragmc.entitystudio.core.movement.layered.LayeredMove move) {
+        return move != null && schedule(null, move, true);
     }
 
     private boolean schedule(@Nullable InstantMoveEffect effect,
-                             @Nullable com.lowdragmc.entitystudio.core.movement.layered.LayeredMove move) {
-        if (role == MovementRole.SIMULATED) {
+                             @Nullable com.lowdragmc.entitystudio.core.movement.layered.LayeredMove move,
+                             boolean asAuthority) {
+        if (role == MovementRole.SIMULATED || (asAuthority && role != MovementRole.AUTHORITY)) {
             return false;
         }
         int delay = schedulingDelayFrames();
-        if (role == MovementRole.AUTONOMOUS && !producers().isEmpty()) {
-            return effect != null ? scheduledRequest.add(delay, effect) : scheduledRequest.add(delay, move);
-        }
-        long origin = nextLocalOrigin--;
+        // ⚠️ Two numberings, so the two never meet in a client's queue: what a copy schedules for
+        // itself counts down from -1, what an authority sends counts up from 1
+        long origin = asAuthority ? nextAuthorityOrigin++ : nextLocalOrigin--;
         if (lastSimFrame == NO_FRAME_YET) {
             // no frame to count from yet: pinned by the first one. Nobody can be told which frame
             // that is, so a client driving this body learns of it by the ordinary correction
@@ -1210,7 +1231,7 @@ public abstract class MovementComponent extends ESComponent
         int frame = lastSimFrame + delay;
         boolean added = effect != null ? scheduled.schedule(origin, frame, effect)
                 : scheduled.schedule(origin, frame, move);
-        if (added && prediction != null
+        if (added && asAuthority && prediction != null
                 && hostEntity() instanceof net.minecraft.server.level.ServerPlayer driver) {
             MoveNetwork.sendScheduled(driver, origin, frame, effect, move);
         }
@@ -1251,40 +1272,23 @@ public abstract class MovementComponent extends ESComponent
     /** What is scheduled for a later frame. */
     private final com.lowdragmc.entitystudio.core.movement.ScheduledMovementQueue scheduled =
             new com.lowdragmc.entitystudio.core.movement.ScheduledMovementQueue();
-    /** What the predicting owner scheduled, until a gather takes it onto a request. */
-    private final ScheduledIntentBlock scheduledRequest = new ScheduledIntentBlock();
-    /** Origins for what this copy schedules itself — negative, so they never meet a request's. */
+    /** Origins for what this copy schedules for itself — negative, so they never meet an authority's. */
     private long nextLocalOrigin = -1L;
+    /** Origins for what this copy schedules as the authority and sends — positive. */
+    private long nextAuthorityOrigin = 1L;
     /** Reused lists for what comes due on a frame. */
     private final List<InstantMoveEffect> dueEffects = new ArrayList<>(2);
     private final List<com.lowdragmc.entitystudio.core.movement.layered.LayeredMove> dueMoves =
             new ArrayList<>(2);
 
     /**
-     * Schedules what the tick's request carries, and puts in what comes due on it. Before the
-     * instant effects, which is Unreal's order: a sub-step flushes its queued moves and then applies
-     * its instant effects ({@code MovementModeStateMachine.cpp:264, 283}).
+     * Puts in what comes due on the tick. Before the instant effects, which is Unreal's order: a
+     * sub-step flushes its queued moves and then applies its instant effects
+     * ({@code MovementModeStateMachine.cpp:264, 283}).
      */
     private void runScheduled(MoveInput input) {
         dueEffects.clear();
         dueMoves.clear();
-        ScheduledIntentBlock carried = input.peekIntentBlock(ScheduledIntentBlock.TYPE);
-        if (carried != null) {
-            List<ScheduledIntentBlock.Entry> entries = carried.entries();
-            for (int i = 0; i < entries.size(); i++) {
-                ScheduledIntentBlock.Entry entry = entries.get(i);
-                // the request's number and the entry's place on it: the same on the owner, on the
-                // server and on every replay of the request, so hearing of it again changes nothing
-                long origin = ((long) input.tick << 8) | i;
-                // asked for before this request ran, when the last frame run was the one before it
-                int frame = input.tick - 1 + entry.delay();
-                if (entry.effect() != null) {
-                    scheduled.schedule(origin, frame, entry.effect());
-                } else if (entry.move() != null) {
-                    scheduled.schedule(origin, frame, entry.move());
-                }
-            }
-        }
         if (scheduled.isEmpty()) {
             return;
         }
@@ -1358,11 +1362,12 @@ public abstract class MovementComponent extends ESComponent
      * {@code SetGravityOverride} ({@code MoverComponent.h:432-435}). Up follows gravity unless it is
      * overridden too.
      *
-     * <p>Through an instant effect ({@code SetGravityEffect}), so it takes hold on the next frame on
-     * every copy that simulates the body — Unreal's takes hold at once because its gravity is not
-     * simulation state, and ours is (see {@code GravityOverrides}). On a body a client is predicting,
-     * {@link #scheduleInstantEffect scheduling} the same effect instead is what spares that client a
-     * correction.
+     * <p>Through an instant effect ({@code SetGravityEffect}), so it takes hold on this copy's next
+     * frame — Unreal's takes hold at once because its gravity is not simulation state, and ours is
+     * (see {@code GravityOverrides}). On this copy only, as every instant effect is: a server that
+     * turns a body a client is predicting reaches that client as a correction, and
+     * {@link #scheduleInstantEffectAsAuthority scheduling} the same effect as the authority instead
+     * is what spares it one.
      *
      * @return false for a proxy, which does not simulate
      */
@@ -1428,12 +1433,12 @@ public abstract class MovementComponent extends ESComponent
      * <b>Queues a movement modifier</b> — Unreal's {@code QueueMovementModifier}. It becomes
      * active at the start of the next tick and lasts for its duration.
      *
-     * <p>⚠️⚠️ Unlike {@link #queueInstantEffect} this does <b>not</b> ride the request stream, and
-     * the difference is worth stating. An instant effect is an <i>event</i> on one tick, so which
-     * tick it lands on is the whole question and the request is what pins it down. A modifier is
-     * <i>state</i> — it lives in {@link MoveState#modifiers}, which replicates and rolls back like
-     * anything else there — so the server queues it, it arrives in the state, and a predicting
-     * client replays with it because it was in the snapshot the replay started from.
+     * <p>⚠️⚠️ Unlike {@link #queueInstantEffect} this is not kept against a frame, and the
+     * difference is worth stating. An instant effect is an <i>event</i> on one tick, so which tick
+     * it lands on is the whole question. A modifier is <i>state</i> — it lives in
+     * {@link MoveState#modifiers}, which replicates and rolls back like anything else there — so the
+     * server queues it, it arrives in the state, and a predicting client replays with it because it
+     * was in the snapshot the replay started from.
      *
      * <p>So this is the authority's call to make. A client queueing one locally would have it
      * removed by the next correction, which is the honest behaviour: the server decides who is
@@ -1567,28 +1572,23 @@ public abstract class MovementComponent extends ESComponent
         return queueNextMode(modeId, false);
     }
 
-    /** What {@link #queueInstantEffect} was asked for, until a gather takes it onto a request. */
-    private final InstantEffectIntentBlock instantRequest = new InstantEffectIntentBlock();
-    /** The authority's own queue, for a mover with no request stream to ride. */
+    /**
+     * What a predicting owner queued for itself, until {@link #consumeInput} puts it on the input of
+     * its next frame — where {@code ReplayBackend} records it with the frame.
+     */
+    private final InstantEffectQueue ownEffects = new InstantEffectQueue();
+    /**
+     * Every other copy's queue, drained by the next {@link #solve} whatever it simulates — on a server,
+     * the next request a client sent, or the body's own tick when nobody drives it.
+     */
     private final InstantEffectQueue pendingInstantEffects = new InstantEffectQueue();
-
-    /** Whether anything is waiting to ride the next request — read by {@link #gatherInput}. */
-    boolean hasInstantEffectRequest() {
-        return !instantRequest.isEmpty();
-    }
-
-    /** Hands the queued effects to the request being built, and empties the holding queue. */
-    void drainInstantEffectRequest(InstantEffectIntentBlock into) {
-        into.effects.drainFrom(instantRequest.effects);
-    }
 
     /**
      * Applies whatever this tick is carrying, before the solver runs.
      *
-     * <p>⚠️⚠️⚠️ Both sources, and in this order. The request's effects come first because they are
-     * part of what the tick <i>is</i> — every copy simulating this tick has them — while the local
-     * queue is this copy's own and exists only where there is no request stream. A mover is never
-     * both, so the order is about being obviously right rather than about a case that happens.
+     * <p>⚠️⚠️⚠️ Two sources, and a mover only ever has one of them: the input's
+     * {@link MoveInput#localEffects} on a predicting owner, which a replay of the frame brings back,
+     * and {@link #pendingInstantEffects} everywhere else, which nothing replays.
      *
      * <p>⭐ Unreal re-reads the mode after applying, because an effect may have changed it
      * ({@code UpdateWorkingStateFromSyncState}). We get that for free: {@code MoveSolver.step}
@@ -1598,8 +1598,7 @@ public abstract class MovementComponent extends ESComponent
      *         which a layered move's preferred mode then does not overrule
      */
     private boolean applyInstantEffects(MoveInput input, MoveExecutor executor) {
-        InstantEffectIntentBlock carried = input.peekIntentBlock(InstantEffectIntentBlock.TYPE);
-        boolean any = carried != null && !carried.isEmpty();
+        boolean any = !input.localEffects.isEmpty();
         boolean suggested = !input.suggestedMovementMode.isEmpty();
         if (!any && pendingInstantEffects.isEmpty() && !suggested && dueEffects.isEmpty()) {
             return false;
@@ -1618,10 +1617,10 @@ public abstract class MovementComponent extends ESComponent
             suggestedMode.apply(state, context);
         }
         if (any) {
-            // ⚠️ A COPY is applied, and the request's own queue is left alone: the request is
-            // replayed, so consuming it here would make the second run of a corrected tick a tick
-            // in which the effect never happened.
-            scratchInstantEffects.copyFrom(carried.effects);
+            // ⚠️ A COPY is applied, and the input's own queue is left alone: the input is recorded
+            // and replayed, so consuming it here would make the second run of a corrected tick a
+            // tick in which the effect never happened.
+            scratchInstantEffects.copyFrom(input.localEffects);
             scratchInstantEffects.applyAll(state, context);
         }
         if (!pendingInstantEffects.isEmpty()) {
@@ -2325,6 +2324,9 @@ public abstract class MovementComponent extends ESComponent
         // be reused, and this is what assigns every one of them. Skipping it would leave the solver
         // reading the previous tick's blocks.
         input.copyIntentBlocksFrom(pendingIntent);
+        // and what a predicting owner queued for itself, on this frame's input and never its
+        // request — see MoveInput.localEffects
+        input.localEffects.drainFrom(ownEffects);
 
         pendingInput.zero();
         pendingOrientation.zero();
@@ -2611,15 +2613,6 @@ public abstract class MovementComponent extends ESComponent
             intentBuilder.block(MontageMoveIntentBlock.TYPE).copyFrom(montageRequest);
             montageRequest.reset();
             montageRequested = false;
-        }
-        if (hasInstantEffectRequest()) {
-            // the same "once, on this request" rule: an effect is an event, and a tick that does
-            // not carry one is a tick in which nothing was asked for
-            drainInstantEffectRequest(intentBuilder.block(InstantEffectIntentBlock.TYPE));
-        }
-        if (!scheduledRequest.isEmpty()) {
-            // and so is scheduling one: said on this request, scheduled for its number plus the delay
-            intentBuilder.block(ScheduledIntentBlock.TYPE).drainFrom(scheduledRequest);
         }
         // ⚠️ AFTER the producers rather than instead of them, which is not the same as Unreal's
         // placement and is deliberate: APawn::AddMovementInput is the one funnel every source goes
@@ -3196,6 +3189,8 @@ public abstract class MovementComponent extends ESComponent
             if (uplink != null) {
                 uplink.forget();
             }
+            // and what it had queued for a frame of its own prediction that it will not now run
+            ownEffects.clear();
             // and the two things a driver leaves behind. The control rotation is latched while
             // something is steering, so that an aim offset can be the difference between where the
             // body faces and where the driver looks; left latched, this mover reports an ex-driver's

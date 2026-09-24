@@ -21,8 +21,8 @@ import org.joml.Vector3f;
  *
  * <p>A body's gravity and up are simulation state (doc 43 §2.1): they are replayed, saved and sent,
  * which is what lets a flip be <i>scheduled</i> — {@code SetGravityEffect} and
- * {@code SetUpDirectionEffect} through {@code scheduleInstantEffect}, which the client predicting the
- * body hears of ahead of time and runs on the same frame as the server. So the flip must cost that
+ * {@code SetUpDirectionEffect} through {@code scheduleInstantEffectAsAuthority}, which the client
+ * predicting the body hears of ahead of time and runs on the same frame as the server. So the flip must cost that
  * client <b>no correction</b>: the state it predicts and the state the server confirms both hold the
  * override from the same frame on, or they would differ and be corrected.
  *
@@ -92,8 +92,9 @@ public class MpGravityScenario implements MPScenario {
 
         s.server("schedule the flip, on the server only: weightless, and up is +x", sc -> {
             MovementComponent mover = EsMpStage.driverMover(sc);
-            sc.check("gravity scheduled", mover.scheduleInstantEffect(SetGravityEffect.of(0f, 0f, 0f)));
-            sc.check("up scheduled", mover.scheduleInstantEffect(SetUpDirectionEffect.of(WALL.x, WALL.y, WALL.z)));
+            sc.check("gravity scheduled", mover.scheduleInstantEffectAsAuthority(SetGravityEffect.of(0f, 0f, 0f)));
+            sc.check("up scheduled", mover.scheduleInstantEffectAsAuthority(
+                    SetUpDirectionEffect.of(WALL.x, WALL.y, WALL.z)));
         });
         s.serverWaitUntil("the server's copy is on the wall", sc -> onTheWall(EsMpStage.driverMover(sc)));
 
@@ -122,8 +123,8 @@ public class MpGravityScenario implements MPScenario {
 
         s.server("schedule the way back, on the server only", sc -> {
             MovementComponent mover = EsMpStage.driverMover(sc);
-            sc.check("up scheduled", mover.scheduleInstantEffect(SetUpDirectionEffect.cleared()));
-            sc.check("gravity scheduled", mover.scheduleInstantEffect(SetGravityEffect.cleared()));
+            sc.check("up scheduled", mover.scheduleInstantEffectAsAuthority(SetUpDirectionEffect.cleared()));
+            sc.check("gravity scheduled", mover.scheduleInstantEffectAsAuthority(SetGravityEffect.cleared()));
         });
         s.serverWaitUntil("the server's copy is upright", sc -> upright(EsMpStage.driverMover(sc)));
 

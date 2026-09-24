@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.movement.instant.SetGravityEffect;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
@@ -103,8 +104,10 @@ public class WallWalkScenario implements UIScenario {
                 .settleMs(600));
 
         s.group("pulled at the wall, the player lands on it", g -> {
-            g.step("gravity toward +x", ctx -> clientMover(ctx).setGravityOverride(true,
-                    new Vector3f(MoveEnv.VANILLA_GRAVITY, 0f, 0f)));
+            // the server's to decide, and scheduled as the authority so the client runs it on the
+            // same frame — a client cannot turn its own gravity for the server
+            g.server("gravity toward +x", sc -> sc.check("scheduled", serverMover(sc)
+                    .scheduleInstantEffectAsAuthority(SetGravityEffect.of(MoveEnv.VANILLA_GRAVITY, 0f, 0f))));
             g.timeoutMs(10_000).waitUntil("standing on the wall", ctx -> {
                 MovementComponent mover = clientMover(ctx);
                 ctx.log("mode " + mover.state().modeId + " at x " + ctx.mc().player.getX());
