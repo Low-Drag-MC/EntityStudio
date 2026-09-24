@@ -275,6 +275,22 @@ GAMETEST_MUTATIONS = [
      MOVER,
      "            intentBuilder.block(ScheduledIntentBlock.TYPE).drainFrom(scheduledRequest);\n",
      ""),
+
+    # ---- a client's prediction starting over (MoveBatch.session) ----
+    ("a new prediction is taken for the one before",
+     SERVER,
+     "            if (!batch.moves().isEmpty() && (!inSession || batch.session() != session)) {",
+     "            if (!batch.moves().isEmpty() && !inSession) {"),
+
+    ("a rejected read starts a session of its own",
+     SERVER,
+     "            if (!batch.moves().isEmpty() && (!inSession || batch.session() != session)) {",
+     "            if (!inSession || batch.session() != session) {"),
+
+    ("a new prediction keeps the last one's numbers",
+     SERVER,
+     "        pending.clear();\n        claims.clear();\n        lastAppliedSeq = -1;\n",
+     "        pending.clear();\n        claims.clear();\n"),
 ]
 
 main = _mod.main

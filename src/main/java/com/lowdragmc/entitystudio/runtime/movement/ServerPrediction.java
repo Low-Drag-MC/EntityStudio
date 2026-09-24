@@ -207,6 +207,14 @@ public final class ServerPrediction {
      */
     public void receive(MoveBatch batch) {
         synchronized (this) {
+            // a message with no moves in it is a rejected read, and says nothing about sessions
+            if (!batch.moves().isEmpty() && (!inSession || batch.session() != session)) {
+                if (inSession) {
+                    startOver();
+                }
+                session = batch.session();
+                inSession = true;
+            }
             int newest = Integer.MIN_VALUE;
             for (MoveIntent move : batch.moves()) {
                 newest = Math.max(newest, move.seq());
@@ -271,6 +279,30 @@ public final class ServerPrediction {
     }
 
     /**
+     * Which of the client's predictions the requests belong to — see {@link MoveBatch#session}. The
+     * numbers mean something only within one.
+     */
+    private int session;
+    private boolean inSession;
+
+    /**
+     * <b>A new prediction on the client: everything numbered by the last one goes.</b> The requests
+     * and claims waiting, the move last run, when a correction last went out, and the frames — which
+     * the next tick starts again from the new session's numbers, as the first session's were started
+     * ({@link MovementComponent#startNumberingByRequests}). What has already been simulated stays
+     * simulated: the body is where it is, and the new session goes on from there.
+     */
+    private void startOver() {
+        pending.clear();
+        claims.clear();
+        lastAppliedSeq = -1;
+        everCorrected = false;
+        lastCorrectionSeq = 0;
+        credit = 0;
+        numbering = false;
+    }
+
+    /**
      * Simulates {@code mover} for one server tick: <b>once for every request waiting, and not at all
      * when there are none.</b>
      *
@@ -283,8 +315,13 @@ public final class ServerPrediction {
      * covered.
      */
     public void tick(MovementComponent mover) {
-        if (!numbering) {
+        boolean renumber;
+        synchronized (this) {
+            // under the lock: a new session arriving on the network thread asks for it again
+            renumber = !numbering;
             numbering = true;
+        }
+        if (renumber) {
             mover.startNumberingByRequests();
         }
         if (++quiet > SILENCE_TICKS) {

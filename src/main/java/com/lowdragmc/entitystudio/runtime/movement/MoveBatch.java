@@ -26,8 +26,19 @@ import java.util.List;
  * <p><b>The position is a claim, not an instruction.</b> The server never moves anything to it. It is
  * compared against where the server itself ended up, and a disagreement past a threshold is what
  * triggers a correction — which is the only use a server may make of a number a client chose.
+ *
+ * <p><b>{@link #session} says which prediction the moves belong to.</b> A client starts a new one
+ * whenever its copy begins predicting again — a new history, numbered from zero — while the server's
+ * copy may well be the one it always was. The numbers only mean anything within a session, so the
+ * server starts over when the session does ({@code ServerPrediction.receive}); without it a mover
+ * switched off and on again had every request of its new session taken for one of the old session's
+ * already run — measured, a driver walking a second and a half on its own screen moved 0.0 blocks on
+ * the server. Unreal starts the numbers over on the server whenever it binds a proxy's input stream
+ * again ({@code BindServerNetRecv_Independent} sets {@code LastConsumedFrame} and
+ * {@code LastRecvFrame} back to none, {@code NetworkPredictionWorldManager.h:476-477}), which its
+ * role set-up does; nothing tells this server's copy a client started over, so the client says so.
  */
-public record MoveBatch(List<MoveIntent> moves, double clientX, double clientY,
+public record MoveBatch(int session, List<MoveIntent> moves, double clientX, double clientY,
                         double clientZ, float clientYaw, String clientMode, float clientTrack) {
 
     /** {@link #clientTrack} when no montage is carrying the body — Unreal's own sentinel. */
@@ -80,6 +91,7 @@ public record MoveBatch(List<MoveIntent> moves, double clientX, double clientY,
      */
     public void write(ESStateOut out) {
         ESStateSchema<MoveIntent> schema = MoveIntent.schema();
+        out.i32(session);
         out.varInt(moves.size());
         out.varInt(schema.size());
         out.i16(schema.digest(schema.size()));
@@ -124,6 +136,7 @@ public record MoveBatch(List<MoveIntent> moves, double clientX, double clientY,
      */
     public static MoveBatch read(ESStateIn in) {
         ESStateSchema<MoveIntent> schema = MoveIntent.schema();
+        int session = in.i32();
         int count = in.varInt();
         if (count < 0 || count > MAX_MOVES) {
             return empty();
@@ -142,7 +155,7 @@ public record MoveBatch(List<MoveIntent> moves, double clientX, double clientY,
             schema.read(move, schema.allMask(), in);
             moves.add(move);
         }
-        return new MoveBatch(moves, in.f64(), in.f64(), in.f64(),
+        return new MoveBatch(session, moves, in.f64(), in.f64(), in.f64(),
                 in.f32(), in.utf(), in.f32());
     }
 
@@ -151,9 +164,10 @@ public record MoveBatch(List<MoveIntent> moves, double clientX, double clientY,
      *
      * <p>Safe to hand back from a rejected read because a zero position is only ever <i>compared</i>
      * against the server's own, and an empty move list makes the server reuse the last request it
-     * accepted — which is what a dropped packet already does.
+     * accepted — which is what a dropped packet already does. Its session means nothing: a batch
+     * with no moves in it never starts one ({@code ServerPrediction.receive}).
      */
     private static MoveBatch empty() {
-        return new MoveBatch(List.of(), 0, 0, 0, 0f, "", NO_TRACK);
+        return new MoveBatch(0, List.of(), 0, 0, 0, 0f, "", NO_TRACK);
     }
 }

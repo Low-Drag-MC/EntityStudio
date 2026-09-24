@@ -34,7 +34,13 @@ final class MoveUplink {
     /** Reused: this runs every tick and the message is small and immediately copied out. */
     private final ESStateBytes buffer = new ESStateBytes(96);
 
-    void send(MoveIntent move, Entity entity, MovementComponent mover) {
+    /**
+     * @param session the prediction {@code move} was numbered in — see {@link MoveBatch#session}.
+     *                ⚠️ Every move repeated with it must be of that session, or the server takes
+     *                an old number for the new session's and drops every request below it: a new
+     *                session only ever starts with {@link #forget} ({@code MovementComponent.assumeRole})
+     */
+    void send(int session, MoveIntent move, Entity entity, MovementComponent mover) {
         recent.addLast(move);
         while (recent.size() > MoveBatch.REDUNDANCY) {
             recent.removeFirst();
@@ -45,7 +51,7 @@ final class MoveUplink {
         // and disagree by exactly one tick of travel, for ever. The state beside it is measured at
         // the same moment and for the same reason.
         MoveState state = mover.state();
-        MoveBatch batch = new MoveBatch(new ArrayList<>(recent),
+        MoveBatch batch = new MoveBatch(session, new ArrayList<>(recent),
                 entity.getX(), entity.getY(), entity.getZ(),
                 state.yaw, state.modeId, MoveBatch.trackOf(state));
         // ⚠️ Logged HERE and not where the block was attached. A request is numbered twice — the

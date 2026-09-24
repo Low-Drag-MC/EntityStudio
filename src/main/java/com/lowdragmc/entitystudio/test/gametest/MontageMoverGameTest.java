@@ -608,7 +608,7 @@ public class MontageMoverGameTest {
      * queue and the solver, not the packet.
      */
     private static void receiveAndTick(MovementComponent mover, MoveIntent request) {
-        mover.prediction().receive(new MoveBatch(List.of(request), pigOf.getX(), pigOf.getY(),
+        mover.prediction().receive(new MoveBatch(1, List.of(request), pigOf.getX(), pigOf.getY(),
                 pigOf.getZ(), mover.state().yaw, mover.state().modeId,
                 MoveBatch.trackOf(mover.state())));
         tick(pigOf);

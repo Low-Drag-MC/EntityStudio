@@ -249,7 +249,7 @@ public final class PlayerControlGameTest {
         assertTrue(helper, "nothing to correct", prediction.correctionFor(mover, entity) == null);
 
         // and now a claim that is plainly wrong
-        prediction.receive(new MoveBatch(List.of(MoveIntent.NONE.withSeq(1)),
+        prediction.receive(new MoveBatch(1, List.of(MoveIntent.NONE.withSeq(1)),
                 entity.getX() + 5, entity.getY(), entity.getZ(),
                 mover.state().yaw, mover.state().modeId, MoveBatch.trackOf(mover.state())));
         ESGameTestHelpers.tick(entity);
@@ -268,6 +268,46 @@ public final class PlayerControlGameTest {
         assertTrue(helper, "and decodes", correction.into(restored, mover, entity));
         assertEq(helper, "and carries where the server really was",
                 (float) serverX, (float) restored.x(), 1e-4f);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ A client that starts predicting over — its mover switched off and on, a new copy on a new
+     * player — numbers its requests from zero again, and the server runs them from there: the session
+     * they arrive under says the old numbers are done with. Without it every request of the new
+     * session at or below the old session's last was taken for one already run.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aNewPredictionIsRunFromItsFirstRequest(GameTestHelper helper) {
+        StudioEntity entity = drivable(helper);
+        MovementComponent mover = ESEntityRuntime.mover(entity);
+        if (mover == null) {
+            helper.fail("the tree did not build");
+            return;
+        }
+        ServerPrediction prediction = mover.prediction();
+        for (int seq = 0; seq < 30; seq++) {
+            prediction.receive(batch(7, entity, MoveIntent.NONE.withSeq(seq)));
+            ESGameTestHelpers.tick(entity);
+        }
+        assertEq(helper, "the first session ran to its last request", 29, prediction.lastAppliedSeq());
+
+        for (int seq = 0; seq < 6; seq++) {
+            prediction.receive(batch(8, entity, forward(seq)));
+            ESGameTestHelpers.tick(entity);
+        }
+        assertEq(helper, "a new session's requests are run from its first", 5, prediction.lastAppliedSeq());
+        assertTrue(helper, "and walk the body", mover.horizontalSpeed() > 1f);
+
+        // a rejected read has no moves and starts no session: a repeat of the new session's own
+        // move after it is still one already run
+        var state = mover.state();
+        prediction.receive(new MoveBatch(0, List.of(), entity.getX(), entity.getY(), entity.getZ(),
+                state.yaw, state.modeId, MoveBatch.NO_TRACK));
+        prediction.receive(batch(8, entity, forward(3)));
+        ESGameTestHelpers.tick(entity);
+        assertEq(helper, "a repeat of an old move is still dropped", 5, prediction.lastAppliedSeq());
         helper.succeed();
     }
 
@@ -314,12 +354,13 @@ public final class PlayerControlGameTest {
         character.yaw = 137.5f;
         character.flags = MoveFlags.LOOK | MoveFlags.SPRINT | MoveFlags.CUSTOM_0;
 
-        MoveBatch sent = new MoveBatch(List.of(first, forward(8), forward(9)), 1.5, 2.5, -3.5,
+        MoveBatch sent = new MoveBatch(-123456789, List.of(first, forward(8), forward(9)), 1.5, 2.5, -3.5,
                 -42.25f, "es:falling", 0.375f);
         ESStateBytes out = new ESStateBytes(64);
         sent.write(out);
         MoveBatch back = MoveBatch.read(ESStateBytes.reading(out.toByteArray()));
 
+        assertEq(helper, "the prediction it belongs to", -123456789, back.session());
         assertEq(helper, "every move arrives", 3, back.moves().size());
         assertEq(helper, "and keeps its number", 7, back.moves().get(0).seq());
         assertEq(helper, "and the last one keeps its own", 9, back.moves().get(2).seq());
@@ -494,8 +535,13 @@ public final class PlayerControlGameTest {
         // ⚠️ The state is mirrored from the mover rather than made up, so that this really is the
         // "we agree about everything" message its name says: a claim carrying a made-up mode is a
         // disagreement, and would read as one the moment anything looks at why a correction fired.
+        return batch(1, entity, move);
+    }
+
+    /** {@link #batch(StudioEntity, MoveIntent)}, numbered in the client's prediction {@code session}. */
+    private static MoveBatch batch(int session, StudioEntity entity, MoveIntent move) {
         var state = entity.movement().state();
-        return new MoveBatch(List.of(move), entity.getX(), entity.getY(), entity.getZ(),
+        return new MoveBatch(session, List.of(move), entity.getX(), entity.getY(), entity.getZ(),
                 state.yaw, state.modeId, MoveBatch.trackOf(state));
     }
 }

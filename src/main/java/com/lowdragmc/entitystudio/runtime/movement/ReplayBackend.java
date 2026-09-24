@@ -56,6 +56,14 @@ public final class ReplayBackend implements MoveBackend {
      */
     private int sequence;
 
+    /**
+     * <b>Which prediction this is</b> — sent with every request ({@link MoveBatch#session}) so the
+     * server knows when the numbers above start over. Chosen at random rather than counted: the copy
+     * that starts over may be a new object on a new player, with nothing to count from, while the
+     * server's copy is the one it always was.
+     */
+    private final int session = java.util.concurrent.ThreadLocalRandom.current().nextInt();
+
     /** One tick's record: what it started from, and what it was asked to do. */
     private static final class Frame {
         final MoveSnapshot before = new MoveSnapshot();
@@ -204,6 +212,11 @@ public final class ReplayBackend implements MoveBackend {
     /** The oldest tick still correctable, or -1 when nothing has been recorded. */
     public int earliestTick() {
         return stored == 0 ? -1 : frames[oldest()].tick;
+    }
+
+    /** See {@link #session}. */
+    public int session() {
+        return session;
     }
 
     /** The tick most recently simulated, or -1 when nothing has been. */

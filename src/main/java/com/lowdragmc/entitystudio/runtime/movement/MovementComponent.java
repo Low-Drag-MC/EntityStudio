@@ -2474,7 +2474,8 @@ public abstract class MovementComponent extends ESComponent
         if (entity == null || !entity.level().isClientSide) {
             return;   // a test holding an autonomous mover with no connection behind it
         }
-        int seq = backend instanceof ReplayBackend replay ? replay.latestTick() : -1;
+        ReplayBackend replay = backend instanceof ReplayBackend replaying ? replaying : null;
+        int seq = replay == null ? -1 : replay.latestTick();
         if (seq < 0 || intent == null) {
             // nothing recorded, or nothing on this tree produces input — either way there is no
             // request to name and none to send. A predicting copy with no producer is a copy
@@ -2484,7 +2485,7 @@ public abstract class MovementComponent extends ESComponent
         if (uplink == null) {
             uplink = new MoveUplink();
         }
-        uplink.send(intent.withSeq(seq), entity, this);
+        uplink.send(replay.session(), intent.withSeq(seq), entity, this);
     }
 
     /** Made on the first predicted tick, because only a predicting client ever has one. */
