@@ -85,8 +85,9 @@ public final class EntityMovementTarget implements IMovementTarget {
      * frame; fall distance counted along -up and spent on landing ({@code checkFallDamage} →
      * {@code fallOn}); the block under the feet along -up stepped on; and every block the body is in
      * given its touch ({@code checkInsideBlocks} — honey, bubble columns, pressure plates, portals);
-     * and the block it lands on turning its fall round along its up ({@link #landOn}).
-     * ⏳ Not yet: footsteps and their vibrations, the fire checks.
+     * and the block it lands on turning its fall round along its up ({@link #landOn}); its footsteps
+     * and their vibrations, measured across its up ({@link #stepSounds}); a long move through water or
+     * a web forgiving the fall so far; and the fire checks that close a move.
      */
     @Override
     public void sweep(Vector3f delta, org.joml.Vector3fc up, SweepResult out) {
@@ -104,6 +105,7 @@ public final class EntityMovementTarget implements IMovementTarget {
             out.moved.set(delta);
             return;
         }
+        entity.wasOnFire = entity.isOnFire();
         var vanilla = (com.lowdragmc.entitystudio.mixin.EntityInvoker) entity;
         Vector3f asked = stuck(vanilla, delta, up);
         var frame = com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToGravity(up,
@@ -116,6 +118,7 @@ public final class EntityMovementTarget implements IMovementTarget {
         com.lowdragmc.entitystudio.core.movement.sweep.OrientedMover.move(box, OBSTACLES.get(),
                 asked.x, asked.y, asked.z, stepHeight, entity.onGround(), result);
 
+        forgiveTheFallThroughWhatStopsIt(x0, y0, z0, result);
         entity.setPos(x0 + result.mx, y0 + result.my, z0 + result.mz);
         entity.horizontalCollision = result.horizontalCollision;
         entity.verticalCollision = result.verticalCollision;
@@ -127,7 +130,27 @@ public final class EntityMovementTarget implements IMovementTarget {
         out.verticalCollision = result.verticalCollision;
         out.onGround = result.onGround;
 
-        touchWhatItStandsIn(vanilla, up, result);
+        touchWhatItStandsIn(vanilla, up, result, asked);
+    }
+
+    /**
+     * A move of a block or more that passes through water, a web or anything else that breaks a fall
+     * forgives the fall so far — {@code Entity.move}'s one clip, which knows nothing of up.
+     */
+    private void forgiveTheFallThroughWhatStopsIt(double x0, double y0, double z0,
+                                                  com.lowdragmc.entitystudio.core.movement.sweep.OrientedMover.Result result) {
+        double lengthSq = result.mx * result.mx + result.my * result.my + result.mz * result.mz;
+        if (entity.fallDistance == 0.0F || lengthSq < 1.0) {
+            return;
+        }
+        Vec3 from = new Vec3(x0, y0, z0);
+        var hit = entity.level().clip(new net.minecraft.world.level.ClipContext(from,
+                from.add(result.mx, result.my, result.mz),
+                net.minecraft.world.level.ClipContext.Block.FALLDAMAGE_RESETTING,
+                net.minecraft.world.level.ClipContext.Fluid.WATER, entity));
+        if (hit.getType() != net.minecraft.world.phys.HitResult.Type.MISS) {
+            entity.resetFallDistance();
+        }
     }
 
     /**
@@ -150,12 +173,16 @@ public final class EntityMovementTarget implements IMovementTarget {
     }
 
     /**
-     * {@code Entity.move}'s aftermath, against the body's up: the fall counted and spent, the block
-     * under the feet stepped on, the blocks the body is in touched.
+     * {@code Entity.move}'s aftermath, against the body's up and in its order: the fall counted and
+     * spent, the block landed on and the block stood on, the footsteps, the blocks the body is in,
+     * the fire checks.
+     *
+     * @param asked what the move asked for, once a web had its say — vanilla's {@code pos}
      */
     private void touchWhatItStandsIn(com.lowdragmc.entitystudio.mixin.EntityInvoker vanilla,
                                      org.joml.Vector3fc up,
-                                     com.lowdragmc.entitystudio.core.movement.sweep.OrientedMover.Result result) {
+                                     com.lowdragmc.entitystudio.core.movement.sweep.OrientedMover.Result result,
+                                     Vector3f asked) {
         // the block a fifth of a block under the feet along -up — vanilla's getOnPosLegacy, turned
         net.minecraft.core.BlockPos under = net.minecraft.core.BlockPos.containing(
                 entity.getX() - up.x() * 0.2, entity.getY() - up.y() * 0.2, entity.getZ() - up.z() * 0.2);
@@ -171,7 +198,86 @@ public final class EntityMovementTarget implements IMovementTarget {
         if (result.onGround) {
             state.getBlock().stepOn(entity.level(), under, state, entity);
         }
+        stepSounds(vanilla, up, result, under, state, asked);
         vanilla.entitystudio$tryCheckInsideBlocks();
+        fireChecks(vanilla);
+    }
+
+    /**
+     * <b>Footsteps, and the vibrations a sculk sensor hears</b> — {@code Entity.move}'s emission,
+     * with its distances measured in the body's frame: what vanilla calls horizontal is across the
+     * body's up, and the climb it counts on a ladder is along it. The block stood on is the one under
+     * the feet along -up ({@code getOnPos}, turned), and the steps themselves are vanilla's own
+     * ({@code vibrationAndSoundEffectsFromBlock}: the step sound, the amethyst chime, {@code STEP}).
+     *
+     * @param under the block a fifth of a block under the feet — {@code getOnPosLegacy}, turned
+     */
+    private void stepSounds(com.lowdragmc.entitystudio.mixin.EntityInvoker vanilla, org.joml.Vector3fc up,
+                            com.lowdragmc.entitystudio.core.movement.sweep.OrientedMover.Result result,
+                            net.minecraft.core.BlockPos under,
+                            net.minecraft.world.level.block.state.BlockState state, Vector3f asked) {
+        Entity.MovementEmission emission = vanilla.entitystudio$getMovementEmission();
+        if (!emission.emitsAnything() || entity.isPassenger()) {
+            return;
+        }
+        Vector3f moved = com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal(up,
+                new Vector3f((float) result.mx, (float) result.my, (float) result.mz));
+        entity.flyDist += (float) (Math.sqrt(result.mx * result.mx + result.my * result.my
+                + result.mz * result.mz) * 0.6);
+        // getOnPos, turned: the block the feet are on
+        net.minecraft.core.BlockPos on = net.minecraft.core.BlockPos.containing(
+                entity.getX() - up.x() * 1.0E-5, entity.getY() - up.y() * 1.0E-5, entity.getZ() - up.z() * 1.0E-5);
+        net.minecraft.world.level.block.state.BlockState onState = entity.level().getBlockState(on);
+        double climbed = vanilla.entitystudio$isStateClimbable(onState) ? moved.y : 0.0;
+        entity.walkDist += (float) Math.sqrt(moved.x * moved.x + moved.z * moved.z) * 0.6F;
+        entity.moveDist += (float) Math.sqrt(moved.x * moved.x + climbed * climbed + moved.z * moved.z) * 0.6F;
+        if (entity.moveDist > vanilla.entitystudio$nextStepAt() && !onState.isAir()) {
+            // what was asked, in the body's frame: vanilla's "crouching and asked for no fall" is its y
+            Vector3f local = com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal(up,
+                    new Vector3f(asked));
+            Vec3 askedLocal = new Vec3(local.x, local.y, local.z);
+            boolean same = on.equals(under);
+            boolean stepped = vanilla.entitystudio$vibrationAndSoundEffectsFromBlock(under, state,
+                    emission.emitsSounds(), same, askedLocal);
+            if (!same) {
+                stepped |= vanilla.entitystudio$vibrationAndSoundEffectsFromBlock(on, onState, false,
+                        emission.emitsEvents(), askedLocal);
+            }
+            if (stepped) {
+                vanilla.entitystudio$setNextStepAt(vanilla.entitystudio$nextStep());
+            } else if (entity.isInWater()) {
+                vanilla.entitystudio$setNextStepAt(vanilla.entitystudio$nextStep());
+                if (emission.emitsSounds()) {
+                    vanilla.entitystudio$waterSwimSound();
+                }
+                if (emission.emitsEvents()) {
+                    entity.gameEvent(net.minecraft.world.level.gameevent.GameEvent.SWIM);
+                }
+            }
+        } else if (onState.isAir()) {
+            vanilla.entitystudio$processFlappingMovement();
+        }
+    }
+
+    /**
+     * The fire checks that close {@code Entity.move}: out of fire and lava, the time before the body
+     * catches again starts over, and rain, water or powder snow puts it out.
+     */
+    private void fireChecks(com.lowdragmc.entitystudio.mixin.EntityInvoker vanilla) {
+        boolean extinguishing = entity.isInPowderSnow || entity.isInWaterRainOrBubble()
+                || entity.isInFluidType((type, height) -> entity.canFluidExtinguish(type));
+        if (entity.level().getBlockStatesIfLoaded(entity.getBoundingBox().deflate(1.0E-6)).noneMatch(
+                s -> s.is(net.minecraft.tags.BlockTags.FIRE) || s.is(net.minecraft.world.level.block.Blocks.LAVA))) {
+            if (entity.getRemainingFireTicks() <= 0) {
+                entity.setRemainingFireTicks(-vanilla.entitystudio$getFireImmuneTicks());
+            }
+            if (entity.wasOnFire && extinguishing) {
+                vanilla.entitystudio$playEntityOnFireExtinguishedSound();
+            }
+        }
+        if (entity.isOnFire() && extinguishing) {
+            entity.setRemainingFireTicks(-vanilla.entitystudio$getFireImmuneTicks());
+        }
     }
 
     /**

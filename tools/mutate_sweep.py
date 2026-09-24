@@ -273,6 +273,30 @@ GAMETEST_MUTATIONS = [
      TARGET,
      "        if (result.verticalCollision) {\n            landOn(",
      "        if (false) {\n            landOn("),
+
+    # ---- the rest of Entity.move: footsteps, the fall a clip forgives, the fire checks ----
+    # ⚠️ Not here, because nothing reaches it: the climb a ladder adds to the distance walked
+    # (`climbed`) — a turned body climbing a ladder and being heard doing it has no test.
+    ("a turned body never steps",
+     TARGET,
+     "        stepSounds(vanilla, up, result, under, state, asked);\n",
+     ""),
+
+    ("a turned body's steps are counted by the world's horizontal",
+     TARGET,
+     "        Vector3f moved = com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal(up,\n"
+     "                new Vector3f((float) result.mx, (float) result.my, (float) result.mz));",
+     "        Vector3f moved = new Vector3f((float) result.mx, (float) result.my, (float) result.mz);"),
+
+    ("a fast fall through water is never forgiven",
+     TARGET,
+     "        forgiveTheFallThroughWhatStopsIt(x0, y0, z0, result);\n",
+     ""),
+
+    ("the fire checks never close a turned body's move",
+     TARGET,
+     "        fireChecks(vanilla);\n",
+     ""),
 ]
 
 main = _mod.main

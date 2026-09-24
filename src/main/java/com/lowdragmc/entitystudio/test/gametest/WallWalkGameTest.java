@@ -408,6 +408,107 @@ public final class WallWalkGameTest {
         return highest;
     }
 
+    /**
+     * ⭐ A body walking up a wall is heard as one walking along a floor is: the same walk makes the
+     * same footsteps and the same vibrations a sculk sensor hears ({@code GameEvent.STEP}), because
+     * the distance they are counted by is measured across the body's up.
+     *
+     * <p>⚠️ <b>Up the wall</b>, which is up the world: a walk along the wall's length would be
+     * horizontal the world's way too, and would be heard even if the steps were still counted by it.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyWalkingUpAWallIsHeard(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity onTheWall = pulledWestAtAWallOf(helper, 3, Blocks.STONE);
+        StudioEntity onTheFloor = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(4, 2, 2));
+        MoverPrefabs.give(onTheFloor);
+        tick(onTheWall, 40);
+        tick(onTheFloor, 40);
+        // ⚠️ From here, not from the start: the body on the wall was turned while it fell, and carried
+        // the start of its fall across its new up into the wall — a tenth of a block it did walk
+        float wallWalked = onTheWall.walkDist;
+        float floorWalked = onTheFloor.walkDist;
+
+        int[] steps = new int[2];
+        java.util.function.Consumer<net.neoforged.neoforge.event.VanillaGameEvent> listener = event -> {
+            if (event.getVanillaEvent().is(net.minecraft.world.level.gameevent.GameEvent.STEP.key())) {
+                if (event.getCause() == onTheWall) {
+                    steps[0]++;
+                } else if (event.getCause() == onTheFloor) {
+                    steps[1]++;
+                }
+            }
+        };
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.NORMAL,
+                false, net.neoforged.neoforge.event.VanillaGameEvent.class, listener);
+        try {
+            for (int i = 0; i < 16; i++) {
+                onTheWall.movement().addInputVector(new Vector3f(0f, 1f, 0f));
+                onTheFloor.movement().addInputVector(new Vector3f(0f, 0f, 1f));
+                ESGameTestHelpers.tick(onTheWall);
+                ESGameTestHelpers.tick(onTheFloor);
+            }
+        } finally {
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(listener);
+        }
+
+        assertTrue(helper, "the walk along the floor was heard at all: " + steps[1], steps[1] >= 2);
+        assertTrue(helper, "and the same walk along the wall as often: " + steps[0] + " against " + steps[1],
+                Math.abs(steps[0] - steps[1]) <= 1);
+        assertEq(helper, "the walked distance vanilla bobs a view by, the same",
+                onTheFloor.walkDist - floorWalked, onTheWall.walkDist - wallWalked, 1e-3f);
+        helper.succeed();
+    }
+
+    /**
+     * A burning body on a wall is put out by powder snow, as on a floor — the fire checks that close
+     * {@code Entity.move}, which a turned body's sweep runs itself.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void powderSnowPutsOutABurningBodyOnAWall(GameTestHelper helper) {
+        StudioEntity entity = pulledWestAtAWallOf(helper, 3, Blocks.STONE);
+        tick(entity, 40);
+        // powder snow filling the space the body stands in, against the wall
+        for (int x = 1; x <= 3; x++) {
+            for (int y = 3; y <= 5; y++) {
+                helper.setBlock(new BlockPos(x, y, 3), Blocks.POWDER_SNOW);
+            }
+        }
+        entity.setRemainingFireTicks(100);
+        assertTrue(helper, "it is burning", entity.isOnFire());
+
+        tick(entity, 2);
+        assertTrue(helper, "and put out: " + entity.getRemainingFireTicks(), !entity.isOnFire());
+        helper.succeed();
+    }
+
+    /**
+     * A move of a block or more that passes through water forgives the fall so far, along the body's
+     * down as along the world's — {@code Entity.move}'s one clip. The sweep asked for directly, since
+     * a body that ended a tick in the water would be forgiven by its own tick anyway.
+     */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aFastFallThroughWaterIsForgiven(GameTestHelper helper) {
+        helper.setBlock(new BlockPos(2, 4, 5), Blocks.WATER);
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(4, 4, 5));
+        entity.setPos(helper.absoluteVec(new Vec3(4.5, 4.5, 5.5)));
+        entity.fallDistance = 10f;
+
+        // down its down, which is -x: three blocks through the water, in one move
+        new com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget(entity).sweep(
+                new Vector3f(-3f, 0f, 0f), new Vector3f(1f, 0f, 0f),
+                new com.lowdragmc.entitystudio.core.movement.MoveExecutor.SweepResult());
+        // ⚠️ and gone again before a tick lets it flow into the tests beside this one
+        helper.setBlock(new BlockPos(2, 4, 5), Blocks.AIR);
+
+        assertEq(helper, "the fall before the water forgiven, and only this move's counted",
+                3f, entity.fallDistance, 1e-3f);
+        helper.succeed();
+    }
+
     /** How far up the wall a body walks in {@code ticks}, from wherever it is. */
     private static double walkUp(StudioEntity entity, MovementComponent mover, int ticks) {
         double start = entity.getY();
