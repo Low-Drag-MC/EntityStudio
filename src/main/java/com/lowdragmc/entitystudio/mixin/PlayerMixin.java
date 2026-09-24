@@ -122,4 +122,29 @@ public abstract class PlayerMixin {
             self.setPose(ours);
         }
     }
+
+    /**
+     * <b>What a turned player drops leaves from its eyes, toward where it looks</b> (doc 43).
+     * Vanilla puts the item at the feet's x and z and the eyes' height above them the world's way
+     * up, and throws it by its angles with its own trigonometry — the angles of a turned body are
+     * measured in its own frame, so the throw is too: it is turned out of it here, the way it was
+     * worked out. What it does afterwards is the world's; an item falls the world's way down.
+     */
+    @Inject(method = "drop(Lnet/minecraft/world/item/ItemStack;ZZ)Lnet/minecraft/world/entity/item/ItemEntity;",
+            at = @At("RETURN"))
+    private void entitystudio$droppedFromATurnedBodysEyes(
+            net.minecraft.world.item.ItemStack stack, boolean dropAround, boolean includeThrowerName,
+            org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<net.minecraft.world.entity.item.ItemEntity> callback) {
+        net.minecraft.world.entity.item.ItemEntity item = callback.getReturnValue();
+        org.joml.Vector3f up = com.lowdragmc.entitystudio.runtime.entity.IESEntity.of((Player) (Object) this).esTurnedUp();
+        if (item == null || up == null) {
+            return;
+        }
+        Vec3 eye = ((Player) (Object) this).getEyePosition();
+        item.setPos(eye.x - up.x * 0.3, eye.y - up.y * 0.3, eye.z - up.z * 0.3);
+        Vec3 thrown = item.getDeltaMovement();
+        org.joml.Vector3f world = com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(up,
+                new org.joml.Vector3f((float) thrown.x, (float) thrown.y, (float) thrown.z));
+        item.setDeltaMovement(world.x, world.y, world.z);
+    }
 }

@@ -518,6 +518,16 @@ GAMETEST_MUTATIONS = [
      "        Vector3f up = IESEntity.of(shooter).esTurnedUp();\n        if (up != null) {",
      "        Vector3f up = IESEntity.of(shooter).esTurnedUp();\n        if (false) {"),
 
+    ("what a turned player drops is left at its feet and thrown the world's way",
+     "src/main/java/com/lowdragmc/entitystudio/mixin/PlayerMixin.java",
+     "        if (item == null || up == null) {\n            return;\n        }\n        Vec3 eye =",
+     "        if (true) {\n            return;\n        }\n        Vec3 eye ="),
+
+    ("what a turned player drops is thrown by its angles the world's way",
+     "src/main/java/com/lowdragmc/entitystudio/mixin/PlayerMixin.java",
+     "        item.setDeltaMovement(world.x, world.y, world.z);\n",
+     ""),
+
     ("line of sight is from over the feet, turned or not",
      LIVING_MIXIN,
      "                && com.lowdragmc.entitystudio.runtime.entity.IESEntity.of(other).esTurnedUp() == null) {\n"

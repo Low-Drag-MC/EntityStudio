@@ -169,6 +169,49 @@ public final class TurnedBodyVanillaGameTest {
     }
 
     /**
+     * What a player on a wall drops leaves from its eyes toward where it looks — vanilla's throw,
+     * worked out from the player's angles, turned out of the frame they are measured in.
+     *
+     * <p>A mock player and a standalone mover, as {@code VanillaMovementGameTest} drives its players.
+     */
+    @GameTest(template = "empty", batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH, timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void whatAPlayerOnAWallDropsGoesWhereItLooks(GameTestHelper helper) {
+        for (int y = 3; y <= 7; y++) {
+            for (int z = 2; z <= 4; z++) {
+                helper.setBlock(new BlockPos(0, y, z), Blocks.STONE);
+            }
+        }
+        var player = helper.makeMockServerPlayerInLevel();
+        try {
+            player.setPos(helper.absoluteVec(new Vec3(3.5, 4.0, 3.5)));
+            var mover = new com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent();
+            mover.setTarget(new com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget(player));
+            mover.setGravityOverride(true, new Vector3f(-MoveEnv.VANILLA_GRAVITY, 0f, 0f));
+            for (int i = 0; i < 40; i++) {
+                mover.tickMovement();
+            }
+            assertEq(helper, "standing on the wall", MovementModes.WALKING, mover.modeId());
+            player.setYRot(30f);
+            player.setXRot(-10f);
+            Vec3 eye = player.getEyePosition();
+            Vec3 look = player.getLookAngle();
+
+            var item = player.drop(new ItemStack(Items.STONE), false, false);
+            assertTrue(helper, "it dropped", item != null);
+            assertEq(helper, "from a little down its down from the eyes", eye.x - 0.3, item.getX(), 1e-6);
+            assertEq(helper, "on the level of the eyes", eye.y, item.getY(), 1e-6);
+            // vanilla's throw: 0.3 along the look, a tenth either way up and a pinch of noise
+            double along = item.getDeltaMovement().dot(look);
+            assertTrue(helper, "thrown the way it looks: " + along + " of " + item.getDeltaMovement(),
+                    along > 0.25 && along < 0.4);
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
+        helper.succeed();
+    }
+
+    /**
      * A body on a ceiling is seen from the floor under it, and sees it: line of sight runs eyes to
      * eyes, where the world's way up put the ceiling body's eyes inside the ceiling.
      */
