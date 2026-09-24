@@ -38,6 +38,7 @@ import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * <b>What a script does to a body's movement</b> — the graph's way into
@@ -175,7 +176,7 @@ public class EsMovementNodes {
                 continue;
             }
             String ref = caller.graphRef();
-            if (MoveGraphAssets.compiled(ref) == null) {
+            if (!MoveGraphAssets.resolves(ref)) {
                 continue;   // nothing resolves it here; keep whatever copy it already carries
             }
             String packed = EventParams.write(MoveGraphAssets.parameters(ref, ""));
@@ -194,6 +195,9 @@ public class EsMovementNodes {
      * duration and finish velocity. The parameters it declares appear here as pins, so a knock-up
      * graph with a {@code height} parameter gives this node a {@code height} pin — which is the
      * whole point, and what makes a Java node per kind of move unnecessary.
+     *
+     * <p>Or one of Unreal's shipped moves, picked from the same row: a {@link BuiltInMoveGraphs} id
+     * queues that Java class, with its properties as the pins — no asset, and nothing to draw.
      *
      * <p>⚠️ Through {@link TemporaryMovers}, so it works on a body that has no mover of its own: a
      * vanilla pig is lent one for the length of the move and has it taken away afterwards. That is
@@ -286,6 +290,16 @@ public class EsMovementNodes {
                 return;
             }
             String ref = ctx.getOption(GRAPH_OPTION, String.class, "");
+            BuiltInMoveGraphs.Entry builtIn = BuiltInMoveGraphs.get(ref);
+            if (builtIn != null) {
+                // one of Unreal's shipped moves: the Java class itself, filled in from the pins
+                Entity body = victim(ctx);
+                LayeredMove move = builtIn.create(new PinArguments(
+                        EsLatentNodes.readParameterInputs(ctx, builtIn.parameters()), body));
+                ctx.setOutput("queued", queue(body, move, "Queue Layered Move"));
+                ctx.flow("next");
+                return;
+            }
             CompiledMoveGraph graph = MoveGraphAssets.compiled(ref);
             if (graph == null) {
                 WarnOnce.warn("queue-layered-move-missing:" + ref,
@@ -303,6 +317,41 @@ public class EsMovementNodes {
             }
             ctx.setOutput("queued", queue(victim(ctx), move, "Queue Layered Move"));
             ctx.flow("next");
+        }
+
+        /**
+         * What the pins carry, as a built-in reads them. An untouched pin sends its declared default,
+         * so a missing value only comes from a pin nothing could define — and reads as the zero of its
+         * kind.
+         */
+        private record PinArguments(Map<String, Object> values, @Nullable Entity body)
+                implements BuiltInMoveGraphs.Arguments {
+
+            @Override
+            public float number(String name) {
+                return values.get(name) instanceof Number number ? number.floatValue() : 0f;
+            }
+
+            @Override
+            public Vector3f vector(String name) {
+                return values.get(name) instanceof Vector3f vector ? new Vector3f(vector) : new Vector3f();
+            }
+
+            @Override
+            public boolean flag(String name) {
+                return values.get(name) instanceof Boolean flag && flag;
+            }
+
+            @Nullable
+            @Override
+            public Entity entity(String name) {
+                return values.get(name) instanceof Entity entity ? entity : null;
+            }
+
+            @Override
+            public String text(String name) {
+                return values.get(name) instanceof String text ? text : "";
+            }
         }
 
         /**

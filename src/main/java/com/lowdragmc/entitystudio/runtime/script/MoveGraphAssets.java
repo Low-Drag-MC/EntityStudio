@@ -43,6 +43,11 @@ public final class MoveGraphAssets {
         return graph != null ? graph : PrefabAssets.server().moveGraph(ref);
     }
 
+    /** Whether the reference names a move this side can queue — a built-in, or a graph that compiles. */
+    public static boolean resolves(@Nullable String ref) {
+        return BuiltInMoveGraphs.get(ref) != null || compiled(ref) != null;
+    }
+
     /**
      * The parameters a caller may fill in, as pins.
      *
@@ -55,6 +60,11 @@ public final class MoveGraphAssets {
      * @param mirror {@link EventParams#write packed} parameters, or empty
      */
     public static List<EventParams.Param> parameters(@Nullable String ref, String mirror) {
+        // one of Unreal's shipped moves, in Java: its pins are its own, and it has no graph to compile
+        BuiltInMoveGraphs.Entry builtIn = BuiltInMoveGraphs.get(ref);
+        if (builtIn != null) {
+            return builtIn.parameters();
+        }
         CompiledMoveGraph graph = compiled(ref);
         if (graph == null) {
             return EventParams.parse(mirror);

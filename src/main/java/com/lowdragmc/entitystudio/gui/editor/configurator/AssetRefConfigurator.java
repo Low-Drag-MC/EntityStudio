@@ -48,7 +48,9 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
     public AssetRefConfigurator(String name, Supplier<String> supplier, Consumer<String> onUpdate,
                                 Resource<T> assetResource, Class<T> assetClass,
                                 Function<String, IGuiTexture> previewOf) {
-        super(name, supplier, value -> onUpdate.accept(value == null ? "" : value), "", false);
+        // polled: a node's option draws this row twice, on the node and in the Inspector, and a pick
+        // in one has to show in the other
+        super(name, supplier, value -> onUpdate.accept(value == null ? "" : value), "", true);
         this.assetResource = assetResource;
         this.assetClass = assetClass;
         if (value == null) {

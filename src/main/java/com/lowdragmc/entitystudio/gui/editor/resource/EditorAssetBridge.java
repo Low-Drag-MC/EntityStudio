@@ -283,6 +283,10 @@ public final class EditorAssetBridge {
                 Montage.class, ref -> Icons.FILE);
         AssetPickers.register(ESAssetKinds.MOVE_GRAPH, MoveGraphResource.INSTANCE,
                 CompoundTag.class, ref -> Icons.NODE);
+        // and its own row on top: Unreal's shipped moves are Java, with no file to browse to — see
+        // MoveGraphRefConfigurator
+        AssetPickers.registerRow(ESAssetKinds.MOVE_GRAPH,
+                com.lowdragmc.entitystudio.gui.editor.configurator.MoveGraphRefConfigurator::new);
         // LDLib2's own resource, browsed from our Inspector like any other — see ESAssetKinds.UI
         AssetPickers.register(ESAssetKinds.UI,
                 com.lowdragmc.lowdraglib2.editor.resource.UIResource.INSTANCE,

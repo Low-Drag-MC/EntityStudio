@@ -6,7 +6,9 @@ import com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier;
 import com.lowdragmc.entitystudio.core.movement.modifier.ScaledTurnModifier;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles;
+import com.lowdragmc.entitystudio.runtime.script.BuiltInMoveGraphs;
 import com.lowdragmc.entitystudio.runtime.script.EsMovementNodes;
+import com.lowdragmc.entitystudio.runtime.script.EventParams;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.ModifierKinds;
 import com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers;
@@ -253,6 +255,73 @@ public class MovementNodesScenario implements UIScenario {
                         .contains(Component.translatable(
                                 "kg.node.es_on_movement_impact.out.lostSpeed").getString())));
 
+        // ⭐⭐ Unreal's shipped layered moves, offered on Queue Layered Move beside the library. They
+        // are Java (BuiltInMoveGraphs) with no file to browse to, so the row is a menu: the library
+        // and a Built-in branch — and picking one has to name it on the node and grow the pins its
+        // Java class declares, named as Unreal's struct names them.
+        s.step("bring Queue Layered Move into the canvas and select it", ctx -> {
+            GraphView view = scriptView(ctx).getCurrentView();
+            var container = view.getContentViewContainer();
+            layeredModel(ctx).setPosition(container.worldToLocalLayoutOffset(new Vector2f(
+                    view.getPositionX() + 420f, view.getPositionY() + 100f)));
+            view.clearAllSelected();
+            view.addSelected(layeredModel(ctx));
+        }).settleMs(500);
+        s.check("its Move Graph row is drawn, naming nothing yet", ctx -> {
+            UIElement pick = movePick(ctx);
+            ctx.log("move graph row = " + (pick == null ? "none" : EsUiTest.textOf(pick)));
+            return pick != null && layeredOption(ctx).isEmpty();
+        });
+        EsUiTest.clickPoint(s, "open the Move Graph row", ctx -> {
+            UIElement pick = movePick(ctx);
+            return new float[]{pick.getPositionX() + pick.getSizeWidth() / 2f,
+                    pick.getPositionY() + pick.getSizeHeight() / 2f};
+        });
+        s.settleMs(300)
+                .check("it offers the library and the built-ins", ctx -> {
+                    ctx.log("leaves " + EsUiTest.menuLeaves(ctx) + ", branches " + EsUiTest.menuBranches(ctx));
+                    return EsUiTest.menuBranches(ctx).contains(
+                            Component.translatable("es.move_graph.built_in").getString())
+                            && EsUiTest.menuLeaves(ctx).contains(
+                            Component.translatable("es.move_graph.browse").getString());
+                });
+        EsUiTest.hoverMenuBranch(s, "open the built-ins",
+                Component.translatable("es.move_graph.built_in").getString());
+        s.settleMs(300)
+                .check("every one Unreal ships is there", ctx -> {
+                    List<String> leaves = EsUiTest.menuLeaves(ctx);
+                    ctx.log("built-ins offered: " + leaves);
+                    return BuiltInMoveGraphs.ids().stream().allMatch(id -> leaves.contains(id.toString()));
+                });
+        EsUiTest.clickMenuLeaf(s, "pick Launch", BuiltInMoveGraphs.LAUNCH.toString());
+        s.settleMs(600);
+        s.group("picking one names it and grows its own pins", g -> g
+                .check("the node names it, a moment later", ctx -> {
+                    ctx.log("the option reads " + layeredOption(ctx));
+                    return BuiltInMoveGraphs.LAUNCH.toString().equals(layeredOption(ctx));
+                })
+                // ⚠️ the pick was made in the Inspector's copy of the row; the node's own copy is a
+                // second configurator over the same option, and used to keep showing "—"
+                .check("and the row on the node shows it too, not just the Inspector's", ctx -> {
+                    UIElement onNode = nodePick(ctx);
+                    String shown = onNode == null ? "none" : EsUiTest.textOf(onNode);
+                    ctx.log("the node's row reads " + shown);
+                    return shown.contains(BuiltInMoveGraphs.LAUNCH.toString());
+                })
+                .check("and its pins are Launch's, named as Unreal's struct names them", ctx -> {
+                    List<String> labels = new ArrayList<>();
+                    for (var port : layeredModel(ctx).getInputsById().values()) {
+                        labels.add(port.getDisplayName().getString());
+                    }
+                    ctx.log("pins " + labels);
+                    return labels.contains("Launch Velocity") && labels.contains("Force Movement Mode");
+                })
+                .check("the velocity is a vector pin, wire-compatible with the graph's vectors", ctx -> {
+                    var port = layeredModel(ctx).getInputsById().get(EventParams.portId(0));
+                    return port != null && EsTypeHandles.VECTOR.equals(port.getDataTypeHandle());
+                }))
+                .screenshot("83_built_in_layered_move");
+
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
         s.teardown("take the script this scenario wrote back out of the library", ctx -> {
             var provider = EsUiTest.fileProvider(ScriptResource.INSTANCE);
@@ -273,7 +342,10 @@ public class MovementNodesScenario implements UIScenario {
 
     // ---- the fixture ----
 
-    /** A Queue Movement Modifier with no kind picked yet, and an On Movement Impact beside it. */
+    /**
+     * A Queue Movement Modifier with no kind picked yet, an On Movement Impact beside it, and a Queue
+     * Layered Move naming nothing.
+     */
     private static CompoundTag fixture() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
@@ -281,6 +353,8 @@ public class MovementNodesScenario implements UIScenario {
         queue.setPosition(new Vector2f(0, 0));
         NodeModel impact = ESGameTestHelpers.addNode(model, EsMovementNodes.OnMovementImpact.class);
         impact.setPosition(new Vector2f(0, 520));
+        NodeModel layered = ESGameTestHelpers.addNode(model, EsMovementNodes.QueueLayeredMove.class);
+        layered.setPosition(new Vector2f(0, 1000));
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
@@ -317,6 +391,60 @@ public class MovementNodesScenario implements UIScenario {
 
     private static NodeModel impactModel(TestContext ctx) {
         return nodeOf(ctx, EsMovementNodes.OnMovementImpact.class);
+    }
+
+    private static NodeModel layeredModel(TestContext ctx) {
+        return nodeOf(ctx, EsMovementNodes.QueueLayeredMove.class);
+    }
+
+    /** What Queue Layered Move names, off the node's own option. */
+    private static String layeredOption(TestContext ctx) {
+        NodeModel model = layeredModel(ctx);
+        for (var option : model.getNodeOptions()) {
+            if (EsMovementNodes.QueueLayeredMove.GRAPH_OPTION.equals(option.id)) {
+                var constant = model.getInputConstantsById().get(option.portModel.getUniqueName());
+                return constant != null && constant.getValue() instanceof String ref ? ref : "";
+            }
+        }
+        return "";
+    }
+
+    /**
+     * The Move Graph row's clickable part, <b>in the floating Inspector</b> — the one asset row in
+     * this script is drawn on the node too, but that copy sits inside the canvas, whose layout
+     * positions are not screen positions (the canvas is panned and zoomed), so a click aimed at it
+     * lands somewhere else entirely.
+     */
+    @Nullable
+    private static UIElement movePick(TestContext ctx) {
+        UIElement canvas = scriptView(ctx).getCurrentView().getContentViewContainer();
+        for (UIElement pick : EsUiTest.descendantsWithIdPrefix(scriptView(ctx), "es_asset_pick")) {
+            if (!inside(pick, canvas)) {
+                return pick;
+            }
+        }
+        return null;
+    }
+
+    /** The same row's copy on the node itself — read, never clicked (see {@link #movePick}). */
+    @Nullable
+    private static UIElement nodePick(TestContext ctx) {
+        UIElement canvas = scriptView(ctx).getCurrentView().getContentViewContainer();
+        for (UIElement pick : EsUiTest.descendantsWithIdPrefix(scriptView(ctx), "es_asset_pick")) {
+            if (inside(pick, canvas)) {
+                return pick;
+            }
+        }
+        return null;
+    }
+
+    private static boolean inside(UIElement element, UIElement ancestor) {
+        for (UIElement at = element; at != null; at = at.getParent()) {
+            if (at == ancestor) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

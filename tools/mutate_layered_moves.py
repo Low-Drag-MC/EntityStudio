@@ -3,6 +3,7 @@ RadialImpulse and Launch — and the curves and entity lookup they read.
 
     python tools/mutate_layered_moves.py
     python tools/mutate_layered_moves.py --gametest
+    python tools/mutate_layered_moves.py --uitest    # the built-in picker, in es_movement_nodes
 """
 import importlib.util
 import pathlib
@@ -27,6 +28,11 @@ MULTI_JUMP = LAYERED + "MultiJumpMove.java"
 FALLING = "src/main/java/com/lowdragmc/entitystudio/core/movement/modes/FallingMode.java"
 INPUT = "src/main/java/com/lowdragmc/entitystudio/core/movement/MoveInput.java"
 CHARACTER = "src/main/java/com/lowdragmc/entitystudio/runtime/movement/CharacterMovementComponent.java"
+SCRIPT = "src/main/java/com/lowdragmc/entitystudio/runtime/script/"
+NODES = SCRIPT + "EsMovementNodes.java"
+ASSETS = SCRIPT + "MoveGraphAssets.java"
+BUILT_INS = SCRIPT + "BuiltInMoveGraphs.java"
+PICKER = "src/main/java/com/lowdragmc/entitystudio/gui/editor/configurator/MoveGraphRefConfigurator.java"
 
 MOVES_TESTS = "*UeBasicLayeredMovesTest*"
 BOOTSTRAP_TESTS = "*LayeredMovesBootstrapTest*"
@@ -346,9 +352,114 @@ GAMETEST_MUTATIONS = [
      CHARACTER,
      "            if (character != null && (running == null || running.isFinished())) {\n",
      "            if (character != null && running == null) {\n"),
+
+    # ---- the shipped moves as built-ins on Queue Layered Move (BuiltInMoveGraphsGameTest) ----
+    ("the node never looks for a built-in, so every one reads as a missing graph",
+     NODES,
+     "            BuiltInMoveGraphs.Entry builtIn = BuiltInMoveGraphs.get(ref);\n"
+     "            if (builtIn != null) {\n"
+     "                // one of Unreal's shipped moves",
+     "            BuiltInMoveGraphs.Entry builtIn = null;\n"
+     "            if (builtIn != null) {\n"
+     "                // one of Unreal's shipped moves"),
+
+    ("the pins are never read, so a built-in is queued as its type's zeros",
+     NODES,
+     "                LayeredMove move = builtIn.create(new PinArguments(\n"
+     "                        EsLatentNodes.readParameterInputs(ctx, builtIn.parameters()), body));",
+     "                LayeredMove move = builtIn.create(new PinArguments(Map.of(), body));"),
+
+    ("a flag pin reads false whatever it says",
+     NODES,
+     "                return values.get(name) instanceof Boolean flag && flag;",
+     "                return false;"),
+
+    ("a vector pin reads as nothing whatever it says",
+     NODES,
+     "                return values.get(name) instanceof Vector3f vector ? new Vector3f(vector) : new Vector3f();",
+     "                return new Vector3f();"),
+
+    ("the node is never told a built-in's pins",
+     ASSETS,
+     "        BuiltInMoveGraphs.Entry builtIn = BuiltInMoveGraphs.get(ref);\n"
+     "        if (builtIn != null) {\n"
+     "            return builtIn.parameters();\n"
+     "        }\n",
+     ""),
+
+    ("a save does not write a built-in's pins down",
+     NODES,
+     "            if (!MoveGraphAssets.resolves(ref)) {",
+     "            if (MoveGraphAssets.compiled(ref) == null) {"),
+
+    ("the built-ins are never registered",
+     "src/main/java/com/lowdragmc/entitystudio/EntityStudio.java",
+     "                    com.lowdragmc.entitystudio.runtime.script.BuiltInMoveGraphs.bootstrap();\n",
+     ""),
+
+    ("Jump To's rotation pin is dropped, so it always runs along the facing",
+     BUILT_INS,
+     "                    move.useBodyYaw = args.flag(\"Use Actor Rotation\");\n",
+     ""),
+
+    ("Move To starts at the origin rather than where the body stands",
+     BUILT_INS,
+     "        return body == null ? new Vector3d() : new Vector3d(body.getX(), body.getY(), body.getZ());",
+     "        return new Vector3d();"),
+
+    ("Move To Dynamic heads for the pin's location though it names an actor",
+     BUILT_INS,
+     "                    Vector3d target = actor == null ? target(args.vector(\"Target Location\"))\n",
+     "                    Vector3d target = actor != null ? target(args.vector(\"Target Location\"))\n"),
+
+    ("Radial Impulse ignores the actor it names",
+     BUILT_INS,
+     "                    if (actor != null) {\n                        move.locationEntity = actor.getId();\n",
+     "                    if (false) {\n                        move.locationEntity = actor.getId();\n"),
+
+    ("Linear Velocity's Always Relative is read as Start Relative",
+     BUILT_INS,
+     "                    move.space = args.flag(\"Velocity Always Relative\") ? LinearVelocityMove.Space.ALWAYS_RELATIVE\n",
+     "                    move.space = args.flag(\"Velocity Always Relative\") ? LinearVelocityMove.Space.START_RELATIVE\n"),
+]
+
+# What only the drawn editor answers, run in es_movement_nodes (mutate_modifier's runner): whether an
+# author can pick a built-in at all, and whether the node shows what was picked.
+UITEST_MUTATIONS = [
+    ("the Move Graph row is the plain library picker, so no built-in can be picked",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/resource/EditorAssetBridge.java",
+     "        AssetPickers.registerRow(ESAssetKinds.MOVE_GRAPH,\n"
+     "                com.lowdragmc.entitystudio.gui.editor.configurator.MoveGraphRefConfigurator::new);\n",
+     ""),
+
+    ("the Built-in branch offers nothing",
+     PICKER,
+     "            for (ResourceLocation id : builtIns) {",
+     "            for (ResourceLocation id : List.<ResourceLocation>of()) {"),
+
+    ("picking a built-in writes nothing",
+     PICKER,
+     "                branch.leaf(IGuiTexture.EMPTY, Component.literal(ref), () -> updateValueActively(ref));",
+     "                branch.leaf(IGuiTexture.EMPTY, Component.literal(ref), () -> {});"),
+
+    # ⚠️⚠️ The row is drawn twice — on the node and in the Inspector — and only polling keeps the two
+    # alike. Unpolled, a pick in the Inspector left the node reading "—" for as long as it was open.
+    ("the row on the node never shows what the Inspector picked",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/configurator/AssetRefConfigurator.java",
+     "        super(name, supplier, value -> onUpdate.accept(value == null ? \"\" : value), \"\", true);",
+     "        super(name, supplier, value -> onUpdate.accept(value == null ? \"\" : value), \"\", false);"),
 ]
 
 main = _mod.main
+
+def main_uitest(only=None):
+    _spec = importlib.util.spec_from_file_location(
+        "_mutate_modifier", pathlib.Path(__file__).with_name("mutate_modifier.py"))
+    _modifier = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(_modifier)
+    _modifier.UITEST_MUTATIONS = UITEST_MUTATIONS
+    _modifier.main_uitest(only)
+
 
 if __name__ == "__main__":
     _mod.MUTATIONS = MUTATIONS
@@ -356,5 +467,7 @@ if __name__ == "__main__":
     only = _mod.argv_value("--only")
     if "--gametest" in sys.argv:
         _mod.main_gametest(only)
+    elif "--uitest" in sys.argv:
+        main_uitest(only)
     else:
         main(only)

@@ -1,0 +1,257 @@
+package com.lowdragmc.entitystudio.runtime.script;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.movement.layered.JumpImpulseMove;
+import com.lowdragmc.entitystudio.core.movement.layered.JumpToMove;
+import com.lowdragmc.entitystudio.core.movement.layered.LaunchMove;
+import com.lowdragmc.entitystudio.core.movement.layered.LayeredMove;
+import com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove;
+import com.lowdragmc.entitystudio.core.movement.layered.MoveToDynamicMove;
+import com.lowdragmc.entitystudio.core.movement.layered.MoveToMove;
+import com.lowdragmc.entitystudio.core.movement.layered.MultiJumpMove;
+import com.lowdragmc.entitystudio.core.movement.layered.RadialImpulseMove;
+import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3d;
+import org.joml.Vector3f;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+
+/**
+ * <b>Unreal's shipped layered moves, offered to {@code Queue Layered Move} beside the movement graphs
+ * an author drew</b> — the same move {@code BuiltInBlueprints} and {@code BuiltInPrefabs} make: Java in
+ * front of the asset library, addressed by an id.
+ *
+ * <p>One implementation per move. The Java class in {@code core/movement/layered} <i>is</i> the move;
+ * an entry here only says which of its properties become the node's pins, named as Unreal's struct
+ * names them, and fills them in. So picking {@code entitystudio:launch} on the node queues a
+ * {@link LaunchMove} — not a graph that imitates one.
+ *
+ * <p>⚠️ <b>Fewer pins than Unreal's {@code Make} node.</b> Mix mode, priority and finish velocity are
+ * the class's own, and the curves (Path Offset, Time Mapping, Distance Falloff, Magnitude Over Time)
+ * are left null — a script has no pin type that carries a curve. A move that needs one is a Java move
+ * queued by hand, or a graph that draws it.
+ *
+ * <p>⚠️ <b>Where an untouched pin is not Unreal's struct default</b>, Unreal's queues a move that does
+ * nothing: Jump Impulse's speed is 0 there (vanilla's jump here), and Jump To's distance and height
+ * are −1 over one millisecond. The durations of Linear Velocity and Jump Impulse are our classes' one
+ * tick, where Unreal's are "until ended" and a tenth of a second.
+ *
+ * <p>⚠️ <b>Registered eagerly on both dists</b> ({@link #bootstrap()}, from common setup): a script
+ * names one of these on the client while it is being drawn and on the server when it runs.
+ */
+public final class BuiltInMoveGraphs {
+
+    /** What a built-in hands the node: its pins, as a movement graph declares its parameters, and the move they fill in. */
+    public interface Entry {
+        /** The pins, in order, with the defaults an untouched one sends. */
+        List<EventParams.Param> parameters();
+
+        /** A fresh move, filled in from what the pins carry. */
+        LayeredMove create(Arguments arguments);
+    }
+
+    /** What the node's pins carry, by name — and the body the move is queued on, for a move that starts where it stands. */
+    public interface Arguments {
+        float number(String name);
+
+        Vector3f vector(String name);
+
+        boolean flag(String name);
+
+        @Nullable
+        Entity entity(String name);
+
+        String text(String name);
+
+        @Nullable
+        Entity body();
+    }
+
+    public static final ResourceLocation LINEAR_VELOCITY = id("linear_velocity");
+    public static final ResourceLocation JUMP_IMPULSE = id("jump_impulse");
+    public static final ResourceLocation JUMP_TO = id("jump_to");
+    public static final ResourceLocation MOVE_TO = id("move_to");
+    public static final ResourceLocation MOVE_TO_DYNAMIC = id("move_to_dynamic");
+    public static final ResourceLocation RADIAL_IMPULSE = id("radial_impulse");
+    public static final ResourceLocation LAUNCH = id("launch");
+    public static final ResourceLocation MULTI_JUMP = id("multi_jump");
+
+    private static ResourceLocation id(String path) {
+        return ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, path);
+    }
+
+    private static final Map<ResourceLocation, Entry> BY_ID = new LinkedHashMap<>();
+
+    private BuiltInMoveGraphs() {
+    }
+
+    /**
+     * <b>Every one Unreal ships</b> ({@code BasicLayeredMoves.h}, {@code LaunchMove.h},
+     * {@code MultiJumpLayeredMove.h}), bar the montage's root motion, which a montage queues itself.
+     * Idempotent.
+     */
+    public static synchronized void bootstrap() {
+        register(LINEAR_VELOCITY, entry(List.of(
+                        vector("Velocity"), number("Duration", 0f),
+                        flag("Velocity Start Relative", false), flag("Velocity Always Relative", false)),
+                args -> {
+                    LinearVelocityMove move = new LinearVelocityMove();
+                    move.velocity.set(args.vector("Velocity"));
+                    move.duration = args.number("Duration");
+                    move.space = args.flag("Velocity Always Relative") ? LinearVelocityMove.Space.ALWAYS_RELATIVE
+                            : args.flag("Velocity Start Relative") ? LinearVelocityMove.Space.START_RELATIVE
+                            : LinearVelocityMove.Space.WORLD;
+                    return move;
+                }));
+        register(JUMP_IMPULSE, entry(List.of(number("Upwards Speed", 8.4f), number("Duration", 0f)),
+                args -> JumpImpulseMove.of(args.number("Upwards Speed"), args.number("Duration"))));
+        register(JUMP_TO, entry(List.of(
+                        number("Jump Distance", 4f), number("Jump Height", 1.5f), number("Duration", 1f),
+                        flag("Use Actor Rotation", true), number("Jump Rotation", 0f)),
+                args -> {
+                    JumpToMove move = JumpToMove.of(args.number("Jump Distance"), args.number("Jump Height"),
+                            args.number("Duration"));
+                    move.useBodyYaw = args.flag("Use Actor Rotation");
+                    move.jumpYaw = args.number("Jump Rotation");
+                    return move;
+                }));
+        register(MOVE_TO, entry(List.of(
+                        vector("Target Location"), number("Duration", 1f),
+                        flag("Restrict Speed To Expected", false)),
+                args -> {
+                    MoveToMove move = MoveToMove.between(startOf(args), target(args.vector("Target Location")),
+                            args.number("Duration"));
+                    move.restrictSpeedToExpected = args.flag("Restrict Speed To Expected");
+                    return move;
+                }));
+        register(MOVE_TO_DYNAMIC, entry(List.of(
+                        entity("Location Actor"), vector("Target Location"), number("Duration", 1f),
+                        flag("Restrict Speed To Expected", false)),
+                args -> {
+                    MoveToDynamicMove move = new MoveToDynamicMove();
+                    Entity actor = args.entity("Location Actor");
+                    // where it starts moving to, and all it moves to without an actor to follow
+                    Vector3d target = actor == null ? target(args.vector("Target Location"))
+                            : new Vector3d(actor.getX(), actor.getY(), actor.getZ());
+                    move.start.set(startOf(args));
+                    move.target.set(target);
+                    move.duration = args.number("Duration");
+                    move.restrictSpeedToExpected = args.flag("Restrict Speed To Expected");
+                    move.locationEntity = actor == null ? move.locationEntity : actor.getId();
+                    return move;
+                }));
+        register(RADIAL_IMPULSE, entry(List.of(
+                        vector("Location"), entity("Location Actor"), number("Radius", 1f),
+                        number("Magnitude", 0f), flag("Is Push", true), flag("No Vertical Velocity", false),
+                        flag("Use Fixed World Direction", false), number("Fixed World Yaw", 0f),
+                        number("Fixed World Pitch", 0f), number("Duration", 0f)),
+                args -> {
+                    Vector3f at = args.vector("Location");
+                    RadialImpulseMove move = RadialImpulseMove.pushFrom(at.x, at.y, at.z,
+                            args.number("Radius"), args.number("Magnitude"));
+                    Entity actor = args.entity("Location Actor");
+                    if (actor != null) {
+                        move.locationEntity = actor.getId();
+                        move.location.set(actor.getX(), actor.getY(), actor.getZ());
+                    }
+                    move.push = args.flag("Is Push");
+                    move.noVerticalVelocity = args.flag("No Vertical Velocity");
+                    move.useFixedWorldDirection = args.flag("Use Fixed World Direction");
+                    move.fixedWorldYaw = args.number("Fixed World Yaw");
+                    move.fixedWorldPitch = args.number("Fixed World Pitch");
+                    move.duration = args.number("Duration");
+                    return move;
+                }));
+        register(LAUNCH, entry(List.of(vector("Launch Velocity"), text("Force Movement Mode")),
+                args -> {
+                    Vector3f velocity = args.vector("Launch Velocity");
+                    return LaunchMove.of(velocity.x, velocity.y, velocity.z, args.text("Force Movement Mode"));
+                }));
+        register(MULTI_JUMP, entry(List.of(count("Maximum In Air Jumps", 1), number("Upwards Speed", 8.4f)),
+                args -> MultiJumpMove.of(Math.round(args.number("Maximum In Air Jumps")),
+                        args.number("Upwards Speed"))));
+    }
+
+    /**
+     * Declares a built-in. Registering twice under one id keeps the first, so a class initialiser that
+     * runs twice cannot leave two different moves under one name.
+     */
+    public static synchronized void register(ResourceLocation id, Entry entry) {
+        BY_ID.putIfAbsent(id, entry);
+    }
+
+    /**
+     * The built-in registered under this reference, or {@code null} — in which case the caller falls
+     * through to the movement graph library. Parsed as a {@link ResourceLocation}, which an asset
+     * reference ({@code file(…)}) never is, so the two cannot collide.
+     */
+    @Nullable
+    public static synchronized Entry get(@Nullable String ref) {
+        if (ref == null || ref.isEmpty()) {
+            return null;
+        }
+        ResourceLocation id = ResourceLocation.tryParse(ref);
+        return id == null ? null : BY_ID.get(id);
+    }
+
+    /** Every registered id, in registration order — what the picker offers beside the library. */
+    public static synchronized List<ResourceLocation> ids() {
+        return List.copyOf(BY_ID.keySet());
+    }
+
+    // ---- building entries ----
+
+    private record Simple(List<EventParams.Param> parameters, Function<Arguments, LayeredMove> factory)
+            implements Entry {
+        @Override
+        public LayeredMove create(Arguments arguments) {
+            return factory.apply(arguments);
+        }
+    }
+
+    private static Entry entry(List<EventParams.Param> parameters, Function<Arguments, LayeredMove> factory) {
+        return new Simple(parameters, factory);
+    }
+
+    private static EventParams.Param number(String name, float declared) {
+        return new EventParams.Param(name, TypeHandles.FLOAT, declared);
+    }
+
+    /** A whole number, Unreal's {@code int32} — read through {@link Arguments#number} like any other. */
+    private static EventParams.Param count(String name, int declared) {
+        return new EventParams.Param(name, TypeHandles.INT, declared);
+    }
+
+    private static EventParams.Param vector(String name) {
+        return new EventParams.Param(name, KGTypeHandles.VEC3, new Vector3f());
+    }
+
+    private static EventParams.Param flag(String name, boolean declared) {
+        return new EventParams.Param(name, TypeHandles.BOOL, declared);
+    }
+
+    private static EventParams.Param entity(String name) {
+        return new EventParams.Param(name, KGTypeHandles.ENTITY, null);
+    }
+
+    private static EventParams.Param text(String name) {
+        return new EventParams.Param(name, TypeHandles.STRING, "");
+    }
+
+    /** Where the body stands — Unreal's {@code StartLocation}, which a Blueprint wires from the actor. */
+    private static Vector3d startOf(Arguments args) {
+        Entity body = args.body();
+        return body == null ? new Vector3d() : new Vector3d(body.getX(), body.getY(), body.getZ());
+    }
+
+    private static Vector3d target(Vector3f at) {
+        return new Vector3d(at.x, at.y, at.z);
+    }
+}

@@ -64,6 +64,8 @@ public class EntityStudio {
                     // whether a body is being driven. See BuiltInPrefabs.bootstrap.
                     com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs.bootstrap();
                     com.lowdragmc.entitystudio.runtime.prefab.BuiltInBlueprints.bootstrap();
+                    // and Unreal's shipped layered moves, which a script names like a movement graph
+                    com.lowdragmc.entitystudio.runtime.script.BuiltInMoveGraphs.bootstrap();
                     // ⚠️ And a fifth, whose failure is the loudest: an rpc argument type's ID is
                     // folded into the schema digest, and a digest mismatch makes the receiver drop
                     // EVERY remote call on that entity — the Java ones too — with one warning. See
