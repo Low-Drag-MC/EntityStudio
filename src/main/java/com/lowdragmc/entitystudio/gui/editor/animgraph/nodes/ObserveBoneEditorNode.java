@@ -76,9 +76,9 @@ public class ObserveBoneEditorNode extends SkeletalControlEditorNode {
 
     @Override
     protected void defineOwnCategories(IOptionDefinitionContext context) {
-        SettingsRows.category(context, "skeletalControlCategory", SKELETAL_CONTROL_CATEGORY,
+        rows.category(context, "skeletalControlCategory", SKELETAL_CONTROL_CATEGORY,
                 () -> rows.group(SKELETAL_CONTROL_CATEGORY, false, SETTINGS_FIELDS));
-        SettingsRows.category(context, "observedCategory", OBSERVED_CATEGORY, this::observedRows);
+        rows.category(context, "observedCategory", OBSERVED_CATEGORY, this::observedRows);
     }
 
     /** The three readouts, each polling the live node. */

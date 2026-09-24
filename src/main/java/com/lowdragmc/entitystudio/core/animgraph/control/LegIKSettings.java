@@ -27,10 +27,12 @@ public final class LegIKSettings {
     /** Unreal's {@code SoftPercentLength}: 1 is off; 0.97 is the value its comment recommends. */
     @Configurable(name = "es.leg_ik.soft_percent_length", tips = "es.leg_ik.soft_percent_length.tips")
     @ConfigNumber(range = {0.1, 1}, wheel = 0.01)
+    @PinHiddenByDefault
     public float softPercentLength = 1f;
 
     /** Unreal's {@code SoftAlpha}: how much of the softening applies. */
     @Configurable(name = "es.leg_ik.soft_alpha", tips = "es.leg_ik.soft_alpha.tips")
     @ConfigNumber(range = {0, 1}, wheel = 0.05)
+    @PinHiddenByDefault
     public float softAlpha = 1f;
 }

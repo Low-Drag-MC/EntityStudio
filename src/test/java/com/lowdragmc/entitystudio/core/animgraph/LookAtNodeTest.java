@@ -58,6 +58,53 @@ class LookAtNodeTest {
         assertVector(1f, 0f, 0f, wide.axis(wide.pose(), "head"), "a clamp wider than the turn changes nothing");
     }
 
+    /**
+     * <b>A pinned clamp, wired to a variable, is read per instance</b> — Unreal's
+     * {@code LookAtClamp} is {@code PinHiddenByDefault}, and a pin is what it was promoted for.
+     *
+     * <p>⚠️ Two instances of ONE compiled graph, set differently. The node is shared and only its
+     * state is per instance, so a pin written into the node's own settings would give both the last
+     * writer's clamp; each has to read its own copy.
+     */
+    @Test
+    void aWiredClampIsReadByEachInstanceFromItsOwnVariable() {
+        Rig rig = new Rig();
+        GB g = new GB(IRGraph.ANIMGRAPH);
+        g.var("Clamp", com.lowdragmc.entitystudio.core.animgraph.ir.VarType.FLOAT, 0f);
+        IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
+        IRNode play = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "a"));
+        // the option says 120 — what the node would use if the wire were ignored
+        IRNode look = g.add(NodeTypeIds.LOOK_AT, opts("bone", "head",
+                "pin.lookAtLocation", new float[]{1f, 1.2f, 0f}, "lookAtClamp", 120f));
+        IRNode clamp = g.add(NodeTypeIds.VAR_GET, opts("var", "Clamp"));
+        g.wire(play, "pose", look, "source");
+        g.wire(clamp, "out", look, "lookAtClamp");
+        g.wire(look, "pose", out, "result");
+        AnimGraphBinding binding = AnimGraphBinding.bind(compileOk(g.build()), rig.skeleton, resolver(rig.clip(false)));
+
+        AnimGraphInstance tight = binding.newInstance();
+        AnimGraphInstance wide = binding.newInstance();
+        tight.setFloat(tight.paramIndex("Clamp"), 45f);
+        wide.setFloat(wide.paramIndex("Clamp"), 120f);
+        // ⚠️ Both updated before either is evaluated: one after the other would pass even with the
+        // pin written into the shared settings, because each would read its own write back
+        tight.setRigToWorld(new Matrix4f());
+        wide.setRigToWorld(new Matrix4f());
+        tight.update(DT);
+        wide.update(DT);
+        Graph reader = new Graph();
+        assertVector(R2, R2, 0f, reader.axis(evaluated(rig, tight), "head"), "45° from +Y: this instance's own clamp");
+        assertVector(1f, 0f, 0f, reader.axis(evaluated(rig, wide), "head"), "all the way round: the other's");
+    }
+
+    private static ModelPose evaluated(Rig rig, AnimGraphInstance instance) {
+        LocalPose local = new LocalPose(rig.skeleton.jointCount());
+        ModelPose model = new ModelPose(rig.skeleton.jointCount());
+        instance.evaluate(local);
+        model.computeFrom(rig.skeleton, local);
+        return model;
+    }
+
     @Test
     void aTargetBoneIsLookedAtWithThePinAsAnOffsetInItsSpace() {
         Graph g = new Graph();

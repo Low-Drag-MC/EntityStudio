@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.ABPEditorView;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LookAtEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.PinnableOptions;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
@@ -24,6 +25,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -56,6 +58,9 @@ public class PinnableOptionScenario implements UIScenario {
     private static final String FIXTURE_REF = "fixture_ref";
     private static final String DROPPED_CLIP = "dropped_clip";
     private static final String POSE_BEFORE = "pose_before";
+    private static final String LOOK_AT = "look_at";
+    private static final String CLAMP_ROW = "es.look_at.look_at_clamp";
+    private static final String CLAMP_TOGGLE = "#" + PinnableOptions.TOGGLE_ID + "lookAtClamp";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -292,7 +297,76 @@ public class PinnableOptionScenario implements UIScenario {
             g.screenshot("64_pin_driven_by_variable");
         });
 
+        // ⚠️ A different machinery under the same switch: a skeletal control's settings are rows of a
+        // settings TABLE, built by the category they sit in (SettingsRows), not options of their own.
+        // Its switch goes on that row, and flipping it has to grow the port the same way.
+        s.group("a skeletal control's settings row carries the same switch", g -> {
+            g.step("add a Look At", ctx -> ctx.put(LOOK_AT, com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers
+                    .addNode(graphView(ctx).getGraph().graphModel, LookAtEditorNode.class, new Vector2f(0, 160))));
+            // ⚠️ its element first: selecting a model the canvas has not drawn yet selects nothing
+            g.timeoutMs(5_000).waitUntil("the canvas drew it", ctx ->
+                    graphView(ctx).getModelElement(ctx.<NodeModel>get(LOOK_AT)) instanceof NodeElement);
+            g.step("select it", ctx -> {
+                graphView(ctx).clearAllSelected();
+                graphView(ctx).addSelected(ctx.<NodeModel>get(LOOK_AT));
+            });
+            g.timeoutMs(5_000).waitUntil("the inspector shows its Look At Clamp row, with the switch on it", ctx -> {
+                Configurator row = inspectorRow(ctx, CLAMP_ROW);
+                return row != null && findToggle(row) != null;
+            });
+            g.check("unpinned: no port, and the row's own editor is shown", ctx -> {
+                Configurator row = inspectorRow(ctx, CLAMP_ROW);
+                boolean port = portOf(ctx.get(LOOK_AT), "lookAtClamp") != null;
+                ctx.log("clamp port = " + port + ", editor shown = " + row.inlineContainer.isDisplayed());
+                return !port && row.inlineContainer.isDisplayed();
+            });
+            g.step("scroll the switch into view", ctx ->
+                    ctx.require("the switch is in a scroller", scrollToShow(ctx.el(CLAMP_TOGGLE).element())));
+            EsUiTest.clickPoint(s, "flip Look At Clamp to a pin", ctx -> {
+                Toggle toggle = ctx.el(CLAMP_TOGGLE).as(Toggle.class);
+                var bounds = ElementBounds.of(toggle.toggleButton);
+                return new float[]{bounds.centerX(), bounds.centerY()};
+            });
+            g.timeoutMs(5_000).waitUntil("the Look At grew a Look At Clamp port", ctx ->
+                    portOf(ctx.get(LOOK_AT), "lookAtClamp") != null);
+            g.check("and the row gave its editor up to the port and kept the switch", ctx -> {
+                Configurator row = inspectorRow(ctx, CLAMP_ROW);
+                Toggle toggle = row == null ? null : findToggle(row);
+                ctx.log("editor shown = " + (row != null && row.inlineContainer.isDisplayed())
+                        + ", switch on = " + (toggle != null && toggle.isOn()));
+                return row != null && !row.inlineContainer.isDisplayed() && toggle != null && toggle.isOn();
+            });
+            g.screenshot("65_skeletal_control_pinned");
+        });
+
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
+    }
+
+    @Nullable
+    private static com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel portOf(NodeModel model, String id) {
+        for (var port : model.getInputPorts()) {
+            if (id.equals(port.getPortId())) {
+                return port;
+            }
+        }
+        return null;
+    }
+
+    /** Scrolls the nearest scroller so {@code target} sits in the middle of it. */
+    private static boolean scrollToShow(UIElement target) {
+        for (UIElement up = target.getParent(); up != null; up = up.getParent()) {
+            if (up instanceof com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView scroller) {
+                float range = scroller.getContainerHeight() - scroller.viewPort.getContentHeight();
+                if (range <= 0) {
+                    return true;
+                }
+                float offset = target.getPositionY() - scroller.viewContainer.getPositionY();
+                float wanted = offset - scroller.viewPort.getContentHeight() / 2f;
+                scroller.verticalScroller.setNormalizedValue(Math.max(0f, Math.min(1f, wanted / range)));
+                return true;
+            }
+        }
+        return false;
     }
 
     // ---- lookups ----

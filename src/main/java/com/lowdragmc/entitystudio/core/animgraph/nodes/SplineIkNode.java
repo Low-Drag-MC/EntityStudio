@@ -47,8 +47,8 @@ public final class SplineIkNode extends SkeletalControlNode<SplineIkNode.Bound> 
     private final List<SplineControlPoint> controlPoints;
 
     public SplineIkNode(Links links, String startBone, String endBone, SplineIkSettings settings,
-                        List<SplineControlPoint> controlPoints, int stateSlot) {
-        super(links, stateSlot);
+                        SettingsPins pins, List<SplineControlPoint> controlPoints, int stateSlot) {
+        super(links, settings, pins, stateSlot);
         this.startBone = startBone;
         this.endBone = endBone;
         this.settings = settings;
@@ -283,6 +283,7 @@ public final class SplineIkNode extends SkeletalControlNode<SplineIkNode.Bound> 
     @Override
     protected void evaluateSkeletalControl(AnimGraphInstance instance, Skeleton skeleton, Bound s,
                                            ModelPose model, LocalPose local, BoneTransforms out) {
+        SplineIkSettings settings = settings(s);
         // the curve: the bind points, moved by whatever handles the author set
         s.spline.clear();
         for (int i = 0; i < s.pointCount; i++) {

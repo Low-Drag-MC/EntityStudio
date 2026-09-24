@@ -62,11 +62,11 @@ public class SplineIkEditorNode extends SkeletalControlEditorNode {
 
     @Override
     protected void defineOwnCategories(IOptionDefinitionContext context) {
-        SettingsRows.category(context, "curveCategory", CURVE_CATEGORY,
+        rows.category(context, "curveCategory", CURVE_CATEGORY,
                 () -> rows.group(CURVE_CATEGORY, false, CURVE_FIELDS));
-        SettingsRows.category(context, "twistCategory", TWIST_CATEGORY,
+        rows.category(context, "twistCategory", TWIST_CATEGORY,
                 () -> rows.group(TWIST_CATEGORY, false, TWIST_FIELDS));
-        SettingsRows.category(context, "pointsCategory", POINTS_CATEGORY, () -> new RowListConfigurator<>(
+        rows.category(context, "pointsCategory", POINTS_CATEGORY, () -> new RowListConfigurator<>(
                 POINTS_CATEGORY, this::controlPoints, this::setControlPoints, SplineControlPoint::new,
                 SplineControlPoint.class, "es.spline_ik.point", point -> "", this::previewSkeleton,
                 "es_spline_ik_point"));

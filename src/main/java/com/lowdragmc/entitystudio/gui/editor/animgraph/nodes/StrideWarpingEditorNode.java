@@ -80,21 +80,21 @@ public class StrideWarpingEditorNode extends SkeletalControlEditorNode {
 
     @Override
     protected void defineOwnCategories(IOptionDefinitionContext context) {
-        SettingsRows.category(context, "settingsCategory", SETTINGS_CATEGORY,
+        rows.category(context, "settingsCategory", SETTINGS_CATEGORY,
                 () -> rows.group(SETTINGS_CATEGORY, false, SETTINGS_FIELDS));
-        SettingsRows.category(context, "feetCategory", FEET_CATEGORY, () -> new RowListConfigurator<>(
+        rows.category(context, "feetCategory", FEET_CATEGORY, () -> new RowListConfigurator<>(
                 FEET_CATEGORY, this::feet, this::setFeet, StrideWarpingFootDefinition::new,
                 StrideWarpingFootDefinition.class, "es.stride_warping.foot",
                 foot -> foot.ikFootBone.name(), this::previewSkeleton, "es_stride_warping_foot"));
-        SettingsRows.category(context, "advancedCategory", ADVANCED_CATEGORY,
+        rows.category(context, "advancedCategory", ADVANCED_CATEGORY,
                 () -> rows.group(ADVANCED_CATEGORY, true, ADVANCED_FIELDS));
-        SettingsRows.category(context, "floorCategory", "es.stride_warping.floor_normal",
+        rows.category(context, "floorCategory", "es.stride_warping.floor_normal",
                 () -> rows.nestedGroup("es.stride_warping.floor_normal", true, "floorNormalDirection"));
-        SettingsRows.category(context, "gravityCategory", "es.stride_warping.gravity",
+        rows.category(context, "gravityCategory", "es.stride_warping.gravity",
                 () -> rows.nestedGroup("es.stride_warping.gravity", true, "gravityDirection"));
-        SettingsRows.category(context, "scaleModifierCategory", "es.stride_warping.stride_scale_modifier",
+        rows.category(context, "scaleModifierCategory", "es.stride_warping.stride_scale_modifier",
                 () -> rows.nestedGroup("es.stride_warping.stride_scale_modifier", true, "strideScaleModifier"));
-        SettingsRows.category(context, "pelvisCategory", PELVIS_CATEGORY,
+        rows.category(context, "pelvisCategory", PELVIS_CATEGORY,
                 () -> rows.nestedGroup(PELVIS_CATEGORY, true, "pelvisSolver"));
     }
 

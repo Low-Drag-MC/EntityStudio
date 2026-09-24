@@ -63,10 +63,10 @@ public class TwoBoneIKEditorNode extends SkeletalControlEditorNode {
 
     @Override
     protected void defineOwnCategories(IOptionDefinitionContext context) {
-        SettingsRows.category(context, "ikCategory", IK_CATEGORY, () -> rows.group(IK_CATEGORY, false, IK_FIELDS));
-        SettingsRows.category(context, "effectorCategory", EFFECTOR_CATEGORY,
+        rows.category(context, "ikCategory", IK_CATEGORY, () -> rows.group(IK_CATEGORY, false, IK_FIELDS));
+        rows.category(context, "effectorCategory", EFFECTOR_CATEGORY,
                 () -> rows.group(EFFECTOR_CATEGORY, false, EFFECTOR_FIELDS));
-        SettingsRows.category(context, "jointTargetCategory", JOINT_TARGET_CATEGORY,
+        rows.category(context, "jointTargetCategory", JOINT_TARGET_CATEGORY,
                 () -> rows.group(JOINT_TARGET_CATEGORY, false, JOINT_TARGET_FIELDS));
     }
 

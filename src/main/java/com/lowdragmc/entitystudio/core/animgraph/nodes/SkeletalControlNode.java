@@ -79,13 +79,23 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
     private final SkeletalControlAlpha alpha;
     private final ValuePin alphaPin;
     private final ValuePin enabledPin;
+    /** The node's own settings table, as compiled — what an instance with nothing wired reads. */
+    private final Object settings;
+    private final SettingsPins pins;
 
     protected SkeletalControlNode(Links links, int stateSlot) {
+        this(links, null, SettingsPins.NONE, stateSlot);
+    }
+
+    /** For a node whose settings table has fields an author may wire ({@link SettingsPins}). */
+    protected SkeletalControlNode(Links links, Object settings, SettingsPins pins, int stateSlot) {
         super(stateSlot);
         this.source = links.source();
         this.alpha = links.alpha();
         this.alphaPin = links.alphaPin();
         this.enabledPin = links.enabledPin();
+        this.settings = settings;
+        this.pins = pins;
     }
 
     /**
@@ -141,6 +151,8 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
          * frame. A test that wants to assert "a full-body montage owns the legs" has to read this.
          */
         boolean evaluated;
+        /** The settings this instance reads — see {@link SettingsPins#instanceCopy}. */
+        Object settings;
         // scratch for the write-back, so a frame allocates nothing
         final Matrix4f scratch = new Matrix4f();
         final Vector3f translation = new Vector3f();
@@ -194,7 +206,24 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
 
     @Override
     protected final Object createState(AnimGraphBinding binding) {
-        return newState(binding);
+        S s = newState(binding);
+        s.settings = pins.instanceCopy(settings);
+        return s;
+    }
+
+    /**
+     * The settings table this instance reads: the compiled one, with whatever the author wired
+     * written over it this update. A node reads its pinnable fields through here rather than
+     * through its own field, or a wired pin is a port that changes nothing.
+     */
+    @SuppressWarnings("unchecked")
+    protected final <T> T settings(S s) {
+        return (T) s.settings;
+    }
+
+    /** The same, from outside — what this instance's settings are after its last update. */
+    public Object instanceSettings(AnimGraphInstance instance) {
+        return state(instance).settings;
     }
 
     @Override
@@ -233,6 +262,7 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
         if (!lodEnabled(instance)) {
             return;   // ⚠️ not even the pins: Unreal evaluates the exposed inputs inside the gate (:80)
         }
+        pins.apply(instance, s.settings);
         float value = switch (alpha.alphaInputType) {
             case Float -> alpha.alphaScaleBias.applyTo(
                     alpha.alphaScaleBiasClamp.applyTo(s.clamp, alphaPin.eval(instance), dt));

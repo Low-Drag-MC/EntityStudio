@@ -63,6 +63,23 @@ public abstract class AnimEditorNode extends Node {
         return java.util.List.of();
     }
 
+    /** The settings tables this node's options come from — each registers itself on construction. */
+    final java.util.List<SettingsRows> tables = new java.util.ArrayList<>();
+
+    /**
+     * Whether this option is one of a settings table's that can never be a pin — a field without
+     * Unreal's pin metadata, or a category header. The table's field carries the decision, as
+     * Unreal's property does (see {@code SettingsOptions#isPinnable}).
+     */
+    public boolean isUnpinnableTableOption(String optionId) {
+        for (SettingsRows table : tables) {
+            if (table.isUnpinnable(optionId)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * The blueprint whose variable table this node's names resolve against, or {@code null} when
      * there is none yet.

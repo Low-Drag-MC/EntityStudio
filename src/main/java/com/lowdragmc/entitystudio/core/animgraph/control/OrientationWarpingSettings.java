@@ -115,6 +115,7 @@ public final class OrientationWarpingSettings {
      */
     @Configurable(name = "es.orientation_warping.distributed_alpha", tips = "es.orientation_warping.distributed_alpha.tips")
     @ConfigNumber(range = {0f, 1f}, wheel = 0.05f)
+    @PinHiddenByDefault
     public float distributedBoneOrientationAlpha = 0.5f;
 
     /**
@@ -128,6 +129,7 @@ public final class OrientationWarpingSettings {
      */
     @Configurable(name = "es.orientation_warping.min_root_motion_speed", tips = "es.orientation_warping.min_root_motion_speed.tips")
     @ConfigNumber(range = {0f, 100f}, wheel = 0.05f)
+    @PinHiddenByDefault
     public float minRootMotionSpeedThreshold = 0.1f;
 
     /**
@@ -141,6 +143,7 @@ public final class OrientationWarpingSettings {
      */
     @Configurable(name = "es.orientation_warping.angle_delta_threshold", tips = "es.orientation_warping.angle_delta_threshold.tips")
     @ConfigNumber(range = {0f, 180f}, wheel = 5f)
+    @PinHiddenByDefault
     public float locomotionAngleDeltaThreshold = 90f;
 
     /**
@@ -205,6 +208,7 @@ public final class OrientationWarpingSettings {
      */
     @Configurable(name = "es.orientation_warping.target_time", tips = "es.orientation_warping.target_time.tips")
     @ConfigNumber(range = {0f, 10f}, wheel = 0.1f)
+    @PinShownByDefault
     public float targetTime = 0.8f;
 
     /**
@@ -217,6 +221,7 @@ public final class OrientationWarpingSettings {
      * strength until the branch is dropped.
      */
     @Configurable(name = "es.orientation_warping.scale_by_blend_weight", tips = "es.orientation_warping.scale_by_blend_weight.tips")
+    @PinHiddenByDefault
     public boolean scaleByGlobalBlendWeight = false;
 
     /**
@@ -228,5 +233,6 @@ public final class OrientationWarpingSettings {
      * it is the only way to warp a pose whose root motion this graph cannot see.
      */
     @Configurable(name = "es.orientation_warping.use_manual_velocity", tips = "es.orientation_warping.use_manual_velocity.tips")
+    @PinHiddenByDefault
     public boolean useManualRootMotionVelocity = false;
 }

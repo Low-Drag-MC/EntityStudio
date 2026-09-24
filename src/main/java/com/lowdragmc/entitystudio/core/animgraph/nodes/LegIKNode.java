@@ -43,8 +43,9 @@ public final class LegIKNode extends SkeletalControlNode<LegIKNode.Bound> {
     private final LegIKSettings settings;
     private final List<LegIKDefinition> legs;
 
-    public LegIKNode(Links links, LegIKSettings settings, List<LegIKDefinition> legs, int stateSlot) {
-        super(links, stateSlot);
+    public LegIKNode(Links links, LegIKSettings settings, SettingsPins pins, List<LegIKDefinition> legs,
+                     int stateSlot) {
+        super(links, settings, pins, stateSlot);
         this.settings = settings;
         this.legs = List.copyOf(legs);
     }
@@ -273,6 +274,7 @@ public final class LegIKNode extends SkeletalControlNode<LegIKNode.Bound> {
 
     /** {@code DoLegReachIK}: the chain solver, and the leg's bones re-oriented and moved onto its links. */
     private boolean doLegReachIK(Leg leg, Bound s) {
+        LegIKSettings settings = settings(s);
         boolean hasTwistOffset = Math.abs(leg.twistOffsetDegrees) > IkMath.KINDA_SMALL;
         boolean usingSoftIK = settings.softPercentLength < 1f && settings.softAlpha > 0f;
         boolean footAtGoal = IkMath.nearlyEqual(leg.pos[0], leg.ikFootPos, settings.reachPrecision);

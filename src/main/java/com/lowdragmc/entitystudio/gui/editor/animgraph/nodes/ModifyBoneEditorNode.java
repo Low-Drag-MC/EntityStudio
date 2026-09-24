@@ -58,11 +58,11 @@ public class ModifyBoneEditorNode extends SkeletalControlEditorNode {
 
     @Override
     protected void defineOwnCategories(IOptionDefinitionContext context) {
-        SettingsRows.category(context, "translationCategory", TRANSLATION_CATEGORY,
+        rows.category(context, "translationCategory", TRANSLATION_CATEGORY,
                 () -> rows.group(TRANSLATION_CATEGORY, false, TRANSLATION_FIELDS));
-        SettingsRows.category(context, "rotationCategory", ROTATION_CATEGORY,
+        rows.category(context, "rotationCategory", ROTATION_CATEGORY,
                 () -> rows.group(ROTATION_CATEGORY, false, ROTATION_FIELDS));
-        SettingsRows.category(context, "scaleCategory", SCALE_CATEGORY,
+        rows.category(context, "scaleCategory", SCALE_CATEGORY,
                 () -> rows.group(SCALE_CATEGORY, false, SCALE_FIELDS));
     }
 

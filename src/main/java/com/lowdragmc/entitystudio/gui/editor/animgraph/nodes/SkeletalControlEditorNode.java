@@ -85,9 +85,9 @@ public abstract class SkeletalControlEditorNode extends AnimEditorNode {
         }
         defineOwnCategories(context);
         if (hasAlpha()) {
-            SettingsRows.category(context, "alphaCategory", ALPHA_CATEGORY, this::alphaCategory);
+            alphaRows.category(context, "alphaCategory", ALPHA_CATEGORY, this::alphaCategory);
         }
-        SettingsRows.category(context, "performanceCategory", PERFORMANCE_CATEGORY,
+        alphaRows.category(context, "performanceCategory", PERFORMANCE_CATEGORY,
                 () -> alphaRows.group(PERFORMANCE_CATEGORY, true, PERFORMANCE_FIELDS));
     }
 
@@ -144,6 +144,10 @@ public abstract class SkeletalControlEditorNode extends AnimEditorNode {
         context.addInputPort("source", AnimTypeHandles.POSE_LOCAL)
                 .withDisplayName(Component.translatable("es.node.port.source")).build();
         defineOwnPorts(context);
+        // the settings the author promoted, after the node's own pins as Unreal lists optional ones
+        for (SettingsRows table : tables) {
+            table.definePinnedPorts(context);
+        }
         if (hasAlpha()) {
             // Unreal's FAnimNode_SkeletalControlBase shows Alpha / bEnabled as a pin by default
             // (PinShownByDefault): "go rigid while this is happening" is a thing the graph knows

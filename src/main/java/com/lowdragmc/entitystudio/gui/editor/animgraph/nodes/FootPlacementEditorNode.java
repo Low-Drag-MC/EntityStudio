@@ -58,18 +58,18 @@ public class FootPlacementEditorNode extends SkeletalControlEditorNode {
 
     @Override
     protected void defineOwnCategories(IOptionDefinitionContext context) {
-        SettingsRows.category(context, "settingsCategory", SETTINGS_CATEGORY,
+        rows.category(context, "settingsCategory", SETTINGS_CATEGORY,
                 () -> rows.group(SETTINGS_CATEGORY, false, SETTINGS_FIELDS));
-        SettingsRows.category(context, "legsCategory", LEGS_CATEGORY, () -> new RowListConfigurator<>(
+        rows.category(context, "legsCategory", LEGS_CATEGORY, () -> new RowListConfigurator<>(
                 LEGS_CATEGORY, this::legs, this::setLegs, FootPlacementLegDefinition::new, FootPlacementLegDefinition.class,
                 "es.foot_placement.leg", leg -> leg.fkFootBone.name(), this::previewSkeleton, "es_foot_placement_leg"));
-        SettingsRows.category(context, "plantCategory", PLANT_CATEGORY,
+        rows.category(context, "plantCategory", PLANT_CATEGORY,
                 () -> rows.nestedGroup(PLANT_CATEGORY, true, "plantSettings"));
-        SettingsRows.category(context, "interpolationCategory", INTERPOLATION_CATEGORY,
+        rows.category(context, "interpolationCategory", INTERPOLATION_CATEGORY,
                 () -> rows.nestedGroup(INTERPOLATION_CATEGORY, true, "interpolationSettings"));
-        SettingsRows.category(context, "traceCategory", TRACE_CATEGORY,
+        rows.category(context, "traceCategory", TRACE_CATEGORY,
                 () -> rows.nestedGroup(TRACE_CATEGORY, true, "traceSettings"));
-        SettingsRows.category(context, "pelvisCategory", PELVIS_CATEGORY,
+        rows.category(context, "pelvisCategory", PELVIS_CATEGORY,
                 () -> rows.nestedGroup(PELVIS_CATEGORY, true, "pelvisSettings"));
     }
 

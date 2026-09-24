@@ -199,7 +199,7 @@ public class AnimDynamicsEditorNode extends AnimEditorNode {
         // in the order they were added, so a call order beside CATEGORIES is a second source of
         // truth — and it drifted the moment the list was re-ordered to match Unreal's.
         for (Category category : CATEGORIES) {
-            SettingsRows.category(context, category.optionId(), category.label(), () -> content(category));
+            rows.category(context, category.optionId(), category.label(), () -> content(category));
         }
     }
 

@@ -49,9 +49,9 @@ public class LegIKEditorNode extends SkeletalControlEditorNode {
 
     @Override
     protected void defineOwnCategories(IOptionDefinitionContext context) {
-        SettingsRows.category(context, "settingsCategory", SETTINGS_CATEGORY,
+        rows.category(context, "settingsCategory", SETTINGS_CATEGORY,
                 () -> rows.group(SETTINGS_CATEGORY, false, SETTINGS_FIELDS));
-        SettingsRows.category(context, "legsCategory", LEGS_CATEGORY, () -> new RowListConfigurator<>(
+        rows.category(context, "legsCategory", LEGS_CATEGORY, () -> new RowListConfigurator<>(
                 LEGS_CATEGORY, this::legs, this::setLegs, LegIKDefinition::new, LegIKDefinition.class,
                 "es.leg_ik.leg", leg -> leg.fkFootBone.name(), this::previewSkeleton, "es_leg_ik_leg"));
     }

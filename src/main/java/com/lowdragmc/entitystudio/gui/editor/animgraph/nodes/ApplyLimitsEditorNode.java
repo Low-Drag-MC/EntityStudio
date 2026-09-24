@@ -50,7 +50,7 @@ public class ApplyLimitsEditorNode extends SkeletalControlEditorNode {
 
     @Override
     protected void defineOwnCategories(IOptionDefinitionContext context) {
-        SettingsRows.category(context, "limitsCategory", LIMITS_CATEGORY, () -> new RowListConfigurator<>(
+        alphaRows.category(context, "limitsCategory", LIMITS_CATEGORY, () -> new RowListConfigurator<>(
                 LIMITS_CATEGORY, this::limits, this::setLimits, AngularRangeLimit::new,
                 AngularRangeLimit.class, "es.apply_limits.limit", limit -> limit.bone.name(),
                 this::previewSkeleton, "es_apply_limits_limit"));

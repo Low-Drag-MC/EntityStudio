@@ -24,6 +24,7 @@ import com.lowdragmc.entitystudio.core.animgraph.nodes.LoopMode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.OutputPoseNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.PhasedPlayer;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.SequencePlayerNode;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.SettingsPins;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.SlotNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.SyncRole;
@@ -511,7 +512,7 @@ public final class AnimGraphCompiler {
                 yield new com.lowdragmc.entitystudio.core.animgraph.nodes.SplineIkNode(
                         skeletalControlLinks(index, node, visited, building),
                         node.stringOption("startBone", ""), node.stringOption("endBone", ""), settings,
-                        points, nextStateSlot());
+                        settingsPins(index, node, settings, visited), points, nextStateSlot());
             }
             case NodeTypeIds.LEG_IK -> {
                 var settings = new com.lowdragmc.entitystudio.core.animgraph.control.LegIKSettings();
@@ -519,7 +520,8 @@ public final class AnimGraphCompiler {
                 var legs = rowsOption(node, "legs",
                         com.lowdragmc.entitystudio.core.animgraph.control.LegIKDefinition::parse);
                 yield new com.lowdragmc.entitystudio.core.animgraph.nodes.LegIKNode(
-                        skeletalControlLinks(index, node, visited, building), settings, legs, nextStateSlot());
+                        skeletalControlLinks(index, node, visited, building), settings,
+                        settingsPins(index, node, settings, visited), legs, nextStateSlot());
             }
             case NodeTypeIds.FOOT_PLACEMENT -> {
                 var settings = new com.lowdragmc.entitystudio.core.animgraph.control.FootPlacementSettings();
@@ -535,7 +537,8 @@ public final class AnimGraphCompiler {
                 var warpFeet = rowsOption(node, "feet",
                         com.lowdragmc.entitystudio.core.animgraph.control.StrideWarpingFootDefinition::parse);
                 yield new com.lowdragmc.entitystudio.core.animgraph.nodes.StrideWarpingNode(
-                        skeletalControlLinks(index, node, visited, building), settings, warpFeet,
+                        skeletalControlLinks(index, node, visited, building), settings,
+                        settingsPins(index, node, settings, visited), warpFeet,
                         vectorPin(index, node, "strideDirection", 0f, 0f, -1f, visited),
                         valuePin(index, node, "strideScale", 1f, visited),
                         valuePin(index, node, "locomotionSpeed", 0f, visited), nextStateSlot());
@@ -547,22 +550,26 @@ public final class AnimGraphCompiler {
                 // clip is FOR, and a node without one still warps — it just cannot see past this
                 // frame. Unreal treats its CurrentAnimAsset the same way (a null asset skips the
                 // prediction and nothing else).
+                // wired, the clip comes from a variable each frame, as a Sequence Player's does
+                int aheadLane = assetReferenceLane(index, node, "currentClip",
+                        "an Orientation Warping's Current Clip pin", visited);
                 String ahead = node.stringOption("currentClip", "");
-                int aheadSlot = ahead.isEmpty() ? -1 : clipSlots.computeIfAbsent(ahead, k -> clipSlots.size());
+                int aheadSlot = aheadLane >= 0 || ahead.isEmpty() ? -1 : builder.clipSlot(ahead);
                 yield new com.lowdragmc.entitystudio.core.animgraph.nodes.OrientationWarpingNode(
                         skeletalControlLinks(index, node, visited, building), settings,
+                        settingsPins(index, node, settings, visited),
                         valuePin(index, node, "orientationAngle", 0f, visited),
                         valuePin(index, node, "locomotionAngle", 0f, visited),
                         vectorPin(index, node, "locomotionDirection", 0f, 0f, 0f, visited),
                         vectorPin(index, node, "manualRootMotionVelocity", 0f, 0f, 0f, visited),
-                        aheadSlot, valuePin(index, node, "clipTime", 0f, visited), nextStateSlot());
+                        aheadSlot, aheadLane, valuePin(index, node, "clipTime", 0f, visited), nextStateSlot());
             }
             case NodeTypeIds.LOOK_AT -> {
                 var settings = new com.lowdragmc.entitystudio.core.animgraph.control.LookAtSettings();
                 SettingsOptions.read(node, "", settings);
                 yield new com.lowdragmc.entitystudio.core.animgraph.nodes.LookAtNode(
                         skeletalControlLinks(index, node, visited, building),
-                        node.stringOption("bone", ""), settings,
+                        node.stringOption("bone", ""), settings, settingsPins(index, node, settings, visited),
                         vectorPin(index, node, "lookAtLocation", 1f, 0f, 0f, visited), nextStateSlot());
             }
             case NodeTypeIds.LAYERED_BLEND_PER_BONE -> compileLayeredBlend(index, node, visited, building);
@@ -740,6 +747,31 @@ public final class AnimGraphCompiler {
             return ValuePin.constant(authored);
         }
         return valuePin(index, node, id, authored, visited);
+    }
+
+    /**
+     * The settings-table fields an author pinned <b>and wired</b>, for the node to write into its
+     * instance's copy each update ({@link SettingsPins}). Call after {@link SettingsOptions#read}:
+     * the table's values are what a pin falls back to.
+     *
+     * <p>A pinned field with no wire is not here and needs nothing — the front-end copied its port's
+     * constant over the option, so the read already has it.
+     */
+    private SettingsPins settingsPins(GraphIndex index, IRNode node, Object settings, Set<UUID> visited) {
+        List<SettingsPins.Entry> entries = new ArrayList<>();
+        for (java.lang.reflect.Field field : settings.getClass().getFields()) {
+            if (!SettingsOptions.isPinnable(field) || index.singleIncoming(node.id(), field.getName(), report) == null) {
+                continue;
+            }
+            try {
+                float authored = field.getType() == boolean.class
+                        ? (field.getBoolean(settings) ? 1f : 0f) : field.getFloat(settings);
+                entries.add(new SettingsPins.Entry(valuePin(index, node, field.getName(), authored, visited), field));
+            } catch (IllegalAccessException e) {
+                throw new IllegalStateException("cannot read " + field.getName(), e);
+            }
+        }
+        return entries.isEmpty() ? SettingsPins.NONE : new SettingsPins(entries);
     }
 
     /**

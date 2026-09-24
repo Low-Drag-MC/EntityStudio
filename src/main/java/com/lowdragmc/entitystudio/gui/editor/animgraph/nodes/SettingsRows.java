@@ -1,12 +1,14 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 
 import com.lowdragmc.entitystudio.core.animgraph.compile.SettingsOptions;
+import com.lowdragmc.entitystudio.core.animgraph.control.PinShownByDefault;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.blend.BlendCurve;
 import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
 import com.lowdragmc.entitystudio.gui.editor.configurator.BlendCurveConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.BoneNameConfigurator;
+import com.lowdragmc.entitystudio.runtime.script.PinnableValue;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorAccessors;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.accessors.IConfiguratorAccessor;
@@ -19,6 +21,8 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
+import com.mojang.serialization.Codec;
 import net.minecraft.network.chat.Component;
 import org.joml.Vector3f;
 
@@ -26,7 +30,11 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -59,6 +67,10 @@ final class SettingsRows {
 
     private final AnimEditorNode node;
     private final Object defaults;
+    /** Fields an author may pin ({@link SettingsOptions#isPinnable}), by option id, as defined. */
+    private final Map<String, Field> pinnable = new LinkedHashMap<>();
+    /** Everything else this table defined — leaves Unreal would never pin, and category headers. */
+    private final Set<String> unpinnable = new HashSet<>();
 
     /**
      * @param node     the node the options live on — read through {@link AnimEditorNode#rawOption},
@@ -69,6 +81,14 @@ final class SettingsRows {
     SettingsRows(AnimEditorNode node, Object defaults) {
         this.node = node;
         this.defaults = defaults;
+        if (node != null) {
+            node.tables.add(this);
+        }
+    }
+
+    /** See {@link AnimEditorNode#isUnpinnableTableOption}. */
+    boolean isUnpinnable(String optionId) {
+        return unpinnable.contains(optionId);
     }
 
     // ---- the ids
@@ -157,6 +177,22 @@ final class SettingsRows {
             throw new IllegalStateException("no option type for " + owner.getClass().getSimpleName()
                     + "." + field.getName() + ": " + type);
         }
+        if (SettingsOptions.isPinnable(field)) {
+            // ⚠️ Numbers and flags at the top of the table only: a pin is an ExprProgram over floats,
+            // and SettingsPins writes the instance's copy one top-level field at a time
+            if (!prefix.isEmpty() || (type != float.class && type != boolean.class)) {
+                throw new IllegalStateException(owner.getClass().getSimpleName() + "." + field.getName()
+                        + " is marked pinnable but only a top-level float or boolean can be a pin");
+            }
+            pinnable.put(id, field);
+            context.addOption(id, handle)
+                    .withDisplayName(Component.translatable(configurableOf(field).name()))
+                    .withCodec(type == float.class ? PinnableValue.codec(Codec.FLOAT) : PinnableValue.codec(Codec.BOOL))
+                    .withDefaultValue(new PinnableValue<>(field.isAnnotationPresent(PinShownByDefault.class), initial))
+                    .showInInspectorOnly().withoutConfigurator().build();
+            return;
+        }
+        unpinnable.add(id);
         var builder = context.addOption(id, handle)
                 .withDisplayName(Component.translatable(configurableOf(field).name()))
                 .withDefaultValue(initial)
@@ -195,12 +231,26 @@ final class SettingsRows {
     }
 
     /**
+     * The input ports of the fields the author has pinned, seeded with the value each held — call
+     * from {@code onDefinePorts}, after {@link #defineOptions} has run for the table.
+     */
+    void definePinnedPorts(IPortDefinitionContext context) {
+        for (var entry : pinnable.entrySet()) {
+            Field field = entry.getValue();
+            PinnableOptions.definePort(context, node, entry.getKey(),
+                    field.getType() == boolean.class ? TypeHandles.BOOL : TypeHandles.FLOAT,
+                    defaultOf(field, defaults), Component.translatable(configurableOf(field).name()));
+        }
+    }
+
+    /**
      * One category of the Inspector: an option that carries no value, whose display name is the
      * group's title and whose configurable is the group itself. The tooltip key is the label's
      * plus {@code .tips}.
      */
-    static void category(IOptionDefinitionContext context, String optionId, String label,
-                         Supplier<Configurator> content) {
+    void category(IOptionDefinitionContext context, String optionId, String label,
+                  Supplier<Configurator> content) {
+        unpinnable.add(optionId);
         context.addOption(optionId, TypeHandles.STRING)
                 .withDisplayName(Component.translatable(label))
                 .withTooltips(Tooltips.of(label + ".tips"))
@@ -305,7 +355,18 @@ final class SettingsRows {
         // ⚠️ Not optional. "Every setting has no tips, so I have no idea what any of them do" is what
         // the first of these panels was reported as, and a property whose @Configurable has none fails
         // the guard test rather than shipping as a row with a number in it.
-        return row.setTips(configurable.tips());
+        row.setTips(configurable.tips());
+        if (SettingsOptions.isPinnable(field)) {
+            // re-defined, not set: pinning is what grows the port
+            PinnableOptions.attachToggle(List.of(row), id, PinnableValue.isPinned(node.rawPinnableOption(id)),
+                    pinned -> {
+                        if (node.getNodeModel() instanceof NodeModel model
+                                && node.rawPinnableOption(id) instanceof PinnableValue<?> held) {
+                            AnimEditorNode.writeOption(model, id, held.withPin(pinned));
+                        }
+                    });
+        }
+        return row;
     }
 
     /** The option's value, or the field's default when the option has never been written. */
@@ -320,9 +381,13 @@ final class SettingsRows {
      * <p>setOptions, not writeOptions: nothing here can change the ports, and re-defining the node
      * is what rebuilds its element — which takes the keyboard away from the field being typed in.
      */
+    @SuppressWarnings({"unchecked", "rawtypes"})
     private void write(String id, Object value) {
         if (node.getNodeModel() instanceof NodeModel model) {
-            AnimEditorNode.setOptions(model, java.util.Map.of(id, value));
+            // a pinnable setting keeps its Pin switch where it was — the row edits the value inside
+            Object stored = node.rawPinnableOption(id) instanceof PinnableValue held
+                    ? held.withValue(value) : value;
+            AnimEditorNode.setOptions(model, java.util.Map.of(id, stored));
         }
     }
 

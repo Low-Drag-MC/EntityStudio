@@ -60,10 +60,21 @@ public final class PinnableOptions {
                                   TypeHandle valueHandle, T fallback, Codec<T> valueCodec,
                                   Component displayName,
                                   BiFunction<Supplier<T>, Consumer<T>, IConfigurable> editor) {
+        define(context, id, valueHandle, fallback, valueCodec, displayName, false, editor);
+    }
+
+    /**
+     * The same, for a setting that starts <b>pinned</b> — Unreal's {@code PinShownByDefault}, where
+     * {@link #define} is its {@code PinHiddenByDefault}.
+     */
+    public static <T> void define(IOptionDefinitionContext context, String id,
+                                  TypeHandle valueHandle, T fallback, Codec<T> valueCodec,
+                                  Component displayName, boolean pinnedByDefault,
+                                  BiFunction<Supplier<T>, Consumer<T>, IConfigurable> editor) {
         context.addOption(id, valueHandle)
                 .withDisplayName(displayName)
                 .withCodec(PinnableValue.codec(valueCodec))
-                .withDefaultValue(PinnableValue.of(fallback))
+                .withDefaultValue(new PinnableValue<>(pinnedByDefault, fallback))
                 .withConfigurable((value, type) ->
                         IConfigurable.create(group -> buildRow(group, id, value, fallback, editor)))
                 .showInInspectorOnly()
@@ -105,6 +116,22 @@ public final class PinnableOptions {
         if (rows.isEmpty()) {
             return;
         }
+        attachToggle(rows, id, held.get().pin(), pinned -> {
+            value.setValue(held.get().withPin(pinned));
+            // ⚠️ A raw element, not a Configurator, so nothing else fires the change event the
+            // option's listener hangs off — and without that the node never re-defines, so the port
+            // the author just asked for does not appear.
+            value.notifyValueChanged();
+        });
+        rows.forEach(group::addConfigurator);
+    }
+
+    /**
+     * The toggle itself, put into the first of {@code rows} — which a settings table's row
+     * ({@code SettingsRows}) needs as much as a setting declared here does. Pinned, the rows' editors
+     * are hidden and the toggle stays.
+     */
+    static void attachToggle(List<Configurator> rows, String id, boolean pinned, Consumer<Boolean> onToggle) {
         Configurator row = rows.getFirst();
         Toggle toggle = new Toggle();
         toggle.noText();
@@ -115,7 +142,7 @@ public final class PinnableOptions {
         });
         toggle.style(style -> style.appendTooltips(Component.translatable("es.node.option.pin"),
                 Component.translatable("es.node.option.pin.tip")));
-        toggle.setOn(held.get().pin(), false);
+        toggle.setOn(pinned, false);
         // between the editor and the help icon — the editor is what gets hidden, so the toggle has
         // to be its sibling. indexOf is -1 for a row that has no tip, and List#add would throw.
         int before = row.lineContainer.getChildren().indexOf(row.tip);
@@ -125,22 +152,16 @@ public final class PinnableOptions {
             row.lineContainer.addChildAt(toggle, before);
         }
 
-        Runnable syncRow = () -> {
-            boolean pinned = held.get().pin();
+        Consumer<Boolean> syncRows = on -> {
             for (Configurator configurator : rows) {
-                configurator.inlineContainer.setDisplay(!pinned);
+                configurator.inlineContainer.setDisplay(!on);
             }
         };
-        toggle.setOnToggleChanged(pinned -> {
-            value.setValue(held.get().withPin(pinned));
-            // ⚠️ A raw element, not a Configurator, so nothing else fires the change event the
-            // option's listener hangs off — and without that the node never re-defines, so the port
-            // the author just asked for does not appear.
-            value.notifyValueChanged();
-            syncRow.run();
+        toggle.setOnToggleChanged(on -> {
+            onToggle.accept(on);
+            syncRows.accept(on);
         });
-        syncRow.run();
-        rows.forEach(group::addConfigurator);
+        syncRows.accept(pinned);
     }
 
     @SuppressWarnings("unchecked")

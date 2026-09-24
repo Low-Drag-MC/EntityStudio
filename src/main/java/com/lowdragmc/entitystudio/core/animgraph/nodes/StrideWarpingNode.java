@@ -64,9 +64,10 @@ public final class StrideWarpingNode extends SkeletalControlNode<StrideWarpingNo
     private final ValuePin strideScale;
     private final ValuePin locomotionSpeed;
 
-    public StrideWarpingNode(Links links, StrideWarpingSettings settings, List<StrideWarpingFootDefinition> feet,
-                             VectorPin strideDirection, ValuePin strideScale, ValuePin locomotionSpeed, int stateSlot) {
-        super(links, stateSlot);
+    public StrideWarpingNode(Links links, StrideWarpingSettings settings, SettingsPins pins,
+                             List<StrideWarpingFootDefinition> feet, VectorPin strideDirection,
+                             ValuePin strideScale, ValuePin locomotionSpeed, int stateSlot) {
+        super(links, settings, pins, stateSlot);
         this.settings = settings;
         this.feet = List.copyOf(feet);
         this.strideDirection = strideDirection;
@@ -234,6 +235,7 @@ public final class StrideWarpingNode extends SkeletalControlNode<StrideWarpingNo
     @Override
     protected void evaluateSkeletalControl(AnimGraphInstance instance, Skeleton skeleton, Bound s,
                                            ModelPose model, LocalPose local, BoneTransforms out) {
+        StrideWarpingSettings settings = settings(s);
         float dt = s.cachedDeltaTime;
         s.cachedDeltaTime = 0f;
         s.warped = false;

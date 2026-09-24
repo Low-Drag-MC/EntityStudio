@@ -896,6 +896,38 @@ MUTATIONS = [
      SPLINE_NODE,
      "            s.rotationKeys[i].set(s.pointBindRotation[i]);",
      "            s.rotationKeys[i].set(s.boneBindRotation[Math.min(i, s.boneCount - 1)]);"),
+    # ---- pinned settings (Unreal's PinHiddenByDefault on a controller's property) ----
+    (LOOK,
+     "a wired setting is written into the compiled node's settings, which every instance shares",
+     CORE + "nodes/SettingsPins.java",
+     "        if (entries.isEmpty() || settings == null) {\n            return settings;\n        }",
+     "        if (true) {\n            return settings;\n        }"),
+    ([LOOK, ORIENT_SUITE],
+     "a wired number is never written, so the setting's own value stands",
+     CORE + "nodes/SettingsPins.java",
+     "                    entry.field().setFloat(settings, value);",
+     "                    entry.field().getFloat(settings);"),
+    (LOOK,
+     "the compiler never looks for a wired setting",
+     COMPILER,
+     "            if (!SettingsOptions.isPinnable(field) || index.singleIncoming(node.id(), field.getName(), report) == null) {",
+     "            if (true || index.singleIncoming(node.id(), field.getName(), report) == null) {"),
+    (LOOK,
+     "Look At solves with its compiled settings, so a wired clamp changes nothing",
+     LOOK_NODE,
+     "        LookAtSettings settings = settings(s);\n        int joint = s.bone.index();",
+     "        int joint = s.bone.index();"),
+    (ORIENT_SUITE,
+     "Orientation Warping splits the turn with its compiled alpha, so a wired one changes nothing",
+     ORIENT_NODE,
+     "        OrientationWarpingSettings settings = settings(s);\n        float dt = s.deltaSeconds;",
+     "        float dt = s.deltaSeconds;"),
+    (ORIENT_SUITE,
+     "a wire into Current Clip is not read, so a Float on it compiles into a warp that never looks ahead",
+     COMPILER,
+     "                int aheadLane = assetReferenceLane(index, node, \"currentClip\",\n"
+     "                        \"an Orientation Warping's Current Clip pin\", visited);",
+     "                int aheadLane = -1;"),
 ]
 
 # label, path, old, new — each is one full GameTest run
@@ -942,6 +974,11 @@ UITEST_MUTATIONS = [
      CORE + "nodes/OrientationWarpingNode.java",
      "        axisVector(settings.rotationAxis, s.axis).negate();",
      "        axisVector(settings.rotationAxis, s.axis);"),
+    ("es_abp_pin",
+     "a skeletal control's settings row has no Pin switch",
+     ROWS,
+     "        if (SettingsOptions.isPinnable(field)) {\n            // re-defined, not set: pinning is what grows the port",
+     "        if (false) {\n            // re-defined, not set: pinning is what grows the port"),
 ]
 
 GAMETEST_MUTATIONS = [
@@ -1010,6 +1047,23 @@ GAMETEST_MUTATIONS = [
      EDITOR + "animgraph/nodes/LookAtEditorNode.java",
      "        refs.add(new BoneRef(\"lookAtTarget\", \"es.look_at.look_at_target\", boneOption(\"lookAtTarget\")));\n",
      ""),
+    # ---- pinned settings ----
+    ("a pinned settings field grows no port",
+     CONTROL_EDITOR,
+     "            table.definePinnedPorts(context);\n",
+     ""),
+    ("no settings field is ever pinnable",
+     OPTIONS,
+     "        return field.isAnnotationPresent(PinHiddenByDefault.class) || field.isAnnotationPresent(PinShownByDefault.class);",
+     "        return false;"),
+    ("a table forgets which of its options are not pinnable, so the pin-decision guard cannot see them",
+     ROWS,
+     "        unpinnable.add(id);\n        var builder = context.addOption(id, handle)",
+     "        var builder = context.addOption(id, handle)"),
+    ("Current Clip starts unpinned, where Unreal's is shown by default",
+     EDITOR + "animgraph/nodes/OrientationWarpingEditorNode.java",
+     "                Component.translatable(\"es.orientation_warping.current_clip\"), true,",
+     "                Component.translatable(\"es.orientation_warping.current_clip\"), false,"),
 ]
 
 

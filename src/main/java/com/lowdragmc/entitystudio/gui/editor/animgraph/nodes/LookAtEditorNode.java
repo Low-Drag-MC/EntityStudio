@@ -54,9 +54,9 @@ public class LookAtEditorNode extends SkeletalControlEditorNode {
 
     @Override
     protected void defineOwnCategories(IOptionDefinitionContext context) {
-        SettingsRows.category(context, "targetCategory", TARGET_CATEGORY,
+        rows.category(context, "targetCategory", TARGET_CATEGORY,
                 () -> rows.group(TARGET_CATEGORY, false, TARGET_FIELDS));
-        SettingsRows.category(context, "controlCategory", CONTROL_CATEGORY,
+        rows.category(context, "controlCategory", CONTROL_CATEGORY,
                 () -> rows.group(CONTROL_CATEGORY, false, CONTROL_FIELDS));
     }
 

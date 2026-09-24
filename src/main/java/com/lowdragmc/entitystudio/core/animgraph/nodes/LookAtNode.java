@@ -40,8 +40,9 @@ public final class LookAtNode extends SkeletalControlNode<LookAtNode.Bound> {
     private final LookAtSettings settings;
     private final VectorPin lookAtLocation;
 
-    public LookAtNode(Links links, String boneToModify, LookAtSettings settings, VectorPin lookAtLocation, int stateSlot) {
-        super(links, stateSlot);
+    public LookAtNode(Links links, String boneToModify, LookAtSettings settings, SettingsPins pins,
+                      VectorPin lookAtLocation, int stateSlot) {
+        super(links, settings, pins, stateSlot);
         this.boneToModify = boneToModify;
         this.settings = settings;
         this.lookAtLocation = lookAtLocation;
@@ -138,6 +139,7 @@ public final class LookAtNode extends SkeletalControlNode<LookAtNode.Bound> {
 
     @Override
     protected void updateInternal(AnimGraphInstance instance, Bound s, float dt) {
+        LookAtSettings settings = settings(s);
         lookAtLocation.eval(instance, s.location);
         s.accumulatedInterpolationTime = Math.max(0f,
                 Math.min(s.accumulatedInterpolationTime + dt, settings.interpolationTime));
@@ -146,6 +148,7 @@ public final class LookAtNode extends SkeletalControlNode<LookAtNode.Bound> {
     @Override
     protected void evaluateSkeletalControl(AnimGraphInstance instance, Skeleton skeleton, Bound s,
                                            ModelPose model, LocalPose local, BoneTransforms out) {
+        LookAtSettings settings = settings(s);
         int joint = s.bone.index();
         Matrix4f bone = model.matrix(joint);
         bone.getTranslation(s.boneLocation);

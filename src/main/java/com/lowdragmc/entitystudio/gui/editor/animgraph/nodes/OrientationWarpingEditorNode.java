@@ -9,6 +9,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
+import com.mojang.serialization.Codec;
 import net.minecraft.network.chat.Component;
 import org.joml.Vector3f;
 
@@ -83,35 +84,34 @@ public class OrientationWarpingEditorNode extends SkeletalControlEditorNode {
         // frame it is on. ⚠️ It needs a row of its own: an option with neither a pin nor a
         // configurator is one an author can never set, and targetTime, preferFutureRootMotion and
         // the whole look-ahead branch are reachable only through it.
-        context.addOption("currentClip", TypeHandles.STRING)
-                .withDisplayName(Component.empty())
-                .withDefaultValue("")
-                .withConfigurable((value, type) -> com.lowdragmc.lowdraglib2.configurator.IConfigurable.create(group ->
+        //
+        // A pin from the start, as Unreal's is (PinShownByDefault): the clip a warp looks ahead in
+        // is usually whichever one is playing, which only the graph knows.
+        PinnableOptions.define(context, "currentClip", TypeHandles.STRING, "", Codec.STRING,
+                Component.translatable("es.orientation_warping.current_clip"), true,
+                (get, set) -> com.lowdragmc.lowdraglib2.configurator.IConfigurable.create(group ->
                         group.addConfigurator(new com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator<>(
-                                "es.orientation_warping.current_clip",
-                                () -> value.getValue() instanceof String s ? s : "",
-                                value::setValue,
+                                "", get, set,
                                 com.lowdragmc.entitystudio.gui.editor.resource.ClipResource.INSTANCE,
                                 com.lowdragmc.entitystudio.core.clip.Clip.class,
-                                ref -> com.lowdragmc.lowdraglib2.gui.texture.Icons.FILE))))
-                .showInInspectorOnly().build();
+                                ref -> com.lowdragmc.lowdraglib2.gui.texture.Icons.FILE))));
     }
 
     @Override
     protected void defineOwnCategories(IOptionDefinitionContext context) {
-        SettingsRows.category(context, "settingsCategory", SETTINGS_CATEGORY,
+        rows.category(context, "settingsCategory", SETTINGS_CATEGORY,
                 () -> rows.group(SETTINGS_CATEGORY, false, SETTINGS_FIELDS));
-        SettingsRows.category(context, "spineCategory", SPINE_CATEGORY, () -> new RowListConfigurator<>(
+        rows.category(context, "spineCategory", SPINE_CATEGORY, () -> new RowListConfigurator<>(
                 SPINE_CATEGORY, this::spineBones, this::setSpineBones, WarpBoneRow::new,
                 WarpBoneRow.class, "es.orientation_warping.spine_bone", row -> row.bone.name(),
                 this::previewSkeleton, "es_orientation_warping_spine"));
-        SettingsRows.category(context, "feetCategory", FEET_CATEGORY, () -> new RowListConfigurator<>(
+        rows.category(context, "feetCategory", FEET_CATEGORY, () -> new RowListConfigurator<>(
                 FEET_CATEGORY, this::ikFootBones, this::setIkFootBones, WarpBoneRow::new,
                 WarpBoneRow.class, "es.orientation_warping.ik_foot_bone", row -> row.bone.name(),
                 this::previewSkeleton, "es_orientation_warping_foot"));
-        SettingsRows.category(context, "interpCategory", INTERP_CATEGORY,
+        rows.category(context, "interpCategory", INTERP_CATEGORY,
                 () -> rows.group(INTERP_CATEGORY, true, INTERP_FIELDS));
-        SettingsRows.category(context, "experimentalCategory", EXPERIMENTAL_CATEGORY,
+        rows.category(context, "experimentalCategory", EXPERIMENTAL_CATEGORY,
                 () -> rows.group(EXPERIMENTAL_CATEGORY, true, EXPERIMENTAL_FIELDS));
     }
 
@@ -129,6 +129,10 @@ public class OrientationWarpingEditorNode extends SkeletalControlEditorNode {
         context.addInputPort("manualRootMotionVelocity", AnimTypeHandles.VECTOR)
                 .withDisplayName(Component.translatable("es.node.port.manual_root_motion_velocity"))
                 .withDefaultValue(new Vector3f()).build();
+        PinnableOptions.definePort(context, this, "currentClip",
+                com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles.of(
+                        com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.CLIP), "",
+                Component.translatable("es.orientation_warping.current_clip"));
         context.addInputPort("clipTime", TypeHandles.FLOAT)
                 .withDisplayName(Component.translatable("es.node.port.clip_time"))
                 .withDefaultValue(0f).build();

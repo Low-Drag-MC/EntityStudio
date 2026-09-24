@@ -60,19 +60,22 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
      * looking for what is playing, because a graph knows and a bone controller does not.
      */
     private final int clipSlot;
+    /** The reference lane the clip comes from when its pin is wired to a variable, or {@code -1}. */
+    private final int clipRefIndex;
     private final ValuePin clipTime;
 
-    public OrientationWarpingNode(Links links, OrientationWarpingSettings settings,
+    public OrientationWarpingNode(Links links, OrientationWarpingSettings settings, SettingsPins pins,
                                   ValuePin orientationAngle, ValuePin locomotionAngle,
                                   VectorPin locomotionDirection, VectorPin manualRootMotionVelocity,
-                                  int clipSlot, ValuePin clipTime, int stateSlot) {
-        super(links, stateSlot);
+                                  int clipSlot, int clipRefIndex, ValuePin clipTime, int stateSlot) {
+        super(links, settings, pins, stateSlot);
         this.settings = settings;
         this.orientationAngle = orientationAngle;
         this.locomotionAngle = locomotionAngle;
         this.locomotionDirection = locomotionDirection;
         this.manualRootMotionVelocity = manualRootMotionVelocity;
         this.clipSlot = clipSlot;
+        this.clipRefIndex = clipRefIndex;
         this.clipTime = clipTime;
     }
 
@@ -111,6 +114,9 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
         float counterCompensateTargetRad;
         /** Unreal's {@code bIsFirstUpdate}: the first frame snaps rather than interpolating. */
         boolean firstUpdate = true;
+        /** The wired clip's name as last resolved, and what it resolved to — looked up only when it changes. */
+        String drivenRef = "";
+        Clip drivenClip;
 
         // ---- readouts, for the gizmo and the tests
         float targetAngleRad;
@@ -349,6 +355,7 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
     @Override
     protected void evaluateSkeletalControl(AnimGraphInstance instance, Skeleton skeleton, Bound s,
                                            ModelPose model, LocalPose local, BoneTransforms out) {
+        OrientationWarpingSettings settings = settings(s);
         float dt = s.deltaSeconds;
         // ⚠️⚠️⚠️ NEGATED, and this is the whole reason the node turns the way a player expects.
         //
@@ -414,6 +421,7 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
      * where the body is going, and the root motion re-aimed by it on the way out.
      */
     private float graphAngle(AnimGraphInstance instance, Bound s, float dt) {
+        OrientationWarpingSettings settings = settings(s);
         instance.peekRootMotion(s.rootMotion);
         if (settings.useManualRootMotionVelocity) {
             manualRootMotionVelocity.eval(instance, s.delta).mul(dt);
@@ -462,10 +470,11 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
      * Whichever of now and {@code TargetTime} ahead needs the smaller warp wins.
      */
     private float preferFutureRootMotion(AnimGraphInstance instance, Bound s, float target) {
-        if (settings.targetTime <= 0f || clipSlot < 0) {
+        OrientationWarpingSettings settings = settings(s);
+        if (settings.targetTime <= 0f || (clipSlot < 0 && clipRefIndex < 0)) {
             return target;
         }
-        Clip clip = instance.binding().clip(clipSlot);
+        Clip clip = clipRefIndex >= 0 ? drivenClip(instance, s) : instance.binding().clip(clipSlot);
         if (clip == null || clip.rootMotion() == null) {
             return target;
         }
@@ -484,6 +493,19 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
             return futureError;
         }
         return target;
+    }
+
+    /** The clip a variable names this frame — the same lookup a Sequence Player with a wired clip makes. */
+    @org.jetbrains.annotations.Nullable
+    private Clip drivenClip(AnimGraphInstance instance, Bound s) {
+        Object ref = instance.getRef(clipRefIndex);
+        String name = ref instanceof String text ? text : "";
+        if (!name.equals(s.drivenRef)) {
+            s.drivenRef = name;
+            AnimGraphBinding.BoundClip bound = instance.binding().dynamicClip(name);
+            s.drivenClip = bound == null ? null : bound.clip();
+        }
+        return s.drivenClip;
     }
 
     /**

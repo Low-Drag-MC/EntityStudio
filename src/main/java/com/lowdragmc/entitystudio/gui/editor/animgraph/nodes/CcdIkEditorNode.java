@@ -55,9 +55,9 @@ public class CcdIkEditorNode extends SkeletalControlEditorNode {
 
     @Override
     protected void defineOwnCategories(IOptionDefinitionContext context) {
-        SettingsRows.category(context, "effectorCategory", EFFECTOR_CATEGORY,
+        rows.category(context, "effectorCategory", EFFECTOR_CATEGORY,
                 () -> rows.group(EFFECTOR_CATEGORY, false, EFFECTOR_FIELDS));
-        SettingsRows.category(context, "solverCategory", SOLVER_CATEGORY,
+        rows.category(context, "solverCategory", SOLVER_CATEGORY,
                 () -> rows.group(SOLVER_CATEGORY, false, SOLVER_FIELDS));
     }
 

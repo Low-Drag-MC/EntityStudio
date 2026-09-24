@@ -40,6 +40,8 @@ class OrientationWarpingNodeTest {
     private static final float SIN60 = (float) Math.sin(Math.toRadians(60));
     private static final float COS60 = (float) Math.cos(Math.toRadians(60));
     private static final String ANGLE_VAR = "Angle";
+    private static final com.lowdragmc.entitystudio.core.animgraph.ir.VarType CLIP_REF =
+            com.lowdragmc.entitystudio.core.animgraph.ir.VarType.reference("test:warp_clip", "Clip", String.class, 0);
 
     @Test
     void theRootTurnsAndTheSpineTurnsItBackSoTheChestStillFacesForward() {
@@ -195,6 +197,56 @@ class OrientationWarpingNodeTest {
         half.warp(Map.of("pin.orientationAngle", 90f, "distributedBoneOrientationAlpha", 0.5f));
         assertVector(R2, 0f, -R2, half.forward(half.pose(), "root"),
                 "half of it on the body puts the root half way round");
+    }
+
+    /**
+     * The same split, <b>wired</b>: Unreal's {@code DistributedBoneOrientationAlpha} is
+     * {@code PinHiddenByDefault}, and a pinned one reads the variable every update, over whatever the
+     * option says — here 0, which would leave the root where it is.
+     */
+    @Test
+    void aWiredAlphaIsReadFromTheVariableEachUpdate() {
+        Graph g = new Graph();
+        g.g.var("Split", com.lowdragmc.entitystudio.core.animgraph.ir.VarType.FLOAT, 1f);
+        IRNode split = g.g.add(NodeTypeIds.VAR_GET, opts("var", "Split"));
+        IRNode warp = g.warp(Map.of("pin.orientationAngle", 90f, "distributedBoneOrientationAlpha", 0f));
+        g.g.wire(split, "out", warp, "distributedBoneOrientationAlpha");
+        assertVector(1f, 0f, 0f, g.forward(g.pose(), "root"), "the variable's 1, not the option's 0");
+
+        g.instance.setFloat(g.instance.paramIndex("Split"), 0.5f);
+        assertVector(R2, 0f, -R2, g.forward(g.pose(), "root"), "and the next update follows it to 0.5");
+    }
+
+    /**
+     * Unreal's {@code CurrentAnimAsset} is a pin, and here it takes the same thing a Sequence
+     * Player's clip pin does — a Clip variable, read as a reference lane — and refuses anything else
+     * rather than compiling a warp that silently never looks ahead.
+     */
+    @Test
+    void theCurrentClipPinTakesAClipVariableAndNothingElse() {
+        GB byVariable = new GB(IRGraph.ANIMGRAPH);
+        byVariable.varRef("Playing", CLIP_REF);
+        IRNode out = byVariable.add(NodeTypeIds.OUTPUT_POSE);
+        IRNode play = byVariable.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "a"));
+        IRNode warp = byVariable.add(NodeTypeIds.ORIENTATION_WARPING, opts("spineBones", "bone=spine_01"));
+        IRNode playing = byVariable.add(NodeTypeIds.VAR_GET, opts("var", "Playing"));
+        byVariable.wire(play, "pose", warp, "source");
+        byVariable.wire(playing, "out", warp, "currentClip");
+        byVariable.wire(warp, "pose", out, "result");
+        CompileResult wired = AnimGraphCompiler.compile(byVariable.build());
+        assertTrue(wired.success(), () -> "a Clip variable is what the pin takes: " + wired.report().messages());
+
+        GB byNumber = new GB(IRGraph.ANIMGRAPH);
+        byNumber.var("Speed", com.lowdragmc.entitystudio.core.animgraph.ir.VarType.FLOAT, 0f);
+        IRNode out2 = byNumber.add(NodeTypeIds.OUTPUT_POSE);
+        IRNode play2 = byNumber.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "a"));
+        IRNode warp2 = byNumber.add(NodeTypeIds.ORIENTATION_WARPING, opts("spineBones", "bone=spine_01"));
+        IRNode speed = byNumber.add(NodeTypeIds.VAR_GET, opts("var", "Speed"));
+        byNumber.wire(play2, "pose", warp2, "source");
+        byNumber.wire(speed, "out", warp2, "currentClip");
+        byNumber.wire(warp2, "pose", out2, "result");
+        CompileResult refused = AnimGraphCompiler.compile(byNumber.build());
+        assertFalse(refused.report().errors().isEmpty(), "a Float on the clip pin is reported, not ignored");
     }
 
     @Test

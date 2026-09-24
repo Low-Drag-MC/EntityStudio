@@ -526,8 +526,8 @@ RIDE_MUTATIONS = [
 
     ("the rows carry no tooltip, so an author cannot tell what any of them do",
      EDITOR + "animgraph/nodes/SettingsRows.java",
-     "        return row.setTips(configurable.tips());",
-     "        return row;"),
+     "        row.setTips(configurable.tips());\n",
+     "        // row.setTips(configurable.tips());\n"),
 
     # Unreal outlines every body with its own box; ours drew a fixed little cross, which said nothing
     # about the thickness that decides both the inertia and the standoff from a limit.

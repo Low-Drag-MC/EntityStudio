@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.animgraph.compile;
 
+import com.lowdragmc.entitystudio.core.animgraph.control.PinHiddenByDefault;
+import com.lowdragmc.entitystudio.core.animgraph.control.PinShownByDefault;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.blend.BlendCurve;
 import com.lowdragmc.entitystudio.core.skeleton.BoneName;
@@ -65,6 +67,15 @@ public final class SettingsOptions {
             }
         }
         return false;
+    }
+
+    /**
+     * Whether an author may promote this field to a pin — it carries Unreal's metadata for it
+     * ({@link PinHiddenByDefault} / {@link PinShownByDefault}). A field without either can never be
+     * one, which is Unreal's rule too.
+     */
+    public static boolean isPinnable(Field field) {
+        return field.isAnnotationPresent(PinHiddenByDefault.class) || field.isAnnotationPresent(PinShownByDefault.class);
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})

@@ -48,6 +48,7 @@ public final class StrideWarpingSettings {
      */
     @Configurable(name = "es.stride_warping.min_root_motion_speed", tips = "es.stride_warping.min_root_motion_speed.tips")
     @ConfigNumber(range = {0.0001, 10}, wheel = 0.01)
+    @PinHiddenByDefault
     public float minRootMotionSpeedThreshold = 0.1f;
 
     /** Unreal's {@code bDisableIfMissingRootMotion}: in Graph mode, do nothing at all rather than warp a clip that carries no root motion. */

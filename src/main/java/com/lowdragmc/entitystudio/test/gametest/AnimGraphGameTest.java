@@ -292,6 +292,65 @@ public final class AnimGraphGameTest {
     }
 
     /**
+     * <b>A skeletal control's settings row can be pinned and wired</b> — Unreal's
+     * {@code PinHiddenByDefault} on a bone controller's property, here Look At's {@code LookAtClamp}.
+     *
+     * <p>From the editor node down: the setting starts unpinned with no port; pinned, the node grows
+     * one; wired to a variable, the compiled node reads the variable into the instance's settings —
+     * 30 from the variable where the setting itself holds 120. And Unreal's {@code PinShownByDefault}
+     * ones (Orientation Warping's Target Time and Current Anim Asset) are ports from the start.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aSkeletalControlSettingCanBePinnedAndWired(GameTestHelper helper) {
+        AnimGraph main = new AnimGraph(true);
+        AnimationBlueprint blueprint = blueprint(main);
+        var clampVar = blueprint.addVariable(VarType.FLOAT);
+        blueprint.renameVariable(clampVar, "Clamp");
+        EsVariableDefaults.set(clampVar, 30f);
+        blueprint.refreshVariableTypedNodes();
+
+        var player = addNode(main.graphModel, SequencePlayerEditorNode.class);
+        setOption(player, "clip", "a");
+        var look = addNode(main.graphModel,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LookAtEditorNode.class, new Vector2f(200, 0));
+        assertTrue(helper, "unpinned, the setting has no port", inputPort(look, "lookAtClamp") == null);
+        setOption(look, "bone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("spine"));
+        setOption(look, "lookAtClamp", new com.lowdragmc.entitystudio.runtime.script.PinnableValue<>(true, 120f));
+        look.defineNode();
+        assertTrue(helper, "pinned, it is a float port", inputPort(look, "lookAtClamp") != null);
+        NodeModel clamp = addNode(main.graphModel, GetVariableEditorNodes.GetFloat.class, new Vector2f(0, 200));
+        setOption(clamp, "var", "Clamp");
+        wire(main.graphModel, player, "pose", look, "source");
+        wire(main.graphModel, clamp, "out", look, "lookAtClamp");
+        wire(main.graphModel, look, "pose", findCustom(main.graphModel, OutputPoseEditorNode.class), "result");
+
+        CompiledAnimGraph compiled = compile(helper, blueprint, "wired look-at clamp");
+        var instance = instantiate(compiled, constX("a", "spine", 1f, 4f, false));
+        instance.update(1f / 20f);
+        com.lowdragmc.entitystudio.core.animgraph.nodes.LookAtNode[] found =
+                new com.lowdragmc.entitystudio.core.animgraph.nodes.LookAtNode[1];
+        compiled.mainRoot().visitSubtree(node -> {
+            if (node instanceof com.lowdragmc.entitystudio.core.animgraph.nodes.LookAtNode lookAt) {
+                found[0] = lookAt;
+            }
+        });
+        assertTrue(helper, "the graph has its Look At", found[0] != null);
+        var settings = (com.lowdragmc.entitystudio.core.animgraph.control.LookAtSettings)
+                found[0].instanceSettings(instance);
+        assertEq(helper, "the instance reads the variable, not the setting", 30f, settings.lookAtClamp, 1e-4f);
+        assertEq(helper, "and the compiled node's own table is untouched", 120f, found[0].settings().lookAtClamp, 1e-4f);
+
+        var warp = addNode(main.graphModel,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OrientationWarpingEditorNode.class,
+                new Vector2f(400, 0));
+        assertTrue(helper, "Target Time is a pin from the start, as Unreal's is", inputPort(warp, "targetTime") != null);
+        assertTrue(helper, "and so is the clip it looks ahead in", inputPort(warp, "currentClip") != null);
+        assertTrue(helper, "a hidden-by-default one is not", inputPort(warp, "minRootMotionSpeedThreshold") == null);
+        helper.succeed();
+    }
+
+    /**
      * <b>Promoting a setting keeps the wires the node already had</b>.
      *
      * <p>⚠️⚠️ Pinning re-defines the node, and a re-define rebuilds its whole port list. A wire that
@@ -603,9 +662,22 @@ public final class AnimGraphGameTest {
                 Map.entry("blendProfile", "names a per-bone table expanded at bind time"),
                 Map.entry("rootBone", "the chain is resolved against the skeleton at bind time"),
                 Map.entry("tipBone", "the same"),
+                Map.entry("bone", "a bone reference, resolved at bind time; Unreal never pins an FBoneReference"),
+                Map.entry("ikBone", "the same"),
+                Map.entry("lowerBone", "the same"),
+                Map.entry("startBone", "the same"),
+                Map.entry("endBone", "the same"),
+                Map.entry("spineBones", "a list of bones, resolved at bind time; Unreal does not pin it either"),
+                Map.entry("ikFootBones", "the same"),
                 Map.entry("bodies", "a list, edited as rows; the solver reads it once"),
                 Map.entry("sphericalLimits", "the same"),
-                Map.entry("planarLimits", "the same"));
+                Map.entry("planarLimits", "the same"),
+                Map.entry("legs", "the same"),
+                Map.entry("feet", "the same"),
+                // ⚠️ Unreal does pin these two (AngularOffsets, ControlPoints: PinHiddenByDefault) —
+                // as arrays, and a pin here is an ExprProgram over floats, which has no lane for a list
+                Map.entry("limits", "a list; Unreal pins its AngularOffsets array, and a pin here cannot carry one"),
+                Map.entry("controlPoints", "the same, for Unreal's ControlPoints"));
 
         List<String> undecided = new java.util.ArrayList<>();
         int settings = 0;
@@ -622,8 +694,12 @@ public final class AnimGraphGameTest {
 
     /**
      * Records every setting that is neither promotable to a pin nor listed as deliberately not.
-     * An Anim Dynamics property is matched by its category prefix, because those are generated from
-     * the settings struct and naming forty of them would be a list of the same sentence.
+     *
+     * <p>A setting generated from a settings table (Anim Dynamics, every skeletal control) carries
+     * its decision on the table's field, the way Unreal's property carries it in its metadata: a
+     * field marked {@code PinHiddenByDefault}/{@code PinShownByDefault} must have come out pinnable,
+     * and one without either never can be ({@code AnimBlueprintNodeOptionalPinManager.cpp:34-44}).
+     * Naming three hundred of them here would be a list of the same sentence.
      */
     private static int collectUndecidedSettings(
             com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.Graph graph,
@@ -642,13 +718,12 @@ public final class AnimGraphGameTest {
                             .InputOutputPortsNodeModel io)) {
                 continue;
             }
-            boolean animDynamics = node instanceof AnimDynamicsEditorNode;
             for (var option : io.getNodeOptions()) {
                 seen++;
                 boolean pinnable = option.getPortModel().getEmbeddedValue() != null
                         && option.getPortModel().getEmbeddedValue().getDefaultValue()
                                 instanceof com.lowdragmc.entitystudio.runtime.script.PinnableValue<?>;
-                if (pinnable || notPinnable.containsKey(option.id) || animDynamics) {
+                if (pinnable || notPinnable.containsKey(option.id) || node.isUnpinnableTableOption(option.id)) {
                     continue;
                 }
                 undecided.add(nodeClass.getSimpleName() + "." + option.id);
