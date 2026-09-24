@@ -148,6 +148,33 @@ public final class BlendCurve {
         return Float.isNaN(value) ? 0f : value < 0f ? 0f : value > 1f ? 1f : value;
     }
 
+    /**
+     * <b>The curve's value a fraction of the way across its own keys, not clamped</b> — a
+     * {@code UCurveFloat} as Unreal's layered moves read one: {@code GetTimeRange(Min, Max)}, then
+     * {@code GetFloatValue(FMath::GetRangeValue(Range, Fraction))} ({@code BasicLayeredMoves.cpp:374-381}).
+     *
+     * <p>⚠️ Not {@link #apply}, which is a blend's and clamps to {@code [0, 1]} as Unreal's blends do.
+     * A path offset in blocks, a pace that overshoots, a height profile that dips — a move reads the
+     * numbers as they were drawn. Beyond the keys the end values hold.
+     */
+    public float valueAcross(float fraction) {
+        float first = times[0];
+        float last = times[times.length - 1];
+        return valueAt(first + (last - first) * fraction);
+    }
+
+    /**
+     * <b>The curve's value at {@code x}</b>, not clamped — {@code UCurveFloat::GetFloatValue(x)} at an
+     * x of the caller's, as {@code FLayeredMove_RadialImpulse} reads its falloff at
+     * {@code Distance / Radius} ({@code BasicLayeredMoves.cpp:609, 616}). Beyond the keys the end values
+     * hold.
+     */
+    public float valueAt(float x) {
+        float[] out = new float[1];
+        CurveSampling.sample(times, values, interp, 1, x, -1, out);
+        return Float.isNaN(out[0]) ? 0f : out[0];
+    }
+
     /** Whether this is still the straight line — the cheap way to say "nothing was drawn". */
     public boolean isLinearRamp() {
         return interp != Interpolation.STEP && keyCount() == 2

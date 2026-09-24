@@ -155,7 +155,7 @@ public final class LinearVelocityMove extends LayeredMove {
      * {@code Math.sin} is only required to be within one ulp — which a JVM may satisfy differently
      * on a different machine. One ulp per tick grows into a correction every time anybody dashes.
      */
-    private static void rotateToWorld(Vector3f local, float yawDegrees) {
+    static void rotateToWorld(Vector3f local, float yawDegrees) {
         float radians = yawDegrees * ((float) StrictMath.PI / 180f);
         float sin = (float) StrictMath.sin(radians);
         float cos = (float) StrictMath.cos(radians);

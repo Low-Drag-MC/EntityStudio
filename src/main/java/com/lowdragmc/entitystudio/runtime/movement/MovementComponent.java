@@ -3452,8 +3452,20 @@ public abstract class MovementComponent extends ESComponent
         env.assets = montageAssets();
         env.montages = montagePlayer();
         env.moveGraphs = moveGraphAssets();
+        env.entities = entityLocator;
         env.resimulating = resimulating;
     }
+
+    /** {@link MoveEnv#entities}: the host's level, asked by id. */
+    private final com.lowdragmc.entitystudio.core.movement.EntityLocator entityLocator = (id, dest) -> {
+        Entity host = hostEntity();
+        Entity found = host == null ? null : host.level().getEntity(id);
+        if (found == null) {
+            return false;
+        }
+        dest.set(found.getX(), found.getY(), found.getZ());
+        return true;
+    };
 
     /**
      * The montages of the animation this mover's own tree plays, or null where it plays none —

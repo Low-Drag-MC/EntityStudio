@@ -209,8 +209,8 @@ public final class JumpToMove extends LayeredMove {
         out.bool(useBodyYaw);
         out.f32(jumpYaw);
         out.utf(airMode);
-        writeCurve(out, heightProfile);
-        writeCurve(out, timeMapping);
+        MoveCurves.write(out, heightProfile);
+        MoveCurves.write(out, timeMapping);
     }
 
     @Override
@@ -221,27 +221,8 @@ public final class JumpToMove extends LayeredMove {
         useBodyYaw = in.bool();
         jumpYaw = in.f32();
         airMode = in.utf();
-        heightProfile = readCurve(in);
-        timeMapping = readCurve(in);
-    }
-
-    /**
-     * A curve behind a presence bit, as {@code BlendCurve}'s own packed text.
-     *
-     * <p>The bit rather than an empty string for the reason {@link #writeBase} gives about
-     * {@link FinishVelocity}: this goes out on a channel that resends whenever any byte changes, and
-     * the common launch has neither curve.
-     */
-    private static void writeCurve(ESStateOut out, @Nullable BlendCurve curve) {
-        out.bool(curve != null);
-        if (curve != null) {
-            out.utf(curve.encode());
-        }
-    }
-
-    @Nullable
-    private static BlendCurve readCurve(ESStateIn in) {
-        return in.bool() ? BlendCurve.parse(in.utf(), BlendCurve.LINEAR) : null;
+        heightProfile = MoveCurves.readBlend(in);
+        timeMapping = MoveCurves.readBlend(in);
     }
 
     @Override

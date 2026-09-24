@@ -223,6 +223,14 @@ public final class MoveEnv {
     public com.lowdragmc.entitystudio.core.movement.graph.MoveGraphAssets moveGraphs;
 
     /**
+     * Where another entity is — see {@link EntityLocator}. Beside {@link #assets} and on the same
+     * terms: set by the component that owns this env, carried by {@link #copyFrom}, left alone by
+     * {@link #reset()}.
+     */
+    @org.jetbrains.annotations.Nullable
+    public EntityLocator entities;
+
+    /**
      * True while ticks that have already been simulated are being re-run — Unreal's
      * {@code FMoverTimeStep::bIsResimulating}.
      *
@@ -360,6 +368,7 @@ public final class MoveEnv {
         assets = other.assets;
         montages = other.montages;
         moveGraphs = other.moveGraphs;
+        entities = other.entities;
         rollbackBlackboard = other.rollbackBlackboard;
         resimulating = other.resimulating;
         gravity = other.gravity;
