@@ -75,18 +75,12 @@ public class SwimmingMode implements MovementMode {
     }
 
     /**
-     * Entering a fluid refreshes the jump budget.
-     *
-     * <p>Without it a mover that jumped, fell into water and swam back out could not jump again
-     * until it touched a floor, because the budget is only cleared by landing. Water is a landing of
-     * a sort; more to the point, the alternative is a silent inability to jump whose cause is
-     * several seconds in the past.
+     * Entering a fluid ends the time in the air: water is a landing of a sort.
      */
     @Override
     public void onEnter(MoveState state, String from, MoveEnv env) {
         CharacterMoveBlock legs = state.peek(CharacterMoveBlock.TYPE);
         if (legs != null) {
-            legs.jumpCount = 0;
             legs.airTicks = 0;
         }
     }

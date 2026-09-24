@@ -48,7 +48,7 @@ class MoveStateCodecTest {
         CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
         legs.grounded = true;
         legs.groundNormal.set(0f, 1f, 0f);
-        legs.jumpCount = 2;
+        legs.crouching = true;
         legs.airTicks = 7;
         legs.jumpWasHeld = true;
         return state;
@@ -71,7 +71,7 @@ class MoveStateCodecTest {
 
         assertTrue(received.matches(sent), "a correction must arrive as the state that was sent");
         assertEquals(MovementModes.WALKING, received.modeId);
-        assertEquals(2, received.block(CharacterMoveBlock.TYPE).jumpCount);
+        assertTrue(received.block(CharacterMoveBlock.TYPE).crouching);
     }
 
     /**
@@ -189,7 +189,7 @@ class MoveStateCodecTest {
 
         CharacterMoveBlock legs = target.state().peek(CharacterMoveBlock.TYPE);
         assertTrue(legs == null || !legs.grounded, "the receiver kept a state the sender never had");
-        assertTrue(legs == null || legs.jumpCount == 0);
+        assertTrue(legs == null || !legs.crouching);
     }
 
     /**

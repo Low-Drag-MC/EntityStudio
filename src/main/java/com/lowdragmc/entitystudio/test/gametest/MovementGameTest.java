@@ -226,35 +226,343 @@ public final class MovementGameTest {
         helper.succeed();
     }
 
-    /** A jump leaves the ground, comes back, and costs exactly one jump. */
+    /**
+     * A jump leaves the ground as high as vanilla's, and comes back.
+     *
+     * <p>⭐ The height is the point. The jump is an instant effect that puts the body in the air
+     * mode before the modes are asked (Unreal's shape), and the air mode takes its gravity off
+     * before it moves — which on the tick the body leaves the ground would rise it a third of a
+     * block less than vanilla's 0.42 a tick does, and not clear a block. {@code FallingMode}'s
+     * take-off tick is what keeps it: the peak is vanilla's arc without its drag, 1.32.
+     */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void anEntityJumpsAndLands(GameTestHelper helper) {
-        StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
+        StudioEntity entity = spawnMover(helper, JUMP_AT);
         CharacterMovementComponent movement = entity.movement();
-
-        for (int i = 0; i < 10 && !movement.isGrounded(); i++) {
-            ESGameTestHelpers.tick(entity);
-        }
-        assertTrue(helper, "settled on the ground first", movement.isGrounded());
-        double groundY = entity.getY();
+        double groundY = standing(helper, entity);
 
         movement.setJumpHeld(true);
-        ESGameTestHelpers.tick(entity);
-        assertEq(helper, "one jump spent", 1, movement.jumpCount());
-        assertTrue(helper, "going up, got " + movement.verticalSpeed(), movement.verticalSpeed() > 0f);
+        step(entity);
+        assertTrue(helper, "in the air mode: " + movement.modeId(), movement.isFalling());
+        assertEq(helper, "and up by vanilla's 0.42 on the tick it jumped", 0.42f,
+                (float) (entity.getY() - groundY), 1e-3f);
         movement.setJumpHeld(false);
 
         double peak = entity.getY();
         for (int i = 0; i < 60 && !movement.isGrounded(); i++) {
-            ESGameTestHelpers.tick(entity);
+            step(entity);
             peak = Math.max(peak, entity.getY());
         }
 
-        assertTrue(helper, "it should have got off the ground, peak " + (peak - groundY),
-                peak - groundY > 0.8);
+        assertEq(helper, "as high as vanilla's jump without its drag", 1.32f, (float) (peak - groundY), 0.01f);
         assertTrue(helper, "and come back down", movement.isGrounded());
-        assertEq(helper, "jump budget refreshed on landing", 0, movement.jumpCount());
+        helper.succeed();
+    }
+
+    /**
+     * Where the jump tests stand: the middle of the floor, clear of the barrier ring GameTest puts
+     * round the structure — a body a jump carries onto that lands a block higher than it left.
+     */
+    private static final BlockPos JUMP_AT = new BlockPos(3, 2, 3);
+
+    /**
+     * One tick <b>the way the level runs one</b>: the entity's clock first, then the entity.
+     *
+     * <p>⚠️ {@code ServerLevel.tickNonPassenger} advances {@code tickCount} before it ticks, and a
+     * hand-driven tick does not — so every tick of a test driven by {@link ESGameTestHelpers#tick}
+     * is the same frame to a mover that numbers its frames by it. {@code MultiJumpMove} jumps once a
+     * frame, so on a frozen clock the jump in the air never comes.
+     */
+    private static void step(StudioEntity entity) {
+        entity.tickCount++;
+        ESGameTestHelpers.tick(entity);
+    }
+
+    /** Ticks a fresh mover until it stands, and says where. */
+    private static double standing(GameTestHelper helper, StudioEntity entity) {
+        for (int i = 0; i < 10 && !entity.movement().isGrounded(); i++) {
+            step(entity);
+        }
+        assertTrue(helper, "settled on the ground first", entity.movement().isGrounded());
+        return entity.getY();
+    }
+
+    /** One press: down for a tick, then up. */
+    private static void press(StudioEntity entity) {
+        entity.movement().setJumpHeld(true);
+        step(entity);
+        entity.movement().setJumpHeld(false);
+    }
+
+    /**
+     * Unreal's {@code bHandleJump}: off, the jump goes down and the mover does not jump — whatever
+     * jumps it is somebody else's.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMoverThatDoesNotHandleTheJumpDoesNotJump(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, JUMP_AT);
+        CharacterMovementComponent movement = entity.movement();
+        double groundY = standing(helper, entity);
+        movement.setHandleJump(false);
+
+        movement.setJumpHeld(true);
+        for (int i = 0; i < 5; i++) {
+            step(entity);
+        }
+
+        assertEq(helper, "stayed where it stood", 0f, (float) (entity.getY() - groundY), 1e-3f);
+        assertTrue(helper, "on its feet", movement.isGrounded());
+        helper.succeed();
+    }
+
+    /** A held jump is one press: it takes off once and does not go again when it lands. */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aHeldJumpJumpsOnce(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, JUMP_AT);
+        CharacterMovementComponent movement = entity.movement();
+        double groundY = standing(helper, entity);
+
+        movement.setJumpHeld(true);
+        step(entity);
+        assertTrue(helper, "took off", movement.isFalling());
+        for (int i = 0; i < 60 && !movement.isGrounded(); i++) {
+            step(entity);
+        }
+        assertTrue(helper, "landed, still holding", movement.isGrounded());
+        for (int i = 0; i < 6; i++) {
+            step(entity);
+        }
+
+        assertTrue(helper, "and stays down until it is let go and pressed again", movement.isGrounded());
+        assertEq(helper, "on the floor it jumped from", 0f, (float) (entity.getY() - groundY), 1e-3f);
+        helper.succeed();
+    }
+
+    /**
+     * Unreal's {@code CanActorJump}: standing on something. A fresh press in the air, with no jumps in
+     * the air to spend, is nothing — as vanilla's is.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aPressInTheAirIsNotAJump(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, JUMP_AT);
+        CharacterMovementComponent movement = entity.movement();
+        standing(helper, entity);
+
+        press(entity);
+        for (int i = 0; i < 3; i++) {
+            step(entity);
+        }
+        float before = movement.verticalSpeed();
+        press(entity);
+
+        assertTrue(helper, "still only gravity: " + before + " -> " + movement.verticalSpeed(),
+                movement.verticalSpeed() < before);
+        helper.succeed();
+    }
+
+    /**
+     * The jump's speed is the one the tick's modifiers leave — a modifier scaling it scales the jump,
+     * as it did when walking jumped with the settings the tick derived.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aModifierScalingTheJumpScalesIt(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, JUMP_AT);
+        CharacterMovementComponent movement = entity.movement();
+        com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier halved =
+                com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier.of(1f, -1f);
+        halved.jumpScale = 0.5f;
+        movement.queueModifier(halved);
+        double groundY = standing(helper, entity);
+        step(entity);   // and running
+
+        press(entity);
+
+        assertEq(helper, "half vanilla's 0.42 on the tick it jumped", 0.21f,
+                (float) (entity.getY() - groundY), 1e-3f);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ A double jump is a number: one jump in the air, and then none until the body stands again
+     * — a {@code MultiJumpMove} from the ground up, which is Unreal's example pawn built in.
+     */
+    @GameTest(template = "empty", timeoutTicks = 300)
+    @PrefixGameTestTemplate(false)
+    public static void oneJumpInTheAirIsADoubleJump(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, JUMP_AT);
+        CharacterMovementComponent movement = entity.movement();
+        double groundY = standing(helper, entity);
+        movement.setMaximumInAirJumps(1);
+
+        press(entity);
+        assertTrue(helper, "took off", movement.isFalling());
+        assertEq(helper, "vanilla's 0.42 on the tick it jumped", 0.42f, (float) (entity.getY() - groundY), 1e-3f);
+        for (int i = 0; i < 4; i++) {
+            step(entity);
+        }
+        press(entity);
+        assertEq(helper, "the jump in the air, at the jump's speed", 8.4f, movement.verticalSpeed(), 1e-3f);
+        for (int i = 0; i < 3; i++) {
+            step(entity);
+        }
+        float before = movement.verticalSpeed();
+        press(entity);
+        assertTrue(helper, "and a third press buys nothing: " + before + " -> " + movement.verticalSpeed(),
+                movement.verticalSpeed() < before);
+
+        double peak = entity.getY();
+        for (int i = 0; i < 80 && !movement.isGrounded(); i++) {
+            step(entity);
+            peak = Math.max(peak, entity.getY());
+        }
+        assertTrue(helper, "higher than one jump goes: " + (peak - groundY), peak - groundY > 1.32 + 0.5);
+        assertTrue(helper, "landed", movement.isGrounded());
+
+        step(entity);
+        double landedY = entity.getY();
+        press(entity);
+        assertTrue(helper, "standing again, it jumps again", entity.getY() - landedY > 0.4);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>A copy predicting its own body jumps on the tick it pressed, and once</b> — the jump's
+     * effect is queued from the pre-simulation hook, which makes it that tick's. Queued the ordinary
+     * way, a predicting copy's own effect rides its next request, so the jump would leave a tick
+     * late — behind the server, which runs it on the tick it was pressed — and a replay would apply
+     * it twice: once from the recorded frame and once more from the hook running again.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aPredictingCopyJumpsOnTheTickItPressedAndOnce(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, JUMP_AT);
+        CharacterMovementComponent movement = entity.movement();
+        double groundY = standing(helper, entity);
+        movement.owner().addComponent(new com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent());
+        movement.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.AUTONOMOUS);
+        com.lowdragmc.entitystudio.runtime.movement.ReplayBackend backend =
+                new com.lowdragmc.entitystudio.runtime.movement.ReplayBackend(64);
+        movement.setBackend(backend);
+        step(entity);
+        int mark = backend.latestTick();
+
+        press(entity);
+        assertEq(helper, "up by vanilla's 0.42 on the tick it pressed", 0.42f,
+                (float) (entity.getY() - groundY), 1e-3f);
+        for (int i = 0; i < 3; i++) {
+            step(entity);
+        }
+        double y = entity.getY();
+        assertTrue(helper, "the mark was still in the ring", backend.replayFrom(movement, entity, mark));
+        assertTrue(helper, "and a replay of it lands in the same place: " + y + " vs " + entity.getY(),
+                Math.abs(y - entity.getY()) < 1e-9);
+        helper.succeed();
+    }
+
+    /**
+     * A double jumper whose move ended by landing jumps again the very next tick it can: a move that
+     * has finished is gone for the handler's purposes, though the solve that drops it comes after.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aDoubleJumperJumpsAgainTheTickAfterItLands(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, JUMP_AT);
+        CharacterMovementComponent movement = entity.movement();
+        standing(helper, entity);
+        movement.setMaximumInAirJumps(2);
+
+        press(entity);   // from the ground, and no jump in the air after it
+        for (int i = 0; i < 60 && !movement.isGrounded(); i++) {
+            step(entity);
+        }
+        assertTrue(helper, "landed", movement.isGrounded());
+        step(entity);    // the move sees the floor and ends
+        double landedY = entity.getY();
+        press(entity);
+
+        assertEq(helper, "and the next press jumps", 0.42f, (float) (entity.getY() - landedY), 1e-3f);
+        helper.succeed();
+    }
+
+    /**
+     * A jump decided before the tick is decided again on a replay of it: the key's edge is worked
+     * out from the state the replay restored, and the pre-simulation hook runs again. So a
+     * correction reaching back before a jump lands where the jump went — and a double jump's move,
+     * queued from the hook, is queued again rather than twice.
+     *
+     * <p>⚠️ On a copy predicting its own body, which is the one that replays — and the one whose
+     * effects queued anywhere but a pre-simulation hook wait for its next request: were the jump's
+     * among them, it would leave a tick late and be applied twice on a replay.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aJumpIsReplayedToTheSameArc(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, JUMP_AT);
+        CharacterMovementComponent movement = entity.movement();
+        double groundY = standing(helper, entity);
+        movement.setMaximumInAirJumps(1);
+        movement.owner().addComponent(new com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent());
+        movement.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.AUTONOMOUS);
+        com.lowdragmc.entitystudio.runtime.movement.ReplayBackend backend =
+                new com.lowdragmc.entitystudio.runtime.movement.ReplayBackend(64);
+        movement.setBackend(backend);
+        for (int i = 0; i < 3; i++) {
+            step(entity);
+        }
+        int mark = backend.latestTick();
+
+        press(entity);
+        assertEq(helper, "a predicting copy leaves on the tick it pressed", 0.42f,
+                (float) (entity.getY() - groundY), 1e-3f);
+        for (int i = 0; i < 3; i++) {
+            step(entity);
+        }
+        press(entity);
+        for (int i = 0; i < 2; i++) {
+            step(entity);
+        }
+        double y = entity.getY();
+        MoveState expected = movement.state().copy();
+        assertTrue(helper, "it jumped twice: " + (y - groundY), y - groundY > 1.5);
+
+        assertTrue(helper, "the mark was still in the ring", backend.replayFrom(movement, entity, mark));
+        assertTrue(helper, "replayed to the same height: " + y + " vs " + entity.getY(),
+                Math.abs(y - entity.getY()) < 1e-9);
+        assertTrue(helper, "and to the same state, the double jump's move included",
+                movement.state().matches(expected));
+        helper.succeed();
+    }
+
+    /**
+     * What a pre-simulation hook queues is <b>this</b> tick's — Unreal's {@code OnPreSimulationTick},
+     * which is where its character mover jumps from. Queued anywhere else it waits for the next.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void whatAPreSimulationHookQueuesIsThisTicks(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, JUMP_AT);
+        CharacterMovementComponent movement = entity.movement();
+        double groundY = standing(helper, entity);
+        boolean[] queued = {false};
+        MovementComponent.PreSimulationListener launch = (mover, input) -> {
+            if (!queued[0]) {
+                queued[0] = mover.queueInstantEffect(
+                        com.lowdragmc.entitystudio.core.movement.instant.JumpImpulseEffect.of(8.4f));
+            }
+        };
+        movement.addPreSimulationListener(launch);
+
+        step(entity);
+        movement.removePreSimulationListener(launch);
+
+        assertTrue(helper, "the hook queued", queued[0]);
+        assertEq(helper, "and the jump happened on the tick it was queued in", 0.42f,
+                (float) (entity.getY() - groundY), 1e-3f);
         helper.succeed();
     }
 

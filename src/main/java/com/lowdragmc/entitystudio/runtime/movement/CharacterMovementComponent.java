@@ -4,14 +4,19 @@ import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
 import org.joml.Vector3f;
 import com.lowdragmc.entitystudio.core.movement.ModeTable;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
+import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.movement.instant.JumpImpulseEffect;
+import com.lowdragmc.entitystudio.core.movement.layered.MultiJumpMove;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
  * <b>Something with legs, a floor, and modes.</b> The level a walking creature is.
  *
  * <p>Mover 2.0's {@code UCharacterMoverComponent} — its only subclass of the mover, and like it,
  * this adds no simulation of its own. What it contributes is which modes exist, the questions that
- * only make sense once there are legs ({@link #jumpCount()}), and the presses gameplay makes rather
+ * only make sense once there are legs ({@link #canActorJump()}), and the presses gameplay makes rather
  * than steers. The numbers live on the modes and in {@link com.lowdragmc.entitystudio.core.movement.SharedSettings};
  * this class used to declare five of them a second time and copy them across, which meant a profile
  * and an inspector could each believe they owned the walk speed.
@@ -61,8 +66,87 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
         setIntentFlag(MoveFlags.SNEAK, sneaking);
     }
 
-    public int jumpCount() {
-        return state.block(CharacterMoveBlock.TYPE).jumpCount;
+    /**
+     * <b>Whether this mover jumps when the jump goes down</b> — Unreal's {@code bHandleJump}
+     * ({@code CharacterMoverComponent.h:129}), on by default as there. Off for a body whose jump
+     * something else decides — a hook of its own ({@link #addPreSimulationListener}) queueing
+     * whatever jump it likes, as Unreal's example pawn does for its double jump.
+     */
+    @Configurable(name = "es.movement.handle_jump", tips = "es.movement.handle_jump.tips")
+    protected boolean handleJump = true;
+
+    /**
+     * <b>Jumps in the air</b> before the body stands again: 0 is vanilla's none, 1 a double jump.
+     *
+     * <p>⚠️ Not a field of Unreal's component. It is Unreal's example pawn
+     * ({@code AnimatedMannyPawnExtended}'s double-jump settings), whose {@code OnPreSimTick} queues a
+     * {@code FLayeredMove_MultiJump} on the press — having turned {@code bHandleJump} off to do it.
+     * Built in here so that a double jump is a number rather than a hook: above 0, the jump from the
+     * ground is a {@link MultiJumpMove}'s, and so is every one after it until the body stands again.
+     */
+    @Configurable(name = "es.movement.air_jumps", tips = "es.movement.air_jumps.tips")
+    @ConfigNumber(range = {0, 8}, type = ConfigNumber.Type.INTEGER)
+    protected int maximumInAirJumps;
+
+    public boolean handlesJump() {
+        return handleJump;
+    }
+
+    public void setHandleJump(boolean handle) {
+        this.handleJump = handle;
+    }
+
+    public int maximumInAirJumps() {
+        return maximumInAirJumps;
+    }
+
+    public void setMaximumInAirJumps(int jumps) {
+        this.maximumInAirJumps = Math.max(0, jumps);
+    }
+
+    /** Unreal's {@code CanActorJump}: standing on something — the mode says so, as its tag does there. */
+    public boolean canActorJump() {
+        var mode = modes().get(state.modeId);
+        return mode != null && mode.isGrounded();
+    }
+
+    /**
+     * <b>Jumps</b> — Unreal's {@code Jump()}: queues a {@link JumpImpulseEffect} at the jump speed,
+     * whatever the body is standing on; asking whether it may is {@link #canActorJump}'s.
+     *
+     * <p>From a pre-simulation hook the jump is this tick's, on every copy that runs it — which is
+     * where the jump handler calls it from; see {@link #onPreSimulationTick}.
+     *
+     * @return false for a mover with no character settings to take a jump speed from
+     */
+    public boolean jump() {
+        var character = preSimulationSettings().characterMovement();
+        return character != null && queueInstantEffect(JumpImpulseEffect.of(character.jumpUpwardsSpeed));
+    }
+
+    /**
+     * Unreal's {@code OnMoverPreSimulationTick} with {@code bHandleJump} set: the jump just went down
+     * and the body stands on something, so it jumps. With {@link #maximumInAirJumps} above 0 that
+     * jump is a {@link MultiJumpMove}'s instead, which then takes every press until the body stands
+     * again — queued only from the ground, so a body out of jumps in the air cannot buy more by
+     * pressing again.
+     */
+    @Override
+    protected void onPreSimulationTick(MoveInput input) {
+        if (!handleJump || !input.jumpJustPressed || !canActorJump()) {
+            return;
+        }
+        if (maximumInAirJumps > 0) {
+            var character = preSimulationSettings().characterMovement();
+            MultiJumpMove running = state.layered.findActive(MultiJumpMove.class);
+            // ⚠️ one that has finished is as good as gone — it is dropped by this tick's solve, after
+            // this, and waiting on it would eat a press made the tick after landing
+            if (character != null && (running == null || running.isFinished())) {
+                queueLayeredMove(MultiJumpMove.of(maximumInAirJumps, character.jumpUpwardsSpeed));
+            }
+            return;
+        }
+        jump();
     }
 
     /**

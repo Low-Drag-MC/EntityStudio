@@ -54,6 +54,12 @@ public final class EsMpFixtures {
     /** Free: the body always turns to face where it is travelling, so pressing A turns the body. */
     public static final ResourceLocation STRAFE_FREE = PrefabLoader.defaultId("mp_strafe_free");
 
+    /**
+     * {@link #STRAFE_LOCKED} with one jump in the air — written into the prefab, so both ends
+     * predict the same double jump, for the reason the class note gives.
+     */
+    public static final ResourceLocation DOUBLE_JUMP = PrefabLoader.defaultId("mp_double_jump");
+
     /** The mount id the scenarios attach under. */
     public static final String MOUNT = "control";
 
@@ -70,6 +76,7 @@ public final class EsMpFixtures {
     public static void install() {
         write(STRAFE_LOCKED, false);
         write(STRAFE_FREE, true);
+        write(DOUBLE_JUMP, false, 1);
         writeHighCollider();
         writeScriptRole();
         writeScriptRpc();
@@ -559,8 +566,13 @@ public final class EsMpFixtures {
      * strafing", which reads as a replication fault and was an authoring one.
      */
     private static void write(ResourceLocation id, boolean orientToMovement) {
+        write(id, orientToMovement, 0);
+    }
+
+    private static void write(ResourceLocation id, boolean orientToMovement, int airJumps) {
         ESObject root = new ESObject("PlayerControl");
         CharacterMovementComponent mover = new CharacterMovementComponent();
+        mover.setMaximumInAirJumps(airJumps);
         root.addComponent(mover);
 
         var input = clientInputAssets();

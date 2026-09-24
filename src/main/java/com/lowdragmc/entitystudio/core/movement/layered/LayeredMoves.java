@@ -59,6 +59,7 @@ public final class LayeredMoves {
         touch(MoveToDynamicMove.TYPE);
         touch(RadialImpulseMove.TYPE);
         touch(LaunchMove.TYPE);
+        touch(MultiJumpMove.TYPE);
         // ⚠️ ONE kind for every graph an author writes — see GraphLayeredMove's class note. A kind
         // per asset would put the library into the wire index, and the two ends deliberately hold
         // different libraries.

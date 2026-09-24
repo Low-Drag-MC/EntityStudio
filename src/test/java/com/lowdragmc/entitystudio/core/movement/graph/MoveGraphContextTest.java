@@ -70,7 +70,7 @@ class MoveGraphContextTest {
     @Test
     void theCharacterBlocksFieldsAreAllReadable() {
         Set<String> readings = MoveGraphContext.readings();
-        for (String field : new String[]{"grounded", "groundNormal", "jumpCount", "airTicks",
+        for (String field : new String[]{"grounded", "groundNormal", "airTicks",
                 "jumpWasHeld", "crouching", "sprinting", "prone", "flying", "flyToggleWasHeld"}) {
             assertTrue(readings.contains("es:character." + field),
                     () -> "es:character." + field + " should be a reading; there are " + readings);
@@ -123,23 +123,23 @@ class MoveGraphContextTest {
         CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
         legs.crouching = true;
         legs.sprinting = false;
-        legs.jumpCount = 2;
+        legs.airTicks = 2;
         legs.groundNormal.set(0f, 1f, 0f);
         assertEquals(1f, read("es:character.crouching"));
         assertEquals(0f, read("es:character.sprinting"));
-        assertEquals(2f, read("es:character.jumpCount"));
+        assertEquals(2f, read("es:character.airTicks"));
         assertEquals(1f, frame()[MoveGraphContext.slotOf("es:character.groundNormal") + 1]);
     }
 
     /**
-     * ⚠️ A mover with no legs reads 0 rather than failing — a flying sword has no jump count. The
-     * old table said so in a comment; now it falls out of {@code MoveState.schema} embedding blocks
-     * through the accessor that answers with defaults instead of creating one.
+     * ⚠️ A mover with no legs reads 0 rather than failing — a flying sword has no time in the air.
+     * The old table said so in a comment; now it falls out of {@code MoveState.schema} embedding
+     * blocks through the accessor that answers with defaults instead of creating one.
      */
     @Test
     void aMoverWithoutTheBlockReadsZeroAndIsNotGivenOne() {
         assertEquals(0f, read("es:character.grounded"));
-        assertEquals(0f, read("es:character.jumpCount"));
+        assertEquals(0f, read("es:character.airTicks"));
         assertEquals(null, state.peek(CharacterMoveBlock.TYPE),
                 "reading the frame must not create the block");
     }

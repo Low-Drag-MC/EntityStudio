@@ -131,8 +131,7 @@ public final class MoveGraphContext {
     public static final int ACCELERATION = 24;
     public static final int BRAKING = 25;
     public static final int JUMP_VELOCITY = 26;
-    public static final int MAX_JUMPS = 27;
-    public static final int TURN_RATE = 28;
+    public static final int TURN_RATE = 27;
 
     /**
      * <b>Where the body has been asked to face</b>, for a graph acting as a
@@ -148,16 +147,16 @@ public final class MoveGraphContext {
      * three ({@link #patchTurn}) rather than filled by {@code fillFrame}: a layered move has no
      * target orientation and reading these there would be reading last caller's.
      */
-    public static final int TARGET_YAW = 29;
-    public static final int TARGET_PITCH = 30;
-    public static final int TARGET_ROLL = 31;
+    public static final int TARGET_YAW = 28;
+    public static final int TARGET_PITCH = 29;
+    public static final int TARGET_ROLL = 30;
 
     /**
      * How {@code intent} is to be read: 0 a direction and strength, 1 a velocity in blocks per
      * second — {@code MoveInput.moveInputType}'s ordinal. Unreal's modes branch on
      * {@code GetMoveInputType()}; a drawn one needs the same answer to.
      */
-    public static final int MOVE_INPUT_TYPE = 32;
+    public static final int MOVE_INPUT_TYPE = 31;
 
     // ⚠️⚠️⚠️ There is no `yaw` / `pitch` / `roll` here, and there was for one commit. A graph can
     // already read all three — they are ORDINARY MoveState FIELDS, so the schema walk below puts
@@ -172,7 +171,7 @@ public final class MoveGraphContext {
     // costs a slot.
 
     /** Where the derived half starts. Everything below is hand-written; everything above is walked. */
-    private static final int HEAD_SIZE = 33;
+    private static final int HEAD_SIZE = 32;
 
     /** What tells an intent block's reading from a state block's — see where it is applied. */
     private static final String INTENT_PREFIX = "intent.";
@@ -204,7 +203,6 @@ public final class MoveGraphContext {
         head.put("acceleration", new int[]{ACCELERATION, 1});
         head.put("braking", new int[]{BRAKING, 1});
         head.put("jump_velocity", new int[]{JUMP_VELOCITY, 1});
-        head.put("max_jumps", new int[]{MAX_JUMPS, 1});
         head.put("turn_rate", new int[]{TURN_RATE, 1});
         // ⚠️ Listed, or a graph acting as a turn generator has no way to read the one argument it
         // exists to be given — the palette is built from this map, so a slot that is not in it is a
@@ -427,7 +425,6 @@ public final class MoveGraphContext {
         ctx[ACCELERATION] = character == null ? 0f : character.acceleration;
         ctx[BRAKING] = character == null ? 0f : character.deceleration;
         ctx[JUMP_VELOCITY] = character == null ? 0f : character.jumpUpwardsSpeed;
-        ctx[MAX_JUMPS] = character == null ? 0f : character.maxJumps;
         ctx[TURN_RATE] = character == null ? 0f : character.turningRate;
 
         Layout built = layout();

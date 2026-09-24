@@ -1150,6 +1150,11 @@ public abstract class MovementComponent extends ESComponent
         if (effect == null) {
             return false;
         }
+        if (inPreSimulation) {
+            // queued from a pre-simulation hook: this tick's, on every copy that runs it — see
+            // onPreSimulationTick
+            return preSimulationEffects.add(effect);
+        }
         if (role == MovementRole.SIMULATED) {
             return false;
         }
@@ -1614,7 +1619,8 @@ public abstract class MovementComponent extends ESComponent
     private boolean applyInstantEffects(MoveInput input, MoveExecutor executor) {
         boolean any = !input.localEffects.isEmpty();
         boolean suggested = !input.suggestedMovementMode.isEmpty();
-        if (!any && pendingInstantEffects.isEmpty() && !suggested && dueEffects.isEmpty()) {
+        if (!any && pendingInstantEffects.isEmpty() && preSimulationEffects.isEmpty() && !suggested
+                && dueEffects.isEmpty()) {
             return false;
         }
         // ⚠️ Remembered so the hooks can be fired below: an effect changes the mode by WRITING
@@ -1639,6 +1645,11 @@ public abstract class MovementComponent extends ESComponent
         }
         if (!pendingInstantEffects.isEmpty()) {
             pendingInstantEffects.applyAll(state, context);
+        }
+        // then what this tick's pre-simulation hooks queued — the jump among them — after what was
+        // queued before the tick, as they come later in Unreal's one queue
+        if (!preSimulationEffects.isEmpty()) {
+            preSimulationEffects.applyAll(state, context);
         }
         // and what was scheduled for this frame, after what was queued for it (each a copy, so a
         // replay of this frame applies it afresh — see ScheduledMovementQueue.due)
@@ -3833,9 +3844,97 @@ public abstract class MovementComponent extends ESComponent
         env.rollbackBlackboard.restart();
     }
 
+    /**
+     * <b>The jump key's edge</b>, once a tick and before anything reads it — see
+     * {@link MoveInput#jumpJustPressed}. Against the state, so a replay works the same edge out again.
+     */
+    private void observeJumpKey(MoveInput input) {
+        CharacterMoveBlock legs = state.peek(CharacterMoveBlock.TYPE);
+        if (legs == null) {
+            input.jumpJustPressed = false;
+            return;
+        }
+        input.jumpJustPressed = MovementUtils.jumpPressed(input, legs);
+        legs.jumpWasHeld = input.has(MoveFlags.JUMP);
+    }
+
+    /**
+     * <b>Just before the simulation runs a tick</b> — Unreal's {@code OnPreSimulationTick}
+     * ({@code MoverComponent.h:112}, broadcast from {@code OnPreSimulate},
+     * {@code MoverComponent.cpp:844-847}), which is where Unreal's character mover jumps
+     * ({@code UCharacterMoverComponent::OnMoverPreSimulationTick}) and where its example pawn queues
+     * a double jump.
+     *
+     * <p>⭐ What is queued from here is <b>this tick's</b>, on every copy that runs the tick: an instant
+     * effect is applied before the modes are asked, and a layered move starts in this tick's solve.
+     * Queued anywhere else, both wait for the next tick and a predicting owner's are its own alone.
+     *
+     * <p>⚠️⚠️ So it runs <b>inside the simulation</b> — on the server running the owner's request, on
+     * the owner predicting it, and again on every replay of the tick. What it decides has to follow
+     * from the state and the input, as a mode's does; anything else happens once per replay.
+     */
+    protected void onPreSimulationTick(MoveInput input) {
+    }
+
+    /** Something outside the mover's own class that wants {@link #onPreSimulationTick} too. */
+    @FunctionalInterface
+    public interface PreSimulationListener {
+        void onPreSimulationTick(MovementComponent mover, MoveInput input);
+    }
+
+    /** Binds to {@link #onPreSimulationTick} — Unreal's {@code OnPreSimulationTick} is a multicast delegate. */
+    public void addPreSimulationListener(PreSimulationListener listener) {
+        java.util.Objects.requireNonNull(listener, "listener");
+        if (!preSimulationListeners.contains(listener)) {
+            preSimulationListeners.add(listener);
+        }
+    }
+
+    public void removePreSimulationListener(PreSimulationListener listener) {
+        preSimulationListeners.remove(listener);
+    }
+
+    private final List<PreSimulationListener> preSimulationListeners = new ArrayList<>(1);
+
+    private void preSimulationTick(MoveInput input) {
+        inPreSimulation = true;
+        try {
+            onPreSimulationTick(input);
+            for (int i = 0; i < preSimulationListeners.size(); i++) {
+                preSimulationListeners.get(i).onPreSimulationTick(this, input);
+            }
+        } finally {
+            inPreSimulation = false;
+        }
+    }
+
+    /** Whether a pre-simulation hook is running — what routes {@link #queueInstantEffect} into this tick. */
+    private transient boolean inPreSimulation;
+
+    /**
+     * <b>The shared settings as the modifiers already running leave them</b>, for a pre-simulation
+     * hook — which runs before the tick works its own out: that waits until after the instant effects,
+     * and one queued from the hook is among them (see {@link #solveFrame}). A modifier that starts
+     * this tick is not in it yet. Worked out from the state alone, so a replay gets the same answer.
+     */
+    protected SharedSettings preSimulationSettings() {
+        if (state.modifiers.activeCount() == 0) {
+            return settings;
+        }
+        state.modifiers.deriveSettings(settings, preSimulationSettings, state);
+        return preSimulationSettings;
+    }
+
+    private final SharedSettings preSimulationSettings = new SharedSettings();
+
+    /** What the pre-simulation hooks queued, applied this tick after everything queued before it. */
+    private final InstantEffectQueue preSimulationEffects = new InstantEffectQueue();
+
     private void solveFrame(MoveInput input, MoveExecutor executor) {
         applyMontageRequest(input);
         runScheduled(input);
+        observeJumpKey(input);
+        preSimulationTick(input);
         // ⚠️ BEFORE the solver, which is Unreal's order too (MovementModeStateMachine applies
         // instant effects and only then reads the mode). An effect may force the mode, and the
         // transition rules run inside the step — so applying afterwards would run a whole tick in

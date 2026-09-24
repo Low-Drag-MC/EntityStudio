@@ -168,20 +168,16 @@ public class CharacterMovementSettings implements MovementSettings {
 
     // ---- jumping ----
 
-    /** Upward velocity a jump imparts, blocks/s. Vanilla's 0.42/tick is 8.4. */
+    /**
+     * Upward velocity a jump imparts, blocks/s — Unreal's {@code JumpUpwardsSpeed}, which the
+     * character mover's jump pushes off with. Vanilla's 0.42/tick is 8.4.
+     *
+     * <p>No jump count beside it, as Unreal has none: a jump in the air is {@code MultiJumpMove}'s,
+     * and how many of them is that move's.
+     */
     @Configurable(name = "es.movement.jump_velocity", tips = "es.movement.jump_velocity.tips")
     @ConfigNumber(range = {0, 40}, wheel = 0.1)
     public float jumpUpwardsSpeed = 8.4f;
-
-    /**
-     * How many jumps before touching the ground again. 1 is vanilla; 2 is a double jump.
-     *
-     * <p>Ours, and shared rather than walking's, because the budget is spent across modes: the first
-     * jump leaves the ground and every one after it is taken while falling.
-     */
-    @Configurable(name = "es.movement.max_jumps", tips = "es.movement.max_jumps.tips")
-    @ConfigNumber(range = {0, 5}, type = ConfigNumber.Type.INTEGER)
-    public int maxJumps = 1;
 
     // ---- turning ----
 
@@ -256,7 +252,6 @@ public class CharacterMovementSettings implements MovementSettings {
         deceleration = from.deceleration;
         stopThreshold = from.stopThreshold;
         jumpUpwardsSpeed = from.jumpUpwardsSpeed;
-        maxJumps = from.maxJumps;
         turningRate = from.turningRate;
         allowTurnDuringRootMotion = from.allowTurnDuringRootMotion;
         ignoreBaseRotation = from.ignoreBaseRotation;

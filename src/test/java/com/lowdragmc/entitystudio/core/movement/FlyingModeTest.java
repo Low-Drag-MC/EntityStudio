@@ -117,16 +117,16 @@ class FlyingModeTest {
                 .clearsFallDistance(new MoveState()));
     }
 
-    /** Taking off with a jump already spent does not leave the body unable to jump on landing. */
+    /** Taking off ends the time spent falling — nothing counts a fall through a flight. */
     @Test
-    void takingOffRefreshesTheJumpBudget() {
+    void takingOffEndsTheTimeSpentFalling() {
         MoveState state = Worlds.in(MovementModes.FALLING);
-        state.block(CharacterMoveBlock.TYPE).jumpCount = 1;
+        state.block(CharacterMoveBlock.TYPE).airTicks = 30;
         state.block(CharacterMoveBlock.TYPE).flying = true;   // the toggle was flipped mid-air
 
         Worlds.run(state, new MoveInput(), flying(), Worlds.characterTable(), Worlds.NOWHERE, 1);
 
         assertEquals(MovementModes.FLYING, state.modeId);
-        assertEquals(0, state.block(CharacterMoveBlock.TYPE).jumpCount);
+        assertEquals(0, state.block(CharacterMoveBlock.TYPE).airTicks);
     }
 }

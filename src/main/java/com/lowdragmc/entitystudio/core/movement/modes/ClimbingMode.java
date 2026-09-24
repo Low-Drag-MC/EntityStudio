@@ -110,17 +110,11 @@ public class ClimbingMode implements MovementMode {
         return true;
     }
 
-    /**
-     * Grabbing hold refreshes the jump budget, exactly as entering water does.
-     *
-     * <p>Otherwise a body that jumped onto a ladder cannot jump again until it touches a floor, and
-     * the cause of that is several seconds and one ladder in the past.
-     */
+    /** Grabbing hold ends the time in the air, exactly as entering water does. */
     @Override
     public void onEnter(MoveState state, String from, MoveEnv env) {
         CharacterMoveBlock legs = state.peek(CharacterMoveBlock.TYPE);
         if (legs != null) {
-            legs.jumpCount = 0;
             legs.airTicks = 0;
         }
     }
@@ -195,11 +189,9 @@ public class ClimbingMode implements MovementMode {
             state.velocity.y = climbUpSpeed;
         }
 
-        // A body on a ladder is never airborne as far as the jump budget is concerned: it has
-        // something to push off. Vanilla agrees by a different route — resetFallDistance plus the
-        // fact that you can step off a ladder and jump immediately.
+        // A body on a ladder is never airborne: it has something to push off. Vanilla agrees by a
+        // different route — resetFallDistance.
         legs.airTicks = 0;
-        legs.jumpCount = 0;
         if (scratch.onGround) {
             // standing on the floor inside the ladder's own block, which is how every climb starts
             legs.land(1f);

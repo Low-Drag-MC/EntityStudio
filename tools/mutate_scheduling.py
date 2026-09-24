@@ -276,8 +276,9 @@ GAMETEST_MUTATIONS = [
 
     ("an input keeps last frame's effects",
      INPUT,
-     "        flags = 0;\n        localEffects.clear();\n",
-     "        flags = 0;\n"),
+     # re-anchored 2026-09-25: the jump's edge is cleared between the two
+     "        jumpJustPressed = false;\n        localEffects.clear();\n",
+     "        jumpJustPressed = false;\n"),
 
     ("a prediction that ended leaves its effect to the next role",
      MOVER,

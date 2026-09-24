@@ -148,22 +148,17 @@ class ClimbingModeTest {
         assertEquals(MovementModes.FALLING, state.modeId);
     }
 
-    /**
-     * A ladder refreshes the jump budget, the way water does.
-     *
-     * <p>Otherwise a body that jumped onto a ladder cannot jump off the top of it, and the cause is
-     * one ladder and several seconds in the past.
-     */
+    /** A ladder ends the time in the air, the way water does. */
     @Test
-    void grabbingALadderRefreshesTheJumpBudget() {
+    void grabbingALadderEndsTheTimeInTheAir() {
         MoveState state = Worlds.in(MovementModes.FALLING);
-        state.block(CharacterMoveBlock.TYPE).jumpCount = 1;
+        state.block(CharacterMoveBlock.TYPE).airTicks = 30;
 
         Worlds.run(state, new MoveInput(), Worlds.onALadder(), Worlds.characterTable(),
                 Worlds.NOWHERE, 1);
 
         assertEquals(MovementModes.CLIMBING, state.modeId);
-        assertEquals(0, state.block(CharacterMoveBlock.TYPE).jumpCount);
+        assertEquals(0, state.block(CharacterMoveBlock.TYPE).airTicks);
     }
 
     /**

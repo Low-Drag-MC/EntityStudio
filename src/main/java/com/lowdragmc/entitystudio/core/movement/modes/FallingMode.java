@@ -6,7 +6,6 @@ import com.lowdragmc.entitystudio.core.movement.FloorCheckResult;
 import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
-import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
@@ -24,8 +23,8 @@ import java.util.List;
 /**
  * Airborne, under gravity, with whatever air control this mode allows.
  *
- * <p>Air control and terminal velocity are its own — nothing else reads them. Walk speed and the
- * jump budget are shared ({@link SharedSettings}) because walking reads them too.
+ * <p>Air control and terminal velocity are its own — nothing else reads them. Walk speed is shared
+ * ({@link SharedSettings}) because walking reads it too.
  */
 public class FallingMode implements MovementMode {
 
@@ -50,7 +49,7 @@ public class FallingMode implements MovementMode {
      */
     private static final float LEVITATION_PULL = 4f;
 
-    /** It stands on floors and counts jumps — see {@link CharacterMoveBlock}. */
+    /** It lands on floors — see {@link CharacterMoveBlock}. */
     @Override
     public List<MoveStateBlockType<?>> stateBlocks() {
         return List.of(CharacterMoveBlock.TYPE);
@@ -104,13 +103,17 @@ public class FallingMode implements MovementMode {
                     character.stopThreshold, input.dt);
         }
 
-        // An air jump, when the budget allows one. This is where a double jump lives: walking can
-        // only ever spend the first, because by the second the mover is no longer walking. The
-        // solver has already reduced JUMP to a fresh press, so holding the key does not spend
-        // every jump on the tick after take-off.
+        // ⚠️ No jump here, as there is none in Unreal's FallingMode: an air jump is MultiJumpMove's.
         CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
-        if (MovementUtils.jumpPressed(input, legs) && legs.jumpCount < character.maxJumps) {
-            out.velocity.y = character.jumpUpwardsSpeed;
+        if (legs.grounded && out.velocity.y > 0f) {
+            // ⭐⭐ The take-off tick. A body that begins the tick on the ground with somewhere to go
+            // upward — a jump's impulse, a launch — leaves with the whole of that speed, and gravity
+            // pulls from the next tick: vanilla's order (jumpFromGround sets the speed, travel moves
+            // by it, and only then comes the 0.08). ⚠️ Unreal takes the tick's gravity off first
+            // (FallingMode.cpp:119, moved by at :207), and at twenty ticks a second that is not a
+            // rounding error: the same take-off speed would rise a third of a block less and not
+            // clear the block a vanilla jump clears. This is ours, and it is why 8.4 is still
+            // vanilla's 0.42 a tick.
         } else if (env.levitating) {
             // Levitation REPLACES gravity rather than fighting it — vanilla's is an `else if` on the
             // same chain, so a levitating body neither falls nor accelerates past the effect's own
@@ -135,9 +138,6 @@ public class FallingMode implements MovementMode {
                          ProposedMove proposed, MoveExecutor executor,
                          MoveExecutor.SweepResult scratch) {
         CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
-        CharacterMovementSettings character = settings.characterMovement();
-        boolean airJumped = character != null && MovementUtils.jumpPressed(input, legs)
-                && legs.jumpCount < character.maxJumps;
 
         // "falling = no valid floor" — Unreal's falling says it in these words (FallingMode.cpp:171)
         env.blackboard.invalidate(CommonBlackboard.LAST_FLOOR_RESULT);
@@ -146,12 +146,6 @@ public class FallingMode implements MovementMode {
         executor.sweep(proposed.delta, scratch);
         state.velocity.set(proposed.velocity);
         legs.airTicks++;
-        if (airJumped) {
-            legs.jumpCount++;
-            legs.jumpWasHeld = true;   // spent
-        } else {
-            legs.jumpWasHeld = input.has(MoveFlags.JUMP);
-        }
 
         if (scratch.horizontalCollision) {
             MovementUtils.adoptSweptVelocity(state.velocity, scratch.moved, input.dt);

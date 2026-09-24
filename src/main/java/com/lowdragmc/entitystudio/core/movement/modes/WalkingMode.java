@@ -6,7 +6,6 @@ import com.lowdragmc.entitystudio.core.movement.FloorCheckResult;
 import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
-import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
@@ -28,9 +27,9 @@ import java.util.List;
 /**
  * On the ground and under its own power.
  *
- * <p>Its own numbers are the ones nothing else reads. Walk speed, acceleration and the jump budget
- * are shared ({@link SharedSettings}) because falling reads them too; a sprint multiplier is walking's
- * alone. Subclassable — see {@link MovementMode}.
+ * <p>Its own numbers are the ones nothing else reads. Walk speed and acceleration are shared
+ * ({@link SharedSettings}) because falling reads them too; a sprint multiplier is walking's alone.
+ * Subclassable — see {@link MovementMode}.
  */
 public class WalkingMode implements MovementMode {
 
@@ -75,7 +74,7 @@ public class WalkingMode implements MovementMode {
         return List.of(CharacterMovementSettings.TYPE, StanceSettings.TYPE);
     }
 
-    /** It stands on floors and counts jumps — see {@link CharacterMoveBlock}. */
+    /** It stands on floors — see {@link CharacterMoveBlock}. */
     @Override
     public List<MoveStateBlockType<?>> stateBlocks() {
         return List.of(CharacterMoveBlock.TYPE);
@@ -217,14 +216,12 @@ public class WalkingMode implements MovementMode {
                     character.stopThreshold, input.dt);
         }
 
-        CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
-        if (MovementUtils.jumpPressed(input, legs) && legs.jumpCount < character.maxJumps) {
-            out.velocity.y = character.jumpUpwardsSpeed;
-        } else {
-            // a small downward bias, so the sweep keeps reporting ground contact on flat floors and
-            // on the way down a slope, instead of the mover skipping into falling every few ticks
-            out.velocity.y = Math.min(state.velocity.y, 0f) - 0.1f;
-        }
+        // ⚠️ No jump here, as there is none in Unreal's WalkingMode: a jump is an instant effect that
+        // puts the body in the air mode before this mode is asked (CharacterMovementComponent's
+        // jump handler). What is left is a small downward bias, so the sweep keeps reporting ground
+        // contact on flat floors and on the way down a slope, instead of the mover skipping into
+        // falling every few ticks.
+        out.velocity.y = Math.min(state.velocity.y, 0f) - 0.1f;
 
         out.delta.set(out.velocity).mul(input.dt);
     }
@@ -234,9 +231,6 @@ public class WalkingMode implements MovementMode {
                          ProposedMove proposed, MoveExecutor executor,
                          MoveExecutor.SweepResult scratch) {
         CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
-        CharacterMovementSettings character = settings.characterMovement();
-        boolean jumped = character != null && MovementUtils.jumpPressed(input, legs)
-                && legs.jumpCount < character.maxJumps;
 
         scratch.reset();
         executor.sweep(proposed.delta, scratch);
@@ -248,19 +242,7 @@ public class WalkingMode implements MovementMode {
             // one sliding along it keeps the component that got through
             MovementUtils.adoptSweptVelocity(state.velocity, scratch.moved, input.dt);
         }
-        // jumping is the one thing walking does that sends a mover upward, so it is the one branch
-        // that can meet a ceiling — and the branch below returns before anything else could catch it
         MovementUtils.stopAtCeiling(state.velocity, scratch.verticalCollision);
-
-        if (jumped) {
-            legs.jumpCount++;
-            legs.grounded = false;
-            legs.airTicks = 0;
-            legs.jumpWasHeld = true;   // this press is spent; holding must not buy a second jump
-            proposed.requestMode(settings.airMode(), 0f);
-            return;
-        }
-        legs.jumpWasHeld = input.has(MoveFlags.JUMP);
 
         if (scratch.onGround) {
             legs.land(1f);

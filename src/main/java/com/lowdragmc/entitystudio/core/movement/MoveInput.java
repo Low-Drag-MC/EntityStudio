@@ -118,6 +118,18 @@ public final class MoveInput {
     public int flags;
 
     /**
+     * <b>Jump went down this tick</b> — Unreal's {@code FCharacterDefaultInputs::bIsJumpJustPressed},
+     * which the jump handler and {@code MultiJumpMove} read.
+     *
+     * <p>⚠️ Worked out rather than sent. Unreal's producer takes it from the key and puts it on the
+     * wire; here a jump is a held {@link MoveFlags#JUMP} whoever set it — a key, a command, a script —
+     * so the edge is taken in the simulation against {@code CharacterMoveBlock.jumpWasHeld}, which
+     * rolls back with the state. The mover sets it once a tick before anything reads it, so a replay
+     * works it out again from the state it restored.
+     */
+    public boolean jumpJustPressed;
+
+    /**
      * <b>The instant effects this copy queued for this frame itself</b> — a predicting owner's own
      * {@code queueInstantEffect}, applied before the frame is simulated.
      *
@@ -240,6 +252,7 @@ public final class MoveInput {
         controlPitch = 0;
         orientationIntent.zero();
         flags = 0;
+        jumpJustPressed = false;
         localEffects.clear();
     }
 
@@ -259,6 +272,7 @@ public final class MoveInput {
         controlPitch = other.controlPitch;
         orientationIntent.set(other.orientationIntent);
         flags = other.flags;
+        jumpJustPressed = other.jumpJustPressed;
         blocks = MoveIntentBlocks.mirror(blocks, other.blocks);
         localEffects.copyFrom(other.localEffects);
     }

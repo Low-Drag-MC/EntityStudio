@@ -94,12 +94,11 @@ public class FlyingMode implements MovementMode {
         return true;
     }
 
-    /** Taking off refreshes the jump budget — the same reason entering water does. */
+    /** Taking off ends the time spent falling — the same reason entering water does. */
     @Override
     public void onEnter(MoveState state, String from, MoveEnv env) {
         CharacterMoveBlock legs = state.peek(CharacterMoveBlock.TYPE);
         if (legs != null) {
-            legs.jumpCount = 0;
             legs.airTicks = 0;
             legs.grounded = false;
         }
@@ -192,7 +191,6 @@ public class FlyingMode implements MovementMode {
             legs.groundNormal.zero();
         }
         legs.airTicks = 0;
-        legs.jumpCount = 0;
 
         // Touching down ends the flight, as vanilla's does (LocalPlayer.aiStep clears
         // Abilities.flying on the ground). Cleared HERE rather than by that line, because the state

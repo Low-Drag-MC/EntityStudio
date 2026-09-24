@@ -347,7 +347,6 @@ public final class MovementProxyGameTest {
         Vector3f normal = mover.groundNormal(new Vector3f());
         assertEq(helper, "standing on a real direction rather than a zero vector", 1f, normal.y(),
                 0.02f);
-        assertEq(helper, "and the jump budget the landing refreshed", 0, mover.jumpCount());
 
         // and it stays told: a later tick must not quietly overwrite it from the older source
         mover.tickMovement();

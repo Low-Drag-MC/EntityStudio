@@ -142,6 +142,14 @@ public final class EsMpClient {
         }
     }
 
+    /** Holds space — the jump, through the keyboard, which is the one path that reaches both ends. */
+    public static void holdJump(TestContext ctx) {
+        LocalPlayer player = ctx.mc().player;
+        if (player != null) {
+            HeldKeys.jump(player);
+        }
+    }
+
     /** Holds a raw key by its {@code InputConstants} name — {@code key.mouse.left} for the attack. */
     public static void hold(TestContext ctx, String inputConstantsName) {
         HeldKeys.raw(inputConstantsName);

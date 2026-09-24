@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import com.lowdragmc.entitystudio.core.movement.instant.JumpImpulseEffect;
 import com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.modes.FallingMode;
@@ -378,12 +379,11 @@ class MoveSolverTest {
     }
 
     @Test
-    void landingReturnsToWalkingAndClearsTheJumpCount() {
+    void landingReturnsToWalking() {
         ModeTable modes = humanoid();
         SharedSettings settings = SharedSettings.defaults();
         MoveState state = new MoveState();
         state.modeId = MovementModes.FALLING;
-        state.block(CharacterMoveBlock.TYPE).jumpCount = 1;
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
         FlatWorld world = new FlatWorld();
         world.y = 3f;
@@ -394,34 +394,75 @@ class MoveSolverTest {
 
         assertTrue(legs(state).grounded, "should have landed");
         assertEquals(MovementModes.WALKING, state.modeId);
-        assertEquals(0, legs(state).jumpCount, "landing refreshes the jump budget");
         assertEquals(0f, state.velocity.y, 1e-6f);
     }
 
+    /**
+     * What the character mover's jump handler does ahead of a tick — Unreal's {@code Jump()}, a
+     * {@link JumpImpulseEffect} applied before the modes are asked. The solver itself does not jump.
+     */
+    private static void jump(MoveState state, ModeTable modes, SharedSettings settings) {
+        String was = state.modeId;
+        JumpImpulseEffect.of(settings.characterMovement().jumpUpwardsSpeed).apply(state, null);
+        MoveSolver.enterModeAfterWrite(state, modes, was, false, new MoveEnv(), 0);
+    }
+
+    /**
+     * ⭐ <b>A jump from the ground leaves with the whole of its speed</b> — vanilla's 0.42 on the tick
+     * it jumps — and gravity pulls from the next tick. Unreal's falling takes the tick's gravity off
+     * before it moves, which would rise a third of a block less over the arc; see
+     * {@code FallingMode}'s take-off tick.
+     */
     @Test
-    void jumpingLeavesTheGroundAndCostsAJump() {
+    void aJumpTakesOffWithTheWholeOfItsSpeed() {
         ModeTable modes = humanoid();
+        SharedSettings settings = SharedSettings.defaults();
         MoveState state = grounded();
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
         FlatWorld world = new FlatWorld();
 
-        MoveInput jump = forward(0f).set(MoveFlags.JUMP, true);
-        MoveSolver.step(state, jump, new MoveEnv(), SharedSettings.defaults(), modes, world, scratch);
+        jump(state, modes, settings);
+        MoveSolver.step(state, forward(0f), new MoveEnv(), settings, modes, world, scratch);
 
-        assertEquals(1, legs(state).jumpCount);
+        assertEquals(MovementModes.FALLING, state.modeId);
         assertFalse(legs(state).grounded);
-        assertTrue(state.velocity.y > 0f, "a jump should be going up, got " + state.velocity.y);
+        assertEquals(0.42f, world.y, 1e-5f, "vanilla's 0.42 on the tick it jumped");
+        assertEquals(8.4f, state.velocity.y, 1e-5f, "and no gravity taken off it yet");
+
+        MoveSolver.step(state, forward(0f), new MoveEnv(), settings, modes, world, scratch);
+        assertEquals(8.4f - MoveEnv.VANILLA_GRAVITY / 20f, state.velocity.y, 1e-4f,
+                "gravity from the next tick on");
+        assertEquals(0.42f + 0.34f, world.y, 1e-4f);
     }
 
     /**
-     * A second jump in mid-air is refused when the settings allow only one.
-     *
-     * <p>In the air, deliberately. Standing on the ground refreshes the budget every tick — that is
-     * what makes the next jump possible at all — so a "grounded with no jumps left" state is not
-     * one the simulation can be in, and asserting against it would only have described the setup.
+     * ⚠️ The take-off tick is only for a body that begins the tick on the ground: one already in the
+     * air that is pushed upward is under gravity at once, as Unreal's falling always is.
      */
     @Test
-    void aSecondJumpInTheAirIsRefused() {
+    void anUpwardPushInTheAirIsUnderGravityAtOnce() {
+        ModeTable modes = humanoid();
+        SharedSettings settings = SharedSettings.defaults();
+        MoveState state = new MoveState();
+        state.modeId = MovementModes.FALLING;
+        MoveSolver.Scratch scratch = new MoveSolver.Scratch();
+        FlatWorld world = new FlatWorld();
+        world.y = 5f;
+        MoveSolver.step(state, forward(0f), new MoveEnv(), settings, modes, world, scratch);
+        assertFalse(legs(state).grounded, "in the air");
+
+        state.velocity.y = 8.4f;
+        MoveSolver.step(state, forward(0f), new MoveEnv(), settings, modes, world, scratch);
+
+        assertEquals(8.4f - MoveEnv.VANILLA_GRAVITY / 20f, state.velocity.y, 1e-4f);
+    }
+
+    /**
+     * The jump key means nothing to the modes any more — a jump is decided before the tick, by the
+     * character mover — so holding it in the air is gravity and nothing else.
+     */
+    @Test
+    void holdingJumpInTheAirIsGravityAndNothingElse() {
         ModeTable modes = humanoid();
         SharedSettings settings = SharedSettings.defaults();
         MoveState state = grounded();
@@ -429,43 +470,14 @@ class MoveSolverTest {
         FlatWorld world = new FlatWorld();
         world.y = 5f;   // high enough that one jump does not land within the test
 
-        MoveInput jump = forward(0f).set(MoveFlags.JUMP, true);
-        MoveSolver.step(state, jump, new MoveEnv(), settings, modes, world, scratch);
-        assertEquals(1, legs(state).jumpCount, "the first jump was spent");
-        assertFalse(legs(state).grounded);
+        jump(state, modes, settings);
+        MoveInput held = forward(0f).set(MoveFlags.JUMP, true);
+        held.jumpJustPressed = true;   // even a fresh press: no mode reads it
+        MoveSolver.step(state, held, new MoveEnv(), settings, modes, world, scratch);
         float afterFirst = state.velocity.y;
+        MoveSolver.step(state, held, new MoveEnv(), settings, modes, world, scratch);
 
-        // still holding jump, now airborne
-        MoveSolver.step(state, jump, new MoveEnv(), settings, modes, world, scratch);
-        assertEquals(1, legs(state).jumpCount, "the budget must not have been spent twice");
-        assertTrue(state.velocity.y < afterFirst,
-                "gravity should be the only thing acting on it, got "
-                        + afterFirst + " -> " + state.velocity.y);
-    }
-
-    /** Raising the budget is all a double jump takes. */
-    @Test
-    void aRaisedJumpBudgetAllowsASecondJump() {
-        ModeTable modes = humanoid();
-        SharedSettings settings = SharedSettings.defaults();
-        settings.characterMovement().maxJumps = 2;
-        MoveState state = grounded();
-        MoveSolver.Scratch scratch = new MoveSolver.Scratch();
-        FlatWorld world = new FlatWorld();
-        world.y = 5f;
-
-        MoveInput jump = forward(0f).set(MoveFlags.JUMP, true);
-        MoveInput released = forward(0f);
-
-        MoveSolver.step(state, jump, new MoveEnv(), settings, modes, world, scratch);
-        assertEquals(1, legs(state).jumpCount);
-
-        // release and press again: a held key is one press, so the second jump needs a second one
-        MoveSolver.step(state, released, new MoveEnv(), settings, modes, world, scratch);
-        MoveSolver.step(state, jump, new MoveEnv(), settings, modes, world, scratch);
-
-        assertEquals(2, legs(state).jumpCount);
-        assertTrue(state.velocity.y > 0f, "the second jump should be going up again");
+        assertEquals(afterFirst - MoveEnv.VANILLA_GRAVITY / 20f, state.velocity.y, 1e-4f);
     }
 
     /**
@@ -582,27 +594,26 @@ class MoveSolverTest {
     }
 
     /**
-     * Jumping under a slab spends the jump but does not keep reporting a climb.
+     * Jumping under a slab does not keep reporting a climb.
      *
-     * <p>Falling had this clamp and walking did not, and walking's jump branch is the only place
-     * walking produces a large upward velocity — and it returns before anything downstream could
-     * catch it. The tell was in the animation: {@code verticalSpeed()} reporting 8.4 blocks/s upward
-     * for an entity that is pinned against a ceiling and has not moved.
+     * <p>The tell, when walking still jumped and lacked this clamp, was in the animation:
+     * {@code verticalSpeed()} reporting 8.4 blocks/s upward for an entity pinned against a ceiling
+     * that has not moved. The take-off tick is falling's now, and falling has always clamped.
      */
     @Test
     void jumpingIntoACeilingDoesNotKeepClimbing() {
         ModeTable modes = humanoid();
+        SharedSettings settings = SharedSettings.defaults();
         MoveState state = grounded();
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
         FlatWorld world = new FlatWorld();
         world.ceiling = 0.05f;   // barely any headroom
 
-        MoveInput jump = forward(0f).set(MoveFlags.JUMP, true);
-        MoveSolver.step(state, jump, new MoveEnv(), SharedSettings.defaults(), modes, world, scratch);
+        jump(state, modes, settings);
+        MoveSolver.step(state, forward(0f), new MoveEnv(), settings, modes, world, scratch);
 
-        assertEquals(1, legs(state).jumpCount, "the jump is still spent");
         assertEquals(0f, state.velocity.y, 1e-4f,
-                "but a mover pinned under a slab must not report 8.4 blocks/s of climb, got "
+                "a mover pinned under a slab must not report 8.4 blocks/s of climb, got "
                         + state.velocity.y);
     }
 

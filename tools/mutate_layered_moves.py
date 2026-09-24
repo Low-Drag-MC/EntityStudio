@@ -23,10 +23,16 @@ VECTOR_CURVE = LAYERED + "VectorCurve.java"
 REGISTRY = LAYERED + "LayeredMoves.java"
 BLEND_CURVE = "src/main/java/com/lowdragmc/entitystudio/core/blend/BlendCurve.java"
 MOVER = "src/main/java/com/lowdragmc/entitystudio/runtime/movement/MovementComponent.java"
+MULTI_JUMP = LAYERED + "MultiJumpMove.java"
+FALLING = "src/main/java/com/lowdragmc/entitystudio/core/movement/modes/FallingMode.java"
+INPUT = "src/main/java/com/lowdragmc/entitystudio/core/movement/MoveInput.java"
+CHARACTER = "src/main/java/com/lowdragmc/entitystudio/runtime/movement/CharacterMovementComponent.java"
 
 MOVES_TESTS = "*UeBasicLayeredMovesTest*"
 BOOTSTRAP_TESTS = "*LayeredMovesBootstrapTest*"
 JUMP_TESTS = "*JumpMovesTest*"
+MULTI_JUMP_TESTS = "*MultiJumpMoveTest*"
+SOLVER_TESTS = "*MoveSolverTest*"
 
 # (suites, label, path, old, new)
 MUTATIONS = [
@@ -213,6 +219,69 @@ MUTATIONS = [
      REGISTRY,
      "        touch(LaunchMove.TYPE);\n",
      ""),
+
+    (BOOTSTRAP_TESTS,
+     "the multi jump is left out of the bootstrap",
+     REGISTRY,
+     "        touch(MultiJumpMove.TYPE);\n",
+     ""),
+
+    # ---- MultiJump (Unreal's FLayeredMove_MultiJump), 2026-09-25 ----
+    (MULTI_JUMP_TESTS,
+     "the first press on a floor is counted as a jump in the air too",
+     MULTI_JUMP,
+     "            if (first && onWalkableFloor) {\n",
+     "            if (false) {\n"),
+
+    (MULTI_JUMP_TESTS,
+     "jumps in the air never run out",
+     MULTI_JUMP,
+     "                jumpsInAirRemaining--;\n",
+     ""),
+
+    (MULTI_JUMP_TESTS,
+     "standing on a floor again does not end it",
+     MULTI_JUMP,
+     "        if ((onWalkableFloor && !first) || jumpsInAirRemaining <= 0) {\n",
+     "        if (jumpsInAirRemaining <= 0) {\n"),
+
+    (MULTI_JUMP_TESTS,
+     "it jumps twice in one frame",
+     MULTI_JUMP,
+     "            if (input.tick != lastJumpFrame && jumpsInAirRemaining > 0) {\n",
+     "            if (jumpsInAirRemaining > 0) {\n"),
+
+    (MULTI_JUMP_TESTS,
+     "an overriding jump drops the run it was taken at",
+     MULTI_JUMP,
+     "            case OVERRIDE_VELOCITY, OVERRIDE_ALL -> out.velocity.set(state.velocity.x, upwardsSpeed,\n"
+     "                    state.velocity.z);\n",
+     "            case OVERRIDE_VELOCITY, OVERRIDE_ALL -> out.velocity.set(0f, upwardsSpeed, 0f);\n"),
+
+    (MULTI_JUMP_TESTS,
+     "a jump does not ask for the air mode",
+     MULTI_JUMP,
+     "        out.requestMode(settings.airMode(), 0f);\n",
+     ""),
+
+    (MULTI_JUMP_TESTS,
+     "a slice of the tick loses the jump just pressed",
+     INPUT,
+     "        jumpJustPressed = other.jumpJustPressed;\n",
+     ""),
+
+    # ---- the take-off tick: vanilla's order, not Unreal's ----
+    (SOLVER_TESTS,
+     "the take-off tick takes gravity off first, as Unreal's falling does",
+     FALLING,
+     "        if (legs.grounded && out.velocity.y > 0f) {\n",
+     "        if (false) {\n"),
+
+    (SOLVER_TESTS,
+     "an upward push already in the air skips a tick of gravity",
+     FALLING,
+     "        if (legs.grounded && out.velocity.y > 0f) {\n",
+     "        if (out.velocity.y > 0f) {\n"),
 ]
 
 # (label, path, old, new) — a real mover, a real level, a real entity to follow
@@ -236,6 +305,47 @@ GAMETEST_MUTATIONS = [
     # by itself under a launch big enough to see, so the forced mode changes nothing a GameTest can
     # read — it survived, for that reason. The request is the unit table's entry, and the solver taking
     # a layered move's preferred mode up before the mode runs is the R6 preferred-mode tests'.
+
+    # ---- jumping, Unreal's way: the character mover decides before the tick (2026-09-25) ----
+    ("the mover jumps whether or not it handles the jump",
+     CHARACTER,
+     "        if (!handleJump || !input.jumpJustPressed || !canActorJump()) {\n",
+     "        if (!input.jumpJustPressed || !canActorJump()) {\n"),
+
+    ("a press in the air is a jump",
+     CHARACTER,
+     "        if (!handleJump || !input.jumpJustPressed || !canActorJump()) {\n",
+     "        if (!handleJump || !input.jumpJustPressed) {\n"),
+
+    ("a held jump is a fresh press every tick",
+     MOVER,
+     "        input.jumpJustPressed = MovementUtils.jumpPressed(input, legs);\n",
+     "        input.jumpJustPressed = input.has(MoveFlags.JUMP);\n"),
+
+    ("the jump key's edge is never moved on",
+     MOVER,
+     "        legs.jumpWasHeld = input.has(MoveFlags.JUMP);\n",
+     ""),
+
+    ("what a pre-simulation hook queues waits for the next tick",
+     MOVER,
+     "        if (inPreSimulation) {\n",
+     "        if (false) {\n"),
+
+    ("what a pre-simulation hook queues is never applied",
+     MOVER,
+     "            preSimulationEffects.applyAll(state, context);\n",
+     ""),
+
+    ("the jump's speed ignores the modifiers running",
+     MOVER,
+     "        if (state.modifiers.activeCount() == 0) {\n            return settings;\n",
+     "        if (true) {\n            return settings;\n"),
+
+    ("a double jump that has finished still blocks the next one",
+     CHARACTER,
+     "            if (character != null && (running == null || running.isFinished())) {\n",
+     "            if (character != null && running == null) {\n"),
 ]
 
 main = _mod.main

@@ -53,7 +53,6 @@ public final class CharacterMoveBlock implements MoveStateBlock {
             ESStateSchema.<CharacterMoveBlock>builder()
                     .bool("grounded", ESStateField.NET, b -> b.grounded, (b, v) -> b.grounded = v)
                     .unitVec3("groundNormal", ESStateField.NET, b -> b.groundNormal)
-                    .varInt("jumpCount", ESStateField.NET, b -> b.jumpCount, (b, v) -> b.jumpCount = v)
                     .varInt("airTicks", 0, b -> b.airTicks, (b, v) -> b.airTicks = v)
                     .bool("jumpWasHeld", 0, b -> b.jumpWasHeld, (b, v) -> b.jumpWasHeld = v)
                     .bool("crouching", ESStateField.NET, b -> b.crouching, (b, v) -> b.crouching = v)
@@ -84,19 +83,20 @@ public final class CharacterMoveBlock implements MoveStateBlock {
      */
     public Vector3f groundNormal = new Vector3f();
 
-    /** Jumps used since last touching the ground — what a double jump counts. */
-    public int jumpCount;
-
     /** Ticks since the mover left the ground. Coyote time and fall damage both want it. */
     public int airTicks;
 
     /**
-     * Whether the jump flag was set last tick, so a jump can be edge-triggered.
+     * Whether the jump flag was set last tick, so a jump can be edge-triggered — what
+     * {@code MoveInput.jumpJustPressed} is worked out against, once a tick, before anything reads it.
      *
      * <p>Without it "jump" means "held", and a mover with a double jump spends both the instant it
      * leaves the ground — the second fires on the very next tick because the key is still down.
-     * Unreal keeps the same edge in {@code bPressedJump}/{@code StopJumping}. It lives in the
-     * predicted state rather than on the component because a replay has to reproduce it.
+     * Unreal's producer keeps the same edge ({@code bIsJumpJustPressed}). It lives in the predicted
+     * state rather than on the component because a replay has to reproduce it.
+     *
+     * <p>⚠️ Kept whatever mode the body is in, as a key's edge is: jump held through a swim and out of
+     * the water is not a fresh press at the bank.
      */
     public boolean jumpWasHeld;
 
@@ -197,7 +197,6 @@ public final class CharacterMoveBlock implements MoveStateBlock {
         CharacterMoveBlock source = (CharacterMoveBlock) other;
         grounded = source.grounded;
         groundNormal.set(source.groundNormal);
-        jumpCount = source.jumpCount;
         airTicks = source.airTicks;
         jumpWasHeld = source.jumpWasHeld;
         crouching = source.crouching;
@@ -213,7 +212,6 @@ public final class CharacterMoveBlock implements MoveStateBlock {
             return false;
         }
         return grounded == source.grounded
-                && jumpCount == source.jumpCount
                 && airTicks == source.airTicks
                 && jumpWasHeld == source.jumpWasHeld
                 && crouching == source.crouching
@@ -228,7 +226,6 @@ public final class CharacterMoveBlock implements MoveStateBlock {
     public void reset() {
         grounded = false;
         groundNormal.zero();
-        jumpCount = 0;
         airTicks = 0;
         jumpWasHeld = false;
         crouching = false;
@@ -242,7 +239,6 @@ public final class CharacterMoveBlock implements MoveStateBlock {
     public void land(float normalY) {
         grounded = true;
         groundNormal.set(0f, normalY, 0f);
-        jumpCount = 0;
         airTicks = 0;
     }
 }

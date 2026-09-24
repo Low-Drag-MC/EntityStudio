@@ -147,23 +147,23 @@ class MoveTransitionTest {
     }
 
     /**
-     * Entering water refreshes the jump budget.
+     * Entering water ends the time in the air.
      *
      * <p>Through {@code onEnter} on the mode, which the solver runs on a transition-driven switch
      * exactly as it does on a mode-driven one. A switch that skipped the callbacks would leave a
-     * mover unable to jump after climbing out, seconds after the cause.
+     * swimmer counting a fall it is no longer in.
      */
     @Test
     void aTransitionDrivenSwitchStillRunsTheModesCallbacks() {
         MoveState state = new MoveState();
         state.modeId = MovementModes.FALLING;
-        state.block(CharacterMoveBlock.TYPE).jumpCount = 1;
+        state.block(CharacterMoveBlock.TYPE).airTicks = 30;
 
         MoveSolver.step(state, new MoveInput(), deepWater(), SharedSettings.defaults(), swimmer(),
                 NOWHERE, new MoveSolver.Scratch());
 
         assertEquals(MovementModes.SWIMMING, state.modeId);
-        assertEquals(0, state.block(CharacterMoveBlock.TYPE).jumpCount);
+        assertEquals(0, state.block(CharacterMoveBlock.TYPE).airTicks);
     }
 
     /** Water is thicker than air: the same intent must not produce the same speed. */

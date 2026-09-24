@@ -76,6 +76,21 @@ public final class MovementBackendGameTest {
 
     private static StudioEntity spawnMover(GameTestHelper helper, BlockPos at) {
         ESGameTestHelpers.buildFloor(helper);
+        // ⚠️ And the barrier box off the floor, at the height the bodies walk. The two movers start a
+        // step from it, the drive turns east the tick before it jumps, and the air mode's control —
+        // which a jump's take-off tick is under — barely brakes that drift: placed on the wrong side
+        // of the box, one of them ended the tick against the barrier, which the assertion below
+        // refuses and rightly. What these tests compare is two movers, not the wall.
+        for (int x = -1; x <= 8; x++) {
+            for (int z = -1; z <= 7; z++) {
+                for (int y = 2; y <= 4; y++) {
+                    BlockPos cell = new BlockPos(x, y, z);
+                    if (helper.getBlockState(cell).is(net.minecraft.world.level.block.Blocks.BARRIER)) {
+                        helper.setBlock(cell, net.minecraft.world.level.block.Blocks.AIR);
+                    }
+                }
+            }
+        }
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), at);
         MoverPrefabs.give(entity);
         return entity;

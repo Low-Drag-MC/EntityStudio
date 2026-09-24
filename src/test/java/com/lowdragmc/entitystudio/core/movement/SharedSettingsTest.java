@@ -46,7 +46,6 @@ class SharedSettingsTest {
         character.acceleration = 12.5f;
         character.deceleration = 13.5f;
         character.jumpUpwardsSpeed = 14.5f;
-        character.maxJumps = 7;
         character.stopThreshold = 0.625f;
         character.shouldRemainVertical = false;
         character.turningRate = 123.5f;
