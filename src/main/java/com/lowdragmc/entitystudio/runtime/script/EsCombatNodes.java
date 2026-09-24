@@ -225,6 +225,10 @@ public final class EsCombatNodes {
      * <p>{@code bypassCooldown} is Minecraft's own invulnerability window, which is ten ticks and
      * will swallow the second hit of any combo faster than half a second. Off is vanilla's feel; on
      * is what a hit-per-frame flurry needs, and neither is a default that suits both.
+     *
+     * <p>⚠️⚠️ <b>Unwired, it is about the other side of the hit being answered, seen from this
+     * body</b>: in {@code On Hit} the body the swing struck, in {@code On Take Hit} the one who swung
+     * — so thorns and a riposte are one node with nothing wired, and never this body hurting itself.
      */
     @NodeAttribute(name = "es_apply_damage", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class ApplyDamage extends AnnotatedNode {
@@ -233,12 +237,12 @@ public final class EsCombatNodes {
         public ExecutionFlow trigger;
         @ExecOutputPort
         public ExecutionFlow next;
-        /** Who to hurt; unwired, the target of the hit this run is answering. */
+        /** Who to hurt; unwired, the other side of the hit this run is answering — see the class note. */
         @InputPort
         public Entity target;
         @InputPort
         public float amount = 1f;
-        /** Who did it; unwired, the hit's attacker, else this body. */
+        /** Who did it; unwired, this body — or, answering its own swing, the swing's attacker. */
         @InputPort
         public Entity attacker;
         /** A registered damage type id; empty picks player/mob/generic from the attacker. */
@@ -258,14 +262,16 @@ public final class EsCombatNodes {
         public void execute(ExecContext ctx) {
             ScriptContext context = EsScriptEnv.contextOf(ctx);
             Hit hit = hitOf(ctx);
+            Entity self = context == null ? null : context.hostEntity();
+            // answering a hit this body TOOK: the other side is the one who swung, and the blame is ours
+            boolean taken = hit != null && self != null && hit.target() == self;
             Entity victim = ctx.getInput("target", Entity.class, null);
             if (victim == null && hit != null) {
-                victim = hit.target();
+                victim = taken ? hit.attacker() : hit.target();
             }
             Entity source = ctx.getInput("attacker", Entity.class, null);
             if (source == null) {
-                source = hit != null && hit.attacker() != null ? hit.attacker()
-                        : (context == null ? null : context.hostEntity());
+                source = hit != null && hit.attacker() != null && !taken ? hit.attacker() : self;
             }
             boolean damaged = false;
             if (victim != null && !victim.level().isClientSide()) {
@@ -299,11 +305,11 @@ public final class EsCombatNodes {
             // ⚠️ NOT computed: this is the author's raw number, and Minecraft's armour and enchants
             // are meant to apply to it — unlike an effect's, which a formula has already mitigated.
             // The origin still travels, and so does the window's hit when this node was reached from
-            // inside an On Hit (HitContext inherits it), which is what lets the receiving body know
-            // which swing and which part it was.
+            // inside an On Hit and hurts the body that hit struck (HitContext inherits it), which is
+            // what lets the receiving body know which swing and which part it was.
             try (var scope = com.lowdragmc.entitystudio.runtime.combat.HitContext.enter(
                     com.lowdragmc.entitystudio.runtime.combat.HitContext.Origin.SCRIPT,
-                    source, null, null, false)) {
+                    source, victim, null, false)) {
                 return victim.hurt(source, amount);
             }
         }
@@ -621,38 +627,49 @@ public final class EsCombatNodes {
     }
 
     /**
-     * <b>One of this body's volumes stopped an attack</b> — the defender's side of a {@code Block}
-     * response.
+     * <b>Somebody's attack found this body</b> — the defender's side of {@code On Hit}, which is the
+     * attacker's (doc 41 §6.3).
      *
-     * <p>⚠️⚠️ Not the same as {@code On Hit}, which is the <b>attacker's</b> event and fires on the
-     * swinging body. This fires on the body that was swung at, and only when its volume's response
-     * to the attack's channel was {@code Block}. Until it existed a shield could stop an arrow with
-     * nothing on the shield's side told — no spark, no sound, no durability, no stagger — while the
-     * archer's graph heard everything.
+     * <p>{@code blocked} says whether one of this body's volumes stopped it — a shield, a guard — and
+     * {@code part} which one was struck. A block used to have an entry of its own and a plain hit
+     * none at all, so a body could hear that its shield was struck and never that its head was.
      *
-     * <p>⚠️ No damage follows a block, so {@code On Damaged} does <b>not</b> fire for one. These two
-     * are the whole of what a defender hears, and they never overlap.
+     * <p>⚠️⚠️ <b>Runs before the attacking window's own actions</b> (its effect): a guard raised
+     * here — a tag, a block flag — is already there when the effect checks its requirements. That
+     * ordering is why a parry can be written as "on take hit, if blocked, grant Parrying".
+     *
+     * <p>⚠️ Fires on <b>both sides</b>, like {@code On Hit}: gate what the server owns with
+     * {@code authority}.
      */
-    @NodeAttribute(name = "es_on_blocked", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class OnBlocked extends AnnotatedNode implements HitEntry {
+    @NodeAttribute(name = "es_on_take_hit", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class OnTakeHit extends AnnotatedNode implements HitEntry {
 
-        /** Which attacking window's blocks this reacts to, by its Name; empty hears every one. */
+        /** Which attacking window's hits this reacts to, by its Name; empty hears every one. */
         @Option
         public String window = "";
 
         @ExecOutputPort
         public ExecutionFlow next;
-        /** Whose swing was stopped. */
+        /** Whose swing it was. */
         @OutputPort
         public Entity attacker;
-        /** Which of this body's volumes stopped it — {@code Shield}, {@code Guard}. */
+        /** Which of this body's volumes was struck — {@code Head}, {@code Shield}; empty for the body itself. */
         @OutputPort
         public String part = "";
         @OutputPort
         public Vector3f point;
-        /** From the stopping point back towards the blade. */
+        /** From the hit point back towards the blade. */
         @OutputPort
         public Vector3f normal;
+        /** Whether that volume stopped the attack — its response to the attack was Block. */
+        @OutputPort
+        public boolean blocked;
+        /** False for a re-hit: the window has hit this body before. */
+        @OutputPort
+        public boolean first;
+        /** Whether this side decides. */
+        @OutputPort
+        public boolean authority;
         /** The attacking window's own Name. */
         @OutputPort
         public String name = "";
@@ -669,7 +686,55 @@ public final class EsCombatNodes {
             ctx.setOutput("part", hit == null ? "" : hit.targetPartName());
             ctx.setOutput("point", hit == null ? new Vector3f() : vec(hit.point()));
             ctx.setOutput("normal", hit == null ? new Vector3f(0f, 1f, 0f) : new Vector3f(hit.normal()));
+            ctx.setOutput("blocked", hit != null && hit.blocked());
+            ctx.setOutput("first", hit == null || hit.firstHitOnTarget());
+            ctx.setOutput("authority", hit == null || hit.authority());
             ctx.setOutput("name", hit == null ? "" : hit.window());
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * <b>This body dealt damage</b> — Unreal's {@code OnInstigatedAnyDamage}: whoever's health went
+     * down, by whatever this body was the cause of (its swing, its arrow, its effect).
+     *
+     * <p>Where life steal, a combo meter or "on kill" logic lives: the attacker never heard about the
+     * damage it did, only about the hit, and a hit is not damage — a blocked one does none, and
+     * neither does one a shield or absorption hearts took all of, so none of those run this.
+     *
+     * <p>⚠️ Unreal sends it to the instigating <b>controller</b> ({@code AController::InstigatedAnyDamage},
+     * {@code Actor.cpp:3476}); here it is the body that caused it — {@code source.getEntity()}, so an
+     * arrow's shooter rather than the arrow — because a Minecraft mob has no controller to send it to.
+     *
+     * <p>⚠️ Server only, because damage is.
+     */
+    @NodeAttribute(name = "es_on_instigated_any_damage", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class OnInstigatedAnyDamage extends AnnotatedNode implements DamageEntry {
+
+        @ExecOutputPort
+        public ExecutionFlow next;
+        /** What got through. */
+        @OutputPort
+        public float amount;
+        /** Who took it. */
+        @OutputPort
+        public Entity victim;
+        @OutputPort
+        public String origin = "";
+        /** Which of the victim's hurt volumes, when an attack window named one. */
+        @OutputPort
+        public String part = "";
+        @OutputPort
+        public String window = "";
+
+        @Override
+        public void execute(ExecContext ctx) {
+            DamageEvents.Info info = damageOf(ctx);
+            ctx.setOutput("amount", info == null ? 0f : info.amount());
+            ctx.setOutput("victim", info == null ? null : info.victim());
+            ctx.setOutput("origin", info == null ? HitContext.Origin.VANILLA.name() : info.origin().name());
+            ctx.setOutput("part", info == null ? "" : info.partName());
+            ctx.setOutput("window", info == null || info.hit() == null ? "" : info.hit().window());
             ctx.flow("next");
         }
     }

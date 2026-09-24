@@ -186,6 +186,13 @@ public final class CollisionWorld {
         return level;
     }
 
+    /** The level's open overlaps — see {@link OverlapLedger}. */
+    private final OverlapLedger overlaps = new OverlapLedger();
+
+    OverlapLedger overlaps() {
+        return overlaps;
+    }
+
     // ---- the origin ----
 
     public double originX() {

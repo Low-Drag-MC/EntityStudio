@@ -10,7 +10,10 @@ import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.collision.ProfileName;
 import com.lowdragmc.entitystudio.core.collision.ResponseTable;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
@@ -36,11 +39,11 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -146,7 +149,51 @@ public class ColliderComponent extends ESComponent {
     /** Whether the switch was written while leased — see {@link #lease()}. */
     private transient boolean overridden;
 
-    private final List<Entity> overlapping = new ArrayList<>(0);
+    /**
+     * One thing this volume overlaps: another entity's body ({@code otherVolume} null), or a volume —
+     * possibly one its own entity carries. Unreal's {@code FOverlapInfo}.
+     *
+     * <p>Equal by what was met; {@code self} is who this volume rode when the pair opened, kept so the
+     * end still reaches that entity when the volume has been taken off it by then.
+     */
+    static final class Contact {
+        @Nullable
+        final Entity self;
+        final Entity other;
+        @Nullable
+        final ColliderComponent otherVolume;
+
+        Contact(@Nullable Entity self, Entity other, @Nullable ColliderComponent otherVolume) {
+            this.self = self;
+            this.other = other;
+            this.otherVolume = otherVolume;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof Contact that && that.other == other && that.otherVolume == otherVolume;
+        }
+
+        @Override
+        public int hashCode() {
+            return System.identityHashCode(other) * 31 + System.identityHashCode(otherVolume);
+        }
+    }
+
+    /**
+     * What this volume is overlapping — Unreal's {@code OverlappingComponents}, and like it kept on
+     * <b>both</b> volumes of a pair: whichever of the two noticed first writes it into the other too,
+     * so the second one's own update finds the pair already open and says nothing.
+     */
+    private final transient List<Contact> contacts = new ArrayList<>(0);
+    /** The level's ledger the open pairs were counted in — kept, because the end may come after the volume left it. */
+    @Nullable
+    private transient OverlapLedger ledger;
+
+    private final transient MulticastDelegate<Overlap> beginOverlap = new MulticastDelegate<>();
+    private final transient MulticastDelegate<Overlap> endOverlap = new MulticastDelegate<>();
+    private final transient MulticastDelegate<Hit> hitDealt = new MulticastDelegate<>();
+    private final transient MulticastDelegate<Hit> hitTaken = new MulticastDelegate<>();
 
     @Override
     public String type() {
@@ -382,14 +429,99 @@ public class ColliderComponent extends ESComponent {
         }
     }
 
-    /** What this volume is overlapping, as of its last update; only meaningful while it reports. */
+    /**
+     * The entities this volume is overlapping, once each — Unreal's {@code GetOverlappingActors}, which
+     * like it includes this volume's own entity when it is overlapping one of that entity's other
+     * volumes. Only meaningful while the volume reports overlaps.
+     */
     public List<Entity> overlapping() {
-        return Collections.unmodifiableList(overlapping);
+        List<Entity> out = new ArrayList<>(contacts.size());
+        for (Contact contact : contacts) {
+            if (!out.contains(contact.other)) {
+                out.add(contact.other);
+            }
+        }
+        return out;
+    }
+
+    /** The volumes this volume is overlapping — Unreal's {@code GetOverlappingComponents}; bodies are not volumes. */
+    public List<ColliderComponent> overlappingVolumes() {
+        List<ColliderComponent> out = new ArrayList<>(contacts.size());
+        for (Contact contact : contacts) {
+            if (contact.otherVolume != null) {
+                out.add(contact.otherVolume);
+            }
+        }
+        return out;
     }
 
     /** Unreal's {@code IsOverlappingActor}. */
     public boolean isOverlapping(Entity entity) {
-        return overlapping.contains(entity);
+        for (Contact contact : contacts) {
+            if (contact.other == entity) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Every pair this volume holds, as its {@link #onBeginOverlap} listeners were told them — for a
+     * listener that arrives after they opened and has to catch up, as a script starting inside a
+     * trigger does.
+     */
+    public List<Overlap> openOverlaps() {
+        List<Overlap> out = new ArrayList<>(contacts.size());
+        for (Contact contact : contacts) {
+            out.add(new Overlap(this, contact.self, contact.other, contact.otherVolume));
+        }
+        return out;
+    }
+
+    /** Whether this volume still holds the pair {@code overlap} describes. */
+    public boolean holds(Overlap overlap) {
+        return overlap.volume() == this
+                && contacts.contains(new Contact(overlap.self(), overlap.other(), overlap.otherVolume()));
+    }
+
+    // ---- this volume's events (doc 41 §6.1): Unreal's component delegates ----
+
+    /**
+     * <b>Something started overlapping this volume</b> — Unreal's {@code OnComponentBeginOverlap}.
+     * Both volumes of a pair hear it, each first in its own {@link Overlap}; a body has no volume, so
+     * its side is its entity's {@link Body#onBeginOverlap}. The volume needs Overlap Events on, and so
+     * does the other when it is a volume.
+     */
+    public Subscription onBeginOverlap(Consumer<Overlap> listener) {
+        return beginOverlap.add(listener);
+    }
+
+    /**
+     * <b>It stopped</b> — including for reasons that are not movement: this volume switched off, its
+     * events turned off, out of its pose, released, or the other entity leaving the world.
+     */
+    public Subscription onEndOverlap(Consumer<Overlap> listener) {
+        return endOverlap.add(listener);
+    }
+
+    /** <b>An attack swung with this volume found something</b> — the attacker's side, at the volume. */
+    public Subscription onHit(Consumer<Hit> listener) {
+        return hitDealt.add(listener);
+    }
+
+    /** <b>An attack found this volume</b> — the defender's side, at the part that was struck. */
+    public Subscription onTakeHit(Consumer<Hit> listener) {
+        return hitTaken.add(listener);
+    }
+
+    /** Tells this volume's {@link #onHit} listeners — for {@code HitEvents}, which sends hits. */
+    public void broadcastHit(Hit hit) {
+        hitDealt.broadcast(hit);
+    }
+
+    /** Tells this volume's {@link #onTakeHit} listeners — for {@code HitEvents}. */
+    public void broadcastTakeHit(Hit hit) {
+        hitTaken.broadcast(hit);
     }
 
     // ---- the rest of what an author sets ----
@@ -700,51 +832,185 @@ public class ColliderComponent extends ESComponent {
      * with its events off ends everything it was holding — Unreal's own comment on that line.
      */
     private void updateOverlaps() {
-        boolean live = generateOverlapEvents && isCollisionEnabled() && inWorld && Body.enabled(host());
-        if (!live) {
+        if (!reportsOverlaps()) {
             endAllOverlaps();
             return;
         }
-        List<Entity> now = new ArrayList<>(2);
-        // ⚠️ Its own entity left out: these are entity-level events until the overlap pipeline moves
-        // to Box3D's pairs (doc 41 C2), and Unreal sends no actor-level event within one actor.
-        for (OverlapResult found : Collision.overlapVolume(this).ignore(host()).ignoreBlocks().world(false).multi()) {
+        Entity self = host();
+        List<Contact> now = new ArrayList<>(2);
+        // ⚠️ Not precise-first: Unreal meets every component on its own here, and an entity's body
+        // stepping aside the moment one of its blades lights up would end its overlap with every
+        // trigger it stands in and begin it again through the blade
+        for (OverlapResult found : Collision.overlapVolume(this).ignoreBlocks().world(false)
+                .preciseFirst(false).multi()) {
             Entity other = found.entity();
-            if (other == null || now.contains(other)) {
+            ColliderComponent otherVolume = found.volume();
+            if (other == null) {
                 continue;
             }
-            if (found.volume() != null && !found.volume().isGeneratingOverlapEvents()) {
-                continue;   // both sides must report, as in Unreal
+            if (otherVolume == null ? other == self : !otherVolume.isGeneratingOverlapEvents()) {
+                // its own body, never — the body is what the volume rides, not something it meets;
+                // and a volume only when it reports too: both sides must, as in Unreal
+                continue;
             }
-            now.add(other);
+            Contact contact = new Contact(self, other, otherVolume);
+            if (!now.contains(contact)) {
+                now.add(contact);
+            }
         }
         // ends before begins, Unreal's order: a body that left one volume and entered another on the
-        // same tick must not be counted inside both at once
-        for (int i = overlapping.size() - 1; i >= 0; i--) {
-            Entity was = overlapping.get(i);
-            if (!now.contains(was)) {
-                overlapping.remove(i);
-                CollisionEvents.publishEnd(this, was);
+        // same tick must not be counted inside both at once. Copies, because a handler may switch
+        // this volume off — or another — from inside the event.
+        for (Contact was : List.copyOf(contacts)) {
+            if (!now.contains(was) && contacts.contains(was)) {
+                endPair(was);
             }
         }
-        for (Entity entity : now) {
-            if (!overlapping.contains(entity)) {
-                overlapping.add(entity);
-                CollisionEvents.publishBegin(this, entity);
+        for (Contact contact : now) {
+            if (!reportsOverlaps()) {
+                return;   // a begin handler switched it off; the switch already ended what it held
+            }
+            // and the other side asked again, as Unreal's CanComponentsGenerateOverlap is before every
+            // begin: a handler may have switched it off, or removed it, since the query found it
+            if (!contacts.contains(contact) && stillThere(contact)) {
+                beginPair(contact);
             }
         }
     }
 
-    /** Ends every overlap this volume is holding. */
-    private void endAllOverlaps() {
-        if (overlapping.isEmpty()) {
-            return;
+    /** Whether what the query found can still be overlapped: in the world, switched on, reporting. */
+    private static boolean stillThere(Contact contact) {
+        if (contact.other.isRemoved() || !Body.enabled(contact.other)) {
+            return false;
         }
-        // drained into a copy first: an end handler may switch this very volume
-        List<Entity> ending = new ArrayList<>(overlapping);
-        overlapping.clear();
-        for (Entity entity : ending) {
-            CollisionEvents.publishEnd(this, entity);
+        return contact.otherVolume == null || contact.otherVolume.reportsOverlaps();
+    }
+
+    /** Whether this volume notices overlaps at all right now. */
+    private boolean reportsOverlaps() {
+        return generateOverlapEvents && isCollisionEnabled() && inWorld && Body.enabled(host());
+    }
+
+    /**
+     * Opens a pair — Unreal's {@code BeginComponentOverlap}: written into both volumes' lists and
+     * counted, the component events sent to both, then the entity-level ones when this made the two
+     * entities overlap and they still do once those handlers are done ({@code PrimitiveComponent.cpp:4124}).
+     *
+     * <p>⚠️ Counted <b>before</b> anybody is told — see {@link OverlapLedger} on why the order matters.
+     */
+    private void beginPair(Contact contact) {
+        Entity self = contact.self;
+        ColliderComponent otherVolume = contact.otherVolume;
+        OverlapLedger counted = OverlapLedger.of(level());
+        contacts.add(contact);
+        ledger = counted;
+        if (otherVolume != null && self != null) {
+            otherVolume.contacts.add(new Contact(contact.other, self, this));
+            otherVolume.ledger = counted;
+        }
+        if (counted != null && self != null) {
+            counted.holds(this);
+            if (otherVolume != null) {
+                counted.holds(otherVolume);
+            }
+            counted.pairBegan(self, contact.other);
+        }
+        sendComponentEvent(new Overlap(this, self, contact.other, otherVolume), true);
+        if (otherVolume != null && self != null) {
+            otherVolume.sendComponentEvent(new Overlap(otherVolume, contact.other, self, this), true);
+        }
+        if (counted != null && self != null && counted.announce(self, contact.other)) {
+            sendEntityEvent(self, contact.other, true);
+        }
+    }
+
+    /** Closes a pair — Unreal's {@code EndComponentOverlap}, in the same order as the begin. */
+    private void endPair(Contact contact) {
+        Entity self = contact.self;
+        ColliderComponent otherVolume = contact.otherVolume;
+        OverlapLedger counted = ledger;
+        contacts.remove(contact);
+        if (otherVolume != null) {
+            otherVolume.contacts.removeIf(mirror -> mirror.otherVolume == this);
+        }
+        boolean lastAnnounced = false;
+        if (counted != null && self != null) {
+            if (contacts.isEmpty()) {
+                counted.released(this);
+            }
+            if (otherVolume != null && otherVolume.contacts.isEmpty()) {
+                counted.released(otherVolume);
+            }
+            lastAnnounced = counted.pairEnded(self, contact.other);
+        }
+        sendComponentEvent(new Overlap(this, self, contact.other, otherVolume), false);
+        if (otherVolume != null && self != null) {
+            otherVolume.sendComponentEvent(new Overlap(otherVolume, contact.other, self, this), false);
+        }
+        if (lastAnnounced) {
+            sendEntityEvent(self, contact.other, false);
+        }
+    }
+
+    /** The volume's own delegates, its entity's volume-level ones, then the bus. */
+    private void sendComponentEvent(Overlap overlap, boolean begin) {
+        (begin ? beginOverlap : endOverlap).broadcast(overlap);
+        BodyEvents events = Body.events(overlap.self());
+        if (events != null) {
+            (begin ? events.componentBeginOverlap : events.componentEndOverlap).broadcast(overlap);
+        }
+        BodyEvents.post(begin ? new VolumeOverlapEvent.Begin(overlap) : new VolumeOverlapEvent.End(overlap));
+    }
+
+    /** Unreal's {@code OnActorBegin/EndOverlap}, to both entities, each first in its own. */
+    private static void sendEntityEvent(Entity a, Entity b, boolean begin) {
+        sendEntityEvent(new Overlap(null, a, b, null), begin);
+        sendEntityEvent(new Overlap(null, b, a, null), begin);
+    }
+
+    private static void sendEntityEvent(Overlap overlap, boolean begin) {
+        BodyEvents events = Body.events(overlap.self());
+        if (events != null) {
+            (begin ? events.beginOverlap : events.endOverlap).broadcast(overlap);
+        }
+        BodyEvents.post(begin ? new VolumeOverlapEvent.Begin(overlap) : new VolumeOverlapEvent.End(overlap));
+    }
+
+    /** Ends every overlap this volume is holding — both halves of each pair. */
+    private void endAllOverlaps() {
+        for (Contact contact : List.copyOf(contacts)) {
+            if (contacts.contains(contact)) {
+                endPair(contact);
+            }
+        }
+    }
+
+    /**
+     * <b>Out of the world until the next tick places it again</b> — for an entity its level stopped
+     * tracking without removing it: it does not tick, so its volumes would otherwise stay where it
+     * was, to be found there by every trigger and every attack until it is tracked again.
+     */
+    public void leaveWorld() {
+        if (volume != null) {
+            volume.setEnabled(false);
+        }
+        boolean wasInWorld = inWorld;
+        inWorld = false;
+        endAllOverlaps();
+        if (wasInWorld) {
+            Body.volumesChanged(host());
+        }
+    }
+
+    /**
+     * Ends the pairs {@code entity} is part of — its body, one of its volumes, or this volume riding
+     * it. What {@link OverlapLedger#endEverythingWith} calls on every volume holding a pair.
+     */
+    void endContactsWith(Entity entity) {
+        for (Contact contact : List.copyOf(contacts)) {
+            if ((contact.self == entity || contact.other == entity) && contacts.contains(contact)) {
+                endPair(contact);
+            }
         }
     }
 

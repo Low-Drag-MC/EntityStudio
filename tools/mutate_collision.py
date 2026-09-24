@@ -47,6 +47,14 @@ COLLIDER = "src/main/java/com/lowdragmc/entitystudio/runtime/collision/ColliderC
 DEBUG_DRAW = "src/main/java/com/lowdragmc/entitystudio/runtime/debug/DebugDraw.java"
 COLLISION_DEBUG = "src/main/java/com/lowdragmc/entitystudio/runtime/collision/CollisionDebug.java"
 DEBUG_RENDERER = "src/main/java/com/lowdragmc/entitystudio/client/render/DebugDrawRenderer.java"
+DELEGATE = "src/main/java/com/lowdragmc/entitystudio/core/util/MulticastDelegate.java"
+#: doc 41 C2 — events from both sides.
+LEDGER = "src/main/java/com/lowdragmc/entitystudio/runtime/collision/OverlapLedger.java"
+TICKER = "src/main/java/com/lowdragmc/entitystudio/runtime/entity/ESEntityTicker.java"
+HIT_EVENTS = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/HitEvents.java"
+DAMAGE_EVENTS = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/DamageEvents.java"
+COMBAT_NODES = "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsCombatNodes.java"
+SCRIPT_COMPONENT = "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java"
 
 # (suites, label, path, old, new)
 MUTATIONS = [
@@ -223,6 +231,47 @@ MUTATIONS = [
      "src/main/java/com/lowdragmc/entitystudio/runtime/asset/CollisionSettingsCodec.java",
      "                each.putString(\"kind\", channel.kind().name());",
      "                each.putString(\"kind\", \"OBJECT\");"),
+
+    # ---- C2: the delegate every event goes out on ----
+    ("*MulticastDelegateTest*",
+     "C2: a closed subscription is never taken out",
+     DELEGATE,
+     "        return () -> remove(slot);",
+     "        return () -> { };"),
+    ("*MulticastDelegateTest*",
+     "C2: one listener throwing silences the ones after it",
+     DELEGATE,
+     "                LOGGER.error(\"[es] a listener threw on {}\", event, e);",
+     "                throw e;"),
+    ("*MulticastDelegateTest*",
+     "C2: a broadcast reads the live list, so a listener unsubscribed mid-broadcast is skipped",
+     DELEGATE,
+     "        Slot[] told = slots;\n        for (Slot slot : told) {",
+     "        for (int i = 0; i < slots.length; i++) {\n            Slot slot = slots[i];"),
+    ("*MulticastDelegateTest*",
+     "C2: a subscription takes out the listener rather than its own slot, so one added twice loses both",
+     DELEGATE,
+     "            if (slots[i] == slot) {",
+     "            if (slots[i].listener() == slot.listener()) {"),
+    ("*HitContextTest*",
+     "C2: the hit context is one static for every thread",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/combat/HitContext.java",
+     "    private static final ThreadLocal<HitContext> CURRENT = new ThreadLocal<>();",
+     "    private static final ThreadLocal<HitContext> CURRENT = new ThreadLocal<>() {\n"
+     "        private volatile HitContext shared;\n\n"
+     "        @Override\n"
+     "        public HitContext get() {\n"
+     "            return shared;\n"
+     "        }\n\n"
+     "        @Override\n"
+     "        public void set(HitContext value) {\n"
+     "            shared = value;\n"
+     "        }\n\n"
+     "        @Override\n"
+     "        public void remove() {\n"
+     "            shared = null;\n"
+     "        }\n"
+     "    };"),
 ]
 
 # (label, path, old, new)
@@ -328,8 +377,8 @@ GAMETEST_MUTATIONS = [
      "                    if (volume.isActive()) {"),
     ("precise first yields to volumes the query ignores, so an entity goes invisible to it",
      QUERY,
-     "        if (mode != Mode.OBJECT_TYPES && Body.answersByVolumes(entity, channel, meetableTypes())) {",
-     "        if (mode != Mode.OBJECT_TYPES && Body.answersByVolumes(entity, channel, ~0L)) {"),
+     "        if (preciseFirst && mode != Mode.OBJECT_TYPES && Body.answersByVolumes(entity, channel, meetableTypes())) {",
+     "        if (preciseFirst && mode != Mode.OBJECT_TYPES && Body.answersByVolumes(entity, channel, ~0L)) {"),
     ("an entity switched off is met as its box anyway",
      QUERY,
      "        if (excluded(entity) || !Body.enabled(entity)) {",
@@ -422,6 +471,153 @@ GAMETEST_MUTATIONS = [
      "                    flag(ctx, \"ignoreSelf\", true)), ctx, node).multi(hits);",
      "            filtered(query, by, ctx.getInput(\"filter\", String.class, \"\"), self(ctx),\n"
      "                    flag(ctx, \"ignoreSelf\", true)).multi(hits);"),
+
+    # ---- C2: overlaps from both sides ----
+    ("C2: the other volume of a pair is never told",
+     COLLIDER,
+     "            otherVolume.sendComponentEvent(new Overlap(otherVolume, contact.other, self, this), true);",
+     "            otherVolume.contacts.size();"),
+    ("C2: a pair is written on the noticing side only, so the other volume begins it again",
+     COLLIDER,
+     "            otherVolume.contacts.add(new Contact(contact.other, self, this));",
+     "            otherVolume.contacts.size();"),
+    ("C2: the entity-level begin is sent for every pair rather than the first",
+     COLLIDER,
+     "        if (counted != null && self != null && counted.announce(self, contact.other)) {",
+     "        if (counted != null && self != null && self != contact.other) {"),
+    ("C2: the entity-level end is sent by the first pair to end rather than the last",
+     COLLIDER,
+     "            lastAnnounced = counted.pairEnded(self, contact.other);",
+     "            counted.pairEnded(self, contact.other);\n            lastAnnounced = self != contact.other;"),
+    ("C2: an entity begins overlapping itself when two of its volumes do",
+     LEDGER,
+     "        int[] pair = a == b ? null : pair(a, b);\n        if (pair == null || pair[ANNOUNCED] != 0) {",
+     "        int[] pair = pair(a, b);\n        if (pair == null || pair[ANNOUNCED] != 0) {"),
+    # ⭐⭐⭐ (review) The pickup: a handler that ends the pair between the count and the announcement.
+    # Counted afterwards, the end found nothing to take back and the begin went out for good.
+    ("C2: a pair is counted after its handlers ran, so one that ends it leaves the entities overlapping",
+     COLLIDER,
+     "            counted.pairBegan(self, contact.other);\n        }\n"
+     "        sendComponentEvent(new Overlap(this, self, contact.other, otherVolume), true);\n"
+     "        if (otherVolume != null && self != null) {\n"
+     "            otherVolume.sendComponentEvent(new Overlap(otherVolume, contact.other, self, this), true);\n"
+     "        }\n",
+     "        }\n"
+     "        sendComponentEvent(new Overlap(this, self, contact.other, otherVolume), true);\n"
+     "        if (otherVolume != null && self != null) {\n"
+     "            otherVolume.sendComponentEvent(new Overlap(otherVolume, contact.other, self, this), true);\n"
+     "        }\n"
+     "        if (counted != null && self != null) {\n"
+     "            counted.pairBegan(self, contact.other);\n"
+     "        }\n"),
+    ("C2: the other side is not asked again before a begin, so what a handler took away begins anyway",
+     COLLIDER,
+     "            if (!contacts.contains(contact) && stillThere(contact)) {",
+     "            if (!contacts.contains(contact)) {"),
+    # ⭐⭐ (review) Precise-first on the event query: a blade lighting up hid its body from every
+    # trigger it stood in — an entity-level end and begin in the middle of standing still.
+    ("C2: a volume's events are precise-first, so a lit blade takes its body out of a trigger",
+     COLLIDER,
+     "                .preciseFirst(false).multi()) {",
+     "                .multi()) {"),
+    ("C2: a volume overlaps the body it rides",
+     COLLIDER,
+     "            if (otherVolume == null ? other == self : !otherVolume.isGeneratingOverlapEvents()) {",
+     "            if (otherVolume == null ? false : !otherVolume.isGeneratingOverlapEvents()) {"),
+    ("C2: an entity leaving the world leaves its overlaps open until something ticks",
+     TICKER,
+     "        com.lowdragmc.entitystudio.runtime.collision.OverlapLedger.endEverythingWith(entity);\n",
+     ""),
+    ("C2: an entity its level stops tracking leaves its volumes where it was",
+     TICKER,
+     "            for (var volume : com.lowdragmc.entitystudio.runtime.collision.Body.of(entity).volumes()) {\n"
+     "                volume.leaveWorld();\n"
+     "            }\n",
+     ""),
+    ("C2: switching a body's collision off leaves its overlaps open until the next update",
+     BODY,
+     "            OverlapLedger.endEverythingWith(entity);\n",
+     ""),
+    ("C2: overlaps never reach the bus",
+     COLLIDER,
+     "        BodyEvents.post(begin ? new VolumeOverlapEvent.Begin(overlap) : new VolumeOverlapEvent.End(overlap));\n"
+     "    }\n\n    /** Unreal's {@code OnActorBegin/EndOverlap}",
+     "    }\n\n    /** Unreal's {@code OnActorBegin/EndOverlap}"),
+
+    # ---- C2: hits and damage from both sides ----
+    ("C2: the window's effect lands before the defender is told",
+     HIT_EVENTS,
+     "            BodyEvents target = Body.events(hit.target());",
+     "            for (HitReceiver early : actions) {\n                early.onHit(hit);\n            }\n"
+     "            BodyEvents target = Body.events(hit.target());"),
+    # (The defending body never being told is tools/mutate_gas.py's "the body that blocked is never
+    # told" — the same line, since a block is a hit whose Blocked is set.)
+    ("C2: a side's volume is told before its body, the other way round from Unreal",
+     HIT_EVENTS,
+     "            BodyEvents attacker = Body.events(hit.attacker());\n"
+     "            if (attacker != null) {\n"
+     "                attacker.hit.broadcast(hit);\n"
+     "            }\n"
+     "            if (hit.source() != null) {\n"
+     "                hit.source().broadcastHit(hit);\n"
+     "            }\n",
+     "            if (hit.source() != null) {\n"
+     "                hit.source().broadcastHit(hit);\n"
+     "            }\n"
+     "            BodyEvents attacker = Body.events(hit.attacker());\n"
+     "            if (attacker != null) {\n"
+     "                attacker.hit.broadcast(hit);\n"
+     "            }\n"),
+    # ⭐⭐ (review) NeoForge's bus rethrows what a listener threw: posted bare from inside a delivery,
+    # another mod's bug aborted the window's effect.
+    ("C2: a listener throwing on the bus aborts the rest of a delivery",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/collision/BodyEvents.java",
+     "        try {\n            NeoForge.EVENT_BUS.post(event);\n        } catch (RuntimeException e) {\n"
+     "            EntityStudio.LOGGER.error(\"[es] a listener threw on {}\", event, e);\n        }",
+     "        NeoForge.EVENT_BUS.post(event);"),
+    ("C2: the attacker never hears the damage it dealt",
+     DAMAGE_EVENTS,
+     "            attacker.instigatedAnyDamage.broadcast(info);",
+     "            attacker.instigatedAnyDamage.size();"),
+    ("C2: damage none of which got through is told as damage",
+     DAMAGE_EVENTS,
+     "        if (info.amount() == 0f) {\n            return;\n        }\n",
+     ""),
+    # ⭐⭐ (review) Apply Damage answering a hit this body TOOK: unwired, it is the other side.
+    ("C2: a defender's unwired Apply Damage hurts the defender",
+     COMBAT_NODES,
+     "                victim = taken ? hit.attacker() : hit.target();",
+     "                victim = hit.target();"),
+    ("C2: a defender's Apply Damage is blamed on the attacker it answers",
+     COMBAT_NODES,
+     "                source = hit != null && hit.attacker() != null && !taken ? hit.attacker() : self;",
+     "                source = hit != null && hit.attacker() != null ? hit.attacker() : self;"),
+
+    # ---- C2: script entries are subscriptions ----
+    ("C2: a script's event entries never subscribe",
+     SCRIPT_COMPONENT,
+     "        listenForTags();\n        listenForBody();\n",
+     "        listenForTags();\n"),
+    ("C2: a script re-subscribing keeps what it subscribed before, so a save doubles every event",
+     SCRIPT_COMPONENT,
+     "        stopListeningForBody();\n        bodyListenEpoch = runnerEpoch;",
+     "        bodyListenEpoch = runnerEpoch;"),
+    ("C2: a switched-off script stays subscribed",
+     SCRIPT_COMPONENT,
+     "        stopListeningForBody();\n        retireRunner();",
+     "        retireRunner();"),
+    ("C2: a script starting inside a trigger is never told it is",
+     SCRIPT_COMPONENT,
+     "        owedBegins = openOverlaps(target);\n",
+     ""),
+    ("C2: an entry list read before the runner resolves runs the old graph after a save",
+     SCRIPT_COMPONENT,
+     "    private void runEntries(java.util.function.Supplier<List<NodeModel>> which, Object extra) {\n"
+     "        EsScriptRunner active = runner();\n"
+     "        List<NodeModel> entries = which.get();\n",
+     "    private void runEntries(java.util.function.Supplier<List<NodeModel>> which, Object extra) {\n"
+     "        List<NodeModel> entries = which.get();\n"
+     "        EsScriptRunner active = runner();\n"),
 ]
 
 # Mutations only the MULTI-PROCESS suite can judge: they are about a decision taken on one machine

@@ -6,7 +6,6 @@ import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionBackend;
-import com.lowdragmc.entitystudio.runtime.collision.CollisionEvents;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionLease;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
@@ -671,18 +670,22 @@ public final class ColliderGameTest {
 
     // ---- overlap, as a pair (doc 33 §34): Unreal's OnComponentBegin/EndOverlap ----
 
-    /** Every overlap the world reported, in order, as {@code "+id"} / {@code "-id"}. */
-    private static final class OverlapLog implements CollisionEvents.Listener {
+    /**
+     * Every overlap one volume reported, in order, as {@code "+id"} / {@code "-id"} — subscribed on the
+     * volume itself, so another test's overlaps elsewhere in the world cannot land in it.
+     */
+    private static final class OverlapLog implements AutoCloseable {
         final List<String> events = new java.util.ArrayList<>();
+        private final List<com.lowdragmc.entitystudio.core.util.Subscription> subscriptions = new java.util.ArrayList<>();
 
-        @Override
-        public void onOverlapBegin(ColliderComponent volume, net.minecraft.world.entity.Entity other) {
-            events.add("+" + other.getId());
+        OverlapLog(ColliderComponent volume) {
+            subscriptions.add(volume.onBeginOverlap(overlap -> events.add("+" + overlap.other().getId())));
+            subscriptions.add(volume.onEndOverlap(overlap -> events.add("-" + overlap.other().getId())));
         }
 
         @Override
-        public void onOverlapEnd(ColliderComponent volume, net.minecraft.world.entity.Entity other) {
-            events.add("-" + other.getId());
+        public void close() {
+            subscriptions.forEach(com.lowdragmc.entitystudio.core.util.Subscription::close);
         }
     }
 
@@ -729,10 +732,8 @@ public final class ColliderGameTest {
         ESGameTestHelpers.buildFloor(helper);
         Pig body = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
         Pig walker = ESGameTestHelpers.pig(helper, new BlockPos(11, 2, 11));
-        watcher(helper, body);
-        OverlapLog log = new OverlapLog();
-        CollisionEvents.addListener(log);
-        try {
+        ColliderComponent volume = watcher(helper, body);
+        try (OverlapLog log = new OverlapLog(volume)) {
             for (int i = 0; i < 3; i++) {
                 ESGameTestHelpers.tick(body);
             }
@@ -750,8 +751,6 @@ public final class ColliderGameTest {
             }
             assertEq(helper, "and out again, once",
                     List.of("+" + walker.getId(), "-" + walker.getId()), log.events);
-        } finally {
-            CollisionEvents.removeListener(log);
         }
         helper.succeed();
     }
@@ -778,9 +777,7 @@ public final class ColliderGameTest {
         // apart by vanilla before the third tick, and "it is inside" then depends on which way.
         Pig walker = ESGameTestHelpers.pig(helper, new BlockPos(11, 2, 11));
         ColliderComponent volume = watcher(helper, body);
-        OverlapLog log = new OverlapLog();
-        CollisionEvents.addListener(log);
-        try {
+        try (OverlapLog log = new OverlapLog(volume)) {
             walker.moveTo(body.getX(), body.getY(), body.getZ());
             for (int i = 0; i < 3; i++) {
                 ESGameTestHelpers.tick(body);
@@ -788,12 +785,10 @@ public final class ColliderGameTest {
             assertEq(helper, "it is inside", List.of("+" + walker.getId()), log.events);
 
             volume.setCollisionEnabled(false);
-            ESGameTestHelpers.tick(body);
-
-            assertEq(helper, "switching the volume off ended the overlap, with nobody moving",
+            // ⚠️ No tick in between: the end is sent by the switch itself, as Unreal's is, not by the
+            // next update — by which time whatever it was meant to undo has run a tick longer
+            assertEq(helper, "switching the volume off ended the overlap on the spot",
                     List.of("+" + walker.getId(), "-" + walker.getId()), log.events);
-        } finally {
-            CollisionEvents.removeListener(log);
         }
         helper.succeed();
     }
@@ -861,23 +856,67 @@ public final class ColliderGameTest {
         Pig body = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
         Pig walker = ESGameTestHelpers.pig(helper, new BlockPos(11, 2, 11));
         walker.moveTo(body.getX(), body.getY(), body.getZ());
-        ColliderComponent volume = mounted(helper, body, c -> {
-            c.shape().kind = EsShape.Kind.SPHERE;
-            c.shape().radius = 1.5f;
-            c.offset().set(0f, 0f, 0f);
-            c.setProfile(CollisionProfiles.TRIGGER);
-        });
-        assertTrue(helper, "off by default", !volume.isGeneratingOverlapEvents());
-
-        OverlapLog log = new OverlapLog();
-        CollisionEvents.addListener(log);
+        // ⚠️ On the walker's entity, and before the volume exists: mounting places the volume and runs
+        // its first update, so a log on the volume itself would come too late to hear a begin that
+        // the flag failed to stop
+        List<String> walkerHeard = new java.util.ArrayList<>();
+        var told = com.lowdragmc.entitystudio.runtime.collision.Body.of(walker)
+                .onBeginOverlap(overlap -> walkerHeard.add("+" + overlap.other().getId()));
+        ColliderComponent volume;
         try {
+            volume = mounted(helper, body, c -> {
+                c.shape().kind = EsShape.Kind.SPHERE;
+                c.shape().radius = 1.5f;
+                c.offset().set(0f, 0f, 0f);
+                c.setProfile(CollisionProfiles.TRIGGER);
+            });
+            assertTrue(helper, "off by default", !volume.isGeneratingOverlapEvents());
+
+            try (OverlapLog log = new OverlapLog(volume)) {
+                for (int i = 0; i < 3; i++) {
+                    ESGameTestHelpers.tick(body);
+                }
+                assertEq(helper, "and says nothing, with a body standing in it", 0, log.events.size());
+            }
+        } finally {
+            told.close();
+        }
+        assertEq(helper, "holds nothing", 0, volume.overlapping().size());
+        assertEq(helper, "and the body standing in it was told nothing either", List.of(), walkerHeard);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>A volume that loses its pose ends what was inside it</b> — the third way out of the world
+     * beside the switch and the release: a joint nobody is posing (a server outside a montage window).
+     * Unreal's {@code UpdateOverlaps} ends everything a component is holding once it stops generating
+     * overlaps, for whatever reason, and says so in a comment on the line.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aVolumeThatLosesItsPoseEndsWhatWasInsideIt(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        Pig body = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        Pig walker = ESGameTestHelpers.pig(helper, new BlockPos(11, 2, 11));
+        ColliderComponent volume = watcher(helper, body);
+        try (OverlapLog log = new OverlapLog(volume)) {
+            walker.moveTo(body.getX(), body.getY(), body.getZ());
             for (int i = 0; i < 3; i++) {
                 ESGameTestHelpers.tick(body);
             }
-            assertEq(helper, "and says nothing, with a body standing in it", 0, log.events.size());
+            assertEq(helper, "it is inside", List.of("+" + walker.getId()), log.events);
+
+            volume.owner().transform().bindToJoint(new EmptyPoseSource(), 0);
+            ESGameTestHelpers.tick(body);
+            assertTrue(helper, "bound to an unposed joint, the volume is out of the world", !volume.isInWorld());
+            assertEq(helper, "and ended what it was holding",
+                    List.of("+" + walker.getId(), "-" + walker.getId()), log.events);
         } finally {
-            CollisionEvents.removeListener(log);
+            volume.owner().transform().bindToJoint(null, -1);
         }
         helper.succeed();
     }

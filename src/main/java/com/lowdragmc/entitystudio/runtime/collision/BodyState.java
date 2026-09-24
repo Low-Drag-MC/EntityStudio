@@ -27,4 +27,8 @@ public final class BodyState {
 
     /** The channel registry version {@link #volumeMask} was computed against; -1 when stale. */
     int volumeMaskVersion = -1;
+
+    /** The delegates, once anybody subscribed — see {@link Body#events}. */
+    @Nullable
+    BodyEvents events;
 }

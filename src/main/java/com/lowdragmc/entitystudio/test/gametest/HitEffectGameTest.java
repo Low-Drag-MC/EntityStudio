@@ -586,4 +586,144 @@ public class HitEffectGameTest {
                 before - ((LivingEntity) victim.pig).getHealth(), EPS);
         helper.succeed();
     }
+
+    // ---- both sides of a hit (doc 41 §6.3) ----
+
+    /**
+     * ⭐⭐⭐ <b>Both sides hear a hit, attacker first, and the defender before the window's effect
+     * lands</b>.
+     *
+     * <p>⚠️⚠️ The ordering is the feature, not a detail: a defender told <i>after</i> the damage could
+     * react to a hit and never do anything about it — a parry that grants a guard tag in
+     * {@code On Take Hit} has to be in place before the effect checks its requirements. So the
+     * defender's reading is its own health <b>at the moment it was told</b>, which must be the health
+     * from before the swing.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theDefenderHearsTheHitBeforeTheWindowsEffectLands(GameTestHelper helper) {
+        Fixture attacker = attacker(helper);
+        Fixture victim = victim(helper);
+        LivingEntity body = (LivingEntity) victim.pig;
+        float before = body.getHealth();
+        java.util.List<String> order = new java.util.ArrayList<>();
+        float[] healthWhenTold = {Float.NaN};
+        var dealt = com.lowdragmc.entitystudio.runtime.collision.Body.of(attacker.pig).onHit(h -> order.add("attacker"));
+        var taken = com.lowdragmc.entitystudio.runtime.collision.Body.of(victim.pig).onTakeHit(h -> {
+            order.add("defender");
+            healthWhenTold[0] = body.getHealth();
+        });
+        try {
+            land(attacker, hit(attacker, victim,
+                    new HitPayload("Slash", STRIKE, Map.of(DamageExecution.DAMAGE_CALLER, "7"))));
+        } finally {
+            dealt.close();
+            taken.close();
+        }
+        assertEq(helper, "the attacker's side first, then the defender's", java.util.List.of("attacker", "defender"), order);
+        assertEq(helper, "the defender was told before the effect took anything", before, healthWhenTold[0], EPS);
+        assertTrue(helper, "and the effect did land afterwards", body.getHealth() < before);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>The attacker hears the damage it dealt</b> — Unreal's {@code OnInstigatedAnyDamage}
+     * ({@code Actor.cpp:3476}) — and the victim hears it arrive, with the same number.
+     *
+     * <p>⚠️ A hit is not damage: the attacker already heard its hit, and until now never how much of it
+     * got through the armour — which is what life steal and a combo meter need.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theAttackerHearsTheDamageItDealt(GameTestHelper helper) {
+        Fixture attacker = attacker(helper);
+        Fixture victim = victim(helper);
+        victim.system.attributes().setBase(AttributeSets.ARMOR, 2f);
+        java.util.List<String> heard = new java.util.ArrayList<>();
+        var dealt = com.lowdragmc.entitystudio.runtime.collision.Body.of(attacker.pig).onInstigatedAnyDamage(
+                info -> heard.add("dealt " + info.amount() + " to " + info.victim().getId()));
+        var taken = com.lowdragmc.entitystudio.runtime.collision.Body.of(victim.pig).onAnyDamage(
+                info -> heard.add("took " + info.amount() + " from " + (info.attacker() == null ? "?" : info.attacker().getId())));
+        try {
+            land(attacker, hit(attacker, victim,
+                    new HitPayload("Slash", STRIKE, Map.of(DamageExecution.DAMAGE_CALLER, "7"))));
+        } finally {
+            dealt.close();
+            taken.close();
+        }
+        assertEq(helper, "the victim heard it arrive, then the attacker heard it dealt — the same five",
+                java.util.List.of("took 5.0 from " + attacker.pig.getId(), "dealt 5.0 to " + victim.pig.getId()), heard);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>Damage none of which got through tells nobody</b> — Unreal's {@code if (ActualDamage != 0.f)}
+     * ({@code Actor.cpp:3470}). Minecraft posts its own event for a hit its absorption hearts took all
+     * of, and a hit reaction playing on that is a flinch at nothing.
+     *
+     * <p>The same two bodies are hurt again once the hearts are gone, so the silence is the zero's and
+     * not a pipeline that tells nobody anything.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void damageNoneOfWhichGotThroughTellsNobody(GameTestHelper helper) {
+        buildFloor(helper);
+        var attacker = pig(helper, new BlockPos(1, 2, 1));
+        var victim = pig(helper, new BlockPos(3, 2, 3));
+        var maxAbsorption = victim.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_ABSORPTION);
+        assertTrue(helper, "a pig can hold absorption hearts", maxAbsorption != null);
+        maxAbsorption.setBaseValue(20.0);
+        victim.setAbsorptionAmount(10f);
+        java.util.List<String> heard = new java.util.ArrayList<>();
+        var dealt = com.lowdragmc.entitystudio.runtime.collision.Body.of(attacker).onInstigatedAnyDamage(
+                info -> heard.add("dealt " + info.amount()));
+        var taken = com.lowdragmc.entitystudio.runtime.collision.Body.of(victim).onAnyDamage(
+                info -> heard.add("took " + info.amount()));
+        try {
+            float before = victim.getHealth();
+            victim.hurt(victim.damageSources().mobAttack(attacker), 3f);
+            assertEq(helper, "the hearts took it all", before, victim.getHealth(), EPS);
+            assertEq(helper, "so nobody was told", java.util.List.of(), heard);
+
+            victim.setAbsorptionAmount(0f);
+            victim.invulnerableTime = 0;
+            victim.hurt(victim.damageSources().mobAttack(attacker), 3f);
+            assertEq(helper, "without them it got through, and both sides heard it",
+                    java.util.List.of("took 3.0", "dealt 3.0"), heard);
+        } finally {
+            dealt.close();
+            taken.close();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>Another mod's listener throwing on the bus stops nothing of ours</b> — the window's
+     * effect still lands.
+     *
+     * <p>⚠️⚠️ NeoForge's bus logs a listener that threw and then rethrows it ({@code EventBus.java:362}).
+     * Posted bare from inside the delivery, one bug in somebody else's handler aborted the rest of it:
+     * the effect never landed, on a body the window had already counted as hit.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aListenerThrowingOnTheBusStopsNothingOfOurs(GameTestHelper helper) {
+        Fixture attacker = attacker(helper);
+        Fixture victim = victim(helper);
+        float before = ((LivingEntity) victim.pig).getHealth();
+        java.util.function.Consumer<com.lowdragmc.entitystudio.runtime.combat.AttackHitEvent> broken = event -> {
+            if (event.hit().attacker() == attacker.pig) {
+                throw new IllegalStateException("another mod's bug");
+            }
+        };
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(broken);
+        try {
+            land(attacker, hit(attacker, victim,
+                    new HitPayload("Slash", STRIKE, Map.of(DamageExecution.DAMAGE_CALLER, "7"))));
+        } finally {
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(broken);
+        }
+        assertTrue(helper, "the window's effect landed all the same", ((LivingEntity) victim.pig).getHealth() < before);
+        helper.succeed();
+    }
 }

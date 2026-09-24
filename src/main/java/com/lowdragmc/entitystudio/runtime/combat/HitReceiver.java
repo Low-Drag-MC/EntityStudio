@@ -1,27 +1,13 @@
 package com.lowdragmc.entitystudio.runtime.combat;
 
 /**
- * <b>A component on the attacker's tree that is told about its hits</b> — the ability side of
- * GAS's target data (doc 32 §3.4): the script component that runs {@code On Hit}, an addon's
- * component that keeps a combo counter. Found once when a window opens and told for every hit the
- * window produces, before the global listeners of {@link HitEvents} are.
+ * <b>What the attacking tree does with its own hits</b> — the window's actions, run <b>after</b> both
+ * sides have heard (see {@link HitEvents}): the ability system applying the window's effect is one.
+ * Found on the attacking tree when a window opens.
+ *
+ * <p>⚠️ Not how to <i>hear</i> a hit. A graph or an addon that wants to know subscribes on the
+ * objects — {@code Body#onHit}, {@code Body#onTakeHit} and the volume's own — and those run first.
  */
 public interface HitReceiver {
-
     void onHit(Hit hit);
-
-    /**
-     * <b>One of this body's volumes stopped an attack</b> — the <i>defender's</i> side, and the one
-     * event a {@code Block} response produced nothing for.
-     *
-     * <p>⚠️⚠️ Told to the tree the <b>blocking volume</b> is on, not to the attacker's: the attacker
-     * already learns it from {@code Hit.blocked}. Without this a shield could stop an arrow and the
-     * body holding it had no way to know — no spark, no sound, no durability, no stagger — while the
-     * archer's graph was told in full.
-     *
-     * <p>⚠️ A default rather than a second method everybody must write: most receivers count combos
-     * and do not care who blocked what.
-     */
-    default void onBlocked(Hit hit) {
-    }
 }

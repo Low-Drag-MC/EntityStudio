@@ -278,18 +278,20 @@ public final class CombatNodesGameTest {
     private static final String GUARD_SCRIPT_REF = "estest:guard_script";
     private static final String GUARD_VOLUME = "Shield";
 
-    /** {@code On Blocked → blockedBy / blockedPart / blockedWindow}, and nothing else. */
+    /** {@code On Take Hit → blockedBy / blockedPart / blockedWindow / wasBlocked}, and nothing else. */
     private static CompoundTag guardScript() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        NodeModel blocked = GraphAuthoring.addNode(model, EsCombatNodes.OnBlocked.class,
+        NodeModel taken = GraphAuthoring.addNode(model, EsCombatNodes.OnTakeHit.class,
                 new Vector2f(0, 0));
-        NodeModel part = set(model, "blockedPart", blocked, "part", 300, 0);
-        GraphAuthoring.wire(model, blocked, "next", part, "trigger");
-        NodeModel who = set(model, "blockedBy", blocked, "attacker", 600, 0);
+        NodeModel part = set(model, "blockedPart", taken, "part", 300, 0);
+        GraphAuthoring.wire(model, taken, "next", part, "trigger");
+        NodeModel who = set(model, "blockedBy", taken, "attacker", 600, 0);
         GraphAuthoring.wire(model, part, "next", who, "trigger");
-        NodeModel window = set(model, "blockedWindow", blocked, "name", 900, 0);
+        NodeModel window = set(model, "blockedWindow", taken, "name", 900, 0);
         GraphAuthoring.wire(model, who, "next", window, "trigger");
+        NodeModel blocked = set(model, "wasBlocked", taken, "blocked", 1200, 0);
+        GraphAuthoring.wire(model, window, "next", blocked, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
@@ -305,7 +307,11 @@ public final class CombatNodesGameTest {
         // saying "the author just saved" on every tick — the component re-resolves, and the runner
         // (with every variable in it) is replaced underneath whatever just wrote one. The entry ran
         // correctly all along; the reading was of a runner that had been thrown away.
-        CompoundTag guard = guardScript();
+        return guarded(helper, victim, guardScript());
+    }
+
+    /** The same shield, with {@code guard} as the defender's script. */
+    private static ScriptComponent guarded(GameTestHelper helper, Pig victim, CompoundTag guard) {
         var blueprint = giveBlueprint(victim, clipBlueprint("idle"),
                 clipLibrary(ref -> constX("idle", "spine", 1f, 1f, true),
                         ref -> GUARD_SCRIPT_REF.equals(ref) ? guard : null),
@@ -357,22 +363,30 @@ public final class CombatNodesGameTest {
         // nothing" apart from "the sweep never met the shield" — those are different bugs with the
         // same symptom, and this test spent a long afternoon on the second one.
         java.util.List<String> seen = new java.util.ArrayList<>();
-        // ⚠️ Both halves of the listener: onHit hears every hit, onBlocked hears the refused ones.
-        // A Java addon that could see every hit and not which were blocked — while a script on the
-        // defending body could — would be exactly the one-way street this layer exists to remove.
-        var blockedGlobally = new java.util.ArrayList<String>();
-        var spy = new com.lowdragmc.entitystudio.runtime.combat.HitEvents.Listener() {
-            @Override
-            public void onHit(com.lowdragmc.entitystudio.runtime.combat.Hit h) {
+        // ⚠️ On the bus and on the defending body both: an addon that could see every hit and not
+        // which were blocked — while a script on the defending body could — would be exactly the
+        // one-way street this layer exists to remove. The bus listener is filtered to this fight,
+        // because the tests of a batch share one level.
+        var blockedOnTheBody = new java.util.ArrayList<String>();
+        java.util.function.Consumer<com.lowdragmc.entitystudio.runtime.combat.AttackHitEvent> spy = event -> {
+            var h = event.hit();
+            if (h.attacker() == fight.attacker()) {
                 seen.add(h.targetPartName() + (h.blocked() ? ":blocked" : ":open"));
             }
-
-            @Override
-            public void onBlocked(com.lowdragmc.entitystudio.runtime.combat.Hit h) {
-                blockedGlobally.add(h.targetPartName());
-            }
         };
-        com.lowdragmc.entitystudio.runtime.combat.HitEvents.addListener(spy);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(spy);
+        var onBody = com.lowdragmc.entitystudio.runtime.collision.Body.of(fight.victim()).onTakeHit(h -> {
+            if (h.blocked()) {
+                blockedOnTheBody.add(h.targetPartName());
+            }
+        });
+        // and at the volume itself: the shield is told it was struck, by name — not the blade that swung
+        ColliderComponent shield = com.lowdragmc.entitystudio.runtime.collision.Body.of(fight.victim()).volumes()
+                .stream().filter(volume -> volume.owner() != null && GUARD_VOLUME.equals(volume.owner().name()))
+                .findFirst().orElse(null);
+        assertTrue(helper, "the guard wears its shield", shield != null);
+        var struckVolume = new java.util.ArrayList<String>();
+        var onShield = shield.onTakeHit(h -> struckVolume.add(h.targetPartName() + (h.blocked() ? ":blocked" : ":open")));
         try {
             assertTrue(helper, "the sweep runs", fight.script().callEvent("lunge"));
             for (int i = 0; i < 3; i++) {
@@ -380,23 +394,125 @@ public final class CombatNodesGameTest {
                 frameThenTick(fight.victim());
             }
         } finally {
-            com.lowdragmc.entitystudio.runtime.combat.HitEvents.removeListener(spy);
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(spy);
+            onBody.close();
+            onShield.close();
         }
+        assertEq(helper, "the shield itself heard it was struck, and that it stopped it",
+                java.util.List.of(GUARD_VOLUME + ":blocked"), struckVolume);
 
         // ⚠️ The weaker reading first: "the guard heard nothing" is also what a sweep that never
         // reached the shield looks like, and those are different bugs.
         assertTrue(helper, "the sweep met the shield and was blocked by it, saw " + seen,
                 seen.contains(GUARD_VOLUME + ":blocked"));
-        assertEq(helper, "a global Java listener heard it too, saw " + blockedGlobally,
-                java.util.List.of(GUARD_VOLUME), blockedGlobally);
-        assertEq(helper, "the guard heard the block", GUARD_VOLUME,
+        assertEq(helper, "a Java listener on the defending body heard it too, saw " + blockedOnTheBody,
+                java.util.List.of(GUARD_VOLUME), blockedOnTheBody);
+        assertEq(helper, "the guard heard the hit on its shield", GUARD_VOLUME,
                 guard.runner().variable("blockedPart"));
+        assertEq(helper, "and that the shield stopped it", Boolean.TRUE, guard.runner().variable("wasBlocked"));
         assertEq(helper, "and which window it was", LUNGE, guard.runner().variable("blockedWindow"));
         assertEq(helper, "and whose swing", fight.attacker(), guard.runner().variable("blockedBy"));
         // ⚠️ The other half, and the reason this is not just "an event fired": a block stops the
         // attack, so the body must not also have taken damage from it.
         assertEq(helper, "and it took no damage — the block stopped it",
                 fight.healthBefore(), fight.victim().getHealth(), 0.001f);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>Each side is told body first, then the volume — the attacker's side before the
+     * defender's, and the bus after both</b>: Unreal's {@code InternalDispatchBlockingHit} calls the
+     * actor and then the component ({@code Actor.cpp:3525–3548}).
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void eachSideOfAHitIsToldBodyFirstThenVolume(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        Fight fight = fight(helper);
+        guarded(helper, fight.victim());
+        ColliderComponent blade = com.lowdragmc.entitystudio.runtime.collision.Body.of(fight.attacker()).volumes()
+                .stream().filter(volume -> CollisionChannels.ATTACK_ID.equals(volume.objectType()))
+                .findFirst().orElse(null);
+        ColliderComponent shield = com.lowdragmc.entitystudio.runtime.collision.Body.of(fight.victim()).volumes()
+                .stream().filter(volume -> volume.owner() != null && GUARD_VOLUME.equals(volume.owner().name()))
+                .findFirst().orElse(null);
+        assertTrue(helper, "the attacker has its blade and the guard its shield", blade != null && shield != null);
+        java.util.List<String> order = new java.util.ArrayList<>();
+        java.util.function.Consumer<com.lowdragmc.entitystudio.runtime.combat.AttackHitEvent> bus = event -> {
+            if (event.hit().attacker() == fight.attacker()) {
+                order.add("bus");
+            }
+        };
+        var subscriptions = java.util.List.of(
+                com.lowdragmc.entitystudio.runtime.collision.Body.of(fight.attacker()).onHit(h -> order.add("attacker body")),
+                blade.onHit(h -> order.add("attacker volume")),
+                com.lowdragmc.entitystudio.runtime.collision.Body.of(fight.victim()).onTakeHit(h -> order.add("defender body")),
+                shield.onTakeHit(h -> order.add("defender volume")));
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(bus);
+        try {
+            assertTrue(helper, "the sweep runs", fight.script().callEvent("lunge"));
+        } finally {
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(bus);
+            subscriptions.forEach(com.lowdragmc.entitystudio.core.util.Subscription::close);
+        }
+        assertEq(helper, "actor before component on each side, the attacker's side first, then the bus",
+                java.util.List.of("attacker body", "attacker volume", "defender body", "defender volume", "bus"),
+                order);
+        helper.succeed();
+    }
+
+    /** {@code On Take Hit → Apply Damage(amount 2, bypass cooldown)}, every other pin unwired. */
+    private static CompoundTag thornsScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel taken = GraphAuthoring.addNode(model, EsCombatNodes.OnTakeHit.class, new Vector2f(0, 0));
+        NodeModel thorns = GraphAuthoring.addNode(model, EsCombatNodes.ApplyDamage.class, new Vector2f(300, 0));
+        GraphAuthoring.setInputConstant(thorns, "amount", 2f);
+        GraphAuthoring.setInputConstant(thorns, "bypassCooldown", true);
+        GraphAuthoring.wire(model, taken, "next", thorns, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * ⭐⭐ <b>A defender answering with Apply Damage hurts whoever hit it</b> — thorns, a riposte — with
+     * nothing wired: unwired, the node is about the other side of the hit seen from this body, and
+     * the blame is this body's.
+     *
+     * <p>⚠️⚠️ And it is a <b>new</b> blow, not the swing it answers: the attacker must not be told it
+     * was struck in the defender's shield by its own window. Carried in, the incoming hit said exactly
+     * that, and the damage events of the attacker read the defender's part and the attacker's window.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aDefenderAnsweringWithApplyDamageHurtsWhoeverHitIt(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        Fight fight = fight(helper);
+        CompoundTag thorns = thornsScript();
+        guarded(helper, fight.victim(), thorns);
+        float attackerBefore = fight.attacker().getHealth();
+        java.util.List<com.lowdragmc.entitystudio.runtime.combat.DamageEvents.Info> taken = new java.util.ArrayList<>();
+        var told = com.lowdragmc.entitystudio.runtime.collision.Body.of(fight.attacker()).onAnyDamage(taken::add);
+        try {
+            assertTrue(helper, "the sweep runs", fight.script().callEvent("lunge"));
+        } finally {
+            told.close();
+        }
+        assertEq(helper, "the shield stopped the swing, so the defender took nothing",
+                fight.healthBefore(), fight.victim().getHealth(), 0.001f);
+        assertEq(helper, "and the thorns went back to the attacker", attackerBefore - 2f,
+                fight.attacker().getHealth(), 0.001f);
+        assertEq(helper, "the attacker heard one blow", 1, taken.size());
+        // ⚠️ By identity: both bodies are pigs, and "Pig" blamed on "Pig" reads the same either way round
+        assertTrue(helper, "blamed on the defender, not on itself", taken.get(0).attacker() == fight.victim());
+        assertTrue(helper, "a new one — not its own swing into the defender's shield", taken.get(0).hit() == null);
+        assertEq(helper, "and from a script", com.lowdragmc.entitystudio.runtime.combat.HitContext.Origin.SCRIPT,
+                taken.get(0).origin());
         helper.succeed();
     }
 

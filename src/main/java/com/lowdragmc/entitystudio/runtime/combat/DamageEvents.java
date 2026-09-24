@@ -1,32 +1,22 @@
 package com.lowdragmc.entitystudio.runtime.combat;
 
-import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.collision.Body;
+import com.lowdragmc.entitystudio.runtime.collision.BodyEvents;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
-
 /**
- * <b>Damage arriving, from the receiving body's point of view</b> — the half {@link HitEvents} is
- * not.
+ * <b>Damage arriving</b> — to the body that took it, and to the one that dealt it.
  *
- * <h2>⚠️⚠️⚠️ Why both exist</h2>
+ * <h2>⚠️⚠️⚠️ Why this exists beside {@link HitEvents}</h2>
  *
- * <p>{@code HitEvents} answers <i>"my swing found somebody"</i> and is delivered to the
- * <b>attacker's</b> tree ({@code sinkFor}, whose own note says "We are the attacker here"). Nothing
- * delivered anything to the body being hit, so for one round a graph could be written for every
- * attack a character makes and <b>none</b> of the attacks made against it: no hit reaction, no
- * poise, no stagger, no parry, no aggro, no hit effect.
- *
- * <p>And it was worse than a missing event, because the half that did exist only fired for
- * <i>our</i> attacks. A vanilla zombie hitting an authored character produced nothing at all
- * anywhere — the ability system moved a number and no graph was told. Unreal has
- * {@code OnTakeAnyDamage} / {@code OnTakePointDamage} on every actor for exactly this.
+ * <p>A hit is <i>"a swing found somebody"</i> and only our own attacks produce one. Damage is every
+ * way health goes down: a vanilla zombie hitting an authored character, fall damage, a creeper,
+ * another mod's spell, our own sword. For one round a zombie's hit reached no graph anywhere — the
+ * ability system moved a number and nobody was told. Unreal has {@code OnTakeAnyDamage} on every
+ * actor, and {@code InstigatedAnyDamage} on whoever dealt it, for exactly this.
  *
  * <h2>Two moments, on purpose</h2>
  *
@@ -49,9 +39,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
  *
  * <h2>Server only</h2>
  *
- * <p>Damage is the authority's. Both Minecraft events these ride on are server-side, so unlike
- * {@code HitEvents} and {@code CollisionEvents} there is no side to check — if one of these arrives,
- * it is real.
+ * <p>Damage is the authority's. Both Minecraft events these ride on are server-side, so unlike hits
+ * and overlaps there is no side to check — if one of these arrives, it is real.
  */
 public final class DamageEvents {
 
@@ -94,85 +83,49 @@ public final class DamageEvents {
         }
     }
 
-    /** A component on the receiving body's own tree — what {@code ScriptComponent} implements. */
-    public interface Receiver {
-        void onDamageIncoming(Incoming incoming);
-
-        void onDamaged(Info info);
-    }
-
-    /** Somebody who wants every arrival in the game — an addon, a debug overlay, a test. */
-    public interface Listener {
-        default void onDamageIncoming(Incoming incoming) {
-        }
-
-        default void onDamaged(Info info) {
-        }
-    }
-
-    private static final List<Listener> LISTENERS = new CopyOnWriteArrayList<>();
-
     private DamageEvents() {
     }
 
-    public static void addListener(Listener listener) {
-        if (listener != null && !LISTENERS.contains(listener)) {
-            LISTENERS.add(listener);
-        }
-    }
-
-    public static void removeListener(Listener listener) {
-        LISTENERS.remove(listener);
-    }
-
-    /** How many global listeners there are — how a leak here would be noticed. */
-    public static int listenerCount() {
-        return LISTENERS.size();
-    }
-
-    /** @return whether anything refused it */
+    /**
+     * Damage about to arrive: the victim's {@code Body#onDamageIncoming} listeners, then the bus.
+     *
+     * <p>⚠️ Subscribed on the victim's <b>entity</b>, not on a tree: every tree it wears hears it, and
+     * so does a plain Minecraft mob anybody subscribed to — a character can want a hit reaction
+     * without a single attribute on it, which is why this is not a feature of the ability system.
+     *
+     * @return whether anything refused it
+     */
     public static boolean publishIncoming(Incoming incoming) {
-        for (Receiver receiver : receiversOf(incoming.info().victim())) {
-            try {
-                receiver.onDamageIncoming(incoming);
-            } catch (RuntimeException e) {
-                EntityStudio.LOGGER.error("[es] a damage receiver threw", e);
-            }
+        BodyEvents victim = Body.events(incoming.info().victim());
+        if (victim != null) {
+            victim.damageIncoming.broadcast(incoming);
         }
-        for (Listener listener : LISTENERS) {
-            try {
-                listener.onDamageIncoming(incoming);
-            } catch (RuntimeException e) {
-                EntityStudio.LOGGER.error("[es] a damage listener threw", e);
-            }
-        }
+        BodyEvents.post(new EsDamageEvent.Incoming(incoming));
         return incoming.cancelled();
     }
 
-    public static void publishDamaged(Info info) {
-        for (Receiver receiver : receiversOf(info.victim())) {
-            try {
-                receiver.onDamaged(info);
-            } catch (RuntimeException e) {
-                EntityStudio.LOGGER.error("[es] a damage receiver threw", e);
-            }
-        }
-        for (Listener listener : LISTENERS) {
-            try {
-                listener.onDamaged(info);
-            } catch (RuntimeException e) {
-                EntityStudio.LOGGER.error("[es] a damage listener threw", e);
-            }
-        }
-    }
-
     /**
-     * ⚠️ Every tree the body is wearing, not just the one carrying an ability system: a character
-     * can be hit and want to react without having a single attribute on it, and tying this to the
-     * ability system would have made "react to being hit" a GAS feature.
+     * Damage that arrived: the victim's {@code Body#onAnyDamage}, then the attacker's
+     * {@code Body#onInstigatedAnyDamage} — Unreal tells both (the victim's {@code OnTakeAnyDamage} and
+     * the instigating controller's {@code InstigatedAnyDamage}, {@code Actor.cpp:3468–3477}) — then
+     * the bus.
+     *
+     * <p>⚠️ <b>Nothing got through, nobody is told</b> — Unreal's {@code if (ActualDamage != 0.f)}
+     * ({@code Actor.cpp:3470}). Minecraft posts its own event for a hit a raised shield or absorption
+     * hearts took all of, and a hit reaction that plays on that is a flinch at nothing.
      */
-    private static List<Receiver> receiversOf(@Nullable LivingEntity victim) {
-        ESEntityRuntime runtime = victim == null ? null : ESEntityRuntime.of(victim);
-        return runtime == null ? List.of() : runtime.findAll(Receiver.class, new ArrayList<>(1));
+    public static void publishDamaged(Info info) {
+        if (info.amount() == 0f) {
+            return;
+        }
+        BodyEvents victim = Body.events(info.victim());
+        if (victim != null) {
+            victim.anyDamage.broadcast(info);
+        }
+        BodyEvents attacker = Body.events(info.attacker());
+        if (attacker != null) {
+            attacker.instigatedAnyDamage.broadcast(info);
+        }
+        BodyEvents.post(new EsDamageEvent.Post(info));
     }
 }

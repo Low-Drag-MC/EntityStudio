@@ -89,10 +89,7 @@ import java.util.List;
  */
 public class ScriptComponent extends ESComponent
         implements MontageListener, LatentHost,
-        com.lowdragmc.entitystudio.runtime.combat.HitReceiver,
-        com.lowdragmc.entitystudio.runtime.movement.ImpactReceiver,
-        com.lowdragmc.entitystudio.runtime.combat.DamageEvents.Receiver,
-        com.lowdragmc.entitystudio.runtime.collision.CollisionEvents.OverlapReceiver {
+        com.lowdragmc.entitystudio.runtime.movement.ImpactReceiver {
 
     public static final String TYPE = "script";
 
@@ -146,13 +143,26 @@ public class ScriptComponent extends ESComponent
     private Map<String, List<NodeModel>> customEvents = Map.of();
     /** The script's {@code On Hit} entries — what an attack window's hits are delivered to (doc 32 §3.4). */
     private List<NodeModel> onHit = List.of();
+    private List<NodeModel> onTakeHit = List.of();
     /** The script's {@code On Movement Impact} entries — what the mover's blocked sweeps go to. */
     private List<NodeModel> onImpact = List.of();
     private List<NodeModel> onOverlapBegin = List.of();
     private List<NodeModel> onOverlapEnd = List.of();
-    private List<NodeModel> onBlocked = List.of();
+    private List<NodeModel> onActorOverlapBegin = List.of();
+    private List<NodeModel> onActorOverlapEnd = List.of();
     private List<NodeModel> onDamaged = List.of();
     private List<NodeModel> onDamageIncoming = List.of();
+    private List<NodeModel> onInstigatedAnyDamage = List.of();
+    /**
+     * The entity whose events the entries above are subscribed to, the subscriptions, and the
+     * runner they were made for — see {@link #listenForBody}.
+     */
+    @Nullable
+    private net.minecraft.world.entity.Entity bodyListenedTo;
+    private final List<com.lowdragmc.entitystudio.core.util.Subscription> bodySubscriptions = new ArrayList<>(0);
+    private int bodyListenEpoch = -1;
+    /** Overlaps already open when the entries subscribed, owed to them after Begin Play — see {@link #openOverlaps}. */
+    private List<com.lowdragmc.entitystudio.runtime.collision.Overlap> owedBegins = List.of();
     /** The player this component listens to, once it found one on its tree. */
     @Nullable
     private MontagePlayer montagesListenedTo;
@@ -548,6 +558,7 @@ public class ScriptComponent extends ESComponent
             montagesListenedTo = null;
         }
         stopListeningForTags();
+        stopListeningForBody();
         retireRunner();
     }
 
@@ -602,10 +613,12 @@ public class ScriptComponent extends ESComponent
         EsScriptRunner active = runner();
         listenForMontages();
         listenForTags();
+        listenForBody();
         if (active != null) {
             followTreeChanges(active);
         }
         beginIfDue();
+        tellOwedBegins();
         if (active != null && !tick.isEmpty()) {
             active.execute(context(deltaSeconds, null), tick);
         }
@@ -1176,25 +1189,141 @@ public class ScriptComponent extends ESComponent
         }
     }
 
+    // ---- the body's events (doc 41 §6.6): an entry node IS a subscription ----
+
     /**
-     * <b>An attack window of this body hit something</b> (doc 32 §3.4): the {@code On Hit} entries
-     * whose window filter accepts it run, with the {@link com.lowdragmc.entitystudio.runtime.combat.Hit}
+     * <b>Subscribes the event entries to the entity this tree rides</b> — its {@link
+     * com.lowdragmc.entitystudio.runtime.collision.Body} delegates, which every tree it wears and a
+     * plain Minecraft mob have alike. Only the entries the script has; re-done when the script or the
+     * entity changes, and dropped when the component switches off.
+     *
+     * <p>⚠️ On the <b>entity</b>, not the tree, so a hit dealt by a window on the character's other
+     * mount, or damage arriving while this script sits on a weapon prefab, is heard the same way —
+     * Unreal's actor events are the actor's, whichever component it was.
+     */
+    private void listenForBody() {
+        PrefabInstance tree = owner == null ? null : owner.tree();
+        net.minecraft.world.entity.Entity host = tree == null ? null : tree.host();
+        boolean wants = !onHit.isEmpty() || !onTakeHit.isEmpty() || !onOverlapBegin.isEmpty()
+                || !onOverlapEnd.isEmpty() || !onActorOverlapBegin.isEmpty() || !onActorOverlapEnd.isEmpty()
+                || !onDamaged.isEmpty() || !onDamageIncoming.isEmpty() || !onInstigatedAnyDamage.isEmpty();
+        net.minecraft.world.entity.Entity target = wants ? host : null;
+        if (target == bodyListenedTo && bodyListenEpoch == runnerEpoch) {
+            return;
+        }
+        stopListeningForBody();
+        bodyListenEpoch = runnerEpoch;
+        if (target == null) {
+            return;
+        }
+        bodyListenedTo = target;
+        // ⚠️ Each handler reads its entries only after the runner has resolved: a save that lands
+        // between two events rebuilds the runner inside the first one's runner(), and a list read
+        // before that is the old graph's nodes run on the new runner
+        var body = com.lowdragmc.entitystudio.runtime.collision.Body.of(target);
+        if (!onHit.isEmpty()) {
+            bodySubscriptions.add(body.onHit(hit -> runHitEntries(() -> onHit, hit)));
+        }
+        if (!onTakeHit.isEmpty()) {
+            bodySubscriptions.add(body.onTakeHit(hit -> runHitEntries(() -> onTakeHit, hit)));
+        }
+        if (!onOverlapBegin.isEmpty()) {
+            bodySubscriptions.add(body.onComponentBeginOverlap(overlap -> runOverlapEntries(() -> onOverlapBegin, overlap)));
+        }
+        if (!onOverlapEnd.isEmpty()) {
+            bodySubscriptions.add(body.onComponentEndOverlap(overlap -> runOverlapEntries(() -> onOverlapEnd, overlap)));
+        }
+        if (!onActorOverlapBegin.isEmpty()) {
+            bodySubscriptions.add(body.onBeginOverlap(overlap -> runEntries(() -> onActorOverlapBegin, overlap)));
+        }
+        if (!onActorOverlapEnd.isEmpty()) {
+            bodySubscriptions.add(body.onEndOverlap(overlap -> runEntries(() -> onActorOverlapEnd, overlap)));
+        }
+        if (!onDamageIncoming.isEmpty()) {
+            bodySubscriptions.add(body.onDamageIncoming(incoming -> runEntries(() -> onDamageIncoming, incoming)));
+        }
+        if (!onDamaged.isEmpty()) {
+            bodySubscriptions.add(body.onAnyDamage(info -> runEntries(() -> onDamaged, info)));
+        }
+        if (!onInstigatedAnyDamage.isEmpty()) {
+            bodySubscriptions.add(body.onInstigatedAnyDamage(info -> runEntries(() -> onInstigatedAnyDamage, info)));
+        }
+        owedBegins = openOverlaps(target);
+    }
+
+    private void stopListeningForBody() {
+        for (var subscription : bodySubscriptions) {
+            subscription.close();
+        }
+        bodySubscriptions.clear();
+        bodyListenedTo = null;
+        bodyListenEpoch = -1;
+        owedBegins = List.of();
+    }
+
+    /**
+     * <b>What was already overlapping when the entries subscribed</b> — Unreal's
+     * {@code UpdateInitialOverlaps}, which tells a freshly spawned actor what it is already touching
+     * once its {@code BeginPlay} has run ({@code Actor.cpp:4801}). Without it a script that starts
+     * inside a trigger — its entity spawned there, or the script saved over while it stood in one —
+     * hears the end of something it never heard begin.
+     */
+    private List<com.lowdragmc.entitystudio.runtime.collision.Overlap> openOverlaps(
+            net.minecraft.world.entity.Entity host) {
+        List<com.lowdragmc.entitystudio.runtime.collision.Overlap> open = new ArrayList<>(0);
+        if (!onActorOverlapBegin.isEmpty()) {
+            for (var other : com.lowdragmc.entitystudio.runtime.collision.Body.of(host).overlappingEntities()) {
+                open.add(new com.lowdragmc.entitystudio.runtime.collision.Overlap(null, host, other, null));
+            }
+        }
+        PrefabInstance tree = owner == null ? null : owner.tree();
+        if (!onOverlapBegin.isEmpty() && tree != null) {
+            for (var volume : tree.root().getComponentsInChildren(
+                    com.lowdragmc.entitystudio.runtime.collision.ColliderComponent.class, new ArrayList<>(2))) {
+                open.addAll(volume.openOverlaps());
+            }
+        }
+        return open.isEmpty() ? List.of() : open;
+    }
+
+    /** Tells the entries what was already open when they subscribed — after Begin Play, and only what still is. */
+    private void tellOwedBegins() {
+        if (owedBegins.isEmpty()) {
+            return;
+        }
+        var owed = owedBegins;
+        owedBegins = List.of();
+        for (var overlap : owed) {
+            if (overlap.entityLevel()) {
+                if (com.lowdragmc.entitystudio.runtime.collision.Body.of(overlap.self()).isOverlapping(overlap.other())) {
+                    runEntries(() -> onActorOverlapBegin, overlap);
+                }
+            } else if (overlap.volume() != null && overlap.volume().holds(overlap)) {
+                runOverlapEntries(() -> onOverlapBegin, overlap);
+            }
+        }
+    }
+
+    /**
+     * <b>An attack of this entity's hit something</b> (doc 32 §3.4), or somebody's attack hit it: the
+     * entries whose window filter accepts it run, with the {@link com.lowdragmc.entitystudio.runtime.combat.Hit}
      * as what their nodes reach.
      *
      * <p>Called on <b>both sides</b> — the window sweeps on each of them — so the hit's own
      * {@code authority} pin is what a graph gates damage on. A switched-off script hears nothing,
      * the same gate the tick and the montage events have.
      */
-    @Override
-    public void onHit(com.lowdragmc.entitystudio.runtime.combat.Hit hit) {
+    private void runHitEntries(java.util.function.Supplier<List<NodeModel>> which,
+                               com.lowdragmc.entitystudio.runtime.combat.Hit hit) {
         EsScriptRunner active = runner();
-        if (active == null || onHit.isEmpty() || !isActive()) {
+        List<NodeModel> entries = which.get();
+        if (active == null || entries.isEmpty() || !isActive()) {
             return;
         }
         // a fresh list per hit rather than `live`: a graph answering a hit may fire something that
         // produces another hit (a riposte, a chain), from inside this run
-        List<NodeModel> wanted = new ArrayList<>(onHit.size());
-        for (NodeModel node : onHit) {
+        List<NodeModel> wanted = new ArrayList<>(entries.size());
+        for (NodeModel node : entries) {
             String filter = node instanceof ICustomNodeModel custom
                     && custom.getNode() instanceof EsCombatNodes.HitEntry entry ? entry.filter() : "";
             if (filter.isEmpty() || filter.equals(hit.window())) {
@@ -1226,32 +1355,27 @@ public class ScriptComponent extends ESComponent
     }
 
     /**
-     * <b>Something walked into one of this body's volumes</b> — and, on the other call, out of it.
+     * <b>One of this tree's volumes started or stopped overlapping something</b>: the entries whose
+     * volume filter names it run. The entity's volume-level delegate hears every volume it carries,
+     * so the ones on its other mounts are left to those mounts' scripts — "every volume on this
+     * body" is this tree's, as it always was.
      *
-     * <p>⚠️ Both sides, like {@link #onHit}: colliders are placed on the client too. A graph gates
-     * what the server owns itself.
+     * <p>⚠️ Both sides, like hits: colliders are placed on the client too.
      */
-    @Override
-    public void onOverlapBegin(com.lowdragmc.entitystudio.runtime.collision.ColliderComponent volume,
-                               net.minecraft.world.entity.Entity other) {
-        dispatchOverlap(onOverlapBegin, volume, other, true);
-    }
-
-    @Override
-    public void onOverlapEnd(com.lowdragmc.entitystudio.runtime.collision.ColliderComponent volume,
-                             net.minecraft.world.entity.Entity other) {
-        dispatchOverlap(onOverlapEnd, volume, other, false);
-    }
-
-    private void dispatchOverlap(List<NodeModel> entries,
-                                 com.lowdragmc.entitystudio.runtime.collision.ColliderComponent volume,
-                                 net.minecraft.world.entity.Entity other, boolean begin) {
+    private void runOverlapEntries(java.util.function.Supplier<List<NodeModel>> which,
+                                   com.lowdragmc.entitystudio.runtime.collision.Overlap overlap) {
+        var volume = overlap.volume();
+        if (volume == null || volume.owner() == null || owner == null
+                || volume.owner().tree() != owner.tree()) {
+            return;
+        }
         EsScriptRunner active = runner();
+        List<NodeModel> entries = which.get();
         if (active == null || entries.isEmpty() || !isActive()) {
             return;
         }
         String name = EsCollisionNodes.volumeName(volume);
-        // a fresh list per event, for the reason onHit states: a graph answering one may produce
+        // a fresh list per event, for the reason hits state: a graph answering one may produce
         // another from inside this run
         List<NodeModel> wanted = new ArrayList<>(entries.size());
         for (NodeModel node : entries) {
@@ -1262,58 +1386,18 @@ public class ScriptComponent extends ESComponent
             }
         }
         if (!wanted.isEmpty()) {
-            active.execute(context(0f, new EsCollisionNodes.Overlap(volume, other, begin)), wanted);
+            active.execute(context(0f, overlap), wanted);
         }
-    }
-
-    /**
-     * <b>One of this body's volumes stopped an attack.</b>
-     *
-     * <p>⚠️ Filtered by the attacking window's name, exactly as {@link #onHit} is — a guard that
-     * only answers a particular move is the same question from the other side.
-     */
-    @Override
-    public void onBlocked(com.lowdragmc.entitystudio.runtime.combat.Hit hit) {
-        EsScriptRunner active = runner();
-        if (active == null || onBlocked.isEmpty() || !isActive()) {
-            return;
-        }
-        List<NodeModel> wanted = new ArrayList<>(onBlocked.size());
-        for (NodeModel node : onBlocked) {
-            String filter = node instanceof ICustomNodeModel custom
-                    && custom.getNode() instanceof EsCombatNodes.HitEntry entry ? entry.filter() : "";
-            if (filter.isEmpty() || filter.equals(hit.window())) {
-                wanted.add(node);
-            }
-        }
-        if (!wanted.isEmpty()) {
-            active.execute(context(0f, hit), wanted);
-        }
-    }
-
-    /**
-     * <b>This body is about to be damaged</b>, and the graph may refuse it.
-     *
-     * <p>⚠️ Server only, because damage is — {@code DamageEvents} says so at length. There is no
-     * {@code authority} pin on these entries for that reason: if one fires, it is real.
-     */
-    @Override
-    public void onDamageIncoming(com.lowdragmc.entitystudio.runtime.combat.DamageEvents.Incoming incoming) {
-        runEntries(onDamageIncoming, incoming);
-    }
-
-    @Override
-    public void onDamaged(com.lowdragmc.entitystudio.runtime.combat.DamageEvents.Info info) {
-        runEntries(onDamaged, info);
     }
 
     /** Runs a set of entries with {@code extra} as the run's payload. */
-    private void runEntries(List<NodeModel> entries, Object extra) {
+    private void runEntries(java.util.function.Supplier<List<NodeModel>> which, Object extra) {
         EsScriptRunner active = runner();
+        List<NodeModel> entries = which.get();
         if (active == null || entries.isEmpty() || !isActive()) {
             return;
         }
-        // a copy per event, for the reason onHit states: answering one may produce another
+        // a copy per event, for the reason hits state: answering one may produce another
         active.execute(context(0f, extra), new ArrayList<>(entries));
     }
 
@@ -1533,12 +1617,15 @@ public class ScriptComponent extends ESComponent
             listenEpoch = -1;
             customEvents = Map.of();
             onHit = List.of();
+            onTakeHit = List.of();
             onImpact = List.of();
             onOverlapBegin = List.of();
             onOverlapEnd = List.of();
-            onBlocked = List.of();
+            onActorOverlapBegin = List.of();
+            onActorOverlapEnd = List.of();
             onDamaged = List.of();
             onDamageIncoming = List.of();
+            onInstigatedAnyDamage = List.of();
             onTagChanged = List.of();
             tagListenEpoch = -1;
             onWarp = List.of();
@@ -1564,12 +1651,15 @@ public class ScriptComponent extends ESComponent
         }
         customEvents = events.isEmpty() ? Map.of() : events;
         onHit = graph.entriesOf(EsCombatNodes.OnHit.class);
+        onTakeHit = graph.entriesOf(EsCombatNodes.OnTakeHit.class);
         onImpact = graph.entriesOf(EsMovementNodes.OnMovementImpact.class);
         onOverlapBegin = graph.entriesOf(EsCollisionNodes.OnOverlapBegin.class);
         onOverlapEnd = graph.entriesOf(EsCollisionNodes.OnOverlapEnd.class);
-        onBlocked = graph.entriesOf(EsCombatNodes.OnBlocked.class);
+        onActorOverlapBegin = graph.entriesOf(EsCollisionNodes.OnActorBeginOverlap.class);
+        onActorOverlapEnd = graph.entriesOf(EsCollisionNodes.OnActorEndOverlap.class);
         onDamaged = graph.entriesOf(EsCombatNodes.OnDamaged.class);
         onDamageIncoming = graph.entriesOf(EsCombatNodes.OnDamageIncoming.class);
+        onInstigatedAnyDamage = graph.entriesOf(EsCombatNodes.OnInstigatedAnyDamage.class);
         onTagChanged = graph.entriesOf(EsTagNodes.OnTagChanged.class);
         // same memo, same reason as listenEpoch below: re-indexing is not a shape change
         tagListenEpoch = -1;

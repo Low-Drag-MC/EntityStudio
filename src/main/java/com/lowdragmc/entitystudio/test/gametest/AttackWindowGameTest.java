@@ -246,25 +246,24 @@ public final class AttackWindowGameTest {
      * Plays the montage and ticks the attacker {@code ticks} times, collecting the hits this
      * scene's swing landed <b>on this scene's bodies</b>.
      *
-     * <p>⚠️⚠️ Both halves of that filter are needed, and neither is tidiness. A hit listener is
-     * global, and the tests of a batch share one level and run inside one server tick — so the
-     * swing in the structure next door arrives here too (hence the attacker). And the neighbours'
-     * bodies are in the same collision world a few blocks away, carrying {@code es:hurt} volumes of
-     * their own — {@code ColliderGameTest}'s pig has one called {@code HurtBox} — so a blade of
-     * ours can meet one of theirs (hence the target). Measured, not guessed: before this, the
-     * shape-on-a-bone test reported a hit on {@code HurtBox}, which is a name this file never uses.
+     * <p>⚠️⚠️ Subscribed on the attacker's own body, so the swing in the structure next door — the
+     * tests of a batch share one level and run inside one server tick — cannot arrive here. The
+     * target filter is still needed: the neighbours' bodies are in the same collision world a few
+     * blocks away, carrying {@code es:hurt} volumes of their own — {@code ColliderGameTest}'s pig has
+     * one called {@code HurtBox} — so a blade of ours can meet one of theirs. Measured, not guessed:
+     * before this, the shape-on-a-bone test reported a hit on {@code HurtBox}, which is a name this
+     * file never uses.
      */
     private static Swing swing(GameTestHelper helper, Scene scene, int ticks) {
         Attacker attacker = scene.attacker();
         Montage montage = scene.montage();
         Swing swing = new Swing();
-        HitEvents.Listener listener = hit -> {
-            if (hit.attacker() == attacker.pig() && scene.owns(hit.target())) {
+        var listener = com.lowdragmc.entitystudio.runtime.collision.Body.of(attacker.pig()).onHit(hit -> {
+            if (scene.owns(hit.target())) {
                 swing.hits.add(hit);
                 swing.onTick.add(swing.ticks);
             }
-        };
-        HitEvents.addListener(listener);
+        });
         try {
             int id = attacker.animation().montages().play(montage, MONTAGE_REF, 1f, 0f, true);
             assertTrue(helper, "the montage started", id > 0);
@@ -281,7 +280,7 @@ public final class AttackWindowGameTest {
                         .append(attacker.hand().isInWorld() ? " " : "! ");
             }
         } finally {
-            HitEvents.removeListener(listener);
+            listener.close();
         }
         return swing;
     }

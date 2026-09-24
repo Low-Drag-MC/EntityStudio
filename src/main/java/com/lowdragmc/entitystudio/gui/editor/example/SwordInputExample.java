@@ -912,6 +912,14 @@ public final class SwordInputExample {
 
         // ---- the knock-up, off the same window's payload: what stays in the script
         //
+        // ⚠️⚠️ Still wired by hand, and NOT because the damage above it failed to move: a knock-up
+        // is a LAYERED MOVE, and no effect component queues one. The effect carries everything an
+        // effect can carry — the numbers, the tags, the conditional effects — and this carries the
+        // one thing it cannot. Both arrive off the same hit without either knowing about the other:
+        // this On Hit through the attacking body's delegate, and the ability system as the window's
+        // action (AbilitySystemComponent.onHit), which HitEvents runs after every listener — so the
+        // knock-up is queued before the effect's own hurt() and knockback land (doc 41 §6.3).
+        //
         // ⚠️⚠️ NO branch, and that is the point of reading the height off the notify: every stage of
         // the chain runs these two nodes, and the ones that do not launch carry a zero — which the
         // graph answers by not contributing (its Contributed pin is "height above zero"). Which

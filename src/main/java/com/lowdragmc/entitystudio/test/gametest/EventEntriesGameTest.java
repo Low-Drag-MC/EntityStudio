@@ -1,0 +1,372 @@
+package com.lowdragmc.entitystudio.test.gametest;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
+import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
+import com.lowdragmc.entitystudio.runtime.script.EsCollisionNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsCombatNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
+import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.animal.Pig;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Vector2f;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
+
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.buildFloor;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipBlueprint;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipLibrary;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.constX;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.frameThenTick;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.giveBlueprint;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.tick;
+
+/**
+ * <b>An event entry is a subscription</b> (doc 41 §6.6) — the new entries run on the body they are
+ * about, through the same delegates Java subscribes to: the body that <i>walked into</i> something,
+ * the body that <i>dealt</i> damage. Both are the halves that had no entry at all.
+ */
+@GameTestHolder(EntityStudio.MODID)
+public final class EventEntriesGameTest {
+
+    private EventEntriesGameTest() {
+    }
+
+    private static final String BATCH = "event_entries";
+    private static final String SCRIPT_REF = "estest:event_entries";
+
+    private static NodeModel set(CustomGraphModelImpl model, String var, NodeModel from, String port,
+                                 float x, float y) {
+        NodeModel node = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(x, y));
+        GraphAuthoring.setOption(node, "varName", var);
+        GraphAuthoring.wire(model, from, port, node, "value");
+        GraphAuthoring.wire(model, from, "next", node, "trigger");
+        return node;
+    }
+
+    /** {@code On Actor Begin/End Overlap → met / left}, {@code On Instigated Any Damage → dealt / victim}. */
+    private static CompoundTag script() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel begin = GraphAuthoring.addNode(model, EsCollisionNodes.OnActorBeginOverlap.class, new Vector2f(0, 0));
+        set(model, "met", begin, "other", 300, 0);
+        NodeModel end = GraphAuthoring.addNode(model, EsCollisionNodes.OnActorEndOverlap.class, new Vector2f(0, 200));
+        set(model, "left", end, "other", 300, 200);
+        NodeModel dealt = GraphAuthoring.addNode(model, EsCombatNodes.OnInstigatedAnyDamage.class, new Vector2f(0, 400));
+        NodeModel amount = set(model, "dealt", dealt, "amount", 300, 400);
+        NodeModel victim = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(600, 400));
+        GraphAuthoring.setOption(victim, "varName", "victim");
+        GraphAuthoring.wire(model, dealt, "victim", victim, "value");
+        GraphAuthoring.wire(model, amount, "next", victim, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /** A pig carrying the script and nothing else — no volume of its own. */
+    private static ScriptComponent scripted(GameTestHelper helper, Pig pig) {
+        // built once: a fresh tag per call reads as "the author saved"
+        return scripted(helper, pig, new AtomicReference<>(script()));
+    }
+
+    /** The same, with the library answering whatever {@code saved} holds — a new tag is a save. */
+    private static ScriptComponent scripted(GameTestHelper helper, Pig pig, AtomicReference<CompoundTag> saved) {
+        var blueprint = giveBlueprint(pig, clipBlueprint("idle"),
+                clipLibrary(ref -> constX("idle", "spine", 1f, 1f, true), ref -> SCRIPT_REF.equals(ref) ? saved.get() : null),
+                root -> {
+                    ScriptComponent script = new ScriptComponent();
+                    script.setScriptRef(SCRIPT_REF);
+                    root.addComponent(script);
+                });
+        ScriptComponent script = blueprint.owner().getComponent(ScriptComponent.class);
+        assertTrue(helper, "the pig carries its script", script != null);
+        // the entries subscribe on the component's first ticks
+        for (int i = 0; i < 3; i++) {
+            frameThenTick(pig);
+        }
+        assertTrue(helper, "which resolved", script.runner() != null);
+        return script;
+    }
+
+    /**
+     * ⭐⭐⭐ <b>The body that walked in runs its own {@code On Actor Begin Overlap}</b> — with no volume
+     * of its own and nothing on the trigger's tree listening for it. Then {@code On Actor End Overlap}
+     * when it leaves.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void theBodyThatWalkedInRunsItsOwnActorOverlap(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        buildFloor(helper);
+        Pig cloud = pig(helper, new BlockPos(4, 2, 4));
+        Pig walker = pig(helper, new BlockPos(11, 2, 11));
+        ColliderGameTest.mounted(helper, cloud, volume -> {
+            volume.shape().kind = EsShape.Kind.SPHERE;
+            volume.shape().radius = 1.5f;
+            volume.offset().set(0f, 0f, 0f);
+            volume.setProfile(CollisionProfiles.TRIGGER);
+            volume.setGenerateOverlapEvents(true);
+        });
+        ScriptComponent script = scripted(helper, walker);
+
+        walker.moveTo(cloud.getX(), cloud.getY(), cloud.getZ());
+        for (int i = 0; i < 3; i++) {
+            tick(cloud);
+            frameThenTick(walker);
+        }
+        assertEq(helper, "the walker's script heard what it walked into", cloud, script.runner().variable("met"));
+
+        walker.moveTo(cloud.getX() + 7, cloud.getY(), cloud.getZ() + 7);
+        for (int i = 0; i < 3; i++) {
+            tick(cloud);
+            frameThenTick(walker);
+        }
+        assertEq(helper, "and what it left", cloud, script.runner().variable("left"));
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐⭐ <b>The body that dealt damage runs {@code On Instigated Any Damage}</b> — Unreal's
+     * {@code OnInstigatedAnyDamage} — for damage dealt by Minecraft's own path, not only ours.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void theBodyThatDealtDamageRunsOnInstigatedAnyDamage(GameTestHelper helper) {
+        buildFloor(helper);
+        Pig attacker = pig(helper, new BlockPos(4, 2, 4));
+        Pig victim = pig(helper, new BlockPos(7, 2, 4));
+        ScriptComponent script = scripted(helper, attacker);
+
+        assertTrue(helper, "the hurt landed", victim.hurt(victim.damageSources().mobAttack(attacker), 3f));
+        assertEq(helper, "the attacker's script heard how much it dealt", 3f,
+                ((Number) script.runner().variable("dealt")).floatValue(), 1e-4f);
+        assertEq(helper, "and to whom", victim, script.runner().variable("victim"));
+        helper.succeed();
+    }
+
+    // ---- the gate (doc 41 §17.5 C2): a poison cloud ------------------------------------------------
+
+    private static final String CLOUD_REF = "estest:poison_cloud";
+    private static final String CLOUD_VOLUME = "Cloud";
+
+    /**
+     * Unreal's {@code APainCausingVolume}, as an author would build it here: {@code Begin Play → Set
+     * Timer by Event(pulse, 1 s, looping)}; {@code pulse → For Each(Get Overlapping Actors) → Apply
+     * Damage(item, 1, magic)} — a bite a second to whatever the cloud holds (magic, because Minecraft
+     * gives poison no knockback and a cloud that shoved its victims out would not be one).
+     */
+    private static CompoundTag poisonCloud() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel begin = GraphAuthoring.addNode(model, com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.BeginPlay.class,
+                new Vector2f(0, 0));
+        NodeModel timer = GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.SetTimerByEvent.class, new Vector2f(300, 0));
+        GraphAuthoring.setOption(timer, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.EVENT_OPTION, "pulse");
+        GraphAuthoring.setInputConstant(timer, "time", 1f);
+        GraphAuthoring.setInputConstant(timer, "looping", true);
+        GraphAuthoring.wire(model, begin, "next", timer, "trigger");
+
+        NodeModel pulse = GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomEvent.class, new Vector2f(0, 300));
+        GraphAuthoring.setOption(pulse, "name", "pulse");
+        NodeModel inside = GraphAuthoring.addNode(model, EsCollisionNodes.GetOverlapping.class, new Vector2f(0, 500));
+        NodeModel each = GraphAuthoring.addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.ForEachNode.class,
+                new Vector2f(300, 300));
+        GraphAuthoring.wire(model, pulse, "next", each, "in");
+        GraphAuthoring.wire(model, inside, "entities", each, "list");
+        NodeModel bite = GraphAuthoring.addNode(model, EsCombatNodes.ApplyDamage.class, new Vector2f(600, 300));
+        GraphAuthoring.setInputConstant(bite, "amount", 1f);
+        GraphAuthoring.setInputConstant(bite, "damageType", "minecraft:magic");
+        GraphAuthoring.wire(model, each, "body", bite, "trigger");
+        GraphAuthoring.wire(model, each, "item", bite, "target");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * ⭐⭐⭐ <b>The gate: a poison cloud</b> (doc 41 §17.5 C2) — an ordinary pig walks into it and is
+     * told so once, loses a heart a second while it stays, and is told once that it left, after which
+     * the cloud leaves it alone. Built from the pieces an author has: a trigger, a script, a timer.
+     *
+     * <p>⚠️ "A second" is read off the ticks the health went down on, not off a total: a total of
+     * three passes as easily for three bites in one tick as for one bite every twenty.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aPoisonCloudTellsAPigOnceEachWayAndBitesItEverySecond(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        buildFloor(helper);
+        Pig cloud = pig(helper, new BlockPos(4, 2, 4));
+        Pig pig = pig(helper, new BlockPos(11, 2, 11));
+        cloud.setNoAi(true);
+        pig.setNoAi(true);
+        CompoundTag tag = poisonCloud();
+        var blueprint = giveBlueprint(cloud, clipBlueprint("idle"),
+                clipLibrary(ref -> constX("idle", "spine", 1f, 1f, true), ref -> CLOUD_REF.equals(ref) ? tag : null),
+                root -> {
+                    ScriptComponent script = new ScriptComponent();
+                    script.setScriptRef(CLOUD_REF);
+                    root.addComponent(script);
+                    var carrier = new com.lowdragmc.entitystudio.runtime.prefab.ESObject(CLOUD_VOLUME);
+                    carrier.addComponent(com.lowdragmc.entitystudio.runtime.collision.ColliderComponent.trigger(
+                            EsShape.sphere(1.5f)));
+                    root.addChild(carrier);
+                });
+        ScriptComponent script = blueprint.owner().getComponent(ScriptComponent.class);
+        tick(cloud);
+        assertTrue(helper, "the cloud's script resolved", script != null && script.runner() != null);
+
+        List<String> told = new ArrayList<>();
+        var in = com.lowdragmc.entitystudio.runtime.collision.Body.of(pig).onBeginOverlap(o -> told.add("+" + o.other().getId()));
+        var out = com.lowdragmc.entitystudio.runtime.collision.Body.of(pig).onEndOverlap(o -> told.add("-" + o.other().getId()));
+        List<Integer> bitten = new ArrayList<>();
+        try {
+            pig.moveTo(cloud.getX(), cloud.getY(), cloud.getZ() + 0.5);
+            float health = pig.getHealth();
+            for (int i = 0; i < 70; i++) {
+                tick(cloud);
+                tick(pig);
+                if (pig.getHealth() < health) {
+                    assertEq(helper, "one heart a bite", health - 1f, pig.getHealth(), 1e-4f);
+                    bitten.add(i);
+                    health = pig.getHealth();
+                }
+            }
+            assertEq(helper, "the pig was told it walked in, once", List.of("+" + cloud.getId()), told);
+            assertTrue(helper, "it was bitten while inside, at least three times: " + bitten, bitten.size() >= 3);
+            for (int i = 1; i < bitten.size(); i++) {
+                assertEq(helper, "a second apart: " + bitten, 20, bitten.get(i) - bitten.get(i - 1));
+            }
+
+            pig.moveTo(cloud.getX() + 7, cloud.getY(), cloud.getZ() + 7);
+            float outside = pig.getHealth();
+            for (int i = 0; i < 50; i++) {
+                tick(cloud);
+                tick(pig);
+            }
+            assertEq(helper, "told once that it left", List.of("+" + cloud.getId(), "-" + cloud.getId()), told);
+            assertEq(helper, "and the cloud left it alone after that", outside, pig.getHealth(), 1e-4f);
+        } finally {
+            in.close();
+            out.close();
+        }
+        helper.succeed();
+    }
+
+    // ---- entries are subscriptions: when they subscribe, and what they are owed ------------------
+
+    /**
+     * ⭐⭐ <b>A script that starts while its body is already inside something is told it is</b> — after
+     * its Begin Play, as Unreal tells a freshly spawned actor what it is already touching
+     * ({@code UpdateInitialOverlaps}, {@code Actor.cpp:4801}).
+     *
+     * <p>⚠️ Without it the script hears the end of an overlap it never heard begin — the entity-level
+     * begin went out before the script had subscribed, and is never sent again while the two stay.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aScriptThatStartsInsideATriggerIsToldItIsInside(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        buildFloor(helper);
+        Pig cloud = pig(helper, new BlockPos(4, 2, 4));
+        Pig walker = pig(helper, new BlockPos(11, 2, 11));
+        cloud.setNoAi(true);
+        walker.setNoAi(true);
+        ColliderGameTest.mounted(helper, cloud, volume -> {
+            volume.shape().kind = EsShape.Kind.SPHERE;
+            volume.shape().radius = 1.5f;
+            volume.offset().set(0f, 0f, 0f);
+            volume.setProfile(CollisionProfiles.TRIGGER);
+            volume.setGenerateOverlapEvents(true);
+        });
+        walker.moveTo(cloud.getX(), cloud.getY(), cloud.getZ() + 0.5);
+        for (int i = 0; i < 3; i++) {
+            tick(cloud);
+        }
+        assertTrue(helper, "the two overlap before the walker has any script",
+                com.lowdragmc.entitystudio.runtime.collision.Body.of(walker).isOverlapping(cloud));
+
+        ScriptComponent script = scripted(helper, walker);
+        assertEq(helper, "the script was told on starting", cloud, script.runner().variable("met"));
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>A script saved over is subscribed once, and a switched-off one not at all</b> — every
+     * rebuild of the runner drops what the last one subscribed before subscribing again.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aScriptSavedOverListensOnceAndASwitchedOffOneNotAtAll(GameTestHelper helper) {
+        buildFloor(helper);
+        Pig attacker = pig(helper, new BlockPos(4, 2, 4));
+        Pig victim = pig(helper, new BlockPos(7, 2, 4));
+        var saved = new AtomicReference<>(script());
+        ScriptComponent script = scripted(helper, attacker, saved);
+        var events = com.lowdragmc.entitystudio.runtime.collision.Body.events(attacker);
+        assertTrue(helper, "it listens", events != null && events.instigatedAnyDamage.size() == 1);
+
+        saved.set(script());   // a new tag: what the library hands out when the author saves
+        frameThenTick(attacker);
+        assertEq(helper, "saved over, it listens once, not twice", 1, events.instigatedAnyDamage.size());
+        assertTrue(helper, "the hurt landed", victim.hurt(victim.damageSources().mobAttack(attacker), 3f));
+        assertEq(helper, "and the new graph heard it", victim, script.runner().variable("victim"));
+
+        script.setEnabled(false);
+        assertEq(helper, "switched off, it listens to nothing", 0, events.instigatedAnyDamage.size());
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>The first event after a save runs the saved graph</b> — the handler reads its entries after
+     * the runner has resolved, which is where the save is noticed.
+     *
+     * <p>⚠️ Read before, it held the old graph's nodes, and ran them on the new runner.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void theFirstEventAfterASaveRunsTheSavedGraph(GameTestHelper helper) {
+        buildFloor(helper);
+        Pig attacker = pig(helper, new BlockPos(4, 2, 4));
+        Pig victim = pig(helper, new BlockPos(7, 2, 4));
+        var saved = new AtomicReference<>(onlyDealt());
+        ScriptComponent script = scripted(helper, attacker, saved);
+
+        saved.set(script());   // saved over with a graph that also writes the victim — no tick in between
+        assertTrue(helper, "the hurt landed", victim.hurt(victim.damageSources().mobAttack(attacker), 3f));
+        assertEq(helper, "the saved graph ran", victim, script.runner().variable("victim"));
+        helper.succeed();
+    }
+
+    /** {@code On Instigated Any Damage → dealt}, and nothing about the victim. */
+    private static CompoundTag onlyDealt() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel dealt = GraphAuthoring.addNode(model, EsCombatNodes.OnInstigatedAnyDamage.class, new Vector2f(0, 0));
+        set(model, "dealt", dealt, "amount", 300, 0);
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+}

@@ -267,7 +267,7 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
         // them for ever.
         Entity from = spec == null ? attacker : spec.context().instigator(level);
         DamageSource source = DamageSources.of(level, from == null ? attacker : from, "");
-        try (var scope = HitContext.enter(HitContext.Origin.EFFECT, source, null, spec, true)) {
+        try (var scope = HitContext.enter(HitContext.Origin.EFFECT, source, body, spec, true)) {
             body.hurt(source, amount);
         }
         seed(AttributeSets.HEALTH, body.getHealth());

@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionLease;
+import com.lowdragmc.entitystudio.runtime.collision.Overlap;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
@@ -56,19 +57,13 @@ public final class EsCollisionNodes {
 
     // ---- overlap, as a pair ----
 
-    /**
-     * What an {@code On Overlap} run carries — the volume and what walked into or out of it. A record
-     * read whole by the entry node, so a field added later reaches every node that wants it.
-     */
-    public record Overlap(ColliderComponent volume, Entity other, boolean begin) {
-    }
-
-    /** The shared half of the two overlap entries — which volume's overlaps this one hears. */
+    /** The shared half of the two volume overlap entries — which volume's overlaps this one hears. */
     public interface OverlapEntry extends com.lowdragmc.entitystudio.runtime.script.ScriptHostedEntry {
         /** The object name of the volume this is limited to; empty hears every volume on the tree. */
         String filter();
     }
 
+    /** What an overlap run carries — the {@link Overlap} the delegate was handed, read whole. */
     @Nullable
     private static Overlap overlapOf(ExecContext ctx) {
         ScriptContext context = EsScriptEnv.contextOf(ctx);
@@ -84,7 +79,8 @@ public final class EsCollisionNodes {
      * and anything that has to stop when the body leaves needs the other half.
      *
      * <p>⚠️ The volume has to have <b>Overlap Events</b> on, and so does the other side when it is a
-     * volume (Unreal's rule). Fires on <b>both sides</b>; gate what the server owns.
+     * volume (Unreal's rule). Both volumes of a pair hear it — a trigger and the blade that entered
+     * it both run their own. Fires on <b>both sides</b>; gate what the server owns.
      */
     @NodeAttribute(name = "es_on_overlap_begin", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class OnOverlapBegin extends AnnotatedNode implements OverlapEntry {
@@ -101,6 +97,9 @@ public final class EsCollisionNodes {
         /** The volume it walked into, so one handler can serve several. */
         @OutputPort
         public String name = "";
+        /** The other side's volume, by its object's Name; empty when it was a body that walked in. */
+        @OutputPort
+        public String otherPart = "";
 
         @Override
         public String filter() {
@@ -109,11 +108,16 @@ public final class EsCollisionNodes {
 
         @Override
         public void execute(ExecContext ctx) {
-            Overlap overlap = overlapOf(ctx);
-            ctx.setOutput("other", overlap == null ? null : overlap.other());
-            ctx.setOutput("name", overlap == null ? "" : volumeName(overlap.volume()));
+            publishOverlap(ctx, overlapOf(ctx));
             ctx.flow("next");
         }
+    }
+
+    /** Writes the pins both volume entries share, so a field added later reaches both. */
+    private static void publishOverlap(ExecContext ctx, @Nullable Overlap overlap) {
+        ctx.setOutput("other", overlap == null ? null : overlap.other());
+        ctx.setOutput("name", overlap == null ? "" : volumeName(overlap.volume()));
+        ctx.setOutput("otherPart", overlap == null ? "" : volumeName(overlap.otherVolume()));
     }
 
     /**
@@ -138,6 +142,8 @@ public final class EsCollisionNodes {
         public Entity other;
         @OutputPort
         public String name = "";
+        @OutputPort
+        public String otherPart = "";
 
         @Override
         public String filter() {
@@ -146,9 +152,58 @@ public final class EsCollisionNodes {
 
         @Override
         public void execute(ExecContext ctx) {
+            publishOverlap(ctx, overlapOf(ctx));
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * <b>This body started overlapping another</b> — Unreal's {@code OnActorBeginOverlap}: the first
+     * pair between the two, whichever of its volumes (or its body) and whichever of theirs.
+     *
+     * <p>⚠️⚠️ <b>The other side hears it too.</b> A pig that walks into a trigger is told it did, with
+     * no volume of its own and no script on the trigger's tree — the half the volume events alone
+     * never had. Never between a body and itself.
+     *
+     * <p>⚠️ Fires on <b>both sides</b>; gate what the server owns.
+     */
+    @NodeAttribute(name = "es_on_actor_begin_overlap", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class OnActorBeginOverlap extends AnnotatedNode
+            implements com.lowdragmc.entitystudio.runtime.script.ScriptHostedEntry {
+
+        @ExecOutputPort
+        public ExecutionFlow next;
+        /** The other body. */
+        @OutputPort
+        public Entity other;
+
+        @Override
+        public void execute(ExecContext ctx) {
             Overlap overlap = overlapOf(ctx);
             ctx.setOutput("other", overlap == null ? null : overlap.other());
-            ctx.setOutput("name", overlap == null ? "" : volumeName(overlap.volume()));
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * <b>This body stopped overlapping another</b> — Unreal's {@code OnActorEndOverlap}: the last pair
+     * between the two ended, including because one of them left the world or switched its collision
+     * off.
+     */
+    @NodeAttribute(name = "es_on_actor_end_overlap", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class OnActorEndOverlap extends AnnotatedNode
+            implements com.lowdragmc.entitystudio.runtime.script.ScriptHostedEntry {
+
+        @ExecOutputPort
+        public ExecutionFlow next;
+        /** The other body — still handed over when it has been removed from the world. */
+        @OutputPort
+        public Entity other;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            Overlap overlap = overlapOf(ctx);
+            ctx.setOutput("other", overlap == null ? null : overlap.other());
             ctx.flow("next");
         }
     }
@@ -178,7 +233,7 @@ public final class EsCollisionNodes {
         @Override
         public void evaluate(EvalContext ctx) {
             ColliderComponent volume = ScriptTargets.component(ctx, EsScriptEnv.contextOf(ctx),
-                    "Get Overlapping", ColliderComponent.class);
+                    "Get Overlapping Actors", ColliderComponent.class);
             List<Entity> found = volume == null ? List.of() : volume.overlapping();
             ctx.setOutput("entities", new ArrayList<>(found));
             ctx.setOutput("count", found.size());
@@ -200,7 +255,7 @@ public final class EsCollisionNodes {
         @Override
         public void evaluate(EvalContext ctx) {
             ColliderComponent volume = ScriptTargets.component(ctx, EsScriptEnv.contextOf(ctx),
-                    "Is Overlapping", ColliderComponent.class);
+                    "Is Overlapping Actor", ColliderComponent.class);
             Entity who = ctx.getInput("other", Entity.class, null);
             ctx.setOutput("inside", volume != null && who != null && volume.isOverlapping(who));
         }

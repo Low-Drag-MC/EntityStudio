@@ -1477,10 +1477,10 @@ public class AbilitySystemComponent extends ESComponent
                 spec.context().instigator(living.level()), "");
         // ⚠️ The origin travels with it now: a receiving graph can tell an authored effect's bite
         // apart from a creeper. The hit, if this effect is being applied from inside an attack
-        // window's delivery, is inherited — see HitContext's note on nesting.
+        // window's delivery to the body it struck, is inherited — see HitContext's note on nesting.
         try (var scope = com.lowdragmc.entitystudio.runtime.combat.HitContext.enter(
                 com.lowdragmc.entitystudio.runtime.combat.HitContext.Origin.EFFECT,
-                source, null, spec, true)) {
+                source, living, spec, true)) {
             living.hurt(source, amount);
         }
         mirrorVanillaHealth(living);

@@ -98,8 +98,20 @@ public final class ESEntityTicker {
      */
     @SubscribeEvent
     public static void onEntityLeaveLevel(net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent event) {
-        if (event.getEntity().isRemoved()) {
-            ESLevelRuntime.forget(event.getLevel(), event.getEntity().getId());
+        net.minecraft.world.entity.Entity entity = event.getEntity();
+        // ⚠️ Every leave, not only a removal: an entity this level stopped tracking is not in it to be
+        // overlapped either, and nothing would tick the volumes that noticed it to say so. Unreal ends
+        // an actor's overlaps when it is unregistered for the same reason. Before the trees go, so a
+        // handler still finds the entity's own volumes where they were.
+        com.lowdragmc.entitystudio.runtime.collision.OverlapLedger.endEverythingWith(entity);
+        if (entity.isRemoved()) {
+            ESLevelRuntime.forget(event.getLevel(), entity.getId());
+        } else {
+            // untracked and alive: its trees stay, and so would its volumes, where it was — a trigger
+            // would find one there on its next update. Out until it ticks again and places them.
+            for (var volume : com.lowdragmc.entitystudio.runtime.collision.Body.of(entity).volumes()) {
+                volume.leaveWorld();
+            }
         }
     }
 

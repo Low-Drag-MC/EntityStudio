@@ -52,6 +52,7 @@ public abstract class CollisionQuery<Q extends CollisionQuery<Q>> {
     protected boolean world = true;
     protected boolean bodies = true;
     protected boolean volumes = true;
+    protected boolean preciseFirst = true;
     @Nullable
     protected Predicate<Entity> filter;
     protected DrawDebugTrace debugType = DrawDebugTrace.NONE;
@@ -177,6 +178,17 @@ public abstract class CollisionQuery<Q extends CollisionQuery<Q>> {
     }
 
     /**
+     * Whether an entity's body steps aside for its volumes (doc 41 §3.4, <b>precise first</b>) — on
+     * by default. Off for a volume's own overlap events: Unreal's {@code UpdateOverlaps} meets every
+     * component on its own ({@code PrimitiveComponent.cpp:4529–4540}), and a blade lighting up must
+     * not take the body carrying it out of the trigger it stands in.
+     */
+    public Q preciseFirst(boolean preciseFirst) {
+        this.preciseFirst = preciseFirst;
+        return self();
+    }
+
+    /**
      * For a channel or profile query: meet only these object types, still asking responses as usual.
      * Ours — Unreal's filters are one or the other; an attack window that should only ever cut hurt
      * boxes needs both (doc 41 §7.3).
@@ -293,7 +305,7 @@ public abstract class CollisionQuery<Q extends CollisionQuery<Q>> {
         if (!profile.enabled().isOn()) {
             return null;
         }
-        if (mode != Mode.OBJECT_TYPES && Body.answersByVolumes(entity, channel, meetableTypes())) {
+        if (preciseFirst && mode != Mode.OBJECT_TYPES && Body.answersByVolumes(entity, channel, meetableTypes())) {
             return null;
         }
         return profile;

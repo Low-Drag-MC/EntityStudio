@@ -362,7 +362,7 @@ GAMETEST_MUTATIONS = [
 
     ("a body that declares hurt volumes is ALSO hit through its bounding box",
      "src/main/java/com/lowdragmc/entitystudio/runtime/collision/CollisionQuery.java",
-     "        if (mode != Mode.OBJECT_TYPES && Body.answersByVolumes(entity, channel, meetableTypes())) {",
+     "        if (preciseFirst && mode != Mode.OBJECT_TYPES && Body.answersByVolumes(entity, channel, meetableTypes())) {",
      "        if (false) {"),
 
     ("a plain body's hit is reported as though it had a part",
@@ -410,8 +410,8 @@ GAMETEST_MUTATIONS = [
 
     ("Apply Damage cannot find the hit's own target, so an unwired pin hurts nothing",
      NODES,
-     "            if (victim == null && hit != null) {\n                victim = hit.target();\n            }",
-     "            if (false) {\n                victim = hit.target();\n            }"),
+     "            if (victim == null && hit != null) {\n                victim = taken ? hit.attacker() : hit.target();\n            }",
+     "            if (false) {\n                victim = taken ? hit.attacker() : hit.target();\n            }"),
 
     # ⚠️ Minecraft's own invulnerability window is ten ticks, which is longer than the gap between two
     # stages of a combo: without this the second and third swing of every chain in the game land on
@@ -448,10 +448,12 @@ GAMETEST_MUTATIONS = [
      "            if (filter.isEmpty() || filter.equals(hit.window())) {\n                wanted.add(node);\n            }",
      "            wanted.add(node);"),
 
-    ("a hit reaches no script on the attacker's tree",
+    # ⚠️ Re-anchored 2026-09-24 (doc 41 C2): a script hears its body's hits by subscribing on the
+    # attacking entity, not by being found on the attacking tree.
+    ("a hit reaches no script on the attacking body",
      "src/main/java/com/lowdragmc/entitystudio/runtime/combat/HitEvents.java",
-     "                deliver(receivers.get(i)::onHit, hit);",
-     "                ;"),
+     "                attacker.hit.broadcast(hit);",
+     "                attacker.hit.size();"),
 ]
 
 # The example the author actually opens — asserted by es_sword, which swings at a pig and watches its

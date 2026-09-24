@@ -1360,30 +1360,28 @@ GAMETEST_MUTATIONS = [
     # ⭐⭐ The defender's side of a Block. The attacker already learns it from Hit.blocked, so this
     # is the half that produced nothing: a shield stopped an arrow and the body holding it had no
     # way to know.
+    # ⚠️ Re-anchored 2026-09-24 (doc 41 C2): the defender's side is On Take Hit now, and a block is
+    # a hit whose Blocked is set — told to the struck volume and to its body.
     ("the body that blocked is never told, so only the attacker learns a block happened",
      "src/main/java/com/lowdragmc/entitystudio/runtime/combat/HitEvents.java",
-     "                publishBlocked(hit);",
-     "                { }"),
+     "                target.takeHit.broadcast(hit);",
+     "                target.takeHit.size();"),
     # ⚠️ The Java route. A script on the defending body could hear a block and a Java listener could
     # not — the one-way street this layer exists to remove, and it shipped that way for a round.
     ("a global listener hears every hit but never which of them were blocked",
      "src/main/java/com/lowdragmc/entitystudio/runtime/combat/HitEvents.java",
-     "        for (Listener listener : LISTENERS) {\n"
-     "            try {\n"
-     "                listener.onBlocked(hit);",
-     "        for (Listener listener : List.<Listener>of()) {\n"
-     "            try {\n"
-     "                listener.onBlocked(hit);"),
-    ("a block is announced to the attacker's tree instead of the one that stopped it",
+     "            BodyEvents.post(new AttackHitEvent(hit));",
+     "            new AttackHitEvent(hit);"),
+    ("a block is announced to the attacker's volume instead of the one that stopped it",
      "src/main/java/com/lowdragmc/entitystudio/runtime/combat/HitEvents.java",
-     "        PrefabInstance tree = hit.targetTree();",
-     "        PrefabInstance tree = hit.attackerTree();"),
+     "                hit.targetPart().broadcastTakeHit(hit);",
+     "                hit.targetPart().broadcastHit(hit);"),
     # ⚠️ The maintained set, read by Get/Is Overlapping. Answering from a fresh sweep instead would
     # let the node and the events disagree.
     ("the overlapping set is never published, so nothing can ask what is inside a volume",
      COLLIDER,
-     "        return Collections.unmodifiableList(overlapping);",
-     "        return List.of();"),
+     "            if (!out.contains(contact.other)) {\n                out.add(contact.other);\n            }",
+     "            if (false) {\n                out.add(contact.other);\n            }"),
 
     # ---- being hit (doc 33 §35): Unreal's OnTakeAnyDamage, which this project had nothing like ----
     # ⭐⭐⭐ The whole event. On Hit only ever fired for OUR windows and only on the attacker, so a
@@ -1408,8 +1406,8 @@ GAMETEST_MUTATIONS = [
     # then every later hit in the game — would look like the world's.
     ("a hit's origin outlives the hit, so everything after it reads as ours",
      HIT_CONTEXT,
-     "        return () -> current = previous;",
-     "        return () -> current = current;"),
+     "        return () -> CURRENT.set(previous);",
+     "        return () -> CURRENT.set(CURRENT.get());"),
     # ⚠️ The identity check. A graph answering a hit may damage somebody else from inside the same
     # window, and that second hit is a fresh one nobody has computed — letting it through untouched
     # takes the armour off twice.
@@ -1417,6 +1415,15 @@ GAMETEST_MUTATIONS = [
      HIT_CONTEXT,
      "        return now != null && now.computed && now.source != null && now.source == against;",
      "        return now != null && now.computed;"),
+    # ⚠️ The victim check (doc 41 C2 review). The defender hears a hit too, and a riposte it deals
+    # from inside On Take Hit is a new blow — carried in, the attacker would read its own window and
+    # the defender's shield off the damage it took.
+    ("a riposte inherits the hit it answers, so the attacker is told it hit itself",
+     HIT_CONTEXT,
+     "        Hit inherited = outer != null && victim != null && outer.target() == victim ? outer : null;",
+     "        Hit inherited = outer;"),
+    # (Per thread — the client's own sweep delivering on the client thread — is JUnit's to judge:
+    # tools/mutate_collision.py, *HitContextTest*.)
 
     # ---- overlap as a pair (doc 33 §34): Unreal's OnComponentBegin/EndOverlap ----
     # ⭐⭐⭐ THE half that is easy to leave out, and Unreal writes a comment on the line that does it.
@@ -1424,21 +1431,21 @@ GAMETEST_MUTATIONS = [
     # counts a body as inside for ever and nothing looks wrong until somebody tries it.
     ("a volume that stops reporting leaves everything inside it believing it still is",
      COLLIDER,
-     "        if (!live) {\n            endAllOverlaps();\n            return;\n        }",
-     "        if (!live) {\n            return;\n        }"),
+     "        if (!reportsOverlaps()) {\n            endAllOverlaps();\n            return;\n        }",
+     "        if (!reportsOverlaps()) {\n            return;\n        }"),
     # ⚠️ The other direction: a volume that re-reports what it already knew is a stream of pulses,
     # which is what was there before this pair existed.
     ("a volume reports a begin every tick for a body that was already inside",
      COLLIDER,
-     "            if (!overlapping.contains(entity)) {",
-     "            if (entity != null) {"),
+     "            if (!contacts.contains(contact) && stillThere(contact)) {\n                beginPair(contact);",
+     "            if (stillThere(contact)) {\n                beginPair(contact);"),
     # ⚠️⚠️ Plain mobs again. A trigger that notices only authored bodies looks broken the first time
     # anybody walks a cow into it — the same hole Overlap Sphere shipped with. Bodies come through
     # the one query now (doc 41 §5), so leaving them out of it is the way to lose them.
     ("a trigger notices only authored bodies, so no ordinary mob can walk into one",
      COLLIDER,
-     "Collision.overlapVolume(this).ignore(host()).ignoreBlocks().world(false).multi()",
-     "Collision.overlapVolume(this).ignore(host()).ignoreBlocks().world(false).bodies(false).multi()"),
+     "                .preciseFirst(false).multi()) {",
+     "                .preciseFirst(false).bodies(false).multi()) {"),
     # ⚠️ Off by default is a deliberate inversion of Unreal's; on by default would put a per-tick
     # query on every hurt box in the world.
     ("every collider reports overlaps whether or not anybody asked",

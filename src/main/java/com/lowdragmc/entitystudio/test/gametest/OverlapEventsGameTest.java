@@ -1,0 +1,669 @@
+package com.lowdragmc.entitystudio.test.gametest;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
+import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.core.util.Subscription;
+import com.lowdragmc.entitystudio.runtime.collision.Body;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
+import com.lowdragmc.entitystudio.runtime.collision.Overlap;
+import com.lowdragmc.entitystudio.runtime.collision.VolumeOverlapEvent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.animal.Pig;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
+/**
+ * <b>Overlaps, from both sides</b> — doc 41 §6.1–§6.2: Unreal's component events on both volumes of a
+ * pair, its actor events on both entities for the first and the last pair, and the end sent on the
+ * spot when one side leaves.
+ *
+ * <p>Every reading here is taken on a subscription to <b>one</b> object, never on everything in the
+ * world: the tests of a batch share one level, and a log of every overlap in it is a log of the
+ * neighbours' too.
+ */
+@GameTestHolder(EntityStudio.MODID)
+public final class OverlapEventsGameTest {
+
+    private OverlapEventsGameTest() {
+    }
+
+    private static final String BATCH = "overlap_events";
+
+    /** What subscribers heard, in order: {@code tag+id} / {@code tag-id}, with {@code /Part} for a volume on the other side. */
+    private static final class Log implements AutoCloseable {
+        final List<String> events = new ArrayList<>();
+        private final List<Subscription> subscriptions = new ArrayList<>();
+
+        Log volume(String tag, ColliderComponent volume) {
+            subscriptions.add(volume.onBeginOverlap(overlap -> events.add(tag + "+" + describe(overlap))));
+            subscriptions.add(volume.onEndOverlap(overlap -> events.add(tag + "-" + describe(overlap))));
+            return this;
+        }
+
+        /** The entity-level events of {@code entity}. */
+        Log body(String tag, Entity entity) {
+            subscriptions.add(Body.of(entity).onBeginOverlap(overlap -> events.add(tag + "+" + describe(overlap))));
+            subscriptions.add(Body.of(entity).onEndOverlap(overlap -> events.add(tag + "-" + describe(overlap))));
+            return this;
+        }
+
+        /** The volume-level events of every volume {@code entity} carries. */
+        Log components(String tag, Entity entity) {
+            subscriptions.add(Body.of(entity).onComponentBeginOverlap(overlap -> events.add(tag + "+" + describe(overlap))));
+            subscriptions.add(Body.of(entity).onComponentEndOverlap(overlap -> events.add(tag + "-" + describe(overlap))));
+            return this;
+        }
+
+        List<String> of(String tag) {
+            List<String> out = new ArrayList<>();
+            for (String event : events) {
+                if (event.startsWith(tag + "+") || event.startsWith(tag + "-")) {
+                    out.add(event);
+                }
+            }
+            return out;
+        }
+
+        @Override
+        public void close() {
+            subscriptions.forEach(Subscription::close);
+        }
+    }
+
+    private static String describe(Overlap overlap) {
+        String part = overlap.otherVolume() == null || overlap.otherVolume().owner() == null
+                ? "" : "/" + overlap.otherVolume().owner().name();
+        return overlap.other().getId() + part;
+    }
+
+    /** A pig carrying one volume per name, each an overlap-everything sphere with events on, placed by {@code setup}. */
+    private static List<ColliderComponent> carrying(GameTestHelper helper, Pig pig, String... names) {
+        return carrying(helper, pig, (name, volume) -> {
+        }, names);
+    }
+
+    private static List<ColliderComponent> carrying(GameTestHelper helper, Pig pig,
+                                                    java.util.function.BiConsumer<String, ColliderComponent> setup,
+                                                    String... names) {
+        var tree = MoverPrefabs.giveBody(pig, () -> {
+            ESObject root = new ESObject("body");
+            for (String name : names) {
+                ESObject carrier = new ESObject(name);
+                ColliderComponent volume = ColliderComponent.withProfile(CollisionProfiles.OVERLAP_ALL,
+                        EsShape.sphere(1.0f), true);
+                volume.offset().set(0f, 1f, 0f);
+                setup.accept(name, volume);
+                carrier.addComponent(volume);
+                root.addChild(carrier);
+            }
+            return root;
+        });
+        assertTrue(helper, "the tree built", tree != null);
+        List<ColliderComponent> live = new ArrayList<>();
+        for (String name : names) {
+            ESObject carrier = tree.root().findByName(name);
+            assertTrue(helper, "the tree carries " + name, carrier != null);
+            live.add(carrier.getComponent(ColliderComponent.class));
+        }
+        return live;
+    }
+
+    /**
+     * For a test about two volumes: they ignore bodies, so the other entity's body — which a volume
+     * meets beside its volumes, as Unreal's meets a capsule beside a weapon — is not a second pair.
+     */
+    private static void volumesOnly(String name, ColliderComponent volume) {
+        volume.setResponse(com.lowdragmc.entitystudio.core.collision.CollisionChannels.BODY_ID,
+                com.lowdragmc.entitystudio.core.collision.ChannelResponse.IGNORE);
+    }
+
+    /** A trigger on {@code pig} — the preset: it notices bodies and lit blades, and reports them. */
+    private static ColliderComponent trigger(GameTestHelper helper, Pig pig) {
+        return ColliderGameTest.mounted(helper, pig, volume -> {
+            volume.shape().kind = EsShape.Kind.SPHERE;
+            volume.shape().radius = 1.5f;
+            volume.offset().set(0f, 0f, 0f);
+            volume.setProfile(CollisionProfiles.TRIGGER);
+            volume.setGenerateOverlapEvents(true);
+        });
+    }
+
+    private static void ticks(int n, Entity... entities) {
+        for (int i = 0; i < n; i++) {
+            for (Entity entity : entities) {
+                ESGameTestHelpers.tick(entity);
+            }
+        }
+    }
+
+    private static boolean unavailable(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * ⭐⭐⭐ <b>Both volumes of a pair hear it, once each</b> — Unreal's {@code BeginComponentOverlap}
+     * broadcasting on both components ({@code PrimitiveComponent.cpp:4135/4140}).
+     *
+     * <p>⚠️⚠️ <b>Once</b> is the half that can go wrong. Both volumes report, so both run the overlap
+     * query every tick and both find the other — a pipeline that trusted each volume's own list would
+     * send every pair twice, and one that recorded the pair on the noticing side only would have the
+     * other side begin it again the next tick.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void bothVolumesOfAPairHearItOnceEach(GameTestHelper helper) {
+        if (unavailable(helper)) {
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        Pig a = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        Pig b = ESGameTestHelpers.pig(helper, new BlockPos(11, 2, 11));
+        ColliderComponent left = carrying(helper, a, OverlapEventsGameTest::volumesOnly, "Left").get(0);
+        ColliderComponent right = carrying(helper, b, OverlapEventsGameTest::volumesOnly, "Right").get(0);
+        try (Log log = new Log().volume("L", left).volume("R", right)) {
+            ticks(3, a, b);
+            assertEq(helper, "apart, nothing", List.of(), log.events);
+
+            b.moveTo(a.getX(), a.getY(), a.getZ() + 0.5);
+            ticks(3, a, b);
+            assertEq(helper, "the left volume heard the right one, once",
+                    List.of("L+" + b.getId() + "/Right"), log.of("L"));
+            assertEq(helper, "and the right volume heard the left one, once",
+                    List.of("R+" + a.getId() + "/Left"), log.of("R"));
+
+            b.moveTo(a.getX() + 7, a.getY(), a.getZ() + 7);
+            ticks(3, a, b);
+            assertEq(helper, "and both heard it end, once",
+                    List.of("L+" + b.getId() + "/Right", "L-" + b.getId() + "/Right"), log.of("L"));
+            assertEq(helper, "on the right as well",
+                    List.of("R+" + a.getId() + "/Left", "R-" + a.getId() + "/Left"), log.of("R"));
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐⭐ <b>Entity level: the first pair begins it and the last pair ends it, on both entities</b> —
+     * Unreal's {@code OnActorBeginOverlap} / {@code OnActorEndOverlap}, which it sends only when the two
+     * actors were not already overlapping and only when they stop entirely
+     * ({@code PrimitiveComponent.cpp:4124, 4160–4165, 4219}).
+     *
+     * <p>⚠️ Two volumes find the walker at once, so a pipeline that sent the entity event per pair
+     * would say "began" twice; one that ended it with the first volume to let go would say "ended"
+     * while the second volume still has it. The ending volume below is switched off rather than moved,
+     * so nothing else changes at that moment.
+     *
+     * <p>⚠️ And the carrier's two volumes overlap each other: that is a volume-level pair (Unreal's
+     * components on one actor do overlap, {@code PrimitiveComponent.cpp:4528}), and never an
+     * entity-level one — an entity does not begin overlapping itself.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void theFirstPairBeginsTheEntitiesAndTheLastEndsThem(GameTestHelper helper) {
+        if (unavailable(helper)) {
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        Pig carrier = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        Pig walker = ESGameTestHelpers.pig(helper, new BlockPos(11, 2, 11));
+        // ⚠️ Subscribed on the ENTITY before it carries anything: mounting places the volumes, and
+        // their own pair opens with that — a listener added afterwards would find it already open.
+        // That the entity's volume-level delegate hears volumes added after it is the other thing
+        // this shows.
+        try (Log log = new Log().body("C", carrier).body("W", walker).components("V", carrier)) {
+            List<ColliderComponent> volumes = carrying(helper, carrier, (name, volume) ->
+                    volume.offset().set("Left".equals(name) ? -0.4f : 0.4f, 1f, 0f), "Left", "Right");
+            ticks(3, carrier, walker);
+            assertEq(helper, "the carrier's own two volumes overlap, as one volume-level begin on each",
+                    2, log.of("V").size());
+            assertTrue(helper, "one on each, naming the other: " + log.of("V"),
+                    log.of("V").contains("V+" + carrier.getId() + "/Right")
+                            && log.of("V").contains("V+" + carrier.getId() + "/Left"));
+            assertEq(helper, "and never as an entity beginning to overlap itself", List.of(), log.of("C"));
+
+            walker.moveTo(carrier.getX(), carrier.getY(), carrier.getZ() + 0.5);
+            ticks(3, carrier, walker);
+            assertEq(helper, "both volumes found the walker, and the carrier heard it begin once",
+                    List.of("C+" + walker.getId()), log.of("C"));
+            assertEq(helper, "and so did the walker, of the carrier",
+                    List.of("W+" + carrier.getId()), log.of("W"));
+
+            volumes.get(0).setCollisionEnabled(false);
+            assertEq(helper, "one volume letting go ends nothing at entity level — the other still has it",
+                    List.of("C+" + walker.getId()), log.of("C"));
+
+            walker.moveTo(carrier.getX() + 7, carrier.getY(), carrier.getZ() + 7);
+            ticks(3, carrier, walker);
+            assertEq(helper, "the last pair ending ends it for the carrier",
+                    List.of("C+" + walker.getId(), "C-" + walker.getId()), log.of("C"));
+            assertEq(helper, "and for the walker",
+                    List.of("W+" + carrier.getId(), "W-" + carrier.getId()), log.of("W"));
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐⭐ <b>The gate (doc 41 §17.5 C2): a plain Minecraft pig that walks into a trigger is told it
+     * did, and told it left</b> — once each, with no volume of its own and nothing of ours on it.
+     *
+     * <p>⚠️⚠️ This is the half the volume events never had: the trigger knew, and the thing that walked
+     * in had no way to. Subscribed on {@code Body.of(pig)}, which is what an addon does for any mob.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aPlainPigThatWalksIntoATriggerIsToldItDid(GameTestHelper helper) {
+        if (unavailable(helper)) {
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        Pig cloud = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(11, 2, 11));
+        ColliderComponent trigger = trigger(helper, cloud);
+        try (Log log = new Log().body("P", pig).volume("T", trigger)) {
+            ticks(3, cloud, pig);
+            pig.moveTo(cloud.getX(), cloud.getY(), cloud.getZ());
+            ticks(3, cloud, pig);
+            assertEq(helper, "the pig was told it walked into the cloud, once",
+                    List.of("P+" + cloud.getId()), log.of("P"));
+            assertEq(helper, "and the trigger that it walked in — at its body, so no part",
+                    List.of("T+" + pig.getId()), log.of("T"));
+
+            pig.moveTo(cloud.getX() + 7, cloud.getY(), cloud.getZ() + 7);
+            ticks(3, cloud, pig);
+            assertEq(helper, "and that it left, once",
+                    List.of("P+" + cloud.getId(), "P-" + cloud.getId()), log.of("P"));
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>An entity leaving the world ends its overlaps on the spot</b> — both halves, without a
+     * tick. Unreal ends a destroyed actor's overlaps in its teardown ({@code Actor.cpp:2357–2384}).
+     *
+     * <p>⚠️ Without it the volume still holds the pair until its next update, and the entity-level
+     * count between the two never comes down — so the next thing to walk in from that entity's side
+     * would never be "first".
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void anEntityLeavingTheWorldEndsItsOverlapsOnTheSpot(GameTestHelper helper) {
+        if (unavailable(helper)) {
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        Pig cloud = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(11, 2, 11));
+        ColliderComponent trigger = trigger(helper, cloud);
+        try (Log log = new Log().body("C", cloud).volume("T", trigger)) {
+            pig.moveTo(cloud.getX(), cloud.getY(), cloud.getZ());
+            ticks(3, cloud, pig);
+            assertEq(helper, "it is inside", List.of("T+" + pig.getId()), log.of("T"));
+
+            int id = pig.getId();
+            pig.discard();
+            assertEq(helper, "the trigger heard it leave with no tick in between",
+                    List.of("T+" + id, "T-" + id), log.of("T"));
+            assertEq(helper, "and so did the cloud, at entity level",
+                    List.of("C+" + id, "C-" + id), log.of("C"));
+            assertTrue(helper, "and holds nothing", trigger.overlapping().isEmpty());
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>Switching a body's collision off ends its overlaps on the spot</b> — Unreal's
+     * {@code SetActorEnableCollision(false)} ends its components' overlaps where it is called — and
+     * nothing begins again while it stays off.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void switchingABodysCollisionOffEndsItsOverlapsOnTheSpot(GameTestHelper helper) {
+        if (unavailable(helper)) {
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        Pig cloud = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(11, 2, 11));
+        ColliderComponent trigger = trigger(helper, cloud);
+        try (Log log = new Log().body("P", pig).volume("T", trigger)) {
+            pig.moveTo(cloud.getX(), cloud.getY(), cloud.getZ());
+            ticks(3, cloud, pig);
+            assertEq(helper, "it is inside", List.of("P+" + cloud.getId()), log.of("P"));
+
+            Body.of(pig).setCollisionEnabled(false);
+            assertEq(helper, "the pig heard it end the moment its collision went off",
+                    List.of("P+" + cloud.getId(), "P-" + cloud.getId()), log.of("P"));
+            assertEq(helper, "and the trigger too",
+                    List.of("T+" + pig.getId(), "T-" + pig.getId()), log.of("T"));
+
+            ticks(3, cloud, pig);
+            assertEq(helper, "and it does not begin again while the pig's collision is off",
+                    List.of("P+" + cloud.getId(), "P-" + cloud.getId()), log.of("P"));
+            Body.of(pig).setCollisionEnabled(true);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ <b>A closed subscription hears nothing more</b> — the other half of subscribing. Beside one
+     * left open on the same body, which does hear it: silence alone is also what a dead pipeline says.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aClosedSubscriptionHearsNothingMore(GameTestHelper helper) {
+        if (unavailable(helper)) {
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        Pig cloud = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(11, 2, 11));
+        trigger(helper, cloud);
+        List<String> heard = new ArrayList<>();
+        List<String> kept = new ArrayList<>();
+        Subscription subscription = Body.of(pig).onBeginOverlap(overlap -> heard.add("+" + overlap.other().getId()));
+        Subscription open = Body.of(pig).onBeginOverlap(overlap -> kept.add("+" + overlap.other().getId()));
+        subscription.close();
+        subscription.close();   // twice is harmless
+        try {
+            pig.moveTo(cloud.getX(), cloud.getY(), cloud.getZ());
+            ticks(3, cloud, pig);
+        } finally {
+            open.close();
+        }
+        assertEq(helper, "the one left open heard it", List.of("+" + cloud.getId()), kept);
+        assertEq(helper, "nothing reached a listener that was taken out", List.of(), heard);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐⭐ <b>A handler that removes what touched it leaves nothing open</b> — the pickup: a coin's
+     * trigger hears a body walk in and takes the coin away, from inside the begin.
+     *
+     * <p>⚠️⚠️ The pair ends before the entity-level begin would have gone out, and the two entities
+     * must end up where they started — not overlapping, and never told they were. Counting the pair
+     * after its handlers ran left it counted for good: the coin's begin went out with no end ever to
+     * follow, and the removed coin stayed in the level's ledger.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aHandlerThatRemovesWhatTouchedItLeavesNothingOpen(GameTestHelper helper) {
+        if (unavailable(helper)) {
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        Pig coin = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        Pig picker = ESGameTestHelpers.pig(helper, new BlockPos(11, 2, 11));
+        ColliderComponent trigger = trigger(helper, coin);
+        // the log first, so it hears the begin before the pickup's own handler ends the pair from
+        // inside it — a delegate tells its listeners in the order they subscribed
+        try (Log log = new Log().body("C", coin).body("P", picker).volume("T", trigger)) {
+            Subscription pickUp = trigger.onBeginOverlap(overlap -> coin.discard());
+            try {
+                picker.moveTo(coin.getX(), coin.getY(), coin.getZ());
+                ticks(3, coin, picker);
+            } finally {
+                pickUp.close();
+            }
+            assertTrue(helper, "the coin was picked up", coin.isRemoved());
+            assertEq(helper, "its trigger heard the picker come in, and the pair end with the coin",
+                    List.of("T+" + picker.getId(), "T-" + picker.getId()), log.of("T"));
+            assertEq(helper, "the picker was never told it overlapped a coin that was gone before anybody asked",
+                    List.of(), log.of("P"));
+            assertEq(helper, "nor was the coin", List.of(), log.of("C"));
+            assertEq(helper, "and the picker overlaps nothing", List.of(), Body.of(picker).overlappingEntities());
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>A pair ended from the side that did not open it ends on both</b> — the other volume holds
+     * it too (the mirror), and switching that one off is as good as switching off the one that
+     * noticed.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aPairEndedFromTheOtherVolumeEndsOnBoth(GameTestHelper helper) {
+        if (unavailable(helper)) {
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        Pig a = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        Pig b = ESGameTestHelpers.pig(helper, new BlockPos(11, 2, 11));
+        ColliderComponent left = carrying(helper, a, OverlapEventsGameTest::volumesOnly, "Left").get(0);
+        ColliderComponent right = carrying(helper, b, OverlapEventsGameTest::volumesOnly, "Right").get(0);
+        try (Log log = new Log().volume("L", left).volume("R", right).body("A", a)) {
+            b.moveTo(a.getX(), a.getY(), a.getZ() + 0.5);
+            // a first: its volume notices, and the right one holds the pair as the mirror
+            ticks(3, a, b);
+            assertEq(helper, "both began", 2, log.of("L").size() + log.of("R").size());
+
+            right.setCollisionEnabled(false);
+            assertEq(helper, "the left volume heard it end, though it was the right one that went",
+                    List.of("L+" + b.getId() + "/Right", "L-" + b.getId() + "/Right"), log.of("L"));
+            assertEq(helper, "and the right one",
+                    List.of("R+" + a.getId() + "/Left", "R-" + a.getId() + "/Left"), log.of("R"));
+            assertEq(helper, "and the entities with them", List.of("A+" + b.getId(), "A-" + b.getId()), log.of("A"));
+            assertTrue(helper, "and the left volume holds nothing", left.overlappingVolumes().isEmpty());
+
+            ticks(3, a, b);
+            assertEq(helper, "nor does it begin again with a volume that is off",
+                    List.of("L+" + b.getId() + "/Right", "L-" + b.getId() + "/Right"), log.of("L"));
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐⭐ <b>A blade lighting up does not take its body out of a trigger</b> — the trigger meets the
+     * blade as one more thing of that entity's, as Unreal's {@code UpdateOverlaps} meets every
+     * component on its own.
+     *
+     * <p>⚠️⚠️ Precise-first (doc 41 §3.4) is a rule for attacks and traces: a body with a live volume
+     * the query would meet is met by the volume instead. Applied to overlap events, the moment the
+     * blade lit the body stepped aside — its pair ended and the blade's began, so the entity was told
+     * it left the trigger and came back, in the middle of standing still.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aLitBladeDoesNotTakeItsBodyOutOfATrigger(GameTestHelper helper) {
+        if (unavailable(helper)) {
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        Pig cloud = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        Pig walker = ESGameTestHelpers.pig(helper, new BlockPos(11, 2, 11));
+        ColliderComponent trigger = trigger(helper, cloud);
+        ColliderComponent blade = carrying(helper, walker, (name, volume) -> {
+            volume.setProfile(CollisionProfiles.ATTACK_VOLUME);
+            volume.shape().radius = 0.3f;
+            volume.offset().set(0f, 0.5f, 0f);
+        }, "Blade").get(0);
+        assertTrue(helper, "a blade is dark until something borrows it", !blade.isCollisionEnabled());
+        try (Log log = new Log().body("C", cloud).volume("T", trigger)) {
+            walker.moveTo(cloud.getX(), cloud.getY(), cloud.getZ());
+            ticks(3, cloud, walker);
+            assertEq(helper, "the walker is inside, by its body", List.of("C+" + walker.getId()), log.of("C"));
+
+            var lit = blade.lease();
+            try {
+                ticks(3, walker, cloud);
+                assertEq(helper, "the trigger met the lit blade as well — and its body did not leave",
+                        List.of("T+" + walker.getId(), "T+" + walker.getId() + "/Blade"), log.of("T"));
+                assertEq(helper, "so at entity level nothing happened at all",
+                        List.of("C+" + walker.getId()), log.of("C"));
+            } finally {
+                lit.close();
+            }
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐⭐ <b>The gate (doc 41 §17.5 C2): a shield sees the blade that is lit and not the one in its
+     * sheath</b> — the same preset twice on one attacker, one borrowed by a window, both inside the
+     * shield; and when the borrow is returned, the lit one is seen to go.
+     *
+     * <p>⚠️ A shield blocks the attack channel and a blade overlaps hurt boxes: the weaker of the two
+     * is Overlap (§1.2), so the pair is an overlap — with events on both sides, as the two presets
+     * make them — and the blade hears the shield as the shield hears the blade.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aShieldSeesTheLitBladeAndNotTheSheathedOne(GameTestHelper helper) {
+        if (unavailable(helper)) {
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        Pig defender = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        Pig attacker = ESGameTestHelpers.pig(helper, new BlockPos(11, 2, 11));
+        ColliderComponent shield = carrying(helper, defender, (name, volume) -> {
+            volume.setProfile(CollisionProfiles.SHIELD);
+            volume.offset().set(0f, 0.5f, 0f);
+        }, "Shield").get(0);
+        List<ColliderComponent> blades = carrying(helper, attacker, (name, volume) -> {
+            volume.setProfile(CollisionProfiles.ATTACK_VOLUME);
+            volume.shape().radius = 0.3f;
+            volume.offset().set(0f, 0.5f, 0f);
+        }, "Lit", "Sheathed");
+        var lit = blades.get(0).lease();
+        try (Log log = new Log().volume("S", shield).volume("B", blades.get(0)).volume("K", blades.get(1))) {
+            attacker.moveTo(defender.getX(), defender.getY(), defender.getZ() + 0.3);
+            ticks(3, defender, attacker);
+            assertEq(helper, "the shield saw the lit blade, and only it",
+                    List.of("S+" + attacker.getId() + "/Lit"), log.of("S"));
+            // the blade also meets the defender's body, which a blade is for; the shield is the claim
+            assertTrue(helper, "which saw the shield back: " + log.of("B"),
+                    log.of("B").contains("B+" + defender.getId() + "/Shield"));
+            assertEq(helper, "and the sheathed one saw nothing and was seen by nothing", List.of(), log.of("K"));
+
+            lit.close();
+            assertEq(helper, "sheathing it ends what the shield saw, on the spot",
+                    List.of("S+" + attacker.getId() + "/Lit", "S-" + attacker.getId() + "/Lit"), log.of("S"));
+        } finally {
+            lit.close();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>What one begin handler takes away does not begin afterwards</b> — the query found two bodies
+     * at once, and the first one's handler removed the second: the second is asked again before its
+     * pair opens, as Unreal's {@code CanComponentsGenerateOverlap} is before every begin.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void whatABeginHandlerTookAwayDoesNotBegin(GameTestHelper helper) {
+        if (unavailable(helper)) {
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        Pig cloud = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        Pig first = ESGameTestHelpers.pig(helper, new BlockPos(11, 2, 11));
+        Pig second = ESGameTestHelpers.pig(helper, new BlockPos(11, 2, 7));
+        ColliderComponent trigger = trigger(helper, cloud);
+        // whichever of the two is met first takes the other away
+        Subscription cull = trigger.onBeginOverlap(overlap -> (overlap.other() == first ? second : first).discard());
+        try (Log log = new Log().volume("T", trigger)) {
+            first.moveTo(cloud.getX() + 0.3, cloud.getY(), cloud.getZ());
+            second.moveTo(cloud.getX() - 0.3, cloud.getY(), cloud.getZ());
+            ticks(1, cloud);
+            assertTrue(helper, "one of them was taken away", first.isRemoved() != second.isRemoved());
+            Pig kept = first.isRemoved() ? second : first;
+            assertEq(helper, "and only the one still there began", List.of("T+" + kept.getId()), log.of("T"));
+        } finally {
+            cull.close();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>An entity its level stops tracking takes its volumes out with it</b> — untracked is not
+     * removed: its trees stay, it stops ticking, and its volumes would stay where it was, for a
+     * trigger to find again on its next update and tell everybody it had come back.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void anEntityItsLevelStopsTrackingTakesItsVolumesOut(GameTestHelper helper) {
+        if (unavailable(helper)) {
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        Pig cloud = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        Pig walker = ESGameTestHelpers.pig(helper, new BlockPos(11, 2, 11));
+        ColliderComponent trigger = trigger(helper, cloud);
+        // a lit blade, which a trigger notices — the overlap-everything default is a trigger's own
+        // type, and a trigger ignores triggers
+        ColliderComponent part = carrying(helper, walker, (name, volume) -> {
+            volume.setProfile(CollisionProfiles.ATTACK_VOLUME);
+            volume.setCollisionEnabled(true);
+        }, "Part").get(0);
+        try (Log log = new Log().volume("T", trigger)) {
+            walker.moveTo(cloud.getX(), cloud.getY(), cloud.getZ());
+            ticks(3, cloud, walker);
+            assertTrue(helper, "the trigger met the walker's volume",
+                    log.of("T").contains("T+" + walker.getId() + "/Part"));
+
+            // far enough to leave every loaded section behind, without being removed
+            walker.setPos(walker.getX(), walker.getY(), walker.getZ() + 4096.0);
+            assertTrue(helper, "it is alive, only untracked", !walker.isRemoved());
+            assertTrue(helper, "and its volume went with it", !part.isInWorld());
+            ticks(3, cloud);
+            assertEq(helper, "so the trigger ended it once and did not find it again where it was",
+                    List.of("T+" + walker.getId() + "/Part", "T-" + walker.getId() + "/Part"),
+                    log.of("T").stream().filter(event -> event.endsWith("/Part")).toList());
+        } finally {
+            walker.discard();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>The bus carries every side of it</b> — a volume-level event for the trigger, and an
+     * entity-level one for each entity — for the addon that wants everything rather than one object.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void theBusCarriesEverySideOfAnOverlap(GameTestHelper helper) {
+        if (unavailable(helper)) {
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        Pig cloud = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(11, 2, 11));
+        trigger(helper, cloud);
+        List<String> heard = new ArrayList<>();
+        // filtered to this scene: the tests of a batch share one level
+        Consumer<VolumeOverlapEvent.Begin> listener = event -> {
+            Overlap overlap = event.overlap();
+            if (overlap.self() == cloud || overlap.self() == pig) {
+                heard.add((overlap.self() == cloud ? "cloud" : "pig") + (event.isEntityLevel() ? ":entity" : ":volume"));
+            }
+        };
+        NeoForge.EVENT_BUS.addListener(listener);
+        try {
+            pig.moveTo(cloud.getX(), cloud.getY(), cloud.getZ());
+            ticks(3, cloud, pig);
+        } finally {
+            NeoForge.EVENT_BUS.unregister(listener);
+        }
+        assertEq(helper, "the trigger's volume event, then both entities' — Unreal's order",
+                List.of("cloud:volume", "cloud:entity", "pig:entity"), heard);
+        helper.succeed();
+    }
+}

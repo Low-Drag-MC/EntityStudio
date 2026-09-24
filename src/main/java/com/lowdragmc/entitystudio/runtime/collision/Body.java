@@ -3,7 +3,10 @@ package com.lowdragmc.entitystudio.runtime.collision;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfile;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
+import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
+import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
@@ -13,6 +16,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * <b>An entity as the collision layer sees it</b> — its own box, and the volumes it carries
@@ -72,12 +76,107 @@ public final class Body {
         }
         state.collisionEnabled = enabled;
         state.volumeMaskVersion = -1;
+        if (!enabled) {
+            // on the spot, as Unreal's SetActorEnableCollision ends its components' overlaps — not at
+            // the next update, by which time whatever the end was meant to undo has run a tick longer
+            OverlapLedger.endEverythingWith(entity);
+        }
     }
 
     /** Every volume this entity carries, on every mounted prefab. */
     public List<ColliderComponent> volumes() {
         ESEntityRuntime runtime = ESEntityRuntime.of(entity);
         return runtime == null ? List.of() : runtime.findAll(ColliderComponent.class, new ArrayList<>(4));
+    }
+
+    // ---- the entity's events (doc 41 §6.1): Unreal's actor-level delegates ----
+
+    /**
+     * <b>This entity started overlapping another</b> — Unreal's {@code OnActorBeginOverlap}: the first
+     * pair between the two began, a volume of one against a volume or the body of the other. Both
+     * entities hear it, each with itself as {@link Overlap#self()}. Never between an entity and itself.
+     */
+    public Subscription onBeginOverlap(Consumer<Overlap> listener) {
+        return events().beginOverlap.add(listener);
+    }
+
+    /** The last pair between this entity and another ended — Unreal's {@code OnActorEndOverlap}. */
+    public Subscription onEndOverlap(Consumer<Overlap> listener) {
+        return events().endOverlap.add(listener);
+    }
+
+    /**
+     * The entities this one overlaps, as its {@link #onBeginOverlap} listeners were told — Unreal's
+     * {@code AActor::GetOverlappingActors}. Never itself.
+     */
+    public List<Entity> overlappingEntities() {
+        OverlapLedger ledger = OverlapLedger.of(entity.level());
+        return ledger == null ? List.of() : ledger.overlapping(entity);
+    }
+
+    /** Whether this entity overlaps {@code other} — Unreal's {@code AActor::IsOverlappingActor}. */
+    public boolean isOverlapping(Entity other) {
+        OverlapLedger ledger = OverlapLedger.of(entity.level());
+        return ledger != null && other != null && ledger.overlapping(entity, other);
+    }
+
+    /**
+     * <b>One of this entity's volumes started overlapping something</b> — every volume it carries,
+     * on every mount, including ones added later: the volume-level event without having to find the
+     * volume first. Includes a pair between two of its own volumes, as Unreal's component events do.
+     */
+    public Subscription onComponentBeginOverlap(Consumer<Overlap> listener) {
+        return events().componentBeginOverlap.add(listener);
+    }
+
+    public Subscription onComponentEndOverlap(Consumer<Overlap> listener) {
+        return events().componentEndOverlap.add(listener);
+    }
+
+    /** <b>This entity's attack found something</b> — the attacker's side of a hit. */
+    public Subscription onHit(Consumer<Hit> listener) {
+        return events().hit.add(listener);
+    }
+
+    /**
+     * <b>Somebody's attack found this entity</b> — the defender's side, told before the attacking
+     * window's own actions run, so it can still change what they will do. {@link Hit#blocked()} says
+     * whether one of its volumes stopped it.
+     */
+    public Subscription onTakeHit(Consumer<Hit> listener) {
+        return events().takeHit.add(listener);
+    }
+
+    /** Damage about to arrive, which the listener may refuse — server only. */
+    public Subscription onDamageIncoming(Consumer<DamageEvents.Incoming> listener) {
+        return events().damageIncoming.add(listener);
+    }
+
+    /** Damage that arrived — Unreal's {@code OnTakeAnyDamage}; server only. */
+    public Subscription onAnyDamage(Consumer<DamageEvents.Info> listener) {
+        return events().anyDamage.add(listener);
+    }
+
+    /** Damage this entity dealt — Unreal's {@code OnInstigatedAnyDamage}; server only. */
+    public Subscription onInstigatedAnyDamage(Consumer<DamageEvents.Info> listener) {
+        return events().instigatedAnyDamage.add(listener);
+    }
+
+    private BodyEvents events() {
+        BodyState state = entity.getData(ESAttachments.BODY);
+        if (state.events == null) {
+            state.events = new BodyEvents();
+        }
+        return state.events;
+    }
+
+    /**
+     * The entity's delegates to <b>send</b> on, or null when nobody ever subscribed — so sending to an
+     * entity nobody listens to makes no attachment and allocates nothing.
+     */
+    @Nullable
+    public static BodyEvents events(@Nullable Entity entity) {
+        return entity != null && entity.hasData(ESAttachments.BODY) ? entity.getData(ESAttachments.BODY).events : null;
     }
 
     // ---- the hot-path helpers the query layer uses: no view, no allocation ----
