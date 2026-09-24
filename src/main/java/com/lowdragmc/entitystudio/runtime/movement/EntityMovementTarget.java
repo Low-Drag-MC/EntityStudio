@@ -114,6 +114,7 @@ public final class EntityMovementTarget implements IMovementTarget {
                 entity.getBbWidth() * 0.5, entity.getBbHeight() * 0.5);
         double stepHeight = entity.maxUpStep();
         collectObstacles(box, asked, stepHeight, x0, y0, z0);
+        asked = backOffFromEdge(asked, up, frame);
         var result = RESULT.get();
         com.lowdragmc.entitystudio.core.movement.sweep.OrientedMover.move(box, OBSTACLES.get(),
                 asked.x, asked.y, asked.z, stepHeight, entity.onGround(), result);
@@ -131,6 +132,66 @@ public final class EntityMovementTarget implements IMovementTarget {
         out.onGround = result.onGround;
 
         touchWhatItStandsIn(vanilla, up, result, asked);
+    }
+
+    /**
+     * <b>A sneaking player does not walk off an edge</b> — {@code Player.maybeBackOffFromEdge}, in the
+     * body's frame: while there is no ground within a step down its down under where the move would
+     * put its feet, the move across is shortened a twentieth of a block at a time, along each of the
+     * body's two across axes and then both. The obstacles it asks are the ones already gathered for
+     * the move, which reach a step down on every side.
+     */
+    private Vector3f backOffFromEdge(Vector3f asked, org.joml.Vector3fc up, org.joml.Quaternionfc frame) {
+        if (!(entity instanceof net.minecraft.world.entity.player.Player player)
+                || player.getAbilities().flying) {
+            return asked;
+        }
+        Vector3f local = com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal(up,
+                new Vector3f(asked));
+        float step = player.maxUpStep();
+        if (local.y > 0f
+                || !((com.lowdragmc.entitystudio.mixin.PlayerInvoker) player).entitystudio$isStayingOnGroundSurface()
+                || !(player.onGround() || player.fallDistance < step
+                && !canFallAtLeast(0.0, 0.0, step - player.fallDistance, up, frame))) {
+            return asked;
+        }
+        double x = local.x;
+        double z = local.z;
+        double stepX = Math.signum(x) * 0.05;
+        double stepZ = Math.signum(z) * 0.05;
+        for (; x != 0.0 && canFallAtLeast(x, 0.0, step, up, frame); x -= stepX) {
+            if (Math.abs(x) <= 0.05) {
+                x = 0.0;
+                break;
+            }
+        }
+        while (z != 0.0 && canFallAtLeast(0.0, z, step, up, frame)) {
+            if (Math.abs(z) <= 0.05) {
+                z = 0.0;
+                break;
+            }
+            z -= stepZ;
+        }
+        while (x != 0.0 && z != 0.0 && canFallAtLeast(x, z, step, up, frame)) {
+            x = Math.abs(x) <= 0.05 ? 0.0 : x - stepX;
+            z = Math.abs(z) <= 0.05 ? 0.0 : z - stepZ;
+        }
+        local.x = (float) x;
+        local.z = (float) z;
+        return com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(up, local);
+    }
+
+    /**
+     * Whether nothing is under the feet, moved {@code (x, z)} across, for {@code distance} down the
+     * body's down — {@code Player.canFallAtLeast}, with the body's footprint and its down.
+     */
+    private boolean canFallAtLeast(double x, double z, float distance, org.joml.Vector3fc up,
+                                   org.joml.Quaternionfc frame) {
+        double depth = distance + 1.0E-5;
+        Vector3f at = com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(up,
+                new Vector3f((float) x, (float) -depth, (float) z));
+        var slab = SLAB.get().standing(at.x, at.y, at.z, frame, entity.getBbWidth() * 0.5, depth * 0.5);
+        return !OBSTACLES.get().sweep(slab, 0.0, 0.0, 0.0, PROBE.get());
     }
 
     /**
@@ -361,6 +422,11 @@ public final class EntityMovementTarget implements IMovementTarget {
             ThreadLocal.withInitial(com.lowdragmc.entitystudio.core.movement.sweep.BoxList::new);
     private static final ThreadLocal<com.lowdragmc.entitystudio.core.movement.sweep.OrientedMover.Result> RESULT =
             ThreadLocal.withInitial(com.lowdragmc.entitystudio.core.movement.sweep.OrientedMover.Result::new);
+    /** The ground a sneaking player looks for under its feet — see {@link #canFallAtLeast}. */
+    private static final ThreadLocal<com.lowdragmc.entitystudio.core.movement.sweep.OrientedBox> SLAB =
+            ThreadLocal.withInitial(com.lowdragmc.entitystudio.core.movement.sweep.OrientedBox::new);
+    private static final ThreadLocal<com.lowdragmc.entitystudio.core.movement.sweep.SweepHit> PROBE =
+            ThreadLocal.withInitial(com.lowdragmc.entitystudio.core.movement.sweep.SweepHit::new);
 
     @Override
     public double x() {

@@ -73,7 +73,7 @@ public final class VanillaMovementGameTest {
      * fails is the one holding the player, not the one that sent it. Batches run one after another,
      * so putting these two on their own is what makes them about what they say they are about.
      */
-    private static final String MOCK_PLAYER_BATCH = "esMockPlayer";
+    static final String MOCK_PLAYER_BATCH = "esMockPlayer";
 
     /** Long enough to reach a steady speed, short enough not to reach the test area's wall. */
     private static final int TICKS_BEFORE_THE_WALL = 6;

@@ -297,6 +297,23 @@ GAMETEST_MUTATIONS = [
      TARGET,
      "        fireChecks(vanilla);\n",
      ""),
+
+    # ---- a sneaking player at an edge ----
+    ("a sneaking turned player walks off the edge",
+     TARGET,
+     "        asked = backOffFromEdge(asked, up, frame);\n",
+     ""),
+
+    ("a turned player keeps off an edge whether it sneaks or not",
+     TARGET,
+     "                || !((com.lowdragmc.entitystudio.mixin.PlayerInvoker) player).entitystudio$isStayingOnGroundSurface()",
+     "                || !true"),
+
+    ("the ground at an edge is looked for down the world's down",
+     TARGET,
+     "        Vector3f at = com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(up,\n"
+     "                new Vector3f((float) x, (float) -depth, (float) z));",
+     "        Vector3f at = new Vector3f((float) x, (float) -depth, (float) z);"),
 ]
 
 main = _mod.main

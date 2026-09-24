@@ -8,6 +8,7 @@
     "EntityMixin",
     "EntityTypeAccessor",
     "LivingEntityMixin",
+    "PlayerInvoker",
     "PlayerMixin",
     "ProjectileUtilMixin",
     "ServerInteractReachMixin",

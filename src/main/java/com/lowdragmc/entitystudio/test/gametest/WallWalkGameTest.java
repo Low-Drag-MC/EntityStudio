@@ -509,6 +509,62 @@ public final class WallWalkGameTest {
         helper.succeed();
     }
 
+    /**
+     * ⭐ A sneaking player on a wall does not walk off its edge — {@code Player.maybeBackOffFromEdge}
+     * along the body's down: walking at the edge it stops with its feet still over the wall, where
+     * one that is not sneaking walks off and falls ({@link #aBodyWalksOffTheWallsEdge}).
+     *
+     * <p>A mock player and a standalone mover, as {@code VanillaMovementGameTest} drives its players,
+     * and for the same reason: a mock player cannot carry a prefab.
+     */
+    @GameTest(template = "empty", batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH, timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aSneakingPlayerStopsAtAWallsEdge(GameTestHelper helper) {
+        buildWall(helper, 0, 3, Blocks.STONE);   // x = 0, z 2..4: its edge is at z = 5
+        var player = helper.makeMockServerPlayerInLevel();
+        try {
+            player.setPos(helper.absoluteVec(new Vec3(3.5, 4.0, 3.5)));
+            var mover = new com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent();
+            mover.setTarget(new com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget(player));
+            mover.setGravityOverride(true, new Vector3f(-MoveEnv.VANILLA_GRAVITY, 0f, 0f));
+            for (int i = 0; i < 40; i++) {
+                mover.tickMovement();
+            }
+            double face = helper.absolutePos(new BlockPos(1, 0, 0)).getX();
+            assertEq(helper, "standing on the wall", MovementModes.WALKING, mover.modeId());
+            assertEq(helper, "feet on its face", face, player.getX(), 1e-4);
+
+            mover.setIntentFlag(com.lowdragmc.entitystudio.core.movement.MoveFlags.SNEAK, true);
+            for (int i = 0; i < 5; i++) {
+                mover.tickMovement();
+            }
+            assertTrue(helper, "sneaking", player.isShiftKeyDown());
+            for (int i = 0; i < 40; i++) {
+                mover.addInputVector(new Vector3f(0f, 0f, 1f));   // along the wall, at its edge
+                mover.tickMovement();
+            }
+
+            double edge = helper.absolutePos(new BlockPos(0, 0, 5)).getZ();
+            assertEq(helper, "still on the wall", MovementModes.WALKING, mover.modeId());
+            assertEq(helper, "feet still on its face", face, player.getX(), 1e-4);
+            assertTrue(helper, "stopped at the edge, the feet over the wall: " + (player.getZ() - edge),
+                    player.getZ() - edge < player.getBbWidth() * 0.5 && player.getZ() - edge > 0.0);
+
+            // and standing up again, the same walk goes off it
+            mover.setIntentFlag(com.lowdragmc.entitystudio.core.movement.MoveFlags.SNEAK, false);
+            boolean fell = false;
+            for (int i = 0; i < 40 && !fell; i++) {
+                mover.addInputVector(new Vector3f(0f, 0f, 1f));
+                mover.tickMovement();
+                fell = MovementModes.FALLING.equals(mover.modeId());
+            }
+            assertTrue(helper, "not sneaking, it walks off", fell);
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
+        helper.succeed();
+    }
+
     /** How far up the wall a body walks in {@code ticks}, from wherever it is. */
     private static double walkUp(StudioEntity entity, MovementComponent mover, int ticks) {
         double start = entity.getY();
