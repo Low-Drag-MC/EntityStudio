@@ -88,6 +88,10 @@ public class SpiderScenario implements UIScenario {
 
     @Override
     public void define(ScenarioBuilder s) {
+        // ⚠️ Both: this walks the player two hundred blocks off and films it from behind, and
+        // es_swim, run after it, lost three checks to a camera left outside its tub.
+        EsUiTest.restoreCameraOnTeardown(s);
+        EsUiTest.restorePlayerOnTeardown(s);
         EsUiTest.openEditorWithProject(s);
         EsUiTest.reimportSources(s);
         // ⚠️⚠️ Wait for the library to SEE the clips, not just for the parse to finish. Parsing a
