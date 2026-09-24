@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
-import com.lowdragmc.entitystudio.testsupport.EmptyLibrary;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
 import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.BeforeAll;
@@ -111,7 +110,7 @@ class ComponentActiveCacheTest {
             assertFalse(probe.isActive(), "nothing owns this tree yet");
         }
 
-        PrefabInstance.in(new EmptyLibrary()).adopt(root);
+        PrefabInstance.in(ESAssets.of()).adopt(root);
 
         assertAgrees(root, "adopted");
         for (Probe probe : probes) {
@@ -123,7 +122,7 @@ class ComponentActiveCacheTest {
     void everyFlagOnEveryLevelKeepsThemAgreeing() {
         List<Probe> probes = new ArrayList<>();
         ESObject root = chain(probes);
-        PrefabInstance.in(new EmptyLibrary()).adopt(root);
+        PrefabInstance.in(ESAssets.of()).adopt(root);
         ESObject middle = root.childObjects().getFirst();
         ESObject leaf = middle.childObjects().getFirst();
 
@@ -154,7 +153,7 @@ class ComponentActiveCacheTest {
     void twoReasonsToBeOffAreNotOneReason() {
         List<Probe> probes = new ArrayList<>();
         ESObject root = chain(probes);
-        PrefabInstance.in(new EmptyLibrary()).adopt(root);
+        PrefabInstance.in(ESAssets.of()).adopt(root);
         ESObject middle = root.childObjects().getFirst();
 
         middle.setEnabled(false);
@@ -177,7 +176,7 @@ class ComponentActiveCacheTest {
         ESObject off = new ESObject("off");
         root.addChild(off);
         off.setEnabled(false);
-        PrefabInstance.in(new EmptyLibrary()).adopt(root);
+        PrefabInstance.in(ESAssets.of()).adopt(root);
         ESObject middle = root.childObjects().getFirst();
 
         middle.setParent(off, false);
@@ -193,7 +192,7 @@ class ComponentActiveCacheTest {
     void leavingTheTreeAltogetherKeepsThemAgreeing() {
         List<Probe> probes = new ArrayList<>();
         ESObject root = chain(probes);
-        PrefabInstance.in(new EmptyLibrary()).adopt(root);
+        PrefabInstance.in(ESAssets.of()).adopt(root);
         ESObject middle = root.childObjects().getFirst();
 
         middle.setParent(null, false);
@@ -209,7 +208,7 @@ class ComponentActiveCacheTest {
     void destroyingTheTreeKeepsThemAgreeing() {
         List<Probe> probes = new ArrayList<>();
         ESObject root = chain(probes);
-        PrefabInstance tree = PrefabInstance.in(new EmptyLibrary()).adopt(root);
+        PrefabInstance tree = PrefabInstance.in(ESAssets.of()).adopt(root);
 
         tree.destroy();
 
@@ -223,7 +222,7 @@ class ComponentActiveCacheTest {
     void addingAComponentToARunningTreeStartsItImmediately() {
         List<Probe> probes = new ArrayList<>();
         ESObject root = chain(probes);
-        PrefabInstance.in(new EmptyLibrary()).adopt(root);
+        PrefabInstance.in(ESAssets.of()).adopt(root);
 
         Probe late = root.childObjects().getFirst().addComponent(new Probe("es_test_active_late"));
 
@@ -238,7 +237,7 @@ class ComponentActiveCacheTest {
         probe.setEnabled(false);
         root.addComponent(probe);
 
-        PrefabInstance.in(new EmptyLibrary()).adopt(root);
+        PrefabInstance.in(ESAssets.of()).adopt(root);
 
         assertAgrees(root, "adopted with the component authored off");
         assertFalse(probe.isActive());
@@ -262,7 +261,7 @@ class ComponentActiveCacheTest {
         assertAgrees(root, "whole tree built, still unowned");
         assertFalse(onLeaf.isActive());
 
-        PrefabInstance.in(new EmptyLibrary()).adopt(root);
+        PrefabInstance.in(ESAssets.of()).adopt(root);
 
         assertAgrees(root, "adopted");
         assertTrue(onLeaf.isActive());
@@ -273,7 +272,7 @@ class ComponentActiveCacheTest {
     void aRemovedComponentAgreesThatItIsNotRunning() {
         List<Probe> probes = new ArrayList<>();
         ESObject root = chain(probes);
-        PrefabInstance.in(new EmptyLibrary()).adopt(root);
+        PrefabInstance.in(ESAssets.of()).adopt(root);
 
         root.removeComponent(probes.getFirst());
 

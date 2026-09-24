@@ -1,17 +1,13 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
-import com.lowdragmc.entitystudio.core.clip.BlendSpace;
-import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.material.MaterialData;
-import com.lowdragmc.entitystudio.core.mesh.Mesh;
-import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
@@ -27,7 +23,7 @@ import java.util.function.Consumer;
  * question about our class hierarchy. A mover is a component; it lives on a prefab; an entity has one
  * because something attached that prefab. That is true of a boss, of a player, and of a vanilla pig.
  *
- * <p>The prefab is served from an in-memory {@link PrefabAssets.Resolver} rather than a file because
+ * <p>The prefab is served from an in-memory library ({@link ESAssets}) rather than a file because
  * a GameTest has no project folder — which is the same reason the existing tests already install one.
  * A real one comes out of the library exactly the same way.
  */
@@ -149,20 +145,23 @@ public final class MoverPrefabs {
     @Nullable
     public static com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance giveBody(
             Entity entity, int flags, java.util.function.Supplier<ESObject> build) {
-        return giveBody(entity, flags, PrefabAssets.NONE, build);
+        return giveBody(entity, flags, ESAssets.NONE, build);
     }
 
     /**
      * The same, with a <b>library</b> behind the prefab — so the tree the entity ticks is also the
      * tree that resolves the test's assets.
      *
-     * <p>⚠️ See {@link BuiltResolver} for why that matters and what it cost to find out.
+     * <p>⚠️⚠️ That is what makes a mounted tree usable at all. Re-adopting the root into a second
+     * {@code PrefabInstance} carrying the library gives a tree {@code ESEntityRuntime} does not tick,
+     * so its timers never advance and every latent node inside it waits for ever, with no warning.
      */
     @Nullable
     public static com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance giveBody(
-            Entity entity, int flags, PrefabAssets.Resolver assets,
+            Entity entity, int flags, ESAssets assets,
             java.util.function.Supplier<ESObject> build) {
-        PrefabAssets.installServer(new BuiltResolver(build, assets));
+        ESAssets.installServer(ESAssets.builder().source(onePrefab(ref -> build.get()))
+                .source(ESGameTestHelpers.asSource(assets)).build());
         IESEntity.of(entity).addESMount(new ESMount(MOUNT, REF, flags));
         com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(entity);
         return com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(entity, MOUNT);
@@ -180,196 +179,40 @@ public final class MoverPrefabs {
      */
     @Nullable
     public static com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance giveNesting(Entity entity) {
-        PrefabAssets.installServer(new NestingResolver());
+        ESAssets.installServer(ESAssets.of(AssetSource.of(ESAssetKinds.PREFAB, MoverPrefabs::nesting)));
         IESEntity.of(entity).addESMount(new ESMount(MOUNT, REF, ESMountFlags.CONTROL_ONLY));
         com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(entity);
         return com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(entity, MOUNT);
     }
 
     /** An outer prefab carrying a mover and, on a socket, an occurrence of a second one. */
-    private record NestingResolver() implements PrefabAssets.Resolver {
-
-        @Override
-        public ESObject prefabTemplate(ResourceLocation ref) {
-            if (REF.equals(ref)) {
-                ESObject root = new ESObject("Outer");
-                root.addComponent(new CharacterMovementComponent());
-                ESObject socket = new ESObject("socket");
-                root.addChild(socket);
-                com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility.instantiatePrefab(
-                        socket, NESTED_REF, this::prefabTemplate);
-                return root;
-            }
-            if (NESTED_REF.equals(ref)) {
-                ESObject root = new ESObject("Nested");
-                root.addComponent(new CharacterMovementComponent());
-                return root;
-            }
-            return null;
+    @Nullable
+    private static ESObject nesting(String ref) {
+        if (REF.toString().equals(ref)) {
+            ESObject root = new ESObject("Outer");
+            root.addComponent(new CharacterMovementComponent());
+            ESObject socket = new ESObject("socket");
+            root.addChild(socket);
+            com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility.instantiatePrefab(
+                    socket, NESTED_REF, id -> nesting(id.toString()));
+            return root;
         }
-
-        @Override
-        public Mesh mesh(String ref) {
-            return null;
+        if (NESTED_REF.toString().equals(ref)) {
+            ESObject root = new ESObject("Nested");
+            root.addComponent(new CharacterMovementComponent());
+            return root;
         }
-
-        @Override
-        public MaterialData material(String ref) {
-            return null;
-        }
-
-        @Override
-        public Clip clip(String ref) {
-            return null;
-        }
-
-        @Override
-        public Skeleton skeleton(String ref) {
-            return null;
-        }
-
-        @Override
-        public BlendSpace blendSpace(String ref) {
-            return null;
-        }
-
-        @Override
-        public CompoundTag blueprintIr(String ref) {
-            return null;
-        }
-
-        @Override
-        public CompoundTag blueprintEventGraph(String ref) {
-            return null;
-        }
+        return null;
     }
 
-    /**
-     * Points both sides' libraries at a resolver serving {@link #REF}.
-     *
-     * <p>Both, because the tree is built on whichever side is ticking and a GameTest server drives
-     * one while the integrated client may hold the other.
-     */
+    /** Points the server's library at {@link #source}. */
     private static void install(Consumer<CharacterMovementComponent> tune) {
-        PrefabAssets.installServer(new MoverResolver(tune));
+        ESAssets.installServer(ESAssets.of(source(tune)));
     }
 
-    /**
-     * A library with exactly one prefab in it, built by whatever the caller handed over — and, for
-     * everything that is not that prefab, whatever library the caller handed over with it.
-     *
-     * <p>⚠️⚠️ <b>The delegation is what makes a mounted tree usable at all.</b> Without it a test
-     * that needed its own assets had to mount the body and then <i>re-adopt</i> the same root into a
-     * second {@code PrefabInstance} carrying the right library — and that second tree is not the one
-     * {@code ESEntityRuntime} ticks, so <b>its timers never advance</b>. Components still ticked
-     * (the ticking list was built from the mounted tree's objects), so the only symptom was that
-     * every latent node inside it waited for ever: a {@code Delay} that never completed, an ability
-     * task that never came back, with no warning anywhere. Found by the first ability that tried to
-     * wind up.
-     */
-    private record BuiltResolver(java.util.function.Supplier<ESObject> build, PrefabAssets.Resolver inner)
-            implements PrefabAssets.Resolver {
-
-        @Override
-        public ESObject prefabTemplate(ResourceLocation ref) {
-            return REF.equals(ref) ? build.get() : inner.prefabTemplate(ref);
-        }
-
-        @Override
-        public Mesh mesh(String ref) {
-            return inner.mesh(ref);
-        }
-
-        @Override
-        public MaterialData material(String ref) {
-            return inner.material(ref);
-        }
-
-        @Override
-        public Clip clip(String ref) {
-            return inner.clip(ref);
-        }
-
-        @Override
-        public Skeleton skeleton(String ref) {
-            return inner.skeleton(ref);
-        }
-
-        @Override
-        public BlendSpace blendSpace(String ref) {
-            return inner.blendSpace(ref);
-        }
-
-        @Override
-        public CompoundTag blueprintIr(String ref) {
-            return inner.blueprintIr(ref);
-        }
-
-        @Override
-        public CompoundTag blueprintEventGraph(String ref) {
-            return inner.blueprintEventGraph(ref);
-        }
-
-        @Override
-        public CompoundTag script(String ref) {
-            return inner.script(ref);
-        }
-
-        @Override
-        public com.lowdragmc.entitystudio.core.montage.Montage montage(String ref) {
-            return inner.montage(ref);
-        }
-
-        @Override
-        public com.lowdragmc.entitystudio.core.effects.EffectDef effect(String ref) {
-            return inner.effect(ref);
-        }
-
-        @Override
-        public com.lowdragmc.entitystudio.core.ability.AbilityDef ability(String ref) {
-            return inner.ability(ref);
-        }
-
-        @Override
-        public com.lowdragmc.entitystudio.core.attributes.AttributeSetDef attributeSet(String ref) {
-            return inner.attributeSet(ref);
-        }
-
-        @Override
-        public com.lowdragmc.entitystudio.runtime.targeting.TargetingPreset targetingPreset(String ref) {
-            return inner.targetingPreset(ref);
-        }
-
-        /**
-         * ⚠️⚠️ Every kind is forwarded <b>by hand</b> here, and a kind that is missing falls through
-         * to the interface's {@code default null} — which is silence, not an error. Adding
-         * {@code es_calculation} cost exactly that: three game tests read "the hit did nothing"
-         * because the formula was never found, and the only clue was one {@code WarnOnce} line.
-         */
-        @Override
-        public CompoundTag calculation(String ref) {
-            return inner.calculation(ref);
-        }
-
-        @Override
-        public com.lowdragmc.entitystudio.runtime.input.InputActionDef inputAction(String ref) {
-            return inner.inputAction(ref);
-        }
-
-        @Override
-        public com.lowdragmc.entitystudio.runtime.input.InputContextDef inputContext(String ref) {
-            return inner.inputContext(ref);
-        }
-    }
-
-    /** A library with exactly one prefab in it: an object carrying a movement component. */
-    private record MoverResolver(Consumer<CharacterMovementComponent> tune) implements PrefabAssets.Resolver {
-
-        @Override
-        public ESObject prefabTemplate(ResourceLocation ref) {
-            if (!REF.equals(ref)) {
-                return null;
-            }
+    /** {@link #REF} — an object carrying a movement component — for a test composing its own library. */
+    public static AssetSource source(Consumer<CharacterMovementComponent> tune) {
+        return onePrefab(ref -> {
             ESObject root = new ESObject();
             root.setName("Mover");
             CharacterMovementComponent mover = new CharacterMovementComponent();
@@ -382,41 +225,11 @@ public final class MoverPrefabs {
             // does not have there, and a body with no controller is — correctly — never ignored.
             root.addComponent(new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
             return root;
-        }
+        });
+    }
 
-        @Override
-        public Mesh mesh(String ref) {
-            return null;
-        }
-
-        @Override
-        public MaterialData material(String ref) {
-            return null;
-        }
-
-        @Override
-        public Clip clip(String ref) {
-            return null;
-        }
-
-        @Override
-        public Skeleton skeleton(String ref) {
-            return null;
-        }
-
-        @Override
-        public BlendSpace blendSpace(String ref) {
-            return null;
-        }
-
-        @Override
-        public CompoundTag blueprintIr(String ref) {
-            return null;
-        }
-
-        @Override
-        public CompoundTag blueprintEventGraph(String ref) {
-            return null;
-        }
+    /** Exactly one prefab, {@link #REF}, built per lookup by {@code build}. */
+    private static AssetSource onePrefab(java.util.function.Function<String, ESObject> build) {
+        return AssetSource.of(ESAssetKinds.PREFAB, ref -> REF.toString().equals(ref) ? build.apply(ref) : null);
     }
 }

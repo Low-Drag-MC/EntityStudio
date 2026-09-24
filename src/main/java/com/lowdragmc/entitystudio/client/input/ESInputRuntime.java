@@ -9,12 +9,13 @@ import com.lowdragmc.entitystudio.runtime.input.InputTrigger;
 import com.lowdragmc.entitystudio.runtime.input.TriggerContext;
 import com.lowdragmc.entitystudio.runtime.input.TriggerState;
 import com.lowdragmc.entitystudio.runtime.input.InputBinding;
-import com.lowdragmc.entitystudio.runtime.input.InputAssets;
 import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
 import com.lowdragmc.entitystudio.runtime.input.KeyCatalogue;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.input.VanillaInteraction;
 import com.lowdragmc.entitystudio.runtime.input.ViewPerspective;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -147,7 +148,7 @@ public final class ESInputRuntime {
             pushed.put(ref, new Pushed(existing.def(), existing.count() + 1));
             return true;
         }
-        InputContextDef def = InputAssets.context(ref);
+        InputContextDef def = ESAssets.client().get(ESAssetKinds.INPUT_CONTEXT, ref);
         if (def == null) {
             EntityStudio.LOGGER.warn("[es] an input context was pushed that this side cannot "
                     + "resolve: {} — the actions it binds will never fire", ref);
@@ -465,7 +466,7 @@ public final class ESInputRuntime {
         if (existing != null) {
             return existing.def();
         }
-        InputActionDef def = InputAssets.action(ref);
+        InputActionDef def = ESAssets.client().get(ESAssetKinds.INPUT_ACTION, ref);
         if (def == null) {
             return null;
         }
@@ -501,7 +502,7 @@ public final class ESInputRuntime {
         }
         for (Map.Entry<String, Pushed> entry : pushed.entrySet()) {
             Pushed held = entry.getValue();
-            InputContextDef def = InputAssets.context(entry.getKey());
+            InputContextDef def = ESAssets.client().get(ESAssetKinds.INPUT_CONTEXT, entry.getKey());
             if (def == null || def == held.def()) {
                 // unchanged — including every built-in, which is a constant and answers the same
                 // object for ever, so this is also the branch that keeps them off the rebuild path
@@ -517,7 +518,7 @@ public final class ESInputRuntime {
             dirty = true;
         }
         for (Map.Entry<String, Bound> entry : actions.entrySet()) {
-            InputActionDef def = InputAssets.action(entry.getKey());
+            InputActionDef def = ESAssets.client().get(ESAssetKinds.INPUT_ACTION, entry.getKey());
             if (def == null || def == entry.getValue().def()) {
                 continue;
             }

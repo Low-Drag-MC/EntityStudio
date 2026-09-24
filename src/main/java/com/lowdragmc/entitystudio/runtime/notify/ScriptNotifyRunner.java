@@ -3,8 +3,8 @@ package com.lowdragmc.entitystudio.runtime.notify;
 import com.lowdragmc.entitystudio.core.notify.NotifyContext;
 import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
@@ -96,11 +96,10 @@ final class ScriptNotifyRunner {
         if (tree == null || script.isEmpty()) {
             return;
         }
-        PrefabAssets.Resolver assets = tree.assets();
         Entity host = tree.host();
         boolean clientSide = host == null || host.level().isClientSide();
         Side side = clientSide ? client : server;
-        side.follow(assets.script(script.ref()));
+        side.follow(tree.assets().get(ESAssetKinds.SCRIPT, script.ref()));
         EsScriptRunner runner = side.runner;
         if (runner == null) {
             return;

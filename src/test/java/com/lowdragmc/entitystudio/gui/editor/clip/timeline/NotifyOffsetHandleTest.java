@@ -3,7 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.clip.timeline;
 import com.lowdragmc.entitystudio.core.notify.BoneLocator;
 import com.lowdragmc.entitystudio.core.notify.PlacedNotify;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -112,7 +112,7 @@ class NotifyOffsetHandleTest {
     @Test
     void noBoneMeansTheBody() {
         ESObject body = new ESObject("Root");
-        PrefabInstance.in(PrefabAssets.NONE).editor(true).adopt(body);
+        PrefabInstance.in(ESAssets.NONE).editor(true).adopt(body);
         body.transform().localPosition().set(10f, 0f, 0f);
         Placed placed = new Placed();
         placed.offset.set(0f, 1f, 0f);

@@ -390,7 +390,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                 dropServerPose();
                 return;
             }
-            rig = assets().skeleton(skeleton.ref());
+            rig = assets().get(ESAssetKinds.SKELETON, skeleton.ref());
             if (rig == null) {
                 serverRigFailedKey = skeleton.ref();
                 serverRigRetryIn = SERVER_RIG_RETRY_TICKS;
@@ -964,7 +964,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         if (posed != null) {
             return posed;
         }
-        return skeleton == null || skeleton.ref().isEmpty() ? null : assets().skeleton(skeleton.ref());
+        return skeleton == null ? null : assets().get(ESAssetKinds.SKELETON, skeleton.ref());
     }
 
     @Nullable
@@ -1071,7 +1071,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             return exposedCache == null ? List.of() : exposedCache;
         }
         exposedRecheck = EXPOSED_RECHECK_TICKS;
-        ListTag tag = ref.isEmpty() ? null : assets().blueprintExposedVariables(ref);
+        ListTag tag = ref.isEmpty() ? null : assets().get(ESAssetKinds.BLUEPRINT_EXPOSED, ref);
         // ⚠️⚠️⚠️ Keyed on the TAG as well as the ref, and the ref alone was a bug an author hits on
         // their first edit: add a variable to a blueprint, save it, and the ref has not changed — so
         // a cache that only watches the ref never notices, and the component goes on offering the
@@ -1174,7 +1174,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     @Nullable
     private com.lowdragmc.entitystudio.core.clip.Clip resolveMontageClip(String ref) {
         var tree = owner == null ? null : owner.tree();
-        return tree == null ? null : tree.assets().clip(ref);
+        return tree == null ? null : tree.assets().get(ESAssetKinds.CLIP, ref);
     }
 
     public boolean isPlaying() {
@@ -1383,12 +1383,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * binding. The library is the right thing to hold: the binding already refers to its assets.
      */
     private com.lowdragmc.entitystudio.core.animgraph.ClipResolver libraryResolvers() {
-        PrefabAssets.Resolver library = assets();
-        return library::clip;
+        ESAssets library = assets();
+        return ref -> library.get(ESAssetKinds.CLIP, ref);
     }
 
     private com.lowdragmc.entitystudio.core.animgraph.BlendSpaceResolver blendSpaceResolver() {
-        PrefabAssets.Resolver library = assets();
+        ESAssets library = assets();
         // the live hook belongs to the blend space editor's own preview, which never shares a
         // binding — so capturing it cannot outlive the component either
         java.util.function.Function<String, BlendSpace> live = liveBlendSpaces;
@@ -1399,7 +1399,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                     return edited;
                 }
             }
-            return library.blendSpace(ref);
+            return library.get(ESAssetKinds.BLEND_SPACE, ref);
         };
     }
 
@@ -1810,8 +1810,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                 // only production call to invalidateIfChanged. The entity would visibly restart
                 // (a fresh EntityAnimator resets playheads) while still holding the binding
                 // compiled from the previous save: it looks like the edit landed, and it did not.
-                CompoundTag currentEvent = assets().blueprintEventGraph(effectiveBlueprintRef());
-                CompoundTag current = assets().blueprintIr(effectiveBlueprintRef());
+                CompoundTag currentEvent = assets().get(ESAssetKinds.BLUEPRINT_EVENT_GRAPH, effectiveBlueprintRef());
+                CompoundTag current = assets().get(ESAssetKinds.BLUEPRINT_IR, effectiveBlueprintRef());
                 boolean eventMoved = currentEvent != resolvedEventGraph;
                 boolean irMoved = current != null && current != resolvedIr;
                 if (irMoved) {
@@ -1928,7 +1928,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                 dropAnimator();
                 return;
             }
-            irTag = assets().blueprintIr(effectiveBlueprintRef());
+            irTag = assets().get(ESAssetKinds.BLUEPRINT_IR, effectiveBlueprintRef());
             if (irTag == null) {
                 dropAnimator();
                 return;
@@ -1938,7 +1938,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         // stated, never guessed: which skeleton a graph is played on decides every joint index in
         // the binding, and a rig that picks its own by name-matching picks a different one the day
         // a second character is imported
-        Skeleton rig = assets().skeleton(skeleton.ref());
+        Skeleton rig = assets().get(ESAssetKinds.SKELETON, skeleton.ref());
         if (rig == null) {
             dropAnimator();
             releaseBones();
@@ -1968,7 +1968,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * shows the previous blueprint's variables.
      */
     private void rebuildFromSource(AnimBlueprintSource source) {
-        Skeleton rig = assets().skeleton(skeleton.ref());
+        Skeleton rig = assets().get(ESAssetKinds.SKELETON, skeleton.ref());
         if (rig == null) {
             dropAnimator();
             releaseBones();
@@ -2127,7 +2127,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      */
     private void installEventGraph(AnimGraphBinding binding) {
         CompoundTag tag = liveEventGraph != null ? liveEventGraph.get()
-                : assets().blueprintEventGraph(effectiveBlueprintRef());
+                : assets().get(ESAssetKinds.BLUEPRINT_EVENT_GRAPH, effectiveBlueprintRef());
         if (liveEventGraph != null) {
             lastLiveEventGraph = tag;
         } else {
@@ -2225,7 +2225,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      */
     private void refreshLayerAssets() {
         for (var entry : layerIr.entrySet()) {
-            CompoundTag current = assets().blueprintIr(entry.getKey());
+            CompoundTag current = assets().get(ESAssetKinds.BLUEPRINT_IR, entry.getKey());
             if (current != null && current != entry.getValue()) {
                 SharedBindings.invalidateIfChanged(entry.getKey(), resolvedSkeletonKey, current);
                 layerInstances.remove(entry.getKey());
@@ -2242,7 +2242,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
 
     @Nullable
     private AnimGraphInstance buildLayerInstance(String ref, Skeleton skeleton) {
-        CompoundTag irTag = assets().blueprintIr(ref);
+        CompoundTag irTag = assets().get(ESAssetKinds.BLUEPRINT_IR, ref);
         if (irTag == null) {
             return null;
         }
@@ -2258,7 +2258,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             return null;
         }
         AnimGraphInstance impl = binding.newInstance();
-        CompoundTag eventTag = assets().blueprintEventGraph(ref);
+        CompoundTag eventTag = assets().get(ESAssetKinds.BLUEPRINT_EVENT_GRAPH, ref);
         if (eventTag != null) {
             // a linked blueprint runs its OWN Event Graph, against its own variable table — that is
             // how a weapon overlay derives its own parameters without the base knowing they exist
@@ -2519,7 +2519,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     private void readMontages(ESStateIn in) {
         var records = MontageReplication.read(in);
         MontageReplication.apply(records, montages,
-                ref -> assets().montage(ref), replicatedMontages,
+                ref -> assets().get(ESAssetKinds.MONTAGE, ref), replicatedMontages,
                 ref -> com.lowdragmc.entitystudio.runtime.rpc.ESRpc.warnOnce("montage-rep-missing:" + ref,
                         "a replicated montage names '{}', which this side cannot resolve", ref),
                 predictsOwnMontages());

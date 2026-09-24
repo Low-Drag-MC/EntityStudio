@@ -2,11 +2,20 @@ package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.ESMounts;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -17,6 +26,8 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
@@ -108,41 +119,55 @@ public final class ESMountGameTest {
     }
 
     /**
-     * The server asks for the <b>tree</b> and for nothing that only exists to be looked at.
+     * The server builds the <b>tree</b> and asks for nothing that only exists to be looked at (doc 17
+     * §3': the tree is entity data, only the assets are client-only).
      *
-     * <p>This used to assert that the server touched no asset at all, which was the rule until doc
-     * 17 §3' narrowed it: the tree is entity data and belongs on both sides, only the assets are
-     * client-only. So the claim has to be sharper than "zero lookups", or it would fail for the
-     * right reason and pass for the wrong one — a server that resolved a mesh and a server that
-     * resolved nothing both had a count of zero before, because neither had a tree.
-     *
-     * <p>What is asserted now is the shape of the split: the template is read, and mesh, material,
-     * clip, skeleton, blend space and blueprint are not.
+     * <p>⚠️ The version before this served no tree, so nothing could ask for anything and its zero
+     * proved nothing. Now the library answers the tree and would take any other question, and the
+     * same components are shown to ask for drawing assets as soon as something resolves them — so
+     * the server's zero is the server not asking. (That a server's library would refuse them anyway
+     * is {@code ESAssetsTest}'s.)
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void theServerReadsTheTreeAndNoGeometry(GameTestHelper helper) {
-        PrefabAssets.Resolver previous = PrefabAssets.server();
-        CountingResolver counting = new CountingResolver();
-        PrefabAssets.installServer(counting);
+        ESAssets previous = ESAssets.server();
         try {
+            CountingSource resolved = new CountingSource();
+            ESObject loose = wings();
+            PrefabInstance.in(ESAssets.of(resolved)).adopt(loose);
+            loose.getComponent(AnimationBlueprintComponent.class).resolveNow();
+            assertTrue(helper, "these components ask for drawing assets once resolved", !resolved.drawn.isEmpty());
+
+            CountingSource counting = new CountingSource();
+            ESAssets.installServer(ESAssets.of(counting));
             Pig pig = spawnPig(helper);
             IESEntity.of(pig).addESMount(ESMount.of("wings", id("wings")));
             for (int i = 0; i < 20; i++) {
                 // the tree pump directly: EntityTickEvent.Post fires from tickNonPassenger, which a
-                // hand-driven entity.tick() never reaches — the previous version of this test called
-                // pig.tick() and asserted a count of zero, which it would have got either way
-                com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(pig);
+                // hand-driven entity.tick() never reaches
+                ESLevelRuntime.tick(pig);
             }
-            assertTrue(helper, "the server asked for the tree, got " + counting.templates,
-                    counting.templates > 0);
-            assertEq(helper, "and for nothing that only exists to be drawn", 0, counting.calls);
-            assertTrue(helper, "and the mount is still declared",
-                    IESEntity.of(pig).hasESContent());
+            assertTrue(helper, "the server built the tree", counting.templates > 0
+                    && ESEntityRuntime.instance(pig, "wings") != null);
+            assertTrue(helper, "and asked for nothing drawn: " + counting.drawn, counting.drawn.isEmpty());
         } finally {
-            PrefabAssets.installServer(previous);
+            ESAssets.installServer(previous);
         }
         helper.succeed();
+    }
+
+    /** A skinned mesh and a blueprint: what a character carries that only exists to be drawn. */
+    private static ESObject wings() {
+        ESObject root = new ESObject("wings");
+        var renderer = new SkinnedMeshRendererComponent();
+        renderer.setMeshName("estest:wings_mesh");
+        root.addComponent(renderer);
+        var blueprint = new AnimationBlueprintComponent();
+        blueprint.setBlueprintRef("estest:wings_blueprint");
+        blueprint.setSkeletonRef("estest:wings_rig");
+        root.addComponent(blueprint);
+        return root;
     }
 
     /** The pig is still a pig: carrying content changes nothing about the host. */
@@ -395,61 +420,20 @@ public final class ESMountGameTest {
         helper.succeed();
     }
 
-    /**
-     * Counts lookups, keeping the tree apart from everything else.
-     *
-     * <p>{@code calls} is "things that only exist to be drawn"; {@code templates} is structure. One
-     * counter for both could not tell a server that reads a tree from a server that reads a mesh.
-     */
-    private static final class CountingResolver implements PrefabAssets.Resolver {
-        int calls;
+    /** Serves {@link #wings()} and records every client-only kind that reaches it. */
+    private static final class CountingSource implements AssetSource {
         int templates;
+        final Set<String> drawn = new TreeSet<>();
 
         @Override
-        public com.lowdragmc.entitystudio.core.mesh.Mesh mesh(String ref) {
-            calls++;
-            return null;
-        }
-
-        @Override
-        public com.lowdragmc.entitystudio.core.material.MaterialData material(String ref) {
-            calls++;
-            return null;
-        }
-
-        @Override
-        public com.lowdragmc.entitystudio.core.clip.Clip clip(String ref) {
-            calls++;
-            return null;
-        }
-
-        @Override
-        public com.lowdragmc.entitystudio.core.skeleton.Skeleton skeleton(String ref) {
-            calls++;
-            return null;
-        }
-
-        @Override
-        public com.lowdragmc.entitystudio.core.clip.BlendSpace blendSpace(String ref) {
-            calls++;
-            return null;
-        }
-
-        @Override
-        public net.minecraft.nbt.CompoundTag blueprintIr(String ref) {
-            calls++;
-            return null;
-        }
-
-        @Override
-        public net.minecraft.nbt.CompoundTag blueprintEventGraph(String ref) {
-            calls++;
-            return null;
-        }
-
-        @Override
-        public com.lowdragmc.entitystudio.runtime.prefab.ESObject prefabTemplate(ResourceLocation ref) {
-            templates++;
+        public <T> T find(ESAssetKind<T> kind, String ref) {
+            if (kind == ESAssetKinds.PREFAB) {
+                templates++;
+                return id("wings").toString().equals(ref) ? kind.cast(wings()) : null;
+            }
+            if (kind.isClientOnly()) {
+                drawn.add(kind.id());
+            }
             return null;
         }
     }

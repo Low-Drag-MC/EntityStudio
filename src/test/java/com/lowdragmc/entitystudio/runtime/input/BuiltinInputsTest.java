@@ -3,8 +3,9 @@ package com.lowdragmc.entitystudio.runtime.input;
 import com.lowdragmc.entitystudio.runtime.input.ActionAccumulation;
 import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
 import com.lowdragmc.entitystudio.runtime.input.InputValueType;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
-import com.lowdragmc.entitystudio.testsupport.EmptyLibrary;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -43,7 +44,7 @@ class BuiltinInputsTest {
 
     @AfterEach
     void uninstall() {
-        PrefabAssets.installClient(null);
+        ESAssets.installClient(null);
     }
 
     /**
@@ -186,17 +187,10 @@ class BuiltinInputsTest {
     @Test
     void aBuiltinWinsOverTheLibrary() {
         InputActionDef impostor = new InputActionDef().valueType(InputValueType.AXIS3);
-        PrefabAssets.installClient(new EmptyLibrary() {
-            @Nullable
-            @Override
-            public InputActionDef inputAction(String ref) {
-                return impostor;
-            }
-        });
+        ESAssets.installClient(ESAssets.of(AssetSource.of(ESAssetKinds.INPUT_ACTION, ref -> impostor)));
 
-        assertSame(BuiltinInputs.action(BuiltinInputs.JUMP), InputAssets.action(BuiltinInputs.JUMP));
-        assertSame(impostor, InputAssets.action("estest:something_authored"),
-                "and an authored asset still resolves");
+        assertSame(BuiltinInputs.action(BuiltinInputs.JUMP), action(BuiltinInputs.JUMP));
+        assertSame(impostor, action("estest:something_authored"), "and an authored asset still resolves");
     }
 
     /**
@@ -209,10 +203,15 @@ class BuiltinInputsTest {
      */
     @Test
     void builtinsResolveWithNoLibrary() {
-        PrefabAssets.installClient(null);
-        assertNotNull(InputAssets.action(BuiltinInputs.MOVE));
-        assertNotNull(InputAssets.context(BuiltinInputs.DEFAULT_CONTROLS));
-        assertNull(InputAssets.action("estest:authored"), "and nothing else does");
+        ESAssets.installClient(null);
+        assertNotNull(action(BuiltinInputs.MOVE));
+        assertNotNull(ESAssets.client().get(ESAssetKinds.INPUT_CONTEXT, BuiltinInputs.DEFAULT_CONTROLS));
+        assertNull(action("estest:authored"), "and nothing else does");
+    }
+
+    @Nullable
+    private static InputActionDef action(String ref) {
+        return ESAssets.client().get(ESAssetKinds.INPUT_ACTION, ref);
     }
 
     /**

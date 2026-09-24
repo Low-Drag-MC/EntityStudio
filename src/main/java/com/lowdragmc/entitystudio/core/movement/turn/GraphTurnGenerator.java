@@ -176,9 +176,9 @@ public class GraphTurnGenerator extends TurnGenerator {
      * keyed on the library object and the reference string — and both of those are stable for a
      * mover's whole life, so <b>editing the graph never reached a body that already existed</b>:
      * re-spawn or re-mount, or watch your change do nothing. The layer below is already the cache
-     * and it is keyed on the asset's own tag <i>precisely</i> to avoid that
-     * ({@code MoveGraphCache}: "a cache keyed by name would go on running the graph the author had
-     * before the edit"), so a second cache keyed by name on top of it put the problem straight back.
+     * and it follows the asset itself <i>precisely</i> to avoid that ({@code ESAssetKinds
+     * .COMPILED_MOVE_GRAPH} is compiled once per saved asset, so a re-save is a new program), so a
+     * second cache keyed by name on top of it put the problem straight back.
      *
      * <p>The blocks are still only rebuilt when the compiled graph actually changes — a different
      * object means a different program, different register counts and a different layout — and the

@@ -261,16 +261,15 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      *
      * <p>Never a global: the same class runs in the editor, on a client entity and on a server
      * entity in one process, and the three have different libraries — the server's deliberately
-     * answers structure and refuses geometry. The answer travels with the tree
-     * ({@link PrefabInstance#assets()}), so a component gets the right one by asking rather than by
-     * being on the right side.
+     * loads no client-only kind. The answer travels with the tree ({@link PrefabInstance#assets()}),
+     * so a component gets the right one by asking rather than by being on the right side.
      *
-     * <p>A component with no tree resolves nothing, which is the honest answer: it is not anywhere,
-     * so there is no library it could mean.
+     * <p>A component with no tree resolves only what is built in code: it is not anywhere, so there is
+     * no library it could mean.
      */
-    protected PrefabAssets.Resolver assets() {
+    protected ESAssets assets() {
         PrefabInstance tree = tree();
-        return tree == null ? PrefabAssets.NONE : tree.assets();
+        return tree == null ? ESAssets.NONE : tree.assets();
     }
 
     // ---- the switch ----

@@ -1,59 +1,62 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import com.lowdragmc.entitystudio.core.ability.AbilityDef;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
+import com.lowdragmc.entitystudio.core.clip.BlendSpace;
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.material.MaterialData;
+import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph;
+import com.lowdragmc.entitystudio.core.movement.graph.MoveGraphContext;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.runtime.animation.ExposedVariables;
+import com.lowdragmc.entitystudio.runtime.asset.AbilityCodec;
+import com.lowdragmc.entitystudio.runtime.asset.AttributeSetCodec;
+import com.lowdragmc.entitystudio.runtime.asset.CalculationCodec;
+import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
+import com.lowdragmc.entitystudio.runtime.asset.EffectCodec;
+import com.lowdragmc.entitystudio.runtime.asset.MontageCodec;
+import com.lowdragmc.entitystudio.runtime.asset.MoveGraphAssetCompiler;
+import com.lowdragmc.entitystudio.runtime.asset.SkeletonCodec;
+import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
+import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
+import com.lowdragmc.entitystudio.runtime.script.ScriptFile;
+import com.lowdragmc.entitystudio.runtime.targeting.TargetingPreset;
+import com.lowdragmc.entitystudio.runtime.targeting.TargetingPresetCodec;
+import com.lowdragmc.lowdraglib2.gui.ui.UITemplate;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.Collection;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * <b>The kinds of library asset a reference can point into — an open set.</b>
+ * <b>The kinds of asset a reference can name — an open set.</b> A registered kind gets everything
+ * that goes by its id: the annotation ({@link ESAssetRef}), the Inspector row
+ * ({@link InspectorFields#assetRef}), the graph type handle and blackboard variable type
+ * ({@code EsAssetTypeHandles}) — and loading, through {@link ESAssets#get}.
  *
- * <p>Used to be an enum on {@code InspectorFields}, which an add-on could not extend: a mod adding
- * its own resource type had no way to get a picker row, a typed variable or an annotation for it.
- * Now a kind is registered by id, here, and everything downstream — the annotation
- * ({@link ESAssetRef}), the Inspector row ({@link InspectorFields#assetRef}), the graph type handle
- * and the blackboard variable type ({@code EsAssetTypeHandles}) — is looked up by that id. The
- * editor registers a picker per id on the client ({@code EditorAssetBridge}); a kind with no picker
- * still degrades to a plain text row, as every reference did before there was an editor.
+ * <p>An add-on registers its own once, from common setup (so both physical sides have it), under an
+ * id carrying its mod id, and keeps the returned kind. With a
+ * {@linkplain ESAssetKind.Builder#file file form} every side can then load it from the asset files;
+ * on the client, {@code AssetPickers.register} gives it a picker and a tab in the editor's Resources
+ * panel, and makes the editor's library the place it is loaded from; assets from anywhere else come
+ * through a source ({@link ESAssets#registerSource}). A {@code <KIND>_ID} constant is only needed to
+ * put {@code @ESAssetRef} on a field, because an annotation takes a compile-time constant.
  *
- * <p>The built-in kinds are constants so code can name them, and their ids are constants so an
- * annotation can (an annotation takes a compile-time constant, which is why the annotation carries
- * the id rather than the kind). Add-ons call {@link #register} from their own initialisation and
- * keep the returned kind.
- *
- * <h2>What a new kind has to touch</h2>
- *
- * <ul>
- *   <li>{@link #register}{@code (id)} — <b>on both sides</b>, from initialisation that runs on the
- *       server too; a kind registered only on the client makes a reference the server cannot type.</li>
- *   <li>{@code AssetPickers.register(kind, resource, valueClass, preview)} — <b>client only</b>, so
- *       the Inspector row and the graph pin get a picker instead of a text box.</li>
- *   <li>An {@code es.asset.kind.<id>} lang key ({@link ESAssetKind#nameKey()}) — the kind's own name,
- *       for wherever a kind is named rather than a value of it. ⚠️ <b>Not</b> the label of a pin or an
- *       Inspector row: those are named by the port and by the variable, and the inline picker is
- *       deliberately unlabelled (see {@code EsAssetTypeHandles#of}).</li>
- *   <li>A {@code <KIND>_ID} constant is <b>optional</b>: it is only needed to put
- *       {@code @}{@link ESAssetRef} on one of the add-on's own fields, because an annotation takes a
- *       compile-time constant.</li>
- * </ul>
- *
- * <p>⚠️ <b>And then nothing resolves it.</b> {@code PrefabAssets.Resolver} is a closed interface —
- * one method per built-in kind — so a new kind can be referenced, typed, picked and saved, and the
- * asset behind the reference still cannot be loaded until that interface grows a method and both
- * implementations grow with it. That is the real limit of the open set, and it is deliberate: the
- * resolver is the boundary a dedicated server is allowed to reach across, and widening it is a
- * decision, not a registration.
- *
- * <p>⚠️ A kind that is not registered by the time the Inspector builds a row falls back to the
- * <b>mesh</b> picker ({@code AssetRefAccessor}) rather than to nothing — an editable row pointed at
- * the wrong library, which is easier to notice than a component that cannot be edited at all.
+ * <p>⚠️ An unregistered id on an annotation falls back to the <b>mesh</b> picker
+ * ({@code AssetRefAccessor}) — an editable row pointed at the wrong library.
  */
 public final class ESAssetKinds {
 
-    private static final Map<String, ESAssetKind> KINDS = new LinkedHashMap<>();
+    private static final Map<String, ESAssetKind<?>> KINDS = new LinkedHashMap<>();
 
     public static final String MESH_ID = "mesh";
     public static final String MATERIAL_ID = "material";
@@ -73,66 +76,153 @@ public final class ESAssetKinds {
     public static final String CALCULATION_ID = "calculation";
     public static final String TARGETING_PRESET_ID = "targeting_preset";
 
-    public static final ESAssetKind MESH = register(MESH_ID);
-    public static final ESAssetKind MATERIAL = register(MATERIAL_ID);
-    public static final ESAssetKind CLIP = register(CLIP_ID);
-    public static final ESAssetKind SKELETON = register(SKELETON_ID);
-    public static final ESAssetKind BLUEPRINT = register(BLUEPRINT_ID);
-    public static final ESAssetKind BLEND_SPACE = register(BLEND_SPACE_ID);
-    /** An input action — see {@code InputActionResource}. */
-    public static final ESAssetKind INPUT_ACTION = register(INPUT_ACTION_ID);
-    /** A set of key bindings — see {@code InputContextResource}. */
-    public static final ESAssetKind INPUT_CONTEXT = register(INPUT_CONTEXT_ID);
-    /** A prefab script graph — see {@code ScriptResource}. */
-    public static final ESAssetKind SCRIPT = register(SCRIPT_ID);
-    /** A montage (doc 24 §4.1) — see {@code MontageResource}. */
-    public static final ESAssetKind MONTAGE = register(MONTAGE_ID);
-    /** An authored layered move — see {@code MoveGraphResource}. */
-    public static final ESAssetKind MOVE_GRAPH = register(MOVE_GRAPH_ID);
+    /** The segments of a blueprint asset the runtime reads, besides {@link ExposedVariables#SEGMENT}. */
+    public static final String BLUEPRINT_IR_SEGMENT = "ir";
+    public static final String BLUEPRINT_EVENT_SEGMENT = "event";
+
+    public static final ESAssetKind<Mesh> MESH =
+            register(ESAssetKind.builder(MESH_ID, Mesh.class).clientOnly().build());
+    public static final ESAssetKind<MaterialData> MATERIAL =
+            register(ESAssetKind.builder(MATERIAL_ID, MaterialData.class).clientOnly().build());
+    /** Read by a server for a montage's root motion and notifies (doc 24 §4.6). */
+    public static final ESAssetKind<Clip> CLIP =
+            register(ESAssetKind.builder(CLIP_ID, Clip.class).file("es_animation", ClipCodec::read).build());
+    /** Read by a server to pose a montage over the bind pose ({@link ServerPoseEvaluation}). */
+    public static final ESAssetKind<Skeleton> SKELETON = register(ESAssetKind.builder(SKELETON_ID, Skeleton.class)
+            .file("es_skeleton", SkeletonCodec::read).build());
     /**
-     * A user interface — <b>LDLib2's own {@code UIResource}, not one of ours</b>.
-     *
-     * <p>A {@code UITemplate} is already a browsable, serialisable, network-codec'd description of
-     * an element tree with its stylesheets, and LDLib2 ships the designer that authors one. Wrapping
-     * it in an EntityStudio asset type would have bought nothing but a second name for it. The kind
-     * exists here because a <i>reference</i> to one needs a kind — that is what gives the Inspector
-     * its picker and the graph its pin.
+     * The asset tag; what the runtime reads is one of the segments below. Read from a file, only
+     * those segments are kept — the editor's node models are most of the file and nothing reads them.
      */
-    public static final ESAssetKind UI = register(UI_ID);
-    /** A gameplay effect (doc 33 §4.3) — see {@code EffectResource}. */
-    public static final ESAssetKind EFFECT = register(EFFECT_ID);
-    /** A gameplay ability (doc 33 §4.4) — see {@code AbilityResource}. */
-    public static final ESAssetKind ABILITY = register(ABILITY_ID);
-    /** A group of attributes (doc 33 §4.2) — see {@code AttributeSetResource}. */
-    public static final ESAssetKind ATTRIBUTE_SET = register(ATTRIBUTE_SET_ID);
-    /** A damage formula as a graph (doc 33 §4.3) — see {@code CalculationResource}. */
-    public static final ESAssetKind CALCULATION = register(CALCULATION_ID);
-    /** A targeting preset — Unreal's {@code UTargetingPreset}; see {@code TargetingPresetResource}. */
-    public static final ESAssetKind TARGETING_PRESET = register(TARGETING_PRESET_ID);
+    public static final ESAssetKind<CompoundTag> BLUEPRINT = register(ESAssetKind
+            .builder(BLUEPRINT_ID, CompoundTag.class)
+            .file(ExposedVariables.ASSET_TYPE, ESAssetKinds::runtimeSegments).build());
+    public static final ESAssetKind<BlendSpace> BLEND_SPACE =
+            register(ESAssetKind.builder(BLEND_SPACE_ID, BlendSpace.class).clientOnly().build());
+    /** Evaluated only where the keyboard is. */
+    public static final ESAssetKind<InputActionDef> INPUT_ACTION =
+            register(ESAssetKind.builder(INPUT_ACTION_ID, InputActionDef.class).clientOnly().build());
+    public static final ESAssetKind<InputContextDef> INPUT_CONTEXT =
+            register(ESAssetKind.builder(INPUT_CONTEXT_ID, InputContextDef.class).clientOnly().build());
+    /** A script's graph model — the asset is the graph. */
+    public static final ESAssetKind<CompoundTag> SCRIPT =
+            register(ESAssetKind.builder(SCRIPT_ID, CompoundTag.class).file(ScriptFile.TYPE, data -> data).build());
+    /** Advanced by a server itself: its notify windows are where gameplay is decided (doc 24 §4.5). */
+    public static final ESAssetKind<Montage> MONTAGE =
+            register(ESAssetKind.builder(MONTAGE_ID, Montage.class).file("es_montage", MontageCodec::read).build());
+    /** The asset tag; what runs is {@link #COMPILED_MOVE_GRAPH}. */
+    public static final ESAssetKind<CompoundTag> MOVE_GRAPH =
+            register(ESAssetKind.builder(MOVE_GRAPH_ID, CompoundTag.class).file("move_graph", data -> data).build());
+    /**
+     * A user interface — <b>LDLib2's own {@code UIResource}, not one of ours</b>: a {@code UITemplate}
+     * already is a browsable, serialisable description of an element tree with its stylesheets, and
+     * LDLib2 ships the designer that authors one. Drawn only where there is a screen.
+     */
+    public static final ESAssetKind<UITemplate> UI =
+            register(ESAssetKind.builder(UI_ID, UITemplate.class).clientOnly().build());
+    /**
+     * A gameplay effect (doc 33 §4.3). Its id is the reference that names it, not a field inside it.
+     * The server's before anyone's: every attribute it moves is the authority's number.
+     */
+    public static final ESAssetKind<EffectDef> EFFECT = register(ESAssetKind.builder(EFFECT_ID, EffectDef.class)
+            .file(EffectCodec.TYPE, EffectCodec::read).build());
+    /** A gameplay ability (doc 33 §4.4): the server decides whether one may run. */
+    public static final ESAssetKind<AbilityDef> ABILITY = register(ESAssetKind.builder(ABILITY_ID, AbilityDef.class)
+            .file(AbilityCodec.TYPE, AbilityCodec::read).build());
+    /** A group of attributes (doc 33 §4.2) — the authored route; the other is {@code AttributeSets.define}. */
+    public static final ESAssetKind<AttributeSetDef> ATTRIBUTE_SET = register(ESAssetKind
+            .builder(ATTRIBUTE_SET_ID, AttributeSetDef.class)
+            .file(AttributeSetCodec.TYPE, AttributeSetCodec::read).build());
+    /**
+     * A damage formula's graph (doc 33 §4.3) — the asset is the graph, as a script's is, and whoever
+     * runs it builds its runner from this tag. Decided by the server and sent, never worked out twice.
+     */
+    public static final ESAssetKind<CompoundTag> CALCULATION = register(ESAssetKind
+            .builder(CALCULATION_ID, CompoundTag.class)
+            .file(CalculationCodec.TYPE, data -> data).build());
+    /**
+     * A targeting preset — Unreal's {@code UTargetingPreset}. ⚠️ One object is shared by every search
+     * made with it, so nothing may change what it answers.
+     */
+    public static final ESAssetKind<TargetingPreset> TARGETING_PRESET = register(ESAssetKind
+            .builder(TARGETING_PRESET_ID, TargetingPreset.class)
+            .file(TargetingPresetCodec.TYPE, TargetingPresetCodec::read).build());
+
+    // ---- loadable, but named by nothing an author picks ----
+
+    /**
+     * A prefab's shared template, by its id's full string ({@code ns:path}). Callers copy it; they
+     * never mutate it.
+     */
+    public static final ESAssetKind<ESObject> PREFAB = ESAssetKind.builder("prefab", ESObject.class).build();
+
+    /** A blueprint's compiled pose graph. A server does not run one (doc 16 §4.1). */
+    public static final ESAssetKind<CompoundTag> BLUEPRINT_IR = ESAssetKind.builder("blueprint_ir", CompoundTag.class)
+            .derivedFrom(BLUEPRINT, (ref, asset) ->
+                    asset.get(BLUEPRINT_IR_SEGMENT) instanceof CompoundTag ir ? ir : null)
+            .clientOnly().build();
+    /** A blueprint's Event Graph, the KilaGraph model its interpreter walks. Client-only like the pose graph. */
+    public static final ESAssetKind<CompoundTag> BLUEPRINT_EVENT_GRAPH =
+            ESAssetKind.builder("blueprint_event_graph", CompoundTag.class)
+                    .derivedFrom(BLUEPRINT, (ref, asset) ->
+                            asset.get(BLUEPRINT_EVENT_SEGMENT) instanceof CompoundTag event ? event : null)
+                    .clientOnly().build();
+    /**
+     * What a component may override on a blueprint ({@link ExposedVariables}). A server reads it:
+     * which variables replicate is decided there.
+     */
+    public static final ESAssetKind<ListTag> BLUEPRINT_EXPOSED =
+            ESAssetKind.builder("blueprint_exposed", ListTag.class)
+                    .derivedFrom(BLUEPRINT, (ref, asset) ->
+                            asset.get(ExposedVariables.SEGMENT) instanceof ListTag list ? list : null)
+                    .build();
+    /**
+     * A movement graph compiled to programs, one per side shared by every body running it. A server
+     * runs it: an authored layered move moves the body, and movement is the server's.
+     */
+    public static final ESAssetKind<CompiledMoveGraph> COMPILED_MOVE_GRAPH =
+            ESAssetKind.builder("compiled_move_graph", CompiledMoveGraph.class)
+                    .derivedFrom(MOVE_GRAPH, MoveGraphAssetCompiler::compile)
+                    .invalidatedBy(MoveGraphContext::generation).build();
 
     private ESAssetKinds() {
     }
 
     /**
-     * Registers a kind, or returns the one already registered under the id — so two mods naming
-     * the same id share it rather than fight over it, and a constant re-run by a class reload is
-     * harmless.
+     * Makes a kind nameable by its id. Registering the same kind again is harmless.
+     *
+     * @throws IllegalStateException when another kind took the id, or the kind is derived
      */
-    public static synchronized ESAssetKind register(String id) {
-        if (id == null || id.isEmpty()) {
-            throw new IllegalArgumentException("an asset kind needs an id");
+    public static synchronized <T> ESAssetKind<T> register(ESAssetKind<T> kind) {
+        if (kind.isDerived()) {
+            throw new IllegalStateException("'" + kind.id() + "' is derived and names nothing of its own");
         }
-        return KINDS.computeIfAbsent(id, ESAssetKind::new);
+        ESAssetKind<?> taken = KINDS.putIfAbsent(kind.id(), kind);
+        if (taken != null && taken != kind) {
+            throw new IllegalStateException("the asset kind '" + kind.id() + "' is registered already");
+        }
+        return kind;
     }
 
     /** The kind registered under the id, or null — an annotation naming a kind nobody registered. */
     @Nullable
-    public static synchronized ESAssetKind byId(@Nullable String id) {
+    public static synchronized ESAssetKind<?> byId(@Nullable String id) {
         return id == null ? null : KINDS.get(id);
     }
 
-    /** Every kind, in registration order. */
-    public static synchronized Collection<ESAssetKind> all() {
+    /** Every registered kind, in registration order. */
+    public static synchronized Collection<ESAssetKind<?>> all() {
         return Collections.unmodifiableList(new ArrayList<>(KINDS.values()));
+    }
+
+    private static CompoundTag runtimeSegments(CompoundTag data) {
+        CompoundTag kept = new CompoundTag();
+        for (String segment : new String[]{BLUEPRINT_IR_SEGMENT, BLUEPRINT_EVENT_SEGMENT, ExposedVariables.SEGMENT}) {
+            Tag value = data.get(segment);
+            if (value != null) {
+                kept.put(segment, value);
+            }
+        }
+        return kept;
     }
 }

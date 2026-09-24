@@ -483,7 +483,7 @@ public class AnimationComponent extends PoseSourceComponent {
             }
             liveClipInstance = current;
             resolvedFor = clip.ref();
-            rebind(current, assets().skeleton(skeleton.ref()));
+            rebind(current, assets().get(ESAssetKinds.SKELETON, skeleton.ref()));
             // Only count it as bound once it actually bound. A live clip installed before the
             // component is in a tree resolves no skeleton, and latching "done" on that first failed
             // attempt would make every later resolve return on the identity compare — a preview that
@@ -499,8 +499,8 @@ public class AnimationComponent extends PoseSourceComponent {
             return;
         }
         resolvedFor = clip.ref();
-        Clip found = assets().clip(clip.ref());
-        Skeleton bones = assets().skeleton(skeleton.ref());   // stated, never guessed
+        Clip found = assets().get(ESAssetKinds.CLIP, clip.ref());
+        Skeleton bones = assets().get(ESAssetKinds.SKELETON, skeleton.ref());   // stated, never guessed
         if (found == null || bones == null) {
             retry.failed();
         } else {

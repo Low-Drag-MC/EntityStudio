@@ -47,7 +47,7 @@ public class CommandScenario implements UIScenario {
     @Override
     public void define(ScenarioBuilder s) {
         // <b>The editor is never opened.</b> That is the point of this scenario and not an
-        // omission: the client's prefab resolver reads the editor's library, and the call that
+        // omission: the client loads meshes and clips from the editor's library, and the call that
         // BUILDS that library used to happen only when the Resources panel was first shown. So a
         // player who joined a world and typed the documented command got a server that mounted the
         // prefab, built the tree and simulated it, and a client that resolved nothing and drew

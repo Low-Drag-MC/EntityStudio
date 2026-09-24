@@ -96,12 +96,12 @@ public class EntityStudio {
                     // vanilla answer for the whole session.
                     com.lowdragmc.entitystudio.runtime.entity.ESPlayerVelocity
                             .broadcastPlayerVelocity();
-                    // The server's own library: prefab templates and nothing that exists to be
-                    // looked at. Installed on both physical sides because a single-player world is
-                    // one process holding an integrated server AND its client, and the two must not
-                    // answer the same question the same way.
-                    com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.installServer(
-                            new com.lowdragmc.entitystudio.runtime.prefab.ServerPrefabAssets());
+                    // The server's own library, with nothing that exists to be looked at. Installed
+                    // on both physical sides because a single-player world is one process holding
+                    // an integrated server AND its client, and the two must not answer the same
+                    // question the same way.
+                    com.lowdragmc.entitystudio.runtime.prefab.ESAssets.installServer(
+                            com.lowdragmc.entitystudio.runtime.prefab.ESAssets.forServer());
                 }));
     }
 }

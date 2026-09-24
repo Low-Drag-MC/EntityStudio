@@ -112,7 +112,7 @@ class ArchitectureGuardTest {
     /**
      * The prefab components must not know the editor — the other half of design doc 17 D7.
      *
-     * <p>They ask for what they need through {@code PrefabAssets} and {@code InspectorFields},
+     * <p>They ask for what they need through {@code ESAssets} and {@code InspectorFields},
      * which the editor installs ({@code EditorAssetBridge}). Without this rule the inversion would
      * quietly rot back into a direct {@code AssetLookup} call, and "these components also run
      * headless" would stop being true without anything failing.

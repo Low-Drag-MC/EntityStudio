@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
 import com.lowdragmc.entitystudio.runtime.movement.MoveDebug;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -452,7 +453,7 @@ public class WitheredScenario implements UIScenario {
             // was already true on the first poll and the loop measured the camera exactly once,
             // standing still. It reported 3.44 against an arm of 3.40 and passed, which is the
             // shape of a green test that never ran.
-            // ⚠️ The last layer, read through the SOLVER's own resolver rather than the graph's:
+            // ⚠️ The last layer, read through the SOLVER's own library rather than the graph's:
             // MontageRootMotionMove re-derives travel from the montage reference using
             // `tree.assets()`, and multiplies it by `modelToBlocks()`. A zero in either is a body
             // that does not move while every check above still says it should.
@@ -460,21 +461,21 @@ public class WitheredScenario implements UIScenario {
                 LocalPlayer player = ctx.mc().player;
                 var tree = player == null ? null
                         : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(player, MOUNT);
-                var resolver = tree == null ? null : tree.assets();
-                if (resolver == null) {
-                    ctx.log("no tree or no resolver");
+                var library = tree == null ? null : tree.assets();
+                if (library == null) {
+                    ctx.log("no tree or no library");
                     return false;
                 }
                 ctx.log("modelToBlocks = " + tree.modelToBlocks());
-                var montage = resolver.montage(built(ctx).dodgeMontageRef());
+                var montage = library.get(ESAssetKinds.MONTAGE, built(ctx).dodgeMontageRef());
                 if (montage == null) {
-                    ctx.log("the solver's resolver cannot find the dodge montage at all");
+                    ctx.log("the solver's library cannot find the dodge montage at all");
                     return false;
                 }
                 var segments = montage.slotTrack(0).segments();
                 boolean any = false;
                 for (int i = 0; i < segments.size(); i++) {
-                    var clip = resolver.clip(segments.get(i).clipName());
+                    var clip = library.get(ESAssetKinds.CLIP, segments.get(i).clipName());
                     boolean offers = clip != null && clip.enableRootMotion() && clip.rootMotion() != null;
                     any |= offers;
                     // ⚠️ How far the track actually GOES, not merely that there is one. A track
@@ -890,9 +891,9 @@ public class WitheredScenario implements UIScenario {
                     LocalPlayer player = ctx.mc().player;
                     var tree = player == null ? null
                             : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(player, MOUNT);
-                    var resolver = tree == null ? null : tree.assets();
-                    var montage = resolver == null ? null
-                            : resolver.montage(built(ctx).lightMontageRef());
+                    var library = tree == null ? null : tree.assets();
+                    var montage = library == null ? null
+                            : library.get(ESAssetKinds.MONTAGE, built(ctx).lightMontageRef());
                     if (montage == null || montage.slotTrackCount() == 0) {
                         return false;
                     }
@@ -2078,8 +2079,8 @@ public class WitheredScenario implements UIScenario {
         LocalPlayer player = ctx.mc().player;
         var tree = player == null ? null
                 : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(player, MOUNT);
-        var resolver = tree == null ? null : tree.assets();
-        return resolver == null ? null : resolver.montage(built(ctx).lightMontageRef());
+        var library = tree == null ? null : tree.assets();
+        return library == null ? null : library.get(ESAssetKinds.MONTAGE, built(ctx).lightMontageRef());
     }
 
     /** Where the light chain's playhead is, in track seconds, or −1 when it is not playing. */
@@ -2247,15 +2248,15 @@ public class WitheredScenario implements UIScenario {
         LocalPlayer player = ctx.mc().player;
         var tree = player == null ? null
                 : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(player, MOUNT);
-        var resolver = tree == null ? null : tree.assets();
-        var montage = resolver == null ? null : resolver.montage(built(ctx).lightMontageRef());
+        var library = tree == null ? null : tree.assets();
+        var montage = library == null ? null : library.get(ESAssetKinds.MONTAGE, built(ctx).lightMontageRef());
         java.util.List<Double> travelled = new java.util.ArrayList<>();
         if (montage == null || montage.slotTrackCount() == 0) {
             return travelled;
         }
         var segments = montage.slotTrack(0).segments();
         com.lowdragmc.entitystudio.core.montage.MontageRootMotion.SegmentClips clips = i ->
-                i < 0 || i >= segments.size() ? null : resolver.clip(segments.get(i).clipName());
+                i < 0 || i >= segments.size() ? null : library.get(ESAssetKinds.CLIP, segments.get(i).clipName());
         float[] out = new float[4];
         var scratch = new org.joml.Vector3f();
         for (int section = 0; section < montage.sectionCount(); section++) {
@@ -2278,19 +2279,19 @@ public class WitheredScenario implements UIScenario {
         return travelled;
     }
 
-    /** A segment's clip on the dodge montage's first slot track, through the solver's own resolver. */
+    /** A segment's clip on the dodge montage's first slot track, through the solver's own library. */
     @Nullable
     private static com.lowdragmc.entitystudio.core.clip.Clip dodgeClip(TestContext ctx, int segment) {
         LocalPlayer player = ctx.mc().player;
         var tree = player == null ? null
                 : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(player, MOUNT);
-        var resolver = tree == null ? null : tree.assets();
-        var montage = resolver == null ? null : resolver.montage(built(ctx).dodgeMontageRef());
+        var library = tree == null ? null : tree.assets();
+        var montage = library == null ? null : library.get(ESAssetKinds.MONTAGE, built(ctx).dodgeMontageRef());
         if (montage == null || montage.slotTrackCount() == 0
                 || montage.slotTrack(0).segments().size() <= segment) {
             return null;
         }
-        return resolver.clip(montage.slotTrack(0).segments().get(segment).clipName());
+        return library.get(ESAssetKinds.CLIP, montage.slotTrack(0).segments().get(segment).clipName());
     }
 
     /**

@@ -19,7 +19,10 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EventParams;
@@ -143,14 +146,18 @@ public final class RpcGameTest {
         }
     }
 
-    private record Library(@Nullable CompoundTag script) implements PrefabAssets.Resolver {
+    private record Library(@Nullable CompoundTag script) implements AssetSource {
 
         @Nullable
         @Override
-        public ESObject prefabTemplate(ResourceLocation ref) {
-            if (!PREFAB.equals(ref)) {
-                return null;
+        public <T> T find(ESAssetKind<T> kind, String ref) {
+            if (kind == ESAssetKinds.PREFAB) {
+                return kind.cast(PREFAB.toString().equals(ref) ? template() : null);
             }
+            return kind == ESAssetKinds.SCRIPT && SCRIPT_REF.equals(ref) ? kind.cast(script) : null;
+        }
+
+        private ESObject template() {
             ESObject root = new ESObject("Root");
             root.addComponent(new PingComponent());
             if (script != null) {
@@ -159,54 +166,6 @@ public final class RpcGameTest {
                 root.addComponent(component);
             }
             return root;
-        }
-
-        @Nullable
-        @Override
-        public CompoundTag script(String ref) {
-            return SCRIPT_REF.equals(ref) ? script : null;
-        }
-
-        @Nullable
-        @Override
-        public com.lowdragmc.entitystudio.core.mesh.Mesh mesh(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public com.lowdragmc.entitystudio.core.material.MaterialData material(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public com.lowdragmc.entitystudio.core.clip.Clip clip(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public com.lowdragmc.entitystudio.core.skeleton.Skeleton skeleton(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public com.lowdragmc.entitystudio.core.clip.BlendSpace blendSpace(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public CompoundTag blueprintIr(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public CompoundTag blueprintEventGraph(String ref) {
-            return null;
         }
     }
 
@@ -225,7 +184,7 @@ public final class RpcGameTest {
 
     /** ⚠️ Any entity, not only ours — {@code EntityMixin} makes every entity an {@link IESEntity}. */
     private static <T extends Entity> T mountTree(T entity, @Nullable CompoundTag script) {
-        PrefabAssets.installServer(new Library(script));
+        ESAssets.installServer(ESAssets.of(new Library(script)));
         IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
         ESLevelRuntime.tick(entity);
         return entity;

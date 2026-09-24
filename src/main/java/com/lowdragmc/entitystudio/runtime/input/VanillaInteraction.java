@@ -33,7 +33,7 @@ import org.jetbrains.annotations.Nullable;
  * which is how a potion is drunk or a snowball thrown. Said here rather than left to be discovered.
  *
  * <p>⚠️ <b>Client-side, and that is not a shortcut.</b> An input context resolves through
- * {@code PrefabAssets.client()} and a dedicated server cannot read one, so suppression is decided on
+ * {@code ESAssets.client()} and a dedicated server cannot read one, so suppression is decided on
  * the machine with the keyboard — which is also where Unreal decides it (the input component on the
  * {@code APlayerController}; a server never hears about a key). Cancelling the click means the packet
  * is never sent, so nothing has to be undone on either end.

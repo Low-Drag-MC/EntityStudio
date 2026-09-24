@@ -4,7 +4,7 @@ package com.lowdragmc.entitystudio.runtime.input;
 /**
  * How a component asks what an input action is worth, without knowing where the answer comes from.
  *
- * <p>The same inversion {@code PrefabAssets} makes, for the same reason and with the same shape:
+ * <p>The same inversion {@code ESAssets} makes, for the same reason and with the same shape:
  * the thing that evaluates input is {@code client/input/ESInputRuntime}, and a component in
  * {@code runtime} may not name {@code net.minecraft.client}. So the client installs an answerer and
  * the component asks through this.

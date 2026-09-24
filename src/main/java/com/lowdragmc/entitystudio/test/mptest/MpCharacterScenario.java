@@ -143,7 +143,7 @@ public class MpCharacterScenario implements MPScenario {
                     EsMpClient.hasInstance(ctx, EsMpStage.DRIVER_NAME, MOUNT));
 
             // Geometry, not just structure. The server holds this same tree with the renderer on it
-            // and resolves no mesh for it at all (ServerPrefabAssets), so "the component is there"
+            // and resolves no mesh for it at all (ESAssets.forServer), so "the component is there"
             // and "there is something to draw" are different claims and only a client can make the
             // second one.
             b.check("and it carries something that draws geometry", ctx ->

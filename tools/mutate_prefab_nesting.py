@@ -96,9 +96,10 @@ MUTATIONS = [
 
     ("*PrefabInstanceTest*",
      "instantiating is a copy with new ids",
-     PREFAB + "PrefabAssets.java",
-     "            return template == null ? null : template.copy();",
-     "            return template == null ? null : template.copyWithNewIds();"),
+     # re-anchored: instantiation moved from the resolver into the tree's builder with ESAssets
+     PREFAB + "PrefabInstance.java",
+     "                tree = template == null ? null : template.copy();",
+     "                tree = template == null ? null : template.copyWithNewIds();"),
 
     ("*ESObjectRefTest*",
      "a copy with new ids leaves references naming the originals",
@@ -929,6 +930,89 @@ MUTATIONS = [
      NESTING + "PrefabUtility.java",
      "            ESObject now = templates.template(handle.prefab());\n            if (now == null || now == handle.template()) {",
      "            ESObject now = templates.template(handle.prefab());\n            if (now == null || now == handle.template() || !handle.isPlaced()) {"),
+
+    # ---- ESAssets: one lookup per side over open kinds, replacing the per-kind resolver ----------------
+    ("*ESAssetsTest*",
+     "a blank reference reaches the sources",
+     PREFAB + "ESAssets.java",
+     "        if (ref == null || ref.isEmpty() || (stripsClientOnly && kind.isClientOnly())) {",
+     "        if (ref == null || (stripsClientOnly && kind.isClientOnly())) {"),
+
+    ("*ESAssetsTest*",
+     "a server loads client-only kinds",
+     PREFAB + "ESAssets.java",
+     "        if (ref == null || ref.isEmpty() || (stripsClientOnly && kind.isClientOnly())) {",
+     "        if (ref == null || ref.isEmpty()) {"),
+
+    ("*ESAssetsTest*",
+     "a library's own sources shadow the registered ones",
+     PREFAB + "ESAssets.java",
+     "        T found = find(registered, kind, ref);\n        if (found == null) {\n            found = find(sources, kind, ref);",
+     "        T found = find(sources, kind, ref);\n        if (found == null) {\n            found = find(registered, kind, ref);"),
+
+    ("*ESAssetsTest*",
+     "a derived kind handed over directly is derived anyway",
+     PREFAB + "ESAssets.java",
+     "        return found != null || !kind.isDerived() ? found : derive(kind, ref);",
+     "        return !kind.isDerived() ? found : derive(kind, ref);"),
+
+    ("*ESAssetsTest*",
+     "derived data outlives the asset it came from",
+     PREFAB + "ESAssets.java",
+     "            return this.base != null && this.base.get() == base;",
+     "            return this.base != null;"),
+
+    ("*ESAssetsTest*",
+     "a frame layout that grew keeps the programs compiled against the old one",
+     PREFAB + "ESAssets.java",
+     "            return derivedFrom(base) && this.generation == generation;",
+     "            return derivedFrom(base);"),
+
+    ("*ESAssetsTest*",
+     "derived data is derived again on every call",
+     PREFAB + "ESAssets.java",
+     "            return derivedFrom(base) && this.generation == generation;",
+     "            return false;"),
+
+    ("*ESAssetsTest*",
+     "a server derives a blueprint's pose graph out of the file it reads for replication",
+     PREFAB + "ESAssetKinds.java",
+     "asset.get(BLUEPRINT_IR_SEGMENT) instanceof CompoundTag ir ? ir : null)\n            .clientOnly().build();",
+     "asset.get(BLUEPRINT_IR_SEGMENT) instanceof CompoundTag ir ? ir : null)\n            .build();"),
+
+    ("*ESAssetsTest*",
+     "a derived kind can be registered as something an author picks",
+     PREFAB + "ESAssetKinds.java",
+     "        if (kind.isDerived()) {\n            throw",
+     "        if (false) {\n            throw"),
+
+    ("*ESAssetsTest*",
+     "a second kind takes an id silently",
+     PREFAB + "ESAssetKinds.java",
+     "        if (taken != null && taken != kind) {",
+     "        if (false) {"),
+
+    ("*ESAssetsTest*",
+     "a server holds the editor's node models of every blueprint it reads",
+     PREFAB + "ESAssetKinds.java",
+     "            .file(ExposedVariables.ASSET_TYPE, ESAssetKinds::runtimeSegments).build());",
+     "            .file(ExposedVariables.ASSET_TYPE, data -> data).build());"),
+
+    ("*ESAssetsTest*",
+     "a file source reads kinds it was told to leave to the library",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/asset/AssetFile.java",
+     "            if (kind.fileType() == null || !serves.test(kind)) {",
+     "            if (kind.fileType() == null) {"),
+
+    ("*BuiltinInputsTest*",
+     "an authored input asset shadows a built-in",
+     PREFAB + "ESAssets.java",
+     "    private static volatile AssetSource[] registered = {BuiltinInputs.SOURCE};",
+     "    private static volatile AssetSource[] registered = {};"),
+
+    # ⚠️ No entry for the client's file source serving only kinds with no Resource (EditorAssetBridge): the
+    # library answers first for every file it has indexed, so a second reader only shows while its index lags
+    # a write — not reachable deterministically.
 ]
 
 # (label, path, old, new)
@@ -977,6 +1061,17 @@ GAMETEST_MUTATIONS = [
      "            tag.put(entry.getKey(), entry.getValue().copy());\n        }\n        return tag;",
      "            tag.put(entry.getKey(), entry.getValue().copy());\n        }\n"
      "        return tag.isEmpty() ? net.minecraft.nbt.EndTag.INSTANCE : tag;"),
+
+    # ---- ESAssets, on a real server ----
+    ("a built-in prefab is never instantiated, so a lent mover never arrives",
+     PREFAB + "PrefabInstance.java",
+     "            ESObject tree = BuiltInPrefabs.instantiate(ref);",
+     "            ESObject tree = null;"),
+
+    ("a server library loads a blueprint's pose graph from the file",
+     PREFAB + "ESAssets.java",
+     "new PrefabLoader.Cache()), true);",
+     "new PrefabLoader.Cache()), false);"),
 
     # ⚠️ No entry for the Animation Blueprint override bug (ReferenceVariableGameTest
     # .anObjectOverrideReachesTheGraphOfEveryInstance): it needs "new ids AND a component that does

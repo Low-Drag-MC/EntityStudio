@@ -9,7 +9,7 @@ import com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraph;
 import com.lowdragmc.entitystudio.gui.editor.movegraph.nodes.MoveReadingEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.movegraph.nodes.MoveResultEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.resource.MoveGraphResource;
-import com.lowdragmc.entitystudio.runtime.asset.MoveGraphCache;
+import com.lowdragmc.entitystudio.runtime.asset.MoveGraphAssetCompiler;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.GraphEditorView;
@@ -328,11 +328,12 @@ public class MoveGraphEditorScenario implements UIScenario {
     }
 
     /**
-     * The saved asset compiled, through the runtime's own cache — the path a mover takes, so a
-     * segment the editor left out shows up here as it would in a world.
+     * The saved asset compiled the way a mover's library compiles it, so a segment the editor left
+     * out shows up here as it would in a world.
      */
     @Nullable
     private static CompiledMoveGraph compiled(TestContext ctx) {
-        return new MoveGraphCache().get(ASSET, saved(ctx));
+        CompoundTag saved = saved(ctx);
+        return saved == null ? null : MoveGraphAssetCompiler.compile(ASSET, saved);
     }
 }

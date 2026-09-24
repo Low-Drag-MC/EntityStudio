@@ -18,10 +18,10 @@ import java.util.function.Supplier;
  * use would put a synthetic prefab in an author's file list and still leave a client that had never
  * run the code without it.
  *
- * <p>So the library gains one lookup in front of it: {@link PrefabAssets.Resolver#instantiate} asks
- * here first. A built-in shadows a file of the same id, which is deliberate — an id in this registry
- * is a name the engine relies on, and a file that happened to take it would break the engine rather
- * than override it.
+ * <p>So instantiating asks here first ({@link PrefabInstance.Builder#instantiate}). A built-in
+ * shadows a file of the same id, which is deliberate — an id in this registry is a name the engine
+ * relies on, and a file that happened to take it would break the engine rather than override it.
+ * It is not a library asset: nothing nests one or reads it as a template.
  *
  * <h2>⚠️ Registered eagerly on both dists, for the reason {@code LayeredMoves} documents</h2>
  *

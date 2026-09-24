@@ -49,7 +49,7 @@ import java.util.Set;
  *       dedicated server run an authored move at all: it has no editor and no node classes to
  *       deserialise one with.</li>
  *   <li>{@code variables} — what the graph declares, as the machine needs it: name, type, default,
- *       and whether it is state. See {@code MoveGraphCache}.</li>
+ *       and whether it is state. See {@code MoveGraphAssetCompiler}.</li>
  * </ul>
  *
  * <p>A translation failure costs the {@code ir} segment and not the document, so a graph that does

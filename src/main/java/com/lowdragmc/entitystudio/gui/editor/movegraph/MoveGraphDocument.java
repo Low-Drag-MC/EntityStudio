@@ -172,7 +172,7 @@ public class MoveGraphDocument {
         IRGraph ir = toIR();
         Set<String> state = MoveGraphResource.stateVariablesOf(ir);
         // ⚠️ Parameters first and state after, whatever order they were declared in — the two halves
-        // are split by an index, so they have to be contiguous. MoveGraphCache re-orders the same
+        // are split by an index, so they have to be contiguous. MoveGraphAssetCompiler re-orders the same
         // way, for the same reason and off the same rule.
         List<Var> ordered = new ArrayList<>(declared.size());
         declared.stream().filter(variable -> !state.contains(variable.name())).forEach(ordered::add);

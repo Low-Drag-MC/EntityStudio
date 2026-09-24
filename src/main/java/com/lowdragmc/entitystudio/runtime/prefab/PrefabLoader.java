@@ -54,8 +54,8 @@ import java.util.List;
  * (which is not sent to clients), and that is a decision with a network-sync question attached to
  * it. Reading the folder works on both sides and prejudges nothing.
  *
- * <p><b>Stateless.</b> Callers cache — {@code ServerPrefabAssets} and the editor's bridge each keep
- * their own, invalidated by the file's timestamp. One shared cache would be a static table holding
+ * <p><b>Stateless.</b> Each side's library keeps its own {@link Cache}, invalidated by the file's
+ * timestamp. One shared cache would be a static table holding
  * trees reachable from both sides of a single-player game, and the rule that keeps a template safe
  * ("callers copy it; they never mutate it") is a comment rather than a structure.
  */
@@ -111,11 +111,12 @@ public final class PrefabLoader {
     }
 
     /**
-     * One resolver's baked templates over the prefab files (doc 42 §4.2); one instance per side.
+     * One side's baked templates over the prefab files (doc 42 §4.2): its {@link ESAssetKinds#PREFAB}
+     * source, and the editor's writable library.
      * ⚠️ {@code lastModified} can be second-granular: writes through {@link #write} invalidate at once,
      * but two external saves within a second may go unseen.
      */
-    public static final class Cache implements PrefabUtility.Library {
+    public static final class Cache implements PrefabUtility.Library, AssetSource {
 
         private final PrefabTemplates templates = new PrefabTemplates(FILES);
 
@@ -123,6 +124,13 @@ public final class PrefabLoader {
         @Override
         public ESObject template(ResourceLocation id) {
             return templates.template(id);
+        }
+
+        @Nullable
+        @Override
+        public <T> T find(ESAssetKind<T> kind, String ref) {
+            ResourceLocation id = kind == ESAssetKinds.PREFAB ? ResourceLocation.tryParse(ref) : null;
+            return id == null ? null : kind.cast(template(id));
         }
 
         @Nullable

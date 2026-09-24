@@ -19,32 +19,32 @@ import java.util.Map;
  * {@code Input Action} constant — each a reference into that kind's library.
  *
  * <p>The value behind every one of them is a plain {@code String}, the asset's library path, which
- * is what {@code AssetRef} holds and what every resolver takes; the handle only says <i>which</i>
- * library, so the pin draws that library's picker and a blackboard variable of the type is edited
- * with it (the handle's custom configurable, the same picker {@link InspectorFields#assetRef}
+ * is what {@code AssetRef} holds and what {@code ESAssets.get} takes; the handle only says
+ * <i>which</i> library, so the pin draws that library's picker and a blackboard variable of the type
+ * is edited with it (the handle's custom configurable, the same picker {@link InspectorFields#assetRef}
  * gives a component's field). Unreal's {@code UAnimMontage} object-reference pin, minus the pointer.
  *
  * <p>Made on demand from {@link ESAssetKinds}, so an add-on's kind gets a handle the first time
- * anything asks for it; the ten built-in ones are made at {@link #init}.
+ * anything asks for it; the registered ones are made at {@link #init}.
  */
 public final class EsAssetTypeHandles {
 
     private static final String ID_PREFIX = "ES_ASSET_";
-    private static final Map<ESAssetKind, TypeHandle> HANDLES = new LinkedHashMap<>();
-    private static final Map<TypeHandle, ESAssetKind> KINDS = new LinkedHashMap<>();
+    private static final Map<ESAssetKind<?>, TypeHandle> HANDLES = new LinkedHashMap<>();
+    private static final Map<TypeHandle, ESAssetKind<?>> KINDS = new LinkedHashMap<>();
 
     private EsAssetTypeHandles() {
     }
 
     /** Makes the built-in kinds' handles, so the graph editor's type lists have them from the start. */
     public static void init() {
-        for (ESAssetKind kind : ESAssetKinds.all()) {
+        for (ESAssetKind<?> kind : ESAssetKinds.all()) {
             of(kind);
         }
     }
 
     /** The handle for a kind, made on first use. */
-    public static synchronized TypeHandle of(ESAssetKind kind) {
+    public static synchronized TypeHandle of(ESAssetKind<?> kind) {
         TypeHandle handle = HANDLES.get(kind);
         if (handle != null) {
             return handle;
@@ -72,7 +72,7 @@ public final class EsAssetTypeHandles {
 
     /** The kind a handle stands for, or null for a handle that is not an asset reference. */
     @Nullable
-    public static synchronized ESAssetKind kindOf(@Nullable TypeHandle handle) {
+    public static synchronized ESAssetKind<?> kindOf(@Nullable TypeHandle handle) {
         return handle == null ? null : KINDS.get(handle);
     }
 

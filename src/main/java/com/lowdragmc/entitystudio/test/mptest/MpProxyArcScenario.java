@@ -174,14 +174,14 @@ public class MpProxyArcScenario implements MPScenario {
             if (pig == null) {
                 return;
             }
-            // ⚠️⚠️ Resolved through the resolver, by the reference the FILE has — not compiled here
-            // and handed over. A GraphLayeredMove looks its graph up by name every tick, so one
-            // compiled on the spot and never put in a library resolves to nothing on the very next
-            // tick: the move contributes nothing, the lent mover hands itself back, and the body
-            // simply does not go anywhere. Measured, before this line: "started=true", and half a
-            // flight later "lent=false" with the pig still on the ground.
-            CompiledMoveGraph graph = com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets
-                    .server().moveGraph(sc.get(GRAPH_REF));
+            // ⚠️⚠️ Resolved through the server's library, by the reference the FILE has — not
+            // compiled here and handed over. A GraphLayeredMove looks its graph up by name every
+            // tick, so one compiled on the spot and never put in a library resolves to nothing on the
+            // very next tick: the move contributes nothing, the lent mover hands itself back, and the
+            // body simply does not go anywhere. Measured, before this line: "started=true", and half
+            // a flight later "lent=false" with the pig still on the ground.
+            CompiledMoveGraph graph = com.lowdragmc.entitystudio.runtime.prefab.ESAssets.server().get(
+                    com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.COMPILED_MOVE_GRAPH, sc.get(GRAPH_REF));
             if (graph == null) {
                 sc.log("the server cannot resolve " + sc.<String>get(GRAPH_REF));
                 return;
@@ -357,8 +357,8 @@ public class MpProxyArcScenario implements MPScenario {
      * Writes {@link KnockUpExample}'s graph as an asset file in this process, and hands back the
      * reference that names it.
      *
-     * <p>⚠️ {@code move_graph} is the type {@code ServerPrefabAssets} reads them under; getting it
-     * wrong is a file nothing looks at rather than an error.
+     * <p>⚠️ {@code move_graph} is the file type {@code ESAssetKinds.MOVE_GRAPH} reads them under;
+     * getting it wrong is a file nothing looks at rather than an error.
      */
     private static String writeGraph() {
         java.io.File file = new java.io.File(

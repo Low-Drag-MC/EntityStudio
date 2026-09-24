@@ -503,7 +503,7 @@ public class AbilitySystemComponent extends ESComponent
     public void onLoaded() {
         super.onLoaded();
         for (String id : attributeSets()) {
-            AttributeSetDef set = GameplayAssets.attributeSet(this, id);
+            AttributeSetDef set = assets().get(ESAssetKinds.ATTRIBUTE_SET, id);
             if (set == null) {
                 com.lowdragmc.entitystudio.core.util.WarnOnce.warn("attribute-set-" + id,
                         "[es] no attribute set called '%s', in the registry or the library — "
@@ -716,25 +716,24 @@ public class AbilitySystemComponent extends ESComponent
 
     @Nullable
     private AbilityDef resolveAbility(String ref) {
-        return GameplayAssets.ability(this, ref);
+        return assets().get(ESAssetKinds.ABILITY, ref);
     }
 
     @Nullable
     private EffectDef resolveEffect(String ref) {
-        return GameplayAssets.effect(this, ref);
+        return assets().get(ESAssetKinds.EFFECT, ref);
     }
 
     /**
      * <b>A damage formula this body's library holds</b>, as something the effect engine can run.
      *
-     * <p>⚠️ Cached per reference and rebuilt when the asset's tag is a different instance — the
-     * resolver's own contract for "the author saved". Without the cache a calculation would
+     * <p>⚠️ Cached per reference and rebuilt when the asset's tag is a different instance — an asset
+     * source's own contract for "the author saved". Without the cache a calculation would
      * deserialise its whole graph on every hit.
      */
     @Nullable
     public com.lowdragmc.entitystudio.core.effects.Executions.Execution calculation(String ref) {
-        PrefabInstance tree = owner() == null ? null : owner().tree();
-        net.minecraft.nbt.CompoundTag graph = tree == null ? null : tree.assets().calculation(ref);
+        net.minecraft.nbt.CompoundTag graph = assets().get(ESAssetKinds.CALCULATION, ref);
         if (graph == null) {
             return null;
         }

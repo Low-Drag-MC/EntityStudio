@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityTaskNodes;
@@ -370,7 +371,7 @@ public class TargetingGameTest {
         AbilitySystemComponent casting = withSystem(helper, caster, lockOnGraph(false));
         AbilitySystemComponent struck = withSystem(helper, foe, null);
         frameThenTick(caster);
-        int handle = casting.grantAbility(GameplayAssets.ability(casting, ABILITY_REF), 1);
+        int handle = casting.grantAbility(GameplayAssets.get(ESAssetKinds.ABILITY, casting, ABILITY_REF), 1);
         assertTrue(helper, "it starts", casting.tryActivateAbility(handle));
         frameThenTick(caster);
         assertEq(helper, "⭐ the foe it locked on to took the effect", 1f, struck.attribute(MARKS), EPS);
@@ -379,7 +380,7 @@ public class TargetingGameTest {
 
         Entity third = pig(helper, new BlockPos(1, 2, 3));
         AbilitySystemComponent later = withSystem(helper, third, lockOnGraph(true));
-        int async = later.grantAbility(GameplayAssets.ability(later, ABILITY_REF), 1);
+        int async = later.grantAbility(GameplayAssets.get(ESAssetKinds.ABILITY, later, ABILITY_REF), 1);
         assertTrue(helper, "the async one starts", later.tryActivateAbility(async));
         float before = struck.attribute(MARKS);
         assertEq(helper, "and has struck nothing yet", before, struck.attribute(MARKS), EPS);

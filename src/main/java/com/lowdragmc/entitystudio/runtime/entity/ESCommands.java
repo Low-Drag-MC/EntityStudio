@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.entity;
 
+import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.FloatArgumentType;
@@ -89,7 +92,7 @@ public final class ESCommands {
         // is accepted whatever the id says, and a prefab the server cannot open produces
         // an entity that looks mounted and shows nothing. That is indistinguishable from the model
         // being invisible for some other reason, which is a long afternoon.
-        if (com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.server().prefabTemplate(prefab) == null) {
+        if (!BuiltInPrefabs.has(prefab) && ESAssets.server().get(ESAssetKinds.PREFAB, prefab.toString()) == null) {
             context.getSource().sendFailure(Component.literal(
                     "...but the server cannot read that prefab. It looked in "
                     + PrefabLoader.fileFor(prefab)

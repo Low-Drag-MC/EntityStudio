@@ -1,10 +1,18 @@
 package com.lowdragmc.entitystudio.gui.editor;
 
 import com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing;
+import com.lowdragmc.entitystudio.gui.editor.resource.AbilityResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.TagTableResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetPickers;
+import com.lowdragmc.entitystudio.gui.editor.resource.AttributeSetResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.CalculationResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.CollisionSettingsResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.EditorAssetBridge;
+import com.lowdragmc.entitystudio.gui.editor.resource.EffectResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.TagTableResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.TargetingPresetResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MoveGraphResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
@@ -14,15 +22,18 @@ import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.editor.project.IProject;
 import com.lowdragmc.lowdraglib2.editor.project.ProjectType;
 import com.lowdragmc.lowdraglib2.editor.resource.ColorsResource;
+import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.resource.Resources;
+import com.lowdragmc.lowdraglib2.editor.resource.UIResource;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
@@ -35,6 +46,8 @@ import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * <b>The editor's document is a prefab.</b> Opening one, editing it and saving it is the whole of
@@ -78,7 +91,7 @@ public class ESPrefabProject implements IProject {
     private ESObject prefabRoot = new ESObject("Root");
 
     public ESPrefabProject() {
-        this.resources = Resources.of(
+        List<Resource<?>> shown = new ArrayList<>(List.of(
                 SourceModelResource.INSTANCE,
                 SkeletonResource.INSTANCE,
                 MeshResource.INSTANCE,
@@ -92,19 +105,20 @@ public class ESPrefabProject implements IProject {
                 InputContextResource.INSTANCE,
                 ScriptResource.INSTANCE,
                 TagTableResource.INSTANCE,
-                com.lowdragmc.entitystudio.gui.editor.resource.CollisionSettingsResource.INSTANCE,
-                com.lowdragmc.entitystudio.gui.editor.resource.EffectResource.INSTANCE,
-                com.lowdragmc.entitystudio.gui.editor.resource.AbilityResource.INSTANCE,
-                com.lowdragmc.entitystudio.gui.editor.resource.AttributeSetResource.INSTANCE,
-                com.lowdragmc.entitystudio.gui.editor.resource.CalculationResource.INSTANCE,
-                com.lowdragmc.entitystudio.gui.editor.resource.TargetingPresetResource.INSTANCE,
-                // ⚠️ LDLib2's own, like ColorsResource below it — not an EntityStudio asset type.
-                // A UITemplate is already browsable, serialisable and network-coded, and LDLib2
-                // ships the designer that authors one; wrapping it would have bought a second name
-                // for the same thing and a second format to keep in step. Doc 40 §2.
-                com.lowdragmc.lowdraglib2.editor.resource.UIResource.INSTANCE,
-                ColorsResource.INSTANCE
-        );
+                CollisionSettingsResource.INSTANCE,
+                EffectResource.INSTANCE,
+                AbilityResource.INSTANCE,
+                AttributeSetResource.INSTANCE,
+                CalculationResource.INSTANCE,
+                TargetingPresetResource.INSTANCE,
+                // ⚠️ LDLib2's own, like ColorsResource — not an EntityStudio asset type. A UITemplate is
+                // already browsable, serialisable and network-coded, and LDLib2 ships the designer that
+                // authors one. Doc 40 §2.
+                UIResource.INSTANCE));
+        // an add-on's kinds, after ours
+        AssetPickers.resources().stream().filter(resource -> !shown.contains(resource)).forEach(shown::add);
+        shown.add(ColorsResource.INSTANCE);
+        this.resources = Resources.of(shown.toArray(new Resource<?>[0]));
     }
 
     /** Points the document at a tree — used when something other than a file load supplies one. */
@@ -138,20 +152,20 @@ public class ESPrefabProject implements IProject {
     /** Reads the document with every nested prefab placed from the client's library (doc 42 §6). */
     @Override
     public void deserializeNBT(@NotNull HolderLookup.Provider provider, @NotNull CompoundTag nbt) {
-        var library = PrefabAssets.client();
+        ESAssets library = ESAssets.client();
         if (openIn != null) {
             // the History restoring LDLib2's "Open" snapshot. Once our entries are all undone the document
             // already is it; reading it again would swap every object for a copy no later entry knows
             if (PrefabFile.toTag(prefabRoot).equals(nbt)) {
                 return;
             }
-            ESObject root = PrefabFile.fromTag(nbt, library::prefabTemplate);
+            ESObject root = PrefabFile.fromTag(nbt, id -> library.get(ESAssetKinds.PREFAB, id.toString()));
             openIn.swapDocumentRoot(root == null ? new ESObject("Root") : root);
             // later entries act on objects the document no longer holds
             openIn.historyView.clearRedo();
             return;
         }
-        ESObject root = PrefabFile.fromTag(nbt, library::prefabTemplate);
+        ESObject root = PrefabFile.fromTag(nbt, id -> library.get(ESAssetKinds.PREFAB, id.toString()));
         prefabRoot = root == null ? new ESObject("Root") : root;
     }
 
@@ -242,10 +256,9 @@ public class ESPrefabProject implements IProject {
                 throw new IllegalArgumentException(PrefabLoader.NAMING_RULE);
             }
             // through the library, which drops the templates built from this file as it writes (doc 42 §6.5)
-            var library = PrefabAssets.client().prefabLibrary();
-            if (library != null && project instanceof ESPrefabProject prefab) {
+            if (project instanceof ESPrefabProject prefab) {
                 CompoundTag tag = prefab.serializeNBT(Platform.getFrozenRegistry());
-                if (!library.write(id, tag)) {
+                if (!EditorAssetBridge.prefabs().write(id, tag)) {
                     throw new IOException("could not write " + file);
                 }
                 if (prefab.openIn != null) {

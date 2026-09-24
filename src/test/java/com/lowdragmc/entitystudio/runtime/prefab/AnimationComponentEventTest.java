@@ -1,12 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
-import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
-import com.lowdragmc.entitystudio.core.material.MaterialData;
-import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.notify.NotifyFire;
 import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
@@ -14,8 +11,6 @@ import com.lowdragmc.entitystudio.core.notify.TestNotifies;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
@@ -58,17 +53,12 @@ class AnimationComponentEventTest {
         return () -> clipWith(loop, notifies);
     }
 
-    private static PrefabAssets.Resolver library(Skeleton skeleton, @Nullable Clip named) {
-        return new PrefabAssets.Resolver() {
-            @Nullable @Override public Mesh mesh(String ref) { return null; }
-            @Nullable @Override public MaterialData material(String ref) { return null; }
-            @Nullable @Override public Clip clip(String ref) { return "c".equals(ref) ? named : null; }
-            @Nullable @Override public Skeleton skeleton(String ref) { return "sk".equals(ref) ? skeleton : null; }
-            @Nullable @Override public BlendSpace blendSpace(String ref) { return null; }
-            @Nullable @Override public CompoundTag blueprintIr(String ref) { return null; }
-            @Nullable @Override public CompoundTag blueprintEventGraph(String ref) { return null; }
-            @Nullable @Override public ESObject prefabTemplate(ResourceLocation ref) { return null; }
-        };
+    private static ESAssets library(Skeleton skeleton, @Nullable Clip named) {
+        ESAssets.Builder library = ESAssets.builder().put(ESAssetKinds.SKELETON, "sk", skeleton);
+        if (named != null) {
+            library.put(ESAssetKinds.CLIP, "c", named);
+        }
+        return library.build();
     }
 
     private static AnimationComponent mounted() {

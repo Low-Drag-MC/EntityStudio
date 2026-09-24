@@ -7,6 +7,8 @@ import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.MorphTarget;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
@@ -31,6 +33,7 @@ import org.joml.Vector2f;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.buildFloor;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipAssets;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipBlueprint;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.frameThenTick;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.giveBlueprint;
@@ -268,9 +271,10 @@ public final class MorphNodesGameTest {
     public static void aScriptSetsTheWeightWhenNoCurveIsDrivingIt(GameTestHelper helper) {
         buildFloor(helper);
         var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        CompoundTag graph = script();
         var blueprint = giveBlueprint(pig, clipBlueprint("a"),
                 ESGameTestHelpers.clipLibrary(ref -> clipWithoutCurve(),
-                        ref -> SCRIPT_REF.equals(ref) ? script() : null, ref -> null),
+                        ref -> SCRIPT_REF.equals(ref) ? graph : null, ref -> null),
                 root -> {
                     var renderer = new SkinnedMeshRendererComponent();
                     renderer.setMeshName(MESH_REF);
@@ -300,8 +304,10 @@ public final class MorphNodesGameTest {
     public static void aCurveOverridesAScriptedWeightOfTheSameName(GameTestHelper helper) {
         buildFloor(helper);
         var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        CompoundTag graph = script();
         var blueprint = giveBlueprint(pig, clipBlueprint("a"),
-                withScript(meshLibrary(ref -> clipWithCurve(), ref -> faceMesh())),
+                clipAssets(ref -> clipWithCurve(), ref -> SCRIPT_REF.equals(ref) ? graph : null, ref -> null)
+                        .source(AssetSource.of(ESAssetKinds.MESH, ref -> faceMesh())).build(),
                 root -> {
                     var renderer = new SkinnedMeshRendererComponent();
                     renderer.setMeshName(MESH_REF);
@@ -326,55 +332,4 @@ public final class MorphNodesGameTest {
         helper.succeed();
     }
 
-    /** The mesh library above, made to answer the script reference as well. */
-    private static com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver withScript(
-            com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver inner) {
-        return new com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver() {
-            @Override
-            public CompoundTag script(String ref) {
-                return SCRIPT_REF.equals(ref) ? MorphNodesGameTest.script() : null;
-            }
-
-            @Override
-            public Mesh mesh(String ref) {
-                return inner.mesh(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.material.MaterialData material(String ref) {
-                return inner.material(ref);
-            }
-
-            @Override
-            public Clip clip(String ref) {
-                return inner.clip(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.skeleton.Skeleton skeleton(String ref) {
-                return inner.skeleton(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.clip.BlendSpace blendSpace(String ref) {
-                return inner.blendSpace(ref);
-            }
-
-            @Override
-            public CompoundTag blueprintIr(String ref) {
-                return inner.blueprintIr(ref);
-            }
-
-            @Override
-            public CompoundTag blueprintEventGraph(String ref) {
-                return inner.blueprintEventGraph(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.runtime.prefab.ESObject prefabTemplate(
-                    net.minecraft.resources.ResourceLocation ref) {
-                return inner.prefabTemplate(ref);
-            }
-        };
-    }
 }

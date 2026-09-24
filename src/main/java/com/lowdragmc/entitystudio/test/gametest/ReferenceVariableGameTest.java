@@ -369,7 +369,7 @@ public final class ReferenceVariableGameTest {
         AnimationBlueprint blueprint = ESGameTestHelpers.blueprint(main);
         CompoundTag ir = AnimGraphIRCodec.write(AnimGraphFrontend.translate(blueprint));
         ESObject root = new ESObject();
-        PrefabInstance.in(ESGameTestHelpers.blueprintLibrary("bp", ir, new net.minecraft.nbt.ListTag()))
+        PrefabInstance.in(ESGameTestHelpers.blueprintAssets("bp", ir, new net.minecraft.nbt.ListTag()).build())
                 .editor(true).adopt(root);
         AnimationBlueprintComponent component = new AnimationBlueprintComponent();
         component.setBlueprintRef("bp");
@@ -431,7 +431,7 @@ public final class ReferenceVariableGameTest {
                 1, exposed.size());
 
         ESObject root = new ESObject();
-        PrefabInstance.in(ESGameTestHelpers.blueprintLibrary("bp", ir, exposed))
+        PrefabInstance.in(ESGameTestHelpers.blueprintAssets("bp", ir, exposed).build())
                 .editor(true).adopt(root);
         AnimationBlueprintComponent component = new AnimationBlueprintComponent();
         component.setBlueprintRef("bp");
@@ -576,11 +576,11 @@ public final class ReferenceVariableGameTest {
      * <b>A dedicated server can read the Replicate ticks off a blueprint file</b> — design doc 39 §7.
      *
      * <p>⚠️⚠️⚠️ The server is the side that decides what goes on the wire, and it was the one side
-     * that could not answer the question. {@code ServerPrefabAssets} deliberately returns null for
-     * the pose graph and the Event Graph — a server draws nothing — and this segment was left to
-     * fall through the same way, so every blueprint replicated <b>nothing</b> outside the editor.
+     * that could not answer the question. A server's library deliberately loads neither the pose
+     * graph nor the Event Graph — a server draws nothing — and this segment was left to fall through
+     * the same way, so every blueprint replicated <b>nothing</b> outside the editor.
      *
-     * <p>⚠️ Through a real file and the real resolver, because everything cheaper misses it: the
+     * <p>⚠️ Through a real file and the real server library, because everything cheaper misses it: the
      * component-level test above hands the projection over directly, and the editor's own bridge
      * has always implemented this. What was missing was a reader that works where no editor class
      * can be loaded.
@@ -604,9 +604,13 @@ public final class ReferenceVariableGameTest {
         String ref = com.lowdragmc.entitystudio.runtime.asset.AssetFile.refFor(file);
         assertTrue(helper, "and it has a reference under the assets directory", ref != null);
 
-        var server = new com.lowdragmc.entitystudio.runtime.prefab.ServerPrefabAssets();
-        var exposed = server.blueprintExposedVariables(ref);
+        var server = com.lowdragmc.entitystudio.runtime.prefab.ESAssets.forServer();
+        var exposed = server.get(com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.BLUEPRINT_EXPOSED, ref);
         assertTrue(helper, "the server found the projection", exposed != null);
+        assertTrue(helper, "the file carries a pose graph too",
+                data.contains(com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.BLUEPRINT_IR_SEGMENT));
+        assertTrue(helper, "which a server does not load",
+                server.get(com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.BLUEPRINT_IR, ref) == null);
         var names = com.lowdragmc.entitystudio.runtime.animation.ExposedVariables
                 .replicatedNames(exposed);
         assertTrue(helper, "and read Armed out of it", names.contains("Armed"));
@@ -648,7 +652,7 @@ public final class ReferenceVariableGameTest {
                         .write(blueprint.variables());
 
         ESObject root = new ESObject();
-        PrefabInstance.in(ESGameTestHelpers.blueprintLibrary("bp", ir, exposed))
+        PrefabInstance.in(ESGameTestHelpers.blueprintAssets("bp", ir, exposed).build())
                 .editor(true).adopt(root);
         AnimationBlueprintComponent component = new AnimationBlueprintComponent();
         component.setBlueprintRef("bp");
@@ -831,7 +835,8 @@ public final class ReferenceVariableGameTest {
         // ⚠️ A blueprint name of its own: a binding is cached under (blueprint, skeleton) and shared,
         // and the other tests here call theirs "bp" — whose one reference lane is named "Walk"
         String blueprintRef = "bp_object_override";
-        var library = withTemplate(ESGameTestHelpers.blueprintLibrary(blueprintRef, ir, exposed), id, template);
+        var library = ESGameTestHelpers.blueprintAssets(blueprintRef, ir, exposed)
+                .put(com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.PREFAB, id.toString(), template).build();
         AnimationBlueprintComponent authored = new AnimationBlueprintComponent();
         authored.setBlueprintRef(blueprintRef);
         authored.setSkeletonRef("s");
@@ -863,65 +868,5 @@ public final class ReferenceVariableGameTest {
                         + graph.getRef(lane),
                 graph.getRef(lane) == copiedHand && copiedHand != hand);
         helper.succeed();
-    }
-
-    /** {@code inner}, which also knows one prefab: {@code template} under {@code id}. */
-    private static com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver withTemplate(
-            com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver inner,
-            net.minecraft.resources.ResourceLocation id, ESObject template) {
-        // ⚠️ every method forwarded, the defaults included: a stub that left one to its default
-        // would answer null where the library it wraps has an answer, and the blueprint's exposed
-        // variables are exactly such a default
-        return new com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver() {
-            @Override
-            public com.lowdragmc.entitystudio.core.mesh.Mesh mesh(String ref) {
-                return inner.mesh(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.material.MaterialData material(String ref) {
-                return inner.material(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.clip.Clip clip(String ref) {
-                return inner.clip(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.skeleton.Skeleton skeleton(String ref) {
-                return inner.skeleton(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.clip.BlendSpace blendSpace(String ref) {
-                return inner.blendSpace(ref);
-            }
-
-            @Override
-            public CompoundTag blueprintIr(String ref) {
-                return inner.blueprintIr(ref);
-            }
-
-            @Override
-            public CompoundTag blueprintEventGraph(String ref) {
-                return inner.blueprintEventGraph(ref);
-            }
-
-            @Override
-            public net.minecraft.nbt.ListTag blueprintExposedVariables(String ref) {
-                return inner.blueprintExposedVariables(ref);
-            }
-
-            @Override
-            public ESObject prefabTemplate(net.minecraft.resources.ResourceLocation ref) {
-                return id.equals(ref) ? template : inner.prefabTemplate(ref);
-            }
-
-            @Override
-            public String displayName(String ref) {
-                return inner.displayName(ref);
-            }
-        };
     }
 }

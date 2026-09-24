@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
-import com.lowdragmc.entitystudio.testsupport.EmptyLibrary;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -48,7 +47,7 @@ class PrefabInstanceTreeTest {
     }
 
     private static PrefabInstance adopt(ESObject root) {
-        return PrefabInstance.in(new EmptyLibrary()).adopt(root);
+        return PrefabInstance.in(ESAssets.of()).adopt(root);
     }
 
     // ---- cases ----
@@ -124,7 +123,8 @@ class PrefabInstanceTreeTest {
     void instantiatingClaimsTheCopyRatherThanTheTemplate() {
         ESObject template = rig("character");
         ResourceLocation ref = ResourceLocation.fromNamespaceAndPath("estest", "character");
-        PrefabInstance tree = PrefabInstance.in(new EmptyLibrary.SingleTemplate(ref, template)).instantiate(ref);
+        PrefabInstance tree = PrefabInstance.in(ESAssets.builder().put(ESAssetKinds.PREFAB, ref.toString(), template)
+                .build()).instantiate(ref);
 
         assertNotNull(tree);
         assertWholeTree(tree.root(), tree);
@@ -144,25 +144,25 @@ class PrefabInstanceTreeTest {
         root.addChild(socket);
         Probe probe = socket.addComponent(new Probe());
 
-        assertSame(PrefabAssets.NONE, probe.library(), "unowned resolves nothing");
+        assertSame(ESAssets.NONE, probe.library(), "unowned: no library of its own");
 
         PrefabInstance tree = adopt(root);
         assertSame(tree.assets(), probe.library(), "adopted: the tree's library");
 
         socket.setParent(null, false);
-        assertSame(PrefabAssets.NONE, probe.library(), "detached again: nothing again");
+        assertSame(ESAssets.NONE, probe.library(), "detached again: none again");
     }
 
     // ---- fixtures ----
 
-    /** Exposes the protected resolver so a test can see which library a component would use. */
+    /** Exposes the protected library so a test can see which one a component would use. */
     static final class Probe extends ESComponent {
         @Override
         public String type() {
             return "tree_probe";
         }
 
-        PrefabAssets.Resolver library() {
+        ESAssets library() {
             return assets();
         }
     }

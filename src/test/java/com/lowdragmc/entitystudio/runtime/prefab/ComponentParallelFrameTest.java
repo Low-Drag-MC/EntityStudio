@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
-import com.lowdragmc.entitystudio.testsupport.EmptyLibrary;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -27,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ComponentParallelFrameTest {
 
     private static PrefabInstance adopt(ESObject root) {
-        return PrefabInstance.in(new EmptyLibrary()).adopt(root);
+        return PrefabInstance.in(ESAssets.of()).adopt(root);
     }
 
     // ---- what is declared ----

@@ -371,7 +371,7 @@ public abstract class MeshRendererBase extends ESComponent {
             return;   // unresolved: retry, but not on every call
         }
         resolvedFor = mesh.ref();
-        resolvedMesh = assets().mesh(mesh.ref());
+        resolvedMesh = assets().get(ESAssetKinds.MESH, mesh.ref());
         if (resolvedMesh == null) {
             retry.failed();
             resolvedMaterials = new MaterialData[0];
@@ -388,7 +388,7 @@ public abstract class MeshRendererBase extends ESComponent {
         materialsResolved = true;
         for (int slot = 0; slot < materials.length; slot++) {
             if (materials[slot] != null && !materials[slot].isEmpty()) {
-                resolvedMaterials[slot] = assets().material(materials[slot]);
+                resolvedMaterials[slot] = assets().get(ESAssetKinds.MATERIAL, materials[slot]);
                 if (resolvedMaterials[slot] == null) {
                     materialsResolved = false;
                 }

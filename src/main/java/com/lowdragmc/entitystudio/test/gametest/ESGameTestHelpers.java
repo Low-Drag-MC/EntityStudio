@@ -14,6 +14,10 @@ import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.runtime.animation.ExposedVariables;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
@@ -41,7 +45,6 @@ import net.minecraft.nbt.CompoundTag;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
-import net.minecraft.resources.ResourceLocation;
 
 /**
  * Programmatic graph construction + full-pipeline helpers for animgraph GameTests
@@ -367,61 +370,9 @@ public final class ESGameTestHelpers {
         }
     }
 
-    /**
-     * <b>A library holding exactly one prefab and no assets at all.</b>
-     *
-     * <p>{@code PrefabAssets.Resolver} makes every asset method abstract on purpose — so that adding
-     * one forces every implementer to answer — which means a test that only wants to hand over a
-     * tree has to write eight methods to say "nothing". Three of them had, separately.
-     *
-     * <p>Everything but the template is delegated to {@link PrefabAssets#NONE}, so adding an asset
-     * kind still breaks this one place rather than being silently answered null.
-     */
-    public static com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver oneTree(
-            com.lowdragmc.entitystudio.runtime.prefab.ESObject template) {
-        var none = com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.NONE;
-        return new com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver() {
-            @Override
-            public com.lowdragmc.entitystudio.core.mesh.Mesh mesh(String ref) {
-                return none.mesh(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.material.MaterialData material(String ref) {
-                return none.material(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.clip.Clip clip(String ref) {
-                return none.clip(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.skeleton.Skeleton skeleton(String ref) {
-                return none.skeleton(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.clip.BlendSpace blendSpace(String ref) {
-                return none.blendSpace(ref);
-            }
-
-            @Override
-            public net.minecraft.nbt.CompoundTag blueprintIr(String ref) {
-                return none.blueprintIr(ref);
-            }
-
-            @Override
-            public net.minecraft.nbt.CompoundTag blueprintEventGraph(String ref) {
-                return none.blueprintEventGraph(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.runtime.prefab.ESObject prefabTemplate(
-                    net.minecraft.resources.ResourceLocation ref) {
-                return template;   // Resolver.instantiate deep-copies it
-            }
-        };
+    /** A library holding exactly one prefab, under every name, and no other asset. */
+    public static ESAssets oneTree(com.lowdragmc.entitystudio.runtime.prefab.ESObject template) {
+        return ESAssets.of(AssetSource.of(ESAssetKinds.PREFAB, ref -> template));
     }
 
     /**
@@ -562,9 +513,8 @@ public final class ESGameTestHelpers {
      * test is one the framework never had to deliver anything to.
      *
      * <p>The IR is handed over live and the tree's library is swapped for {@link #clipLibrary()}
-     * afterwards, because a server tree's own resolver answers structure and refuses geometry (which
-     * is the point of {@code ServerPrefabAssets}) — so a graph would have no skeleton to bind to and
-     * no animator would ever be built.
+     * afterwards, because a server tree's own library has no clip or skeleton a test made — so a
+     * graph would have no skeleton to bind to and no animator would ever be built.
      */
     public static com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent
             giveBlueprintReading(net.minecraft.world.entity.Entity entity, String... variables) {
@@ -627,7 +577,7 @@ public final class ESGameTestHelpers {
      */
     public static com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent giveBlueprint(
             net.minecraft.world.entity.Entity entity, AnimationBlueprint blueprint,
-            com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver assets) {
+            ESAssets assets) {
         return giveBlueprint(entity, blueprint, assets, root -> { });
     }
 
@@ -637,7 +587,7 @@ public final class ESGameTestHelpers {
      */
     public static com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent giveBlueprint(
             net.minecraft.world.entity.Entity entity, AnimationBlueprint blueprint,
-            com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver assets,
+            ESAssets assets,
             java.util.function.Consumer<com.lowdragmc.entitystudio.runtime.prefab.ESObject> decorate) {
         return giveBlueprint(entity, blueprint, assets, decorate, true);
     }
@@ -650,14 +600,14 @@ public final class ESGameTestHelpers {
      */
     public static com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent giveBlueprintUnresolved(
             net.minecraft.world.entity.Entity entity, AnimationBlueprint blueprint,
-            com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver assets,
+            ESAssets assets,
             java.util.function.Consumer<com.lowdragmc.entitystudio.runtime.prefab.ESObject> decorate) {
         return giveBlueprint(entity, blueprint, assets, decorate, false);
     }
 
     private static com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent giveBlueprint(
             net.minecraft.world.entity.Entity entity, AnimationBlueprint blueprint,
-            com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver assets,
+            ESAssets assets,
             java.util.function.Consumer<com.lowdragmc.entitystudio.runtime.prefab.ESObject> decorate,
             boolean resolve) {
         CompoundTag ir = com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec.write(
@@ -694,22 +644,29 @@ public final class ESGameTestHelpers {
      * hand-made tree, and a second copy of this would be a second thing to keep in step with the
      * clip names the fixtures compile against.
      */
-    public static com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver clipLibrary() {
-        return clipLibrary(ref -> "a".equals(ref) ? constX("a", "spine", 1f, 1f, true)
-                : constX("b", "spine", 3f, 1f, true));
+    public static ESAssets clipLibrary() {
+        return clipAssets(ESGameTestHelpers::twoClips, ref -> null, ref -> null).build();
     }
 
     /** {@link #clipLibrary()} over the clips a test hands it; the skeleton is {@link #skeleton3()}. */
-    public static com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver clipLibrary(
+    public static ESAssets clipLibrary(
             java.util.function.Function<String, com.lowdragmc.entitystudio.core.clip.Clip> clips) {
-        return clipLibrary(clips, ref -> null);
+        return clipAssets(clips, ref -> null, ref -> null).build();
     }
 
     /** The same, also answering script references — what a notify with an {@code es:script} handler needs. */
-    public static com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver clipLibrary(
+    public static ESAssets clipLibrary(
             java.util.function.Function<String, com.lowdragmc.entitystudio.core.clip.Clip> clips,
             java.util.function.Function<String, CompoundTag> scripts) {
-        return clipLibrary(clips, scripts, ref -> null);
+        return clipAssets(clips, scripts, ref -> null).build();
+    }
+
+    /** The same, also answering montage references — what a {@code Play Montage} node resolves through. */
+    public static ESAssets clipLibrary(
+            java.util.function.Function<String, com.lowdragmc.entitystudio.core.clip.Clip> clips,
+            java.util.function.Function<String, CompoundTag> scripts,
+            java.util.function.Function<String, com.lowdragmc.entitystudio.core.montage.Montage> montages) {
+        return clipAssets(clips, scripts, montages).build();
     }
 
     /**
@@ -717,483 +674,86 @@ public final class ESGameTestHelpers {
      * targets resolves through (doc 31). Named rather than another {@code clipLibrary} overload:
      * two {@code Function<String, ?>} parameters erase to the same signature.
      */
-    public static com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver meshLibrary(
+    public static ESAssets meshLibrary(
             java.util.function.Function<String, com.lowdragmc.entitystudio.core.clip.Clip> clips,
             java.util.function.Function<String, com.lowdragmc.entitystudio.core.mesh.Mesh> meshes) {
-        var inner = clipLibrary(clips);
-        return new com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver() {
-            @Override
-            public com.lowdragmc.entitystudio.core.mesh.Mesh mesh(String ref) {
-                return meshes.apply(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.material.MaterialData material(String ref) {
-                return inner.material(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.clip.Clip clip(String ref) {
-                return inner.clip(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.skeleton.Skeleton skeleton(String ref) {
-                return inner.skeleton(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.clip.BlendSpace blendSpace(String ref) {
-                return inner.blendSpace(ref);
-            }
-
-            @Override
-            public CompoundTag blueprintIr(String ref) {
-                return inner.blueprintIr(ref);
-            }
-
-            @Override
-            public CompoundTag blueprintEventGraph(String ref) {
-                return inner.blueprintEventGraph(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.runtime.prefab.ESObject prefabTemplate(
-                    net.minecraft.resources.ResourceLocation ref) {
-                return inner.prefabTemplate(ref);
-            }
-        };
+        return clipAssets(clips, ref -> null, ref -> null)
+                .source(AssetSource.of(ESAssetKinds.MESH, meshes)).build();
     }
 
-    /** Any resolver, plus gameplay abilities — what a granted ability reference resolves through. */
-    public static com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver withAbilities(
-            com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver inner,
+    /** {@code inner}, plus gameplay abilities — what a granted ability reference resolves through. */
+    public static ESAssets withAbilities(ESAssets inner,
             java.util.function.Function<String, com.lowdragmc.entitystudio.core.ability.AbilityDef> abilities) {
-        return new com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver() {
-            @Override
-            public com.lowdragmc.entitystudio.core.ability.AbilityDef ability(String ref) {
-                return abilities.apply(ref);
-            }
+        return inFrontOf(inner, ESAssetKinds.ABILITY, abilities);
+    }
 
-            @Override
-            public com.lowdragmc.entitystudio.core.effects.EffectDef effect(String ref) {
-                return inner.effect(ref);
-            }
+    /** {@code inner}, plus gameplay effects — what an {@code Apply Effect} node resolves through. */
+    public static ESAssets withEffects(ESAssets inner,
+            java.util.function.Function<String, com.lowdragmc.entitystudio.core.effects.EffectDef> effects) {
+        return inFrontOf(inner, ESAssetKinds.EFFECT, effects);
+    }
 
-            @Override
-            public CompoundTag script(String ref) {
-                return inner.script(ref);
-            }
+    /**
+     * {@code inner}, plus authored damage formulas' graphs. Separate from {@link #withEffects}: a
+     * test that proves an <b>authored</b> formula ran has to be able to say so on its own.
+     */
+    public static ESAssets withCalculations(ESAssets inner,
+            java.util.function.Function<String, CompoundTag> calculations) {
+        return inFrontOf(inner, ESAssetKinds.CALCULATION, calculations);
+    }
 
-            @Override
-            public com.lowdragmc.entitystudio.core.montage.Montage montage(String ref) {
-                return inner.montage(ref);
-            }
+    /** {@code inner}, plus targeting presets. */
+    public static ESAssets withTargetingPresets(ESAssets inner,
+            java.util.function.Function<String, com.lowdragmc.entitystudio.runtime.targeting.TargetingPreset> presets) {
+        return inFrontOf(inner, ESAssetKinds.TARGETING_PRESET, presets);
+    }
 
-            @Override
-            public com.lowdragmc.entitystudio.core.mesh.Mesh mesh(String ref) {
-                return inner.mesh(ref);
-            }
+    /** {@code inner} with {@code kind}'s references asked of {@code lookup} first. */
+    private static <K> ESAssets inFrontOf(ESAssets inner, com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind<K> kind,
+                                          java.util.function.Function<String, ? extends K> lookup) {
+        return ESAssets.builder().source(AssetSource.of(kind, lookup)).source(asSource(inner)).build();
+    }
 
+    /** A whole library as one source — for a test library composed in front of another. */
+    public static AssetSource asSource(ESAssets library) {
+        return new AssetSource() {
+            @Nullable
             @Override
-            public com.lowdragmc.entitystudio.core.material.MaterialData material(String ref) {
-                return inner.material(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.clip.Clip clip(String ref) {
-                return inner.clip(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.skeleton.Skeleton skeleton(String ref) {
-                return inner.skeleton(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.clip.BlendSpace blendSpace(String ref) {
-                return inner.blendSpace(ref);
-            }
-
-            @Override
-            public CompoundTag blueprintIr(String ref) {
-                return inner.blueprintIr(ref);
-            }
-
-            @Override
-            public CompoundTag blueprintEventGraph(String ref) {
-                return inner.blueprintEventGraph(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.runtime.prefab.ESObject prefabTemplate(
-                    net.minecraft.resources.ResourceLocation id) {
-                return inner.prefabTemplate(id);
+            public <T> T find(com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind<T> kind, String ref) {
+                return library.get(kind, ref);
             }
         };
     }
 
     /**
-     * {@link #clipLibrary()} that also answers a <b>saved blueprint</b> — its compiled IR and the
+     * {@link #clipLibrary()} that also holds a <b>saved blueprint</b> — its compiled IR and the
      * exposed variables a component may override.
      *
      * <p>The component's override rows are read from the asset, not from a running graph, so a test
      * that handed it a live IR ({@code setLiveIr}) would skip the path an author actually uses.
      */
-    public static com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver blueprintLibrary(
-            String blueprintRef, CompoundTag ir, net.minecraft.nbt.ListTag exposed) {
-        var inner = clipLibrary();
-        return new com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver() {
-            @Override
-            public com.lowdragmc.entitystudio.core.mesh.Mesh mesh(String ref) {
-                return inner.mesh(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.material.MaterialData material(String ref) {
-                return inner.material(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.clip.Clip clip(String ref) {
-                return inner.clip(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.skeleton.Skeleton skeleton(String ref) {
-                return inner.skeleton(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.clip.BlendSpace blendSpace(String ref) {
-                return inner.blendSpace(ref);
-            }
-
-            @Override
-            public CompoundTag blueprintIr(String ref) {
-                return blueprintRef.equals(ref) ? ir : inner.blueprintIr(ref);
-            }
-
-            @Override
-            public CompoundTag blueprintEventGraph(String ref) {
-                return inner.blueprintEventGraph(ref);
-            }
-
-            @Override
-            public net.minecraft.nbt.ListTag blueprintExposedVariables(String ref) {
-                return blueprintRef.equals(ref) ? exposed : inner.blueprintExposedVariables(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.runtime.prefab.ESObject prefabTemplate(
-                    net.minecraft.resources.ResourceLocation ref) {
-                return inner.prefabTemplate(ref);
-            }
-        };
+    public static ESAssets.Builder blueprintAssets(String blueprintRef, CompoundTag ir, net.minecraft.nbt.ListTag exposed) {
+        CompoundTag asset = new CompoundTag();
+        asset.put(ESAssetKinds.BLUEPRINT_IR_SEGMENT, ir);
+        asset.put(ExposedVariables.SEGMENT, exposed);
+        return clipAssets(ESGameTestHelpers::twoClips, ref -> null, ref -> null)
+                .put(ESAssetKinds.BLUEPRINT, blueprintRef, asset);
     }
 
-    /**
-     * Any resolver, plus gameplay effects — what an {@code Apply Effect} node resolves through.
-     *
-     * <p>A wrapper rather than another {@code clipLibrary} overload: those already collide on
-     * erasure ({@code Function<String, ?>} twice), and adding a third kind would mean a fourth
-     * overload for every combination of the three.
-     */
-    public static com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver withEffects(
-            com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver inner,
-            java.util.function.Function<String, com.lowdragmc.entitystudio.core.effects.EffectDef> effects) {
-        return new com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver() {
-            @Override
-            public com.lowdragmc.entitystudio.core.effects.EffectDef effect(String ref) {
-                return effects.apply(ref);
-            }
-
-            @Override
-            public CompoundTag script(String ref) {
-                return inner.script(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.montage.Montage montage(String ref) {
-                return inner.montage(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.mesh.Mesh mesh(String ref) {
-                return inner.mesh(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.material.MaterialData material(String ref) {
-                return inner.material(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.clip.Clip clip(String ref) {
-                return inner.clip(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.skeleton.Skeleton skeleton(String ref) {
-                return inner.skeleton(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.clip.BlendSpace blendSpace(String ref) {
-                return inner.blendSpace(ref);
-            }
-
-            @Override
-            public CompoundTag blueprintIr(String ref) {
-                return inner.blueprintIr(ref);
-            }
-
-            @Override
-            public CompoundTag blueprintEventGraph(String ref) {
-                return inner.blueprintEventGraph(ref);
-            }
-
-            @Override
-            public CompoundTag calculation(String ref) {
-                return inner.calculation(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.runtime.prefab.ESObject prefabTemplate(
-                    net.minecraft.resources.ResourceLocation id) {
-                return inner.prefabTemplate(id);
-            }
-        };
-    }
-
-    /**
-     * The same, answering {@code es_calculation} references — an authored damage formula's graph.
-     *
-     * <p>⚠️ Wrapped rather than folded into {@link #withEffects}: a test that gives a body an effect
-     * and no formula is the ordinary case, and one that proves an <b>authored</b> formula ran has to
-     * be able to say so on its own.
-     */
-    public static com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver withCalculations(
-            com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver inner,
-            java.util.function.Function<String, CompoundTag> calculations) {
-        return new com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver() {
-            @Override
-            public CompoundTag calculation(String ref) {
-                CompoundTag mine = calculations.apply(ref);
-                return mine != null ? mine : inner.calculation(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.effects.EffectDef effect(String ref) {
-                return inner.effect(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.ability.AbilityDef ability(String ref) {
-                return inner.ability(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.attributes.AttributeSetDef attributeSet(String ref) {
-                return inner.attributeSet(ref);
-            }
-
-            @Override
-            public CompoundTag script(String ref) {
-                return inner.script(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.montage.Montage montage(String ref) {
-                return inner.montage(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.mesh.Mesh mesh(String ref) {
-                return inner.mesh(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.material.MaterialData material(String ref) {
-                return inner.material(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.clip.Clip clip(String ref) {
-                return inner.clip(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.skeleton.Skeleton skeleton(String ref) {
-                return inner.skeleton(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.clip.BlendSpace blendSpace(String ref) {
-                return inner.blendSpace(ref);
-            }
-
-            @Override
-            public CompoundTag blueprintIr(String ref) {
-                return inner.blueprintIr(ref);
-            }
-
-            @Override
-            public CompoundTag blueprintEventGraph(String ref) {
-                return inner.blueprintEventGraph(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.runtime.prefab.ESObject prefabTemplate(
-                    net.minecraft.resources.ResourceLocation id) {
-                return inner.prefabTemplate(id);
-            }
-        };
-    }
-
-    /**
-     * The same, answering {@code es_targeting_preset} references — and forwarding every other kind, so it
-     * can wrap any of the resolvers above.
-     */
-    public static com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver withTargetingPresets(
-            com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver inner,
-            java.util.function.Function<String, com.lowdragmc.entitystudio.runtime.targeting.TargetingPreset> presets) {
-        return new com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver() {
-            @Override
-            public com.lowdragmc.entitystudio.runtime.targeting.TargetingPreset targetingPreset(String ref) {
-                var mine = presets.apply(ref);
-                return mine != null ? mine : inner.targetingPreset(ref);
-            }
-
-            @Override
-            public CompoundTag calculation(String ref) {
-                return inner.calculation(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.effects.EffectDef effect(String ref) {
-                return inner.effect(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.ability.AbilityDef ability(String ref) {
-                return inner.ability(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.attributes.AttributeSetDef attributeSet(String ref) {
-                return inner.attributeSet(ref);
-            }
-
-            @Override
-            public CompoundTag script(String ref) {
-                return inner.script(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.montage.Montage montage(String ref) {
-                return inner.montage(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.mesh.Mesh mesh(String ref) {
-                return inner.mesh(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.material.MaterialData material(String ref) {
-                return inner.material(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.clip.Clip clip(String ref) {
-                return inner.clip(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.skeleton.Skeleton skeleton(String ref) {
-                return inner.skeleton(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.clip.BlendSpace blendSpace(String ref) {
-                return inner.blendSpace(ref);
-            }
-
-            @Override
-            public CompoundTag blueprintIr(String ref) {
-                return inner.blueprintIr(ref);
-            }
-
-            @Override
-            public CompoundTag blueprintEventGraph(String ref) {
-                return inner.blueprintEventGraph(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.runtime.prefab.ESObject prefabTemplate(
-                    net.minecraft.resources.ResourceLocation id) {
-                return inner.prefabTemplate(id);
-            }
-        };
-    }
-
-    /** The same, also answering montage references — what a {@code Play Montage} node resolves through. */
-    public static com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver clipLibrary(
+    /** {@link #clipLibrary} still open, for a test that adds a kind of its own. */
+    public static ESAssets.Builder clipAssets(
             java.util.function.Function<String, com.lowdragmc.entitystudio.core.clip.Clip> clips,
             java.util.function.Function<String, CompoundTag> scripts,
             java.util.function.Function<String, com.lowdragmc.entitystudio.core.montage.Montage> montages) {
-        return new com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver() {
-            @Override
-            public CompoundTag script(String ref) {
-                return scripts.apply(ref);
-            }
+        return ESAssets.builder()
+                .source(AssetSource.of(ESAssetKinds.CLIP, clips))
+                .source(AssetSource.of(ESAssetKinds.SKELETON, ref -> skeleton3()))
+                .source(AssetSource.of(ESAssetKinds.SCRIPT, scripts))
+                .source(AssetSource.of(ESAssetKinds.MONTAGE, montages));
+    }
 
-            @Override
-            public com.lowdragmc.entitystudio.core.montage.Montage montage(String ref) {
-                return montages.apply(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.mesh.Mesh mesh(String ref) {
-                return null;
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.material.MaterialData material(String ref) {
-                return null;
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.clip.Clip clip(String ref) {
-                return clips.apply(ref);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.skeleton.Skeleton skeleton(String ref) {
-                return skeleton3();
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.clip.BlendSpace blendSpace(String ref) {
-                return null;
-            }
-
-            @Override
-            public CompoundTag blueprintIr(String ref) {
-                return null;
-            }
-
-            @Override
-            public CompoundTag blueprintEventGraph(String ref) {
-                return null;
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.runtime.prefab.ESObject prefabTemplate(ResourceLocation ref) {
-                return null;
-            }
-        };
+    private static com.lowdragmc.entitystudio.core.clip.Clip twoClips(String ref) {
+        return "a".equals(ref) ? constX("a", "spine", 1f, 1f, true) : constX("b", "spine", 3f, 1f, true);
     }
 
     // ---- state machines, authored the way the editor authors them

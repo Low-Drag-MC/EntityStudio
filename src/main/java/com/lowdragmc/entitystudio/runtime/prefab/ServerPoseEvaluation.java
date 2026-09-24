@@ -24,5 +24,5 @@ public enum ServerPoseEvaluation {
     WHILE_MONTAGE_PLAYING
     // ALWAYS — the server running the pose graph — is deliberately absent: doc 16 §4.1's argument
     // that two sides evaluating the same graph on different inputs disagree in ways nothing
-    // reconciles still stands. It is technically a matter of opening the IR to ServerPrefabAssets.
+    // reconciles still stands. It is technically a matter of ESAssetKinds.BLUEPRINT_IR not being client-only.
 }

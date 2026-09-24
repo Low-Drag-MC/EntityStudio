@@ -411,9 +411,9 @@ public final class ESEntityRuntime {
             }
             // Both sides build the tree (doc 17 §3'): it is entity data, and a component's
             // replicated state cannot be addressed if the two sides disagree about what is in it.
-            // What differs is the library behind PrefabInstance.forEntity — the server's answers
-            // structure and refuses geometry (ServerPrefabAssets) — and what each side then does
-            // with a component, which is declared where that side lives.
+            // What differs is the library behind PrefabInstance.forEntity — the server's loads no
+            // client-only kind (ESAssets.forServer) — and what each side then does with a
+            // component, which is declared where that side lives.
             Integer wait = retries.get(mount.id());
             if (wait != null && wait > 0) {
                 retries.put(mount.id(), wait - 1);

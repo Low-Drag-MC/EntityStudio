@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAssets;
 import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
@@ -320,7 +321,7 @@ public final class EsAbilityGraphNodes {
             String ref = ctx.getInput(EsEffectNodes.EFFECT_PIN, String.class, "");
             if (activation != null && targets != null && ref != null && !ref.isEmpty()) {
                 AbilitySystemComponent system = activation.system();
-                EffectDef effect = GameplayAssets.effect(system, ref);
+                EffectDef effect = GameplayAssets.get(ESAssetKinds.EFFECT, system, ref);
                 if (effect == null) {
                     ESRpc.warnOnce("apply-to-target-missing:" + ref,
                             "Apply Gameplay Effect To Target found no effect at '{}'", ref);

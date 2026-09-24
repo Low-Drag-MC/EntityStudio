@@ -2,6 +2,10 @@ package com.lowdragmc.entitystudio.runtime.input;
 
 import com.lowdragmc.entitystudio.runtime.input.modifiers.NegateModifier;
 import com.lowdragmc.entitystudio.runtime.input.modifiers.SwizzleModifier;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.LinkedHashMap;
@@ -43,10 +47,22 @@ import java.util.Map;
  * about a path, three layers below anything that mentions input.
  *
  * <p>So they are {@code es_}-prefixed instead. It buys the same thing the namespace did, because
- * shadowing is prevented by {@link InputAssets} looking here first rather than by the spelling.
+ * shadowing is prevented by {@link ESAssets} asking {@link #SOURCE} first rather than by the spelling.
  * {@code BuiltinInputsTest} holds the rule.
  */
 public final class BuiltinInputs {
+
+    /** The built-ins, as the source every library asks before its own. */
+    public static final AssetSource SOURCE = new AssetSource() {
+        @Nullable
+        @Override
+        public <T> T find(ESAssetKind<T> kind, String ref) {
+            if (kind == ESAssetKinds.INPUT_ACTION) {
+                return kind.cast(action(ref));
+            }
+            return kind == ESAssetKinds.INPUT_CONTEXT ? kind.cast(context(ref)) : null;
+        }
+    };
 
     // ---- actions ----
 

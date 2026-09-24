@@ -287,7 +287,7 @@ MUTATIONS = [
     ("*MovementComponentNbtTest*",
      "a mode's rules are never written",
      MOVER,
-     "                modeTransitionTags.put(mode.id(), own);",
+     "            modeTransitionTags.put(mode.id(), own);",
      ""),
 
     ("*MovementComponentNbtTest*",

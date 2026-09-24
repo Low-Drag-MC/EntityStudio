@@ -4,7 +4,7 @@ import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
 import org.jetbrains.annotations.Nullable;
@@ -67,7 +67,7 @@ class PreviewStatsTest {
     /** An object in a tree — the state a preview's objects are actually in. */
     private static ESObject tree(String name) {
         ESObject root = new ESObject(name);
-        PrefabInstance.in(PrefabAssets.NONE).editor(true).adopt(root);
+        PrefabInstance.in(ESAssets.NONE).editor(true).adopt(root);
         return root;
     }
 

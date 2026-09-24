@@ -1,18 +1,13 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
-import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
-import com.lowdragmc.entitystudio.core.material.MaterialData;
-import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
@@ -49,19 +44,12 @@ class AnimationComponentLiveClipTest {
 
     /** Component wired into a one-object tree whose context resolves exactly one skeleton. */
     private static AnimationComponent mounted(@Nullable Clip assetClip) {
-        Skeleton skeleton = oneJoint();
-        PrefabAssets.Resolver resolver = new PrefabAssets.Resolver() {
-            @Nullable @Override public Mesh mesh(String ref) { return null; }
-            @Nullable @Override public MaterialData material(String ref) { return null; }
-            @Nullable @Override public Clip clip(String ref) { return "asset".equals(ref) ? assetClip : null; }
-            @Nullable @Override public Skeleton skeleton(String ref) { return "sk".equals(ref) ? skeleton : null; }
-            @Nullable @Override public BlendSpace blendSpace(String ref) { return null; }
-            @Nullable @Override public CompoundTag blueprintIr(String ref) { return null; }
-            @Nullable @Override public CompoundTag blueprintEventGraph(String ref) { return null; }
-            @Nullable @Override public ESObject prefabTemplate(ResourceLocation ref) { return null; }
-        };
+        ESAssets.Builder library = ESAssets.builder().put(ESAssetKinds.SKELETON, "sk", oneJoint());
+        if (assetClip != null) {
+            library.put(ESAssetKinds.CLIP, "asset", assetClip);
+        }
         ESObject root = new ESObject("Root");
-        PrefabInstance.in(resolver).editor(true).adopt(root);
+        PrefabInstance.in(library.build()).editor(true).adopt(root);
         AnimationComponent component = new AnimationComponent();
         root.addComponent(component);
         component.setSkeletonRef("sk");

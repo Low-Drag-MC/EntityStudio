@@ -3,7 +3,8 @@ package com.lowdragmc.entitystudio.runtime.script;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph;
 import com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -36,11 +37,8 @@ public final class MoveGraphAssets {
      */
     @Nullable
     public static CompiledMoveGraph compiled(@Nullable String ref) {
-        if (ref == null || ref.isEmpty()) {
-            return null;
-        }
-        CompiledMoveGraph graph = PrefabAssets.client().moveGraph(ref);
-        return graph != null ? graph : PrefabAssets.server().moveGraph(ref);
+        CompiledMoveGraph graph = ESAssets.client().get(ESAssetKinds.COMPILED_MOVE_GRAPH, ref);
+        return graph != null ? graph : ESAssets.server().get(ESAssetKinds.COMPILED_MOVE_GRAPH, ref);
     }
 
     /** Whether the reference names a move this side can queue — a built-in, or a graph that compiles. */

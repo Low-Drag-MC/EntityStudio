@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpResourceProviderContainer;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
@@ -50,7 +51,7 @@ import net.minecraft.nbt.Tag;
  */
 public class AnimationBlueprintResource extends Resource<CompoundTag> {
 
-    public static final String IR_TAG = "ir";
+    public static final String IR_TAG = ESAssetKinds.BLUEPRINT_IR_SEGMENT;
     public static final String IR_VERSION_TAG = "irVersion";
     /**
      * The exposed variables, projected for whoever holds the blueprint rather than authors it —

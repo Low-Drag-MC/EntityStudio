@@ -3,7 +3,7 @@ package com.lowdragmc.entitystudio.client.fx;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.UnknownComponent;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
@@ -65,7 +65,7 @@ class FxPlayerComponentTest {
     @Test
     void itMeansToPlayWhetherOrNotThereIsAnythingToPlayInto() {
         ESObject root = new ESObject("Root");
-        PrefabInstance tree = PrefabInstance.in(PrefabAssets.NONE).editor(true).adopt(root);
+        PrefabInstance tree = PrefabInstance.in(ESAssets.NONE).editor(true).adopt(root);
         PhotonFxPlayerComponent player = new PhotonFxPlayerComponent();
         player.setPlayOnEnable(false);
         root.addComponent(player);

@@ -65,9 +65,9 @@ import java.util.Set;
  *
  * <p>A graph's IR stores the <b>name</b>; only a compiled {@code ExprProgram} holds an index. So the
  * layout may be rebuilt whenever the registries grow, and the rule is simply that a program and the
- * frame it reads must come from the same {@link #generation()} — {@code MoveGraphCache} throws its
- * compilations away when that moves. In practice it settles during start-up and never moves again,
- * exactly as {@link ESStateSchema#generation()} describes.
+ * frame it reads must come from the same {@link #generation()} — a side's compiled graphs are
+ * recompiled when that moves ({@code ESAssetKinds.COMPILED_MOVE_GRAPH}). In practice it settles
+ * during start-up and never moves again, exactly as {@link ESStateSchema#generation()} describes.
  */
 public final class MoveGraphContext {
 
@@ -253,8 +253,8 @@ public final class MoveGraphContext {
      * Bumped when the frame's shape changes, which is when a block registers.
      *
      * <p>⚠️ A compiled {@code ExprProgram} holds indices into this layout, so one compiled against
-     * an older generation reads the wrong quantities rather than failing. {@code MoveGraphCache}
-     * compares this and recompiles.
+     * an older generation reads the wrong quantities rather than failing. A side's library compares
+     * this and recompiles ({@code ESAssetKinds.COMPILED_MOVE_GRAPH}).
      */
     public static int generation() {
         return MoveStateBlocks.generation() * 31 + MoveIntentBlocks.generation();

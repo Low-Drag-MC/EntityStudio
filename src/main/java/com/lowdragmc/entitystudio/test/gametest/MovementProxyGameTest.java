@@ -190,7 +190,9 @@ public final class MovementProxyGameTest {
         var template = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("wings");
         template.addComponent(new CharacterMovementComponent());
         var instance = com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance
-                .in(new TemplateOnly(ResourceLocation.parse("estest:wings"), template))
+                .in(com.lowdragmc.entitystudio.runtime.prefab.ESAssets.builder()
+                        .put(com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.PREFAB, "estest:wings", template)
+                        .build())
                 .host(pig)
                 .instantiate(ResourceLocation.parse("estest:wings"));
         assertTrue(helper, "the mounted tree was built", instance != null);
@@ -214,51 +216,6 @@ public final class MovementProxyGameTest {
         assertEq(helper, "which still reads what the host is doing, per second", 4.0f,
                 mounted.horizontalSpeed(), 1e-4f);
         helper.succeed();
-    }
-
-    /** A library with exactly one prefab in it and no assets at all. */
-    private record TemplateOnly(ResourceLocation ref,
-                                com.lowdragmc.entitystudio.runtime.prefab.ESObject template)
-            implements com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver {
-        @Override
-        public com.lowdragmc.entitystudio.core.mesh.Mesh mesh(String r) {
-            return null;
-        }
-
-        @Override
-        public com.lowdragmc.entitystudio.core.material.MaterialData material(String r) {
-            return null;
-        }
-
-        @Override
-        public com.lowdragmc.entitystudio.core.clip.Clip clip(String r) {
-            return null;
-        }
-
-        @Override
-        public com.lowdragmc.entitystudio.core.skeleton.Skeleton skeleton(String r) {
-            return null;
-        }
-
-        @Override
-        public com.lowdragmc.entitystudio.core.clip.BlendSpace blendSpace(String r) {
-            return null;
-        }
-
-        @Override
-        public net.minecraft.nbt.CompoundTag blueprintIr(String r) {
-            return null;
-        }
-
-        @Override
-        public net.minecraft.nbt.CompoundTag blueprintEventGraph(String r) {
-            return null;
-        }
-
-        @Override
-        public com.lowdragmc.entitystudio.runtime.prefab.ESObject prefabTemplate(ResourceLocation r) {
-            return ref.equals(r) ? template : null;
-        }
     }
 
     /**

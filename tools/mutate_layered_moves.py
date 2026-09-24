@@ -614,8 +614,7 @@ GAMETEST_MUTATIONS = [
 UITEST_MUTATIONS = [
     ("the Move Graph row is the plain library picker, so no built-in can be picked",
      "src/main/java/com/lowdragmc/entitystudio/gui/editor/resource/EditorAssetBridge.java",
-     "        AssetPickers.registerRow(ESAssetKinds.MOVE_GRAPH,\n"
-     "                com.lowdragmc.entitystudio.gui.editor.configurator.MoveGraphRefConfigurator::new);\n",
+     "        AssetPickers.registerRow(ESAssetKinds.MOVE_GRAPH, MoveGraphRefConfigurator::new);\n",
      ""),
 
     ("the Built-in branch offers nothing",

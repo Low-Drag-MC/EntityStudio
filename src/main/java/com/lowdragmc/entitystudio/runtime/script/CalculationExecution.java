@@ -24,9 +24,9 @@ public final class CalculationExecution implements Executions.Execution {
 
     private final String ref;
     /**
-     * ⚠️ Kept so that an edit is noticed. A resolver hands back the <b>same instance</b> for the
-     * same reference until the file changes (the {@code PrefabAssets.Resolver} contract), so a
-     * different instance means somebody saved, and the runner has to be rebuilt.
+     * ⚠️ Kept so that an edit is noticed. A library hands back the <b>same instance</b> for the
+     * same reference until the file changes (the {@code AssetSource} contract), so a different
+     * instance means somebody saved, and the runner has to be rebuilt.
      *
      * <p>⚠️⚠️ This is the whole <b>payload</b>, not the graph inside it — identity is what the cache
      * compares, and the nested graph is a fresh object on every {@code getCompound}.

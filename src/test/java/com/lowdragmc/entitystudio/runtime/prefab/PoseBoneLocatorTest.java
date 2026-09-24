@@ -1,19 +1,13 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
-import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
-import com.lowdragmc.entitystudio.core.material.MaterialData;
-import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.notify.BoneLocator;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
@@ -42,17 +36,8 @@ class PoseBoneLocatorTest {
                 Clip.NO_NOTIFIES, null);
     }
 
-    private static PrefabAssets.Resolver library(Skeleton skeleton) {
-        return new PrefabAssets.Resolver() {
-            @Nullable @Override public Mesh mesh(String ref) { return null; }
-            @Nullable @Override public MaterialData material(String ref) { return null; }
-            @Nullable @Override public Clip clip(String ref) { return null; }
-            @Nullable @Override public Skeleton skeleton(String ref) { return "sk".equals(ref) ? skeleton : null; }
-            @Nullable @Override public BlendSpace blendSpace(String ref) { return null; }
-            @Nullable @Override public CompoundTag blueprintIr(String ref) { return null; }
-            @Nullable @Override public CompoundTag blueprintEventGraph(String ref) { return null; }
-            @Nullable @Override public ESObject prefabTemplate(ResourceLocation ref) { return null; }
-        };
+    private static ESAssets library(Skeleton skeleton) {
+        return ESAssets.builder().put(ESAssetKinds.SKELETON, "sk", skeleton).build();
     }
 
     @Test

@@ -6,7 +6,7 @@ import org.jetbrains.annotations.Nullable;
  * How the solver finds a compiled movement graph by reference — {@code MontageAssets} for movement.
  *
  * <p>An interface handed in through {@link com.lowdragmc.entitystudio.core.movement.MoveEnv} rather
- * than a lookup reached for from here, for the reason {@code PrefabAssets} gives at length: the two
+ * than a lookup reached for from here, for the reason {@code ESAssets} gives: the two
  * sides of a single-player world deliberately answer differently, and a static resolver cannot
  * express that. It also keeps {@code core} free of the editor's library, which is what the
  * architecture guard enforces.

@@ -562,7 +562,7 @@ public final class EsTargetDataNodes {
         if (context == null || context.tree() == null || ref == null || ref.isEmpty()) {
             return null;
         }
-        TargetingPreset preset = context.tree().assets().targetingPreset(ref);
+        TargetingPreset preset = context.tree().assets().get(ESAssetKinds.TARGETING_PRESET, ref);
         if (preset == null) {
             ESRpc.warnOnce("targeting-preset-missing:" + ref,
                     "{} names a targeting preset the library cannot resolve: '{}'", what, ref);

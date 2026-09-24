@@ -23,6 +23,7 @@ import com.lowdragmc.entitystudio.runtime.combat.AttackActions;
 import com.lowdragmc.entitystudio.runtime.combat.AttackInfo;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.combat.HitEvents;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
@@ -214,7 +215,8 @@ public class AbilityTargetGameTest {
         ticks(2, caster.pig);
         float stamina = caster.system.attribute(AttributeSets.STAMINA);
         int handle = caster.system.grantAbility(
-                com.lowdragmc.entitystudio.runtime.ability.GameplayAssets.ability(caster.system, ABILITY_REF), 1);
+                com.lowdragmc.entitystudio.runtime.ability.GameplayAssets.get(ESAssetKinds.ABILITY, caster.system,
+                        ABILITY_REF), 1);
         assertTrue(helper, "it can afford the swing and starts", caster.system.tryActivateAbility(handle));
         ticks(5, caster.pig);
         assertEq(helper, "⭐ a swing that has hit nothing has cost nothing", stamina,
@@ -280,7 +282,8 @@ public class AbilityTargetGameTest {
         Body target = body(helper, new BlockPos(3, 2, 3));
         ticks(2, caster.pig);
         int handle = caster.system.grantAbility(
-                com.lowdragmc.entitystudio.runtime.ability.GameplayAssets.ability(caster.system, ABILITY_REF), 1);
+                com.lowdragmc.entitystudio.runtime.ability.GameplayAssets.get(ESAssetKinds.ABILITY, caster.system,
+                        ABILITY_REF), 1);
         assertTrue(helper, "it starts", caster.system.tryActivateAbility(handle));
         ticks(2, caster.pig);
 
@@ -337,7 +340,7 @@ public class AbilityTargetGameTest {
         ticks(2, plain.pig, turned.pig);
         for (Body body : List.of(plain, turned)) {
             int handle = body.system.grantAbility(com.lowdragmc.entitystudio.runtime.ability.GameplayAssets
-                    .ability(body.system, ABILITY_REF), 1);
+                    .get(ESAssetKinds.ABILITY, body.system, ABILITY_REF), 1);
             assertTrue(helper, "it starts", body.system.tryActivateAbility(handle));
         }
         ticks(2, plain.pig, turned.pig);
@@ -384,7 +387,7 @@ public class AbilityTargetGameTest {
                 AbilitySettings.of(null, null, null, null, null, COST, COOLDOWN), false);
         ticks(2, body.pig);
         int handle = body.system.grantAbility(com.lowdragmc.entitystudio.runtime.ability.GameplayAssets
-                .ability(body.system, ABILITY_REF), 1);
+                .get(ESAssetKinds.ABILITY, body.system, ABILITY_REF), 1);
         List<String> heard = new ArrayList<>();
         Runnable stop = body.system.onAbilityCommitted(spec -> heard.add(spec.def().id()));
         float stamina = body.system.attribute(AttributeSets.STAMINA);
@@ -450,7 +453,7 @@ public class AbilityTargetGameTest {
         Entity visitor = pig(helper, new BlockPos(11, 2, 11));
         ticks(3, body.pig, visitor);
         int handle = body.system.grantAbility(com.lowdragmc.entitystudio.runtime.ability.GameplayAssets
-                .ability(body.system, ABILITY_REF), 1);
+                .get(ESAssetKinds.ABILITY, body.system, ABILITY_REF), 1);
         assertTrue(helper, "it starts", body.system.tryActivateAbility(handle));
         ticks(3, body.pig, visitor);
         assertEq(helper, "nothing has come near", 0f, marks(body), EPS);

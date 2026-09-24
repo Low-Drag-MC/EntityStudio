@@ -16,6 +16,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -52,7 +53,7 @@ public class AnimationBlueprint {
     public static final String PREVIEW_PREFAB_TAG = "previewPrefab";
     public static final String TARGET_SKELETON_TAG = "targetSkeleton";
     public static final String ROOT_MOTION_MODE_TAG = "rootMotionMode";
-    public static final String EVENT_TAG = "event";
+    public static final String EVENT_TAG = ESAssetKinds.BLUEPRINT_EVENT_SEGMENT;
     public static final String LAYERS_TAG = "layers";
 
     private static final String DEFAULT_VARIABLE_NAME = "NewVar";

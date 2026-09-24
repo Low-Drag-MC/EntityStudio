@@ -11,7 +11,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.EntityItemSlot;
 import com.lowdragmc.entitystudio.runtime.prefab.InventoryRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ItemRendererBase;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -130,7 +130,7 @@ public class ItemRenderScenario implements UIScenario {
                     ESObject detached = new ESObject("Detached");
                     var worn = new InventoryRendererComponent();
                     detached.addComponent(worn);
-                    var tree = PrefabInstance.in(PrefabAssets.NONE).adopt(detached);
+                    var tree = PrefabInstance.in(ESAssets.NONE).adopt(detached);
                     try {
                         ctx.log("host of a detached world tree: " + VanillaDrawing.hostFor(worn));
                         return VanillaDrawing.hostFor(worn) == null

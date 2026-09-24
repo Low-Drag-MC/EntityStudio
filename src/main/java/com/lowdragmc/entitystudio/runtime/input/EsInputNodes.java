@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.input;
 
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
@@ -400,7 +401,7 @@ public final class EsInputNodes {
         if (actionRef == null || actionRef.isEmpty()) {
             return InputValueType.AXIS1;
         }
-        InputActionDef action = InputAssets.action(actionRef);
+        InputActionDef action = ESAssets.client().get(ESAssetKinds.INPUT_ACTION, actionRef);
         return action == null ? InputValueType.AXIS1 : action.valueType();
     }
 

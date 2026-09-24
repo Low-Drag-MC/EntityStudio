@@ -1583,7 +1583,7 @@ public class ScriptComponent extends ESComponent
         if (owner == null || owner.tree() == null) {
             return runner;   // not on a tree yet: whatever was last resolved, or nothing
         }
-        CompoundTag tag = assets().script(ref);
+        CompoundTag tag = assets().get(ESAssetKinds.SCRIPT, ref);
         // Identity, not equality: the library hands out a new tag when an asset is saved over, which
         // is how a component notices an edit without diffing anything. Same trick
         // AnimationBlueprintComponent uses on the blueprint's IR.

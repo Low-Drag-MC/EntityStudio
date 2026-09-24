@@ -2,7 +2,7 @@ package com.lowdragmc.entitystudio.client.fx;
 
 import com.lowdragmc.entitystudio.core.notify.BoneLocator;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -33,7 +33,7 @@ class BoneAnchorTest {
 
     private static ESObject bodyAt(float x) {
         ESObject root = new ESObject("Root");
-        PrefabInstance.in(PrefabAssets.NONE).editor(true).adopt(root);
+        PrefabInstance.in(ESAssets.NONE).editor(true).adopt(root);
         root.transform().localPosition().set(x, 0f, 0f);
         return root;
     }

@@ -8,8 +8,6 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph;
 import com.lowdragmc.entitystudio.core.movement.graph.MoveGraphContext;
-import com.lowdragmc.entitystudio.core.movement.layered.FinishVelocity;
-import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -17,86 +15,29 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * <b>A movement graph asset, compiled once and shared</b> — what both sides' resolvers answer with.
+ * <b>A movement graph asset, compiled</b> — how {@code ESAssetKinds.COMPILED_MOVE_GRAPH} is derived,
+ * once per asset instance per side and shared by every body running it, the way Unreal's
+ * {@code ULayeredMoveLogic} is one object behind every activation.
  *
- * <p>Unreal's {@code ULayeredMoveLogic} is one object behind every activation of it; this is that
- * object's cache. A resolver compiling per call would compile once per mover per tick, and a graph
- * is a compiler run over a node set — not something to do twenty times a second.
+ * <p>⚠️ It reads the {@code ir} segment, never the editor's node models, which is what lets a
+ * <b>dedicated server</b> run an authored move at all. The same split an Animation Blueprint has
+ * (design doc 07 §7).
  *
- * <h2>⚠️ It reads the IR, never the document</h2>
- *
- * <p>The asset carries both: the editor's node models and the {@code ir} segment translated from
- * them. Only the second is read here, which is what lets a <b>dedicated server</b> run an authored
- * move at all — it has no editor, no toolkit graph models and no reason to have any. The same split
- * an Animation Blueprint already has (design doc 07 §7).
- *
- * <p>⚠️ Keyed by the asset tag's identity rather than by its reference. Re-saving an asset in the
- * editor produces a new tag, so a cache keyed by name would go on running the graph the author had
- * before the edit — which is the shape of "my change did nothing".
+ * <p>⚠️⚠️ A compiled program holds <b>indices</b> into {@link MoveGraphContext}, whose layout grows
+ * when a movement block registers — on class load, possibly long after the first compile. So the kind
+ * is {@code invalidatedBy(MoveGraphContext::generation)}: a program kept across that would read
+ * whatever now lives at the index it remembers.
  */
-public final class MoveGraphCache {
+public final class MoveGraphAssetCompiler {
 
-    private final Map<CompoundTag, CompiledMoveGraph> compiled = new ConcurrentHashMap<>();
-
-    /**
-     * Assets that did not compile.
-     *
-     * <p>⚠️⚠️ A second set, because {@code computeIfAbsent} <b>does not store a null result</b> —
-     * so "said once per asset" was not true of the one case that says anything: a graph with an
-     * authoring error was recompiled, and its whole error list re-logged, on <i>every</i> call.
-     * {@code MoveGraphAssets.compiled} asks both the client and the server library, so a melee
-     * script naming a broken graph printed two full error dumps per swing.
-     */
-    private final Set<CompoundTag> failed = ConcurrentHashMap.newKeySet();
-
-    /**
-     * The frame layout everything in {@link #compiled} was compiled against.
-     *
-     * <p>⚠️⚠️ A compiled program holds <b>indices</b> into {@code MoveGraphContext}, and that layout
-     * grows when a movement block registers — which happens on class load, so it can happen long
-     * after the first graph compiled. A program kept across that reads whatever now lives at the
-     * index it remembers: not a crash, a graph quietly reading the wrong quantity.
-     */
-    private volatile int generation = MoveGraphContext.generation();
-
-    /** The compiled form of this asset, or null when it does not compile — said once per asset. */
-    @Nullable
-    public CompiledMoveGraph get(String ref, @Nullable CompoundTag asset) {
-        if (asset == null) {
-            return null;
-        }
-        int current = MoveGraphContext.generation();
-        if (current != generation) {
-            // ⚠️ Said out loud: it invalidates every compilation, and after start-up it should
-            // never happen — the same reasoning ESStateSchema.generation() gives for logging its own
-            EntityStudio.LOGGER.info("[es] a movement block registered, so the frame layout grew — "
-                    + "recompiling {} movement graph(s)", compiled.size());
-            compiled.clear();
-            failed.clear();
-            generation = current;
-        }
-        if (failed.contains(asset)) {
-            return null;   // already tried, already said so
-        }
-        CompiledMoveGraph graph = compiled.computeIfAbsent(asset, tag -> compile(ref, tag));
-        if (graph == null) {
-            failed.add(asset);
-        }
-        return graph;
+    private MoveGraphAssetCompiler() {
     }
 
-    public void clear() {
-        compiled.clear();
-        failed.clear();
-    }
-
+    /** The compiled form of this asset, or null when it does not compile — said, with the reasons. */
     @Nullable
-    private static CompiledMoveGraph compile(String ref, CompoundTag asset) {
+    public static CompiledMoveGraph compile(String ref, CompoundTag asset) {
         if (!(asset.get("ir") instanceof CompoundTag irTag)) {
             EntityStudio.LOGGER.warn("[es] the movement graph '{}' has no compiled segment — it was "
                     + "saved by an editor that could not translate it", ref);

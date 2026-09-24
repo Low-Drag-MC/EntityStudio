@@ -1,12 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.clip.BlendSpace;
-import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.material.MaterialData;
-import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
-import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
@@ -15,8 +10,11 @@ import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
 import com.lowdragmc.entitystudio.runtime.script.EsMovementNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
@@ -104,14 +102,18 @@ public final class MovementImpactGameTest {
     }
 
     /** One prefab: a mover and the script that answers its impacts, on the same root. */
-    private record Library(CompoundTag script) implements PrefabAssets.Resolver {
+    private record Library(CompoundTag script) implements AssetSource {
 
         @Nullable
         @Override
-        public ESObject prefabTemplate(ResourceLocation ref) {
-            if (!PREFAB.equals(ref)) {
-                return null;
+        public <T> T find(ESAssetKind<T> kind, String ref) {
+            if (kind == ESAssetKinds.PREFAB) {
+                return kind.cast(PREFAB.toString().equals(ref) ? template() : null);
             }
+            return kind == ESAssetKinds.SCRIPT && SCRIPT_REF.equals(ref) ? kind.cast(script) : null;
+        }
+
+        private ESObject template() {
             ESObject root = new ESObject("Root");
             root.addComponent(new CharacterMovementComponent());
             ScriptComponent component = new ScriptComponent();
@@ -119,60 +121,12 @@ public final class MovementImpactGameTest {
             root.addComponent(component);
             return root;
         }
-
-        @Nullable
-        @Override
-        public CompoundTag script(String ref) {
-            return SCRIPT_REF.equals(ref) ? script : null;
-        }
-
-        @Nullable
-        @Override
-        public Mesh mesh(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public MaterialData material(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public Clip clip(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public Skeleton skeleton(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public BlendSpace blendSpace(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public CompoundTag blueprintIr(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public CompoundTag blueprintEventGraph(String ref) {
-            return null;
-        }
     }
 
     private static StudioEntity body(GameTestHelper helper, int x, int z) {
         ESGameTestHelpers.buildFloor(helper);
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(x, 3, z));
-        PrefabAssets.installServer(new Library(script()));
+        ESAssets.installServer(ESAssets.of(new Library(script())));
         IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
         ESLevelRuntime.tick(entity);
         return entity;
@@ -317,7 +271,7 @@ public final class MovementImpactGameTest {
     public static void landingIsReportedAndSaysSo(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 8, 1));
-        PrefabAssets.installServer(new Library(script()));
+        ESAssets.installServer(ESAssets.of(new Library(script())));
         IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
         ESLevelRuntime.tick(entity);
         ScriptComponent script = scriptOf(helper, entity);

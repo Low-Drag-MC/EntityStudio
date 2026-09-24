@@ -44,7 +44,7 @@ public class AssetRefAccessor extends TypesAccessor<AssetRef> {
         // arbitrary — the annotation is what makes the row right, and this only decides which
         // library such a field browses. It used to be PREFAB, which stopped meaning anything when
         // prefabs became the editor's document rather than a browsable resource.
-        ESAssetKind kind = field != null && field.isAnnotationPresent(ESAssetRef.class)
+        ESAssetKind<?> kind = field != null && field.isAnnotationPresent(ESAssetRef.class)
                 ? ESAssetKinds.byId(field.getAnnotation(ESAssetRef.class).value())
                 : null;
         if (kind == null) {

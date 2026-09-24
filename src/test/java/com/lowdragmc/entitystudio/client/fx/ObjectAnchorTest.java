@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.client.fx;
 
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -19,7 +19,7 @@ class ObjectAnchorTest {
         ESObject root = new ESObject("Root");
         ESObject child = new ESObject("Child");
         root.addChild(child);
-        PrefabInstance.in(PrefabAssets.NONE).editor(true).adopt(root);
+        PrefabInstance.in(ESAssets.NONE).editor(true).adopt(root);
         root.transform().localPosition().set(10f, 0f, 0f);
         child.transform().localPosition().set(0f, 1f, 0f);
 
@@ -34,7 +34,7 @@ class ObjectAnchorTest {
     @Test
     void aDestroyedTreeAnswersNothing() {
         ESObject root = new ESObject("Root");
-        PrefabInstance tree = PrefabInstance.in(PrefabAssets.NONE).editor(true).adopt(root);
+        PrefabInstance tree = PrefabInstance.in(ESAssets.NONE).editor(true).adopt(root);
         ObjectAnchor anchor = new ObjectAnchor(root);
         assertTrue(anchor.alive());
         tree.destroy();

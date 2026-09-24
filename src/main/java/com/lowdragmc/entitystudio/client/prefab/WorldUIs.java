@@ -1,7 +1,8 @@
 package com.lowdragmc.entitystudio.client.prefab;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIBlendMode;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
@@ -585,7 +586,7 @@ public final class WorldUIs {
                 sourceCheckCountdown = SOURCE_CHECK_FRAMES;
                 resolvedRef = ref;
                 WorldUIProviders.Factory factory = WorldUIProviders.find(ref);
-                resolvedSource = factory != null ? factory : PrefabAssets.client().uiTemplate(ref);
+                resolvedSource = factory != null ? factory : ESAssets.client().get(ESAssetKinds.UI, ref);
             }
             return resolvedSource;
         }
@@ -608,9 +609,9 @@ public final class WorldUIs {
                 return null;
             }
             failedSource = null;
-            // ⚠️ Identity, not equality — see PrefabAssets.Resolver#uiTemplate. A resolver that
-            // handed back a fresh copy each call would land here every check and rebuild the whole
-            // interface, losing every bit of state an element holds.
+            // ⚠️ Identity, not equality — see AssetSource. A source that handed back a fresh copy
+            // each call would land here every check and rebuild the whole interface, losing every bit
+            // of state an element holds.
             if (modularUI == null || builtFrom != source) {
                 build(source);
             } else if (laidOutWidth != component.drawWidth() || laidOutHeight != component.drawHeight()

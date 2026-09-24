@@ -18,6 +18,7 @@ import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.combat.HitEvents;
 import com.lowdragmc.entitystudio.runtime.combat.PlainBodyEffects;
 import com.lowdragmc.entitystudio.runtime.combat.UnknownAttackAction;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -253,7 +254,7 @@ public class HitEffectGameTest {
         Fixture attacker = attacker(helper);
         Fixture victim = victim(helper);
         assertTrue(helper, "the victim's library has no idea what this effect is",
-                victim.tree.assets().effect(STRIKE) == null);
+                victim.tree.assets().get(ESAssetKinds.EFFECT, STRIKE) == null);
         float before = ((LivingEntity) victim.pig).getHealth();
 
         land(hit(attacker, victim.pig, doing(STRIKE, 4f)));

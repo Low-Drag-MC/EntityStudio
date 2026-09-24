@@ -1,8 +1,9 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.gui.editor.configurator.UIRefConfigurator;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIFacing;
@@ -95,8 +96,8 @@ public class WorldUITemplateScenario implements UIScenario {
                 // another frame": a lookup that handed back a fresh copy would rebuild the whole
                 // interface at every check, once a second, losing whatever its elements held.
                 .check("the library hands back one instance for it, however often it is asked", ctx -> {
-                    UITemplate first = PrefabAssets.client().uiTemplate(ref(ctx));
-                    UITemplate second = PrefabAssets.client().uiTemplate(ref(ctx));
+                    UITemplate first = ESAssets.client().get(ESAssetKinds.UI, ref(ctx));
+                    UITemplate second = ESAssets.client().get(ESAssetKinds.UI, ref(ctx));
                     ctx.log("resolved " + ref(ctx) + " to " + first + " and " + second);
                     return first != null && first == second;
                 });

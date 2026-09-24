@@ -12,11 +12,17 @@ import com.lowdragmc.entitystudio.core.movement.MovementMode;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
+import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.nbt.CompoundTag;
@@ -645,22 +651,34 @@ public final class MovementGameTest {
         helper.succeed();
     }
 
-    /** Moving must not make the server read an asset — doc 16 §4.1, asserted rather than assumed. */
+    /**
+     * Moving must not make the server read an asset — doc 16 §4.1, asserted rather than assumed.
+     *
+     * <p>⚠️ The counter sits in the library the tree was built with. {@code spawnMover} installs its
+     * own, so a counter installed around it counted a library nothing asked and was zero whatever
+     * moving did.
+     */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void movingResolvesNoAssets(GameTestHelper helper) {
-        PrefabAssets.Resolver previous = PrefabAssets.server();
-        CountingResolver counting = new CountingResolver();
-        PrefabAssets.installServer(counting);
+        ESAssets previous = ESAssets.server();
+        CountingSource counting = new CountingSource();
+        ESAssets.installServer(ESAssets.of(counting, MoverPrefabs.source(mover -> {
+        })));
         try {
-            StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
+            ESGameTestHelpers.buildFloor(helper);
+            StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
+            IESEntity.of(entity).addESMount(new ESMount(MoverPrefabs.MOUNT, MoverPrefabs.REF, ESMountFlags.CONTROL_ONLY));
+            ESGameTestHelpers.tick(entity);
+            assertTrue(helper, "the mover was built from this library", entity.movement() != null
+                    && counting.prefabs > 0);
             for (int i = 0; i < TICKS_BEFORE_THE_WALL; i++) {
                 entity.movement().addInputVector(0f, 0f, 1f);
                 ESGameTestHelpers.tick(entity);
             }
             assertEq(helper, "the server resolved no assets while moving", 0, counting.calls);
         } finally {
-            PrefabAssets.installServer(previous);
+            ESAssets.installServer(previous);
         }
         helper.succeed();
     }
@@ -1075,55 +1093,18 @@ public final class MovementGameTest {
         }
     };
 
-    /** Counts every asset lookup, so "the server touched nothing" is observable. */
-    private static final class CountingResolver implements PrefabAssets.Resolver {
+    /** Counts every asset lookup but the prefab's, so "the server touched nothing" is observable. */
+    private static final class CountingSource implements AssetSource {
         int calls;
+        int prefabs;
 
         @Override
-        public com.lowdragmc.entitystudio.core.mesh.Mesh mesh(String ref) {
-            calls++;
-            return null;
-        }
-
-        @Override
-        public com.lowdragmc.entitystudio.core.material.MaterialData material(String ref) {
-            calls++;
-            return null;
-        }
-
-        @Override
-        public com.lowdragmc.entitystudio.core.clip.Clip clip(String ref) {
-            calls++;
-            return null;
-        }
-
-        @Override
-        public com.lowdragmc.entitystudio.core.skeleton.Skeleton skeleton(String ref) {
-            calls++;
-            return null;
-        }
-
-        @Override
-        public com.lowdragmc.entitystudio.core.clip.BlendSpace blendSpace(String ref) {
-            calls++;
-            return null;
-        }
-
-        @Override
-        public net.minecraft.nbt.CompoundTag blueprintIr(String ref) {
-            calls++;
-            return null;
-        }
-
-        @Override
-        public net.minecraft.nbt.CompoundTag blueprintEventGraph(String ref) {
-            calls++;
-            return null;
-        }
-
-        @Override
-        public com.lowdragmc.entitystudio.runtime.prefab.ESObject prefabTemplate(ResourceLocation ref) {
-            calls++;
+        public <T> T find(ESAssetKind<T> kind, String ref) {
+            if (kind == ESAssetKinds.PREFAB) {
+                prefabs++;
+            } else {
+                calls++;
+            }
             return null;
         }
     }

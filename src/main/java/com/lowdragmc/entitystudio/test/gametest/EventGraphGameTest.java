@@ -987,9 +987,8 @@ public final class EventGraphGameTest {
         helper.succeed();
     }
 
-    /** A resolver with exactly the two assets this component needs and nothing else. */
     /** A library with the two clips and the skeleton these tests use, and nothing else. */
-    private static com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver fixedAssets() {
+    private static com.lowdragmc.entitystudio.runtime.prefab.ESAssets fixedAssets() {
         return ESGameTestHelpers.clipLibrary();
     }
 

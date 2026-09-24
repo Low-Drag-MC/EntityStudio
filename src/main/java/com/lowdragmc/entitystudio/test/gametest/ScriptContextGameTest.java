@@ -16,8 +16,11 @@ import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.notify.ScriptNotify;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsPrefabNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
@@ -179,7 +182,7 @@ public final class ScriptContextGameTest {
     public static void anExposedVariableIsTheInstancesToSet(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
-        PrefabAssets.installServer(new Library(exposedScript()));
+        installServer(new Library(exposedScript()));
         IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
         ESLevelRuntime.tick(entity);
         ScriptComponent component = scriptOf(helper, entity);
@@ -205,7 +208,7 @@ public final class ScriptContextGameTest {
 
         // a second body whose script component is rebuilt from that NBT starts with the value in place
         StudioEntity rebuilt = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 2, 3));
-        PrefabAssets.installServer(new Library(exposedScript(), saved));
+        installServer(new Library(exposedScript(), saved));
         IESEntity.of(rebuilt).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
         ESLevelRuntime.tick(rebuilt);
         ScriptComponent second = scriptOf(helper, rebuilt);
@@ -267,7 +270,7 @@ public final class ScriptContextGameTest {
     public static void anExposedObjectVariableIsAReferenceIntoTheTree(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
-        PrefabAssets.installServer(new Library(referenceScript()));
+        installServer(new Library(referenceScript()));
         IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
         ESLevelRuntime.tick(entity);
         ScriptComponent component = scriptOf(helper, entity);
@@ -343,7 +346,7 @@ public final class ScriptContextGameTest {
         ESObject templateWeapon = new ESObject("weapon");
         // a live component to author the saved NBT with: a reference to the template's weapon
         StudioEntity author = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
-        PrefabAssets.installServer(new Library(referenceScript()));
+        installServer(new Library(referenceScript()));
         IESEntity.of(author).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
         ESLevelRuntime.tick(author);
         ScriptComponent authoring = scriptOf(helper, author);
@@ -351,7 +354,7 @@ public final class ScriptContextGameTest {
         CompoundTag saved = authoring.serialize();
 
         StudioEntity instance = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(4, 2, 4));
-        PrefabAssets.installServer(new Library(referenceScript(), saved, root -> root.addChild(templateWeapon), null));
+        installServer(new Library(referenceScript(), saved, root -> root.addChild(templateWeapon), null));
         IESEntity.of(instance).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
         ESLevelRuntime.tick(instance);
         ScriptComponent component = scriptOf(helper, instance);
@@ -379,9 +382,9 @@ public final class ScriptContextGameTest {
         // the brain's script goes into the library first: the root's script is authored against
         // it — its Set Script Variable names the asset, and the value pin's type comes from there
         CompoundTag brainTag = brainScript();
-        PrefabAssets.installServer(new Library(new CompoundTag(), null, null, brainTag));
+        installServer(new Library(new CompoundTag(), null, null, brainTag));
         CompoundTag cross = crossScript();
-        PrefabAssets.installServer(new Library(cross, null, null, brainTag));
+        installServer(new Library(cross, null, null, brainTag));
         IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
         ESLevelRuntime.tick(entity);
         ScriptComponent root = scriptOf(helper, entity);
@@ -429,7 +432,7 @@ public final class ScriptContextGameTest {
     public static void theLatentNodesWaitOnTheTreesTimersAndComeBackOnATick(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
-        PrefabAssets.installServer(new Library(latentScript()));
+        installServer(new Library(latentScript()));
         IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
         ESLevelRuntime.tick(entity);   // tick 1: Begin Play arms the 0.3 s delay and the next-tick one
         ScriptComponent root = scriptOf(helper, entity);
@@ -549,7 +552,7 @@ public final class ScriptContextGameTest {
     public static void aChainADelayResumesReadsWhatItsEntryPublishedLast(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
-        PrefabAssets.installServer(new Library(retentionScript()));
+        installServer(new Library(retentionScript()));
         IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
         ESLevelRuntime.tick(entity);
         ScriptComponent root = scriptOf(helper, entity);
@@ -611,7 +614,7 @@ public final class ScriptContextGameTest {
     public static void aCustomEventDeclaresTypedParametersAndItsCallersPassThemByName(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
-        PrefabAssets.installServer(new Library(typedEventScript()));
+        installServer(new Library(typedEventScript()));
         IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
         ESLevelRuntime.tick(entity);   // tick 1: Begin Play calls hit(3, "x") and sets the 0.1 s timer for hit(7, "t")
         ScriptComponent root = scriptOf(helper, entity);
@@ -878,7 +881,7 @@ public final class ScriptContextGameTest {
         GraphAuthoring.setOption(call, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.SCRIPT_OPTION, SCRIPT_REF);
         GraphAuthoring.setOption(call, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.EVENT_OPTION, "hit");
         CompoundTag saved = model.serializeNBT(Platform.getFrozenRegistry());
-        PrefabAssets.installServer(new Library(saved));
+        installServer(new Library(saved));
 
         var declared = com.lowdragmc.entitystudio.runtime.script.ScriptAssets.customEvents(SCRIPT_REF);
         assertTrue(helper, "the script's declarations are read, once: " + declared,
@@ -996,7 +999,7 @@ public final class ScriptContextGameTest {
         ESGameTestHelpers.buildFloor(helper);
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
         CompoundTag brainTag = brainScript();
-        PrefabAssets.installServer(new Library(new CompoundTag(), null, null, brainTag));
+        installServer(new Library(new CompoundTag(), null, null, brainTag));
         var declared = com.lowdragmc.entitystudio.runtime.script.ScriptAssets.customEvents(Library.BRAIN_REF);
         assertTrue(helper, "the brain's script declares poke(x): " + declared,
                 declared.containsKey("poke") && declared.get("poke").size() == 1 && "x".equals(declared.get("poke").get(0).name()));
@@ -1019,7 +1022,7 @@ public final class ScriptContextGameTest {
         GraphAuthoring.wire(model, brain, "object", call, ScriptTargets.PORT);
         GraphAuthoring.wire(model, begin, "next", call, "trigger");
         GraphAuthoring.wire(model, call, "next", setFrom(model, "pokeOk", call, "ok", 400, 0), "trigger");
-        PrefabAssets.installServer(new Library(model.serializeNBT(Platform.getFrozenRegistry()), null, null, brainTag));
+        installServer(new Library(model.serializeNBT(Platform.getFrozenRegistry()), null, null, brainTag));
 
         IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
         ESLevelRuntime.tick(entity);
@@ -1051,7 +1054,7 @@ public final class ScriptContextGameTest {
     public static void aScriptReachesTheOtherPrefabsOnItsEntity(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
-        PrefabAssets.installServer(new Library(bridgeScript(), null, null, null));
+        installServer(new Library(bridgeScript(), null, null, null));
         IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
         // a second mount, of the same prefab: another tree on the same entity, which the script is
         // not part of and could not have reached by any search inside its own
@@ -1097,7 +1100,7 @@ public final class ScriptContextGameTest {
     public static void aComponentSearchAcrossAnEntityPrefersTheDrivingMount(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
-        PrefabAssets.installServer(new Library(bridgeScript(), null, null, null));
+        installServer(new Library(bridgeScript(), null, null, null));
         IESEntity.of(entity).addESMount(new ESMount("held", PREFAB, ESMountFlags.NONE));
         IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
         ESLevelRuntime.tick(entity);
@@ -1182,7 +1185,7 @@ public final class ScriptContextGameTest {
     public static void everyWorldAnswerIsInTheSameSpaceAndAWorldWriteLandsThere(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
-        PrefabAssets.installServer(new Library(worldTransformScript()));
+        installServer(new Library(worldTransformScript()));
         IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
         ESLevelRuntime.tick(entity);
         EsScriptRunner runner = scriptOf(helper, entity).runner();
@@ -1281,7 +1284,7 @@ public final class ScriptContextGameTest {
     public static void theObjectAndComponentKitReachesEverythingInTheTree(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
-        PrefabAssets.installServer(new Library(kitScript(), null, root -> {
+        installServer(new Library(kitScript(), null, root -> {
             ESObject brain = root.findByName("brain");
             ScriptComponent second = new ScriptComponent();
             second.setScriptRef(Library.BRAIN_REF);
@@ -1345,7 +1348,7 @@ public final class ScriptContextGameTest {
     public static void aTimerByEventRunsACustomEventAndItsHandleSteersIt(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
-        PrefabAssets.installServer(new Library(timerScript()));
+        installServer(new Library(timerScript()));
         IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
         ESLevelRuntime.tick(entity);   // tick 1: Begin Play sets the looping timer and calls the event
         ScriptComponent root = scriptOf(helper, entity);
@@ -1470,7 +1473,7 @@ public final class ScriptContextGameTest {
     public static void aDoOnceInAScriptPassesOnceAcrossTicks(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
-        PrefabAssets.installServer(new Library(doOnceScript()));
+        installServer(new Library(doOnceScript()));
         IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
         for (int i = 0; i < 5; i++) {
             ESLevelRuntime.tick(entity);
@@ -1700,7 +1703,7 @@ public final class ScriptContextGameTest {
     public static void anExposedComponentVariableIsAReferenceToOneComponent(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
-        PrefabAssets.installServer(new Library(componentReferenceScript(), null, root -> {
+        installServer(new Library(componentReferenceScript(), null, root -> {
             ESObject brain = root.findByName("brain");
             ScriptComponent second = new ScriptComponent();
             second.setScriptRef(Library.BRAIN_REF);
@@ -1788,9 +1791,13 @@ public final class ScriptContextGameTest {
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
+    private static void installServer(AssetSource library) {
+        ESAssets.installServer(ESAssets.of(library));
+    }
+
     private record Library(CompoundTag script, @Nullable CompoundTag savedComponent,
                            @Nullable java.util.function.Consumer<ESObject> decorate,
-                           @Nullable CompoundTag brainScript) implements PrefabAssets.Resolver {
+                           @Nullable CompoundTag brainScript) implements AssetSource {
 
         /** A second script, on a child object called {@code brain}, when {@code brainScript} is given. */
         static final String BRAIN_REF = "estest:brain_script";
@@ -1805,10 +1812,17 @@ public final class ScriptContextGameTest {
 
         @Nullable
         @Override
-        public ESObject prefabTemplate(ResourceLocation ref) {
-            if (!PREFAB.equals(ref)) {
-                return null;
+        public <T> T find(ESAssetKind<T> kind, String ref) {
+            if (kind == ESAssetKinds.PREFAB) {
+                return kind.cast(PREFAB.toString().equals(ref) ? template() : null);
             }
+            if (kind == ESAssetKinds.SCRIPT) {
+                return kind.cast(SCRIPT_REF.equals(ref) ? script : BRAIN_REF.equals(ref) ? brainScript : null);
+            }
+            return null;
+        }
+
+        private ESObject template() {
             ESObject root = new ESObject("Root");
             root.addComponent(new CharacterMovementComponent());
             ScriptComponent component = new ScriptComponent();
@@ -1829,60 +1843,12 @@ public final class ScriptContextGameTest {
             }
             return root;
         }
-
-        @Nullable
-        @Override
-        public CompoundTag script(String ref) {
-            return SCRIPT_REF.equals(ref) ? script : BRAIN_REF.equals(ref) ? brainScript : null;
-        }
-
-        @Nullable
-        @Override
-        public com.lowdragmc.entitystudio.core.mesh.Mesh mesh(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public com.lowdragmc.entitystudio.core.material.MaterialData material(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public Clip clip(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public com.lowdragmc.entitystudio.core.skeleton.Skeleton skeleton(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public com.lowdragmc.entitystudio.core.clip.BlendSpace blendSpace(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public CompoundTag blueprintIr(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public CompoundTag blueprintEventGraph(String ref) {
-            return null;
-        }
     }
 
     private static StudioEntity scripted(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
-        PrefabAssets.installServer(new Library(contextScript()));
+        installServer(new Library(contextScript()));
         IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
         ESLevelRuntime.tick(entity);
         return entity;

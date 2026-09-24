@@ -447,7 +447,7 @@ public final class ScriptVariableKinds {
                                    Supplier<ESObject> root, @Nullable Object fallback,
                                    VariableDeclarationModelBase declaration) {
         if (kind == ASSET) {
-            ESAssetKind assetKind = EsAssetTypeHandles.kindOf(declaration.getDataTypeHandle());
+            ESAssetKind<?> assetKind = EsAssetTypeHandles.kindOf(declaration.getDataTypeHandle());
             return InspectorFields.assetRef(name, assetKind,
                     () -> stored.get() instanceof String ref ? ref : fallback instanceof String d ? d : "",
                     ref -> set.accept(ref == null || ref.isEmpty() ? null : ref));

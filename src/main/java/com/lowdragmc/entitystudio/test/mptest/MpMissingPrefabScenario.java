@@ -15,10 +15,10 @@ import org.joml.Vector3f;
 /**
  * <b>What a client that does not have the prefab actually does — measured, not assumed.</b>
  *
- * <p>{@code ServerPrefabAssets} says, in as many words, that "a dedicated server needs those files
- * shipped to it, which is a distribution question this class cannot answer; an unresolved id
- * degrades to an entity with no tree, which is the same thing a client without the asset already
- * does." That sentence has been in the source for a while and <b>nobody had ever seen it happen</b>:
+ * <p>{@code ESAssets.forServer} says, in as many words, that "a dedicated server needs those files
+ * shipped to it; an id it cannot read degrades to an entity with no tree, which is what a client
+ * without the asset does too." That sentence has been in the source for a while and <b>nobody had
+ * ever seen it happen</b>:
  * in single player there is one game directory, so a side that is missing an asset is not a state
  * the game can be in.
  *

@@ -8,7 +8,7 @@ import java.util.Map;
 
 /**
  * The registry of callable functions — <b>empty until something fills it</b>, the same inversion
- * {@code ESComponents} and {@code PrefabAssets} use.
+ * {@code ESComponents} and {@code ESAssets} use.
  *
  * <p>{@code core} cannot name an entity, a level or a bone, so it cannot ship the functions that
  * read them; the host registers those on the way up. That is also what makes this the extension

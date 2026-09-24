@@ -4,10 +4,10 @@ import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.ESPrefabProject;
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
+import com.lowdragmc.entitystudio.gui.editor.resource.EditorAssetBridge;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.ConversionResult;
@@ -59,10 +59,8 @@ public final class NestedPrefabEditing {
         this.editor = editor;
     }
 
-    /** Null outside a client with the editor's library installed. */
-    @Nullable
     public static PrefabUtility.Library library() {
-        return PrefabAssets.client().prefabLibrary();
+        return EditorAssetBridge.prefabs();
     }
 
     /** Null for a document not saved yet. */
@@ -113,7 +111,7 @@ public final class NestedPrefabEditing {
     public boolean wouldHoldItselfAs(ResourceLocation id) {
         PrefabUtility.Library library = library();
         ESObject root = editor.prefabRoot();
-        if (library == null || root == null) {
+        if (root == null) {
             return false;
         }
         boolean[] found = {false};
@@ -133,7 +131,7 @@ public final class NestedPrefabEditing {
     @Nullable
     public ESObject instantiate(ESObject parent, ResourceLocation prefab) {
         PrefabUtility.Library library = library();
-        if (library == null || !inDocument(parent) || refusedAsCycle(prefab, library)) {
+        if (!inDocument(parent) || refusedAsCycle(prefab, library)) {
             return null;
         }
         ESObject placed = PrefabUtility.instantiatePrefab(parent, prefab, library);
@@ -182,12 +180,11 @@ public final class NestedPrefabEditing {
 
     @Nullable
     public ESObject duplicate(ESObject object) {
-        PrefabUtility.Library library = library();
         ESObject parent = object.parent();
-        if (library == null || parent == null || !inDocument(object)) {
+        if (parent == null || !inDocument(object)) {
             return null;
         }
-        ESObject copy = PrefabUtility.duplicate(object, library);
+        ESObject copy = PrefabUtility.duplicate(object, library());
         int index = object.siblingIndex() + 1;
         push("entitystudio.hierarchy.history.duplicate", EditAction.of(
                 () -> attach(copy, parent, index),
@@ -204,7 +201,7 @@ public final class NestedPrefabEditing {
     @Nullable
     public ESObject pasteInto(ESObject parent) {
         PrefabUtility.Library library = library();
-        if (library == null || clipboard == null || !inDocument(parent)) {
+        if (clipboard == null || !inDocument(parent)) {
             return null;
         }
         // read back, then duplicated for fresh ids
@@ -419,7 +416,7 @@ public final class NestedPrefabEditing {
     /** @param targets the levels as the operation will read them, so the file saved for undo is the one it writes */
     private void apply(List<ResourceLocation> targets, int level, Function<PrefabUtility.Library, PrefabUtility.ApplyResult> operation) {
         PrefabUtility.Library library = library();
-        if (library == null || level < 0 || level >= targets.size()) {
+        if (level < 0 || level >= targets.size()) {
             return;
         }
         ResourceLocation target = targets.get(level);
@@ -477,7 +474,7 @@ public final class NestedPrefabEditing {
 
     public void replace(ESObject instanceRoot, ResourceLocation prefab, PrefabReplacingSettings settings) {
         PrefabUtility.Library library = library();
-        if (library == null || !inDocument(instanceRoot) || refusedAsCycle(prefab, library)) {
+        if (!inDocument(instanceRoot) || refusedAsCycle(prefab, library)) {
             return;
         }
         Set<UUID> unfolded = editor.hierarchyView.unfoldedIds();
@@ -491,7 +488,7 @@ public final class NestedPrefabEditing {
      */
     public void convert(ESObject plain, ResourceLocation prefab, ConvertToPrefabInstanceSettings settings) {
         PrefabUtility.Library library = library();
-        if (library == null || !inDocument(plain) || refusedAsCycle(prefab, library)) {
+        if (!inDocument(plain) || refusedAsCycle(prefab, library)) {
             return;
         }
         if (plain == editor.prefabRoot()) {
@@ -510,7 +507,7 @@ public final class NestedPrefabEditing {
      */
     public void createPrefab(ESObject object, File directory) {
         PrefabUtility.Library library = library();
-        if (library == null || !inDocument(object)) {
+        if (!inDocument(object)) {
             return;
         }
         ResourceLocation id = newPrefabId(object.name(), directory, library);
@@ -528,9 +525,8 @@ public final class NestedPrefabEditing {
 
     /** Whether {@code object} dragged onto {@code directory} would make a prefab there. */
     public boolean canCreatePrefab(ESObject object, File directory) {
-        PrefabUtility.Library library = library();
-        return library != null && inDocument(object) && object.parent() != null
-                && newPrefabId(object.name(), directory, library) != null;
+        return inDocument(object) && object.parent() != null
+                && newPrefabId(object.name(), directory, library()) != null;
     }
 
     private void createPrefab(ESObject object, ResourceLocation id, boolean original, PrefabUtility.Library library) {
@@ -666,9 +662,6 @@ public final class NestedPrefabEditing {
     @Nullable
     public static ResourceLocation createVariant(ResourceLocation base) {
         PrefabUtility.Library library = library();
-        if (library == null) {
-            return null;
-        }
         String stem = base.getPath() + "_variant";
         ResourceLocation id = ResourceLocation.fromNamespaceAndPath(base.getNamespace(), stem);
         // an unreadable file still takes its name
@@ -681,14 +674,13 @@ public final class NestedPrefabEditing {
     // ---- unpack, unused, refresh ----
 
     public void unpack(ESObject instanceRoot, boolean completely) {
-        PrefabUtility.Library library = library();
         // a stand-in placed nothing: unpacking it would drop the record it keeps
-        if (library == null || !inDocument(instanceRoot) || !PrefabUtility.isOutermostInstanceRoot(instanceRoot)
+        if (!inDocument(instanceRoot) || !PrefabUtility.isOutermostInstanceRoot(instanceRoot)
                 || !PrefabUtility.instanceOf(instanceRoot).isPlaced()) {
             return;
         }
         Map<ESObject, PrefabLink> before = links(instanceRoot);
-        PrefabUtility.unpackPrefabInstance(instanceRoot, completely, library);
+        PrefabUtility.unpackPrefabInstance(instanceRoot, completely, library());
         Map<ESObject, PrefabLink> after = links(instanceRoot);
         push(completely ? "entitystudio.prefab.history.unpack_completely" : "entitystudio.prefab.history.unpack",
                 EditAction.of(() -> relink(after), () -> relink(before)), false);
@@ -715,7 +707,7 @@ public final class NestedPrefabEditing {
     public boolean refreshFromSources() {
         PrefabUtility.Library library = library();
         ESObject root = editor.prefabRoot();
-        if (library == null || root == null) {
+        if (root == null) {
             return false;
         }
         forgetDeclined();

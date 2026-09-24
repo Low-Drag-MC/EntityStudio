@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
-import com.lowdragmc.entitystudio.testsupport.EmptyLibrary;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
 import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.BeforeAll;
@@ -100,7 +99,7 @@ class ComponentTickTest {
     }
 
     private static PrefabInstance adopt(ESObject root) {
-        return PrefabInstance.in(new EmptyLibrary()).adopt(root);
+        return PrefabInstance.in(ESAssets.of()).adopt(root);
     }
 
     // ---- the list, and what is in it ----

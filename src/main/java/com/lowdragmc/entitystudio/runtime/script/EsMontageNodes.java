@@ -137,7 +137,7 @@ public final class EsMontageNodes {
         if (context == null || context.tree() == null || ref.isEmpty()) {
             return null;
         }
-        return context.tree().assets().montage(ref);
+        return context.tree().assets().get(ESAssetKinds.MONTAGE, ref);
     }
 
     /**

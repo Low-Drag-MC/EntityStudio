@@ -26,13 +26,13 @@ import net.minecraft.resources.ResourceLocation;
  *       components and no geometry, so it is fully described by the code below and comes out
  *       byte-identical on all three sides. It goes through {@link PrefabLoader#write}, so what each
  *       side then loads is a <b>real {@code .esprefab} file resolved through the real mapping</b> —
- *       not an in-memory {@code PrefabAssets.Resolver} of the kind the GameTests install, which
+ *       not an in-memory library of the kind the GameTests install, which
  *       would route around the exact distribution question a dedicated server exists to ask.</li>
  * </ol>
  *
  * <p><b>Deliberately no mesh, no skeleton and no animation graph.</b> Those need a {@code .glb},
  * which is a binary nobody has checked in, and which is a second and much larger distribution
- * problem (see {@code ServerPrefabAssets}: geometry is client-only by design, prefab files are not).
+ * problem (see {@code ESAssets.forServer}: geometry is client-only by design, prefab files are not).
  * What is under test here is where a body <i>points</i>, and a player's own vanilla model is turned
  * by {@code yBodyRot} — which our mover writes — so the visible evidence needs no assets at all.
  *
@@ -319,8 +319,8 @@ public final class EsMpFixtures {
     /**
      * Writes the clip, the montage and the script as <b>files</b> in every process — the same
      * question this class exists to answer for prefabs, and the same answer: a shipped asset is a
-     * file each side reads for itself. The server reads these through {@code ServerPrefabAssets},
-     * a client through its library.
+     * file each side reads for itself. The server reads these through its asset files
+     * ({@code ESAssets.forServer}), a client through its library.
      */
     private static void writeScriptMontage() {
         java.io.File clipFile = asset("MpLunge.es_animation.nbt");

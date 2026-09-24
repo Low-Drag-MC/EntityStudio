@@ -21,8 +21,10 @@ import com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraphDocument;
 import com.lowdragmc.entitystudio.gui.editor.movegraph.nodes.MoveReadingEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.movegraph.nodes.MoveResultEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.resource.MoveGraphResource;
-import com.lowdragmc.entitystudio.runtime.asset.MoveGraphCache;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
+import com.lowdragmc.entitystudio.runtime.asset.MoveGraphAssetCompiler;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.TemporaryMovers;
@@ -225,8 +227,8 @@ public final class MoveGraphAuthoringGameTest {
 
         // through the file form and back, with nothing of the editor in between
         var asset = MoveGraphResource.INSTANCE.serializeGraphResource(document.graph());
-        var cache = new MoveGraphCache();
-        CompiledMoveGraph loaded = cache.get("es:test/saved", asset);
+        ESAssets library = ESAssets.builder().put(ESAssetKinds.MOVE_GRAPH, "es:test/saved", asset).build();
+        CompiledMoveGraph loaded = library.get(ESAssetKinds.COMPILED_MOVE_GRAPH, "es:test/saved");
         assertTrue(helper, "the saved asset compiled on the runtime's side", loaded != null);
         assertEq(helper, "one parameter", 1, loaded.parameterCount());
         assertEq(helper, "one state slot", 1, loaded.stateCount());
@@ -244,7 +246,8 @@ public final class MoveGraphAuthoringGameTest {
                 Math.abs(out.velocity.y - 7f) < 1e-4f);
 
         // and the same instance is handed back rather than recompiled
-        assertTrue(helper, "compiled once and cached", cache.get("es:test/saved", asset) == loaded);
+        assertTrue(helper, "compiled once and cached",
+                library.get(ESAssetKinds.COMPILED_MOVE_GRAPH, "es:test/saved") == loaded);
         helper.succeed();
     }
 
@@ -287,7 +290,7 @@ public final class MoveGraphAuthoringGameTest {
 
         // through the asset, so the width survives the round trip the game actually takes
         var asset = MoveGraphResource.INSTANCE.serializeGraphResource(document.graph());
-        CompiledMoveGraph loaded = new MoveGraphCache().get("es:test/vector_state", asset);
+        CompiledMoveGraph loaded = MoveGraphAssetCompiler.compile("es:test/vector_state", asset);
         assertTrue(helper, "the saved asset compiled", loaded != null);
         assertEq(helper, "no parameters", 0, loaded.parameterCount());
         assertEq(helper, "one state variable, three slots wide", 3, loaded.stateCount());
@@ -332,7 +335,7 @@ public final class MoveGraphAuthoringGameTest {
     public static void theKnockUpExampleReachesItsHeightAndHangs(GameTestHelper helper) {
         var asset = MoveGraphResource.INSTANCE.serializeGraphResource(
                 KnockUpExample.graph(1f).graph());
-        CompiledMoveGraph loaded = new MoveGraphCache().get("es:test/knock_up", asset);
+        CompiledMoveGraph loaded = MoveGraphAssetCompiler.compile("es:test/knock_up", asset);
         assertTrue(helper, "the example compiled", loaded != null);
 
         MoveEnv env = new MoveEnv();
@@ -404,7 +407,7 @@ public final class MoveGraphAuthoringGameTest {
     @PrefixGameTestTemplate(false)
     public static void theNodeFillsInTheParametersTheGraphDeclares(GameTestHelper helper) {
         var asset = MoveGraphResource.INSTANCE.serializeGraphResource(KnockUpExample.graph().graph());
-        CompiledMoveGraph graph = new MoveGraphCache().get("es:test/queued_knock_up", asset);
+        CompiledMoveGraph graph = MoveGraphAssetCompiler.compile("es:test/queued_knock_up", asset);
         assertTrue(helper, "the example compiled", graph != null);
         assertEq(helper, "it exposes the two parameters it declares", 2, graph.parameters().size());
         assertEq(helper, "named as the author declared them, in order", KnockUpExample.HEIGHT,
@@ -589,11 +592,11 @@ public final class MoveGraphAuthoringGameTest {
     public static void aDeclaredDefaultSurvivesTheTripToThePin(GameTestHelper helper) {
         var asset = MoveGraphResource.INSTANCE.serializeGraphResource(
                 KnockUpExample.graph(0.75f).graph());
-        CompiledMoveGraph graph = new MoveGraphCache().get(HANDOVER_REF, asset);
+        CompiledMoveGraph graph = MoveGraphAssetCompiler.compile(HANDOVER_REF, asset);
         assertTrue(helper, "the example compiled", graph != null);
 
-        PrefabAssets.Resolver previous = PrefabAssets.server();
-        PrefabAssets.installServer(new HandoverResolver(graph));
+        ESAssets previous = ESAssets.server();
+        ESAssets.installServer(handover(graph));
         try {
             var declared = com.lowdragmc.entitystudio.runtime.script.MoveGraphAssets
                     .parameters(HANDOVER_REF, "");
@@ -607,7 +610,7 @@ public final class MoveGraphAuthoringGameTest {
             assertEq(helper, "the same for the first one", 2.5f,
                     ((Number) declared.getFirst().declaredDefault()).floatValue(), 1e-4f);
         } finally {
-            PrefabAssets.installServer(previous);
+            ESAssets.installServer(previous);
         }
         helper.succeed();
     }
@@ -639,8 +642,8 @@ public final class MoveGraphAuthoringGameTest {
         CompiledMoveGraph graph = document.compile(HANDOVER_REF, report);
         assertTrue(helper, "it compiled: " + report.errors(), graph != null);
 
-        PrefabAssets.Resolver previous = PrefabAssets.server();
-        PrefabAssets.installServer(new HandoverResolver(graph));
+        ESAssets previous = ESAssets.server();
+        ESAssets.installServer(handover(graph));
         try {
             var declared = com.lowdragmc.entitystudio.runtime.script.MoveGraphAssets
                     .parameters(HANDOVER_REF, "");
@@ -654,7 +657,7 @@ public final class MoveGraphAuthoringGameTest {
                             && Math.abs(v.x - 1f) < 1e-4f && Math.abs(v.y - 2f) < 1e-4f
                             && Math.abs(v.z - 3f) < 1e-4f);
         } finally {
-            PrefabAssets.installServer(previous);
+            ESAssets.installServer(previous);
         }
         helper.succeed();
     }
@@ -676,7 +679,7 @@ public final class MoveGraphAuthoringGameTest {
         for (float hang : new float[]{0f, KnockUpExample.HANG_DEFAULT, 0.7f, 1f}) {
             var asset = MoveGraphResource.INSTANCE.serializeGraphResource(
                     KnockUpExample.graph(hang).graph());
-            CompiledMoveGraph loaded = new MoveGraphCache().get("es:test/hang_" + hang, asset);
+            CompiledMoveGraph loaded = MoveGraphAssetCompiler.compile("es:test/hang_" + hang, asset);
             assertTrue(helper, "hang " + hang + " compiled", loaded != null);
 
             MoveEnv env = new MoveEnv();
@@ -729,7 +732,7 @@ public final class MoveGraphAuthoringGameTest {
      *
      * <p>The second read as a clean fall and proved nothing at all, because the move was inert:
      * {@link GraphLayeredMove} re-resolves its graph <b>by reference every tick</b> against
-     * {@code MoveEnv.moveGraphs}, and a graph compiled into a throwaway {@link MoveGraphCache} is
+     * {@code MoveEnv.moveGraphs}, and a graph compiled on the side ({@link MoveGraphAssetCompiler}) is
      * not in the library that resolver reads. It bound to nothing on tick two, ended itself, and
      * left the pig falling under plain gravity — evenly, which is what a check for evenness then
      * happily confirmed. The graph has to be <b>written where the server reads assets from</b>,
@@ -746,68 +749,23 @@ public final class MoveGraphAuthoringGameTest {
         }
         var asset = MoveGraphResource.INSTANCE.serializeGraphResource(
                 KnockUpExample.graph().duration(0.9f).graph());
-        CompiledMoveGraph graph = new MoveGraphCache().get(HANDOVER_REF, asset);
+        CompiledMoveGraph graph = MoveGraphAssetCompiler.compile(HANDOVER_REF, asset);
         assertTrue(helper, "the example compiled", graph != null);
 
-        PrefabAssets.Resolver previous = PrefabAssets.server();
-        PrefabAssets.installServer(new HandoverResolver(graph));
+        ESAssets previous = ESAssets.server();
+        ESAssets.installServer(handover(graph));
         try {
             runTheHandover(helper, pig, graph);
         } finally {
-            PrefabAssets.installServer(previous);
+            ESAssets.installServer(previous);
         }
     }
 
     private static final String HANDOVER_REF = "es:test/handover";
 
-    /** A library with exactly one movement graph in it — what the solver re-resolves every tick. */
-    private record HandoverResolver(CompiledMoveGraph graph) implements PrefabAssets.Resolver {
-        @Override
-        public CompiledMoveGraph moveGraph(String ref) {
-            return HANDOVER_REF.equals(ref) ? graph : null;
-        }
-
-        // the rest of the library, which this test has none of
-        @Override
-        public com.lowdragmc.entitystudio.runtime.prefab.ESObject prefabTemplate(
-                net.minecraft.resources.ResourceLocation ref) {
-            return null;
-        }
-
-        @Override
-        public net.minecraft.nbt.CompoundTag blueprintEventGraph(String ref) {
-            return null;
-        }
-
-        @Override
-        public net.minecraft.nbt.CompoundTag blueprintIr(String ref) {
-            return null;
-        }
-
-        @Override
-        public com.lowdragmc.entitystudio.core.mesh.Mesh mesh(String ref) {
-            return null;
-        }
-
-        @Override
-        public com.lowdragmc.entitystudio.core.material.MaterialData material(String ref) {
-            return null;
-        }
-
-        @Override
-        public com.lowdragmc.entitystudio.core.clip.Clip clip(String ref) {
-            return null;
-        }
-
-        @Override
-        public com.lowdragmc.entitystudio.core.skeleton.Skeleton skeleton(String ref) {
-            return null;
-        }
-
-        @Override
-        public com.lowdragmc.entitystudio.core.clip.BlendSpace blendSpace(String ref) {
-            return null;
-        }
+    /** A library with exactly one movement graph in it, compiled — what the solver re-resolves every tick. */
+    private static ESAssets handover(CompiledMoveGraph graph) {
+        return ESAssets.builder().put(ESAssetKinds.COMPILED_MOVE_GRAPH, HANDOVER_REF, graph).build();
     }
 
     private static void runTheHandover(GameTestHelper helper, Pig pig, CompiledMoveGraph graph) {

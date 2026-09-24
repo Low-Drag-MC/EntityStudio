@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
@@ -23,7 +24,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * variable they name before anything runs — Unreal's {@code Cast To BP_Weapon} followed by a typed
  * {@code Get Health}: the author names the script asset, the node reads that asset's blackboard,
  * offers its exposed variables by name and types its value pin from the declaration. The same
- * shape {@code InputAssets.action} gives the input nodes for an action's value pin.
+ * shape an input action's declared value type gives the input nodes' value pin.
  *
  * <p>⚠️ <b>Read off the NBT, not by loading the graph.</b> A node's ports are defined inside
  * {@code NodeModel.defineNode()}, and deserialising another graph model from inside that call
@@ -33,9 +34,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * ({@code _additional.variables[]}: {@code name}, {@code scope}, {@code _additional.dataTypeId}),
  * so nothing needs loading.
  *
- * <p>Answered from whichever side has the library — the editor's bridge on the client, the
- * installed resolver on a server — and cached by the tag's identity, the way
- * {@link ScriptComponent} notices an edit.
+ * <p>Answered from whichever side has the library — the client's while editing, the server's on a
+ * dedicated server — and cached by the tag's identity, the way {@link ScriptComponent} notices an
+ * edit.
  */
 public final class ScriptAssets {
 
@@ -127,14 +128,11 @@ public final class ScriptAssets {
     /** The references being read on this thread — see the note in {@link #customEvents}. */
     private static final ThreadLocal<Set<String>> READING = ThreadLocal.withInitial(HashSet::new);
 
-    /** The saved script, from whichever side has it — the editor's bridge first, then the installed resolver. */
+    /** The saved script, from whichever side has it — the client first. */
     @Nullable
     private static CompoundTag resolve(@Nullable String ref) {
-        if (ref == null || ref.isEmpty()) {
-            return null;
-        }
-        CompoundTag tag = PrefabAssets.client().script(ref);
-        return tag != null ? tag : PrefabAssets.server().script(ref);
+        CompoundTag tag = ESAssets.client().get(ESAssetKinds.SCRIPT, ref);
+        return tag != null ? tag : ESAssets.server().get(ESAssetKinds.SCRIPT, ref);
     }
 
     private static List<Exposed> read(CompoundTag graph) {

@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.asset;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.lowdraglib2.LDLib2;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
@@ -10,12 +12,13 @@ import java.io.File;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 /**
  * An asset file the editor's library wrote, read back by the reference that names it — without
- * the library. What a server uses for the few assets it does need (doc 24 §4.6): a script, a
- * montage, a skeleton, and the clips any of a montage's slots name.
+ * the library. What a server loads every kind it needs from ({@link Source}).
  *
  * <p>The layout is LDLib2's {@code FileResourceProvider.serializeNBT}: {@code {type, data}}, named
  * by {@code file(./ldlib2/assets/…)}. Those three facts — the prefix, the {@code data} key and the
@@ -84,6 +87,25 @@ public final class AssetFile {
         } catch (IOException e) {
             EntityStudio.LOGGER.warn("[es] could not read the {} asset {}", type, file, e);
             return null;
+        }
+    }
+
+    /** The asset files, as a source of every kind with a file form that {@code serves} accepts. */
+    public static final class Source implements AssetSource {
+        private final Predicate<ESAssetKind<?>> serves;
+        private final Map<ESAssetKind<?>, Cache<?>> caches = new ConcurrentHashMap<>();
+
+        public Source(Predicate<ESAssetKind<?>> serves) {
+            this.serves = serves;
+        }
+
+        @Nullable
+        @Override
+        public <T> T find(ESAssetKind<T> kind, String ref) {
+            if (kind.fileType() == null || !serves.test(kind)) {
+                return null;
+            }
+            return kind.cast(caches.computeIfAbsent(kind, k -> new Cache<>(k.fileType(), k::decode)).get(ref));
         }
     }
 

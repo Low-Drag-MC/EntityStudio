@@ -1,10 +1,5 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
-import com.lowdragmc.entitystudio.core.clip.BlendSpace;
-import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.material.MaterialData;
-import com.lowdragmc.entitystudio.core.mesh.Mesh;
-import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
@@ -38,11 +33,11 @@ class PrefabInstanceTest {
     /**
      * The environment these trees are built in, carrying this test's own library.
      *
-     * <p>Not installed globally. A resolver that travels with the tree is the whole point of
+     * <p>Not installed globally. A library that travels with the tree is the whole point of
      * {@link PrefabInstance#assets()}, and it means a test cannot leak its stub into the next one —
      * which the install/restore pair this replaced existed to paper over.
      */
-    private final PrefabInstance.Builder home = PrefabInstance.in(new LibraryStub());
+    private final PrefabInstance.Builder home = PrefabInstance.in(ESAssets.of(new LibraryStub()));
 
     @BeforeEach
     void setUp() {
@@ -127,53 +122,12 @@ class PrefabInstanceTest {
     }
 
     /** Answers only for prefabs; everything else is "not installed on this client". */
-    private final class LibraryStub implements PrefabAssets.Resolver {
+    private final class LibraryStub implements AssetSource {
         @Nullable
         @Override
-        public Mesh mesh(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public MaterialData material(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public Clip clip(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public Skeleton skeleton(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public BlendSpace blendSpace(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public CompoundTag blueprintIr(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public CompoundTag blueprintEventGraph(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public ESObject prefabTemplate(ResourceLocation ref) {
-            return library.get(ref);
+        public <T> T find(ESAssetKind<T> kind, String ref) {
+            ResourceLocation id = kind == ESAssetKinds.PREFAB ? ResourceLocation.tryParse(ref) : null;
+            return id == null ? null : kind.cast(library.get(id));
         }
     }
 }

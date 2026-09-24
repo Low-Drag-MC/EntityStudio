@@ -7,8 +7,10 @@ import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -273,15 +275,14 @@ public class BenchScenario implements UIScenario {
     /**
      * What one subject is made of, so the per-entity numbers below mean something.
      *
-     * <p>⚠️ Asked of the <b>resolver</b> by reference rather than of the component: a component
+     * <p>⚠️ Asked of the <b>library</b> by reference rather than of the component: a component
      * resolves through its tree's owner, and a tree instantiated here for measurement is not on an
-     * entity, so it has none and every {@code mesh()} came back null. This line reported "0
-     * submeshes, 0 vertices" for every run since contexts arrived — a benchmark whose subject is
-     * nothing.
+     * entity, so it has none and every mesh came back null. This line reported "0 submeshes, 0
+     * vertices" for every run since contexts arrived — a benchmark whose subject is nothing.
      */
     private static void reportSubject(TestContext ctx, ResourceLocation prefab) {
-        var resolver = PrefabAssets.of(true);
-        var tree = resolver.instantiate(prefab);
+        ESAssets library = ESAssets.client();
+        ESObject tree = library.get(ESAssetKinds.PREFAB, prefab.toString());
         if (tree == null) {
             ctx.log("subject: the prefab did not resolve");
             return;
@@ -292,7 +293,7 @@ public class BenchScenario implements UIScenario {
             if (renderer == null || renderer.meshName().isEmpty()) {
                 return;
             }
-            var mesh = resolver.mesh(renderer.meshName());
+            var mesh = library.get(ESAssetKinds.MESH, renderer.meshName());
             if (mesh != null) {
                 for (int i = 0; i < mesh.submeshCount(); i++) {
                     totals[0] += mesh.submesh(i).vertexCount();

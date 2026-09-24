@@ -12,8 +12,10 @@ import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
 import com.lowdragmc.entitystudio.runtime.input.VanillaInteraction;
 import com.lowdragmc.entitystudio.runtime.input.ViewPerspective;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
-import com.lowdragmc.entitystudio.testsupport.EmptyLibrary;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
 import net.minecraft.client.CameraType;
 import org.jetbrains.annotations.Nullable;
@@ -92,14 +94,14 @@ class ESInputRuntimeTest {
     void install() {
         runtime.clear();
         ClientKeys.clearOverrides();
-        PrefabAssets.installClient(library);
+        ESAssets.installClient(ESAssets.of(library));
     }
 
     @AfterEach
     void uninstall() {
         runtime.clear();
         ClientKeys.clearOverrides();
-        PrefabAssets.installClient(null);
+        ESAssets.installClient(null);
     }
 
     // ---- who gets to turn the player ----
@@ -630,9 +632,8 @@ class ESInputRuntimeTest {
      * one action and the action's timer becomes unobservable, and the test quietly covers one branch
      * while claiming two.
      *
-     * <p>It also pins a requirement on the asset library that nothing else states: {@code
-     * PrefabAssets.Resolver} must hand back the same tag object for an unchanged asset. A resolver
-     * that copied per call would fail here.
+     * <p>It also pins a requirement on the asset library that {@code AssetSource} states: a source
+     * must hand back the same object for an unchanged asset. One that copied per call would fail here.
      */
     @Test
     void anUnchangedLibraryIsNotReReadWhileSomethingIsMidHold() {
@@ -693,20 +694,20 @@ class ESInputRuntimeTest {
     }
 
     /**
-     * The client's asset library, as a map of encoded tags.
+     * The client's input assets, as maps of definitions.
      *
-     * <p>Handed over as the objects themselves, because that is now what a resolver answers: the
-     * asset <b>is</b> the definition. The encoded form is exercised where it belongs, by
+     * <p>Handed over as the objects themselves, because that is what a library answers: the asset
+     * <b>is</b> the definition. The encoded form is exercised where it belongs, by
      * {@code InputCodecsTest}.
      */
-    private static final class Library extends EmptyLibrary {
+    private static final class Library implements AssetSource {
 
         private final Map<String, InputActionDef> actions = new HashMap<>();
         private final Map<String, InputContextDef> contexts = new HashMap<>();
 
         /**
          * ⚠️ The reference is given here rather than read off the definition. An asset does not know
-         * its own name — the library it is stored in does — which is exactly what a resolver is.
+         * its own name — the library it is stored in does.
          */
         void action(String ref, InputActionDef def) {
             actions.put(ref, def);
@@ -718,14 +719,11 @@ class ESInputRuntimeTest {
 
         @Nullable
         @Override
-        public InputActionDef inputAction(String ref) {
-            return actions.get(ref);
-        }
-
-        @Nullable
-        @Override
-        public InputContextDef inputContext(String ref) {
-            return contexts.get(ref);
+        public <T> T find(ESAssetKind<T> kind, String ref) {
+            if (kind == ESAssetKinds.INPUT_ACTION) {
+                return kind.cast(actions.get(ref));
+            }
+            return kind == ESAssetKinds.INPUT_CONTEXT ? kind.cast(contexts.get(ref)) : null;
         }
     }
 }

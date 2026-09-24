@@ -14,8 +14,8 @@ import com.lowdragmc.entitystudio.core.notify.NotifyTypes;
 import com.lowdragmc.entitystudio.runtime.asset.NotifyCodec;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionLease;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
 import org.junit.jupiter.api.BeforeAll;
@@ -65,7 +65,7 @@ class CollisionWindowNotifyTest {
         root.addChild(hand);
         ColliderComponent blade = ColliderComponent.attackVolume(EsShape.sphere(0.4f));
         hand.addComponent(blade);
-        PrefabInstance.in(PrefabAssets.NONE).editor(true).adopt(root);
+        PrefabInstance.in(ESAssets.NONE).editor(true).adopt(root);
         return new Guard(root, shield, blade);
     }
 

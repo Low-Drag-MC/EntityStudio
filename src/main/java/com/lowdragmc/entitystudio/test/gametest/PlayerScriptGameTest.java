@@ -20,8 +20,11 @@ import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.lowdraglib2.Platform;
@@ -734,7 +737,7 @@ public final class PlayerScriptGameTest {
     private static StudioEntity scripted(GameTestHelper helper, CompoundTag script) {
         ESGameTestHelpers.buildFloor(helper);
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
-        PrefabAssets.installServer(new ScriptResolver(script));
+        installServer(new ScriptResolver(script));
         IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
         com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(entity);
         return entity;
@@ -1113,7 +1116,7 @@ public final class PlayerScriptGameTest {
     private static StudioEntity scripted(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
-        PrefabAssets.installServer(new ScriptResolver(buildScript()));
+        installServer(new ScriptResolver(buildScript()));
         IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
         com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(entity);
         return entity;
@@ -1133,7 +1136,7 @@ public final class PlayerScriptGameTest {
         try {
             ESGameTestHelpers.buildFloor(helper);
             StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
-            PrefabAssets.installServer(new ScriptResolver(moveOnlyScript(), jumpOnlyScript()));
+            installServer(new ScriptResolver(moveOnlyScript(), jumpOnlyScript()));
             IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
             com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(entity);
             MovementComponent mover = ESEntityRuntime.mover(entity);
@@ -1222,7 +1225,7 @@ public final class PlayerScriptGameTest {
         try {
             ESGameTestHelpers.buildFloor(helper);
             StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
-            PrefabAssets.installServer(new ScriptResolver(tickFlagScript(), null, root -> {
+            installServer(new ScriptResolver(tickFlagScript(), null, root -> {
                 root.removeComponent(root.getComponent(PlayerInputComponent.class));
                 ESObject controls = new ESObject("controls");
                 controls.addComponent(new PlayerInputComponent());
@@ -1308,8 +1311,12 @@ public final class PlayerScriptGameTest {
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
+    private static void installServer(AssetSource library) {
+        ESAssets.installServer(ESAssets.of(library));
+    }
+
     private record ScriptResolver(CompoundTag script, @Nullable CompoundTag second,
-                                  @Nullable java.util.function.Consumer<ESObject> reshape) implements PrefabAssets.Resolver {
+                                  @Nullable java.util.function.Consumer<ESObject> reshape) implements AssetSource {
 
         private static final String SCRIPT_REF = "estest:player_script";
         /** A second script component on the same root, when {@code second} is given. */
@@ -1325,10 +1332,17 @@ public final class PlayerScriptGameTest {
 
         @Nullable
         @Override
-        public ESObject prefabTemplate(ResourceLocation ref) {
-            if (!PREFAB.equals(ref)) {
-                return null;
+        public <T> T find(ESAssetKind<T> kind, String ref) {
+            if (kind == ESAssetKinds.PREFAB) {
+                return kind.cast(PREFAB.toString().equals(ref) ? template() : null);
             }
+            if (kind == ESAssetKinds.SCRIPT) {
+                return kind.cast(SCRIPT_REF.equals(ref) ? script : SECOND_REF.equals(ref) ? second : null);
+            }
+            return null;
+        }
+
+        private ESObject template() {
             ESObject root = new ESObject("Root");
             root.addComponent(new CharacterMovementComponent());
             root.addComponent(new PlayerInputComponent());
@@ -1349,54 +1363,6 @@ public final class PlayerScriptGameTest {
                 reshape.accept(root);   // a test that wants the input component somewhere else
             }
             return root;
-        }
-
-        @Nullable
-        @Override
-        public CompoundTag script(String ref) {
-            return SCRIPT_REF.equals(ref) ? script : SECOND_REF.equals(ref) ? second : null;
-        }
-
-        @Nullable
-        @Override
-        public com.lowdragmc.entitystudio.core.mesh.Mesh mesh(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public com.lowdragmc.entitystudio.core.material.MaterialData material(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public com.lowdragmc.entitystudio.core.clip.Clip clip(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public com.lowdragmc.entitystudio.core.skeleton.Skeleton skeleton(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public com.lowdragmc.entitystudio.core.clip.BlendSpace blendSpace(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public CompoundTag blueprintIr(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public CompoundTag blueprintEventGraph(String ref) {
-            return null;
         }
     }
 }

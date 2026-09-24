@@ -71,7 +71,7 @@ public final class PrefabInstance {
 
     @Nullable
     private final Entity host;
-    private final PrefabAssets.Resolver assets;
+    private final ESAssets assets;
     private final BooleanSupplier playGate;
     private final BooleanSupplier controls;
     private final BooleanSupplier fitsHost;
@@ -153,7 +153,7 @@ public final class PrefabInstance {
         // the side comes from the entity's own level, which is the only place it can honestly come
         // from: the same entity id exists on both sides of a single-player game, in one process,
         // and the two want different libraries
-        Builder builder = new Builder(PrefabAssets.of(host.level().isClientSide));
+        Builder builder = new Builder(ESAssets.installed(host.level().isClientSide));
         builder.host = host;
         builder.controls = controls;
         return builder;
@@ -161,7 +161,7 @@ public final class PrefabInstance {
 
     /** The editor's tree: its own transport, its own affordances, and the client's library. */
     public static Builder forEditor(BooleanSupplier playGate) {
-        Builder builder = new Builder(PrefabAssets.of(true));
+        Builder builder = new Builder(ESAssets.installed(true));
         builder.playGate = playGate;
         builder.editor = true;
         return builder;
@@ -170,18 +170,18 @@ public final class PrefabInstance {
     /**
      * A tree with an explicit library and nothing else — importers and tests.
      *
-     * <p>There is no zero-argument form on purpose. A tree with no library resolves nothing, and
-     * the one thing worse than saying so is defaulting to a global one: the same component classes
-     * run in the editor, on a client entity and on a server entity in one process, and a global
-     * resolver hands the integrated server the client's meshes.
+     * <p>There is no zero-argument form on purpose. A tree with no library resolves nothing but what
+     * is built in code, and the one thing worse than saying so is defaulting to a global one: the
+     * same component classes run in the editor, on a client entity and on a server entity in one
+     * process, and a global library hands the integrated server the client's meshes.
      */
-    public static Builder in(PrefabAssets.Resolver assets) {
+    public static Builder in(ESAssets assets) {
         return new Builder(assets);
     }
 
     /** Collects the environment, then either instantiates a prefab or adopts a built tree. */
     public static final class Builder {
-        private final PrefabAssets.Resolver assets;
+        private final ESAssets assets;
         @Nullable
         private Entity host;
         private BooleanSupplier playGate = () -> true;
@@ -190,7 +190,7 @@ public final class PrefabInstance {
         private boolean editor;
         private boolean beingEdited;
 
-        private Builder(PrefabAssets.Resolver assets) {
+        private Builder(ESAssets assets) {
             this.assets = assets;
         }
 
@@ -222,11 +222,18 @@ public final class PrefabInstance {
             return this;
         }
 
-        /** Deep-copies the named prefab out of this environment's library, or null if it is absent. */
+        /**
+         * A fresh tree of the named prefab: a built-in built anew ({@link BuiltInPrefabs}, which shadows a
+         * file of the same id), else a copy of this environment's template. Null when neither has it.
+         */
         @Nullable
         public PrefabInstance instantiate(ResourceLocation ref) {
-            ESObject copied = assets.instantiate(ref);
-            return copied == null ? null : new PrefabInstance(ref, copied, this);
+            ESObject tree = BuiltInPrefabs.instantiate(ref);
+            if (tree == null) {
+                ESObject template = assets.get(ESAssetKinds.PREFAB, ref.toString());
+                tree = template == null ? null : template.copy();
+            }
+            return tree == null ? null : new PrefabInstance(ref, tree, this);
         }
 
         /** Takes ownership of a tree that already exists — an import, a document, a fixture. */
@@ -439,10 +446,10 @@ public final class PrefabInstance {
     /**
      * The library this tree may ask about assets.
      *
-     * <p>Never null and never global. A server tree gets a resolver that answers structure and
-     * refuses geometry; a client tree gets the whole library; a tree nobody placed gets nothing.
+     * <p>Never null and never global. A server tree gets the server's, which loads no client-only
+     * kind; a client tree gets the whole library.
      */
-    public PrefabAssets.Resolver assets() {
+    public ESAssets assets() {
         return assets;
     }
 

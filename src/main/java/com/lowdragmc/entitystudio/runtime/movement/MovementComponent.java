@@ -38,6 +38,8 @@ import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.InputProducerComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -3875,30 +3877,30 @@ public abstract class MovementComponent extends ESComponent
     private transient int blueprintEpoch = -1;
 
     // the tree's library, in the shape a montage root-motion move reads; rebuilt only when the
-    // tree's resolver changes, which is never in practice and once on a test's re-adoption
+    // tree's library changes, which is never in practice and once on a test's re-adoption
     @Nullable
     private transient com.lowdragmc.entitystudio.core.montage.MontageAssets montageAssets;
     @Nullable
-    private transient com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver montageAssetsOf;
+    private transient ESAssets montageAssetsOf;
 
     @Nullable
     private com.lowdragmc.entitystudio.core.montage.MontageAssets montageAssets() {
         var tree = owner() == null ? null : owner().tree();
-        var resolver = tree == null ? null : tree.assets();
-        if (resolver == null) {
+        ESAssets library = tree == null ? null : tree.assets();
+        if (library == null) {
             return null;
         }
-        if (resolver != montageAssetsOf) {
-            montageAssetsOf = resolver;
+        if (library != montageAssetsOf) {
+            montageAssetsOf = library;
             montageAssets = new com.lowdragmc.entitystudio.core.montage.MontageAssets() {
                 @Override
                 public com.lowdragmc.entitystudio.core.montage.Montage montage(String ref) {
-                    return resolver.montage(ref);
+                    return library.get(ESAssetKinds.MONTAGE, ref);
                 }
 
                 @Override
                 public com.lowdragmc.entitystudio.core.clip.Clip clip(String name) {
-                    return resolver.clip(name);
+                    return library.get(ESAssetKinds.CLIP, name);
                 }
             };
         }
@@ -3908,26 +3910,26 @@ public abstract class MovementComponent extends ESComponent
     /**
      * Where an authored layered move finds its graph — this tree's library, adapted.
      *
-     * <p>Beside {@link #montageAssets()} and cached the same way, on the identity of the resolver
+     * <p>Beside {@link #montageAssets()} and cached the same way, on the identity of the library
      * rather than per tick: the adapter is one object per tree, and rebuilding it every tick would
      * allocate for every mover in the world to answer the same way.
      */
     @Nullable
     private com.lowdragmc.entitystudio.core.movement.graph.MoveGraphAssets moveGraphAssets() {
         var tree = owner() == null ? null : owner().tree();
-        var resolver = tree == null ? null : tree.assets();
-        if (resolver == null) {
+        ESAssets library = tree == null ? null : tree.assets();
+        if (library == null) {
             return null;
         }
-        if (resolver != moveGraphAssetsOf) {
-            moveGraphAssetsOf = resolver;
-            moveGraphAssets = resolver::moveGraph;
+        if (library != moveGraphAssetsOf) {
+            moveGraphAssetsOf = library;
+            moveGraphAssets = ref -> library.get(ESAssetKinds.COMPILED_MOVE_GRAPH, ref);
         }
         return moveGraphAssets;
     }
 
     @Nullable
-    private com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver moveGraphAssetsOf;
+    private ESAssets moveGraphAssetsOf;
     @Nullable
     private com.lowdragmc.entitystudio.core.movement.graph.MoveGraphAssets moveGraphAssets;
 

@@ -1,22 +1,19 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.clip.BlendSpace;
-import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.material.MaterialData;
-import com.lowdragmc.entitystudio.core.mesh.Mesh;
-import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESCommonComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
 import net.minecraft.core.BlockPos;
@@ -27,7 +24,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -87,60 +83,17 @@ public final class PrefabInstanceGameTest {
     }
 
     /** Answers prefab lookups from a map; everything else is absent, as a bare host would be. */
-    private record LibraryStub(Map<ResourceLocation, ESObject> library) implements PrefabAssets.Resolver {
-        @Nullable
-        @Override
-        public Mesh mesh(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public MaterialData material(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public Clip clip(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public Skeleton skeleton(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public BlendSpace blendSpace(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public CompoundTag blueprintIr(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public CompoundTag blueprintEventGraph(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public ESObject prefabTemplate(ResourceLocation ref) {
-            return library.get(ref);
-        }
+    private static ESAssets libraryStub(Map<ResourceLocation, ESObject> library) {
+        return ESAssets.of(AssetSource.of(ESAssetKinds.PREFAB, ref -> {
+            ResourceLocation id = ResourceLocation.tryParse(ref);
+            return id == null ? null : library.get(id);
+        }));
     }
 
     /**
      * The environment these trees are built in, carrying this test's own library.
      *
-     * <p>Nothing is installed globally: the resolver travels with the tree, so a test cannot leave
+     * <p>Nothing is installed globally: the library travels with the tree, so a test cannot leave
      * its stub behind for the next one. That is what the install/restore pair here used to be for.
      */
     private static PrefabInstance.Builder home;
@@ -149,7 +102,7 @@ public final class PrefabInstanceGameTest {
         ESCommonComponents.register();
         ESComponents.register("state_probe", StateProbe::new);
         Map<ResourceLocation, ESObject> library = new HashMap<>();
-        home = PrefabInstance.in(new LibraryStub(library));
+        home = PrefabInstance.in(libraryStub(library));
         return library;
     }
 
@@ -322,7 +275,7 @@ public final class PrefabInstanceGameTest {
             root.addComponent(new TickProbe());
             library.put(id(path), root);
         }
-        PrefabAssets.installServer(new LibraryStub(library));
+        ESAssets.installServer(libraryStub(library));
 
         var entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(),
                 new BlockPos(1, 2, 1));
@@ -365,7 +318,7 @@ public final class PrefabInstanceGameTest {
         outer.addComponent(new TickProbe());
         PrefabUtility.instantiatePrefab(outer, id("ticking_inner"), library::get);
         library.put(id("ticking_outer"), outer);
-        PrefabAssets.installServer(new LibraryStub(library));
+        ESAssets.installServer(libraryStub(library));
 
         var entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
         IESEntity.of(entity).addESMount(new ESMount("body", id("ticking_outer"), ESMountFlags.CONTROL_ONLY));

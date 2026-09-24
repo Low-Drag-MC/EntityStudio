@@ -45,7 +45,7 @@ public final class CompiledMoveGraph {
      *
      * <p>⚠️⚠️ Every graph-authored move shares one registered kind, and this is what distinguishes
      * them inside it. Registering a kind per asset would put the asset set into the wire index —
-     * and the two ends deliberately have different libraries ({@code PrefabAssets}: the server has
+     * and the two ends deliberately have different libraries ({@code ESAssets}: the server has
      * no meshes, no materials), so the indices would disagree and a move would decode as another
      * move. A name in the payload cannot do that. It is the same call {@code ESMount} makes about
      * prefabs and {@code MontageRootMotionMove} about montages.

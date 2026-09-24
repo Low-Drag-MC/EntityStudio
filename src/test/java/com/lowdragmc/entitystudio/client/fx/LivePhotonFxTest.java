@@ -3,7 +3,7 @@ package com.lowdragmc.entitystudio.client.fx;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import org.junit.jupiter.api.Test;
 
@@ -39,7 +39,7 @@ class LivePhotonFxTest {
     }
 
     private static PrefabInstance tree() {
-        return PrefabInstance.in(PrefabAssets.NONE).editor(true).adopt(new ESObject("Root"));
+        return PrefabInstance.in(ESAssets.NONE).editor(true).adopt(new ESObject("Root"));
     }
 
     private static PhotonFxSource.Notify swing() {

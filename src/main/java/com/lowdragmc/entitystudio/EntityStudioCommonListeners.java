@@ -1,8 +1,7 @@
 package com.lowdragmc.entitystudio;
 
 import com.lowdragmc.entitystudio.runtime.entity.ESCommands;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
-import com.lowdragmc.entitystudio.runtime.prefab.ServerPrefabAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
@@ -20,6 +19,6 @@ public class EntityStudioCommonListeners {
     /** A fresh server library, so one world's parsed assets do not outlive it. */
     @SubscribeEvent
     public static void onServerStopped(ServerStoppedEvent event) {
-        PrefabAssets.installServer(new ServerPrefabAssets());
+        ESAssets.installServer(ESAssets.forServer());
     }
 }

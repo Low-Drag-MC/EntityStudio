@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
@@ -119,7 +120,7 @@ public final class EsEffectNodes {
      */
     @Nullable
     private static EffectDef resolve(AbilitySystemComponent system, String ref) {
-        return com.lowdragmc.entitystudio.runtime.ability.GameplayAssets.effect(system, ref);
+        return com.lowdragmc.entitystudio.runtime.ability.GameplayAssets.get(ESAssetKinds.EFFECT, system, ref);
     }
 
     /**

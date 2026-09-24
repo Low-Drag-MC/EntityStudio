@@ -20,6 +20,7 @@ import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRig;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewCamera;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
@@ -526,7 +527,7 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
     @Nullable
     private com.lowdragmc.entitystudio.core.clip.Clip resolveClip(String ref) {
         PrefabInstance tree = previewTree;
-        return tree == null ? null : tree.assets().clip(ref);
+        return tree == null ? null : tree.assets().get(ESAssetKinds.CLIP, ref);
     }
 
     /** Persona's {@code RestartPreview}: the new asset, at the position the old one had reached. */
