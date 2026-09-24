@@ -7,6 +7,7 @@
     "EntityInvoker",
     "EntityMixin",
     "EntityTypeAccessor",
+    "LivingEntityInvoker",
     "LivingEntityMixin",
     "PlayerInvoker",
     "PlayerMixin",

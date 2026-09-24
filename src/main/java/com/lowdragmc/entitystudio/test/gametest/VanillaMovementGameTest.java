@@ -470,6 +470,34 @@ public final class VanillaMovementGameTest {
     }
 
     /**
+     * <b>A driven body's vanilla limbs swing while it walks</b> — {@code walkAnimation}, which every
+     * vanilla renderer draws the legs from. Real ticks, in the order the level runs them: the stride
+     * is measured from where the entity was at the start of the tick, and the mover moves it after
+     * the entity's own tick.
+     */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aDrivenBodysLegsSwingAsItWalks(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 2));
+        CharacterMovementComponent mover = MoverPrefabs.give(pig);
+        double startZ = pig.getZ();
+        helper.onEachTick(() -> mover.addInputVector(0f, 0f, 1f));
+        helper.runAfterDelay(15, () -> {
+            float speed = pig.walkAnimation.speed();
+            assertTrue(helper, "it walked, " + (pig.getZ() - startZ), pig.getZ() - startZ > 1.0);
+            assertTrue(helper, "and its legs swing, at " + speed, speed > 0.3f);
+            // and vanilla's own step of them is skipped — RemotePlayer.tick makes one every tick on a
+            // watching client, and with the mover's that would swing the legs twice as fast
+            float position = pig.walkAnimation.position();
+            pig.calculateEntityAnimation(false);
+            assertEq(helper, "vanilla does not step them a second time", position,
+                    pig.walkAnimation.position(), 0f);
+            helper.succeed();
+        });
+    }
+
+    /**
      * How far {@code height} climbs again once it has come down to the ground — the ground being
      * where it first stops falling, within a few hundredths.
      */

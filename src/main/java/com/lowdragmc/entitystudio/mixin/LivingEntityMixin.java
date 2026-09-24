@@ -4,10 +4,8 @@ import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementView;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.animal.FlyingAnimal;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -27,12 +25,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * mover ran. So the server would simulate the player with our solver, then integrate it again with
  * vanilla's, and the second one would be what {@code ServerEntity} broadcasts as the velocity.
  *
- * <p><b>{@code calculateEntityAnimation} is kept.</b> It sits at the tail of {@code travel},
- * <i>outside</i> the {@code isControlledByLocalInstance()} block, and it is what drives
- * {@code walkAnimation} — the limb swing every vanilla renderer reads. Cancelling the method
- * wholesale froze the arms and legs of a body that was plainly running, and only for mounts that do
- * not replace the vanilla model, so it would have been found late and blamed on the animation
- * system.
+ * <p><b>{@code calculateEntityAnimation} is the mover's</b> — it drives {@code walkAnimation}, the
+ * limb swing every vanilla renderer reads, and it measures the stride as how far the entity has come
+ * since the level last took its old position. ⚠️⚠️ That was "kept" here once, called from this
+ * hook, and it never worked: the mover moves the body <i>after</i> the entity's own tick
+ * ({@code EntityTickEvent.Post}), so at this point of every tick the entity has not moved yet and
+ * the stride read 0 — every driven body drawn with vanilla's model walked with its legs still.
+ * Measured: a driven pig walking a block and a half had a limb swing of 0.0. The mover now strides
+ * the limbs itself once it has moved the body ({@code MovementComponent.strideVanillaLimbs}), and
+ * vanilla's own calls — from {@code travel}, {@code RemotePlayer.tick} and the rest — are
+ * {@link #entitystudio$strideIsTheMovers the mover's to skip}.
  *
  * <h2>What this gives up</h2>
  *
@@ -49,17 +51,25 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(LivingEntity.class)
 public abstract class LivingEntityMixin {
 
-    @Shadow
-    public abstract void calculateEntityAnimation(boolean includeHeight);
-
     @Inject(method = "travel", at = @At("HEAD"), cancellable = true)
     private void entitystudio$suppressVanillaIntegrator(Vec3 travelVector, CallbackInfo callback) {
         LivingEntity self = (LivingEntity) (Object) this;
         if (!DrivenEntities.isDriven(self)) {
             return;
         }
-        calculateEntityAnimation(self instanceof FlyingAnimal);
         callback.cancel();
+    }
+
+    /**
+     * <b>A driven body's stride is its mover's to step</b>, after it has moved the body — see the
+     * class javadoc. Every vanilla call reaches here before the move and would feed the limbs a
+     * stride of nothing, and a second one each tick besides.
+     */
+    @Inject(method = "calculateEntityAnimation", at = @At("HEAD"), cancellable = true)
+    private void entitystudio$strideIsTheMovers(boolean includeHeight, CallbackInfo callback) {
+        if (DrivenEntities.isDriven((LivingEntity) (Object) this)) {
+            callback.cancel();
+        }
     }
 
     /**

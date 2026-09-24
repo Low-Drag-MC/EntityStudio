@@ -590,6 +590,38 @@ public final class WallWalkGameTest {
         helper.succeed();
     }
 
+    /**
+     * A pig walking up a wall swings its legs as it would on a floor: its vanilla stride is measured
+     * across its up, and up the wall is no way at all the world's horizontal way. Real ticks, as
+     * {@code VanillaMovementGameTest.aDrivenBodysLegsSwingAsItWalks} explains.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aPigWalkingUpAWallSwingsItsLegs(GameTestHelper helper) {
+        buildWall(helper, 0, 3, Blocks.STONE);
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(3, 4, 3));
+        MovementComponent mover = MoverPrefabs.give(pig);
+        mover.setGravityOverride(true, new Vector3f(-MoveEnv.VANILLA_GRAVITY, 0f, 0f));
+        boolean[] walking = new boolean[1];
+        double[] from = new double[1];
+        helper.onEachTick(() -> {
+            if (walking[0]) {
+                mover.addInputVector(new Vector3f(0f, 1f, 0f));
+            }
+        });
+        helper.runAfterDelay(40, () -> {
+            assertEq(helper, "on the wall", MovementModes.WALKING, mover.state().modeId);
+            from[0] = pig.getY();
+            walking[0] = true;
+        });
+        helper.runAfterDelay(52, () -> {
+            float speed = pig.walkAnimation.speed();
+            assertTrue(helper, "it walked up the wall, " + (pig.getY() - from[0]), pig.getY() - from[0] > 1.0);
+            assertTrue(helper, "and its legs swing, at " + speed, speed > 0.3f);
+            helper.succeed();
+        });
+    }
+
     /** How far up the wall a body walks in {@code ticks}, from wherever it is. */
     private static double walkUp(StudioEntity entity, MovementComponent mover, int ticks) {
         double start = entity.getY();

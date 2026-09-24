@@ -29,6 +29,7 @@ TARGET = "src/main/java/com/lowdragmc/entitystudio/runtime/movement/EntityMoveme
 ENTITY_MIXIN = "src/main/java/com/lowdragmc/entitystudio/mixin/EntityMixin.java"
 SAMPLER = "src/main/java/com/lowdragmc/entitystudio/runtime/movement/MoveEnvSampler.java"
 MOVER_COMPONENT = "src/main/java/com/lowdragmc/entitystudio/runtime/movement/MovementComponent.java"
+LIVING_MIXIN = "src/main/java/com/lowdragmc/entitystudio/mixin/LivingEntityMixin.java"
 
 TESTS = ["*BoxCastTest*", "*OrientedMoverTest*"]
 
@@ -308,6 +309,22 @@ GAMETEST_MUTATIONS = [
      TARGET,
      "                || !((com.lowdragmc.entitystudio.mixin.PlayerInvoker) player).entitystudio$isStayingOnGroundSurface()",
      "                || !true"),
+
+    # ---- the limbs vanilla draws, stepped by the mover once it has moved the body ----
+    ("the mover never strides a driven body's limbs",
+     MOVER_COMPONENT,
+     "            strideVanillaLimbs(entity);\n",
+     ""),
+
+    ("vanilla's own stride runs as well",
+     LIVING_MIXIN,
+     "        if (DrivenEntities.isDriven((LivingEntity) (Object) this)) {\n            callback.cancel();",
+     "        if (false) {\n            callback.cancel();"),
+
+    ("a turned body's stride is measured the world's horizontal way",
+     MOVER_COMPONENT,
+     "        com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal(upDirection(new Vector3f()), came);\n",
+     ""),
 
     # ---- a teleport into something ----
     ("a turned body's teleport is resolved the world's way up",

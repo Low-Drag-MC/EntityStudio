@@ -2769,7 +2769,7 @@ public abstract class MovementComponent extends ESComponent
             clearFallDistanceIfTheModeSaysSo(entity);
             settleStance(entity);
             publishVanillaFlags(entity);
-
+            strideVanillaLimbs(entity);
         }
         if (pulsedFlags != 0) {
             // a one-shot press has now been simulated; nothing else will take it back
@@ -2783,6 +2783,27 @@ public abstract class MovementComponent extends ESComponent
         // schema works out what actually moved; the alternative, a hand-written comparison of the
         // replicated fields, is the duplicate that was there before and grows with every field.
         markStateDirty();
+    }
+
+    /**
+     * <b>The limb swing vanilla draws a driven body's legs from</b> ({@code walkAnimation}), stepped
+     * by how far the body came this tick — {@code LivingEntity.calculateEntityAnimation}, run once
+     * the move has happened. Vanilla's own calls come before it, in the entity's tick, and read a
+     * stride of nothing, which is why {@code LivingEntityMixin} skips them for a driven body.
+     *
+     * <p>The stride is measured across the body's up (doc 43): a body walking up a wall has come no
+     * way at all the world's horizontal way. A flying animal counts its climb too, as in vanilla.
+     */
+    private void strideVanillaLimbs(Entity entity) {
+        if (!(entity instanceof LivingEntity living) || DrivenEntities.drivingMover(entity) != this) {
+            return;
+        }
+        Vector3f came = new Vector3f((float) (entity.getX() - entity.xo), (float) (entity.getY() - entity.yo),
+                (float) (entity.getZ() - entity.zo));
+        com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal(upDirection(new Vector3f()), came);
+        float stride = entity instanceof net.minecraft.world.entity.animal.FlyingAnimal ? came.length()
+                : (float) Math.sqrt(came.x * came.x + came.z * came.z);
+        ((com.lowdragmc.entitystudio.mixin.LivingEntityInvoker) living).entitystudio$updateWalkAnimation(stride);
     }
 
     /**

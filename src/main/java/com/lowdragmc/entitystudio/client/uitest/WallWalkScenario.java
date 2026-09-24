@@ -111,6 +111,11 @@ public class WallWalkScenario implements UIScenario {
                 HeldKeys.forward(ctx.mc().player);
             });
             g.settleMs(1000).screenshot("wall_walk_walking");
+            g.check("its vanilla legs swing as it walks, stepped by the client's own mover", ctx -> {
+                float speed = ctx.mc().player.walkAnimation.speed();
+                ctx.log("limb swing " + speed);
+                return speed > 0.3f;
+            });
             g.step("let go", ctx -> HeldKeys.release(ctx.mc().player));
             g.settleMs(600).check("it went along the wall, forward being +z on it as on the floor", ctx -> {
                 double went = ctx.mc().player.getZ() - ctx.<Double>get(START_Z);
