@@ -31,7 +31,9 @@ import com.lowdragmc.entitystudio.core.state.ESStateSchema;
  *
  * <p>Everything a mover needs to build the move without asking the montage player: the asset by
  * reference, where in it the travel starts and how fast it plays. The asset's length and the model
- * scale are looked up on arrival — both ends hold the same asset and the same tree. An {@link #op}
+ * scale are looked up on arrival — both ends hold the same asset and the same tree. And the
+ * {@link #predictionKey} of the play it belongs to, which a server holds a START to: its own play
+ * under that key, not the client's word, says which montage, how fast and from where. An {@link #op}
  * of {@link #START} replaces whatever montage move is running (a section jump re-anchors by sending
  * another START at the new position); {@link #CANCEL} ends it, which is what a montage ending —
  * interrupted or run out, since a montage ends where its section chain ends, not where the asset
@@ -71,6 +73,7 @@ public final class MontageMoveIntentBlock implements MoveIntentBlock {
                     .f32("startPosition", ESStateField.NET, b -> b.startPosition, (b, v) -> b.startPosition = v)
                     .f32("playRate", ESStateField.NET, b -> b.playRate, (b, v) -> b.playRate = v)
                     .f32("fadeOut", ESStateField.NET, b -> b.fadeOut, (b, v) -> b.fadeOut = v)
+                    .varInt("predictionKey", ESStateField.NET, b -> b.predictionKey, (b, v) -> b.predictionKey = v)
                     .build();
 
     public static final MoveIntentBlockType<MontageMoveIntentBlock> TYPE =
@@ -117,6 +120,17 @@ public final class MontageMoveIntentBlock implements MoveIntentBlock {
      */
     public float fadeOut;
 
+    /**
+     * <b>The play this travel belongs to</b> — the montage's prediction key, the one its
+     * {@code Play Montage} made and its Server RPC carried up, so the server's own play of the same
+     * montage has it too ({@code MontagePlayer.instanceByPredictionKey}).
+     *
+     * <p>What lets the server check a START against what it is playing itself rather than take the
+     * client's word for it: the montage, how fast, and from where (see {@code MontageClaims}). 0 on a
+     * START is a play nobody predicted — which a client never sends travel for.
+     */
+    public int predictionKey;
+
     public boolean isStart() {
         return op == START;
     }
@@ -130,13 +144,14 @@ public final class MontageMoveIntentBlock implements MoveIntentBlock {
         return op == NONE;
     }
 
-    /** Fills this in as a START. */
-    public MontageMoveIntentBlock start(String ref, float position, float rate) {
+    /** Fills this in as a START of the play made under {@code key}. */
+    public MontageMoveIntentBlock start(String ref, float position, float rate, int key) {
         op = START;
         montageRef = ref == null ? "" : ref;
         startPosition = position;
         playRate = rate;
         fadeOut = 0f;
+        predictionKey = key;
         return this;
     }
 
@@ -170,6 +185,7 @@ public final class MontageMoveIntentBlock implements MoveIntentBlock {
         startPosition = 0f;
         playRate = 1f;
         fadeOut = 0f;
+        predictionKey = 0;
         return this;
     }
 
@@ -181,6 +197,7 @@ public final class MontageMoveIntentBlock implements MoveIntentBlock {
         startPosition = o.startPosition;
         playRate = o.playRate;
         fadeOut = o.fadeOut;
+        predictionKey = o.predictionKey;
     }
 
     @Override
@@ -189,7 +206,8 @@ public final class MontageMoveIntentBlock implements MoveIntentBlock {
                 && op == o.op
                 && montageRef.equals(o.montageRef)
                 && startPosition == o.startPosition
-                && playRate == o.playRate;
+                && playRate == o.playRate
+                && predictionKey == o.predictionKey;
     }
 
     @Override
@@ -198,6 +216,8 @@ public final class MontageMoveIntentBlock implements MoveIntentBlock {
         montageRef = "";
         startPosition = 0f;
         playRate = 1f;
+        fadeOut = 0f;
+        predictionKey = 0;
     }
 
     /**

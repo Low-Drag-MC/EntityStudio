@@ -186,11 +186,8 @@ public final class ServerPrediction {
         if (!onto.isEmpty()) {
             return;   // the survivor said something of its own, and it is the newer word
         }
-        if (decision.isStart()) {
-            onto.start(decision.montageRef, decision.startPosition, decision.playRate);
-        } else {
-            onto.cancel(decision.montageRef);
-        }
+        // the whole decision, prediction key included: a START without its key is one the server refuses
+        onto.copyFrom(decision);
         if (MoveDebug.logCorrections) {
             MoveDebug.montageEvent("server carried forward", survivor.getKey(),
                     decision.op, decision.montageRef, decision.startPosition);

@@ -250,6 +250,8 @@ public class MpDodgeScenario implements MPScenario {
             // ⚠️ And this one cannot be believed until the line above is green: a roll measured on
             // top of a body that is already drifting is measuring the drift.
             sc.check("the server had to correct the driver during a roll", corrections == 0);
+            // both rolls' travel, borne out by the server's own play of each
+            EsMpStage.checkMontageClaims(sc, 2);
         });
 
         s.teardownClient(EsMpStage.DRIVER, "give the keyboard back", b -> b

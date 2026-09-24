@@ -609,6 +609,9 @@ public class MpWitheredComboScenario implements MPScenario {
             // back to the mode. A scenario that only counted corrections would pass on a body that
             // had stopped dead, because a body nobody is moving is one both ends agree about.
             sc.check("the walk came back after the montage", speedAfterLight > 4.0);
+            // the chain, the dodges and the light at a walk: every stage borne out by the server's
+            // own play of it — the first one's burst included, which reaches the server late but whole
+            EsMpStage.checkMontageClaims(sc, 3);
         });
 
         s.teardownClient(EsMpStage.DRIVER, "give the keyboard back", b -> b

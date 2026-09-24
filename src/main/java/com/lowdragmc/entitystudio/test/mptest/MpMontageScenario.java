@@ -298,6 +298,10 @@ public class MpMontageScenario implements MPScenario {
             Object count = variableOn(driver, "windows");
             sc.check("and over the whole play the window opened exactly once: " + count,
                     count instanceof Number n && Math.abs(n.floatValue() - 1f) < 1e-4f);
+            // ⚠️ None to bear out, measured: Begin Play plays before the owner's requests are flowing,
+            // so the server carries this play's travel itself and the driver never claims any. What
+            // is checked is that nothing it did send was refused.
+            EsMpStage.checkMontageClaims(sc, 0);
         });
 
         // 5. every copy heard it end

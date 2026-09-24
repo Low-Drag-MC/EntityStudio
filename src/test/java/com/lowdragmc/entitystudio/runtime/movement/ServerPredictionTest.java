@@ -59,7 +59,7 @@ class ServerPredictionTest {
             if (seq == 1) {
                 // the press that started the montage, on the first tick of the burst — the one the
                 // trim reaches first
-                move.block(MontageMoveIntentBlock.TYPE).start(REF, 0.4f, 1f);
+                move.block(MontageMoveIntentBlock.TYPE).start(REF, 0.4f, 1f, 17);
             }
             burst.add(move);
         }
@@ -79,6 +79,9 @@ class ServerPredictionTest {
         // from the montage's beginning, which for a combo's later stage is a different animation.
         assertEquals(0.4f, decision.startPosition, 1e-4f, "anchored where the client played it");
         assertEquals(1f, decision.playRate, 1e-4f);
+        // ⚠️ And the play it belongs to: the server holds a START to its own play under this key and
+        // refuses one under none, so a decision carried without it would be carried only to be refused.
+        assertEquals(17, decision.predictionKey, "the key came with it");
     }
 
     /**
@@ -95,9 +98,9 @@ class ServerPredictionTest {
         for (int seq = 1; seq <= BURST; seq++) {
             MoveIntent move = walking(seq);
             if (seq == 1) {
-                move.block(MontageMoveIntentBlock.TYPE).start("montage/old.es_montage.nbt", 0f, 1f);
+                move.block(MontageMoveIntentBlock.TYPE).start("montage/old.es_montage.nbt", 0f, 1f, 5);
             } else {
-                move.block(MontageMoveIntentBlock.TYPE).start(REF, 2.5f, 1f);
+                move.block(MontageMoveIntentBlock.TYPE).start(REF, 2.5f, 1f, 6);
             }
             burst.add(move);
         }
@@ -111,6 +114,7 @@ class ServerPredictionTest {
         assertEquals(REF, held.montageRef,
                 "the survivor's own decision is the newer word and is not overwritten");
         assertEquals(2.5f, held.startPosition, 1e-4f);
+        assertEquals(6, held.predictionKey, "under its own play's key, not the trimmed one's");
     }
 
     /**

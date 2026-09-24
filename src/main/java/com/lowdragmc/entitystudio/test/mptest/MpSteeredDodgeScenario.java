@@ -217,6 +217,8 @@ public class MpSteeredDodgeScenario implements MPScenario {
              * as the end of a roll not being where they rolled to.
              */
             sc.check("the server had to correct the driver during a steered roll", corrections == 0);
+            // both rolls' travel, borne out by the server's own play of each
+            EsMpStage.checkMontageClaims(sc, 2);
         });
 
         s.teardownClient(EsMpStage.DRIVER, "give the keyboard back", b -> b

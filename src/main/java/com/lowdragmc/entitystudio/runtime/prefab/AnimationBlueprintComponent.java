@@ -639,7 +639,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
 
         private void carry(com.lowdragmc.entitystudio.runtime.movement.MovementComponent mover, MontageInstance instance) {
             if (predicted(instance) && mover.requestMontageMove(MontageMoveIntentBlock.START,
-                    instance.assetRef(), instance.position(), instance.playRate())) {
+                    instance.assetRef(), instance.position(), instance.playRate(), 0f, instance.predictionKey())) {
                 // the predicting owner: the move rides the next request and starts on both ends
                 // on the tick that request names — a start and every re-anchor alike
                 carried = instance.instanceId();

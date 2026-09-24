@@ -130,6 +130,13 @@ public final class EsMpFixtures {
         return new java.io.File(com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir(), GLOBAL + name);
     }
 
+    private static final String ATTACK_FILE = "MpAttack.es_montage.nbt";
+
+    /** The attack montage's reference in this process — what a request names it by. */
+    public static String attackMontageRef() {
+        return com.lowdragmc.entitystudio.runtime.asset.AssetFile.refFor(asset(ATTACK_FILE));
+    }
+
     /** A clip whose root travels {@link #LUNGE_DISTANCE} blocks along +x, offered as root motion. */
     private static com.lowdragmc.entitystudio.core.clip.Clip lungeClip() {
         var travel = new com.lowdragmc.entitystudio.core.clip.Track("root",
@@ -208,12 +215,12 @@ public final class EsMpFixtures {
             throw new IllegalStateException("could not write the lunge clip into " + clipFile);
         }
         String clipRef = com.lowdragmc.entitystudio.runtime.asset.AssetFile.refFor(clipFile);
-        java.io.File montageFile = asset("MpAttack.es_montage.nbt");
+        java.io.File montageFile = asset(ATTACK_FILE);
         if (!com.lowdragmc.entitystudio.runtime.asset.AssetFile.write(montageFile, "es_montage",
                 com.lowdragmc.entitystudio.runtime.asset.MontageCodec.write(attackMontage(clipRef)))) {
             throw new IllegalStateException("could not write the attack montage into " + montageFile);
         }
-        String montageRef = com.lowdragmc.entitystudio.runtime.asset.AssetFile.refFor(montageFile);
+        String montageRef = attackMontageRef();
         java.io.File file = asset("MpMontageScript" + com.lowdragmc.entitystudio.runtime.script.ScriptFile.EXTENSION);
         if (!com.lowdragmc.entitystudio.runtime.script.ScriptFile.write(file, montageScript(montageRef))) {
             throw new IllegalStateException("could not write the montage script into " + file);

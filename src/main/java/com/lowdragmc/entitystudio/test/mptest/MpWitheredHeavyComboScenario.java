@@ -203,6 +203,10 @@ public class MpWitheredHeavyComboScenario implements MPScenario {
             });
         });
 
+        // two chains and their two finishers, every stage borne out by the server's own play of it
+        s.server("the server bore out every travel the driver asked for", sc ->
+                EsMpStage.checkMontageClaims(sc, 4));
+
         s.teardownClient(EsMpStage.DRIVER, "give the keyboard back", b -> b
                 .step("release", EsMpClient::release));
         s.teardownServer("unmount", sc -> EsMpStage.unmount(sc, MOUNT));

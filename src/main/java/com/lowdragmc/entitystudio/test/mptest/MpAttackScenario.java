@@ -378,6 +378,12 @@ public class MpAttackScenario implements MPScenario {
                     (NAME + CharacterExample.DODGE).equals(i.montage().name()) && i.predictionKey() != 0);
         });
 
+        // two attacks and the roll — the second attack served on a busy server — every one's travel
+        // borne out by the server's own play of it. Settled first: the roll's START rides a request
+        // the server may not have simulated yet the moment its play is seen.
+        s.serverSettle(10);
+        s.server("the server bore out every travel the driver asked for", sc ->
+                EsMpStage.checkMontageClaims(sc, 3));
         s.server("unmount", sc -> EsMpStage.unmount(sc, MOUNT));
         s.teardownAllClients("give the keyboard and the camera back", b -> b
                 .step("release", EsMpClient::release)

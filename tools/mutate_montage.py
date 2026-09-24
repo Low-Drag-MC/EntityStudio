@@ -56,6 +56,10 @@ PREDICTION = "src/main/java/com/lowdragmc/entitystudio/runtime/movement/ServerPr
 MONTAGE = "src/main/java/com/lowdragmc/entitystudio/core/montage/Montage.java"
 POSE = "src/main/java/com/lowdragmc/entitystudio/core/montage/MontagePose.java"
 TRAVEL = "src/main/java/com/lowdragmc/entitystudio/core/movement/layered/MontageRootMotionMove.java"
+CLAIMS = "src/main/java/com/lowdragmc/entitystudio/runtime/movement/MontageClaims.java"
+BLOCK = "src/main/java/com/lowdragmc/entitystudio/core/movement/MontageMoveIntentBlock.java"
+MOVER = "src/main/java/com/lowdragmc/entitystudio/runtime/movement/MovementComponent.java"
+ABP = "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/AnimationBlueprintComponent.java"
 
 # (suites, label, path, old, new) — suites is one --tests pattern or a list of them
 MUTATIONS = [
@@ -499,8 +503,9 @@ MUTATIONS = [
     ("*ServerPredictionTest*",
      "a carried START loses the montage position it was anchored at",
      PREDICTION,
-     "            onto.start(decision.montageRef, decision.startPosition, decision.playRate);\n",
-     "            onto.start(decision.montageRef, 0f, decision.playRate);\n"),
+     # re-anchored 2026-09-25: the carry is the whole decision now, prediction key included
+     "        onto.copyFrom(decision);\n",
+     "        onto.copyFrom(decision);\n        onto.startPosition = 0f;\n"),
 
     # ---- Montage_SetPlayRate / Montage_GetPlayRate (doc 27 §9.14; UE AnimInstance.h:681-719)
     ("*MontagePlayerTest*",
@@ -525,6 +530,120 @@ MUTATIONS = [
      "    public float playRate(@Nullable Montage montage) {\n"
      "        MontageInstance instance = target(montage);\n"
      "        return instance == null ? 1f : instance.playRate();\n"),
+
+    # ---- the server's check on the travel a client asks for (MontageClaims, 2026-09-25) ----
+    ("*MontageClaimsTest*",
+     "a START under no key is run on the client's word",
+     CLAIMS,
+     "        if (claim.predictionKey == 0 || (play != null && !play.ref().equals(claim.montageRef))) {\n",
+     "        if (play != null && !play.ref().equals(claim.montageRef)) {\n"),
+
+    ("*MontageClaimsTest*",
+     "a START naming another montage than its key's play is run",
+     CLAIMS,
+     "        if (claim.predictionKey == 0 || (play != null && !play.ref().equals(claim.montageRef))) {\n",
+     "        if (claim.predictionKey == 0) {\n"),
+
+    ("*MontageClaimsTest*",
+     "a START borne out runs at the rate the client said rather than the play's",
+     CLAIMS,
+     "            begin(claim, play.rate(), false);\n            confirmed++;\n            strict = false;\n"
+     "            return play.rate();\n",
+     "            begin(claim, claim.playRate, false);\n            confirmed++;\n            strict = false;\n"
+     "            return claim.playRate;\n"),
+
+    ("*MontageClaimsTest*",
+     "the position tolerance ignores the play's pace",
+     CLAIMS,
+     "        return Math.abs(play.position() - claimed) <= POSITION_TOLERANCE * Math.max(1f, Math.abs(play.rate()));\n",
+     "        return Math.abs(play.position() - claimed) <= POSITION_TOLERANCE;\n"),
+
+    ("*MontageClaimsTest*",
+     "a START nothing bears out yet runs faster than real time",
+     CLAIMS,
+     "Math.max(-1f, Math.min(1f, claim.playRate));\n",
+     "claim.playRate;\n"),
+
+    ("*MontageClaimsTest*",
+     "a START never borne out runs for ever",
+     CLAIMS,
+     "            if (age > GRACE_TICKS || (play != null && !play.ref().equals(ref))) {\n",
+     "            if (play != null && !play.ref().equals(ref)) {\n"),
+
+    ("*MontageClaimsTest*",
+     "a take-back leaves the client's word in credit",
+     CLAIMS,
+     "        cancelled++;\n        strict = true;\n",
+     "        cancelled++;\n"),
+
+    ("*MontageClaimsTest*",
+     "a START borne out on arrival leaves the client's word discredited",
+     CLAIMS,
+     "            confirmed++;\n            strict = false;\n            return play.rate();\n",
+     "            confirmed++;\n            return play.rate();\n"),
+
+    ("*MontageClaimsTest*",
+     "a claimed travel outlives its play for ever",
+     CLAIMS,
+     "            if (++orphaned > END_GRACE_TICKS) {\n",
+     "            if (++orphaned < 0) {\n"),
+
+    ("*MontageClaimsTest*",
+     "the client's CANCEL is not honoured",
+     CLAIMS,
+     "    void forget(String cancelled) {\n        if (",
+     "    void forget(String cancelled) {\n        if (false && "),
+
+    ("*MontageClaimsTest*",
+     "a CANCEL naming another montage ends the claim",
+     CLAIMS,
+     "        if (key != 0 && (cancelled == null || cancelled.isEmpty() || cancelled.equals(ref))) {\n",
+     "        if (key != 0) {\n"),
+
+    ("*MontageClaimsTest*",
+     "a travel that ended by itself is still held to its play",
+     CLAIMS,
+     "        if (!running.test(ref)) {\n"
+     "            key = 0;   // ran out, or ended by a request: nothing to hold to account\n"
+     "            return null;\n"
+     "        }\n",
+     ""),
+
+    ("*MontageClaimsTest*",
+     "a START borne out at another pace than it ran at keeps its own",
+     CLAIMS,
+     "                if (play.rate() != rate) {\n",
+     "                if (false) {\n"),
+
+    ("*MontageMoveIntentBlockTest*",
+     "the play's key is not on the wire",
+     BLOCK,
+     "                    .varInt(\"predictionKey\", ESStateField.NET, b -> b.predictionKey, (b, v) -> b.predictionKey = v)\n",
+     ""),
+
+    ("*MontageMoveIntentBlockTest*",
+     "copying a request drops the play's key",
+     BLOCK,
+     "        predictionKey = o.predictionKey;\n",
+     ""),
+
+    ("*MontageMoveIntentBlockTest*",
+     "two requests under different keys match",
+     BLOCK,
+     "                && playRate == o.playRate\n                && predictionKey == o.predictionKey;\n",
+     "                && playRate == o.playRate;\n"),
+
+    ("*MontageMoveIntentBlockTest*",
+     "a CANCEL keeps the key of the START it replaced",
+     BLOCK,
+     "        predictionKey = 0;\n        return this;\n",
+     "        return this;\n"),
+
+    ("*ServerPredictionTest*",
+     "a decision carried past a trim loses its play's key",
+     PREDICTION,
+     "        onto.copyFrom(decision);\n",
+     "        onto.copyFrom(decision);\n        onto.predictionKey = 0;\n"),
 ]
 
 
@@ -823,6 +942,39 @@ GAMETEST_MUTATIONS = [
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptVariableKinds.java",
      "            return EsAssetTypeHandles.kindOf(declaration.getDataTypeHandle()) != null;\n",
      "            return false;\n"),
+
+    # ---- the server's check on the travel a client asks for, wired into the mover (2026-09-25) ----
+    ("the server runs a client's START without holding it to its own play",
+     MOVER,
+     "        if (prediction != null && !env.resimulating) {\n            if (request.isStart()) {\n",
+     "        if (false) {\n            if (request.isStart()) {\n"),
+
+    ("the server never reviews the travel it let run",
+     MOVER,
+     "                    reviewMontageClaims();\n",
+     ""),
+
+    ("a take-back leaves the travel running",
+     MOVER,
+     "                ? cancelTravelOf(action.ref())\n",
+     "                ? false\n"),
+
+    ("a re-anchor the review asks for is not made",
+     MOVER,
+     "                : startMontageTravel(action.ref(), action.position(), action.rate());\n",
+     "                : false;\n"),
+
+    ("a START's travel runs at the rate the request said, not the one admitted",
+     MOVER,
+     "                ? startMontageTravel(request.montageRef, request.startPosition, rate)\n",
+     "                ? startMontageTravel(request.montageRef, request.startPosition, request.playRate)\n"),
+
+    # ⚠️ found by es_mp_forged_travel, and not a MontageClaims rule: the mover's held request kept a
+    # START and re-ran it every tick for a driver who then did nothing
+    ("a montage request is not spent on the tick it reaches",
+     MOVER,
+     "        if (spent != null) {\n            spent.reset();\n        }\n",
+     ""),
 ]
 
 
@@ -846,6 +998,32 @@ MP_MUTATIONS = [
      "        MontageInstance predicted = player.instanceByPredictionKey(record.predictionKey());\n",
      "        MontageInstance predicted = null;\n"),
 ]
+
+
+# The server's check on the travel a client claims (MontageClaims), where only a real connection
+# can judge it: the key leaving the client on the request its play made, and a forged claim meeting
+# the server. (scenario, label, path, old, new) — one runMpTest of the scenario named each; the
+# example characters' scenarios need the library a uitest run seeds (SEED).
+#
+#     python tools/mutate_montage.py --mp-claims
+MP_CLAIMS_MUTATIONS = [
+    ("es_mp_attack", "a play's key does not ride its travel's request",
+     ABP,
+     "instance.assetRef(), instance.position(), instance.playRate(), 0f, instance.predictionKey())) {\n",
+     "instance.assetRef(), instance.position(), instance.playRate(), 0f, 0)) {\n"),
+
+    ("es_mp_forged_travel", "the server runs a client's START without holding it to its own play",
+     MOVER,
+     "        if (prediction != null && !env.resimulating) {\n            if (request.isStart()) {\n",
+     "        if (false) {\n            if (request.isStart()) {\n"),
+
+    ("es_mp_forged_travel", "a montage request is not spent on the tick it reaches",
+     MOVER,
+     "        if (spent != null) {\n            spent.reset();\n        }\n",
+     ""),
+]
+
+SEED = "runs/uiTestShard0/ldlib2"
 
 
 # Mutations only a real client can judge: the editor row a blend profile is picked in, and the two
@@ -952,8 +1130,8 @@ def main_uitest(only=None):
     _mod.sweep(table, lambda entry: run_uitest(entry[0]), lambda entry: entry[1:])
 
 
-def run_mp():
-    """One run of the montage multi-client scenario — the only runner this file still owns.
+def run_mp(scenario="es_mp_montage"):
+    """One run of a montage multi-client scenario — the only runner this file still owns.
 
     ⚠️ No -q. The verdict line is written through Gradle's own lifecycle logger, which -q silences —
     and a runner that cannot see the verdict reads every run as a failure, which reads as "every
@@ -975,8 +1153,9 @@ def run_mp():
     """
     environment = dict(os.environ)
     environment["LDLIB2_TEST_EARLY_WINDOW"] = "false"
+    seed = ["-PldMpSeedFrom=" + SEED] if pathlib.Path(SEED).is_dir() else []
     proc = subprocess.run(_mod.launcher()
-                          + ["runMpTest", "-PldMpTest=es_mp_montage", "-PldTestHeadless", "--console=plain"],
+                          + ["runMpTest", "-PldMpTest=" + scenario, "-PldTestHeadless", "--console=plain"] + seed,
                           capture_output=True, timeout=1800, env=environment, **_mod.DECODE)
     text = (proc.stdout or "") + (proc.stderr or "")
     if _mod.compile_failed(text):
@@ -1032,10 +1211,26 @@ def main_mp(only=None):
     _mod.sweep(table, lambda entry: run_mp(), lambda entry: entry)
 
 
+def main_mp_claims(only=None):
+    table = _mod.select(MP_CLAIMS_MUTATIONS, only, 1)
+    if not table:
+        print("no MP claims mutation label contains", repr(only))
+        return
+    for scenario in sorted({entry[0] for entry in table}):
+        fails = run_mp(scenario)
+        if fails:
+            print("ABORTED:", scenario, "does not pass unmutated:", *fails[:5], sep="\n  ")
+            return
+    print("baseline   green")
+    _mod.sweep(table, lambda entry: run_mp(entry[0]), lambda entry: entry[1:])
+
+
 if __name__ == "__main__":
     only = _mod.argv_value("--only")
     if "--gametest" in sys.argv:
         main_gametest(only)
+    elif "--mp-claims" in sys.argv:
+        main_mp_claims(only)
     elif "--mp" in sys.argv:
         main_mp(only)
     elif "--uitest" in sys.argv:

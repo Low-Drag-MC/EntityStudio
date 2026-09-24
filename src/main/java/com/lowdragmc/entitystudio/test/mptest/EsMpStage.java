@@ -142,4 +142,26 @@ public final class EsMpStage {
         MovementComponent mover = driverMover(sc);
         return mover == null ? Double.NaN : of.applyAsDouble(mover);
     }
+
+    /**
+     * ⭐ <b>The server bore out every montage travel the driver asked it for</b>, at least
+     * {@code atLeast} of them, and refused and took back none.
+     *
+     * <p>What an honest client's plays must come to under the server's check on them
+     * ({@code MontageClaims}): its play's RPC reaches the server ahead of its request, so each START
+     * finds the server's own play already there. A scenario whose correction count is unchanged but
+     * which fails this is running its travel on a server that no longer takes it — the difference
+     * would only show on a slower connection.
+     */
+    public static void checkMontageClaims(ServerContext sc, int atLeast) {
+        MovementComponent mover = driverMover(sc);
+        int confirmed = mover == null ? -1 : mover.montageClaimsConfirmed();
+        int rejected = mover == null ? -1 : mover.montageClaimsRejected();
+        int cancelled = mover == null ? -1 : mover.montageClaimsCancelled();
+        sc.log("the server's check on the driver's montage travel: " + confirmed + " borne out, "
+                + rejected + " refused, " + cancelled + " taken back");
+        sc.check("the server bore out the driver's montage travel (" + confirmed + " of at least " + atLeast
+                        + ") and refused (" + rejected + ") and took back (" + cancelled + ") none of it",
+                confirmed >= atLeast && rejected == 0 && cancelled == 0);
+    }
 }

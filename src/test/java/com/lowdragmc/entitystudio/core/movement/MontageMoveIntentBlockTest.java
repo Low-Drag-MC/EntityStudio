@@ -20,7 +20,7 @@ class MontageMoveIntentBlockTest {
     void aStartSurvivesTheWireBesideTheCharacterBlock() {
         MoveIntent sent = new MoveIntent(7);
         sent.block(CharacterIntentBlock.TYPE).forward = 1f;
-        sent.block(MontageMoveIntentBlock.TYPE).start("montage/dodge.es_montage.nbt", 1.58f, 1.25f);
+        sent.block(MontageMoveIntentBlock.TYPE).start("montage/dodge.es_montage.nbt", 1.58f, 1.25f, 300);
 
         MoveIntent received = roundTrip(sent);
 
@@ -30,6 +30,7 @@ class MontageMoveIntentBlockTest {
         assertEquals("montage/dodge.es_montage.nbt", block.montageRef);
         assertEquals(1.58f, block.startPosition, 0f);
         assertEquals(1.25f, block.playRate, 0f);
+        assertEquals(300, block.predictionKey, "the play it belongs to, which the server holds it to");
         assertEquals(1f, received.peek(CharacterIntentBlock.TYPE).forward, 0f, "and the legs still arrived");
         assertTrue(received.matches(sent), "field for field");
     }
@@ -43,6 +44,10 @@ class MontageMoveIntentBlockTest {
         assertTrue(block.isCancel());
         assertFalse(block.isStart());
         assertEquals("", block.montageRef);
+
+        MontageMoveIntentBlock reused = new MontageMoveIntentBlock().start("m", 0.5f, 1f, 9);
+        reused.cancel("m");
+        assertEquals(0, reused.predictionKey, "a CANCEL claims no play");
     }
 
     /** A request that never mentioned montages reads as "nothing asked", never as a null. */
@@ -57,7 +62,7 @@ class MontageMoveIntentBlockTest {
 
     @Test
     void copyAndMatchCoverEveryField() {
-        MontageMoveIntentBlock a = new MontageMoveIntentBlock().start("m", 0.5f, 2f);
+        MontageMoveIntentBlock a = new MontageMoveIntentBlock().start("m", 0.5f, 2f, 4);
         MontageMoveIntentBlock b = new MontageMoveIntentBlock();
         assertFalse(b.matches(a));
         b.copyFrom(a);
@@ -70,6 +75,9 @@ class MontageMoveIntentBlockTest {
         b.copyFrom(a);
         b.montageRef = "n";
         assertFalse(b.matches(a), "and the asset");
+        b.copyFrom(a);
+        b.predictionKey = 5;
+        assertFalse(b.matches(a), "and the play it belongs to");
         b.reset();
         assertTrue(b.isEmpty());
         assertTrue(b.matches(new MontageMoveIntentBlock()), "reset is the fresh block");
@@ -83,27 +91,27 @@ class MontageMoveIntentBlockTest {
      */
     @Test
     void hostileValuesAreDisarmedOnArrival() {
-        MontageMoveIntentBlock odd = new MontageMoveIntentBlock().start("m", 1e9f, 1e9f);
+        MontageMoveIntentBlock odd = new MontageMoveIntentBlock().start("m", 1e9f, 1e9f, 1);
         odd.op = 9;
         odd.sanitise();
         assertTrue(odd.isEmpty(), "an unknown op is no request");
 
-        MontageMoveIntentBlock far = new MontageMoveIntentBlock().start("m", 1e9f, -1e9f);
+        MontageMoveIntentBlock far = new MontageMoveIntentBlock().start("m", 1e9f, -1e9f, 1);
         far.sanitise();
         assertEquals(MontageMoveIntentBlock.MAX_POSITION, far.startPosition, 0f);
         assertEquals(-MontageMoveIntentBlock.MAX_RATE, far.playRate, 0f);
         assertTrue(far.isStart(), "clamped, still a request");
 
-        MontageMoveIntentBlock poisoned = new MontageMoveIntentBlock().start("m", Float.NaN, Float.NaN);
+        MontageMoveIntentBlock poisoned = new MontageMoveIntentBlock().start("m", Float.NaN, Float.NaN, 1);
         poisoned.sanitise();
         assertEquals(0f, poisoned.startPosition, 0f);
         assertEquals(1f, poisoned.playRate, 0f, "a rate nobody could have meant falls back to real time");
 
-        MontageMoveIntentBlock nameless = new MontageMoveIntentBlock().start("", 0f, 1f);
+        MontageMoveIntentBlock nameless = new MontageMoveIntentBlock().start("", 0f, 1f, 1);
         nameless.sanitise();
         assertTrue(nameless.isEmpty(), "a START naming no asset asks for nothing");
 
-        MontageMoveIntentBlock endless = new MontageMoveIntentBlock().start("x".repeat(300), 0f, 1f);
+        MontageMoveIntentBlock endless = new MontageMoveIntentBlock().start("x".repeat(300), 0f, 1f, 1);
         endless.sanitise();
         assertTrue(endless.isEmpty(), "and neither does one whose reference cannot be one");
 

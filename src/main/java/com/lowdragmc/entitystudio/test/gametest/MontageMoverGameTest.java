@@ -46,6 +46,9 @@ public class MontageMoverGameTest {
 
     private static final String MONTAGE_REF = "lunge_m";
 
+    /** The prediction key an owner's play was made under — its RPC and its travel's request both carry it. */
+    private static final int KEY = 42;
+
     /** The blend-out a cut asks for, seconds — what the travel fades over. */
     private static final float FADE = 0.25f;
 
@@ -437,6 +440,45 @@ public class MontageMoverGameTest {
     }
 
     /**
+     * ⭐⭐⭐ <b>A START runs once, on the tick it was asked for — from a driver who then does nothing
+     * as much as from one who keeps walking.</b>
+     *
+     * <p>⚠️⚠️⚠️ Found by {@code es_mp_forged_travel}, which was looking for something else. The mover
+     * holds the last request's blocks between ticks, so that a driver whose producers went quiet
+     * keeps asking for what it asked last — and a driver standing still the tick after its START
+     * did exactly that, running the START again every tick. Its travel restarted each time and went
+     * nowhere, while the server, which applies every request it simulates, ran it once and carried
+     * the body; every correction then dragged the owner along after it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aStartFromADriverWhoThenDoesNothingRunsOnce(GameTestHelper helper) {
+        Clip lunge = lunge();
+        Montage montage = ESGameTestHelpers.montageOf("lunge_montage", lunge);
+        var component = onAMovingPig(helper, lunge, montage);
+        MovementComponent mover = ESEntityRuntime.mover(pigOf);
+        // something producing input, with nothing to say — a driver standing still — on the copy
+        // predicting its own body
+        component.owner().addComponent(
+                new com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent());
+        mover.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.AUTONOMOUS);
+        double x0 = pigOf.getX();
+
+        assertTrue(helper, "the stream took the start",
+                mover.requestMontageMove(MontageMoveIntentBlock.START, MONTAGE_REF, 0f, 1f, 0f, KEY));
+        for (int i = 0; i < 6; i++) {
+            tick(pigOf);
+        }
+
+        MontageRootMotionMove move = montageMove(mover);
+        assertTrue(helper, "the travel is running", move != null);
+        assertEq(helper, "for six ticks, not started afresh on each: " + move, 0.3f, move.elapsed, 1e-4f);
+        assertTrue(helper, "and it carried the body the lunge's way: " + (pigOf.getX() - x0),
+                pigOf.getX() - x0 < -0.8);
+        helper.succeed();
+    }
+
+    /**
      * <b>A montage's exit arriving a tick late does not take the next montage's travel.</b>
      *
      * <p>⚠️⚠️⚠️ The same invariant as {@link #aMontageEndingTakesOnlyTheTravelItAnchored}, one layer
@@ -508,9 +550,10 @@ public class MontageMoverGameTest {
         MovementComponent mover = ESEntityRuntime.mover(pigOf);
 
         // no request stream yet, so this copy carries the montage itself — the branch the guard in
-        // onMontageStarted falls through to
+        // onMontageStarted falls through to. Under the owner's key all the same: it is the owner's
+        // play, served here before the owner's requests were
         assertTrue(helper, "nothing is steering it by requests", !mover.isSteeredByRequests());
-        int own = component.montages().play(montage, MONTAGE_REF, 1f, 0f, true, 0);
+        int own = component.montages().play(montage, MONTAGE_REF, 1f, 0f, true, KEY);
         assertTrue(helper, "it plays", own > 0);
         tick(pigOf);
         assertTrue(helper, "and this copy anchored the travel", montageMove(mover) != null);
@@ -535,10 +578,17 @@ public class MontageMoverGameTest {
 
     // ---- the travel riding the request stream (MontageMoveIntentBlock)
 
-    /** A request that starts the montage's travel — the block an owner's client fills in. */
+    /**
+     * A request that starts the montage's travel — the block an owner's client fills in — naming the
+     * play made under {@link #KEY}, which is the one a server here has to be playing to run it.
+     */
     private static MoveIntent startRequest(int seq, float position) {
+        return startRequest(seq, position, 1f, KEY);
+    }
+
+    private static MoveIntent startRequest(int seq, float position, float rate, int key) {
         MoveIntent request = new MoveIntent(seq);
-        request.block(MontageMoveIntentBlock.TYPE).start(MONTAGE_REF, position, 1f);
+        request.block(MontageMoveIntentBlock.TYPE).start(MONTAGE_REF, position, rate, key);
         return request;
     }
 
@@ -633,7 +683,7 @@ public class MontageMoverGameTest {
         assertTrue(helper, "the stream is live", mover.isSteeredByRequests());
         double x0 = pigOf.getX();
 
-        int id = component.montages().play(montage, MONTAGE_REF, 1f, 0f, true, 42);   // a key: predicted
+        int id = component.montages().play(montage, MONTAGE_REF, 1f, 0f, true, KEY);   // a key: predicted
         assertTrue(helper, "the montage plays", id > 0);
         receiveAndTick(mover, new MoveIntent(2));
         assertTrue(helper, "the server queued nothing for it: " + mover.state().layered.moves(),
@@ -698,7 +748,7 @@ public class MontageMoverGameTest {
         MovementComponent mover = ESEntityRuntime.mover(pigOf);
         receiveAndTick(mover, new MoveIntent(1));
 
-        int id = component.montages().play(montage, MONTAGE_REF, 1f, 0f, true, 42);   // a key: predicted
+        int id = component.montages().play(montage, MONTAGE_REF, 1f, 0f, true, KEY);   // a key: predicted
         receiveAndTick(mover, startRequest(2, 0f));
         assertTrue(helper, "the owner's request installed the travel", montageMove(mover) != null);
         double x0 = pigOf.getX();
@@ -819,7 +869,7 @@ public class MontageMoverGameTest {
         MovementComponent mover = ESEntityRuntime.mover(pigOf);
         assertTrue(helper, "nobody has asked yet", !mover.isSteeredByRequests());
 
-        int id = component.montages().play(montage, MONTAGE_REF, 1f, 0f, true, 42);
+        int id = component.montages().play(montage, MONTAGE_REF, 1f, 0f, true, KEY);
         assertTrue(helper, "the montage plays", id > 0);
         MontageRootMotionMove own = montageMove(mover);
         assertTrue(helper, "and this copy queued its move, having no stream to wait for", own != null);
@@ -878,6 +928,169 @@ public class MontageMoverGameTest {
         MontageRootMotionMove replayed = montageMove(mover);
         assertTrue(helper, "with the move still running", replayed != null);
         assertEq(helper, "and at the same point in it", elapsed, replayed.elapsed, 1e-6f);
+        helper.succeed();
+    }
+
+    // ---- the server's check on the travel a client asks for (MontageClaims)
+
+    /**
+     * ⭐⭐⭐ <b>A START the server is not playing runs on the client's word for half a second at most</b>
+     * — then the server takes the travel back, and from then on runs no START its own play does not
+     * bear out on arrival.
+     *
+     * <p>The half second is for an honest client whose play's RPC reaches the server after the
+     * request: without it, that client would be pulled back every time. Ours send the RPC first and
+     * never need it — which is what the MP scenarios' {@code EsMpStage.checkMontageClaims} holds them
+     * to.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aStartTheServerIsNotPlayingRunsOnlyForTheGraceAndIsTakenBack(GameTestHelper helper) {
+        Clip lunge = lunge();
+        Montage montage = ESGameTestHelpers.montageOf("lunge_montage", lunge);
+        var component = onAMovingPig(helper, lunge, montage);
+        MovementComponent mover = ESEntityRuntime.mover(pigOf);
+        receiveAndTick(mover, new MoveIntent(1));
+
+        // nothing here plays under KEY
+        receiveAndTick(mover, startRequest(2, 0f));
+        assertTrue(helper, "run on the client's word for now", montageMove(mover) != null);
+        // MontageClaims.GRACE_TICKS is ten: the START's own tick and nine more are inside it
+        int seq = 3;
+        for (; seq <= 11; seq++) {
+            receiveAndTick(mover, new MoveIntent(seq));
+        }
+        assertTrue(helper, "still inside the grace", montageMove(mover) != null);
+        receiveAndTick(mover, new MoveIntent(seq++));
+        assertTrue(helper, "taken back once the grace ran out: " + mover.state().layered.moves(),
+                montageMove(mover) == null);
+        assertEq(helper, "counted as taken back", 1, mover.montageClaimsCancelled());
+        double atTakeBack = pigOf.getX();
+        receiveAndTick(mover, new MoveIntent(seq++));
+        receiveAndTick(mover, new MoveIntent(seq++));
+        assertEq(helper, "and the body stops being carried", 0f, (float) (pigOf.getX() - atTakeBack), 0.05f);
+
+        receiveAndTick(mover, startRequest(seq++, 0f, 1f, KEY + 1));
+        assertTrue(helper, "a second START nothing plays is refused outright", montageMove(mover) == null);
+        assertEq(helper, "counted as refused", 1, mover.montageClaimsRejected());
+
+        int id = component.montages().play(montage, MONTAGE_REF, 1f, 0f, true, KEY + 2);
+        assertTrue(helper, "the server plays one", id > 0);
+        receiveAndTick(mover, startRequest(seq, 0f, 1f, KEY + 2));
+        assertTrue(helper, "and the START its play bears out runs again", montageMove(mover) != null);
+        assertEq(helper, "counted as borne out", 1, mover.montageClaimsConfirmed());
+        helper.succeed();
+    }
+
+    /** A START under no key names no play, and runs nothing — even with the montage playing here. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aStartUnderNoKeyIsRefusedAndMovesNothing(GameTestHelper helper) {
+        Clip lunge = lunge();
+        Montage montage = ESGameTestHelpers.montageOf("lunge_montage", lunge);
+        var component = onAMovingPig(helper, lunge, montage);
+        MovementComponent mover = ESEntityRuntime.mover(pigOf);
+        receiveAndTick(mover, new MoveIntent(1));
+        assertTrue(helper, "the server plays the montage, under a key as a predicted play is",
+                component.montages().play(montage, MONTAGE_REF, 1f, 0f, true, KEY) > 0);
+        double x0 = pigOf.getX();
+
+        receiveAndTick(mover, startRequest(2, 0f, 1f, 0));
+        for (int seq = 3; seq < 8; seq++) {
+            receiveAndTick(mover, new MoveIntent(seq));
+        }
+
+        assertTrue(helper, "no travel: " + mover.state().layered.moves(), montageMove(mover) == null);
+        assertEq(helper, "the body stood still", 0f, (float) (pigOf.getX() - x0), 1e-3f);
+        assertEq(helper, "counted as refused", 1, mover.montageClaimsRejected());
+        helper.succeed();
+    }
+
+    /** How fast the travel runs is the server's play's to say, not the request's. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aStartRunsAtTheRateTheServersPlayGoesAt(GameTestHelper helper) {
+        Clip lunge = lunge();
+        Montage montage = ESGameTestHelpers.montageOf("lunge_montage", lunge);
+        var component = onAMovingPig(helper, lunge, montage);
+        MovementComponent mover = ESEntityRuntime.mover(pigOf);
+        receiveAndTick(mover, new MoveIntent(1));
+        assertTrue(helper, "the server plays it at half speed",
+                component.montages().play(montage, MONTAGE_REF, 0.5f, 0f, true, KEY) > 0);
+
+        receiveAndTick(mover, startRequest(2, 0f, 2f, KEY));
+
+        MontageRootMotionMove move = montageMove(mover);
+        assertTrue(helper, "it runs", move != null);
+        assertEq(helper, "at the play's half speed, not the double the request asked for", 0.5f, move.playRate, 0f);
+        assertEq(helper, "counted as borne out", 1, mover.montageClaimsConfirmed());
+        helper.succeed();
+    }
+
+    /**
+     * A START whose play the server makes a moment later — the RPC behind the request arriving after
+     * it — runs no faster than real time until the play turns up, and then at the play's own pace,
+     * from where the play is.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aStartWhosePlayArrivesLaterGoesAtThePlaysPaceOnceItDoes(GameTestHelper helper) {
+        Clip lunge = lunge();
+        Clip retreat = retreat();
+        Montage montage = lungeThenRetreat(lunge, retreat);
+        var component = onAMovingPig(helper, montage, lunge, retreat);
+        MovementComponent mover = ESEntityRuntime.mover(pigOf);
+        receiveAndTick(mover, new MoveIntent(1));
+
+        receiveAndTick(mover, startRequest(2, 0f, 2f, KEY));
+        MontageRootMotionMove provisional = montageMove(mover);
+        assertTrue(helper, "run on the client's word", provisional != null);
+        assertEq(helper, "no faster than real time until the play bears it out", 1f, provisional.playRate, 0f);
+
+        assertTrue(helper, "the play arrives",
+                component.montages().play(montage, MONTAGE_REF, 2f, 0f, true, KEY) > 0);
+        receiveAndTick(mover, new MoveIntent(3));
+
+        MontageRootMotionMove borneOut = montageMove(mover);
+        assertTrue(helper, "still running", borneOut != null);
+        assertEq(helper, "at the play's double pace now", 2f, borneOut.playRate, 0f);
+        assertEq(helper, "counted as borne out", 1, mover.montageClaimsConfirmed());
+        helper.succeed();
+    }
+
+    /**
+     * A claimed travel may not outlive the play it claims by more than the grace a CANCEL needs to
+     * arrive in. The server's play cut by something the server did and no CANCEL ever coming, the
+     * server takes the travel back itself. {@link #cuttingTheMeshsMontageDoesNotChangeWhereTheBodyGoes}
+     * is the other half: inside the grace, the cut changes nothing.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aClaimedTravelThatOutlivesItsPlayIsTakenBack(GameTestHelper helper) {
+        Clip lunge = lunge();
+        Clip retreat = retreat();
+        Montage montage = lungeThenRetreat(lunge, retreat);
+        var component = onAMovingPig(helper, montage, lunge, retreat);
+        MovementComponent mover = ESEntityRuntime.mover(pigOf);
+        receiveAndTick(mover, new MoveIntent(1));
+        int id = component.montages().play(montage, MONTAGE_REF, 1f, 0f, true, KEY);
+        receiveAndTick(mover, startRequest(2, 0f));
+        assertEq(helper, "borne out", 1, mover.montageClaimsConfirmed());
+
+        assertTrue(helper, "the server's play is cut", component.montages().stopInstance(id, 0f));
+        // MontageClaims.END_GRACE_TICKS is twenty; the travel, sized to the two-second asset, has
+        // another thirty-eight ticks in it
+        int seq = 3;
+        for (; seq < 3 + 18; seq++) {
+            receiveAndTick(mover, new MoveIntent(seq));
+        }
+        assertTrue(helper, "inside the grace the CANCEL may still be coming", montageMove(mover) != null);
+        for (; seq < 3 + 24; seq++) {
+            receiveAndTick(mover, new MoveIntent(seq));
+        }
+        assertTrue(helper, "and past it the server took the travel back: " + mover.state().layered.moves(),
+                montageMove(mover) == null);
+        assertEq(helper, "counted as taken back", 1, mover.montageClaimsCancelled());
         helper.succeed();
     }
 }

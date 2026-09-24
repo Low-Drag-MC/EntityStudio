@@ -1,0 +1,242 @@
+package com.lowdragmc.entitystudio.runtime.movement;
+
+import com.lowdragmc.entitystudio.core.movement.MontageMoveIntentBlock;
+import org.junit.jupiter.api.Test;
+
+import java.util.HashMap;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * The server's check on the montage travel a client asks for, on its own: which START it runs and at
+ * what rate, how long one the server's play does not bear out is run on the client's word, and when
+ * a claimed travel is taken back.
+ */
+class MontageClaimsTest {
+
+    private static final String REF = "montage/attack.es_montage.nbt";
+    private static final float TICK = 1f / 20f;
+
+    /** The server's plays, as a test sets them. */
+    private final Map<Integer, MontageClaims.Play> plays = new HashMap<>();
+    private final MontageClaims claims = new MontageClaims();
+    /** Whether the body still carries the claimed travel — the mover's answer, stood in for. */
+    private boolean running = true;
+
+    private static MontageMoveIntentBlock start(String ref, float position, float rate, int key) {
+        return new MontageMoveIntentBlock().start(ref, position, rate, key);
+    }
+
+    private float admit(MontageMoveIntentBlock claim) {
+        return claims.admit(claim, plays::get);
+    }
+
+    private MontageClaims.Action review() {
+        return claims.review(plays::get, ref -> running);
+    }
+
+    /** Ticks {@link #review} {@code n} times, advancing every play by a tick, and returns the last answer. */
+    private MontageClaims.Action reviewTicks(int n) {
+        MontageClaims.Action last = null;
+        for (int i = 0; i < n; i++) {
+            plays.replaceAll((key, play) -> new MontageClaims.Play(play.ref(), play.position() + TICK * play.rate(),
+                    play.rate()));
+            last = review();
+            if (last != null) {
+                return last;
+            }
+        }
+        return last;
+    }
+
+    @Test
+    void aStartTheServersPlayBearsOutRunsAtThePlaysRateNotTheClaimedOne() {
+        plays.put(7, new MontageClaims.Play(REF, 0.15f, 1.5f));
+
+        float rate = admit(start(REF, 0f, 3f, 7));
+
+        assertEquals(1.5f, rate, 0f, "the rate is the server's play's, whatever the request said");
+        assertEquals(1, claims.confirmed());
+        assertEquals(0, claims.rejected());
+        assertNull(reviewTicks(40), "borne out on arrival: nothing to do while the play goes on");
+    }
+
+    @Test
+    void aStartUnderNoKeyIsRefused() {
+        plays.put(7, new MontageClaims.Play(REF, 0f, 1f));
+
+        assertTrue(Float.isNaN(admit(start(REF, 0f, 1f, 0))), "no predicted play has key 0");
+        assertEquals(1, claims.rejected());
+        assertEquals(0, claims.confirmed());
+    }
+
+    @Test
+    void aStartNamingAnotherMontageThanItsKeysPlayIsRefused() {
+        plays.put(7, new MontageClaims.Play("montage/dodge.es_montage.nbt", 0f, 1f));
+
+        assertTrue(Float.isNaN(admit(start(REF, 0f, 1f, 7))), "the key's play is somebody else's montage");
+        assertEquals(1, claims.rejected());
+    }
+
+    /**
+     * The tolerance is real time: a play at twice the pace is allowed twice the montage seconds —
+     * what four ticks in the server's queue come to at that pace.
+     */
+    @Test
+    void thePositionIsHeldToHalfASecondOfRealTime() {
+        plays.put(1, new MontageClaims.Play(REF, 1.4f, 1f));
+        assertEquals(1f, admit(start(REF, 1f, 1f, 1)), 0f, "0.4 s apart at real time: borne out");
+        assertEquals(1, claims.confirmed());
+
+        plays.put(2, new MontageClaims.Play(REF, 1.9f, 2f));
+        assertEquals(2f, admit(start(REF, 1f, 2f, 2)), 0f, "0.9 montage seconds at twice the pace is 0.45 s");
+        assertEquals(2, claims.confirmed());
+
+        plays.put(3, new MontageClaims.Play(REF, 1.7f, 1f));
+        assertEquals(1f, admit(start(REF, 1f, 1f, 3)), 0f, "0.7 s apart runs, but only provisionally");
+        assertEquals(2, claims.confirmed(), "and is not counted as borne out");
+    }
+
+    /**
+     * The RPC that makes the server's play has not run yet: the travel runs on the client's word, no
+     * faster than real time, and is borne out when the play turns up where the claim says it is.
+     */
+    @Test
+    void aStartWhosePlayArrivesLaterRunsProvisionallyAndIsBorneOut() {
+        float rate = admit(start(REF, 0.2f, 3f, 9));
+
+        assertEquals(1f, rate, 0f, "on the client's word, no faster than the montage's own pace");
+        assertEquals(0, claims.confirmed());
+        assertNull(reviewTicks(3), "waiting");
+
+        // the play arrives, started where the claim was three ticks ago
+        plays.put(9, new MontageClaims.Play(REF, 0.2f + 3 * TICK, 1f));
+        assertNull(reviewTicks(1), "borne out at the pace it ran at: nothing to change");
+        assertEquals(1, claims.confirmed());
+        assertNull(reviewTicks(40), "and it stands");
+        assertEquals(0, claims.cancelled());
+    }
+
+    /** Borne out, but the play goes at another pace than the provisional one: re-anchored at the play's. */
+    @Test
+    void aProvisionalStartBorneOutAtAnotherPaceIsReanchoredAtThePlays() {
+        admit(start(REF, 0f, 1f, 9));
+        reviewTicks(2);
+        plays.put(9, new MontageClaims.Play(REF, 2 * TICK, 0.5f));
+
+        MontageClaims.Action action = reviewTicks(1);
+
+        assertNotNull(action);
+        assertFalse(action.takeBack());
+        assertEquals(REF, action.ref());
+        assertEquals(0.5f, action.rate(), 0f, "the play's pace");
+        assertEquals(2 * TICK + 0.5f * TICK, action.position(), 1e-5f, "from where the play is now");
+        assertEquals(1, claims.confirmed());
+    }
+
+    /**
+     * Never borne out: taken back once the grace runs out, and from then on the client's word runs
+     * nothing — a START is only run again once one is borne out on arrival.
+     */
+    @Test
+    void aStartNeverBorneOutIsTakenBackAndTheClientsWordStopsCounting() {
+        assertEquals(1f, admit(start(REF, 0f, 1f, 11)), 0f);
+
+        for (int i = 0; i < MontageClaims.GRACE_TICKS; i++) {
+            assertNull(reviewTicks(1), "still within the grace on tick " + i);
+        }
+        MontageClaims.Action action = reviewTicks(1);
+
+        assertNotNull(action, "taken back after the grace");
+        assertTrue(action.takeBack());
+        assertEquals(REF, action.ref());
+        assertEquals(1, claims.cancelled());
+
+        assertTrue(Float.isNaN(admit(start(REF, 0f, 1f, 12))), "nothing the server plays bears this out either");
+        assertEquals(1, claims.rejected());
+
+        plays.put(13, new MontageClaims.Play(REF, 0.05f, 1f));
+        assertEquals(1f, admit(start(REF, 0f, 1f, 13)), 0f, "borne out on arrival still runs");
+        assertEquals(1f, admit(start(REF, 0f, 1f, 14)), 0f,
+                "and puts the client's word back in credit: a play not there yet runs provisionally again");
+    }
+
+    /** A play under the key that turns out to be another montage ends the wait at once. */
+    @Test
+    void aProvisionalStartWhoseKeyTurnsOutToBeAnotherMontageIsTakenBackAtOnce() {
+        admit(start(REF, 0f, 1f, 5));
+        plays.put(5, new MontageClaims.Play("montage/dodge.es_montage.nbt", 0f, 1f));
+
+        MontageClaims.Action action = reviewTicks(1);
+
+        assertNotNull(action);
+        assertTrue(action.takeBack());
+    }
+
+    /**
+     * The server's play has gone and the travel it claimed is still running: the client's CANCEL has
+     * {@link MontageClaims#END_GRACE_TICKS} to arrive, and the server takes the travel back itself if
+     * it does not.
+     */
+    @Test
+    void aClaimedTravelMayNotOutliveItsPlayByMoreThanTheGrace() {
+        plays.put(3, new MontageClaims.Play(REF, 0f, 1f));
+        admit(start(REF, 0f, 1f, 3));
+        reviewTicks(10);
+
+        plays.remove(3);
+        for (int i = 0; i < MontageClaims.END_GRACE_TICKS; i++) {
+            assertNull(reviewTicks(1), "the CANCEL may still be on its way on tick " + i);
+        }
+        MontageClaims.Action action = reviewTicks(1);
+
+        assertNotNull(action);
+        assertTrue(action.takeBack());
+        assertEquals(1, claims.cancelled());
+    }
+
+    @Test
+    void theClientsCancelWithinTheGraceIsAllItTakes() {
+        plays.put(3, new MontageClaims.Play(REF, 0f, 1f));
+        admit(start(REF, 0f, 1f, 3));
+        plays.remove(3);
+        reviewTicks(MontageClaims.END_GRACE_TICKS - 1);
+
+        claims.forget(REF);
+
+        assertNull(reviewTicks(3 * MontageClaims.END_GRACE_TICKS), "ended by the client: nothing to hold to account");
+        assertEquals(0, claims.cancelled());
+    }
+
+    /** A CANCEL for another montage — an exit arriving late — does not end the claim on this one. */
+    @Test
+    void aCancelNamingAnotherMontageLeavesTheClaimStanding() {
+        plays.put(3, new MontageClaims.Play(REF, 0f, 1f));
+        admit(start(REF, 0f, 1f, 3));
+        plays.remove(3);
+
+        claims.forget("montage/dodge.es_montage.nbt");
+
+        assertNotNull(reviewTicks(MontageClaims.END_GRACE_TICKS + 1), "still held to its play");
+        assertEquals(1, claims.cancelled());
+    }
+
+    /** A travel that ran out on its own, or was ended some other way, is let go — not taken back. */
+    @Test
+    void aTravelThatEndedByItselfIsLetGo() {
+        plays.put(3, new MontageClaims.Play(REF, 0f, 1f));
+        admit(start(REF, 0f, 1f, 3));
+        plays.remove(3);
+        running = false;
+
+        assertNull(reviewTicks(1));
+        running = true;
+        assertNull(reviewTicks(3 * MontageClaims.END_GRACE_TICKS), "let go for good, not merely skipped");
+        assertEquals(0, claims.cancelled());
+    }
+}

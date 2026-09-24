@@ -1069,6 +1069,9 @@ public abstract class MovementComponent extends ESComponent
      * next {@link #gatherInput}, put on that tick's request, and honoured by {@link #solve} on
      * both ends and on every replay of that tick.
      *
+     * <p>⚠️ A START from here names no play, and a server refuses a START under no key — give it
+     * the play's prediction key through the overload that takes one. A CANCEL needs none.
+     *
      * @param op {@link MontageMoveIntentBlock#START} or {@link MontageMoveIntentBlock#CANCEL}
      * @return false when this mover has no request stream to ride — it is not the predicting
      *         copy, or nothing on its tree produces input — in which case the caller queues the
@@ -1084,6 +1087,17 @@ public abstract class MovementComponent extends ESComponent
      */
     public boolean requestMontageMove(int op, String montageRef, float startPosition, float playRate,
                                       float fadeOut) {
+        return requestMontageMove(op, montageRef, startPosition, playRate, fadeOut, 0);
+    }
+
+    /**
+     * The same, naming the play a START belongs to — its prediction key, which is what the server
+     * checks the START against: its own play under that key, and nothing the client says about it
+     * that the play does not bear out (see {@link MontageClaims}). A START under no key is refused
+     * there, as no predicted play has one.
+     */
+    public boolean requestMontageMove(int op, String montageRef, float startPosition, float playRate,
+                                      float fadeOut, int predictionKey) {
         if (role != MovementRole.AUTONOMOUS || producers().isEmpty()) {
             return false;
         }
@@ -1098,7 +1112,7 @@ public abstract class MovementComponent extends ESComponent
             }
             montageRequest.cancel(montageRef, fadeOut);
         } else {
-            montageRequest.start(montageRef, startPosition, playRate);
+            montageRequest.start(montageRef, startPosition, playRate, predictionKey);
         }
         montageRequested = true;
         return true;
@@ -1727,28 +1741,108 @@ public abstract class MovementComponent extends ESComponent
                     stream != null ? stream.lastAppliedSeq() : input.tick,
                     request.op, request.montageRef, request.startPosition);
         }
+        // ⭐ On a server running a client's request, held to the server's own play of the montage
+        // first — which montage, how fast, from where (MontageClaims). Never on a replay: a server
+        // does not replay, and a client runs its own word.
+        float rate = request.playRate;
+        if (prediction != null && !env.resimulating) {
+            if (request.isStart()) {
+                rate = montageClaims().admit(request, this::serverPlay);
+                if (Float.isNaN(rate)) {
+                    return;   // refused: nothing the server plays bears it out, and nothing is ended by it
+                }
+            } else {
+                montageClaims().forget(request.montageRef);
+            }
+        }
         // ⚠️⚠️ A START replaces whatever is running, so it cancels by kind; a CANCEL ends the one
         // montage it names — see MontageMoveIntentBlock.cancel(String). An exit that arrives after
         // the next montage has already started must not take the newcomer's travel with it.
         boolean changed = request.isStart()
-                ? state.layered.cancel(MontageRootMotionMove.TYPE)
+                ? startMontageTravel(request.montageRef, request.startPosition, rate)
                 : cancelTravelOf(request.montageRef, request.fadeOut);
-        if (request.isStart()) {
-            var montage = env.assets == null ? null : env.assets.montage(request.montageRef);
-            if (montage == null) {
-                com.lowdragmc.entitystudio.EntityStudio.LOGGER.warn(
-                        "montage '{}' was asked to move a body this side cannot resolve it for; its travel is dropped",
-                        request.montageRef);
-            } else {
-                var tree = tree();
-                changed |= state.layered.add(MontageRootMotionMove.of(request.montageRef,
-                        request.startPosition, request.playRate, montage,
-                        tree == null ? 1f : tree.modelToBlocks()));
-            }
-        }
         if (changed) {
             markStateDirty();
         }
+    }
+
+    /** Replaces whatever montage travel is running with {@code ref}'s, from {@code position} at {@code rate}. */
+    private boolean startMontageTravel(String ref, float position, float rate) {
+        boolean changed = state.layered.cancel(MontageRootMotionMove.TYPE);
+        var montage = env.assets == null ? null : env.assets.montage(ref);
+        if (montage == null) {
+            com.lowdragmc.entitystudio.EntityStudio.LOGGER.warn(
+                    "montage '{}' was asked to move a body this side cannot resolve it for; its travel is dropped",
+                    ref);
+            return changed;
+        }
+        var tree = tree();
+        return state.layered.add(MontageRootMotionMove.of(ref, position, rate, montage,
+                tree == null ? 1f : tree.modelToBlocks())) | changed;
+    }
+
+    /** The server's check on the montage travel a client asks for — see {@link MontageClaims}. */
+    private MontageClaims montageClaims() {
+        if (montageClaims == null) {
+            montageClaims = new MontageClaims();
+        }
+        return montageClaims;
+    }
+
+    @Nullable
+    private MontageClaims montageClaims;
+
+    /** Once a server tick, after the client's requests have run: holds a claimed travel to account. */
+    private void reviewMontageClaims() {
+        if (montageClaims == null) {
+            return;
+        }
+        MontageClaims.Action action = montageClaims.review(this::serverPlay, this::carriesTravelOf);
+        if (action == null) {
+            return;
+        }
+        boolean changed = action.takeBack()
+                ? cancelTravelOf(action.ref())
+                : startMontageTravel(action.ref(), action.position(), action.rate());
+        if (changed) {
+            markStateDirty();
+        }
+    }
+
+    /** This end's own play under a prediction key, as {@link MontageClaims} holds a claim to it. */
+    @Nullable
+    private MontageClaims.Play serverPlay(int key) {
+        var player = montagePlayer();
+        var play = player == null ? null : player.instanceByPredictionKey(key);
+        return play == null ? null : new MontageClaims.Play(play.assetRef(), play.position(), play.playRate());
+    }
+
+    /** Whether the body carries {@code ref}'s travel. */
+    private boolean carriesTravelOf(String ref) {
+        var moves = state.layered.moves();
+        for (int i = 0; i < moves.size(); i++) {
+            if (moves.get(i) instanceof MontageRootMotionMove montage && ref.equals(montage.montageRef)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * How the montage travel clients asked this server mover for fared: borne out by the server's own
+     * play, refused outright, and taken back after running. Diagnostics — an honest client's play is
+     * only ever the first.
+     */
+    public int montageClaimsConfirmed() {
+        return montageClaims == null ? 0 : montageClaims.confirmed();
+    }
+
+    public int montageClaimsRejected() {
+        return montageClaims == null ? 0 : montageClaims.rejected();
+    }
+
+    public int montageClaimsCancelled() {
+        return montageClaims == null ? 0 : montageClaims.cancelled();
     }
 
     /**
@@ -2324,6 +2418,16 @@ public abstract class MovementComponent extends ESComponent
         // be reused, and this is what assigns every one of them. Skipping it would leave the solver
         // reading the previous tick's blocks.
         input.copyIntentBlocksFrom(pendingIntent);
+        // ⚠️⚠️⚠️ ...and a montage request is spent on the tick it reaches. These blocks are held
+        // state — a mover whose producers went quiet keeps asking for what it was last asked — which
+        // is right for the character block and wrong for this one, an event. A driver standing still
+        // the tick after its START left the builder untouched, so the START stayed here and ran again
+        // every tick, restarting its own travel each time, while the server, applying every request
+        // it simulates, ran it once. A server running a silent driver as its last request did the same.
+        MontageMoveIntentBlock spent = pendingIntent.peek(MontageMoveIntentBlock.TYPE);
+        if (spent != null) {
+            spent.reset();
+        }
         // and what a predicting owner queued for itself, on this frame's input and never its
         // request — see MoveInput.localEffects
         input.localEffects.drainFrom(ownEffects);
@@ -2446,6 +2550,9 @@ public abstract class MovementComponent extends ESComponent
                     // simulated once for each, or the two ends disagree about how many ticks
                     // happened. Local producers stay out of it — see WalkForwardComponent.
                     prediction.tick(this);
+                    // the montage travel those requests run, held to the server's own play of it
+                    // (MontageClaims) — before the comparison, so a correction carries a take-back
+                    reviewMontageClaims();
                     // and immediately after, while "the move just applied" is still the newest thing
                     // either end knows about. A tick later the client has moved on and the
                     // comparison would be against a moment that has passed.

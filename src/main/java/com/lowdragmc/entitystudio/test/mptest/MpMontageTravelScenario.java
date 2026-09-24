@@ -118,6 +118,10 @@ public class MpMontageTravelScenario implements MPScenario {
             // is for is being read beside the two windows, against the knock-up's figures.
             b.check("and it is still being drawn", ctx -> !ctx.<List<Double>>get(DRAWN).isEmpty());
         });
+        // ⚠️ Begin Play plays before the owner's requests are flowing, so the server carries this
+        // travel itself and the driver claims none: nothing to bear out, and nothing may be refused
+        s.server("the server refused none of the travel the driver asked for", sc ->
+                EsMpStage.checkMontageClaims(sc, 0));
     }
 
     /** Where this frame draws the body — what the renderer uses, not the tick position. */
