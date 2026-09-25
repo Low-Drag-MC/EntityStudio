@@ -45,7 +45,7 @@ MUTATIONS = [
     (QUEUE_TESTS,
      "a replay does not run what ran on its frame",
      QUEUE,
-     "            boolean runs = entry.ranOn == frame\n"
+     "            boolean runs = (replaying && entry.ranOn == frame)\n"
      "                    || (entry.ranOn == NOT_YET && frame >= entry.executeFrame);",
      "            boolean runs = (entry.ranOn == NOT_YET && frame >= entry.executeFrame);"),
 
@@ -82,13 +82,13 @@ MUTATIONS = [
     (QUEUE_TESTS,
      "the same origin is scheduled twice",
      QUEUE,
-     "        if (entries.size() >= MAX_ENTRIES || has(entry.origin)) {",
-     "        if (entries.size() >= MAX_ENTRIES) {"),
+     "        if (waiting() >= MAX_ENTRIES || has(entry.origin)) {",
+     "        if (waiting() >= MAX_ENTRIES) {"),
 
     (QUEUE_TESTS,
      "the queue is unbounded",
      QUEUE,
-     "        if (entries.size() >= MAX_ENTRIES || has(entry.origin)) {",
+     "        if (waiting() >= MAX_ENTRIES || has(entry.origin)) {",
      "        if (has(entry.origin)) {"),
 
     (QUEUE_TESTS,
@@ -196,13 +196,32 @@ MUTATIONS = [
      MOVER,
      "        lastSimFrame = input.tick;\n",
      ""),
+
+    # ---- review 2026-09-25 ----
+    (QUEUE_TESTS,
+     "a frame run again outside a replay runs what ran on it",
+     QUEUE,
+     "            boolean runs = (replaying && entry.ranOn == frame)\n",
+     "            boolean runs = (entry.ranOn == frame)\n"),
+
+    (QUEUE_TESTS,
+     "the bound counts what ran as well as what waits",
+     QUEUE,
+     "        if (waiting() >= MAX_ENTRIES || has(entry.origin)) {\n",
+     "        if (entries.size() >= MAX_ENTRIES || has(entry.origin)) {\n"),
+
+    (QUEUE_TESTS,
+     "what a correction covers is still left waiting",
+     QUEUE,
+     "                entry.ranOn = entry.executeFrame;\n",
+     ""),
 ]
 
 # (label, path, old, new) — real bodies, a real ReplayBackend, a real ServerPrediction
 GAMETEST_MUTATIONS = [
     ("a replay does not run what ran on its frame",
      QUEUE,
-     "            boolean runs = entry.ranOn == frame\n"
+     "            boolean runs = (replaying && entry.ranOn == frame)\n"
      "                    || (entry.ranOn == NOT_YET && frame >= entry.executeFrame);",
      "            boolean runs = (entry.ranOn == NOT_YET && frame >= entry.executeFrame);"),
 
@@ -231,13 +250,16 @@ GAMETEST_MUTATIONS = [
      "    /**\n"
      "     * Applies an authoritative state"),
 
+    # anchored on correctAfter's own guard: replayFrom has the same loop tail since the review
     ("a correction's velocity is taken for a shove",
      REPLAY,
+     "                continue;\n            }\n"
      "            frames[at].before.capture(mover, entity);\n"
      "            mover.sampleEnv(entity, true);\n"
      "            mover.solve(frames[at].input, target);\n"
      "        }\n"
      "        mover.afterReplay(entity);",
+     "                continue;\n            }\n"
      "            frames[at].before.capture(mover, entity);\n"
      "            mover.sampleEnv(entity, true);\n"
      "            mover.solve(frames[at].input, target);\n"
@@ -300,6 +322,39 @@ GAMETEST_MUTATIONS = [
      SERVER,
      "        pending.clear();\n        claims.clear();\n        lastAppliedSeq = -1;\n",
      "        pending.clear();\n        claims.clear();\n"),
+
+    # ---- review 2026-09-25 ----
+    ("a silent server's frame is taken for a replay, so what ran on it runs every tick",
+     MOVER,
+     "        scheduled.due(input.tick, env.resimulating, dueEffects, dueMoves);",
+     "        scheduled.due(input.tick, true, dueEffects, dueMoves);"),
+
+    ("a replay does not run again what ran on its frame",
+     MOVER,
+     "        scheduled.due(input.tick, env.resimulating, dueEffects, dueMoves);",
+     "        scheduled.due(input.tick, false, dueEffects, dueMoves);"),
+
+    ("a correction does not account for what it covers",
+     MOVER,
+     "        scheduled.ranThrough(correction.seq());\n",
+     ""),
+
+    ("a replay from a late arrival does not record what its frames start from",
+     REPLAY,
+     "            // re-captured as it goes, as correctAfter does: a second late arrival replaying from a\n"
+     "            // later frame restored the snapshot from before this replay, and undid what it put in\n"
+     "            frames[at].before.capture(mover, entity);\n",
+     ""),
+
+    ("a prediction that ended keeps what it had queued for its frames",
+     MOVER,
+     "            receivedScheduled.clear();\n            scheduled.clear();\n",
+     "            receivedScheduled.clear();\n"),
+
+    ("a prediction that ended keeps what was still on its way in",
+     MOVER,
+     "            receivedScheduled.clear();\n            scheduled.clear();\n",
+     "            scheduled.clear();\n"),
 ]
 
 # Mutations only a real connection can judge: what the server sends its driving client, and whether

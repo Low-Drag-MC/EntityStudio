@@ -25,11 +25,20 @@ class ScheduledMovementQueueTest {
     private final List<InstantMoveEffect> effects = new ArrayList<>();
     private final List<LayeredMove> moves = new ArrayList<>();
 
-    /** How many effects frame {@code frame} runs. */
+    /** How many effects frame {@code frame} runs, run for the first time. */
     private int effectsOn(ScheduledMovementQueue queue, int frame) {
+        return run(queue, frame, false);
+    }
+
+    /** How many effects frame {@code frame} runs when it is replayed. */
+    private int replayedOn(ScheduledMovementQueue queue, int frame) {
+        return run(queue, frame, true);
+    }
+
+    private int run(ScheduledMovementQueue queue, int frame, boolean replaying) {
         effects.clear();
         moves.clear();
-        queue.due(frame, effects, moves);
+        queue.due(frame, replaying, effects, moves);
         return effects.size();
     }
 
@@ -76,11 +85,47 @@ class ScheduledMovementQueueTest {
         }
 
         // replayed from frame 3
-        assertEquals(0, effectsOn(queue, 3));
-        assertEquals(0, effectsOn(queue, 4));
-        assertEquals(1, effectsOn(queue, 5), "on the frame it ran on");
-        assertEquals(0, effectsOn(queue, 6));
-        assertEquals(0, effectsOn(queue, 7));
+        assertEquals(0, replayedOn(queue, 3));
+        assertEquals(0, replayedOn(queue, 4));
+        assertEquals(1, replayedOn(queue, 5), "on the frame it ran on");
+        assertEquals(0, replayedOn(queue, 6));
+        assertEquals(0, replayedOn(queue, 7));
+    }
+
+    /**
+     * ⚠️⚠️ But a frame run again without being replayed runs nothing that ran on it: a server whose
+     * driver has gone quiet runs the body as the last request, tick after tick, and what ran on that
+     * request relaunched the body on every one of them.
+     */
+    @Test
+    void aFrameRunAgainOutsideAReplayDoesNotRunWhatRanOnIt() {
+        ScheduledMovementQueue queue = new ScheduledMovementQueue();
+        queue.schedule(1L, 5, effect());
+        assertEquals(1, effectsOn(queue, 5));
+
+        for (int silent = 0; silent < 3; silent++) {
+            assertEquals(0, effectsOn(queue, 5), "silent tick " + silent);
+        }
+        assertEquals(1, replayedOn(queue, 5), "and a replay of it still does");
+    }
+
+    /**
+     * ⭐ A correction covering an arrival that came late with it: the server's state already has it,
+     * so the replay the correction makes does not run it again.
+     */
+    @Test
+    void whatACorrectionAlreadyCoversIsNotRunAgain() {
+        ScheduledMovementQueue queue = new ScheduledMovementQueue();
+        for (int f = 1; f <= 6; f++) {
+            effectsOn(queue, f);
+        }
+        queue.schedule(1L, 4, effect());   // late, for a frame already run
+        queue.schedule(2L, 8, effect());   // on time, for one to come
+
+        queue.ranThrough(5);   // a correction for the end of frame 5, replaying from 6
+
+        assertEquals(0, replayedOn(queue, 6), "the late one is in the corrected state");
+        assertEquals(1, effectsOn(queue, 8), "the one for later still runs, once");
     }
 
     /** And a replay that passes over a late arrival puts it where it belongs. */
@@ -92,10 +137,10 @@ class ScheduledMovementQueueTest {
         }
         queue.schedule(1L, 4, effect());   // for a frame already run
 
-        assertEquals(0, effectsOn(queue, 3));
-        assertEquals(1, effectsOn(queue, 4), "the replay runs it on its own frame");
-        assertEquals(0, effectsOn(queue, 5));
-        assertEquals(0, effectsOn(queue, 6));
+        assertEquals(0, replayedOn(queue, 3));
+        assertEquals(1, replayedOn(queue, 4), "the replay runs it on its own frame");
+        assertEquals(0, replayedOn(queue, 5));
+        assertEquals(0, replayedOn(queue, 6));
     }
 
     /** Hearing of the same scheduling twice — a replayed request, a resent message — schedules once. */
@@ -129,7 +174,7 @@ class ScheduledMovementQueueTest {
         assertNotSame(scheduledEffect, firstEffect);
         first.elapsed = 0.9f;
 
-        effectsOn(queue, 5);
+        replayedOn(queue, 5);
         LayeredMove again = moves.get(0);
         assertNotSame(first, again);
         assertNotSame(firstEffect, effects.get(0));
@@ -190,6 +235,20 @@ class ScheduledMovementQueueTest {
             assertTrue(queue.schedule(i, 100, effect()));
         }
         assertFalse(queue.schedule(ScheduledMovementQueue.MAX_ENTRIES, 100, effect()));
+    }
+
+    /**
+     * ⚠️ By what is waiting. What ran is kept for as long as a replay could reach it, and counting
+     * that refused every schedule after the 32nd in a few seconds of play.
+     */
+    @Test
+    void theBoundIsOnWhatIsWaitingNotOnWhatIsKept() {
+        ScheduledMovementQueue queue = new ScheduledMovementQueue();
+        for (int i = 0; i < ScheduledMovementQueue.MAX_ENTRIES; i++) {
+            assertTrue(queue.schedule(i, 5, effect()));
+        }
+        assertEquals(ScheduledMovementQueue.MAX_ENTRIES, effectsOn(queue, 5), "all ran, and are kept for replays");
+        assertTrue(queue.schedule(ScheduledMovementQueue.MAX_ENTRIES, 9, effect()), "and room for more");
     }
 
     /** Effects and moves come out as what they are, in the order they were scheduled. */

@@ -108,11 +108,23 @@ public final class ScheduledMovementQueue {
     }
 
     private boolean add(Entry entry) {
-        if (entries.size() >= MAX_ENTRIES || has(entry.origin)) {
+        // ⚠️ what is waiting, not what is kept: an entry stays REPLAY_WINDOW frames after it ran, and
+        // counting those refused every schedule after the 32nd in six seconds
+        if (waiting() >= MAX_ENTRIES || has(entry.origin)) {
             return false;
         }
         entries.add(entry);
         return true;
+    }
+
+    private int waiting() {
+        int waiting = 0;
+        for (int i = 0; i < entries.size(); i++) {
+            if (entries.get(i).ranOn == NOT_YET) {
+                waiting++;
+            }
+        }
+        return waiting;
     }
 
     /** Whether something with this origin is scheduled, waiting or run. */
@@ -137,14 +149,19 @@ public final class ScheduledMovementQueue {
      * <p>"Come due" is Unreal's {@code ShouldExecuteAtFrame}: the execution frame has been reached,
      * so an entry that arrived too late for its frame runs on the first frame after it rather than
      * never.
+     *
+     * @param replaying whether this frame is being run again. ⚠️⚠️ Only then does what ran on it run
+     *                  again: a server whose driver has gone quiet runs the body as the last request
+     *                  over and over — the same frame number, and not a replay — and an entry that ran
+     *                  on that request relaunched the body on every silent tick.
      */
-    public void due(int frame, List<InstantMoveEffect> effects, List<LayeredMove> moves) {
+    public void due(int frame, boolean replaying, List<InstantMoveEffect> effects, List<LayeredMove> moves) {
         for (int i = 0; i < entries.size(); i++) {
             Entry entry = entries.get(i);
             if (entry.executeFrame == NOT_YET) {
                 entry.executeFrame = frame + entry.delay - 1;
             }
-            boolean runs = entry.ranOn == frame
+            boolean runs = (replaying && entry.ranOn == frame)
                     || (entry.ranOn == NOT_YET && frame >= entry.executeFrame);
             if (!runs) {
                 continue;
@@ -161,6 +178,23 @@ public final class ScheduledMovementQueue {
 
     private void forgetBefore(int frame) {
         entries.removeIf(entry -> entry.ranOn != NOT_YET && entry.ranOn < frame);
+    }
+
+    /**
+     * An authoritative state for the end of {@code frame} has arrived: everything waiting that was
+     * due by then is already in it, so it is marked as having run on its frame rather than run again
+     * on the first frame the correction replays.
+     *
+     * <p>⚠️ Without it, one arriving late together with a correction that already covers it — a lag
+     * spike delivers both — ran twice: once in the server's state, once more in the replay.
+     */
+    public void ranThrough(int frame) {
+        for (int i = 0; i < entries.size(); i++) {
+            Entry entry = entries.get(i);
+            if (entry.ranOn == NOT_YET && entry.executeFrame != NOT_YET && entry.executeFrame <= frame) {
+                entry.ranOn = entry.executeFrame;
+            }
+        }
     }
 
     /**

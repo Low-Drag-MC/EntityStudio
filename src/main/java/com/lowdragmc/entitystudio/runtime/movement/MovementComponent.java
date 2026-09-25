@@ -1312,7 +1312,7 @@ public abstract class MovementComponent extends ESComponent
         if (scheduled.isEmpty()) {
             return;
         }
-        scheduled.due(input.tick, dueEffects, dueMoves);
+        scheduled.due(input.tick, env.resimulating, dueEffects, dueMoves);
         for (int i = 0; i < dueMoves.size(); i++) {
             state.layered.add(dueMoves.get(i));
         }
@@ -2697,6 +2697,8 @@ public abstract class MovementComponent extends ESComponent
             // safe to roll back to. Already logged by MoveStateCodec; this copy keeps predicting
             return;
         }
+        // what the server ran by the move it names is in its state — see ScheduledMovementQueue.ranThrough
+        scheduled.ranThrough(correction.seq());
         if (!replay.correctAfter(this, entity, correction.seq(), correctionSnapshot)) {
             // the move it names has aged out of the ring, so there is nothing to replay onto it.
             // Taking the position anyway is still right — it is newer than anything here — but every
@@ -3345,6 +3347,11 @@ public abstract class MovementComponent extends ESComponent
             }
             // and what it had queued for a frame of its own prediction that it will not now run
             ownEffects.clear();
+            // and what was scheduled for this session's frames: a server's are the server's to run
+            // now, and this copy's own were for a prediction that has ended — kept, they ran in the
+            // next session at frames that meant something else there
+            receivedScheduled.clear();
+            scheduled.clear();
             // and the two things a driver leaves behind. The control rotation is latched while
             // something is steering, so that an aim offset can be the difference between where the
             // body faces and where the driver looks; left latched, this mover reports an ex-driver's

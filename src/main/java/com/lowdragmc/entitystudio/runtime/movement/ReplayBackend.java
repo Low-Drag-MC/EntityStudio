@@ -114,9 +114,10 @@ public final class ReplayBackend implements MoveBackend {
      * Puts the mover back to the start of {@code tick} and re-runs every input from then on.
      *
      * <p>The recorded inputs are replayed as they were — <b>not</b> re-taken from the accumulator,
-     * which by now holds whatever has been pushed in since and belongs to the next tick. Nothing is
+     * which by now holds whatever has been pushed in since and belongs to the next tick. No input is
      * re-recorded either: a replay that appended to the history would grow it without bound and
-     * would make the second correction replay the first correction's replay.
+     * would make the second correction replay the first correction's replay. What each replayed
+     * frame started from is, though — see {@link #correctAfter}, which says why.
      *
      * @return false when that tick is no longer in the ring, in which case nothing was touched
      */
@@ -140,6 +141,9 @@ public final class ReplayBackend implements MoveBackend {
             if (!isAtOrAfter(at, index)) {
                 continue;
             }
+            // re-captured as it goes, as correctAfter does: a second late arrival replaying from a
+            // later frame restored the snapshot from before this replay, and undid what it put in
+            frames[at].before.capture(mover, entity);
             mover.sampleEnv(entity, true);
             mover.solve(frames[at].input, target);
         }

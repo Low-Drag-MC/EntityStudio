@@ -480,6 +480,10 @@ public final class MovementBackendGameTest {
         mover.state().copyFrom(afterMark.state());
         mover.state().modeId = MovementModes.FALLING;
         mover.state().velocity.y = 8f;
+        // ⚠️ and sideways: the drive jumps on the tick after the mark, so a correction that only
+        // sends the body up leaves it moving almost exactly as the run it replaces did — 0.32 against
+        // 0.34 — and nothing, fixed or not, can be taken for a shove. That emptied this test
+        mover.state().velocity.x = 6f;
         MoveSnapshot correction = new MoveSnapshot();
         correction.capture(mover, entity);
         entity.setPos(x, y, z);

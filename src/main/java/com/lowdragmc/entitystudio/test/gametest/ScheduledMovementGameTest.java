@@ -220,6 +220,104 @@ public final class ScheduledMovementGameTest {
     }
 
     /**
+     * And what a server told a prediction about goes with it: kept, it ran in the next session at a
+     * frame that meant something else there.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void whatAServerScheduledForAPredictionThatEndedIsDropped(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
+        CharacterMovementComponent mover = predictingOwner(entity);
+        for (int i = 0; i < 4; i++) {
+            ESGameTestHelpers.tick(entity);
+        }
+        double startZ = entity.getZ();
+        mover.receiveScheduled(-100L, 6, shove());   // for a frame this session has not reached
+        ESGameTestHelpers.tick(entity);               // frame 4: in the queue now, waiting for 6
+        mover.receiveScheduled(-101L, 7, shove());   // and one still on its way in
+        mover.assumeRole(MovementRole.AUTHORITY);
+        mover.assumeRole(MovementRole.AUTONOMOUS);    // a new session, numbered from 0 again
+        for (int i = 0; i < 10; i++) {
+            ESGameTestHelpers.tick(entity);
+        }
+        assertEq(helper, "never shoved", 0f, (float) (entity.getZ() - startZ), 1e-3f);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>Two arriving late, one after the other, both stay where they belong.</b> The second's
+     * replay starts from what its frame started from — which the first's replay changed. It used to
+     * start from what that frame started from before the first replay, and so undid the first.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aSecondLateArrivalKeepsTheFirst(GameTestHelper helper) {
+        StudioEntity onTime = spawnMover(helper, new BlockPos(1, 2, 1));
+        StudioEntity late = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(5, 2, 1));
+        MoverPrefabs.give(late);
+        CharacterMovementComponent onTimeMover = onTime.movement();
+        CharacterMovementComponent lateMover = late.movement();
+        onTimeMover.assumeRole(MovementRole.AUTONOMOUS);
+        lateMover.assumeRole(MovementRole.AUTONOMOUS);
+        for (int i = 0; i < 4; i++) {
+            ESGameTestHelpers.tick(onTime);
+            ESGameTestHelpers.tick(late);
+        }
+        double onTimeStart = onTime.getZ();
+        double lateStart = late.getZ();
+
+        // a shove for frame 5 and another for frame 7, which overrides its velocity: losing the
+        // first loses the ground it covered on frames 5 and 6
+        onTimeMover.receiveScheduled(-100L, 5, shove());
+        onTimeMover.receiveScheduled(-101L, 7, shove());
+        for (int i = 0; i < 5; i++) {   // frames 4..8
+            ESGameTestHelpers.tick(onTime);
+            ESGameTestHelpers.tick(late);
+        }
+        lateMover.receiveScheduled(-100L, 5, shove());
+        ESGameTestHelpers.tick(onTime);   // frame 9
+        ESGameTestHelpers.tick(late);     // replays 5..8, then frame 9
+        lateMover.receiveScheduled(-101L, 7, shove());
+        ESGameTestHelpers.tick(onTime);   // frame 10
+        ESGameTestHelpers.tick(late);     // replays 7..9, then frame 10
+
+        double onTimeMoved = onTime.getZ() - onTimeStart;
+        double lateMoved = late.getZ() - lateStart;
+        assertTrue(helper, "the shoves happened: moved " + onTimeMoved, onTimeMoved > 0.1);
+        assertEq(helper, "by two replays", 2, lateMover.scheduledReplays());
+        assertEq(helper, "and the late one ended where the on-time one did (off by "
+                + (lateMoved - onTimeMoved) + ")", 0f, (float) (lateMoved - onTimeMoved), 1e-6f);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>One arriving late together with a correction that covers its frame runs once.</b> The
+     * server's state for the end of that frame already has whatever the server ran by then — here,
+     * nothing, so the shove must not happen at all. It used to be run by the correction's replay, on
+     * the first frame after it: a lag spike that delivered both applied a knockback twice.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aLateArrivalACorrectionCoversRunsOnce(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
+        CharacterMovementComponent mover = predictingOwner(entity);
+        for (int i = 0; i < 7; i++) {   // frames 0..6
+            ESGameTestHelpers.tick(entity);
+        }
+        double startZ = entity.getZ();
+        // the server's word for the end of frame 6, and a shove for frame 5 that it names
+        mover.receiveCorrection(com.lowdragmc.entitystudio.runtime.movement.MoveCorrection.of(6, mover));
+        mover.receiveScheduled(-100L, 5, shove());
+        for (int i = 0; i < 6; i++) {
+            ESGameTestHelpers.tick(entity);
+        }
+        assertEq(helper, "the correction was taken", 1, mover.correctionsApplied());
+        assertEq(helper, "and the shove it covers never ran on top of it", 0f,
+                (float) (entity.getZ() - startZ), 1e-3f);
+        helper.succeed();
+    }
+
+    /**
      * A copy predicting its own body: something producing input — at a speed of nothing — is what
      * makes it one, and the role is the rest.
      */
@@ -265,6 +363,43 @@ public final class ScheduledMovementGameTest {
             ESGameTestHelpers.tick(entity);
         }
         assertEq(helper, "for request 6", 1f, (float) (entity.getX() - x), 1e-3f);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️ <b>What ran on the last request before a silence runs once, not once a tick.</b> Through
+     * the silence the server runs the body as that request again — the same frame number, tick after
+     * tick, and not a replay. An entry that ran on it took every one of those ticks for a replay of
+     * its frame: an upward shove relaunched the body twenty times a second.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void whatRanOnTheLastRequestRunsOnceThroughASilence(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
+        CharacterMovementComponent mover = entity.movement();
+        mover.setEventSchedulingMinDelay(0.05f);   // the next request
+        for (int seq = 1; seq <= 3; seq++) {
+            mover.prediction().receive(request(seq, entity));
+            ESGameTestHelpers.tick(entity);
+        }
+        double floor = entity.getY();
+        mover.scheduleInstantEffect(ApplyVelocityEffect.of(0f, 6f, 0f).additive(true)
+                .forcing(MovementModes.FALLING));
+        entity.tickCount = 1000;   // see aScheduleWaitsThroughTheDriversSilence
+        mover.prediction().receive(request(4, entity));
+        ESGameTestHelpers.tick(entity);   // the shove, on request 4
+        double launched = entity.getY() - floor;
+
+        double highest = entity.getY();
+        for (int i = 0; i < 40; i++) {   // quiet, and well past the timeout
+            ESGameTestHelpers.tick(entity);
+            highest = Math.max(highest, entity.getY());
+        }
+        assertTrue(helper, "the server ran the body through the silence",
+                mover.peekPrediction().isStopped());
+        assertTrue(helper, "the shove ran on its request: rose " + launched, launched > 0.1);
+        assertTrue(helper, "and never again: " + (highest - floor) + " above the floor at the most",
+                highest - floor < 1.0);
         helper.succeed();
     }
 
