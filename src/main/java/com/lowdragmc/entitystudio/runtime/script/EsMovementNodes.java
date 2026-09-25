@@ -327,30 +327,10 @@ public class EsMovementNodes {
         private record PinArguments(Map<String, Object> values, @Nullable Entity body)
                 implements BuiltInMoveGraphs.Arguments {
 
-            @Override
-            public float number(String name) {
-                return values.get(name) instanceof Number number ? number.floatValue() : 0f;
-            }
-
-            @Override
-            public Vector3f vector(String name) {
-                return values.get(name) instanceof Vector3f vector ? new Vector3f(vector) : new Vector3f();
-            }
-
-            @Override
-            public boolean flag(String name) {
-                return values.get(name) instanceof Boolean flag && flag;
-            }
-
             @Nullable
             @Override
-            public Entity entity(String name) {
-                return values.get(name) instanceof Entity entity ? entity : null;
-            }
-
-            @Override
-            public String text(String name) {
-                return values.get(name) instanceof String text ? text : "";
+            public Object value(String name) {
+                return values.get(name);
             }
         }
 

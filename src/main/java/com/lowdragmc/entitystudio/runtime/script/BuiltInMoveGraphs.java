@@ -1,16 +1,19 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.movement.layered.FinishVelocity;
 import com.lowdragmc.entitystudio.core.movement.layered.JumpImpulseMove;
 import com.lowdragmc.entitystudio.core.movement.layered.JumpToMove;
 import com.lowdragmc.entitystudio.core.movement.layered.LaunchMove;
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMove;
 import com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove;
+import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveToDynamicMove;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveToMove;
 import com.lowdragmc.entitystudio.core.movement.layered.MultiJumpMove;
 import com.lowdragmc.entitystudio.core.movement.layered.RadialImpulseMove;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
@@ -18,6 +21,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,10 +37,9 @@ import java.util.function.Function;
  * names them, and fills them in. So picking {@code entitystudio:launch} on the node queues a
  * {@link LaunchMove} — not a graph that imitates one.
  *
- * <p>⚠️ <b>Fewer pins than Unreal's {@code Make} node.</b> Mix mode, priority and finish velocity are
- * the class's own, and the curves (Path Offset, Time Mapping, Distance Falloff, Magnitude Over Time)
- * are left null — a script has no pin type that carries a curve. A move that needs one is a Java move
- * queued by hand, or a graph that draws it.
+ * <p>⚠️ <b>No curve pins.</b> The curves (Path Offset, Time Mapping, Distance Falloff, Magnitude Over
+ * Time) are left null — a script has no pin type that carries a curve. A move that needs one is a Java
+ * move queued by hand, or a graph that draws it.
  *
  * <p>⚠️ <b>Where an untouched pin is not Unreal's struct default</b>, Unreal's queues a move that does
  * nothing: Jump Impulse's speed is 0 there (vanilla's jump here), and Jump To's distance and height
@@ -57,21 +60,45 @@ public final class BuiltInMoveGraphs {
         LayeredMove create(Arguments arguments);
     }
 
-    /** What the node's pins carry, by name — and the body the move is queued on, for a move that starts where it stands. */
+    /**
+     * What the node's pins carry, by name — and the body the move is queued on, for a move that starts
+     * where it stands. The typed readers answer the zero of their kind for a pin that carries nothing.
+     */
     public interface Arguments {
-        float number(String name);
-
-        Vector3f vector(String name);
-
-        boolean flag(String name);
-
+        /** What the pin carries, or null when nothing defines it. */
         @Nullable
-        Entity entity(String name);
-
-        String text(String name);
+        Object value(String name);
 
         @Nullable
         Entity body();
+
+        default float number(String name) {
+            return value(name) instanceof Number number ? number.floatValue() : 0f;
+        }
+
+        default Vector3f vector(String name) {
+            return value(name) instanceof Vector3f vector ? new Vector3f(vector) : new Vector3f();
+        }
+
+        default boolean flag(String name) {
+            return value(name) instanceof Boolean flag && flag;
+        }
+
+        @Nullable
+        default Entity entity(String name) {
+            return value(name) instanceof Entity entity ? entity : null;
+        }
+
+        default String text(String name) {
+            return value(name) instanceof String text ? text : "";
+        }
+
+        /** An enum pin — {@code otherwise} when it carries none of that enum. */
+        default <E extends Enum<E>> E choice(String name, E otherwise) {
+            Object value = value(name);
+            Class<E> type = otherwise.getDeclaringClass();
+            return type.isInstance(value) ? type.cast(value) : otherwise;
+        }
     }
 
     public static final ResourceLocation LINEAR_VELOCITY = id("linear_velocity");
@@ -182,9 +209,85 @@ public final class BuiltInMoveGraphs {
     /**
      * Declares a built-in. Registering twice under one id keeps the first, so a class initialiser that
      * runs twice cannot leave two different moves under one name.
+     *
+     * <p>⭐ {@code entry} declares the move's own pins; the ones every layered move has — Unreal's
+     * {@code FLayeredMoveBase} properties, which is why every one of its {@code Make} nodes shows them —
+     * are added here, after them, so a built-in somebody else registers has them too. Each starts at
+     * what a fresh move of that kind holds, as a {@code Make} node starts at the struct's constructor.
      */
     public static synchronized void register(ResourceLocation id, Entry entry) {
-        BY_ID.putIfAbsent(id, entry);
+        if (!BY_ID.containsKey(id)) {
+            BY_ID.put(id, withBaseProperties(entry));
+        }
+    }
+
+    /** Unreal's {@code FLayeredMoveBase} properties, as the pins after a built-in's own. */
+    public static final String MIX_MODE = "Mix Mode";
+    public static final String PRIORITY = "Priority";
+    /** Added only to a move that does not declare its own. */
+    public static final String DURATION = "Duration";
+    public static final String FINISH_VELOCITY_MODE = "Finish Velocity Mode";
+    public static final String FINISH_SET_VELOCITY = "Finish Set Velocity";
+    public static final String FINISH_CLAMP_VELOCITY = "Finish Clamp Velocity";
+
+    private static Entry withBaseProperties(Entry own) {
+        List<EventParams.Param> ownPins = own.parameters();
+        boolean ownDuration = ownPins.stream().anyMatch(pin -> pin.name().equals(DURATION));
+        LayeredMove fresh = own.create(new Declared(ownPins));
+        List<EventParams.Param> pins = new ArrayList<>(ownPins);
+        pins.add(new EventParams.Param(MIX_MODE, enumType(MoveMixMode.class), fresh.mixMode));
+        pins.add(count(PRIORITY, fresh.priority));
+        if (!ownDuration) {
+            pins.add(number(DURATION, fresh.duration));
+        }
+        pins.add(new EventParams.Param(FINISH_VELOCITY_MODE, enumType(FinishVelocity.Mode.class), fresh.finish.mode));
+        pins.add(new EventParams.Param(FINISH_SET_VELOCITY, KGTypeHandles.VEC3, new Vector3f(fresh.finish.velocity)));
+        pins.add(number(FINISH_CLAMP_VELOCITY, fresh.finish.clamp));
+        return new WithBaseProperties(own, List.copyOf(pins), ownDuration);
+    }
+
+    /** A built-in's own entry, and the properties every layered move has laid over what it made. */
+    private record WithBaseProperties(Entry own, List<EventParams.Param> parameters, boolean ownDuration)
+            implements Entry {
+        @Override
+        public LayeredMove create(Arguments arguments) {
+            LayeredMove move = own.create(arguments);
+            move.mixMode = arguments.choice(MIX_MODE, move.mixMode);
+            if (arguments.value(PRIORITY) instanceof Number priority) {
+                move.priority = priority.intValue();
+            }
+            if (!ownDuration && arguments.value(DURATION) instanceof Number duration) {
+                move.duration = duration.floatValue();
+            }
+            move.finish.mode = arguments.choice(FINISH_VELOCITY_MODE, move.finish.mode);
+            if (arguments.value(FINISH_SET_VELOCITY) instanceof Vector3f velocity) {
+                move.finish.velocity.set(velocity);
+            }
+            if (arguments.value(FINISH_CLAMP_VELOCITY) instanceof Number clamp) {
+                move.finish.clamp = clamp.floatValue();
+            }
+            return move;
+        }
+    }
+
+    /** Every pin at its declared default, and no body — what a fresh move of the kind is made from. */
+    private record Declared(List<EventParams.Param> pins) implements Arguments {
+        @Nullable
+        @Override
+        public Object value(String name) {
+            for (EventParams.Param pin : pins) {
+                if (pin.name().equals(name)) {
+                    return pin.declaredDefault();
+                }
+            }
+            return null;
+        }
+
+        @Nullable
+        @Override
+        public Entity body() {
+            return null;
+        }
     }
 
     /**
@@ -239,6 +342,11 @@ public final class BuiltInMoveGraphs {
 
     private static EventParams.Param entity(String name) {
         return new EventParams.Param(name, KGTypeHandles.ENTITY, null);
+    }
+
+    /** An enum as a pin type, which the graph draws as a dropdown of its constants. */
+    private static TypeHandle enumType(Class<? extends Enum<?>> type) {
+        return TypeHandle.create(type.getName());
     }
 
     private static EventParams.Param text(String name) {

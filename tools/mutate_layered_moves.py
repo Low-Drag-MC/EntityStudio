@@ -369,15 +369,66 @@ GAMETEST_MUTATIONS = [
      "                        EsLatentNodes.readParameterInputs(ctx, builtIn.parameters()), body));",
      "                LayeredMove move = builtIn.create(new PinArguments(Map.of(), body));"),
 
+    # re-anchored: the typed readers are Arguments' own defaults now, over one raw value()
     ("a flag pin reads false whatever it says",
-     NODES,
-     "                return values.get(name) instanceof Boolean flag && flag;",
-     "                return false;"),
+     BUILT_INS,
+     "            return value(name) instanceof Boolean flag && flag;",
+     "            return false;"),
 
     ("a vector pin reads as nothing whatever it says",
-     NODES,
-     "                return values.get(name) instanceof Vector3f vector ? new Vector3f(vector) : new Vector3f();",
-     "                return new Vector3f();"),
+     BUILT_INS,
+     "            return value(name) instanceof Vector3f vector ? new Vector3f(vector) : new Vector3f();",
+     "            return new Vector3f();"),
+
+    # ---- what every layered move has — Unreal's FLayeredMoveBase — as pins on every built-in ----
+    ("the properties every layered move has are never added",
+     BUILT_INS,
+     "            BY_ID.put(id, withBaseProperties(entry));\n",
+     "            BY_ID.put(id, entry);\n"),
+
+    ("the mix mode is drawn but never applied",
+     BUILT_INS,
+     "            move.mixMode = arguments.choice(MIX_MODE, move.mixMode);\n",
+     ""),
+
+    ("the priority is drawn but never applied",
+     BUILT_INS,
+     "            if (arguments.value(PRIORITY) instanceof Number priority) {\n"
+     "                move.priority = priority.intValue();\n            }\n",
+     ""),
+
+    ("the duration of a move with none of its own is drawn but never applied",
+     BUILT_INS,
+     "            if (!ownDuration && arguments.value(DURATION) instanceof Number duration) {\n"
+     "                move.duration = duration.floatValue();\n            }\n",
+     ""),
+
+    ("a move with its own Duration gets a second one",
+     BUILT_INS,
+     "        if (!ownDuration) {\n            pins.add(number(DURATION, fresh.duration));\n        }\n",
+     "        pins.add(number(DURATION, fresh.duration));\n"),
+
+    ("the finish mode is drawn but never applied",
+     BUILT_INS,
+     "            move.finish.mode = arguments.choice(FINISH_VELOCITY_MODE, move.finish.mode);\n",
+     ""),
+
+    ("the velocity a move finishes at is drawn but never applied",
+     BUILT_INS,
+     "                move.finish.velocity.set(velocity);\n",
+     ""),
+
+    ("the finish's clamp is drawn but never applied",
+     BUILT_INS,
+     "                move.finish.clamp = clamp.floatValue();\n",
+     ""),
+
+    # ⚠️ the shape of the knock-up bug: a default not on the pin is a default nothing reaches — an
+    # enum pin without one opens on the enum's first constant, which for the mix mode is additive
+    ("the mix mode pin has no default of its own, so it opens on the enum's first",
+     BUILT_INS,
+     "        pins.add(new EventParams.Param(MIX_MODE, enumType(MoveMixMode.class), fresh.mixMode));\n",
+     "        pins.add(new EventParams.Param(MIX_MODE, enumType(MoveMixMode.class), null));\n"),
 
     ("the node is never told a built-in's pins",
      ASSETS,
@@ -448,6 +499,16 @@ UITEST_MUTATIONS = [
      "src/main/java/com/lowdragmc/entitystudio/gui/editor/configurator/AssetRefConfigurator.java",
      "        super(name, supplier, value -> onUpdate.accept(value == null ? \"\" : value), \"\", true);",
      "        super(name, supplier, value -> onUpdate.accept(value == null ? \"\" : value), \"\", false);"),
+
+    ("the mix mode dropdown opens on the enum's first constant rather than the move's own",
+     BUILT_INS,
+     "        pins.add(new EventParams.Param(MIX_MODE, enumType(MoveMixMode.class), fresh.mixMode));\n",
+     "        pins.add(new EventParams.Param(MIX_MODE, enumType(MoveMixMode.class), null));\n"),
+
+    ("the properties every layered move has are not on the node",
+     BUILT_INS,
+     "            BY_ID.put(id, withBaseProperties(entry));\n",
+     "            BY_ID.put(id, entry);\n"),
 ]
 
 main = _mod.main

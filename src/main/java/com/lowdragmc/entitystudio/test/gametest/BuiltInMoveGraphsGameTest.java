@@ -1,11 +1,13 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.movement.layered.FinishVelocity;
 import com.lowdragmc.entitystudio.core.movement.layered.JumpImpulseMove;
 import com.lowdragmc.entitystudio.core.movement.layered.JumpToMove;
 import com.lowdragmc.entitystudio.core.movement.layered.LaunchMove;
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMove;
 import com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove;
+import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveToDynamicMove;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveToMove;
 import com.lowdragmc.entitystudio.core.movement.layered.MultiJumpMove;
@@ -81,10 +83,10 @@ public final class BuiltInMoveGraphsGameTest {
     }
 
     /**
-     * {@code Begin Play -> Queue Layered Move} naming {@code id}, with the pins at the given indices
-     * filled in and every other one left as the node drew it.
+     * {@code Begin Play -> Queue Layered Move} naming {@code id}, with the pins named filled in and every
+     * other one left as the node drew it.
      */
-    private static CompoundTag queueScript(ResourceLocation id, Map<Integer, Object> pins) {
+    private static CompoundTag queueScript(ResourceLocation id, Map<String, Object> pins) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
@@ -92,49 +94,42 @@ public final class BuiltInMoveGraphsGameTest {
                 new Vector2f(300, 0));
         // the option first: the pins do not exist until something names the move
         GraphAuthoring.setOption(queue, EsMovementNodes.QueueLayeredMove.GRAPH_OPTION, id.toString());
-        pins.forEach((index, value) -> GraphAuthoring.setInputConstant(queue, EventParams.portId(index), value));
+        pins.forEach((name, value) -> GraphAuthoring.setInputConstant(queue, portNamed(queue, name), value));
         GraphAuthoring.wire(model, begin, "next", queue, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /** The id of the input pin drawn with this name. */
+    private static String portNamed(NodeModel node, String name) {
+        for (var port : node.getInputsById().entrySet()) {
+            if (port.getValue().getDisplayName().getString().equals(name)) {
+                return port.getKey();
+            }
+        }
+        throw new IllegalArgumentException("no pin named " + name + " on " + node.getName());
+    }
+
+    /** The pins drawn on a node after its fixed ones, in order. */
+    private static List<String> parameterPins(NodeModel node) {
+        List<String> labels = new ArrayList<>();
+        for (int i = 0; node.getInputsById().containsKey(EventParams.portId(i)); i++) {
+            labels.add(node.getInputsById().get(EventParams.portId(i)).getDisplayName().getString());
+        }
+        return labels;
     }
 
     /** What a built-in's pins send when nobody touched them: each one's declared default. */
     private record Untouched(List<EventParams.Param> params) implements BuiltInMoveGraphs.Arguments {
 
         @Nullable
-        private Object declared(String name) {
+        @Override
+        public Object value(String name) {
             for (EventParams.Param param : params) {
                 if (param.name().equals(name)) {
                     return param.declaredDefault();
                 }
             }
             throw new IllegalArgumentException("the entry reads a pin it does not declare: " + name);
-        }
-
-        @Override
-        public float number(String name) {
-            return declared(name) instanceof Number number ? number.floatValue() : 0f;
-        }
-
-        @Override
-        public Vector3f vector(String name) {
-            return declared(name) instanceof Vector3f vector ? new Vector3f(vector) : new Vector3f();
-        }
-
-        @Override
-        public boolean flag(String name) {
-            return declared(name) instanceof Boolean flag && flag;
-        }
-
-        @Nullable
-        @Override
-        public Entity entity(String name) {
-            declared(name);
-            return null;
-        }
-
-        @Override
-        public String text(String name) {
-            return declared(name) instanceof String text ? text : "";
         }
 
         @Nullable
@@ -144,35 +139,25 @@ public final class BuiltInMoveGraphsGameTest {
         }
     }
 
-    /** Pins an author filled in, by name, on a body — and the zero of its kind for any other. */
+    /** Pins an author filled in, by name, on a body — and nothing on any other. */
     private record Given(Map<String, Object> values, @Nullable Entity body)
             implements BuiltInMoveGraphs.Arguments {
 
-        @Override
-        public float number(String name) {
-            return values.get(name) instanceof Number number ? number.floatValue() : 0f;
-        }
-
-        @Override
-        public Vector3f vector(String name) {
-            return values.get(name) instanceof Vector3f vector ? new Vector3f(vector) : new Vector3f();
-        }
-
-        @Override
-        public boolean flag(String name) {
-            return values.get(name) instanceof Boolean flag && flag;
-        }
-
         @Nullable
         @Override
-        public Entity entity(String name) {
-            return values.get(name) instanceof Entity entity ? entity : null;
+        public Object value(String name) {
+            return values.get(name);
         }
+    }
 
-        @Override
-        public String text(String name) {
-            return values.get(name) instanceof String text ? text : "";
+    /** A built-in's declared pin by name. */
+    private static EventParams.Param pin(ResourceLocation id, String name) {
+        for (EventParams.Param param : BuiltInMoveGraphs.get(id.toString()).parameters()) {
+            if (param.name().equals(name)) {
+                return param;
+            }
         }
+        throw new IllegalArgumentException(id + " has no pin named " + name);
     }
 
     private static LayeredMove create(ResourceLocation id, Map<String, Object> pins, @Nullable Entity body) {
@@ -222,7 +207,23 @@ public final class BuiltInMoveGraphsGameTest {
             LayeredMove move = entry.create(new Untouched(entry.parameters()));
             assertTrue(helper, ref + " builds a " + shipped.getValue().getSimpleName() + ", got "
                     + move.getClass().getSimpleName(), shipped.getValue().isInstance(move));
+            for (String base : List.of(BuiltInMoveGraphs.MIX_MODE, BuiltInMoveGraphs.PRIORITY,
+                    BuiltInMoveGraphs.DURATION, BuiltInMoveGraphs.FINISH_VELOCITY_MODE,
+                    BuiltInMoveGraphs.FINISH_SET_VELOCITY, BuiltInMoveGraphs.FINISH_CLAMP_VELOCITY)) {
+                long count = entry.parameters().stream().filter(p -> p.name().equals(base)).count();
+                assertEq(helper, ref + " has exactly one " + base + " pin, as every layered move does", 1L, count);
+            }
         }
+        // ⭐ and each starts where a fresh move of its kind is, as Unreal's Make node starts at the
+        // struct's constructor — not at the first constant of the enum
+        assertEq(helper, "Jump To overrides", MoveMixMode.OVERRIDE_VELOCITY,
+                pin(BuiltInMoveGraphs.JUMP_TO, BuiltInMoveGraphs.MIX_MODE).declaredDefault());
+        assertEq(helper, "Radial Impulse adds", MoveMixMode.ADDITIVE_VELOCITY,
+                pin(BuiltInMoveGraphs.RADIAL_IMPULSE, BuiltInMoveGraphs.MIX_MODE).declaredDefault());
+        assertEq(helper, "Multi Jump runs until it ends itself", -1f,
+                pin(BuiltInMoveGraphs.MULTI_JUMP, BuiltInMoveGraphs.DURATION).declaredDefault());
+        assertEq(helper, "a finish keeps the last velocity", FinishVelocity.Mode.MAINTAIN,
+                pin(BuiltInMoveGraphs.LAUNCH, BuiltInMoveGraphs.FINISH_VELOCITY_MODE).declaredDefault());
         assertTrue(helper, "an asset reference is not taken for one",
                 BuiltInMoveGraphs.get("move_graph(knock_up.es_movegraph)") == null);
         assertTrue(helper, "nor is an id nobody registered",
@@ -317,6 +318,22 @@ public final class BuiltInMoveGraphsGameTest {
                 "Maximum In Air Jumps", 3, "Upwards Speed", 10f), null);
         assertEq(helper, "Multi Jump's jumps in the air", 3, multi.maximumInAirJumps);
         assertEq(helper, "and their speed", 10f, multi.upwardsSpeed, EPS);
+
+        // and the properties every layered move has, on a move that declares none of them itself
+        LaunchMove based = (LaunchMove) create(BuiltInMoveGraphs.LAUNCH, Map.of(
+                BuiltInMoveGraphs.MIX_MODE, MoveMixMode.ADDITIVE_VELOCITY, BuiltInMoveGraphs.PRIORITY, 5,
+                BuiltInMoveGraphs.DURATION, 0.4f, BuiltInMoveGraphs.FINISH_VELOCITY_MODE, FinishVelocity.Mode.CLAMP,
+                BuiltInMoveGraphs.FINISH_SET_VELOCITY, new Vector3f(0f, 2f, 0f),
+                BuiltInMoveGraphs.FINISH_CLAMP_VELOCITY, 3.5f), null);
+        assertEq(helper, "the mix mode", MoveMixMode.ADDITIVE_VELOCITY, based.mixMode);
+        assertEq(helper, "the priority", 5, based.priority);
+        assertEq(helper, "the duration Launch has no pin of its own for", 0.4f, based.duration, EPS);
+        assertEq(helper, "the finish", FinishVelocity.Mode.CLAMP, based.finish.mode);
+        assertEq(helper, "the finish's set velocity", new Vector3f(0f, 2f, 0f), based.finish.velocity);
+        assertEq(helper, "and its clamp", 3.5f, based.finish.clamp, EPS);
+        JumpToMove ownDuration = (JumpToMove) create(BuiltInMoveGraphs.JUMP_TO, Map.of(
+                BuiltInMoveGraphs.DURATION, 2.5f), null);
+        assertEq(helper, "a move with its own Duration pin reads it once", 2.5f, ownDuration.duration, EPS);
         helper.succeed();
     }
 
@@ -346,17 +363,23 @@ public final class BuiltInMoveGraphsGameTest {
         assertTrue(helper, "then the mode it forces",
                 mode != null && "Force Movement Mode".equals(mode.getDisplayName().getString()));
         assertEq(helper, "named by id", TypeHandles.STRING, mode.getDataTypeHandle());
-        assertTrue(helper, "and nothing else",
-                !queue.getInputsById().containsKey(EventParams.portId(2)));
+        assertEq(helper, "and then what every layered move has, Duration included since Launch has none",
+                List.of("Launch Velocity", "Force Movement Mode", BuiltInMoveGraphs.MIX_MODE,
+                        BuiltInMoveGraphs.PRIORITY, BuiltInMoveGraphs.DURATION,
+                        BuiltInMoveGraphs.FINISH_VELOCITY_MODE, BuiltInMoveGraphs.FINISH_SET_VELOCITY,
+                        BuiltInMoveGraphs.FINISH_CLAMP_VELOCITY),
+                parameterPins(queue));
+        assertEq(helper, "the mix mode a dropdown of Unreal's four", MoveMixMode.class,
+                queue.getInputsById().get(portNamed(queue, BuiltInMoveGraphs.MIX_MODE)).getDataTypeHandle().resolve());
 
         GraphAuthoring.setOption(queue, EsMovementNodes.QueueLayeredMove.GRAPH_OPTION,
                 BuiltInMoveGraphs.JUMP_TO.toString());
-        List<String> labels = new ArrayList<>();
-        for (int i = 0; queue.getInputsById().containsKey(EventParams.portId(i)); i++) {
-            labels.add(queue.getInputsById().get(EventParams.portId(i)).getDisplayName().getString());
-        }
-        assertEq(helper, "picking another changes the pins with it",
-                List.of("Jump Distance", "Jump Height", "Duration", "Use Actor Rotation", "Jump Rotation"),
+        List<String> labels = parameterPins(queue);
+        assertEq(helper, "picking another changes the pins with it, and a Duration of its own is not repeated",
+                List.of("Jump Distance", "Jump Height", "Duration", "Use Actor Rotation", "Jump Rotation",
+                        BuiltInMoveGraphs.MIX_MODE, BuiltInMoveGraphs.PRIORITY,
+                        BuiltInMoveGraphs.FINISH_VELOCITY_MODE, BuiltInMoveGraphs.FINISH_SET_VELOCITY,
+                        BuiltInMoveGraphs.FINISH_CLAMP_VELOCITY),
                 labels);
 
         EsMovementNodes.mirrorMoveGraphCallers(model);
@@ -385,7 +408,7 @@ public final class BuiltInMoveGraphsGameTest {
         }
         double y = entity.getY();
 
-        run(entity, queueScript(BuiltInMoveGraphs.LAUNCH, Map.of(0, new Vector3f(0f, 9f, 0f))));
+        run(entity, queueScript(BuiltInMoveGraphs.LAUNCH, Map.of("Launch Velocity", new Vector3f(0f, 9f, 0f))));
         List<LayeredMove> moves = mover.state().layered.moves();
         assertEq(helper, "one move was queued", 1, moves.size());
         assertTrue(helper, "a launch, got " + moves.getFirst().getClass().getSimpleName(),
@@ -423,6 +446,40 @@ public final class BuiltInMoveGraphsGameTest {
         assertEq(helper, "the declared height", 1.5f, jump.jumpHeight, EPS);
         assertEq(helper, "the declared duration", 1f, jump.duration, EPS);
         assertTrue(helper, "and a flag declared true arrives true", jump.useBodyYaw);
+        // ⚠️ an enum pin with no default on it would arrive as the enum's first constant, which for the
+        // mix mode is ADDITIVE_VELOCITY — a Jump To that stops overriding and falls under gravity
+        assertEq(helper, "the mix mode Jump To has of its own", MoveMixMode.OVERRIDE_VELOCITY, jump.mixMode);
+        assertEq(helper, "and the finish", FinishVelocity.Mode.MAINTAIN, jump.finish.mode);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>The properties every layered move has go through the node, through a save and a load</b>:
+     * the dropdowns as the enum they show, the numbers as numbers.
+     *
+     * <p>⚠️ Through {@code queueScript}, which serialises the graph and hands the bytes to the runner —
+     * an enum a pin could hold but not write would load back as nothing and read as the move's own.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theBasePropertiesGoThroughTheNodeAndASave(GameTestHelper helper) {
+        StudioEntity entity = body(helper);
+        run(entity, queueScript(BuiltInMoveGraphs.LAUNCH, Map.of(
+                "Launch Velocity", new Vector3f(3f, 0f, 0f),
+                BuiltInMoveGraphs.MIX_MODE, MoveMixMode.ADDITIVE_VELOCITY,
+                BuiltInMoveGraphs.PRIORITY, 7,
+                BuiltInMoveGraphs.DURATION, 0.5f,
+                BuiltInMoveGraphs.FINISH_VELOCITY_MODE, FinishVelocity.Mode.SET,
+                BuiltInMoveGraphs.FINISH_SET_VELOCITY, new Vector3f(0f, 0f, 1f))));
+        List<LayeredMove> moves = entity.movement().state().layered.moves();
+        assertEq(helper, "one move was queued", 1, moves.size());
+        LayeredMove launch = moves.getFirst();
+        assertEq(helper, "the mix mode picked, not Launch's own override", MoveMixMode.ADDITIVE_VELOCITY,
+                launch.mixMode);
+        assertEq(helper, "the priority", 7, launch.priority);
+        assertEq(helper, "the duration", 0.5f, launch.duration, EPS);
+        assertEq(helper, "the finish", FinishVelocity.Mode.SET, launch.finish.mode);
+        assertEq(helper, "and the velocity it finishes at", new Vector3f(0f, 0f, 1f), launch.finish.velocity);
         helper.succeed();
     }
 }

@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifiers;
 import com.lowdragmc.entitystudio.core.movement.modifier.PlaneConstraintModifier;
 import com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier;
@@ -301,8 +302,9 @@ public class MovementNodesScenario implements UIScenario {
                     return BuiltInMoveGraphs.LAUNCH.toString().equals(layeredOption(ctx));
                 })
                 // ⚠️ the pick was made in the Inspector's copy of the row; the node's own copy is a
-                // second configurator over the same option, and used to keep showing "—"
-                .check("and the row on the node shows it too, not just the Inspector's", ctx -> {
+                // second configurator over the same option, and used to keep showing "—". A wait:
+                // it catches up by polling, and the node is still laying out the pins it just grew
+                .timeoutMs(2_000).waitUntil("and the row on the node shows it too, not just the Inspector's", ctx -> {
                     UIElement onNode = nodePick(ctx);
                     String shown = onNode == null ? "none" : EsUiTest.textOf(onNode);
                     ctx.log("the node's row reads " + shown);
@@ -319,6 +321,15 @@ public class MovementNodesScenario implements UIScenario {
                 .check("the velocity is a vector pin, wire-compatible with the graph's vectors", ctx -> {
                     var port = layeredModel(ctx).getInputsById().get(EventParams.portId(0));
                     return port != null && EsTypeHandles.VECTOR.equals(port.getDataTypeHandle());
+                })
+                // what every layered move has, after Launch's own — and the mix mode drawn as the
+                // dropdown it is, opening on Launch's own override rather than the enum's first
+                .check("and the mix mode is a dropdown on the node, showing Launch's own", ctx -> {
+                    String drawn = EsUiTest.textOf(scriptView(ctx).getCurrentView().getContentViewContainer());
+                    ctx.log("the node reads " + drawn);
+                    return drawn.contains(BuiltInMoveGraphs.MIX_MODE)
+                            && drawn.contains(BuiltInMoveGraphs.FINISH_VELOCITY_MODE)
+                            && drawn.contains(MoveMixMode.OVERRIDE_VELOCITY.name());
                 }))
                 .screenshot("83_built_in_layered_move");
 
