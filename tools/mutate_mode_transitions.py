@@ -46,36 +46,36 @@ MUTATIONS = [
     (RULES,
      "a mode's own rules are never asked",
      SOLVER,
-     "        String next = firstMatch(modes.transitionsOf(state.modeId), state, input, env, settings,\n"
-     "                modes, slice);",
-     "        String next = firstMatch(java.util.List.of(), state, input, env, settings,\n"
-     "                modes, slice);"),
+     "        String next = firstMatch(modes.transitionsOf(state.modeId), state.modeId, state, input,\n"
+     "                env, settings, modes, slice, true);",
+     "        String next = firstMatch(java.util.List.of(), state.modeId, state, input,\n"
+     "                env, settings, modes, slice, true);"),
 
     (RULES,
      "the global rules are asked before the mode's own",
      SOLVER,
-     "        String next = firstMatch(modes.transitionsOf(state.modeId), state, input, env, settings,\n"
-     "                modes, slice);\n"
-     "        return next != null ? next\n"
-     "                : firstMatch(modes.transitions(), state, input, env, settings, modes, slice);",
-     "        String next = firstMatch(modes.transitions(), state, input, env, settings, modes, slice);\n"
-     "        return next != null ? next\n"
-     "                : firstMatch(modes.transitionsOf(state.modeId), state, input, env, settings,\n"
-     "                modes, slice);"),
+     "        String next = firstMatch(modes.transitionsOf(state.modeId), state.modeId, state, input,\n"
+     "                env, settings, modes, slice, true);\n"
+     "        return next != null ? next : firstMatch(modes.transitions(), state.modeId, state, input,\n"
+     "                env, settings, modes, slice, true);",
+     "        String next = firstMatch(modes.transitions(), state.modeId, state, input,\n"
+     "                env, settings, modes, slice, true);\n"
+     "        return next != null ? next : firstMatch(modes.transitionsOf(state.modeId), state.modeId,\n"
+     "                state, input, env, settings, modes, slice, true);"),
 
     (RULES,
      "a rule naming the running mode ends the search — the veto Unreal does not have",
      SOLVER,
-     "            if (next.equals(state.modeId) && !rule.allowModeReentry) {\n"
+     "            if (next.equals(running) && !rule.allowModeReentry) {\n"
      "                continue;",
-     "            if (next.equals(state.modeId) && !rule.allowModeReentry) {\n"
+     "            if (next.equals(running) && !rule.allowModeReentry) {\n"
      "                return null;"),
 
     (RULES,
      "re-entry is ignored, so a rule naming the running mode never fires",
      SOLVER,
-     "            if (next.equals(state.modeId) && !rule.allowModeReentry) {",
-     "            if (next.equals(state.modeId)) {"),
+     "            if (next.equals(running) && !rule.allowModeReentry) {",
+     "            if (next.equals(running)) {"),
 
     (RULES,
      "a first-sub-step-only rule is asked on every slice",
@@ -92,7 +92,7 @@ MUTATIONS = [
     (RULES,
      "a firing rule is not told it fired",
      SOLVER,
-     "            rule.onTrigger(state, state.modeId, next);",
+     "                rule.onTrigger(state, running, next);",
      ""),
 
     (RULES,

@@ -174,17 +174,20 @@ class VelocityInputTest {
     void flyingReadsTheVelocitysVerticalNotTheKeys() {
         SharedSettings settings = accelerating(false);
         FlightSettings flight = settings.get(FlightSettings.TYPE);
+        // allowed to fly: without leave, flight is left before it moves (LeaveFlightTransition)
+        MoveEnv allowed = new MoveEnv();
+        allowed.mayFly = true;
         MoveState state = Worlds.in(MovementModes.FLYING);
         state.block(CharacterMoveBlock.TYPE).flying = true;
         MoveInput input = velocity(1f, -1f, 0f);
         input.set(MoveFlags.JUMP, true);   // would ask to climb
-        run(state, input, new MoveEnv(), settings, Worlds.NOWHERE, 1);
+        run(state, input, allowed, settings, Worlds.NOWHERE, 1);
         assertEquals(-1f, state.velocity.y, 1e-5f, "down, as the velocity said");
         assertEquals(1f, state.velocity.x, 1e-5f);
 
         MoveState climbing = Worlds.in(MovementModes.FLYING);
         climbing.block(CharacterMoveBlock.TYPE).flying = true;
-        run(climbing, velocity(0f, 100f, 0f), new MoveEnv(), settings, Worlds.NOWHERE, 1);
+        run(climbing, velocity(0f, 100f, 0f), allowed, settings, Worlds.NOWHERE, 1);
         assertEquals(flight.verticalSpeed, climbing.velocity.y, 1e-4f, "capped at the climb rate");
     }
 

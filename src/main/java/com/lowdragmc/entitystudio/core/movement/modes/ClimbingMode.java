@@ -12,8 +12,10 @@ import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MovementMode;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
+import com.lowdragmc.entitystudio.core.movement.MoveTransition;
 import com.lowdragmc.entitystudio.core.movement.MovementSettingsType;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.movement.transitions.LeaveClimbableTransition;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
@@ -92,6 +94,12 @@ public class ClimbingMode implements MovementMode {
     @Override
     public String id() {
         return MovementModes.CLIMBING;
+    }
+
+    /** Being in a climbable block, asked before this mode moves — see {@link LeaveClimbableTransition}. */
+    @Override
+    public List<MoveTransition> transitions() {
+        return List.of(new LeaveClimbableTransition());
     }
 
     @Override
@@ -203,8 +211,9 @@ public class ClimbingMode implements MovementMode {
             legs.groundNormal.zero();
         }
 
-        // Let go. Only the mode that is on the climbable can notice it ended — the same division as
-        // swimming leaving the water and walking finding a ledge.
+        // Let go. LeaveClimbableTransition, which this mode brings, asks before the move; asked
+        // again here for a body a layered move's preferred mode put here mid-slice, whose rules wait
+        // for the next slice.
         if (!env.climbable) {
             proposed.requestMode(settings.airMode(), 0f);
         }

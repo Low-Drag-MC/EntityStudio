@@ -436,14 +436,33 @@ public final class MoveSolver {
                                        SharedSettings settings, ModeTable modes, int slice) {
         // the running mode's own rules first, then the ones that hold whatever runs — Unreal's
         // order, MovementModeStateMachine.cpp:405-440
-        String next = firstMatch(modes.transitionsOf(state.modeId), state, input, env, settings,
-                modes, slice);
-        return next != null ? next
-                : firstMatch(modes.transitions(), state, input, env, settings, modes, slice);
+        String next = firstMatch(modes.transitionsOf(state.modeId), state.modeId, state, input,
+                env, settings, modes, slice, true);
+        return next != null ? next : firstMatch(modes.transitions(), state.modeId, state, input,
+                env, settings, modes, slice, true);
     }
 
     /**
-     * The first rule in {@code rules} that names a mode to go to, triggered — or null.
+     * <b>Whether putting the body in {@code modeId} would be undone before it moves</b> — its rules,
+     * then the table's, asked as the first slice would ask them, and nothing triggered.
+     *
+     * <p>The question a request's suggested mode is put to before it is taken. A client fills that
+     * in and the server simulates from it, so without the question a client names its mode — and one
+     * the rules would send straight back still runs its {@code onEnter}, which a refused suggestion
+     * has no business doing (flight's clears {@code grounded}, and a jump taken on the same tick then
+     * loses its take-off). ⚠️ Stricter than Unreal, which queues the suggestion unchecked.
+     */
+    public static boolean wouldLeave(String modeId, MoveState state, MoveInput input, MoveEnv env,
+                                     SharedSettings settings, ModeTable modes) {
+        return firstMatch(modes.transitionsOf(modeId), modeId, state, input, env, settings, modes,
+                0, false) != null
+                || firstMatch(modes.transitions(), modeId, state, input, env, settings, modes, 0,
+                false) != null;
+    }
+
+    /**
+     * The first rule in {@code rules} that names a mode to go to from {@code running} — triggered
+     * when {@code trigger} says so — or null.
      *
      * <p>⚠️⚠️ A rule naming the <b>running</b> mode is not a match unless it allows re-entry, and
      * the rules after it are still asked (Unreal: {@code if (NextMode != CurrentModeName ||
@@ -451,9 +470,10 @@ public final class MoveSolver {
      * below may talk us out of it" — which made a rule that merely agreed with the current mode a
      * veto over every rule after it. That was ours.
      */
-    private static String firstMatch(java.util.List<MoveTransition> rules, MoveState state,
-                                     MoveInput input, MoveEnv env, SharedSettings settings,
-                                     ModeTable modes, int slice) {
+    private static String firstMatch(java.util.List<MoveTransition> rules, String running,
+                                     MoveState state, MoveInput input, MoveEnv env,
+                                     SharedSettings settings, ModeTable modes, int slice,
+                                     boolean trigger) {
         for (int i = 0; i < rules.size(); i++) {   // indexed: no iterator, twenty times a second
             MoveTransition rule = rules.get(i);
             if (slice > 0 && rule.firstSubStepOnly) {
@@ -463,10 +483,12 @@ public final class MoveSolver {
             if (next == null || !modes.has(next)) {
                 continue;
             }
-            if (next.equals(state.modeId) && !rule.allowModeReentry) {
+            if (next.equals(running) && !rule.allowModeReentry) {
                 continue;
             }
-            rule.onTrigger(state, state.modeId, next);
+            if (trigger) {
+                rule.onTrigger(state, running, next);
+            }
             return next;
         }
         return null;

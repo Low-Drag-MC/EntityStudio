@@ -20,8 +20,8 @@ import org.jetbrains.annotations.Nullable;
  * running mode's own, so a global rule outranks nothing a mode carries; see
  * {@code MovementModes.character}.
  *
- * <p>Leaving is {@link com.lowdragmc.entitystudio.core.movement.modes.FlyingMode}'s, because only
- * the mode that is flying can notice the permission went away.
+ * <p>Leaving is {@link com.lowdragmc.entitystudio.core.movement.modes.FlyingMode}'s own rule,
+ * {@link LeaveFlightTransition} — the same two questions, asked while flying.
  *
  * <p>⚠️ <b>Two things have to be true, and they have different owners.</b> {@code MoveEnv.mayFly} is
  * vanilla's permission (the game mode); {@code CharacterMoveBlock.flying} is this mover's own answer,

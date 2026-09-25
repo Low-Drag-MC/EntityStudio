@@ -11,8 +11,10 @@ import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MovementMode;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
+import com.lowdragmc.entitystudio.core.movement.MoveTransition;
 import com.lowdragmc.entitystudio.core.movement.MovementSettingsType;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.movement.transitions.LeaveGlideTransition;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
@@ -123,6 +125,12 @@ public class GlidingMode implements MovementMode {
     @Override
     public String id() {
         return MovementModes.GLIDING;
+    }
+
+    /** Fall-flying, asked before this mode moves — see {@link LeaveGlideTransition}. */
+    @Override
+    public List<MoveTransition> transitions() {
+        return List.of(new LeaveGlideTransition());
     }
 
     @Override
@@ -253,8 +261,8 @@ public class GlidingMode implements MovementMode {
         }
 
         // Vanilla clears the flag itself on touchdown ({@code travel}'s own tail), so this is only
-        // ever reacting to it — but reacting on the same tick rather than the next one, because a
-        // tick of gliding physics after landing is a body sliding across the ground.
+        // ever reacting to it. LeaveGlideTransition asks the same before the move; this is for a
+        // body a layered move's preferred mode put here mid-slice, whose rules wait for the next.
         if (!env.gliding) {
             proposed.requestMode(settings.groundOrAirMode(scratch.onGround), 0f);
         }

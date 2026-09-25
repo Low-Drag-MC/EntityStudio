@@ -17,8 +17,8 @@ import org.jetbrains.annotations.Nullable;
  * still set, so surfacing puts it straight back into a glide, which is exactly what happens in
  * Minecraft.
  *
- * <p>Leaving is {@link com.lowdragmc.entitystudio.core.movement.modes.GlidingMode}'s, because only
- * the mode that is gliding can notice the wing closed.
+ * <p>Leaving is {@link com.lowdragmc.entitystudio.core.movement.modes.GlidingMode}'s own rule,
+ * {@link LeaveGlideTransition}.
  */
 public class EnterGlideTransition extends MoveTransition {
 

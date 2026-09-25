@@ -12,8 +12,10 @@ import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MovementMode;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.MovementSettingsType;
+import com.lowdragmc.entitystudio.core.movement.MoveTransition;
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.movement.transitions.LeaveGroundTransition;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.StanceSettings;
 import com.lowdragmc.entitystudio.core.movement.turn.TurnGenerator;
@@ -83,6 +85,12 @@ public class WalkingMode implements MovementMode {
     @Override
     public String id() {
         return MovementModes.WALKING;
+    }
+
+    /** Standing on something, asked before this mode moves — see {@link LeaveGroundTransition}. */
+    @Override
+    public List<MoveTransition> transitions() {
+        return List.of(new LeaveGroundTransition());
     }
 
     /**

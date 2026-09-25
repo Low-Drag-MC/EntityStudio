@@ -75,6 +75,12 @@ public final class MovementModes {
      * <p>⚠️ The price, which is Unreal's too: a mode a subclass adds later gets none of these
      * unless it is given them, with {@link ModeTable#transition(String, MoveTransition)} or its own
      * {@link MovementMode#transitions()}.
+     *
+     * <p>Ahead of all of these, each of walking, flying, gliding, climbing and swimming asks one
+     * rule of its own, which it brings: whether the body may be in it at all — a floor, leave to fly,
+     * a wing, a ladder, fluid ({@code LeaveGroundTransition} and its siblings). Nothing here puts
+     * them there; a table that holds the mode has them. They are what make a request's suggested mode
+     * safe to obey.
      */
     public static ModeTable character(ModeTable table) {
         table.put(new com.lowdragmc.entitystudio.core.movement.modes.WalkingMode())

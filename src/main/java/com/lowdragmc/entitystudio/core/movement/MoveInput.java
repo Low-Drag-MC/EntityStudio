@@ -68,6 +68,13 @@ public final class MoveInput {
      * ({@code KinematicActorSimulation.cpp:370-377}): a request, not a lock — the transition rules
      * still run and may disagree — and ignored when this body has no mode of that name, as
      * Unreal's {@code QueueNextMode} ignores an unregistered one.
+     *
+     * <p>⚠️ A client fills this in and the server simulates from it, so it is a client choosing a
+     * mode. Unreal obeys it unchecked. Here the mode's rules are asked first
+     * ({@link MoveSolver#wouldLeave}) and a suggestion they would send straight back is not taken at
+     * all — every shipped mode brings a rule for whether the body may be in it: walking needs a
+     * floor, flying the game's leave, gliding a wing, climbing a ladder, swimming fluid
+     * ({@code LeaveGroundTransition} and its siblings). Stricter than Unreal, on purpose.
      */
     public String suggestedMovementMode = "";
 

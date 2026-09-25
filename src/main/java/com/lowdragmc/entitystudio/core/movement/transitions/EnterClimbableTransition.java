@@ -24,8 +24,8 @@ import org.jetbrains.annotations.Nullable;
  * beside a ladder is not climbing and stepping into its block is. That is what makes this rule safe
  * to state unconditionally — it cannot fire on a body walking past.
  *
- * <p>Leaving is {@link com.lowdragmc.entitystudio.core.movement.modes.ClimbingMode}'s, because only
- * the mode that is on the ladder can notice it ended.
+ * <p>Leaving is {@link com.lowdragmc.entitystudio.core.movement.modes.ClimbingMode}'s own rule,
+ * {@link LeaveClimbableTransition}.
  */
 public class EnterClimbableTransition extends MoveTransition {
 

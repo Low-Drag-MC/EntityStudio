@@ -1625,6 +1625,12 @@ public abstract class MovementComponent extends ESComponent
             return false;
         }
         InstantMoveEffect.Context context = instantContext(executor);
+        if (suggested && MoveSolver.wouldLeave(input.suggestedMovementMode, state, input, env,
+                context.settings(), modes())) {
+            // not taken at all: its own rules would send the body straight back, and entering it
+            // anyway runs an onEnter the body was never allowed — see MoveSolver.wouldLeave
+            suggested = false;
+        }
         if (suggested) {
             // ⭐ The request's suggested mode first, and on its own: Unreal's OnPreSimulationAdvance
             // queues it before the tick (KinematicActorSimulation.cpp:370-377), not re-entering, and

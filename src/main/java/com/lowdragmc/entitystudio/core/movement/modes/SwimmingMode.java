@@ -13,8 +13,10 @@ import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MovementMode;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
+import com.lowdragmc.entitystudio.core.movement.MoveTransition;
 import com.lowdragmc.entitystudio.core.movement.MovementSettingsType;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.movement.transitions.LeaveFluidTransition;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
@@ -26,10 +28,10 @@ import java.util.List;
  * In a fluid, under its own power, with a full three axes of control.
  *
  * <p><b>Nothing here decides that the mover is in water.</b> Getting in is
- * {@link com.lowdragmc.entitystudio.core.movement.transitions.EnterFluidTransition}, a rule on the
- * table that holds whatever mode is running — which is why walking and falling contain no mention of
- * water and a mode added later gets the behaviour for free. Getting <i>out</i> is here, because only
- * the mode that is swimming can notice the fluid ended, exactly as walking is what notices a ledge.
+ * {@link com.lowdragmc.entitystudio.core.movement.transitions.EnterFluidTransition}, a rule placed
+ * on the modes that should hear it ({@code MovementModes.character}) — which is why walking and
+ * falling contain no mention of water. Getting <i>out</i> is this mode's own rule,
+ * {@link LeaveFluidTransition}, which it brings and which is asked before every move.
  *
  * <p>Its numbers are its own. Nothing else reads a swim speed, and the shared block
  * ({@link SharedSettings}) would collect one per mode until it looked like the eighty-property struct
@@ -61,6 +63,12 @@ public class SwimmingMode implements MovementMode {
     @Override
     public String id() {
         return MovementModes.SWIMMING;
+    }
+
+    /** Being in fluid, asked before this mode moves — see {@link LeaveFluidTransition}. */
+    @Override
+    public List<MoveTransition> transitions() {
+        return List.of(new LeaveFluidTransition());
     }
 
     @Override
@@ -177,8 +185,9 @@ public class SwimmingMode implements MovementMode {
             legs.grounded = false;
         }
 
-        // the fluid ended. Only the mode that is in it can know, which is why this is here and not a
-        // transition — the same division as walking noticing a ledge
+        // the fluid ended. LeaveFluidTransition, which this mode brings, asks before the move; asked
+        // again here for a body a layered move's preferred mode put here mid-slice, whose rules wait
+        // for the next slice
         if (!env.inFluid()) {
             proposed.requestMode(settings.airMode(), 0f);
         }

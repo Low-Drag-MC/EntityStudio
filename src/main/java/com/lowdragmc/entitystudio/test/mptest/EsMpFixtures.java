@@ -79,6 +79,64 @@ public final class EsMpFixtures {
         writeScriptRole();
         writeScriptRpc();
         writeScriptMontage();
+        writeSuggestFlight();
+    }
+
+    // ---- a client asking to be put in a mode ----
+
+    /**
+     * A body whose controls, while space is held, also <b>suggest {@code es:flying}</b> — Unreal's
+     * {@code SuggestedMovementMode}, which the player's own client fills in and the server simulates
+     * from. The stage is survival, so the body may not fly, and the suggestion has to come to nothing
+     * on the server whatever the client sends.
+     */
+    public static final ResourceLocation SUGGEST_FLIGHT = PrefabLoader.defaultId("mp_suggest_flight");
+
+    private static void writeSuggestFlight() {
+        java.io.File file = new java.io.File(com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir(),
+                "ldlib2/resources/global/MpSuggestFlightInput" + com.lowdragmc.entitystudio.runtime.script.ScriptFile.EXTENSION);
+        if (!com.lowdragmc.entitystudio.runtime.script.ScriptFile.write(file, suggestFlightScript())) {
+            throw new IllegalStateException("could not write the suggesting script into " + file);
+        }
+        String ref = com.lowdragmc.entitystudio.runtime.script.ScriptFile.refFor(file);
+        if (ref == null) {
+            throw new IllegalStateException(file + " is not under the assets directory");
+        }
+        ESObject root = new ESObject("SuggestFlight");
+        root.addComponent(new CharacterMovementComponent());
+        root.addComponent(new PlayerInputComponent());
+        root.addComponent(
+                new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
+        var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
+        script.setScriptRef(ref);
+        root.addComponent(script);
+        // the built-in controls, which put Jump on space
+        root.addComponent(new com.lowdragmc.entitystudio.runtime.input.InputContextComponent());
+        if (!PrefabLoader.write(SUGGEST_FLIGHT, root)) {
+            throw new IllegalStateException("could not write the fixture prefab " + SUGGEST_FLIGHT);
+        }
+        EntityStudio.LOGGER.info("[mptest] wrote {} with script {} ({})", SUGGEST_FLIGHT, ref, file);
+    }
+
+    /** {@code Jump.Triggered -> Set Flag(JUMP) -> Suggest Movement Mode(es:flying)}. */
+    private static net.minecraft.nbt.CompoundTag suggestFlightScript() {
+        var graph = new com.lowdragmc.entitystudio.runtime.script.EsScriptGraph();
+        var model = graph.graphModel;
+        var jump = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.input.EsInputNodes.InputActionEvent.class, new org.joml.Vector2f(0, 0));
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(jump,
+                com.lowdragmc.entitystudio.runtime.input.EsInputNodes.ACTION_OPTION,
+                com.lowdragmc.entitystudio.runtime.input.BuiltinInputs.JUMP);
+        var flag = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.input.EsInputNodes.SetFlag.class, new org.joml.Vector2f(320, 0));
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(flag, "flag", "JUMP");
+        var suggest = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.input.EsInputNodes.SuggestMovementMode.class, new org.joml.Vector2f(560, 0));
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(suggest, "mode",
+                com.lowdragmc.entitystudio.core.movement.MovementModes.FLYING);
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, jump, "triggered", flag, "trigger");
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, flag, "next", suggest, "trigger");
+        return model.serializeNBT(com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry());
     }
 
     // ---- a montage, its clip, and a script that predicts it and asks the server ----

@@ -110,11 +110,18 @@ final class Worlds {
      * false. Every real mover is past that by the time it reaches a ladder (its starting mode is
      * falling, and falling allocates the block on tick one), so a test that starts from a virgin
      * state is measuring a tick no character ever experiences.
+     *
+     * <p>⚠️ And a walker is <b>standing</b>: walking hands the body to the air mode the tick it finds
+     * nothing underfoot, so no walker ever starts a tick ungrounded — and one that does is put in the
+     * air before it moves ({@code LeaveGroundTransition}).
      */
     static MoveState in(String mode) {
         MoveState state = new MoveState();
         state.modeId = mode;
-        state.block(CharacterMoveBlock.TYPE);
+        CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
+        if (MovementModes.WALKING.equals(mode)) {
+            legs.land(1f);
+        }
         return state;
     }
 }

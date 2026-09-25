@@ -13,8 +13,10 @@ import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MovementMode;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
+import com.lowdragmc.entitystudio.core.movement.MoveTransition;
 import com.lowdragmc.entitystudio.core.movement.MovementSettingsType;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.movement.transitions.LeaveFlightTransition;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.FlightSettings;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
@@ -38,8 +40,8 @@ import java.util.List;
  * what "an empty mover does nothing" has to mean.
  *
  * <p>Getting in is {@link com.lowdragmc.entitystudio.core.movement.transitions.EnterFlightTransition},
- * a rule on the table, so a mode written later inherits it. Getting out is here, because only the
- * mode that is flying can notice the permission went away — the same division swimming already uses.
+ * placed on the other modes ({@code MovementModes.character}). Getting out is this mode's own rule,
+ * {@link LeaveFlightTransition}, which it brings: the same two questions, asked before every move.
  *
  * <h2>The numbers</h2>
  *
@@ -75,6 +77,12 @@ public class FlyingMode implements MovementMode {
     @Override
     public String id() {
         return MovementModes.FLYING;
+    }
+
+    /** Leave to fly, asked before this mode moves — see {@link LeaveFlightTransition}. */
+    @Override
+    public List<MoveTransition> transitions() {
+        return List.of(new LeaveFlightTransition());
     }
 
     @Override
@@ -198,7 +206,9 @@ public class FlyingMode implements MovementMode {
         if (scratch.onGround) {
             legs.flying = false;
         }
-        // …or the toggle went off, or the game mode stopped allowing it at all.
+        // …or the toggle went off, or the game mode stopped allowing it at all — which
+        // LeaveFlightTransition asks before the move; asked again here for a body a layered move's
+        // preferred mode put in flight mid-slice, whose rules are not asked until the next slice.
         if (!env.mayFly || !legs.flying) {
             legs.flying = false;
             proposed.requestMode(settings.groundOrAirMode(scratch.onGround), 0f);
