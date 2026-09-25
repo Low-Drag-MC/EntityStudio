@@ -141,6 +141,20 @@ public class MpProxyArcScenario implements MPScenario {
                 throwOnce(s, lod, throwIndex);
             }
         }
+
+        // ⚠️ The pig goes, and the level goes back to the one every process starts with. Left where
+        // it landed, the pig stands in the next scenario's space: es_mp_wall_walk's driver walked
+        // into it, was pushed by it on the server and not on its own client, and was corrected for it
+        s.teardownServer("take the pig away", sc -> {
+            Integer id = sc.get(PIG);
+            Entity pig = id == null ? null : sc.server().overworld().getEntity(id);
+            if (pig != null) {
+                pig.discard();
+            }
+            ProxyNetworkLod.setDefaultLod(ProxyNetworkLod.FORWARD_PREDICT);
+        });
+        s.teardownAllClients("and put the level back", b -> b
+                .step("default", ctx -> ProxyNetworkLod.setDefaultLod(ProxyNetworkLod.FORWARD_PREDICT)));
     }
 
     /**
