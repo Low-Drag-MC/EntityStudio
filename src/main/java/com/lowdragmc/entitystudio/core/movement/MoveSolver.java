@@ -504,6 +504,11 @@ public final class MoveSolver {
         if (entering != null) {
             entering.onEnter(state, from, env);
         }
+        // and then everything listening, as Unreal broadcasts after Activate
+        // (MovementModeStateMachine.cpp:891)
+        if (env.modeChanged != null) {
+            env.modeChanged.changed(from, state.modeId);
+        }
     }
 
     private static void switchMode(MoveState state, ModeTable modes, String next, MoveEnv env,

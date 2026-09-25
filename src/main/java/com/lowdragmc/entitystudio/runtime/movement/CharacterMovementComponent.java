@@ -82,7 +82,9 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
      * ({@code AnimatedMannyPawnExtended}'s double-jump settings), whose {@code OnPreSimTick} queues a
      * {@code FLayeredMove_MultiJump} on the press — having turned {@code bHandleJump} off to do it.
      * Built in here so that a double jump is a number rather than a hook: above 0, the jump from the
-     * ground is a {@link MultiJumpMove}'s, and so is every one after it until the body stands again.
+     * ground is a {@link MultiJumpMove}'s, and so is every one after it until the body stands again —
+     * and a body that walks off an edge has its jumps in the air too, as the pawn's
+     * {@code CheckDoubleJumpTransfer} gives them ({@link #onMovementModeChanged}).
      */
     @Configurable(name = "es.movement.air_jumps", tips = "es.movement.air_jumps.tips")
     @ConfigNumber(range = {0, 8}, type = ConfigNumber.Type.INTEGER)
@@ -138,15 +140,48 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
         }
         if (maximumInAirJumps > 0) {
             var character = preSimulationSettings().characterMovement();
+            if (character == null) {
+                return;
+            }
             MultiJumpMove running = state.layered.findActive(MultiJumpMove.class);
-            // ⚠️ one that has finished is as good as gone — it is dropped by this tick's solve, after
-            // this, and waiting on it would eat a press made the tick after landing
-            if (character != null && (running == null || running.isFinished())) {
+            if (running != null && !running.isFinished() && running.elapsed > Float.MIN_VALUE) {
+                // ⚠️ Standing, with one still running from the last time in the air: the tick after
+                // landing, before it has seen the floor and ended. Left to it, this press was that
+                // move's — a jump in the air it had none left for, so nothing, or one it spent, so a
+                // jump off the ground with no double jump after it. This press is a new jump's.
+                state.layered.cancel(running);
+                running = null;
+            }
+            // one that has finished is as good as gone — it is dropped by this tick's solve
+            if (running == null || running.isFinished()) {
                 queueLayeredMove(MultiJumpMove.of(maximumInAirJumps, character.jumpUpwardsSpeed));
             }
             return;
         }
         jump();
+    }
+
+    /**
+     * Walked off an edge: the jumps in the air are there to use, as they are after a jump — Unreal's
+     * example pawn queues its double jump on the switch from walking to falling for exactly this
+     * ({@code AnimatedMannyPawnExtended}, "CheckDoubleJumpTransfer"). The move's first slice is not on
+     * a floor, so it makes no jump of its own there, only the ones in the air.
+     */
+    @Override
+    protected void onMovementModeChanged(String previous, String next) {
+        if (!handleJump || maximumInAirJumps <= 0) {
+            return;
+        }
+        var from = modes().get(previous);
+        var to = modes().get(next);
+        if (from == null || !from.isGrounded() || to == null || !to.isFalling()
+                || state.layered.findActive(MultiJumpMove.class) != null) {
+            return;
+        }
+        var character = preSimulationSettings().characterMovement();
+        if (character != null) {
+            queueLayeredMove(MultiJumpMove.of(maximumInAirJumps, character.jumpUpwardsSpeed));
+        }
     }
 
     /**

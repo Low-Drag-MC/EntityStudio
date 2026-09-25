@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.movement.layered;
 
+import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
 import com.lowdragmc.entitystudio.core.movement.CommonBlackboard;
 import com.lowdragmc.entitystudio.core.movement.FloorCheckResult;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
@@ -23,7 +24,8 @@ import com.lowdragmc.entitystudio.core.util.WarnOnce;
  *
  * <p>Reads {@code MoveInput.jumpJustPressed}, Unreal's {@code bIsJumpJustPressed}, and the floor the
  * last tick left on the blackboard ({@link CommonBlackboard#LAST_FLOOR_RESULT}), as Unreal's reads
- * its {@code LastFloorResult}. A jump that overrides the velocity keeps the velocity of the platform
+ * its {@code LastFloorResult} — or, where a correction has just forgotten it, the legs' own word,
+ * which Unreal's does not have. A jump that overrides the velocity keeps the velocity of the platform
  * it leaves, as Unreal's does ({@code MultiJumpLayeredMove.cpp:138-150}; see
  * {@code MoveEnv.baseVelocity}).
  */
@@ -73,7 +75,12 @@ public final class MultiJumpMove extends LayeredMove {
                                 SharedSettings settings, ProposedMove out) {
         FloorCheckResult floor = env.blackboard.tryGet(CommonBlackboard.LAST_FLOOR_RESULT,
                 FloorCheckResult.class);
-        boolean onWalkableFloor = floor != null && floor.walkableFloor;
+        // ⚠️ With nothing on the board, what the legs say — which is ours, not Unreal's: a correction
+        // forgets the board, so the first tick it replays found no floor where the tick it replays
+        // had one, took a jump off the ground for one in the air, and was corrected again for it.
+        // The legs are in the state, which the correction put back.
+        CharacterMoveBlock legs = state.peek(CharacterMoveBlock.TYPE);
+        boolean onWalkableFloor = floor != null ? floor.walkableFloor : legs != null && legs.grounded;
         // Unreal's StartSimTimeMs == BaseSimTimeMs: the move's first slice
         boolean first = elapsed <= Float.MIN_VALUE;
         if (first) {

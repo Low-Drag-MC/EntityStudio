@@ -231,6 +231,24 @@ public final class MoveEnv {
     public EntityLocator entities;
 
     /**
+     * Told of every change of mode, as it happens inside the tick — Unreal's
+     * {@code OnMovementModeChanged}, broadcast by its state machine as it advances
+     * ({@code MovementModeStateMachine.cpp:891}). Set by the component that owns this env and left
+     * alone by {@link #reset()}.
+     *
+     * <p>⚠️ <b>Not</b> carried by {@link #copyFrom}: a copy is a prediction's, and a mode it only
+     * predicted the body into is no change of the body's.
+     */
+    @org.jetbrains.annotations.Nullable
+    public ModeChangeListener modeChanged;
+
+    /** See {@link #modeChanged}. */
+    @FunctionalInterface
+    public interface ModeChangeListener {
+        void changed(String previous, String next);
+    }
+
+    /**
      * True while ticks that have already been simulated are being re-run — Unreal's
      * {@code FMoverTimeStep::bIsResimulating}.
      *

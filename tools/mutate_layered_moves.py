@@ -24,6 +24,7 @@ VECTOR_CURVE = LAYERED + "VectorCurve.java"
 REGISTRY = LAYERED + "LayeredMoves.java"
 BLEND_CURVE = "src/main/java/com/lowdragmc/entitystudio/core/blend/BlendCurve.java"
 MOVER = "src/main/java/com/lowdragmc/entitystudio/runtime/movement/MovementComponent.java"
+SOLVER = "src/main/java/com/lowdragmc/entitystudio/core/movement/MoveSolver.java"
 MULTI_JUMP = LAYERED + "MultiJumpMove.java"
 FALLING = "src/main/java/com/lowdragmc/entitystudio/core/movement/modes/FallingMode.java"
 INPUT = "src/main/java/com/lowdragmc/entitystudio/core/movement/MoveInput.java"
@@ -288,6 +289,51 @@ MUTATIONS = [
      "        if (legs.grounded && out.velocity.y > 0f) {\n",
      "        if (out.velocity.y > 0f) {\n"),
 
+    # ---- the review of 2026-09-25: a forgotten floor, and Unreal's OnMovementModeChanged ----
+    (MULTI_JUMP_TESTS,
+     "a floor a correction forgot is no floor, so the replay takes the jump off the ground for one in the air",
+     MULTI_JUMP,
+     "        boolean onWalkableFloor = floor != null ? floor.walkableFloor : legs != null && legs.grounded;",
+     "        boolean onWalkableFloor = floor != null && floor.walkableFloor;"),
+
+    ("*MovementModeChangedTest*",
+     "nobody is told the mode changed",
+     SOLVER,
+     "        if (env.modeChanged != null) {\n            env.modeChanged.changed(from, state.modeId);\n        }\n",
+     ""),
+
+    ("*MovementModeChangedTest*",
+     "the change is told before the new mode is entered",
+     SOLVER,
+     "        MovementMode entering = modes.get(state.modeId);\n"
+     "        if (entering != null) {\n"
+     "            entering.onEnter(state, from, env);\n"
+     "        }\n"
+     "        // and then everything listening, as Unreal broadcasts after Activate\n"
+     "        // (MovementModeStateMachine.cpp:891)\n"
+     "        if (env.modeChanged != null) {\n"
+     "            env.modeChanged.changed(from, state.modeId);\n"
+     "        }\n",
+     "        if (env.modeChanged != null) {\n"
+     "            env.modeChanged.changed(from, state.modeId);\n"
+     "        }\n"
+     "        MovementMode entering = modes.get(state.modeId);\n"
+     "        if (entering != null) {\n"
+     "            entering.onEnter(state, from, env);\n"
+     "        }\n"),
+
+    ("*MovementModeChangedTest*",
+     "a prediction's mode changes are told to the body",
+     "src/main/java/com/lowdragmc/entitystudio/core/movement/MoveEnv.java",
+     "    public void copyFrom(MoveEnv other) {\n",
+     "    public void copyFrom(MoveEnv other) {\n        modeChanged = other.modeChanged;\n"),
+
+    ("*MoverQueriesTest*",
+     "a listener outside the mover is never told",
+     MOVER,
+     "            modeChangedListeners.get(i).onMovementModeChanged(this, previous, next);\n",
+     ""),
+
     # ---- saved by name (the review of 2026-09-25) ----
     ("*LayeredMoveTest*",
      "the moves are numbered on disk too, so a saved dash loads as whatever took its place",
@@ -362,8 +408,26 @@ GAMETEST_MUTATIONS = [
 
     ("a double jump that has finished still blocks the next one",
      CHARACTER,
-     "            if (character != null && (running == null || running.isFinished())) {\n",
-     "            if (character != null && running == null) {\n"),
+     "            if (running == null || running.isFinished()) {\n",
+     "            if (running == null) {\n"),
+
+    # ---- the review of 2026-09-25: the tick it lands, walking off an edge ----
+    ("a press on the tick it lands is the old move's, and the new airtime has no double jump",
+     CHARACTER,
+     "                state.layered.cancel(running);\n                running = null;\n",
+     ""),
+
+    ("walking off an edge leaves the body with no jumps in the air",
+     CHARACTER,
+     "        if (character != null) {\n"
+     "            queueLayeredMove(MultiJumpMove.of(maximumInAirJumps, character.jumpUpwardsSpeed));\n"
+     "        }\n    }",
+     "    }"),
+
+    ("the mover is never told its mode changed",
+     MOVER,
+     "        env.modeChanged = this::movementModeChanged;\n",
+     ""),
 
     # ---- the shipped moves as built-ins on Queue Layered Move (BuiltInMoveGraphsGameTest) ----
     ("the node never looks for a built-in, so every one reads as a missing graph",

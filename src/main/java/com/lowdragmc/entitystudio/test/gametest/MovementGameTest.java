@@ -490,6 +490,63 @@ public final class MovementGameTest {
     }
 
     /**
+     * ⚠️ And on the tick it lands, before the move from the last time in the air has seen the floor
+     * and ended: that press used to be the old move's. With a jump in the air left unused it took
+     * the press for that one, and the move then ended — a jump off the ground with no double jump
+     * after it. The press is a new jump's, with its jumps in the air.
+     */
+    @GameTest(template = "empty", timeoutTicks = 300)
+    @PrefixGameTestTemplate(false)
+    public static void aDoubleJumperPressingTheTickItLandsGetsAWholeNewJump(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, JUMP_AT);
+        CharacterMovementComponent movement = entity.movement();
+        standing(helper, entity);
+        movement.setMaximumInAirJumps(1);
+
+        press(entity);   // and its jump in the air left unused, so the move is still running on landing
+        for (int i = 0; i < 80 && !movement.isGrounded(); i++) {
+            step(entity);
+        }
+        assertTrue(helper, "landed", movement.isGrounded());
+        double landedY = entity.getY();
+
+        press(entity);   // on the tick after landing, with nothing stepped between
+        assertEq(helper, "it jumps", 0.42f, (float) (entity.getY() - landedY), 1e-3f);
+        for (int i = 0; i < 4; i++) {
+            step(entity);
+        }
+        press(entity);
+        assertEq(helper, "and has its jump in the air again", 8.4f, movement.verticalSpeed(), 1e-3f);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ Walked off an edge, the jumps in the air are there to use — Unreal's example pawn queues its
+     * double jump on the switch from walking to falling ("CheckDoubleJumpTransfer"). It used to be
+     * queued only by a jump from the ground, so a body that stepped off a ledge had none.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aDoubleJumperThatWalksOffAnEdgeCanJumpInTheAir(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, JUMP_AT);
+        CharacterMovementComponent movement = entity.movement();
+        standing(helper, entity);
+        movement.setMaximumInAirJumps(1);
+
+        // the floor goes from under it and the walk ends at the edge — lifted clear rather than a
+        // block taken away: GameTest lays tests out closer than their floors reach, and a hole
+        // punched in this one's is a hole in a neighbour's
+        entity.setPos(entity.getX(), entity.getY() + 3, entity.getZ());
+        for (int i = 0; i < 2; i++) {
+            step(entity);
+        }
+        assertTrue(helper, "falling", movement.isFalling());
+        press(entity);
+        assertEq(helper, "and the press is a jump in the air", 8.4f, movement.verticalSpeed(), 1e-3f);
+        helper.succeed();
+    }
+
+    /**
      * A jump decided before the tick is decided again on a replay of it: the key's edge is worked
      * out from the state the replay restored, and the pre-simulation hook runs again. So a
      * correction reaching back before a jump lands where the jump went — and a double jump's move,

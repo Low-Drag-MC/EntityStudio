@@ -127,6 +127,10 @@ public abstract class MovementComponent extends ESComponent
     protected final MoveSolver.Scratch scratch = new MoveSolver.Scratch();
     protected final MoveEnv env = new MoveEnv();
 
+    {
+        env.modeChanged = this::movementModeChanged;
+    }
+
     /**
      * Wraps this tick's executor so that a sweep the world refused becomes something a script can
      * answer — see {@link ImpactRecorder}. One per mover, re-armed each tick, so a body that never
@@ -3955,6 +3959,46 @@ public abstract class MovementComponent extends ESComponent
 
     public void removePreSimulationListener(PreSimulationListener listener) {
         preSimulationListeners.remove(listener);
+    }
+
+    /**
+     * <b>The mode has just changed</b> — Unreal's {@code OnMovementModeChanged}
+     * ({@code MoverComponent.h:128}), broadcast as its state machine advances, after the new mode's
+     * {@code Activate} ({@code MovementModeStateMachine.cpp:891}).
+     *
+     * <p>⚠️ Inside the simulation, as Unreal's is: on the server running the owner's request, on the
+     * owner predicting it, and again on every replay of the tick. What it decides has to follow from
+     * the state, as {@link #onPreSimulationTick}'s does — queueing a layered move is right; anything
+     * the world would notice twice asks {@code env.resimulating} first.
+     */
+    protected void onMovementModeChanged(String previous, String next) {
+    }
+
+    /** Something outside the mover's own class that wants {@link #onMovementModeChanged} too. */
+    @FunctionalInterface
+    public interface MovementModeChangedListener {
+        void onMovementModeChanged(MovementComponent mover, String previous, String next);
+    }
+
+    /** Binds to {@link #onMovementModeChanged} — Unreal's is a multicast delegate. */
+    public void addMovementModeChangedListener(MovementModeChangedListener listener) {
+        java.util.Objects.requireNonNull(listener, "listener");
+        if (!modeChangedListeners.contains(listener)) {
+            modeChangedListeners.add(listener);
+        }
+    }
+
+    public void removeMovementModeChangedListener(MovementModeChangedListener listener) {
+        modeChangedListeners.remove(listener);
+    }
+
+    private final List<MovementModeChangedListener> modeChangedListeners = new ArrayList<>(1);
+
+    private void movementModeChanged(String previous, String next) {
+        onMovementModeChanged(previous, next);
+        for (int i = 0; i < modeChangedListeners.size(); i++) {
+            modeChangedListeners.get(i).onMovementModeChanged(this, previous, next);
+        }
     }
 
     private final List<PreSimulationListener> preSimulationListeners = new ArrayList<>(1);

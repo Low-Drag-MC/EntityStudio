@@ -174,6 +174,23 @@ class MoverQueriesTest {
         assertEquals(List.of("lived", "replayed"), heard);
     }
 
+    // ---- Unreal's OnMovementModeChanged ----
+
+    /** Something outside the mover is told when its mode changes, and which way. */
+    @Test
+    void aListenerIsToldWhenTheModeChanges() {
+        List<String> heard = new ArrayList<>();
+        CharacterMovementComponent mover = new CharacterMovementComponent();
+        mover.addMovementModeChangedListener((changed, previous, next) ->
+                heard.add(previous + " -> " + next + (changed == mover ? "" : " on another mover")));
+        mover.state().modeId = com.lowdragmc.entitystudio.core.movement.MovementModes.WALKING;
+
+        tick(mover);   // nothing underfoot: the walk ends
+
+        assertEquals(List.of(com.lowdragmc.entitystudio.core.movement.MovementModes.WALKING + " -> "
+                + com.lowdragmc.entitystudio.core.movement.MovementModes.FALLING), heard);
+    }
+
     // ---- what an instant effect reads ----
 
     /** A mode with nothing to say, so a body put in it stays there. */

@@ -92,6 +92,24 @@ class MultiJumpMoveTest {
         assertEquals(2, move.jumpsInAirRemaining, "both jumps in the air are still to come");
     }
 
+    /**
+     * ⚠️ A correction forgets the board, and the first tick it replays found no floor where the tick
+     * it replays had one — a jump off the ground taken for one in the air, and corrected again. With
+     * nothing on the board the legs answer, as the state the correction put back has them.
+     */
+    @Test
+    void aForgottenFloorIsTheLegsToAnswerFor() {
+        standing();
+        env.blackboard.invalidate(com.lowdragmc.entitystudio.core.movement.MoverBlackboard
+                .InvalidationReason.ROLLBACK);
+        state.layered.add(MultiJumpMove.of(2, 8.4f));
+
+        tick(true);
+
+        assertEquals(8.4f, state.velocity.y, 1e-5f, "the jump from the ground");
+        assertEquals(2, running().jumpsInAirRemaining, "and not one of the jumps in the air");
+    }
+
     @Test
     void eachFreshPressInTheAirIsOneJumpUntilTheyRunOut() {
         standing();
