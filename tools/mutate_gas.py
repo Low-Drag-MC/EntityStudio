@@ -768,10 +768,10 @@ GAMETEST_MUTATIONS = [
     ("an effect that interrupts an ability reports it as a completion, so the graph plays its "
      "follow-through",
      ASC,
-     "                    && endAbility(spec.handle(), true)) {\n                cancelled++;\n"
-     "            }\n        }\n        return cancelled;",
-     "                    && endAbility(spec.handle())) {\n                cancelled++;\n"
-     "            }\n        }\n        return cancelled;"),
+     "            if (spec.isActive() && spec.def().settings().assetTags().hasAny(tags)\n"
+     "                    && endAbility(spec.handle(), true)) {",
+     "            if (spec.isActive() && spec.def().settings().assetTags().hasAny(tags)\n"
+     "                    && endAbility(spec.handle())) {"),
 
     # ---- an effect can be registered from Java, which is what makes a pure-Java layer possible ----
     # ⚠️ Everything else here had two routes; an effect had only the asset, and almost everything in
@@ -880,8 +880,10 @@ GAMETEST_MUTATIONS = [
      "        AbilityActivation activation"),
     ("committing does not start the cooldown",
      ASC,
-     "        applyCommitEffect(settings.cooldownEffect(), spec.level());",
-     "        { }"),
+     "        applyCommitEffect(settings.cooldownEffect(), spec.level());\n"
+     "        applyCosts(settings, spec.level());",
+     "        { }\n"
+     "        applyCosts(settings, spec.level());"),
     ("being on cooldown does not stop an ability",
      ASC,
      "        if (isOnCooldown(settings)) {\n            return \"on cooldown\";\n        }",
@@ -1136,7 +1138,9 @@ GAMETEST_MUTATIONS = [
     ("the effect is looked up in the VICTIM's library, so who you hit decides whether your attack "
      "exists",
      ASC,
+     "String ref, EffectContext context) {\n"
      "        EffectDef def = resolveEffect(ref);",
+     "String ref, EffectContext context) {\n"
      "        AbilitySystemComponent struck = AbilitySystems.of(hit.target());\n"
      "        EffectDef def = struck == null || struck.owner() == null || struck.owner().tree() == null ? null\n"
      "                : struck.owner().tree().assets().get(ESAssetKinds.EFFECT, ref);"),
