@@ -81,10 +81,6 @@ public final class MovementSettingsTypes {
         return BY_INDEX.size();
     }
 
-    public static synchronized MovementSettingsType<?> byIndex(int index) {
-        return BY_INDEX.get(index);
-    }
-
     /**
      * The type registered for exactly this class, or null.
      *

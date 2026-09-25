@@ -64,7 +64,7 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  * <pre>
  * W A S D      move, relative to the camera — and, inside a CancelWindow, cut short whatever
  *              montage is playing, which is how a dodge is walked out of
- * mouse        turn the camera — and with it the body, because the leash is 0
+ * mouse        turn the camera — and with it the body, which faces the view
  * space        jump. A flag and no animation: this character has no take-off clip, so the
  *              locomotion blend space keeps playing while it is in the air
  * shift        dodge, in whichever of the four directions is being held; standing still, backwards

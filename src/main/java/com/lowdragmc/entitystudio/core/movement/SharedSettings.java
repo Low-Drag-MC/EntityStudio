@@ -35,7 +35,9 @@ import java.util.List;
  * <p>The modes and transitions a mover was built from, each declaring the types it reads
  * ({@link MovementMode#sharedSettingsClasses()}, {@link MoveTransition#sharedSettingsClasses()}),
  * plus whatever the component itself declares. {@code MovementComponent.refreshSharedSettings()}
- * materialises the union — Unreal's {@code RefreshSharedSettings}, same job, same trigger.
+ * materialises the union — Unreal's {@code RefreshSharedSettings}, same job. Unreal runs it on
+ * register, load and every edit to the modes; ours runs once, when the table is built, because
+ * the table cannot change after that.
  *
  * <p>⚠️ <b>Nothing is guaranteed to be here.</b> {@link #get} returns null for a type nobody
  * declared, which is Unreal's {@code FindSharedSettings} exactly, and Unreal's own modes check for
@@ -250,13 +252,6 @@ public final class SharedSettings {
         CharacterMovementSettings characterMovement = characterMovement();
         return characterMovement == null ? MovementModes.FALLING
                 : characterMovement.airMovementMode;
-    }
-
-    /** The mode to hand over to on entering deep enough fluid. */
-    public String swimmingMode() {
-        CharacterMovementSettings characterMovement = characterMovement();
-        return characterMovement == null ? MovementModes.SWIMMING
-                : characterMovement.swimmingMovementMode;
     }
 
     /** {@link #groundMode()} or {@link #airMode()}, by whether the body is standing on something. */

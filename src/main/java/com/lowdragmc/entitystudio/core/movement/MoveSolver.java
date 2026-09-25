@@ -416,22 +416,21 @@ public final class MoveSolver {
     }
 
     /**
-     * The first table-level rule that wants a different mode, or null.
+     * The first rule that wants a different mode, or null — the running mode's own rules, then the
+     * table's.
      *
-     * <p><b>A satisfied rule ends the scan, even when the mover is already in the mode it names.</b>
-     * That is what makes the order rules are added an order of <i>priority</i> rather than a
-     * tie-break for the one tick they disagree on. Without it, "you are flying" would be checked,
-     * found true, found redundant — and then "you are in deep water" would be checked next and put a
-     * creative-mode player into a swim. The failure only appears once two rules can hold at once,
-     * which is why one rule survived without it.
+     * <p>Priority is the order of those two lists, not a veto: a rule naming the running mode is
+     * no match (see {@link #firstMatch}), so "flight holds" does not silence anything below it.
+     * What outranks what is decided by placing a rule first on the modes it should outrank — see
+     * {@link MovementModes#character}.
      *
-     * <p>A rule naming a mode this mover does not have is still <b>skipped rather than obeyed or
-     * fatal</b>, and that asymmetry is deliberate: one rule is meant to be shared by movers with
-     * different tables, so a landlocked mover carrying "deep water means swim" must fall through to
-     * whatever else it does know how to do, not be silenced by a rule it cannot act on.
+     * <p>A rule naming a mode this mover does not have is <b>skipped rather than obeyed or
+     * fatal</b>: one rule is meant to be shared by movers with different tables, so a landlocked
+     * mover carrying "deep water means swim" must fall through to whatever else it does know how to
+     * do, not be silenced by a rule it cannot act on.
      *
-     * <p>Both are also what stop the loop above spinning: without them a rule that keeps saying
-     * "swim" while swimming would burn the change budget every tick.
+     * <p>Both skips are also what stop the loop above spinning: without them a rule that keeps
+     * saying "swim" while swimming would burn the change budget every tick.
      */
     private static String transitionTo(MoveState state, MoveInput input, MoveEnv env,
                                        SharedSettings settings, ModeTable modes, int slice) {

@@ -36,12 +36,10 @@ import net.minecraft.resources.ResourceLocation;
  * What is under test here is where a body <i>points</i>, and a player's own vanilla model is turned
  * by {@code yBodyRot} — which our mover writes — so the visible evidence needs no assets at all.
  *
- * <p><b>The leash is authored, not set at runtime.</b> {@code SharedSettings.bodyLookLeash} rides
- * inside the component's persisted data, so writing two prefabs that differ only in that number is
- * how a scenario switches control schemes. Reaching into {@code mover.settings()} on one side (as
- * the solo scenario does, because it has only one side to reach into) would have the client
- * predicting a different rule from the one the server applies, and the symptom of that is a
- * correction every tick rather than anything about orientation.
+ * <p><b>The facing rule is authored, not set at runtime.</b> {@code player_input}'s
+ * {@code orientRotationToMovement} rides inside the component's persisted data, so writing two
+ * prefabs that differ only in that flag is how a scenario switches control schemes — every process
+ * reads the same prefab rather than trusting a runtime write to have reached each of them.
  */
 public final class EsMpFixtures {
 

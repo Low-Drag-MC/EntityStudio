@@ -42,8 +42,8 @@ public final class MoveStateCodec {
         ESStateBytes out = new ESStateBytes(48);
         // the shape, then the state. Both ends run the same build, but they do not necessarily load
         // the same classes at the same moment — a block registers when its mode's class is first
-        // touched, and a correction decoded against a schema one field shorter would put a jump
-        // budget into a coyote timer with nothing thrown
+        // touched, and a correction decoded against a schema one field shorter would put one
+        // field's bytes into the next with nothing thrown
         out.varInt(schema.size());
         out.i16(schema.digest(schema.size()));
         schema.write(mover.state(), schema.allMask(), out);

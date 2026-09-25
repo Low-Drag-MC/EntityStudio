@@ -150,7 +150,7 @@ public class MovementMixer {
 
     /**
      * <b>Folds the layered moves' combination into what the mode proposed</b> — Unreal's
-     * {@code MixProposedMoves} ({@code MovementMixer.cpp:175-208}).
+     * {@code MixProposedMoves} ({@code MovementMixer.cpp:182-218}).
      *
      * <p><b>Velocity and displacement together, always.</b> The mode sweeps {@link ProposedMove#delta}
      * and then assigns {@link ProposedMove#velocity} to the state, so adjusting one and not the

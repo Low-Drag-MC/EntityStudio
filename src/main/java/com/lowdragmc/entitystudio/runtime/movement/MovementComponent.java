@@ -256,11 +256,6 @@ public abstract class MovementComponent extends ESComponent
         return settings;
     }
 
-    public void setSettings(SharedSettings settings) {
-        modes();
-        this.settings.copyFrom(settings);
-    }
-
     /**
      * <b>Settings this mover carries because of what it <i>is</i>, not because of how it moves.</b>
      *
@@ -278,9 +273,10 @@ public abstract class MovementComponent extends ESComponent
      * <b>Materialises the union of what everything on this mover declared</b> — Unreal's
      * {@code RefreshSharedSettings}.
      *
-     * <p>⚠️ It <b>clears first</b>, so a bundle nothing declares any more is gone rather than
-     * lingering with numbers an author cannot see and the simulation still reads. Installing is
-     * idempotent, so a bundle that survives the refresh keeps what was set on it.
+     * <p>⚠️ It <b>clears first</b>, so every bundle comes back at its defaults — where Unreal's
+     * keeps the bundles still declared and drops only the rest ({@code MoverComponent.cpp:1436}).
+     * Harmless here because it runs once, as the table is built and before anything, a load
+     * included, has written into a bundle; a second call would put every number back.
      */
     protected final void refreshSharedSettings() {
         settings.clear();

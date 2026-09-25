@@ -38,14 +38,14 @@ import org.joml.Vector3f;
  * strafe key. <b>B</b> stands off to the side watching, and every assertion about the body angle is
  * made on B's copy — not A's, and not the server's.
  *
- * <p>It runs twice, against two prefabs differing in exactly one authored number:
+ * <p>It runs twice, against two prefabs differing in exactly one authored flag:
  *
  * <ul>
- *   <li>{@code mp_strafe_locked} — {@code bodyLookLeash = 0}. The body is welded to the look, so a
+ *   <li>{@code mp_strafe_locked} — {@code orientRotationToMovement = false}. The body faces the look, so a
  *       strafing character travels at a right angle to the way it points. This is the vanilla-like
  *       scheme, and the angle between the two <i>is</i> the strafe axis a 2D locomotion blend space
  *       is driven by.</li>
- *   <li>{@code mp_strafe_free} — {@code bodyLookLeash = 180}. The body turns to face where it goes,
+ *   <li>{@code mp_strafe_free} — {@code orientRotationToMovement = true}. The body turns to face where it goes,
  *       which is the third-person action-game scheme.</li>
  * </ul>
  *
@@ -55,11 +55,8 @@ import org.joml.Vector3f;
  * crash or a missing entity, it is a <b>believable wrong angle</b>, and only a second client can tell
  * the two apart.
  *
- * <p><b>The leash is authored into the prefab, never set at runtime.</b> The solo scenario reaches
- * into {@code mover.settings()} on both sides because it has both sides to reach into; here there
- * are three processes and no such shortcut — which is the honest arrangement anyway, since a client
- * predicting a different rule from the one the server applies shows up as a correction every tick
- * rather than as anything about orientation.
+ * <p><b>The facing rule is authored into the prefab, never set at runtime</b> — here there are
+ * three processes, and one prefab is the one thing all three are sure to read alike.
  *
  * <p><b>Dist note.</b> Everything client-side is behind {@code EsMpClient}, named only from inside
  * step bodies: {@code define()} runs in the dedicated-server process too, and a helper signature
@@ -277,7 +274,7 @@ public class MpOrientationScenario implements MPScenario {
 
             // The one that says orientation crossed the wire. This client did not simulate it and
             // cannot have derived it: the driver's look direction is not something it is told
-            // separately, and under a leash of 0 the body angle is NOT the travel direction —
+            // separately, and facing the look the body angle is NOT the travel direction —
             // deriving it the vanilla way would give an answer ninety degrees out.
             b.check("this copy holds the same body angle as the server", ctx -> {
                 var mover = EsMpClient.moverOf(ctx, EsMpStage.DRIVER_NAME);
@@ -327,7 +324,7 @@ public class MpOrientationScenario implements MPScenario {
         });
 
         // The same moment from the driver's own screen. Two pictures of one instant: what the person
-        // pressing the key sees, and what everybody else sees. Under a leash of 0 they disagree
+        // pressing the key sees, and what everybody else sees. Facing the look they disagree
         // about which way the body points, and that disagreement is the feature.
         s.client(EsMpStage.DRIVER, "and the same moment from the driver's own screen", b -> b
                 .screenshot(shot + "_driver_own_view")

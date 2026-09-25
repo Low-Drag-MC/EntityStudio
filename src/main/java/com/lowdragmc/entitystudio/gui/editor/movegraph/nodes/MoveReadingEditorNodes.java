@@ -158,7 +158,7 @@ public final class MoveReadingEditorNodes {
     /**
      * A number off the frame: elapsed, the body's speed, gravity, whether it is on the ground.
      *
-     * <p>⚠️ The readings about legs — grounded, the jump count — answer <b>0</b> on a mover that has
+     * <p>⚠️ The readings about legs — grounded, the ticks in the air — answer <b>0</b> on a mover that has
      * no {@code CharacterMoveBlock}. A flying sword has no legs, and a graph queued onto one must
      * degrade rather than fail; a knockback does not care either way.
      */

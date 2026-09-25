@@ -17,9 +17,9 @@ import java.util.List;
  *
  * <p>This is the whole argument for {@link MoveTransition} being a thing at all. The rule is true
  * while walking, while falling, and while doing whatever a dragon does; put it inside the modes and
- * it is written once per mode, and the mode somebody adds next year silently walks along the bottom
- * of the ocean. Here it is written once and every mode on the table gets it, including modes that
- * did not exist when it was written.
+ * it is written once per mode. Here it is written once and placed on every mode that should hear
+ * it ({@link com.lowdragmc.entitystudio.core.movement.MovementModes#character}). ⚠️ As in Unreal, a
+ * mode added later gets it only when it is given it — it is not a rule over the whole table.
  *
  * <p>Leaving the fluid is <b>not</b> here — see
  * {@link com.lowdragmc.entitystudio.core.movement.modes.SwimmingMode}. Only the mode that is in the

@@ -100,11 +100,9 @@ public final class ProposedMove {
     /**
      * The same for roll — a body that banks. See {@link MoveState#roll}.
      *
-     * <p>Nothing in this repository proposes one: no vanilla movement rolls, and the mode that
-     * would (a glide) is not written yet. It is here because the alternative is worse than an unused
-     * field — a mover's orientation would be two thirds of an orientation, and the day something
-     * banks, the thing that has to change is not this line but {@link MoveState}, which is what a
-     * correction is made of and what every watcher decodes.
+     * <p>No shipped mode proposes one — no vanilla movement rolls, and the glide does not bank — so
+     * only a turn generator or a movement graph writes it. It is here because a mover's orientation
+     * would otherwise be two thirds of an orientation.
      */
     public float angularRoll;
 

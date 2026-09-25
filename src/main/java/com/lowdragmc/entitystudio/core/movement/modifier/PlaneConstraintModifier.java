@@ -10,7 +10,7 @@ import org.joml.Vector3f;
 
 /**
  * <b>Locks a body to a plane for as long as it runs</b> — the runtime way into
- * {@code SharedSettings.planarConstraint}.
+ * {@link PlanarConstraintSettings}.
  *
  * <h2>⭐ Why a modifier and not a setting a script writes</h2>
  *
@@ -46,7 +46,7 @@ public final class PlaneConstraintModifier extends MovementModifier {
     public Vector3f normal = new Vector3f(0f, 0f, 1f);
 
     /**
-     * Where the plane sits along that normal — see {@code SharedSettings.planarConstraintOffset} for
+     * Where the plane sits along that normal — see {@link PlanarConstraintSettings#planeConstraintOffset} for
      * why this is a distance and not a point.
      *
      * <p>⚠️ A graph's pin for it is a <b>float</b>, because that is what a graph's numbers are. At

@@ -12,7 +12,7 @@ import org.joml.Vector3f;
  * block is what lets walking and falling share them while everything else never allocates them.
  *
  * <p>Anything that walks uses this one rather than declaring its own, so a third-party ground mode
- * inherits the same jump budget and coyote timer the built-in ones use, and gameplay asking "is it
+ * inherits the same floor and jump-edge state the built-in ones use, and gameplay asking "is it
  * grounded" gets one answer.
  */
 public final class CharacterMoveBlock implements MoveStateBlock {
@@ -83,7 +83,10 @@ public final class CharacterMoveBlock implements MoveStateBlock {
      */
     public Vector3f groundNormal = new Vector3f();
 
-    /** Ticks since the mover left the ground. Coyote time and fall damage both want it. */
+    /**
+     * Ticks since the mover left the ground, counted by falling. Nothing shipped reads it; a
+     * movement graph can, as {@code es:character.airTicks}.
+     */
     public int airTicks;
 
     /**

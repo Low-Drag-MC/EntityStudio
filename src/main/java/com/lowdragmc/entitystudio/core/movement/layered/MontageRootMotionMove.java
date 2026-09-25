@@ -110,7 +110,7 @@ import java.util.List;
  * clip that does not proposes exactly zero, which holds the facing still. Both come out of the same
  * line, which is why neither needed a switch.
  *
- * <p>The one switch there is goes the other way: {@code SharedSettings.allowTurnDuringRootMotion}
+ * <p>The one switch there is goes the other way: {@code CharacterMovementSettings.allowTurnDuringRootMotion}
  * (Unreal's {@code bAllowPhysicsRotationDuringAnimRootMotion}, off by default) lets the mode's own
  * turning <i>compose</i> with the clip's instead of being replaced by it.
  *
@@ -299,7 +299,7 @@ public final class MontageRootMotionMove extends LayeredMove {
         out.angularYaw = (float) -Math.toDegrees(travel[3]) * fadeWeight(dt) / dt;
         out.hasAngularVelocity = true;
         // ⭐ And that this turn is an ANIMATION's, which is the one thing
-        // SharedSettings.allowTurnDuringRootMotion needs in order to be about root motion rather than
+        // allowTurnDuringRootMotion needs in order to be about root motion rather than
         // about every override — Unreal asks the same question as HasAnimRootMotion(). This move is
         // the only thing that sets it.
         out.angularIsRootMotion = true;
@@ -342,8 +342,8 @@ public final class MontageRootMotionMove extends LayeredMove {
      * How much of this move's travel still reaches the body — the montage's blend weight, derived
      * from {@link #fadeFrom} rather than read off the mesh. 1 until something cuts it.
      *
-     * <p>Linear, as {@code MontageBlend}'s own default is, and taken at the START of the slice: the
-     * same convention the position uses, so the two cannot disagree about which tick is which.
+     * <p>Linear, as {@code MontageBlend}'s own default is, and taken at the middle of the slice —
+     * see the note in the body.
      */
     private float fadeWeight(float dt) {
         if (fadeFrom < 0f) {

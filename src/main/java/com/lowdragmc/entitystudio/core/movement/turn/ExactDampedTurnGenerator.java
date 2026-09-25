@@ -63,7 +63,8 @@ public class ExactDampedTurnGenerator extends TurnGenerator {
         }
         // 1 − 2^(−dt/halfLife): the fraction of what is left that this slice covers. Framerate
         // independent, which is the whole reason Unreal spells it this way — see the class note.
-        float covered = 1f - (float) Math.pow(2.0, -dt / (double) halfLifeSeconds);
+        // (StrictMath: both ends of a connection run this, and Math.pow may differ by an ulp)
+        float covered = 1f - (float) StrictMath.pow(2.0, -dt / (double) halfLifeSeconds);
         out.x = damped(state.pitch, targetPitch, covered, dt);
         out.y = damped(state.yaw, targetYaw, covered, dt);
         out.z = damped(state.roll, targetRoll, covered, dt);

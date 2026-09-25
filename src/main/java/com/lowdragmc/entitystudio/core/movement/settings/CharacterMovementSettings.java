@@ -39,7 +39,7 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  * <p>Defaults are vanilla Minecraft's own, converted from per-tick to per-second, so an entity using
  * this out of the box moves like a Minecraft entity rather than like a placeholder.
  *
- * <h2>⚠️ Fields that left, and one that is leaving</h2>
+ * <h2>⚠️ Fields that left, and one that stayed</h2>
  *
  * <ul>
  *   <li><b>{@code turnBody}, {@code orientToMovement}, {@code maintainLastOrientation} — gone.</b>
@@ -47,9 +47,9 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  *       ({@code FCharacterDefaultInputs::OrientationIntent}) and decides in the producer. The two
  *       flags are {@code PlayerInputComponent}'s now; "movement does not turn the body" is a zero
  *       intent, which is what a producer that does not ask for a facing sends.</li>
- *   <li>{@link #allowTurnDuringRootMotion} — a rule of the mixer that combines layered moves with a
- *       mode's own proposal, read for every mode alike. It goes with the mixer when the mixer
- *       becomes an object of its own. R7.</li>
+ *   <li>{@link #allowTurnDuringRootMotion} stayed — a rule of the mixer that combines layered
+ *       moves with a mode's own proposal, read for every mode alike. {@code MovementMixer} reads it
+ *       from here, since an authored number belongs where an author edits it.</li>
  * </ul>
  *
  * <h2>⚠️ What Unreal has here that we do not, and why</h2>
@@ -89,8 +89,8 @@ public class CharacterMovementSettings implements MovementSettings {
      * back upright at the turn rate. Off, a body turns its nose to whatever it is asked to face — a
      * flier following the camera.
      *
-     * <p>⚠️ Against world up, not against gravity: there is no gravity direction yet (R9). Only the
-     * solver's default turn reads it, as only the modes' own code reads it there; a turn generator
+     * <p>Against the mover's up, not world up: the direction asked for is taken into the gravity
+     * frame before its pitch and roll are dropped. Only the solver's default turn reads it, as only the modes' own code reads it there; a turn generator
      * is handed the levelled target and a mode that decides its own pitch — gliding does — is its
      * own business.
      */

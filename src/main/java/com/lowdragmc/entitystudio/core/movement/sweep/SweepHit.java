@@ -37,9 +37,4 @@ public final class SweepHit {
         startPenetrating = false;
         depth = 0.0;
     }
-
-    /** The normal's component along a direction — how much of the surface faces {@code (x, y, z)}. */
-    public double normalDot(double x, double y, double z) {
-        return nx * x + ny * y + nz * z;
-    }
 }

@@ -152,11 +152,11 @@ public class GlidingMode implements MovementMode {
     /**
      * Levels the body on the way out.
      *
-     * <p>Nothing else ever writes {@link MoveState#pitch}, so without this a body that glided once
-     * stays nose-down for the rest of its life — walking, swimming and standing still, at whatever
-     * angle it happened to land at. <b>A mode that is the only writer of a piece of state is also
-     * the only thing that can put it back.</b> Roll goes with it, unwritten today and included
-     * anyway: a subclass that banks into its turns is the obvious extension of this class, and it
+     * <p>No other shipped mode writes {@link MoveState#pitch}, so without this a body that glided
+     * once stays nose-down for the rest of its life — walking, swimming and standing still, at
+     * whatever angle it happened to land at. <b>A mode that is the only writer of a piece of state is
+     * also the only thing that can put it back.</b> Roll goes with it though this class does not
+     * bank: a subclass that banks into its turns is the obvious extension of this class, and it
      * should inherit the cleanup rather than discover the need for it.
      */
     @Override
@@ -173,13 +173,14 @@ public class GlidingMode implements MovementMode {
         // 0.2 shed per second.
         float ticks = input.dt * 20f;
 
-        float pitchRad = (float) Math.toRadians(input.controlPitch);
-        float yawRad = (float) Math.toRadians(input.controlYaw);
-        float cosPitch = (float) Math.cos(pitchRad);
+        // StrictMath: both ends of a connection run this, and Math's may differ by an ulp between them
+        float pitchRad = (float) StrictMath.toRadians(input.controlPitch);
+        float yawRad = (float) StrictMath.toRadians(input.controlYaw);
+        float cosPitch = (float) StrictMath.cos(pitchRad);
         // Entity.calculateViewVector, term for term: x = −sin(yaw)cos(pitch), y = −sin(pitch),
         // z = cos(yaw)cos(pitch). Positive pitch is nose-down, which is Minecraft's xRot.
-        float lookX = -(float) Math.sin(yawRad) * cosPitch;
-        float lookZ = (float) Math.cos(yawRad) * cosPitch;
+        float lookX = -(float) StrictMath.sin(yawRad) * cosPitch;
+        float lookZ = (float) StrictMath.cos(yawRad) * cosPitch;
         float lookFlat = (float) Math.sqrt(lookX * lookX + lookZ * lookZ);
 
         out.velocity.set(state.velocity);
@@ -198,7 +199,7 @@ public class GlidingMode implements MovementMode {
         }
         if (pitchRad < 0f && lookFlat > 0f) {
             // nose up: speed pays for height, 3.2 of it upward for every 1 taken from the ground run
-            float traded = speedFlat * -(float) Math.sin(pitchRad) * climbConversion * ticks;
+            float traded = speedFlat * -(float) StrictMath.sin(pitchRad) * climbConversion * ticks;
             out.velocity.add(-lookX * traded / lookFlat, traded * 3.2f, -lookZ * traded / lookFlat);
         }
         if (lookFlat > 0f) {

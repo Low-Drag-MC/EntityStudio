@@ -844,7 +844,7 @@ public class SkirtPhysicsScenario implements UIScenario {
         // build). What does not move is that the same pirouette moves the skirt when Unreal's
         // SimSpaceAngularAlpha is on and leaves it alone when it is not, which is the whole claim.
         // ⚠️⚠️⚠️ <b>The body has to be given a leash for this group, and the reason is the point.</b>
-        // This character ships with {@code bodyLookLeash} 180 — the feel its author asked for, the
+        // This character ships facing its travel (SkirtExample.ORIENT_TO_MOVEMENT) — the feel its author asked for, the
         // mouse moving the camera and nothing else — so a pirouette turns the head and leaves the body
         // exactly where it was. Measured that way the hem read 0.2082 blocks against a 0.2081 control,
         // which looks precisely like SimSpaceAngularAlpha being broken and is a body that is not

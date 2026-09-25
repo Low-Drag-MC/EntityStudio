@@ -194,8 +194,8 @@ public class ClientCommands {
                                 + "hang it at the top. The Proposed Move node on the right carries "
                                 + "the move's settings; everything left of it is the arc"));
                 source.sendSystemMessage(Component.literal(
-                        "[es] ⚠️ nothing queues it yet — a graph runs when something asks for it, "
-                                + "and the node that does is not built. For now it is to read and edit"));
+                        "[es] it runs when a script queues it: a Queue Layered Move node with this "
+                                + "graph picked — the sword's throw-up (/entitystudio_example sword) does exactly that"));
                 return 1;
             }
             // ⚠️ Same shape, and this one IS reachable from an author's prefab: point a Walking

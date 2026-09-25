@@ -329,11 +329,10 @@ public final class MoveState {
      * Body pitch, degrees, positive nose-down — {@link Orientation}'s convention, which is
      * {@code Entity.getXRot}'s.
      *
-     * <p>Written by nothing today: nothing in Minecraft pitches a walking body, so no mode proposes
-     * an angular pitch and this stays wherever the mover was seeded. Present because leaving it out
-     * means the wire format changes the day something flies — {@code MoveStateCodec} is what a
-     * correction is made of, and it costs four bytes to not have that problem, the same trade
-     * {@link MoveInput#tick} records.
+     * <p>Nothing in Minecraft pitches a walking body, so walking leaves it alone; the glide tips it
+     * toward the view ({@code GlidingMode}), and a turn generator or a movement graph can propose an
+     * angular pitch like any other turn. It is state rather than a field on the entity for the
+     * reasons {@link #yaw} gives: {@code MoveStateCodec} is what a correction is made of.
      */
     public float pitch;
 
@@ -346,10 +345,10 @@ public final class MoveState {
      * entity's pair a <i>projection</i> of the orientation rather than the orientation, which is
      * worth saying out loud because it is the thing that would otherwise be discovered late.
      *
-     * <p>Also written by nothing today, and here anyway. The alternative to carrying it now is
-     * carrying it later, and "later" means changing {@link #schema()} — which is the shape a
-     * correction is encoded against and the shape every watching client decodes. Doing that once,
-     * before anything depends on it, costs four bytes; doing it afterwards costs a protocol break.
+     * <p>No shipped mode banks a body — the glide levels it on the way out — so it moves only when a turn
+     * generator or a movement graph proposes an angular roll. It is in {@link #schema()} anyway,
+     * because that is the shape a correction is encoded against and every watching client decodes:
+     * four bytes now rather than a protocol break the day something banks.
      */
     public float roll;
 
@@ -568,7 +567,7 @@ public final class MoveState {
 
     /**
      * <b>Re-captures where the base is now, keeping the same base-relative position</b> — Unreal's
-     * {@code UpdateCurrentMovementBase}, word for word.
+     * {@code UpdateCurrentMovementBase}, but for the one departure below.
      *
      * <p>Which is what carrying a rider <i>is</i>: the offset from the platform does not change, the
      * platform's own transform does, and {@link #locationX()} therefore answers somewhere else
@@ -640,9 +639,10 @@ public final class MoveState {
             return;   // the cached pair already describes it — and a still platform is every tick
         }
         baseYaw = yaw;
-        double radians = Math.toRadians(yaw);
-        baseCos = Math.cos(radians);
-        baseSin = Math.sin(radians);
+        // StrictMath: both ends measure a rider against this, and Math's may differ by an ulp
+        double radians = StrictMath.toRadians(yaw);
+        baseCos = StrictMath.cos(radians);
+        baseSin = StrictMath.sin(radians);
     }
 
     public void copyFrom(MoveState other) {

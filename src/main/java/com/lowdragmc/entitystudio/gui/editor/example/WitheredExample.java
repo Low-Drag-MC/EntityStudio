@@ -95,7 +95,7 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  *              &lt;name&gt;Heavy   sections 0..3 — the finisher for a chain that many lights in
  *              &lt;name&gt;Skills  one section per standalone skill, named after its clip
  * Input        see {@link WitheredInputExample}
- * Prefab       blueprint + mover (leash 0) + player input + script + context + follow camera
+ * Prefab       blueprint + mover + player input (faces the view) + script + context + follow camera
  * </pre>
  *
  * <h2>Why there is one state and no run</h2>
@@ -160,7 +160,7 @@ public final class WitheredExample {
     /**
      * <b>A little higher than a player jumps</b>, in blocks per second.
      *
-     * <p>{@code SharedSettings.jumpVelocity}'s default of 8.4 is vanilla's own, which clears about 1.25
+     * <p>{@code CharacterMovementSettings.jumpUpwardsSpeed}'s default of 8.4 is vanilla's own, which clears about 1.25
      * blocks; height goes with the square of this, so {@value #JUMP_VELOCITY} reaches about
      * {@code 1.25 × (9.5/8.4)² ≈ 1.6} blocks. Enough to feel like a boss rather than a person, and
      * short of the 2-block step that would change what the character can walk onto.
@@ -881,7 +881,7 @@ public final class WitheredExample {
         last = CharacterExample.set(event, last, "next", WALK_RATE, clamp, "out", -320, 60);
 
         // Direction: the signed angle from where the body faces to where it is <b>being asked to
-        // go</b>, which with a leash of 0 is the angle from the CAMERA to that — the strafe axis, and
+        // go</b>, which for a body facing the view is the angle from the CAMERA to that — the strafe axis, and
         // the only reason the blend space has a second dimension.
         //
         // ⚠️⚠️⚠️ <b>From the REQUEST, not from the velocity, and that is a departure from

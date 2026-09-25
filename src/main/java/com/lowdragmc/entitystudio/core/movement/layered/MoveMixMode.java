@@ -31,14 +31,11 @@ public enum MoveMixMode {
      * Replaces the whole proposal — velocity, turn, everything. What animation root motion needs,
      * because a montage that moves a body is also the thing that turns it.
      *
-     * <p>⚠️ Nothing produces one of these yet: the consumer is montage root motion (S4). It is
-     * declared now because the mix rule is the concept — a set of layered moves that could only ever
-     * add to each other is not layering, it is a second velocity accumulator — and because leaving
-     * it out would mean the mixing code has to be rewritten rather than extended when S4 lands.
+     * <p>No shipped move uses it — montage root motion takes the mode below — so it comes from an
+     * author: a movement graph's Mix Mode, or a {@link LinearVelocityMove} given it.
      *
      * <p>The fourth mode below is Unreal's answer to one interaction this one has: root motion
-     * playing while the falling mode wants to keep applying gravity. It was deliberately left out
-     * until there was a montage to judge it against; there is one now.
+     * playing while the falling mode wants to keep applying gravity.
      */
     OVERRIDE_ALL,
 

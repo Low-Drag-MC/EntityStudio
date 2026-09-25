@@ -161,14 +161,10 @@ public final class MovementUtils {
     }
 
     /**
-     * A jump fires on a fresh press, not on a held key.
+     * A jump fires on a fresh press, not on a held key — what {@code MoveInput.jumpJustPressed} is
+     * worked out from, once a tick, before any mode or move reads it.
      *
-     * <p>Here rather than on walking, which is where it started: falling needs the same answer for
-     * air jumps, and reaching across to a sibling mode for it stopped being reasonable once modes
-     * became subclassable — a {@code GlideMode} that wants the rule should not have to name
-     * {@code WalkingMode} to get it.
-     *
-     * <p>Not in the solver either: whether jumping exists at all is a property of having legs, and a
+     * <p>Not in the solver: whether jumping exists at all is a property of having legs, and a
      * solver that knew about it would be a solver a flying sword pays for.
      */
     public static boolean jumpPressed(MoveInput input, CharacterMoveBlock legs) {
@@ -286,9 +282,8 @@ public final class MovementUtils {
      * Turns {@code v} about the vertical axis by {@code degrees}, in place.
      *
      * <p>Minecraft's yaw convention — see {@link Orientation} — so local +Z at yaw θ points at
-     * {@code (−sin θ, cos θ)}, which is what makes this the inverse of the relation
-     * {@code MoveIntent.worldPush} applies and the same rotation {@link MoveState} converts a
-     * base-relative position with.
+     * {@code (−sin θ, cos θ)} — the rotation {@code MoveIntent.worldPush} applies, and the one
+     * {@link MoveState} converts a base-relative position with.
      *
      * <p>⚠️ {@link StrictMath}: both ends of a connection run this — the platform's turn in the
      * solver, a base-relative request turned back into world space — and {@code Math.sin} may

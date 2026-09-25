@@ -91,7 +91,7 @@ public interface MovementMode {
      * modes, and neither mode has to know the other exists.
      *
      * <p>Null by default, and null means <i>the default rule</i> rather than <i>no turning</i> —
-     * {@code MoveSolver} turns at {@code SharedSettings.turnRate} when a mode has no opinion, exactly
+     * {@code MoveSolver} turns at {@code CharacterMovementSettings.turningRate} when a mode has no opinion, exactly
      * as Unreal falls back to {@code ComputeAngularVelocityDegrees(..., TurningRate)}.
      */
     @org.jetbrains.annotations.Nullable

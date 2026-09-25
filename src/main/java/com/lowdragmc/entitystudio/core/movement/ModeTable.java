@@ -182,8 +182,4 @@ public final class ModeTable {
     public Iterable<MovementMode> all() {
         return modes.values();
     }
-
-    public int size() {
-        return modes.size();
-    }
 }

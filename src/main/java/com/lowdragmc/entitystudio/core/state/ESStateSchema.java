@@ -34,8 +34,8 @@ import java.util.function.Function;
  * static final ESStateSchema<CharacterMoveBlock> SCHEMA = ESStateSchema.<CharacterMoveBlock>builder()
  *         .bool("grounded", NET, b -> b.grounded, (b, v) -> b.grounded = v)
  *         .unitVec3("groundNormal", NET, b -> b.groundNormal)
- *         .varInt("jumpCount", NET, b -> b.jumpCount, (b, v) -> b.jumpCount = v)
  *         .varInt("airTicks", 0, b -> b.airTicks, (b, v) -> b.airTicks = v)
+ *         .bool("crouching", NET, b -> b.crouching, (b, v) -> b.crouching = v)
  *         .build();
  * }</pre>
  *

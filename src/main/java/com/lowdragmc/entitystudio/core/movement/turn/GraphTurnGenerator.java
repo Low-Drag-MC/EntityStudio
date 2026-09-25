@@ -139,7 +139,7 @@ public class GraphTurnGenerator extends TurnGenerator {
         CompiledMoveGraph graph = bind(env);
         if (graph == null || dt <= 0f) {
             // ⚠️ Zero rather than the default rule. A mode that has been given a generator has said
-            // what it wants to turn by; quietly turning at SharedSettings.turnRate instead, because
+            // what it wants to turn by; quietly turning at the turning rate instead, because
             // the asset happened not to load, is the kind of "nearly right" that is found months
             // later by somebody wondering why one character ignores its dial.
             return out;

@@ -345,9 +345,10 @@ public final class MoveIntent {
             // zero.
             mover.setControlRotation(character.yaw, character.pitch);
         }
-        // ⭐ Base-relative input back into world space, against where the base faces NOW — the tick
-        // being simulated, whether that is the client's first run, the server a round trip later or
-        // a replay. Unreal's GetMoveInput_WorldSpace / GetOrientationIntentDir_WorldSpace
+        // ⭐ Base-relative input back into world space, against where the live base faces NOW —
+        // on the client's first run, the server a round trip later, and a replay alike: bases are
+        // not rewound, so a replay reads today's facing, not the replayed tick's. Unreal's
+        // GetMoveInput_WorldSpace / GetOrientationIntentDir_WorldSpace
         // (MoverDataModelTypes.cpp:28-51), including its fallback: a base that cannot be found
         // leaves the input as it came, i.e. read as world space.
         float baseYaw = 0f;
