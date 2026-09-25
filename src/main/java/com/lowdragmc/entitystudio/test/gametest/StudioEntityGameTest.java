@@ -315,7 +315,8 @@ public final class StudioEntityGameTest {
         probe.value = "before";
         var extra = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("probe");
         extra.addComponent(probe);
-        ESEntityRuntime.instance(entity, MoverPrefabs.MOUNT).root().addChild(extra);
+        var tree = ESEntityRuntime.instance(entity, MoverPrefabs.MOUNT);
+        tree.root().addChild(extra);
         for (int i = 0; i < 6; i++) {
             ESGameTestHelpers.tick(entity);
             ESStateSync.flush(entity.level());
@@ -342,6 +343,11 @@ public final class StudioEntityGameTest {
             var schema = probe.stateSchema();
             long unpublished = schema.capture(probe, schema.netMask(), probe.stateShadow(schema),
                     new com.lowdragmc.entitystudio.core.state.ESStateBytes());
+            // ⚠️ First, that there is still something to audit. A tree rebuilt under this test — by a
+            // level-wide reload running beside it — leaves the probe behind in the old one, and that
+            // read as "expected 0, got 1": a missed audit, which it never was.
+            assertTrue(helper, "the probe's tree was not rebuilt under it",
+                    ESEntityRuntime.instance(entity, MoverPrefabs.MOUNT) == tree);
             assertEq(helper, "the audit found and published it", 0L, unpublished);
             helper.succeed();
         });

@@ -38,6 +38,9 @@ public final class ESMountGameTest {
     private ESMountGameTest() {
     }
 
+    /** {@link #reloadingRebuildsTheTreeAndKeepsTheMount}'s batch, which nothing else shares — see there. */
+    private static final String RELOAD_ALONE = "es_level_reload";
+
     /** A prefab id for a test — none of these are installed; only the reference is under test. */
     private static ResourceLocation id(String path) {
         return ResourceLocation.fromNamespaceAndPath("estest", path);
@@ -305,8 +308,14 @@ public final class ESMountGameTest {
      * exists afterwards, that it is a <b>different object</b> (or nothing was reloaded at all, which
      * would pass every other check here), and that the mount itself survived — the mounts are entity
      * data and a reload must not disturb them, or an author would have to dress up again every time.
+     *
+     * <p>⚠️⚠️ <b>Alone in its own batch</b>, for {@code EntityLifecycleGameTest.ALONE}'s reason: the
+     * reload is level-wide, and GameTest runs a batch's tests side by side in one level. Every test
+     * beside it had its trees dropped and rebuilt mid-run, losing whatever it had set on them — the
+     * state audit's probe (never published, "expected 0, got 1") and the ceiling pig's gravity (off
+     * the ceiling, eyes out of the water). Both had been put down as placement flakes.
      */
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", batch = RELOAD_ALONE)
     @PrefixGameTestTemplate(false)
     public static void reloadingRebuildsTheTreeAndKeepsTheMount(GameTestHelper helper) {
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
