@@ -1007,8 +1007,8 @@ MUTATIONS = [
     ("*BuiltinInputsTest*",
      "an authored input asset shadows a built-in",
      PREFAB + "ESAssets.java",
-     "    private static volatile AssetSource[] registered = {BuiltinInputs.SOURCE};",
-     "    private static volatile AssetSource[] registered = {};"),
+     "    private static volatile AssetSource[] registered = {BuiltinInputs.SOURCE, GameplayAssets.REGISTRIES};",
+     "    private static volatile AssetSource[] registered = {GameplayAssets.REGISTRIES};"),
 
     # ⚠️ No entry for the client's file source serving only kinds with no Resource (EditorAssetBridge): the
     # library answers first for every file it has indexed, so a second reader only shows while its index lags
@@ -1197,8 +1197,8 @@ INSPECTOR_UITEST_MUTATIONS = [
     ("a component added, undone and redone is another one, under a new id",
      GUI + "prefab/ESObjectInspector.java",
      "                    ESComponent created = envelope[0] != null ? ESObject.readComponent(envelope[0], object.uuid(), 0)\n"
-     "                            : ESComponents.create(type.id());",
-     "                    ESComponent created = ESComponents.create(type.id());\n"
+     "                            : pick.factory().get();",
+     "                    ESComponent created = pick.factory().get();\n"
      "                    if (created != null && envelope[0] != null) {\n"
      "                        created.deserialize(envelope[0].getCompound(\"data\"));\n"
      "                    }"),

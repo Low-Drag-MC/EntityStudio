@@ -779,9 +779,9 @@ GAMETEST_MUTATIONS = [
     # is built with a library that answers null to everything.
     ("an effect reference reaches only the library, so nothing registered in Java can be named",
      ASSETS,
-     "        EffectDef written = GameplayEffects.def(registryId(ref));\n"
-     "        if (written != null) {\n            return written;\n        }",
-     "        { }"),
+     "            if (kind == ESAssetKinds.EFFECT) {\n"
+     "                return kind.cast(GameplayEffects.def(registryId(ref)));\n            }",
+     "            { }"),
     ("a Java formula's conditional effect is dropped, so only what a file declares comes along",
      "src/main/java/com/lowdragmc/entitystudio/core/effects/GameplayEffects.java",
      "        return ref == null ? null : REGISTERED.get(EffectDef.idOf(ref));",
@@ -1139,7 +1139,7 @@ GAMETEST_MUTATIONS = [
      "        EffectDef def = resolveEffect(ref);",
      "        AbilitySystemComponent struck = AbilitySystems.of(hit.target());\n"
      "        EffectDef def = struck == null || struck.owner() == null || struck.owner().tree() == null ? null\n"
-     "                : struck.owner().tree().assets().effect(ref);"),
+     "                : struck.owner().tree().assets().get(ESAssetKinds.EFFECT, ref);"),
     ("the window forgets what its hits do, so they carry none of it",
      "src/main/java/com/lowdragmc/entitystudio/runtime/notify/AttackNotify.java",
      "                .rules(rules).actions(actions);",
@@ -1173,9 +1173,9 @@ GAMETEST_MUTATIONS = [
      "    public boolean hasEntry() {\n        return false;\n    }"),
     ("a Java ability is never granted, because only the library is asked",
      ASSETS,
-     "        AbilityDef written = GameplayAbilities.def(registryId(ref));\n"
-     "        if (written != null) {\n            return written;\n        }",
-     "        { }"),
+     "            if (kind == ESAssetKinds.ABILITY) {\n"
+     "                return kind.cast(GameplayAbilities.def(registryId(ref)));\n            }",
+     "            { }"),
     ("activating a Java ability does not run it",
      JAVA_BODY,
      "        ability.onActivate(run);",
@@ -1204,13 +1204,14 @@ GAMETEST_MUTATIONS = [
      "        REGISTERED.put(def.id(), new Registered(def, factory));",
      "        GameplayAbility one = factory.get();\n"
      "        REGISTERED.put(def.id(), new Registered(def, () -> one));"),
+    # the registries are asked before any library's own sources, for every kind — so the order that
+    # stops an asset taking a registered ability's name lives in ESAssets.get
     ("an asset can take a registered ability's name",
-     ASSETS,
-     "        AbilityDef written = GameplayAbilities.def(registryId(ref));\n"
-     "        if (written != null) {\n            return written;\n        }\n"
-     "        return tree == null ? null : tree.assets().ability(ref);",
-     "        AbilityDef fromLibrary = tree == null ? null : tree.assets().ability(ref);\n"
-     "        return fromLibrary != null ? fromLibrary : GameplayAbilities.def(registryId(ref));"),
+     "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/ESAssets.java",
+     "        T found = find(registered, kind, ref);\n"
+     "        if (found == null) {\n            found = find(sources, kind, ref);\n        }",
+     "        T found = find(sources, kind, ref);\n"
+     "        if (found == null) {\n            found = find(registered, kind, ref);\n        }"),
 
     # ---- M3c: a damage formula an author wrote (doc 33 §19) -----------------------------------
     # ⚠️ The whole chain fails as "the hit did nothing", which is also what a correctly blocked hit
@@ -1729,7 +1730,7 @@ GAMETEST_MUTATIONS = [
      "done -> { });"),
     ("C5 a preset reference resolves to nothing",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsTargetDataNodes.java",
-     "        TargetingPreset preset = context.tree().assets().targetingPreset(ref);",
+     "        TargetingPreset preset = context.tree().assets().get(ESAssetKinds.TARGETING_PRESET, ref);",
      "        TargetingPreset preset = null;"),
     ("C5 an area search finds its own source even when told not to",
      "src/main/java/com/lowdragmc/entitystudio/runtime/targeting/tasks/AoeSelection.java",
