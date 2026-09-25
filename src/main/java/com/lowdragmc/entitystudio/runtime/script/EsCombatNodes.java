@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
+import com.lowdragmc.entitystudio.runtime.combat.AttackExclusion;
 import com.lowdragmc.entitystudio.runtime.combat.AttackRules;
 import com.lowdragmc.entitystudio.runtime.combat.Attacks;
 import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
@@ -146,6 +147,12 @@ public final class EsCombatNodes {
         /** The window's own Name, for a handler that listens to all of them. */
         @OutputPort
         public String name = "";
+        /** What struck — this body, or its arrow. */
+        @OutputPort
+        public Entity causer;
+        /** Whether Minecraft's own aiming produced it — this body's arrow or swing, not an attack of ours. */
+        @OutputPort
+        public boolean vanilla;
 
         @Override
         public String filter() {
@@ -155,19 +162,29 @@ public final class EsCombatNodes {
         @Override
         public void execute(ExecContext ctx) {
             Hit hit = hitOf(ctx);
-            // Null is normal rather than a failure: the editor pulls these pins to draw them long
-            // before anything has been hit, and every node here answers its declared default.
             ctx.setOutput("target", hit == null ? null : hit.target());
-            ctx.setOutput("attacker", hit == null ? null : hit.attacker());
-            ctx.setOutput("part", hit == null ? "" : hit.targetPartName());
-            ctx.setOutput("point", hit == null ? new Vector3f() : vec(hit.point()));
-            ctx.setOutput("normal", hit == null ? new Vector3f(0f, 1f, 0f) : new Vector3f(hit.normal()));
-            ctx.setOutput("blocked", hit != null && hit.blocked());
-            ctx.setOutput("first", hit == null || hit.firstHitOnTarget());
-            ctx.setOutput("authority", hit == null || hit.authority());
-            ctx.setOutput("name", hit == null ? "" : hit.window());
+            publishHit(ctx, hit);
             ctx.flow("next");
         }
+    }
+
+    /**
+     * Writes the pins both hit entries share, so a pin added later reaches both.
+     *
+     * <p>Null is normal rather than a failure: the editor pulls these pins to draw them long before
+     * anything has been hit, and every node here answers its declared default.
+     */
+    private static void publishHit(ExecContext ctx, @Nullable Hit hit) {
+        ctx.setOutput("attacker", hit == null ? null : hit.attacker());
+        ctx.setOutput("part", hit == null ? "" : hit.targetPartName());
+        ctx.setOutput("point", hit == null ? new Vector3f() : vec(hit.point()));
+        ctx.setOutput("normal", hit == null ? new Vector3f(0f, 1f, 0f) : new Vector3f(hit.normal()));
+        ctx.setOutput("blocked", hit != null && hit.blocked());
+        ctx.setOutput("first", hit == null || hit.firstHitOnTarget());
+        ctx.setOutput("authority", hit == null || hit.authority());
+        ctx.setOutput("name", hit == null ? "" : hit.window());
+        ctx.setOutput("causer", hit == null ? null : hit.causer());
+        ctx.setOutput("vanilla", hit != null && hit.vanilla());
     }
 
     /**
@@ -991,6 +1008,12 @@ public final class EsCombatNodes {
         /** The attacking window's own Name. */
         @OutputPort
         public String name = "";
+        /** What struck — the attacker, or its arrow. */
+        @OutputPort
+        public Entity causer;
+        /** Whether Minecraft's own aiming produced it — an arrow, a player's swing — not an attack of ours. */
+        @OutputPort
+        public boolean vanilla;
 
         @Override
         public String filter() {
@@ -999,15 +1022,7 @@ public final class EsCombatNodes {
 
         @Override
         public void execute(ExecContext ctx) {
-            Hit hit = hitOf(ctx);
-            ctx.setOutput("attacker", hit == null ? null : hit.attacker());
-            ctx.setOutput("part", hit == null ? "" : hit.targetPartName());
-            ctx.setOutput("point", hit == null ? new Vector3f() : vec(hit.point()));
-            ctx.setOutput("normal", hit == null ? new Vector3f(0f, 1f, 0f) : new Vector3f(hit.normal()));
-            ctx.setOutput("blocked", hit != null && hit.blocked());
-            ctx.setOutput("first", hit == null || hit.firstHitOnTarget());
-            ctx.setOutput("authority", hit == null || hit.authority());
-            ctx.setOutput("name", hit == null ? "" : hit.window());
+            publishHit(ctx, hitOf(ctx));
             ctx.flow("next");
         }
     }
@@ -1272,6 +1287,33 @@ public final class EsCombatNodes {
             ctx.setOutput("found", hit != null);
             ctx.setOutput("part", hit == null ? "" : hit.partName());
             ctx.setOutput("direction", vec(EsDamage.directionOf(source, victim)));
+        }
+    }
+
+    /**
+     * <b>Whether two bodies are on the same side</b> — the rule an attack's Hit Allies leaves out by
+     * ({@link AttackExclusion#allied}): what an aura that helps only friends filters the bodies in it
+     * with (doc 41 §15 #12).
+     */
+    @NodeAttribute(name = "es_is_allied", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class IsAllied extends AnnotatedNode {
+        /** One of them; unwired, the body this script runs on. */
+        @InputPort
+        public Entity actor;
+        @InputPort
+        public Entity other;
+        @OutputPort
+        public boolean allied;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            Entity actor = ctx.getInput("actor", Entity.class, null);
+            if (actor == null) {
+                ScriptContext context = EsScriptEnv.contextOf(ctx);
+                actor = context == null ? null : context.hostEntity();
+            }
+            Entity other = ctx.getInput("other", Entity.class, null);
+            ctx.setOutput("allied", actor != null && other != null && AttackExclusion.allied(actor, other));
         }
     }
 }

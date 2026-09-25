@@ -28,7 +28,10 @@ import java.util.List;
  * @param location         where the travelling shape stopped — the centre, for a sweep; the contact
  *                         point for a ray (Unreal's {@code Location})
  * @param impactPoint      where the two touched (Unreal's {@code ImpactPoint})
- * @param normal           pointing back along the query, out of what was met
+ * @param normal           Unreal's {@code Normal}: for a sweep, from the contact towards the travelling
+ *                         shape's middle; for a ray, the same as {@code impactNormal}
+ * @param impactNormal     Unreal's {@code ImpactNormal}: out of the surface of what was met, back along
+ *                         the query
  * @param time             how far along the query, {@code [0, 1]}
  * @param distance         from the start to {@link #location()}
  * @param traceStart       where the query started
@@ -39,14 +42,28 @@ import java.util.List;
  */
 public record HitResult(@Nullable Entity entity, @Nullable ColliderComponent volume,
                         @Nullable BlockPos blockPos, @Nullable Direction face, String objectType,
-                        Vec3 location, Vec3 impactPoint, Vector3f normal,
+                        Vec3 location, Vec3 impactPoint, Vector3f normal, Vector3f impactNormal,
                         float time, double distance, Vec3 traceStart, Vec3 traceEnd,
                         boolean blocking, boolean startPenetrating,
                         @Nullable ColliderComponent myVolume) {
 
+    /** A meeting with no travelling shape — a ray, an overlap: the two normals are one. */
+    public HitResult(@Nullable Entity entity, @Nullable ColliderComponent volume, @Nullable BlockPos blockPos,
+                     @Nullable Direction face, String objectType, Vec3 location, Vec3 impactPoint, Vector3f normal,
+                     float time, double distance, Vec3 traceStart, Vec3 traceEnd, boolean blocking,
+                     boolean startPenetrating, @Nullable ColliderComponent myVolume) {
+        this(entity, volume, blockPos, face, objectType, location, impactPoint, normal, new Vector3f(normal), time,
+                distance, traceStart, traceEnd, blocking, startPenetrating, myVolume);
+    }
+
     /** Whether what was met is an entity's own box rather than one of its parts. */
     public boolean isBody() {
         return entity != null && volume == null;
+    }
+
+    /** The bone the met volume rides — Unreal's {@code BoneName}; empty for a volume on no bone, a body or a block. */
+    public String bone() {
+        return volume == null ? "" : volume.bone();
     }
 
     /** Whether what was met is a block. */
@@ -71,8 +88,8 @@ public record HitResult(@Nullable Entity entity, @Nullable ColliderComponent vol
      */
     public HitResult reversed() {
         return new HitResult(entity, myVolume, blockPos, face, objectType, location, impactPoint,
-                new Vector3f(normal).negate(), time, distance, traceStart, traceEnd, blocking,
-                startPenetrating, volume);
+                new Vector3f(normal).negate(), new Vector3f(impactNormal).negate(), time, distance, traceStart,
+                traceEnd, blocking, startPenetrating, volume);
     }
 
     // ---- reading a multi answer ----

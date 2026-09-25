@@ -23,6 +23,7 @@ import com.lowdragmc.kilagraph.graph.exec.ExecContext;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigColor;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
@@ -573,6 +574,9 @@ public final class EsCollisionQueryNodes {
         public Vector3f impactPoint;
         @OutputPort
         public Vector3f normal;
+        /** Out of the surface that was met — Unreal's Impact Normal; the same as Normal for a line. */
+        @OutputPort
+        public Vector3f impactNormal;
         @OutputPort
         public float time;
         @OutputPort
@@ -583,6 +587,19 @@ public final class EsCollisionQueryNodes {
         public boolean startPenetrating;
         @OutputPort
         public GameplayTag surface;
+        /** The bone the met volume rides — Unreal's Hit Bone Name; empty for none. */
+        @OutputPort
+        public String bone = "";
+        /** What was met, as an object type — {@code es:hurt}, {@code es:body}, {@code es:world}. */
+        @OutputPort
+        public String objectType = "";
+        @OutputPort
+        public Vector3f traceStart;
+        @OutputPort
+        public Vector3f traceEnd;
+        /** The block met; nothing when it was not a block. */
+        @OutputPort
+        public BlockPos blockPos;
 
         @Override
         public void evaluate(EvalContext ctx) {
@@ -594,11 +611,17 @@ public final class EsCollisionQueryNodes {
             ctx.setOutput("location", hit == null ? new Vector3f() : f(hit.location()));
             ctx.setOutput("impactPoint", hit == null ? new Vector3f() : f(hit.impactPoint()));
             ctx.setOutput("normal", hit == null ? new Vector3f() : new Vector3f(hit.normal()));
+            ctx.setOutput("impactNormal", hit == null ? new Vector3f() : new Vector3f(hit.impactNormal()));
             ctx.setOutput("time", hit == null ? 0f : hit.time());
             ctx.setOutput("distance", hit == null ? 0f : (float) hit.distance());
             ctx.setOutput("blocking", hit != null && hit.blocking());
             ctx.setOutput("startPenetrating", hit != null && hit.startPenetrating());
             ctx.setOutput("surface", hit == null ? GameplayTag.NONE : hit.surface());
+            ctx.setOutput("bone", hit == null ? "" : hit.bone());
+            ctx.setOutput("objectType", hit == null ? "" : hit.objectType());
+            ctx.setOutput("traceStart", hit == null ? new Vector3f() : f(hit.traceStart()));
+            ctx.setOutput("traceEnd", hit == null ? new Vector3f() : f(hit.traceEnd()));
+            ctx.setOutput("blockPos", hit == null ? null : hit.blockPos());
         }
 
         private static Vector3f f(Vec3 v) {

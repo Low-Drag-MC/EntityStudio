@@ -22,6 +22,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 import java.util.List;
 
@@ -691,6 +692,196 @@ public final class CollisionQueryGameTest {
         assertEq(helper, "unlimited, the pig's box is met", 1, down(pig, 5.0, 0.2).world(false).multi().size());
         assertTrue(helper, "limited to hurt boxes, it is not",
                 down(pig, 5.0, 0.2).world(false).onlyObjectTypes(CollisionChannels.HURT_ID).multi().isEmpty());
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>A ray that starts inside a volume meets it first, where it starts</b> — Unreal's initial
+     * overlap for a raycast: time zero, starting penetrating, facing back along the ray
+     * ({@code CollisionConversions.cpp:378–421}). Whatever it was told about initial overlaps: only a
+     * sweep's filter ever discards one ({@code CollisionQueryFilterCallback.cpp:211–219}).
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aRayThatStartsInsideAVolumeMeetsItWhereItStarts(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        Stack stack = stacked(helper);
+        Pig body = stack.body();
+        Vec3 from = new Vec3(body.getX(), body.getY() + 3.0, body.getZ());
+
+        List<HitResult> hits = down(body, 3.0, 0.2).world(false).multi();
+
+        assertEq(helper, "the volume it starts in, then the one below: " + hits, 2, hits.size());
+        HitResult first = hits.get(0);
+        assertEq(helper, "first, the one it starts inside", stack.high(), first.volume());
+        assertTrue(helper, "at time zero, starting penetrating", first.time() == 0f && first.startPenetrating());
+        assertTrue(helper, "met where the ray starts: " + first.impactPoint(), first.impactPoint().distanceTo(from) < 1.0E-6);
+        assertTrue(helper, "facing back up the ray: " + first.normal(), first.normal().y > 0.99f);
+        assertEq(helper, "then the low one", stack.low(), hits.get(1).volume());
+        assertEq(helper, "and a ray told not to find initial overlaps still finds it", stack.high(),
+                down(body, 3.0, 0.2).world(false).findInitialOverlaps(false).multi().get(0).volume());
+
+        // and slanting, so "back along the ray" is not also "straight up"
+        Vec3 aside = from.add(1.0, -1.0, 0.0);
+        HitResult slanted = Collision.trace(body.level(), from, aside).byChannel(CollisionChannels.ATTACK_ID)
+                .world(false).multi().get(0);
+        Vector3f back = new Vector3f(-1f, 1f, 0f).normalize();
+        assertEq(helper, "a slanting ray meets it too", stack.high(), slanted.volume());
+        assertTrue(helper, "facing back along itself: " + slanted.normal(), slanted.normal().dot(back) > 0.999f);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>A sweep told not to find initial overlaps leaves out what it starts in</b> — a volume and a
+     * body alike — and still meets what it travels into. Unreal's {@code bFindInitialOverlaps}, which
+     * until now changed nothing but the volumes, and those only by accident of Box3D's own casts.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aSweepToldNotToFindInitialOverlapsLeavesThemOut(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        Stack stack = stacked(helper);
+        Pig body = stack.body();
+        Vec3 from = new Vec3(body.getX(), body.getY() + 3.0, body.getZ());
+        Vec3 to = new Vec3(body.getX(), body.getY() + 0.2, body.getZ());
+        EsShape bead = EsShape.sphere(0.1f);
+
+        List<HitResult> by = Collision.sweep(body.level(), bead, UPRIGHT, from, to)
+                .byChannel(CollisionChannels.ATTACK_ID).world(false).multi();
+        assertEq(helper, "by default the volume it starts in is met first: " + by, stack.high(), by.get(0).volume());
+        assertTrue(helper, "at time zero", by.get(0).time() == 0f && by.get(0).startPenetrating());
+
+        List<HitResult> without = Collision.sweep(body.level(), bead, UPRIGHT, from, to)
+                .byChannel(CollisionChannels.ATTACK_ID).world(false).findInitialOverlaps(false).multi();
+        assertTrue(helper, "told not to, it is left out: " + without,
+                without.stream().noneMatch(hit -> hit.volume() == stack.high()));
+        assertTrue(helper, "and the one it travels into is still met: " + without,
+                without.stream().anyMatch(hit -> hit.volume() == stack.low()));
+
+        Pig plain = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
+        Vec3 inside = plain.getBoundingBox().getCenter();
+        Vec3 below = inside.add(0.0, -0.3, 0.0);
+        assertTrue(helper, "a sweep starting inside a body meets it at time zero",
+                Collision.sweep(plain.level(), bead, UPRIGHT, inside, below).byChannel(CollisionChannels.ATTACK_ID)
+                        .world(false).filter(entity -> entity == plain).multi().stream()
+                        .anyMatch(hit -> hit.entity() == plain && hit.isBody() && hit.time() == 0f));
+        assertTrue(helper, "and told not to find initial overlaps, it does not",
+                Collision.sweep(plain.level(), bead, UPRIGHT, inside, below).byChannel(CollisionChannels.ATTACK_ID)
+                        .world(false).filter(entity -> entity == plain).findInitialOverlaps(false).multi().isEmpty());
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>A sphere grazing a body's top edge</b>: its {@code Impact Normal} is the face it ran into —
+     * Unreal's {@code FindGeometryOpposingNormal} for a box ({@code AABB.h:249–285}) — and its
+     * {@code Normal} leans from the edge towards the sphere's middle, as a sweep's does in Unreal. Until
+     * this round both were the direction from the box's middle, which on an edge is neither.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aSphereGrazingABodysEdgeFacesTheFaceItRanInto(GameTestHelper helper) {
+        CollisionProfiles.bootstrap();
+        ESGameTestHelpers.buildFloor(helper);
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        var box = pig.getBoundingBox();
+        double y = box.maxY + 0.05;
+        Vec3 from = new Vec3(box.minX - 1.0, y, (box.minZ + box.maxZ) / 2);
+        Vec3 to = new Vec3(box.maxX + 1.0, y, (box.minZ + box.maxZ) / 2);
+
+        List<HitResult> hits = Collision.sweep(pig.level(), EsShape.sphere(0.1f), UPRIGHT, from, to)
+                .byChannel(CollisionChannels.ATTACK_ID).world(false).filter(entity -> entity == pig).multi();
+
+        assertEq(helper, "the pig's box was met: " + hits, 1, hits.size());
+        HitResult hit = hits.get(0);
+        assertTrue(helper, "facing the side it ran into: " + hit.impactNormal(), hit.impactNormal().x < -0.99f);
+        assertTrue(helper, "while its Normal leans up and back, towards the sphere: " + hit.normal(),
+                hit.normal().x < -0.5f && hit.normal().y > 0.2f);
+        helper.succeed();
+    }
+
+    /** ⭐ The same on a box volume, in the volume's own frame whichever way the body faces. */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aSphereGrazingABoxVolumesEdgeFacesTheFaceItRanInto(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        ColliderComponent crate = ColliderGameTest.mounted(helper, pig, c -> {
+            c.shape().kind = EsShape.Kind.BOX;
+            c.shape().halfExtents.set(0.3f, 0.3f, 0.3f);
+        });
+        ESGameTestHelpers.tick(pig);
+        ESGameTestHelpers.tick(pig);
+        Vec3 centre = crate.worldPositionAbsolute();
+        Quaternionf turn = new Quaternionf(crate.worldRotation());
+        float half = 0.3f * crate.worldScale();
+        Vector3f start = turn.transform(new Vector3f(-1f, half + 0.03f, 0f));
+        Vector3f end = turn.transform(new Vector3f(1f, half + 0.03f, 0f));
+
+        List<HitResult> hits = Collision.sweep(pig.level(), EsShape.sphere(0.05f), UPRIGHT,
+                        centre.add(start.x, start.y, start.z), centre.add(end.x, end.y, end.z))
+                .byChannel(CollisionChannels.ATTACK_ID).world(false).bodies(false).multi();
+
+        assertTrue(helper, "the crate was met first: " + hits, !hits.isEmpty() && hits.get(0).volume() == crate);
+        HitResult hit = hits.get(0);
+        Vector3f side = turn.transform(new Vector3f(-1f, 0f, 0f));
+        Vector3f up = turn.transform(new Vector3f(0f, 1f, 0f));
+        assertTrue(helper, "facing the side it ran into: " + hit.impactNormal() + " vs " + side,
+                hit.impactNormal().dot(side) > 0.99f);
+        assertTrue(helper, "while its Normal leans up and back, towards the sphere: " + hit.normal(),
+                hit.normal().dot(side) > 0.5f && hit.normal().dot(up) > 0.2f);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>A volume told to ignore a body leaves it out of its own sweeps</b> — Unreal's
+     * {@code IgnoreActorWhenMoving}, which counts for the component's moves: {@code Collision.sweepVolume}
+     * and an attack swinging that volume alike; and takes it back when told to.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aVolumeToldToIgnoreABodyLeavesItOutOfItsSweeps(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        Pig thrower = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
+        ColliderComponent knife = ColliderGameTest.mounted(helper, thrower, c -> {
+            c.setProfile(CollisionProfiles.ATTACK_VOLUME);
+            c.setCollisionEnabled(true);
+            c.shape().radius = 0.2f;
+        });
+        Pig target = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        ESGameTestHelpers.tick(thrower);
+        Vec3 above = new Vec3(target.getX(), target.getY() + 3.0, target.getZ());
+        Vec3 through = new Vec3(target.getX(), target.getY() + 0.3, target.getZ());
+
+        assertTrue(helper, "the knife's sweep meets the target",
+                Collision.sweepVolume(knife, above, through).multi().stream().anyMatch(h -> h.entity() == target));
+        assertTrue(helper, "and so does an attack swinging it",
+                com.lowdragmc.entitystudio.runtime.combat.Attacks.by(thrower).volume(knife).sweep(above, through)
+                        .stream().anyMatch(h -> h.target() == target));
+
+        knife.ignoreWhenOverlapping(target, true);
+        assertTrue(helper, "told to ignore it, its sweep does not",
+                Collision.sweepVolume(knife, above, through).multi().stream().noneMatch(h -> h.entity() == target));
+        assertTrue(helper, "nor does the attack",
+                com.lowdragmc.entitystudio.runtime.combat.Attacks.by(thrower).volume(knife).sweep(above, through)
+                        .stream().noneMatch(h -> h.target() == target));
+
+        knife.ignoreWhenOverlapping(target, false);
+        assertTrue(helper, "and told to see it again, it does",
+                Collision.sweepVolume(knife, above, through).multi().stream().anyMatch(h -> h.entity() == target));
         helper.succeed();
     }
 }

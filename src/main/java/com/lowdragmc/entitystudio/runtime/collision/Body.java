@@ -83,6 +83,29 @@ public final class Body {
         }
     }
 
+    /**
+     * Whether the body takes part in overlap events — Unreal's {@code bGenerateOverlapEvents} on a Pawn's
+     * capsule, on by default so a trigger sees whoever walks in. Off, no volume notices it any more, and
+     * the pairs it is in end on the spot, as a volume's own switch ends its pairs. Its own volumes keep
+     * their own switches.
+     *
+     * <p>⚠️ Unreal ends them at each side's next overlap update instead ({@code PrimitiveComponent.cpp:
+     * 4667–4680}); ours are ended at once for the same reason {@link #setCollisionEnabled} ends them.
+     */
+    public boolean isGeneratingOverlapEvents() {
+        return generatesOverlapEvents(entity);
+    }
+
+    public void setGenerateOverlapEvents(boolean generate) {
+        if (generate == isGeneratingOverlapEvents()) {
+            return;
+        }
+        entity.getData(ESAttachments.BODY).generateOverlapEvents = generate;
+        if (!generate) {
+            OverlapLedger.endBodyPairsWith(entity);
+        }
+    }
+
     /** Every volume this entity carries, on every mounted prefab. */
     public List<ColliderComponent> volumes() {
         ESEntityRuntime runtime = ESEntityRuntime.of(entity);
@@ -198,6 +221,12 @@ public final class Body {
     public static boolean enabled(@Nullable Entity entity) {
         BodyState state = entity != null && entity.hasData(ESAttachments.BODY) ? entity.getData(ESAttachments.BODY) : null;
         return state == null || state.collisionEnabled;
+    }
+
+    /** See {@link #isGeneratingOverlapEvents()}. */
+    public static boolean generatesOverlapEvents(@Nullable Entity entity) {
+        BodyState state = entity != null && entity.hasData(ESAttachments.BODY) ? entity.getData(ESAttachments.BODY) : null;
+        return state == null || state.generateOverlapEvents;
     }
 
     /**

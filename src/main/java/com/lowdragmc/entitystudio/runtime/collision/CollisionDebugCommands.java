@@ -14,6 +14,9 @@ import net.minecraft.network.chat.Component;
  *       no name, none does. A trace or overlap node is tagged with its own id ({@code es_line_trace}).</li>
  *   <li>{@code tracetagall} — {@code TraceTagAll}: every query draws itself, tagged or not; again to stop.</li>
  *   <li>{@code flushpersistentdebuglines} — {@code FlushPersistentDebugLines}.</li>
+ *   <li>{@code stats} — every collision world on this machine: its volumes by state and the last whole
+ *       tick's work ({@link CollisionStats}). Both sides in single player; on a dedicated server, the
+ *       server's.</li>
  * </ul>
  */
 public final class CollisionDebugCommands {
@@ -42,6 +45,18 @@ public final class CollisionDebugCommands {
                             context.getSource().sendSuccess(() -> Component.literal("persistent debug lines flushed"),
                                     false);
                             return 1;
+                        }))
+                .then(Commands.literal("stats")
+                        .executes(context -> {
+                            var lines = CollisionStats.report();
+                            if (lines.isEmpty()) {
+                                context.getSource().sendSuccess(() -> Component.literal(
+                                        "no collision world on this machine — nothing has placed a volume"), false);
+                            }
+                            for (String line : lines) {
+                                context.getSource().sendSuccess(() -> Component.literal(line), false);
+                            }
+                            return lines.size();
                         }));
     }
 

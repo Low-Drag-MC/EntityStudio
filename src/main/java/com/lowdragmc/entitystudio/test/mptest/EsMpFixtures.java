@@ -76,6 +76,7 @@ public final class EsMpFixtures {
         write(STRAFE_FREE, true);
         write(DOUBLE_JUMP, false, 1);
         writeHighCollider();
+        writeLitBlade();
         writeScriptRole();
         writeScriptRpc();
         writeScriptMontage();
@@ -648,6 +649,33 @@ public final class EsMpFixtures {
                 com.lowdragmc.kilagraph.blueprint.nodes.string.TrimNode.class, new org.joml.Vector2f(x, y));
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(node, "in", value);
         return node;
+    }
+
+    /**
+     * A blade, switched on, over its body's head and noticing what it overlaps — {@code MpOverlapScenario}.
+     * An attack volume is off until something lights it; this one is lit for good.
+     *
+     * <p>⚠️ <b>On the body's axis, not in front of it</b>: every machine places it by its own copy of the
+     * body's facing, and the watcher's copy of the driver is turned by what the wire sends, not by the
+     * driver's own input. Two blocks in front, the full run (2026-09-25) had the watcher's copy see an end
+     * with no begin and its own attack find nothing, while the driver's and the server's agreed. Above
+     * the head, so a pig brought to it touches no body either.
+     */
+    public static final ResourceLocation LIT_BLADE = PrefabLoader.defaultId("mp_lit_blade");
+
+    private static void writeLitBlade() {
+        ESObject root = new ESObject("LitBlade");
+        ESObject blade = new ESObject("Blade");
+        blade.transform().localPosition().set(0f, 2.8f, 0f);
+        var collider = com.lowdragmc.entitystudio.runtime.collision.ColliderComponent.withProfile(
+                com.lowdragmc.entitystudio.core.collision.CollisionProfiles.ATTACK_VOLUME,
+                com.lowdragmc.entitystudio.core.collision.EsShape.sphere(0.9f), true);
+        collider.setCollisionEnabled(true);
+        blade.addComponent(collider);
+        root.addChild(blade);
+        if (!PrefabLoader.write(LIT_BLADE, root)) {
+            throw new IllegalStateException("could not write the fixture prefab " + LIT_BLADE);
+        }
     }
 
     /** A body whose only content is one hurt volume, eight blocks over its head. */

@@ -115,6 +115,13 @@ public final class AttackWindow {
 
         /** Everything a shape standing at a point overlaps, at time zero; nothing is cut. */
         List<HitResult> overlap(EsShape shape, double x, double y, double z, Quaternionf rotation);
+
+        /**
+         * The source the next casts are for — a volume's {@code ignoreWhenOverlapping} is left out of
+         * them, as Unreal leaves a component's ignored actors out of its moves; null for an inline shape.
+         */
+        default void asking(@Nullable ColliderComponent source) {
+        }
     }
 
     /** Where the hits go. */
@@ -255,6 +262,7 @@ public final class AttackWindow {
                 tracked.primed = false;
                 continue;
             }
+            query.asking(tracked.source.collider());
             if (sweep) {
                 sweep(tracked);
             } else {
@@ -287,6 +295,7 @@ public final class AttackWindow {
             if (!tracked.source.sample(current)) {
                 continue;
             }
+            query.asking(tracked.source.collider());
             Sample from = tracked.previous;
             from.set(current);   // the shape and the turn, which are the volume's own
             from.x = fromX;
@@ -351,6 +360,7 @@ public final class AttackWindow {
         if (!tracked.source.sample(current)) {
             return;
         }
+        query.asking(tracked.source.collider());
         tracked.previous.set(current);
         tracked.primed = true;
         report(query.overlap(current.shape, current.x, current.y, current.z, current.rotation),

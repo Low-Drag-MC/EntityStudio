@@ -29,6 +29,7 @@ public final class BonePlacement implements ColliderComponent.Placement {
         this.window = window == null ? "" : window;
     }
 
+    @Override
     public String bone() {
         return bone;
     }

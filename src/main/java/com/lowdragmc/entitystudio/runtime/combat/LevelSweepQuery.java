@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.combat;
 
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionQuery;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
@@ -32,6 +33,8 @@ public final class LevelSweepQuery implements AttackWindow.Query {
     private final AttackExclusion exclude;
     private final List<HitResult> hits = new ArrayList<>(4);
     private final List<OverlapResult> overlaps = new ArrayList<>(4);
+    @Nullable
+    private ColliderComponent source;
 
     /**
      * @param channel         what the swing asks as — the swung volume's object type, {@code es:attack}
@@ -72,6 +75,11 @@ public final class LevelSweepQuery implements AttackWindow.Query {
         return hits;
     }
 
+    @Override
+    public void asking(@Nullable ColliderComponent source) {
+        this.source = source;
+    }
+
     private <Q extends CollisionQuery<Q>> Q filtered(Q query) {
         // ⚠️ The attacker is not simply ignored: whether it is hit is the exclusion's to say (Hit Self)
         query.byChannel(channel.isEmpty() ? CollisionChannels.ATTACK_ID : channel);
@@ -80,6 +88,11 @@ public final class LevelSweepQuery implements AttackWindow.Query {
         }
         if (onlyObjectTypes.length > 0) {
             query.onlyObjectTypes(onlyObjectTypes);
+        }
+        if (source != null) {
+            for (Entity ignored : source.ignoredWhenOverlapping()) {
+                query.ignore(ignored);
+            }
         }
         return query;
     }

@@ -141,6 +141,17 @@ public record Hit(HitResult result, AttackInfo attack, @Nullable ColliderCompone
         return attack.authority();
     }
 
+    /** What struck — the arrow, for a vanilla projectile; the attacker for a swing. */
+    @Nullable
+    public Entity causer() {
+        return attack.causer();
+    }
+
+    /** Whether Minecraft's own aiming produced it rather than an attack of ours. */
+    public boolean vanilla() {
+        return attack.vanilla();
+    }
+
     @Override
     public String toString() {
         Entity target = target();

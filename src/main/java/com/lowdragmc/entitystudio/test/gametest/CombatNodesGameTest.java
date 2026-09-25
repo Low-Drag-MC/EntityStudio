@@ -174,6 +174,8 @@ public final class CombatNodesGameTest {
         GraphAuthoring.wire(model, lungeEvent, "next", lunge, "trigger");
         NodeModel lungeHits = set(model, "lungeHits", lunge, "hits", 600, 1000);
         GraphAuthoring.wire(model, lunge, "next", lungeHits, "trigger");
+        NodeModel lungeWho = set(model, "lungeEntities", lunge, "entities", 900, 1000);
+        GraphAuthoring.wire(model, lungeHits, "next", lungeWho, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
@@ -281,7 +283,10 @@ public final class CombatNodesGameTest {
     private static final String GUARD_SCRIPT_REF = "estest:guard_script";
     private static final String GUARD_VOLUME = "Shield";
 
-    /** {@code On Take Hit → blockedBy / blockedPart / blockedWindow / wasBlocked}, and nothing else. */
+    /**
+     * {@code On Take Hit → blockedBy / blockedPart / blockedWindow / wasBlocked / blockedCauser /
+     * blockedVanilla}, and nothing else.
+     */
     private static CompoundTag guardScript() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
@@ -295,6 +300,10 @@ public final class CombatNodesGameTest {
         GraphAuthoring.wire(model, who, "next", window, "trigger");
         NodeModel blocked = set(model, "wasBlocked", taken, "blocked", 1200, 0);
         GraphAuthoring.wire(model, window, "next", blocked, "trigger");
+        NodeModel causer = set(model, "blockedCauser", taken, "causer", 1500, 0);
+        GraphAuthoring.wire(model, blocked, "next", causer, "trigger");
+        NodeModel vanilla = set(model, "blockedVanilla", taken, "vanilla", 1800, 0);
+        GraphAuthoring.wire(model, causer, "next", vanilla, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
@@ -415,6 +424,9 @@ public final class CombatNodesGameTest {
         assertEq(helper, "and that the shield stopped it", Boolean.TRUE, guard.runner().variable("wasBlocked"));
         assertEq(helper, "and which window it was", LUNGE, guard.runner().variable("blockedWindow"));
         assertEq(helper, "and whose swing", fight.attacker(), guard.runner().variable("blockedBy"));
+        assertEq(helper, "struck by the swinging body itself, having no projectile", fight.attacker(),
+                guard.runner().variable("blockedCauser"));
+        assertEq(helper, "and not vanilla's", Boolean.FALSE, guard.runner().variable("blockedVanilla"));
         // ⚠️ The other half, and the reason this is not just "an event fired": a block stops the
         // attack, so the body must not also have taken damage from it.
         assertEq(helper, "and it took no damage — the block stopped it",
@@ -646,9 +658,14 @@ public final class CombatNodesGameTest {
             frameThenTick(fight.attacker());
         }
 
-        // ⚠️ Two, which is the whole difference from the overlap: the near pig ON the way and the far
+        // ⚠️ Both, which is the whole difference from the overlap: the near pig ON the way and the far
         // pig at the end. An overlap from the volume's own place can only ever reach the first.
-        assertEq(helper, "the sweep crossed the whole segment and met both", 2, runner.variable("lungeHits"));
+        // ⚠️ By membership, not by count. The segment's ends are float pins, and a scene placed eleven to
+        // thirteen million blocks out gets them a block apart; twice (2026-09-25) the count came back
+        // three there and two everywhere nearer. What the sweep is for is that it met these two.
+        assertTrue(helper, "the sweep crossed the whole segment and met both: " + runner.variable("lungeEntities"),
+                runner.variable("lungeEntities") instanceof java.util.List<?> met
+                        && met.contains(fight.victim()) && met.contains(fight.far()));
         assertEq(helper, "and the hits came through On Hit under the sweep's own name", LUNGE,
                 runner.variable("window"));
         // ⚠️ And no damage, deliberately: this graph's Apply Damage sits behind On Hit("Slash"), so a

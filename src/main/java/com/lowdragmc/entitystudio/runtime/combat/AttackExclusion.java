@@ -56,7 +56,7 @@ public final class AttackExclusion {
      * allied to the wolf. One direction would mean the wolf cannot bite its owner while the owner
      * can cut the wolf down, which is not what "do not hit my own side" means.
      */
-    private static boolean allied(Entity attacker, Entity entity) {
-        return attacker.isAlliedTo(entity) || entity.isAlliedTo(attacker);
+    public static boolean allied(Entity one, Entity other) {
+        return one.isAlliedTo(other) || other.isAlliedTo(one);
     }
 }

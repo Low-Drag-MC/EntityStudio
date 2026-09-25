@@ -12,11 +12,16 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.gui.ui.Style;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
+import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -38,6 +43,8 @@ import java.util.function.Supplier;
  *   <li><b>Event To Instigator</b> / <b>Event To Target</b> — a gameplay event to the attacker's
  *       ability system and to the one hit (Unreal: {@code SendGameplayEventToActor}; an ability waits
  *       for it with {@code Wait Gameplay Event}, a hit reaction is triggered by it);</li>
+ *   <li><b>More Actions</b> — actions of the kinds Java registered ({@link AttackActionTypes}), run
+ *       after all of the above (doc 41 §14);</li>
  *   <li><b>Also When Blocked</b> — whether any of that happens for a hit a shield stopped.</li>
  * </ul>
  *
@@ -81,6 +88,9 @@ public final class AttackActions implements IConfigurable {
     @Configurable(name = "es.notify.attack.event_to_target", tips = "es.notify.attack.event_to_target.tips")
     public GameplayTag eventToTarget = GameplayTag.NONE;
 
+    /** Drawn and saved by hand: each is its kind's id and its own fields. Run by {@link HitEvents}. */
+    public List<AttackAction> more = new ArrayList<>();
+
     /**
      * <b>Whether a hit a shield stopped runs these too</b> — off, so a blocked blow does nothing but
      * tell both sides: the defender's parry and the attacker's recoil are the whole of it. On for a guard
@@ -92,12 +102,6 @@ public final class AttackActions implements IConfigurable {
      */
     @Configurable(name = "es.notify.attack.when_blocked", tips = "es.notify.attack.when_blocked.tips")
     public boolean whenBlocked = false;
-
-    /** Nothing to do: no effect, no event — a hit that only its listeners answer. */
-    public boolean isEmpty() {
-        return effects.stream().allMatch(AssetRef::isEmpty) && !eventToInstigator.isValid()
-                && !eventToTarget.isValid();
-    }
 
     /**
      * The number written under {@code tag}, or {@code fallback} when there is none — Unreal's
@@ -157,6 +161,12 @@ public final class AttackActions implements IConfigurable {
         return this;
     }
 
+    /** Adds one of {@link #more}. */
+    public AttackActions add(AttackAction action) {
+        more.add(action);
+        return this;
+    }
+
     /** See {@link #whenBlocked}. */
     public AttackActions whenBlocked(boolean runsWhenBlocked) {
         whenBlocked = runsWhenBlocked;
@@ -204,6 +214,16 @@ public final class AttackActions implements IConfigurable {
         if (eventToTarget.isValid()) {
             tag.putString("eventToTarget", eventToTarget.name());
         }
+        if (!more.isEmpty()) {
+            ListTag list = new ListTag();
+            for (AttackAction action : more) {
+                CompoundTag entry = new CompoundTag();
+                entry.putString("type", action.type().id());
+                entry.put("data", action.save());
+                list.add(entry);
+            }
+            tag.put("more", list);
+        }
         if (whenBlocked) {
             tag.putBoolean("whenBlocked", true);
         }
@@ -216,6 +236,7 @@ public final class AttackActions implements IConfigurable {
         attackTags = new GameplayTagContainer();
         eventToInstigator = GameplayTag.NONE;
         eventToTarget = GameplayTag.NONE;
+        more = new ArrayList<>();
         whenBlocked = false;
         if (tag == null) {
             return;
@@ -230,6 +251,10 @@ public final class AttackActions implements IConfigurable {
         attackTags = GameplayTagContainer.parse(tag.getString("attackTags"));
         eventToInstigator = tagOf(tag.getString("eventToInstigator"));
         eventToTarget = tagOf(tag.getString("eventToTarget"));
+        for (Tag row : tag.getList("more", Tag.TAG_COMPOUND)) {
+            CompoundTag entry = (CompoundTag) row;
+            more.add(AttackActionTypes.load(entry.getString("type"), entry.getCompound("data")));
+        }
         whenBlocked = tag.getBoolean("whenBlocked");
     }
 
@@ -244,6 +269,10 @@ public final class AttackActions implements IConfigurable {
     public void buildConfigurator(ConfiguratorGroup father) {
         ConfiguratorParser.createConfigurators(father, this);
         father.addConfigurator(setByCallerRows());
+        // with no kind registered there is nothing to add: the list shows only for what a file carried
+        if (!AttackActionTypes.all().isEmpty() || !more.isEmpty()) {
+            father.addConfigurator(moreRows());
+        }
     }
 
     private Configurator setByCallerRows() {
@@ -266,5 +295,69 @@ public final class AttackActions implements IConfigurable {
         row.setCanCollapse(false);
         ConfiguratorParser.createConfigurators(row, get.get());
         return row;
+    }
+
+    private Configurator moreRows() {
+        MoreRows rows = new MoreRows(() -> more);
+        rows.setTips("es.notify.attack.more.tips");
+        rows.setCanAdd(!AttackActionTypes.all().isEmpty());
+        rows.setCanRemove(true);
+        rows.setCanReorder(true);
+        rows.setOnUpdate(list -> more = new ArrayList<>(list));
+        rows.addButton.setId("es_attack_more_add");
+        rows.removeButton.setId("es_attack_more_remove");
+        return rows;
+    }
+
+    /** One action: its own fields under its kind's name — for a kind this build has not got, nothing to edit. */
+    private static Configurator moreRow(Supplier<AttackAction> get, Consumer<AttackAction> set) {
+        AttackAction action = get.get();
+        ConfiguratorGroup row = new ConfiguratorGroup("", false);
+        row.setLabel(action.type().displayName());
+        row.setCanCollapse(false);
+        if (action instanceof UnknownAttackAction) {
+            row.setTips("es.notify.attack.more.unknown.tips");
+        } else {
+            action.buildConfigurator(row);
+        }
+        return row;
+    }
+
+    /** The More Actions list, whose add button first asks which kind. */
+    private static final class MoreRows extends ArrayConfiguratorGroup<AttackAction> {
+
+        @Nullable
+        private AttackActionTypes.Type<?> picked;
+
+        private MoreRows(Supplier<List<AttackAction>> source) {
+            super("es.notify.attack.more", false, source, AttackActions::moreRow, true);
+            setAddDefault(() -> picked.create());
+        }
+
+        @Override
+        protected void onAdd(UIEvent event) {
+            var mui = getModularUI();
+            if (mui == null) {
+                return;
+            }
+            TreeBuilder.Menu menu = TreeBuilder.Menu.start();
+            for (AttackActionTypes.Type<?> type : AttackActionTypes.all()) {
+                menu.leaf(type.displayName(), () -> {
+                    picked = type;
+                    try {
+                        super.onAdd(event);
+                    } finally {
+                        picked = null;
+                    }
+                });
+            }
+            var offset = mui.ui.rootElement.worldToLocalLayoutOffset(new Vector2f(event.x, event.y));
+            var kinds = new Menu<>(menu.build(), TreeBuilder.Menu::uiProvider)
+                    .setHoverTextureProvider(TreeBuilder.Menu::hoverTextureProvider)
+                    .setOnNodeClicked(TreeBuilder.Menu::handle);
+            kinds.addClass("__node-graph-view_context-menu__");
+            Style.importantPipeline(kinds.getLayout(), l -> l.left(offset.x).top(offset.y));
+            mui.ui.rootElement.addChild(kinds);
+        }
     }
 }

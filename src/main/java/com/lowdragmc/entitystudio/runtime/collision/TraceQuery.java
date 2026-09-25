@@ -35,6 +35,9 @@ import java.util.Optional;
  */
 public final class TraceQuery extends CollisionQuery<TraceQuery> {
 
+    /** What a ray asks the volumes it starts inside with. */
+    private static final EsShape POINT = EsShape.sphere(1.0E-4f);
+
     @Nullable
     private final EsShape shape;
     private final Quaternionf rotation;
@@ -132,20 +135,23 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
         }
         long category = backendCategory();
         long mask = backendMask();
+        // What the query starts inside is Unreal's initial overlap: at time zero, starting penetrating —
+        // for a ray always, since only a sweep's filter discards one (CollisionQueryFilterCallback.cpp:
+        // 211–219), and for a sweep unless told not to find them, when it is left out altogether.
+        boolean reportInitial = shape == null || findInitialOverlaps;
         List<ColliderComponent> initial = new ArrayList<>(0);
-        if (findInitialOverlaps && shape != null) {
-            for (Object owner : collisionWorld.overlap(shape, from.x, from.y, from.z, rotation, category, mask)) {
-                if (!(owner instanceof ColliderComponent volume) || volume == myVolume || !volumeTakesPart(volume)) {
-                    continue;
-                }
-                ChannelResponse response = agree(volume.objectType(), volume.responses());
-                if (response == ChannelResponse.IGNORE) {
-                    continue;
-                }
-                initial.add(volume);
-                Vec3 centre = volume.worldPositionAbsolute();
-                out.add(new HitResult(volume.host(), volume, null, null, volume.objectType(), from, centre,
-                        away(from, centre), 0f, 0.0, from, to, response == ChannelResponse.BLOCK, true, myVolume));
+        for (Object owner : collisionWorld.overlap(shape == null ? POINT : shape, from.x, from.y, from.z, rotation,
+                category, mask)) {
+            if (!(owner instanceof ColliderComponent volume) || volume == myVolume || !volumeTakesPart(volume)) {
+                continue;
+            }
+            ChannelResponse response = agree(volume.objectType(), volume.responses());
+            if (response == ChannelResponse.IGNORE) {
+                continue;
+            }
+            initial.add(volume);
+            if (reportInitial) {
+                out.add(initialOverlap(volume, response == ChannelResponse.BLOCK));
             }
         }
         double length = from.distanceTo(to);
@@ -161,17 +167,33 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
                     ChannelResponse response = agree(volume.objectType(), volume.responses());
                     if (response != ChannelResponse.IGNORE) {
                         Vec3 location = lerp(fraction);
+                        Vec3 impact = collisionWorld.absolute(point);
+                        Vector3f surface = surfaceOf(volume, normal);
                         out.add(new HitResult(volume.host(), volume, null, null, volume.objectType(),
-                                location, collisionWorld.absolute(point), new Vector3f(normal), fraction,
-                                fraction * length, from, to, response == ChannelResponse.BLOCK, false, myVolume));
+                                location, impact, towards(impact, location, surface), surface,
+                                fraction, fraction * length, from, to, response == ChannelResponse.BLOCK, false,
+                                myVolume));
                     }
                     return false;   // never stop the traversal: the tree's order is not the ray's
                 });
     }
 
+    /**
+     * One volume the query starts inside. A ray's is Unreal's: met where it starts, facing back along it
+     * ({@code CollisionConversions.cpp:378–421}); a sweep's is met at the volume's middle, facing out of it
+     * — where Unreal would use the penetration's own direction, which Box3D's overlap does not report.
+     */
+    private HitResult initialOverlap(ColliderComponent volume, boolean blocking) {
+        Vec3 impact = shape == null ? from : volume.worldPositionAbsolute();
+        Vector3f normal = shape == null ? backwards() : away(from, impact);
+        return new HitResult(volume.host(), volume, null, null, volume.objectType(), from, impact, normal,
+                new Vector3f(normal), 0f, 0.0, from, to, blocking, true, myVolume);
+    }
+
     private void collectBodies(List<HitResult> out) {
         float grow = shape == null ? 0f : shape.boundingRadius();
         AABB swept = new AABB(from, to).inflate(grow);
+        countBodyScan();
         for (Entity entity : level.getEntities((Entity) null, swept, Entity::isAlive)) {
             CollisionProfile profile = bodyProfile(entity);
             if (profile == null) {
@@ -187,10 +209,15 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
                 continue;
             }
             float time = (float) (double) when.get();
+            if (time == 0f && shape != null && !findInitialOverlaps) {
+                continue;
+            }
             Vec3 location = lerp(time);
             Vec3 impact = time == 0f ? location : clamp(location, box);
+            Vector3f surface = time == 0f ? shape == null ? backwards() : away(location, box.getCenter())
+                    : boxFace(box, impact, location);
             out.add(new HitResult(entity, null, null, null, profile.objectType(), location, impact,
-                    away(location, box.getCenter()), time, from.distanceTo(location), from, to,
+                    towards(impact, location, surface), surface, time, from.distanceTo(location), from, to,
                     response == ChannelResponse.BLOCK, time == 0f, myVolume));
         }
     }
@@ -203,7 +230,8 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
         }
         BlockHitResult hit = level.clip(new ClipContext(from, to, ClipContext.Block.COLLIDER,
                 ClipContext.Fluid.NONE, net.minecraft.world.phys.shapes.CollisionContext.empty()));
-        if (hit.getType() != net.minecraft.world.phys.HitResult.Type.BLOCK) {
+        if (hit.getType() != net.minecraft.world.phys.HitResult.Type.BLOCK
+                || hit.isInside() && shape != null && !findInitialOverlaps) {
             return;
         }
         Vec3 at = hit.getLocation();
@@ -222,6 +250,52 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
     private static Vec3 clamp(Vec3 p, AABB box) {
         return new Vec3(Math.max(box.minX, Math.min(box.maxX, p.x)), Math.max(box.minY, Math.min(box.maxY, p.y)),
                 Math.max(box.minZ, Math.min(box.maxZ, p.z)));
+    }
+
+    /**
+     * Unreal's {@code ImpactNormal} on a volume: for a box, the face the query ran into
+     * ({@link Narrowphase#opposingFace}, in the box's own frame); for a sphere or a capsule the contact's own
+     * normal, which is the surface's there.
+     */
+    private Vector3f surfaceOf(ColliderComponent volume, Vector3f contact) {
+        if (volume.shape().kind != EsShape.Kind.BOX) {
+            return new Vector3f(contact);
+        }
+        Quaternionf turn = volume.worldRotation();
+        Quaternionf back = new Quaternionf(turn).conjugate();
+        Vector3f way = back.transform(new Vector3f((float) (to.x - from.x), (float) (to.y - from.y),
+                (float) (to.z - from.z)));
+        return turn.transform(Narrowphase.opposingFace(back.transform(new Vector3f(contact)), way.x, way.y, way.z));
+    }
+
+    /**
+     * Unreal's {@code ImpactNormal} on a body's box: the face the query ran into, of those the contact leans
+     * out of — from the surface to the shape's middle for a sweep, the faces the point is on for a ray.
+     */
+    private Vector3f boxFace(AABB box, Vec3 impact, Vec3 location) {
+        Vector3f contact = new Vector3f((float) (location.x - impact.x), (float) (location.y - impact.y),
+                (float) (location.z - impact.z));
+        if (contact.lengthSquared() < 1.0E-12f) {
+            contact = Narrowphase.facesAt(box, impact.x, impact.y, impact.z);
+        }
+        Vector3f face = Narrowphase.opposingFace(contact, to.x - from.x, to.y - from.y, to.z - from.z);
+        return face.lengthSquared() > 1.0E-12f ? face.normalize() : away(location, box.getCenter());
+    }
+
+    /**
+     * Unreal's {@code Normal} for a sweep: from the contact towards the travelling shape's middle. A ray
+     * has no middle apart from its contact, and gets {@code surface}, as Unreal gives it the impact normal.
+     */
+    private static Vector3f towards(Vec3 impact, Vec3 location, Vector3f surface) {
+        Vector3f toward = new Vector3f((float) (location.x - impact.x), (float) (location.y - impact.y),
+                (float) (location.z - impact.z));
+        return toward.lengthSquared() > 1.0E-12f ? toward.normalize() : toward.set(surface);
+    }
+
+    /** Back along the query, Unreal's normal for a ray that starts inside; straight up for one of no length. */
+    private Vector3f backwards() {
+        Vector3f back = new Vector3f((float) (from.x - to.x), (float) (from.y - to.y), (float) (from.z - to.z));
+        return back.lengthSquared() > 1.0E-12f ? back.normalize() : back.set(0f, 1f, 0f);
     }
 
     /** From {@code there} back towards {@code here}; straight up when they coincide. */

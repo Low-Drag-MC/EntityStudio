@@ -61,19 +61,21 @@ public final class Collision {
         Level level = host == null || !volume.isInWorld() ? null : host.level();
         TraceQuery query = new TraceQuery(level, volume.worldShape(new EsShape()), volume.worldRotation(), from, to,
                 volume).byVolume(volume);
+        volume.ignoringWhatItIgnores(query);
         return host == null ? query : query.ignore(host);
     }
 
     /**
      * A volume's own shape where it stands, asking as the volume. Unreal's {@code ComponentOverlapMulti}:
-     * only the volume itself is left out — its entity's other volumes and its body can be found. Out of
-     * the world, it finds nothing (see {@link #sweepVolume}).
+     * only the volume itself is left out — its entity's other volumes and its body can be found — and
+     * whatever it was told to ignore ({@code ignoreWhenOverlapping}). Out of the world, it finds
+     * nothing (see {@link #sweepVolume}).
      */
     public static OverlapQuery overlapVolume(ColliderComponent volume) {
         volume.syncNow();
         Entity host = volume.host();
         Level level = host == null || !volume.isInWorld() ? null : host.level();
-        return new OverlapQuery(level, volume.worldShape(new EsShape()), volume.worldRotation(),
-                volume.worldPositionAbsolute(), volume).byVolume(volume);
+        return volume.ignoringWhatItIgnores(new OverlapQuery(level, volume.worldShape(new EsShape()),
+                volume.worldRotation(), volume.worldPositionAbsolute(), volume).byVolume(volume));
     }
 }

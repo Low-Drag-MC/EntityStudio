@@ -109,6 +109,35 @@ public final class ColliderPartGameTest {
     }
 
     /**
+     * <b>The part is as big as the volume is in the world</b> — scaled with the object it is on, where it
+     * used to keep the numbers typed on the shape and leave a scaled-up wing half outside its own box.
+     *
+     * <p>⚠️ The unscaled half caught a second bug: a sphere of radius 0.5 wants the 1 × 1 the part was
+     * first given, so its size was never refreshed and it wore its host's type's box — a pig's 0.9.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void thePartIsSizedAtTheVolumesScale(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        ColliderComponent collider = subject(helper, pig, true);
+        float asPlaced = 2f * collider.shape().boundingRadius() * collider.worldScale();
+        float plain = (float) scan(helper, pig).get(0).getBoundingBox().getXsize();
+
+        collider.owner().transform().localScale(2f, 2f, 2f);
+        ESGameTestHelpers.tick(pig);
+        float scaled = (float) scan(helper, pig).get(0).getBoundingBox().getXsize();
+
+        assertEq(helper, "the part holds the sphere as the world has it", asPlaced, plain, 1e-3f);
+        assertEq(helper, "and twice the volume is twice the part", 2f * plain, scaled, 1e-3f);
+        helper.succeed();
+    }
+
+    /**
      * ⚠️ <b>The part is not pickable</b>, and that is load-bearing rather than an oversight.
      *
      * <p>A part is never sent over the network, so the two sides number theirs differently; a

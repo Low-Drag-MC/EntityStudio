@@ -106,6 +106,7 @@ public final class OverlapQuery extends CollisionQuery<OverlapQuery> {
 
     private void collectBodies(List<OverlapResult> out) {
         AABB bounds = Narrowphase.bounds(shape, at.x, at.y, at.z);
+        countBodyScan();
         for (Entity entity : level.getEntities((Entity) null, bounds, Entity::isAlive)) {
             CollisionProfile profile = bodyProfile(entity);
             if (profile == null) {

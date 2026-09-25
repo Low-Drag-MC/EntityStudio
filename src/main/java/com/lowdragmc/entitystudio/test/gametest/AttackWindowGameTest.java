@@ -16,6 +16,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
 import com.lowdragmc.entitystudio.runtime.combat.AttackWindow;
+import com.lowdragmc.entitystudio.runtime.combat.Attacks;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.combat.HitEvents;
 import com.lowdragmc.entitystudio.runtime.combat.OpenAttackWindows;
@@ -342,6 +343,11 @@ public final class AttackWindowGameTest {
         assertEq(helper, "which is that collider", part(scene.right(), "Chest"), hit.targetPart());
         assertEq(helper, "swung by the collider on the hand", scene.attacker().hand(), hit.source());
         assertEq(helper, "not by a shape on a bone", "", hit.sourceBone());
+        // Unreal's BoneName, both ways: the hand's object is bound to a joint, the chest's is not
+        assertEq(helper, "the hand rides the joint its object is bound to", "Hand", hit.source().bone());
+        assertEq(helper, "the chest rides none", "", hit.result().bone());
+        assertEq(helper, "and a hit on the hand would say so", "Hand", Hit.on(scene.attacker().pig(),
+                scene.attacker().hand(), hit.point(), hit.normal(), false, hit.attack()).result().bone());
         assertEq(helper, "named after the window", "Slash", hit.window());
         assertEq(helper, "carrying the window's Set By Caller", 3f, hit.actions().setByCallerMagnitude(CARRIED, -1f), 1e-6f);
         assertTrue(helper, "and its attack tags", hit.actions().attackTags.hasTag(HEAVY));
@@ -887,6 +893,62 @@ public final class AttackWindowGameTest {
 
         assertTrue(helper, "no pose, no place, no hits: " + parts(swing), swing.hits.isEmpty());
         assertTrue(helper, "the blade never entered the world", !scene.attacker().hand().isInWorld());
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>A source of Java's own swings as a volume does</b> (doc 41 §14): a bolt's head, a sphere a mod
+     * moves itself, carried down through a pig in one tick and swept between the two places it reported.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aSourceOfJavasOwnSwingsAsAVolumeDoes(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        Pig shooter = pig(helper, new BlockPos(1, 2, 1));
+        Pig target = pig(helper, new BlockPos(4, 2, 4));
+        double[] height = {target.getY() + 4.0};
+        EsShape head = EsShape.sphere(0.2f);
+        AttackWindow.Source bolt = new AttackWindow.Source() {
+            @Override
+            public boolean sample(AttackWindow.Sample dest) {
+                dest.x = target.getX();
+                dest.y = height[0];
+                dest.z = target.getZ();
+                dest.rotation.identity();
+                head.scaled(1f, dest.shape);
+                return true;
+            }
+
+            @Override
+            public ColliderComponent collider() {
+                return null;
+            }
+
+            @Override
+            public String bone() {
+                return "";
+            }
+        };
+        List<Hit> hits = new ArrayList<>();
+
+        AttackWindow window = Attacks.by(shooter).named("Bolt").source(bolt).sink(hits::add).open();
+        assertTrue(helper, "a window opened on it", window != null);
+        try {
+            assertTrue(helper, "four blocks up it touches nothing: " + hits, hits.isEmpty());
+            height[0] = target.getY() - 0.5;
+            window.tick(0.05f);
+        } finally {
+            window.close();
+        }
+
+        assertEq(helper, "one hit for the one pass: " + hits, 1, hits.size());
+        assertEq(helper, "on the pig", target, hits.getFirst().target());
+        assertTrue(helper, "with no volume of a prefab's as its source", hits.getFirst().source() == null);
+        assertEq(helper, "named as the attack was", "Bolt", hits.getFirst().window());
         helper.succeed();
     }
 }

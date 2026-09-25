@@ -5,6 +5,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix3f;
 import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 import java.util.Arrays;
 import java.util.Optional;
@@ -186,5 +187,49 @@ public final class Narrowphase {
     public static AABB bounds(EsShape shape, double cx, double cy, double cz) {
         double r = shape.boundingRadius();
         return new AABB(cx - r, cy - r, cz - r, cx + r, cy + r, cz + r);
+    }
+
+    /**
+     * <b>The face of a box a query ran into</b> — Unreal's {@code FindGeometryOpposingNormal} for a box
+     * ({@code AABB.h:249–285}): of the faces the contact's own normal leans out of, the one whose outward
+     * normal most opposes the query's direction. On a face, that face; on an edge or a corner, where the
+     * contact's normal leans out of two or three, the face the query ran into hardest.
+     *
+     * @param contact the contact's normal in the box's own frame, written over with the face's
+     * @return {@code contact}, unchanged when it leans out of no face
+     */
+    public static Vector3f opposingFace(Vector3f contact, double dx, double dy, double dz) {
+        final float small = 1.0E-4f;   // UE_KINDA_SMALL_NUMBER
+        int axis = -1;
+        float sign = 0f;
+        double best = Double.MAX_VALUE;
+        for (int i = 0; i < 3; i++) {
+            float n = contact.get(i);
+            double along = i == 0 ? dx : i == 1 ? dy : dz;
+            if (n > small && along < best) {
+                best = along;
+                axis = i;
+                sign = 1f;
+            } else if (n < -small && -along < best) {
+                best = -along;
+                axis = i;
+                sign = -1f;
+            }
+        }
+        return axis < 0 ? contact : contact.zero().setComponent(axis, sign);
+    }
+
+    /**
+     * Which faces of {@code box} the point {@code (x, y, z)} lies on, as a normal leaning out of each —
+     * the contact's normal for a point on the surface with nothing else to say which way it faces.
+     */
+    public static Vector3f facesAt(AABB box, double x, double y, double z) {
+        final double eps = 1.0E-6;
+        return new Vector3f(side(x, box.minX, box.maxX, eps), side(y, box.minY, box.maxY, eps),
+                side(z, box.minZ, box.maxZ, eps));
+    }
+
+    private static float side(double v, double min, double max, double eps) {
+        return Math.abs(v - max) < eps ? 1f : Math.abs(v - min) < eps ? -1f : 0f;
     }
 }

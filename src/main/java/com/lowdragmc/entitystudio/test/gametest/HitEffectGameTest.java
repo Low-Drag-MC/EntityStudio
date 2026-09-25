@@ -10,14 +10,20 @@ import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.combat.AttackAction;
+import com.lowdragmc.entitystudio.runtime.combat.AttackActionTypes;
 import com.lowdragmc.entitystudio.runtime.combat.AttackActions;
 import com.lowdragmc.entitystudio.runtime.combat.AttackInfo;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.combat.HitEvents;
 import com.lowdragmc.entitystudio.runtime.combat.PlainBodyEffects;
+import com.lowdragmc.entitystudio.runtime.combat.UnknownAttackAction;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -830,6 +836,122 @@ public class HitEffectGameTest {
             net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(broken);
         }
         assertTrue(helper, "the attack's effect landed all the same", ((LivingEntity) victim.pig).getHealth() < before);
+        helper.succeed();
+    }
+
+    // ---- More Actions: kinds Java registered (doc 41 §14) ----
+
+    /**
+     * A kind of attack action as a mod registers one: it writes down each hit it ran for, and the
+     * victim's health at that moment — which says whether it ran after the effects.
+     */
+    public static final class Recording extends AttackAction {
+        static final AttackActionTypes.Type<Recording> TYPE =
+                AttackActionTypes.register("estest:record", Recording::new);
+
+        @Configurable
+        public String label = "";
+        /** Not settings: what this one saw. */
+        final List<Hit> ran = new ArrayList<>();
+        final List<Float> healthThen = new ArrayList<>();
+
+        @Override
+        public AttackActionTypes.Type<?> type() {
+            return TYPE;
+        }
+
+        @Override
+        public void run(Hit hit) {
+            ran.add(hit);
+            healthThen.add(hit.target() instanceof LivingEntity living ? living.getHealth() : Float.NaN);
+        }
+    }
+
+    /** ⭐⭐ A kind Java registered runs for the hit, once, after the attack's effect has landed. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aKindJavaRegisteredRunsForTheHitAfterItsEffects(GameTestHelper helper) {
+        Fixture attacker = attacker(helper);
+        Fixture victim = victim(helper);
+        float before = ((LivingEntity) victim.pig).getHealth();
+        Recording recording = new Recording();
+
+        Hit hit = hit(attacker, victim.pig, doing(STRIKE, 7f).add(recording));
+        land(hit);
+
+        float after = ((LivingEntity) victim.pig).getHealth();
+        assertEq(helper, "it ran once, for that hit", List.of(hit), recording.ran);
+        assertTrue(helper, "the effect landed: " + before + " -> " + after, after < before);
+        assertEq(helper, "before it ran", after, recording.healthThen.get(0), EPS);
+        helper.succeed();
+    }
+
+    /** ⚠️ And it needs no ability system: an attacker without one still runs it. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aKindJavaRegisteredNeedsNoAbilitySystem(GameTestHelper helper) {
+        buildFloor(helper);
+        var plain = pig(helper, new BlockPos(1, 2, 1));
+        var target = pig(helper, new BlockPos(3, 2, 3));
+        Recording recording = new Recording();
+
+        land(Hit.on(target, null, target.position(), new Vector3f(0, 0, 1), false,
+                new AttackInfo(plain, null, "Slash", 1, 0, new AttackActions().add(recording), true)));
+
+        assertEq(helper, "it ran", 1, recording.ran.size());
+        helper.succeed();
+    }
+
+    /** Under the gates the others keep: not for a blocked hit unless Also When Blocked, never for a client's. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aKindJavaRegisteredKeepsTheGatesTheOthersKeep(GameTestHelper helper) {
+        Fixture attacker = attacker(helper);
+        Fixture victim = victim(helper);
+        Recording blocked = new Recording();
+        Recording guardBreak = new Recording();
+        Recording clients = new Recording();
+
+        land(blocked(attacker, victim.pig, doing("").add(blocked)));
+        land(blocked(attacker, victim.pig, doing("").whenBlocked(true).add(guardBreak)));
+        land(hit(attacker, victim.pig, doing("").add(clients), false));
+
+        assertEq(helper, "not for a hit a shield stopped", 0, blocked.ran.size());
+        assertEq(helper, "unless the attack goes through shields", 1, guardBreak.ran.size());
+        assertEq(helper, "and never for a hit that is not the authority's", 0, clients.ran.size());
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ Saved as its kind and its fields; and one of a kind this build has not got — an addon that is
+     * not installed — is kept exactly as it was read, and does nothing when a hit lands.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anActionIsSavedAsItsKindAndAnUnknownKindKeepsItsBytes(GameTestHelper helper) {
+        Recording recording = new Recording();
+        recording.label = "left hook";
+        AttackActions saved = new AttackActions().add(recording);
+
+        AttackActions copy = saved.copy();
+        assertEq(helper, "one action came back", 1, copy.more.size());
+        assertTrue(helper, "of its kind, with its field: " + copy.more,
+                copy.more.getFirst() instanceof Recording again && "left hook".equals(again.label));
+
+        CompoundTag file = saved.save();
+        file.getList("more", Tag.TAG_COMPOUND).getCompound(0).putString("type", "estest:not_installed");
+        AttackActions foreign = new AttackActions();
+        foreign.load(file);
+        assertTrue(helper, "an unknown kind loads as one: " + foreign.more,
+                foreign.more.size() == 1 && foreign.more.getFirst() instanceof UnknownAttackAction);
+        assertEq(helper, "and is written back exactly as it was read", file, foreign.save());
+
+        Fixture attacker = attacker(helper);
+        Fixture victim = victim(helper);
+        float before = ((LivingEntity) victim.pig).getHealth();
+        land(hit(attacker, victim.pig, foreign));
+        assertEq(helper, "a hit carrying it lands and nothing happens", before,
+                ((LivingEntity) victim.pig).getHealth(), EPS);
         helper.succeed();
     }
 }

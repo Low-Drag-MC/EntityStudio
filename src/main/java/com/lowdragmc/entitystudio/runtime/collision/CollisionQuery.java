@@ -241,6 +241,14 @@ public abstract class CollisionQuery<Q extends CollisionQuery<Q>> {
         return self();
     }
 
+    /** Tells {@code /es collision stats} this query scanned the level's entities for bodies. */
+    protected void countBodyScan() {
+        CollisionWorld world = CollisionWorld.existing(level);
+        if (world != null) {
+            world.countBodyScan();
+        }
+    }
+
     /** Whether asking this query draws anything — its own debug, or its tag switched on. */
     protected boolean drawsDebug() {
         return level != null && (debugType != DrawDebugTrace.NONE || CollisionDebug.drawsTag(traceTag));

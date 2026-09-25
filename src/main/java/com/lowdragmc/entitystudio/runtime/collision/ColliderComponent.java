@@ -272,6 +272,27 @@ public class ColliderComponent extends ESComponent {
     public interface Placement {
         /** @return false when it has nowhere honest to be this tick */
         boolean place(Matrix4f dest, float partialTicks, double originX, double originY, double originZ);
+
+        /** The bone it puts the volume on; empty for none. */
+        default String bone() {
+            return "";
+        }
+    }
+
+    /**
+     * <b>The bone this volume rides</b> — Unreal's {@code FHitResult.BoneName}: a carried shape's bone,
+     * else the nearest object at or above this one that is a joint of the rig; empty for none.
+     */
+    public String bone() {
+        if (placement != null) {
+            return placement.bone();
+        }
+        for (ESObject object = owner(); object != null; object = object.parent()) {
+            if (object.transform().isBoundToJoint()) {
+                return object.name();
+            }
+        }
+        return "";
     }
 
     /** The tree a carried volume is on; null for every volume an object carries. */
@@ -541,6 +562,61 @@ public class ColliderComponent extends ESComponent {
             }
         }
         return false;
+    }
+
+    /** Unreal's {@code IsOverlappingComponent}. */
+    public boolean isOverlapping(ColliderComponent volume) {
+        for (Contact contact : contacts) {
+            if (contact.otherVolume == volume) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * <b>Leaves {@code entity} out of this volume's own queries</b> — its overlaps and the sweeps it
+     * makes as an attack's source: Unreal's {@code IgnoreActorWhenMoving}, which does the same for
+     * the component's overlaps. A pair already open with it ends. Not saved: who to ignore is a
+     * decision of the running game, as it is there.
+     *
+     * @param ignore false takes it back
+     */
+    public void ignoreWhenOverlapping(Entity entity, boolean ignore) {
+        if (entity == null) {
+            return;
+        }
+        if (!ignore) {
+            ignoredEntities.remove(entity);
+            return;
+        }
+        if (!ignoredEntities.contains(entity)) {
+            ignoredEntities.add(entity);
+        }
+        for (Contact contact : List.copyOf(contacts)) {
+            if (contact.other == entity && contacts.contains(contact)) {
+                endPair(contact);
+            }
+        }
+    }
+
+    /** The entities {@link #ignoreWhenOverlapping} leaves out — Unreal's {@code GetMoveIgnoreActors}. */
+    public List<Entity> ignoredWhenOverlapping() {
+        return List.copyOf(ignoredEntities);
+    }
+
+    private final transient List<Entity> ignoredEntities = new ArrayList<>(0);
+
+    /** Leaves this volume's ignored entities out of a query it asks — see {@link #ignoreWhenOverlapping}. */
+    <Q extends CollisionQuery<Q>> Q ignoringWhatItIgnores(Q query) {
+        for (int i = 0; i < ignoredEntities.size(); i++) {
+            query.ignore(ignoredEntities.get(i));
+        }
+        return query;
+    }
+
+    private boolean ignores(@Nullable Entity entity) {
+        return entity != null && ignoredEntities.contains(entity);
     }
 
     /**
@@ -928,8 +1004,13 @@ public class ColliderComponent extends ESComponent {
             }
             if (otherVolume == null ? other == self : !otherVolume.isGeneratingOverlapEvents()) {
                 // its own body, never — the body is what the volume rides, not something it meets;
-                // and a volume only when it reports too: both sides must, as in Unreal
+                // and a volume only when it reports too: both sides must, as in Unreal. A body that
+                // does not is refused where every begin is asked again (stillThere): switching it off
+                // ends its pairs on the spot, so here it can only ever be new.
                 continue;
+            }
+            if (otherVolume != null && otherVolume.ignores(self)) {
+                continue;   // the pair is both volumes', so the other one's ignoring counts too
             }
             Contact contact = new Contact(self, other, otherVolume);
             if (!now.contains(contact)) {
@@ -937,11 +1018,23 @@ public class ColliderComponent extends ESComponent {
             }
         }
         // ends before begins, Unreal's order: a body that left one volume and entered another on the
-        // same tick must not be counted inside both at once. Copies, because a handler may switch
-        // this volume off — or another — from inside the event.
-        for (Contact was : List.copyOf(contacts)) {
-            if (!now.contains(was) && contacts.contains(was)) {
-                endPair(was);
+        // same tick must not be counted inside both at once. Gathered first, because a handler may
+        // switch this volume off — or another — from inside the event; and only when there is one,
+        // because a volume something stands in finds the same pairs tick after tick.
+        List<Contact> gone = null;
+        for (Contact was : contacts) {
+            if (!now.contains(was)) {
+                if (gone == null) {
+                    gone = new ArrayList<>(2);
+                }
+                gone.add(was);
+            }
+        }
+        if (gone != null) {
+            for (Contact was : gone) {
+                if (contacts.contains(was)) {
+                    endPair(was);
+                }
             }
         }
         for (Contact contact : now) {
@@ -961,12 +1054,32 @@ public class ColliderComponent extends ESComponent {
         if (contact.other.isRemoved() || !Body.enabled(contact.other)) {
             return false;
         }
-        return contact.otherVolume == null || contact.otherVolume.reportsOverlaps();
+        return contact.otherVolume == null ? Body.generatesOverlapEvents(contact.other)
+                : contact.otherVolume.reportsOverlaps();
     }
 
     /** Whether this volume notices overlaps at all right now. */
     private boolean reportsOverlaps() {
         return generateOverlapEvents && isCollisionEnabled() && inWorld && Body.enabled(host());
+    }
+
+    /** The game time this volume last began an overlap, for F3+B's flash; never, until it has. */
+    private transient long overlapBeganAt = Long.MIN_VALUE;
+
+    public long overlapBeganAt() {
+        return overlapBeganAt;
+    }
+
+    /** Counts a pair for {@code /es collision stats}, and marks the time of a begin. */
+    private void noteOverlap(boolean begun) {
+        Level level = level();
+        CollisionWorld world = level == null ? null : CollisionWorld.existing(level);
+        if (world != null) {
+            world.countOverlap(begun);
+        }
+        if (begun && level != null) {
+            overlapBeganAt = level.getGameTime();
+        }
     }
 
     /**
@@ -980,6 +1093,10 @@ public class ColliderComponent extends ESComponent {
         Entity self = contact.self;
         ColliderComponent otherVolume = contact.otherVolume;
         OverlapLedger counted = OverlapLedger.of(level());
+        noteOverlap(true);
+        if (otherVolume != null) {
+            otherVolume.overlapBeganAt = overlapBeganAt;
+        }
         contacts.add(contact);
         ledger = counted;
         if (otherVolume != null && self != null) {
@@ -1007,6 +1124,7 @@ public class ColliderComponent extends ESComponent {
         Entity self = contact.self;
         ColliderComponent otherVolume = contact.otherVolume;
         OverlapLedger counted = ledger;
+        noteOverlap(false);
         contacts.remove(contact);
         if (otherVolume != null) {
             otherVolume.contacts.removeIf(mirror -> mirror.otherVolume == this);
@@ -1087,6 +1205,15 @@ public class ColliderComponent extends ESComponent {
     void endContactsWith(Entity entity) {
         for (Contact contact : List.copyOf(contacts)) {
             if ((contact.self == entity || contact.other == entity) && contacts.contains(contact)) {
+                endPair(contact);
+            }
+        }
+    }
+
+    /** Ends the pairs this volume holds with {@code entity}'s body — not with its volumes. */
+    void endContactsWithBody(Entity entity) {
+        for (Contact contact : List.copyOf(contacts)) {
+            if (contact.other == entity && contact.otherVolume == null && contacts.contains(contact)) {
                 endPair(contact);
             }
         }
@@ -1185,6 +1312,11 @@ public class ColliderComponent extends ESComponent {
         return shape.scaled(worldScale(), dest);
     }
 
+    /** The scale the volume in the world was made at — {@link #worldScale()} as of its last placing; 1 before. */
+    float placedScale() {
+        return registeredScale > 0f ? registeredScale : 1f;
+    }
+
     /** The largest axis of a matrix's scale. */
     public static float uniformScale(Matrix4f matrix) {
         float x = (float) Math.sqrt(matrix.m00() * matrix.m00() + matrix.m01() * matrix.m01()
@@ -1207,7 +1339,9 @@ public class ColliderComponent extends ESComponent {
     }
 
     private void placeOrRemove(float partialTicks) {
-        if (volume == null) {
+        // ⚠️ A dead volume too: counted as in the world, a body would step aside for volumes nothing can
+        // find, and a machine without a backend could hit no body of ours at all (doc 41 §3.4)
+        if (volume == null || volume.isDead()) {
             inWorld = false;
             return;
         }

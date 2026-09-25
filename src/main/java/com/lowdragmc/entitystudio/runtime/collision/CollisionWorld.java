@@ -9,8 +9,10 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -80,12 +82,26 @@ public final class CollisionWorld {
         return backend;
     }
 
+    /**
+     * <b>Swaps the backend</b> — another physics library, or none (doc 41 §14). Worlds made from now on
+     * use it; a level's world already made keeps its own, since its volumes live in it.
+     */
+    public static synchronized void useBackend(CollisionBackend chosen) {
+        backend = chosen;
+    }
+
     /** Whether volumes on this machine can actually be queried. */
     public static boolean isAvailable() {
         return backend().isAvailable();
     }
 
     private final Level level;
+    /**
+     * Whether this world's backend can hold a volume at all. Without one a volume is dead from the
+     * start, so a body carrying volumes is still met as its box — rather than stepping aside, precise
+     * first, for volumes nothing can find (doc 41 §3.4).
+     */
+    private final boolean holds;
     private final CollisionBackend.World world;
     /**
      * The thread that made this world — the level's own.
@@ -136,12 +152,14 @@ public final class CollisionWorld {
     private CollisionWorld(Level level) {
         this.level = level;
         this.thread = Thread.currentThread();
-        CollisionBackend.World made = backend().createWorld();
+        CollisionBackend chosen = backend();
+        CollisionBackend.World made = chosen.createWorld();
         // ⚠️ The backend is allowed to answer null for "not me" and Box3D does when its natives are
         // missing. It should not be reachable — backend() only picks Box3D when it says it is
         // available — but a null here would be an NPE at the first query rather than a level with
         // no volumes, which is the answer this project already has a name for.
         this.world = made != null ? made : new NoCollisionBackend.EmptyWorld();
+        this.holds = made != null && chosen.isAvailable();
     }
 
     /** This level's world, made on first use. */
@@ -269,6 +287,55 @@ public final class CollisionWorld {
         return volumes;
     }
 
+    // ---- what it did: /es collision stats (doc 41 §13.3) ----
+
+    /** The live volumes, for the census — concurrent, since the command may read a client's from the server thread. */
+    private final Set<Volume> live = ConcurrentHashMap.newKeySet();
+    private final CollisionStats stats = new CollisionStats();
+
+    CollisionStats stats() {
+        return stats;
+    }
+
+    /** Every world on this machine. */
+    static Collection<CollisionWorld> all() {
+        return WORLDS.values();
+    }
+
+    /** The volumes by state. */
+    public record Census(int volumes, int inWorld, int withOverlapEvents, int off) {
+    }
+
+    public Census census() {
+        int inWorld = 0;
+        int withEvents = 0;
+        int off = 0;
+        for (Volume volume : live) {
+            if (!volume.enabled) {
+                off++;
+                continue;
+            }
+            inWorld++;
+            if (volume.component instanceof ColliderComponent collider && collider.isGeneratingOverlapEvents()) {
+                withEvents++;
+            }
+        }
+        return new Census(inWorld + off, inWorld, withEvents, off);
+    }
+
+    /** One scan of the level's entities for bodies, by a query in this level. */
+    void countBodyScan() {
+        stats.bodyScans++;
+    }
+
+    void countOverlap(boolean begun) {
+        if (begun) {
+            stats.overlapsBegun++;
+        } else {
+            stats.overlapsEnded++;
+        }
+    }
+
     /**
      * Whether the caller is on the thread that owns this world, having said so once if it is not.
      *
@@ -294,65 +361,16 @@ public final class CollisionWorld {
      * @param owner        handed straight back by a query that hits it; a collider component
      */
     public Volume add(EsShape shape, long categoryBits, long maskBits, Object owner) {
-        if (closed || !onOurThread("placing a collider")) {
+        if (closed || !holds || !onOurThread("placing a collider")) {
             return DEAD;
         }
         volumes++;
+        Volume volume;
         synchronized (CollisionBackend.NATIVE) {
-            return new Volume(this, world.add(shape, categoryBits, maskBits, owner));
+            volume = new Volume(this, world.add(shape, categoryBits, maskBits, owner), owner);
         }
-    }
-
-    /**
-     * What a query found: whose volume, where in the <b>level</b>, and how far along the cast.
-     *
-     * <p>⚠️ A {@link Vec3} for the point, where the backend hands back a {@code Vector3f}. It is the
-     * one number that leaves this world and is compared against other world positions, and a float
-     * cannot hold one of those far from spawn — which is the whole reason the world has an origin.
-     */
-    public record Hit(Object owner, Vec3 point, Vector3f normal, float fraction) {
-    }
-
-    /**
-     * The nearest volume a ray between two <b>level-absolute</b> points meets, or null.
-     *
-     * <p>⚠️ <b>Doubles in, doubles out.</b> A caller that narrowed its position to a float before
-     * handing it over has already lost the bits this world exists to keep — eleven million blocks
-     * out a float cannot express half a block — and subtracting an origin afterwards cannot put back
-     * what the cast threw away. Anything holding a {@code Vec3} must arrive here with it.
-     *
-     * @param queryChannel what is asking — a sword's {@code es:attack}, so that a volume ignoring
-     *                     that channel is not found. {@code ~0} to be nothing in particular.
-     * @param targetMask   which channels of volume are wanted — an attack looking for
-     *                     {@code es:hurt}
-     */
-    @Nullable
-    public Hit castRay(Vec3 from, Vec3 to, long queryChannel, long targetMask) {
-        if (closed || !onOurThread("casting a ray")) {
-            return null;
-        }
-        anchorNear(from.x, from.y, from.z);
-        Vector3f start = relative(from, new Vector3f());
-        Vector3f travel = travel(from, to);
-        synchronized (CollisionBackend.NATIVE) {
-            return absolute(world.castRay(start, travel, queryChannel, targetMask));
-        }
-    }
-
-    /** The nearest volume a swept shape meets, or null. The shape's own rotation is honoured. */
-    @Nullable
-    public Hit castShape(EsShape shape, Vec3 from, Quaternionf rotation, Vec3 to,
-                         long queryChannel, long targetMask) {
-        if (closed || !onOurThread("sweeping a shape")) {
-            return null;
-        }
-        anchorNear(from.x, from.y, from.z);
-        Vector3f start = relative(from, new Vector3f());
-        Vector3f travel = travel(from, to);
-        synchronized (CollisionBackend.NATIVE) {
-            return absolute(
-                    world.castShape(shape, start, rotation, travel, queryChannel, targetMask));
-        }
+        live.add(volume);
+        return volume;
     }
 
     /** Every volume a shape sitting still overlaps — an attack window, an aura, a trigger. */
@@ -369,8 +387,14 @@ public final class CollisionWorld {
         }
         anchorNear(x, y, z);
         scratchStart.set((float) (x - originX), (float) (y - originY), (float) (z - originZ));
-        synchronized (CollisionBackend.NATIVE) {
-            return world.overlap(shape, scratchStart, rotation, queryChannel, targetMask);
+        long started = System.nanoTime();
+        try {
+            synchronized (CollisionBackend.NATIVE) {
+                return world.overlap(shape, scratchStart, rotation, queryChannel, targetMask);
+            }
+        } finally {
+            stats.queries++;
+            stats.queryNanos += System.nanoTime() - started;
         }
     }
 
@@ -394,24 +418,6 @@ public final class CollisionWorld {
     }
 
     /**
-     * The whole segment as a displacement.
-     *
-     * <p>⚠️ Subtracted as doubles before narrowing. Casting each end to a float first and taking the
-     * difference is the same mistake at one remove: two eleven-million-block numbers rounded to a
-     * one-block grid give a length that can be a block out on a swing of twenty centimetres.
-     */
-    private static Vector3f travel(Vec3 from, Vec3 to) {
-        return new Vector3f((float) (to.x - from.x), (float) (to.y - from.y),
-                (float) (to.z - from.z));
-    }
-
-    @Nullable
-    private Hit absolute(@Nullable CollisionBackend.Hit hit) {
-        return hit == null ? null
-                : new Hit(hit.owner(), absolute(hit.point()), hit.normal(), hit.fraction());
-    }
-
-    /**
      * Every volume in the way, reported to the sink, which says per hit whether the cast stops.
      *
      * <p>What {@code BLOCK} needs — see {@link CollisionBackend.World#castAll}. {@code shape} may be
@@ -425,8 +431,12 @@ public final class CollisionWorld {
     /**
      * {@link #castAll(EsShape, Vec3, Quaternionf, Vec3, long, long, CollisionBackend.CastSink)} for a
      * caller holding both ends as doubles — an attack window sweeping every tick, which must not
-     * make two {@link Vec3}s per source per tick to say where it went. The subtraction is still done
-     * in doubles before anything is narrowed, for the reason {@link #travel} gives.
+     * make two {@link Vec3}s per source per tick to say where it went.
+     *
+     * <p>⚠️ The travel is subtracted as doubles before narrowing. Casting each end to a float first
+     * and taking the difference is the origin's mistake at one remove: two eleven-million-block
+     * numbers rounded to a one-block grid give a length that can be a block out on a swing of
+     * twenty centimetres.
      */
     public void castAll(@Nullable EsShape shape, double fromX, double fromY, double fromZ,
                         Quaternionf rotation, double toX, double toY, double toZ,
@@ -437,8 +447,14 @@ public final class CollisionWorld {
         anchorNear(fromX, fromY, fromZ);
         scratchStart.set((float) (fromX - originX), (float) (fromY - originY), (float) (fromZ - originZ));
         scratchTravel.set((float) (toX - fromX), (float) (toY - fromY), (float) (toZ - fromZ));
-        synchronized (CollisionBackend.NATIVE) {
-            world.castAll(shape, scratchStart, rotation, scratchTravel, queryChannel, targetMask, sink);
+        long started = System.nanoTime();
+        try {
+            synchronized (CollisionBackend.NATIVE) {
+                world.castAll(shape, scratchStart, rotation, scratchTravel, queryChannel, targetMask, sink);
+            }
+        } finally {
+            stats.queries++;
+            stats.queryNanos += System.nanoTime() - started;
         }
     }
 
@@ -454,6 +470,7 @@ public final class CollisionWorld {
             world.close();
         }
         volumes = 0;
+        live.clear();
         EntityStudio.LOGGER.debug("[es] collision world released for {}", level.dimension().location());
     }
 
@@ -470,11 +487,26 @@ public final class CollisionWorld {
         private final CollisionWorld owner;
         @Nullable
         private final CollisionBackend.Body body;
+        /** What a query hands back when it meets this — a collider component. */
+        @Nullable
+        private final Object component;
+        /** The switch as last written, for the census — a Java copy, since the native one is a guarded read. */
+        private volatile boolean enabled = true;
         private boolean closed;
 
-        private Volume(@Nullable CollisionWorld owner, @Nullable CollisionBackend.Body body) {
+        private Volume(@Nullable CollisionWorld owner, @Nullable CollisionBackend.Body body,
+                       @Nullable Object component) {
             this.owner = owner;
             this.body = body;
+            this.component = component;
+        }
+
+        /**
+         * Whether this holds nothing — there was no world to put it in: a closed level, a write from
+         * the wrong thread, a machine with no backend. Such a volume is never in the world.
+         */
+        public boolean isDead() {
+            return body == null;
         }
 
         /** Where the volume is now, in level space. */
@@ -485,6 +517,7 @@ public final class CollisionWorld {
             synchronized (CollisionBackend.NATIVE) {
                 body.setTransform(position, rotation);
             }
+            owner.stats.transforms++;
         }
 
         /**
@@ -500,6 +533,7 @@ public final class CollisionWorld {
             synchronized (CollisionBackend.NATIVE) {
                 body.setEnabled(enabled);
             }
+            this.enabled = enabled;
         }
 
         /**
@@ -537,6 +571,7 @@ public final class CollisionWorld {
             // volumes in it if the world were ever reopened. Cheap to get right, invisible to spot.
             if (owner != null && !owner.closed) {
                 owner.volumes--;
+                owner.live.remove(this);
             }
         }
     }
@@ -546,5 +581,5 @@ public final class CollisionWorld {
      * from the wrong thread. Accepts everything and holds nothing, so a caller never has to decide
      * what to do about it.
      */
-    private static final Volume DEAD = new Volume(null, null);
+    private static final Volume DEAD = new Volume(null, null, null);
 }

@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.runtime.collision.CollisionLease;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
+import com.lowdragmc.entitystudio.runtime.collision.VanillaHits;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -18,6 +19,7 @@ import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 import java.util.List;
@@ -94,7 +96,8 @@ public final class ColliderGameTest {
      * somebody else's pig three times before that was noticed; this one kept the long ray a while
      * longer, and would go the same way the moment a scene landed close enough.
      */
-    private static CollisionWorld.Hit rayAt(Pig pig, double height, long queryChannel, long target) {
+    @Nullable
+    private static Object rayAt(Pig pig, double height, long queryChannel, long target) {
         CollisionWorld world = CollisionWorld.existing(pig.level());
         if (world == null) {
             return null;
@@ -103,10 +106,22 @@ public final class ColliderGameTest {
         // a game test's structures sit eleven million blocks out, where a float cannot express half
         // a block and the ray and the volume it is aimed at round apart by more than the volume's
         // own radius.
-        return world.castRay(
+        return nearest(world,
                 new Vec3(pig.getX() - 1.2, pig.getY() + height, pig.getZ()),
                 new Vec3(pig.getX() + 1.2, pig.getY() + height, pig.getZ()),
                 queryChannel, target);
+    }
+
+    /** Whose volume a ray meets first in {@code world}, or null — the world itself, below the query layer. */
+    @Nullable
+    private static Object nearest(CollisionWorld world, Vec3 from, Vec3 to, long queryChannel, long target) {
+        Object[] met = {null};
+        // stopping at each one clips the cast there, so the last one reported is the nearest
+        world.castAll(null, from, Collision.NO_TURN, to, queryChannel, target, (owner, point, normal, fraction) -> {
+            met[0] = owner;
+            return true;
+        });
+        return met[0];
     }
 
     /**
@@ -129,9 +144,9 @@ public final class ColliderGameTest {
         ESGameTestHelpers.tick(pig);
         ESGameTestHelpers.tick(pig);
 
-        CollisionWorld.Hit hit = rayAt(pig, 1.0, ANY, hurt());
-        assertTrue(helper, "a ray through the volume finds it", hit != null);
-        assertEq(helper, "and it is the collider component, not a native handle", collider, hit.owner());
+        Object met = rayAt(pig, 1.0, ANY, hurt());
+        assertTrue(helper, "a ray through the volume finds it", met != null);
+        assertEq(helper, "and it is the collider component, not a native handle", collider, met);
 
         assertTrue(helper, "a ray well below the volume finds nothing", rayAt(pig, -1.0, ANY, hurt()) == null);
         assertTrue(helper, "and one well above it finds nothing", rayAt(pig, 4.0, ANY, hurt()) == null);
@@ -301,14 +316,14 @@ public final class ColliderGameTest {
         Vec3 from = new Vec3(pig.getX() - 1.2, pig.getY() + 1.0, pig.getZ());
         Vec3 to = new Vec3(pig.getX() + 1.2, pig.getY() + 1.0, pig.getZ());
         CollisionWorld world = CollisionWorld.existing(pig.level());
-        assertTrue(helper, "the fixed ray finds it too", world.castRay(from, to, ANY, hurt()) != null);
+        assertTrue(helper, "the fixed ray finds it too", nearest(world, from, to, ANY, hurt()) != null);
 
         pig.setPos(pig.getX(), pig.getY(), pig.getZ() + 3);
         ESGameTestHelpers.tick(pig);
 
         assertTrue(helper, "the volume went with the body", rayAt(pig, 1.0, ANY, hurt()) != null);
         assertTrue(helper, "and is no longer where it was",
-                world.castRay(from, to, ANY, hurt()) == null);
+                nearest(world, from, to, ANY, hurt()) == null);
         helper.succeed();
     }
 
@@ -633,13 +648,13 @@ public final class ColliderGameTest {
         Vec3 sideFrom = new Vec3(pig.getX() + 0.8, pig.getY() + 1.0, pig.getZ() - 1.5);
         Vec3 sideTo = new Vec3(pig.getX() + 0.8, pig.getY() + 1.0, pig.getZ() + 1.5);
         assertTrue(helper, "upright, a ray 0.8 to the side misses",
-                world.castRay(sideFrom, sideTo, ANY, hurt()) == null);
+                nearest(world, sideFrom, sideTo, ANY, hurt()) == null);
 
         collider.rotationDegrees().set(0f, 0f, 90f);
         ESGameTestHelpers.tick(pig);
 
         assertTrue(helper, "laid on its side, the ray to the side now hits",
-                world.castRay(sideFrom, sideTo, ANY, hurt()) != null);
+                nearest(world, sideFrom, sideTo, ANY, hurt()) != null);
         assertTrue(helper, "and the one above no longer does", rayAt(pig, 1.8, ANY, hurt()) == null);
         helper.succeed();
     }
@@ -917,6 +932,56 @@ public final class ColliderGameTest {
                     List.of("+" + walker.getId(), "-" + walker.getId()), log.events);
         } finally {
             volume.owner().transform().bindToJoint(null, -1);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>On a machine with no backend, a body of ours is still met as its box</b> (doc 41 §3.4,
+     * §14): its volumes hold nothing, so precise first must not step the body aside for them — or
+     * nothing could hit an ES character at all where the natives are missing.
+     *
+     * <p>⚠️ In the Nether, with the backend swapped out for the empty one ({@link CollisionWorld#useBackend}):
+     * a world keeps the backend it was made with, and the overworld's was made long ago by the other
+     * scenes — the Nether's is made here, and nothing else in a run lives there.
+     */
+    @GameTest(template = "empty", batch = "collider_no_backend")
+    @PrefixGameTestTemplate(false)
+    public static void withNoBackendABodyOfOursIsStillItsBox(GameTestHelper helper) {
+        CollisionChannels.bootstrap();
+        var nether = helper.getLevel().getServer().getLevel(net.minecraft.world.level.Level.NETHER);
+        assertTrue(helper, "the server has a Nether", nether != null);
+        var was = CollisionWorld.backend();
+        CollisionWorld.unload(nether);
+        CollisionWorld.useBackend(new com.lowdragmc.entitystudio.runtime.collision.NoCollisionBackend("test"));
+        Pig pig = net.minecraft.world.entity.EntityType.PIG.create(nether);
+        try {
+            assertTrue(helper, "a pig could be made", pig != null);
+            pig.setNoGravity(true);
+            pig.moveTo(8.5, 200.0, 8.5, 0f, 0f);
+            var tree = MoverPrefabs.giveBody(pig, () -> {
+                ESObject root = new ESObject("body");
+                ESObject carrier = new ESObject("HurtBox");
+                carrier.addComponent(ColliderComponent.hurtBox(EsShape.sphere(0.5f)));
+                root.addChild(carrier);
+                return root;
+            });
+            assertTrue(helper, "the body was built", tree != null);
+            ESGameTestHelpers.tick(pig);
+            ESGameTestHelpers.tick(pig);
+            ColliderComponent volume = tree.root().getComponentInChildren(ColliderComponent.class);
+            assertTrue(helper, "the volume is out of the world, there being none to be in", !volume.isInWorld());
+            // the one rule every query and vanilla's aim ask before stepping a body aside
+            assertTrue(helper, "so an attack of ours meets the box",
+                    !com.lowdragmc.entitystudio.runtime.collision.Body.answersByVolumes(pig,
+                            CollisionChannels.ATTACK_ID, ~0L));
+            assertTrue(helper, "and so does vanilla's aim", !VanillaHits.aimsAtVolumes(pig));
+        } finally {
+            if (pig != null) {
+                pig.discard();
+            }
+            CollisionWorld.useBackend(was);
+            CollisionWorld.unload(nether);
         }
         helper.succeed();
     }

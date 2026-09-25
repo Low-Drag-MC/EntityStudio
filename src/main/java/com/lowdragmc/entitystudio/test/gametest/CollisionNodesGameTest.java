@@ -95,6 +95,20 @@ public final class CollisionNodesGameTest {
         GraphAuthoring.wire(model, hit, "next", trace, "trigger");
         NodeModel traceHit = setFrom(model, "traceHit", trace, "hit", 1200, 0);
         GraphAuthoring.wire(model, trace, "next", traceHit, "trigger");
+
+        // and what the blocking hit says, read apart by Break Hit Result
+        NodeModel broken = GraphAuthoring.addNode(model, EsCollisionQueryNodes.BreakHitResult.class,
+                new Vector2f(1200, 300));
+        GraphAuthoring.wire(model, trace, "blockingHit", broken, "result");
+        NodeModel previous = traceHit;
+        float x = 1500;
+        for (String[] kept : new String[][]{{"tracedType", "objectType"}, {"tracedStart", "traceStart"},
+                {"tracedImpactNormal", "impactNormal"}, {"tracedBone", "bone"}, {"tracedBlock", "blockPos"}}) {
+            NodeModel set = setFrom(model, kept[0], broken, kept[1], x, 0);
+            GraphAuthoring.wire(model, previous, "next", set, "trigger");
+            previous = set;
+            x += 300;
+        }
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
@@ -203,6 +217,17 @@ public final class CollisionNodesGameTest {
         assertEq(helper, "Component Overlap Actors found the other body", true, runner.variable("hit"));
         assertEq(helper, "and Line Trace met it too", true, runner.variable("traceHit"));
         assertTrue(helper, "the script never gave up", !runner.hasFailed());
+        // ⭐ Break Hit Result's later pins, read off the hit the trace was stopped by
+        assertEq(helper, "a hurt volume was met", CollisionChannels.HURT_ID, runner.variable("tracedType"));
+        assertTrue(helper, "by a trace from where it was asked: " + runner.variable("tracedStart"),
+                runner.variable("tracedStart") instanceof Vector3f start
+                        && start.distance(running.traceFrom()) < 1.0E-3f);
+        // ⚠️ Mostly up, not straight up: the trace's ends are floats eleven million blocks out, so it comes
+        // down up to half a block off the sphere's axis in x and z — cos 20.7° at the worst, on a radius of 2
+        assertTrue(helper, "whose top faces up: " + runner.variable("tracedImpactNormal"),
+                runner.variable("tracedImpactNormal") instanceof Vector3f up && up.y > 0.9f);
+        assertEq(helper, "on no bone — the volume's object is bound to no joint", "", runner.variable("tracedBone"));
+        assertTrue(helper, "and no block", runner.variable("tracedBlock") == null);
         // ⭐ the node's debug pins reach the query: its way drawn in the colour it was given, split
         // where the victim stopped it
         assertTrue(helper, "the trace drew its way in, in its trace colour",

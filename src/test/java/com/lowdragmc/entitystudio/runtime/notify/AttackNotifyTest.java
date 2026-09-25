@@ -69,7 +69,7 @@ class AttackNotifyTest {
         assertEquals(0.5f, notify.shape().shape.halfExtents.x);
         assertEquals(CollisionProfiles.ATTACK_VOLUME, notify.shape().profile.id(),
                 "a shape is a blade: dark until lit, seen by shields while it is");
-        assertTrue(notify.actions().isEmpty(), "a hit that only its listeners answer");
+        assertTrue(notify.actions().save().isEmpty(), "a hit that only its listeners answer");
         assertFalse(notify.actions().whenBlocked, "a blocked blow does nothing but tell both sides");
         assertEquals("", notify.label(), "unnamed: the bar shows the type");
     }
@@ -237,7 +237,7 @@ class AttackNotifyTest {
         AttackNotify read = new AttackNotify();
         read.actions().setByCaller(DAMAGE, 1f);
         read.load(tag);
-        assertTrue(read.actions().isEmpty() && read.actions().setByCaller.isEmpty(), "a load replaces, it does not merge");
+        assertTrue(read.actions().save().isEmpty(), "a load replaces, it does not merge");
         assertEquals("Light", read.name());
     }
 

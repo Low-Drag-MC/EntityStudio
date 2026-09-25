@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
+import com.lowdragmc.entitystudio.core.collision.ChannelResponse;
+import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionLease;
 import com.lowdragmc.entitystudio.runtime.collision.Overlap;
@@ -261,6 +263,67 @@ public final class EsCollisionNodes {
         }
     }
 
+    /**
+     * <b>Everything overlapping any part of a body</b> — Unreal's {@code AActor::GetOverlappingActors}, where
+     * the node above is the component's: read off the entity-level pairs, so it agrees with On Actor Begin
+     * and End Overlap.
+     */
+    @NodeAttribute(name = "es_get_overlapping_actors_of_actor", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class GetOverlappingActorsOfActor extends AnnotatedNode {
+        /** Whose; unwired, the body this script runs on. */
+        @InputPort
+        public Entity actor;
+        @OutputPort
+        public List<Entity> entities;
+        @OutputPort
+        public int count;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            Entity actor = actorOf(ctx);
+            List<Entity> found = actor == null ? List.of() : Body.of(actor).overlappingEntities();
+            ctx.setOutput("entities", new ArrayList<>(found));
+            ctx.setOutput("count", found.size());
+        }
+    }
+
+    /** <b>Whether one body overlaps another</b> — Unreal's {@code AActor::IsOverlappingActor}. */
+    @NodeAttribute(name = "es_is_overlapping_actor_of_actor", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class IsOverlappingActorOfActor extends AnnotatedNode {
+        /** Whose; unwired, the body this script runs on. */
+        @InputPort
+        public Entity actor;
+        @InputPort
+        public Entity other;
+        @OutputPort
+        public boolean inside;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            Entity actor = actorOf(ctx);
+            Entity other = ctx.getInput("other", Entity.class, null);
+            ctx.setOutput("inside", actor != null && other != null && Body.of(actor).isOverlapping(other));
+        }
+    }
+
+    /** The {@code actor} pin; unwired, the body this script runs on. */
+    @Nullable
+    private static Entity actorOf(EvalContext ctx) {
+        Entity wired = ctx.getInput("actor", Entity.class, null);
+        return wired != null ? wired : hostOf(EsScriptEnv.contextOf(ctx));
+    }
+
+    @Nullable
+    private static Entity actorOf(ExecContext ctx) {
+        Entity wired = ctx.getInput("actor", Entity.class, null);
+        return wired != null ? wired : hostOf(EsScriptEnv.contextOf(ctx));
+    }
+
+    @Nullable
+    private static Entity hostOf(@Nullable ScriptContext context) {
+        return context == null ? null : context.hostEntity();
+    }
+
     // ---- the switch ----
 
     /**
@@ -365,6 +428,323 @@ public final class EsCollisionNodes {
                     "Is Collision Enabled", ColliderComponent.class);
             ctx.setOutput("enabled", volume != null && volume.isCollisionEnabled());
             ctx.setOutput("found", volume != null);
+        }
+    }
+
+    // ---- the rest of a volume's settings: Unreal's PrimitiveComponent collision functions ----
+
+    /** <b>Puts a collider on a preset</b> — Unreal's {@code SetCollisionProfileName}: its switch, type and responses become the preset's. */
+    @NodeAttribute(name = "es_set_collision_profile_name", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class SetCollisionProfileName extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+        /** Which volume. See {@link SetCollisionEnabled#target}. */
+        @InputPort
+        public ESTarget target;
+        @InputPort
+        public String profile = "";
+        @OutputPort
+        public boolean found;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ColliderComponent volume = colliderOf(ctx, EsScriptEnv.contextOf(ctx), "Set Collision Profile Name");
+            String profile = ctx.getInput("profile", String.class, "");
+            if (volume != null && profile != null && !profile.isBlank()) {
+                volume.setProfile(profile.trim());
+            }
+            ctx.setOutput("found", volume != null);
+            ctx.flow("next");
+        }
+    }
+
+    /** <b>The preset a collider follows</b> — Unreal's {@code GetCollisionProfileName}; {@code custom} once edited. */
+    @NodeAttribute(name = "es_get_collision_profile_name", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class GetCollisionProfileName extends AnnotatedNode {
+        @InputPort
+        public ESTarget target;
+        @OutputPort
+        public String profile = "";
+        @OutputPort
+        public boolean found;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ColliderComponent volume = ScriptTargets.component(ctx, EsScriptEnv.contextOf(ctx),
+                    "Get Collision Profile Name", ColliderComponent.class);
+            ctx.setOutput("profile", volume == null ? "" : volume.profile());
+            ctx.setOutput("found", volume != null);
+        }
+    }
+
+    /** <b>Makes a collider a different kind of thing</b> — Unreal's {@code SetCollisionObjectType}; it becomes Custom. */
+    @NodeAttribute(name = "es_set_collision_object_type", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class SetCollisionObjectType extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+        @InputPort
+        public ESTarget target;
+        @InputPort
+        public String objectType = "";
+        @OutputPort
+        public boolean found;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ColliderComponent volume = colliderOf(ctx, EsScriptEnv.contextOf(ctx), "Set Collision Object Type");
+            String type = ctx.getInput("objectType", String.class, "");
+            if (volume != null && type != null && !type.isBlank()) {
+                volume.setObjectType(type.trim());
+            }
+            ctx.setOutput("found", volume != null);
+            ctx.flow("next");
+        }
+    }
+
+    /** <b>What kind of thing a collider is</b> — Unreal's {@code GetCollisionObjectType}. */
+    @NodeAttribute(name = "es_get_collision_object_type", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class GetCollisionObjectType extends AnnotatedNode {
+        @InputPort
+        public ESTarget target;
+        @OutputPort
+        public String objectType = "";
+        @OutputPort
+        public boolean found;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ColliderComponent volume = ScriptTargets.component(ctx, EsScriptEnv.contextOf(ctx),
+                    "Get Collision Object Type", ColliderComponent.class);
+            ctx.setOutput("objectType", volume == null ? "" : volume.objectType());
+            ctx.setOutput("found", volume != null);
+        }
+    }
+
+    /** <b>Changes one row of a collider's responses</b> — Unreal's {@code SetCollisionResponseToChannel}. */
+    @NodeAttribute(name = "es_set_collision_response_to_channel", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class SetCollisionResponseToChannel extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+        @InputPort
+        public ESTarget target;
+        @InputPort
+        public String channel = "";
+        @InputPort
+        public ChannelResponse response = ChannelResponse.BLOCK;
+        @OutputPort
+        public boolean found;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ColliderComponent volume = colliderOf(ctx, EsScriptEnv.contextOf(ctx), "Set Collision Response To Channel");
+            String channel = ctx.getInput("channel", String.class, "");
+            ChannelResponse response = ctx.getInput("response", ChannelResponse.class, ChannelResponse.BLOCK);
+            if (volume != null && channel != null && !channel.isBlank() && response != null) {
+                volume.setResponse(channel.trim(), response);
+            }
+            ctx.setOutput("found", volume != null);
+            ctx.flow("next");
+        }
+    }
+
+    /** <b>Sets every row of a collider's responses</b> — Unreal's {@code SetCollisionResponseToAllChannels}. */
+    @NodeAttribute(name = "es_set_collision_response_to_all_channels", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class SetCollisionResponseToAllChannels extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+        @InputPort
+        public ESTarget target;
+        @InputPort
+        public ChannelResponse response = ChannelResponse.BLOCK;
+        @OutputPort
+        public boolean found;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ColliderComponent volume = colliderOf(ctx, EsScriptEnv.contextOf(ctx),
+                    "Set Collision Response To All Channels");
+            ChannelResponse response = ctx.getInput("response", ChannelResponse.class, ChannelResponse.BLOCK);
+            if (volume != null && response != null) {
+                volume.setResponseToAll(response);
+            }
+            ctx.setOutput("found", volume != null);
+            ctx.flow("next");
+        }
+    }
+
+    /** <b>What a collider does about one channel</b> — Unreal's {@code GetCollisionResponseToChannel}. */
+    @NodeAttribute(name = "es_get_collision_response_to_channel", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class GetCollisionResponseToChannel extends AnnotatedNode {
+        @InputPort
+        public ESTarget target;
+        @InputPort
+        public String channel = "";
+        @OutputPort
+        public ChannelResponse response;
+        @OutputPort
+        public boolean found;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ColliderComponent volume = ScriptTargets.component(ctx, EsScriptEnv.contextOf(ctx),
+                    "Get Collision Response To Channel", ColliderComponent.class);
+            String channel = ctx.getInput("channel", String.class, "");
+            ctx.setOutput("response", volume == null || channel == null || channel.isBlank() ? ChannelResponse.IGNORE
+                    : volume.responseTo(channel.trim()));
+            ctx.setOutput("found", volume != null);
+        }
+    }
+
+    /** <b>Whether a collider reports overlaps</b> — Unreal's {@code SetGenerateOverlapEvents}; off ends the ones it holds. */
+    @NodeAttribute(name = "es_set_generate_overlap_events", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class SetGenerateOverlapEvents extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+        @InputPort
+        public ESTarget target;
+        @InputPort
+        public boolean generate = true;
+        @OutputPort
+        public boolean found;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ColliderComponent volume = colliderOf(ctx, EsScriptEnv.contextOf(ctx), "Set Generate Overlap Events");
+            if (volume != null) {
+                volume.setGenerateOverlapEvents(flag(ctx, "generate"));
+            }
+            ctx.setOutput("found", volume != null);
+            ctx.flow("next");
+        }
+    }
+
+    /** <b>Whether a collider reports overlaps</b> — Unreal's {@code GetGenerateOverlapEvents}. */
+    @NodeAttribute(name = "es_get_generate_overlap_events", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class GetGenerateOverlapEvents extends AnnotatedNode {
+        @InputPort
+        public ESTarget target;
+        @OutputPort
+        public boolean generate;
+        @OutputPort
+        public boolean found;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ColliderComponent volume = ScriptTargets.component(ctx, EsScriptEnv.contextOf(ctx),
+                    "Get Generate Overlap Events", ColliderComponent.class);
+            ctx.setOutput("generate", volume != null && volume.isGeneratingOverlapEvents());
+            ctx.setOutput("found", volume != null);
+        }
+    }
+
+    /**
+     * <b>Makes a collider not see one body, or see it again</b> — Unreal's {@code IgnoreActorWhenMoving}, which
+     * as there counts for its overlaps as well as its own queries: a thrown knife leaving the hand that threw it.
+     */
+    @NodeAttribute(name = "es_ignore_actor_when_moving", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class IgnoreActorWhenMoving extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+        @InputPort
+        public ESTarget target;
+        @InputPort
+        public Entity actor;
+        @InputPort
+        public boolean shouldIgnore = true;
+        @OutputPort
+        public boolean found;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ColliderComponent volume = colliderOf(ctx, EsScriptEnv.contextOf(ctx), "Ignore Actor When Moving");
+            Entity actor = ctx.getInput("actor", Entity.class, null);
+            if (volume != null && actor != null) {
+                volume.ignoreWhenOverlapping(actor, flag(ctx, "shouldIgnore"));
+            }
+            ctx.setOutput("found", volume != null);
+            ctx.flow("next");
+        }
+    }
+
+    // ---- a body's own switches: Unreal's actor-level ones ----
+
+    /**
+     * <b>Takes a body out of collision, or puts it back</b> — Unreal's {@code SetActorEnableCollision}: its
+     * body and every volume it carries leave every query and every overlap, which end on the spot. Vanilla
+     * movement is not touched.
+     */
+    @NodeAttribute(name = "es_set_actor_enable_collision", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class SetActorEnableCollision extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+        /** Whose; unwired, the body this script runs on. */
+        @InputPort
+        public Entity actor;
+        @InputPort
+        public boolean enabled = true;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            Entity actor = actorOf(ctx);
+            if (actor != null) {
+                Body.of(actor).setCollisionEnabled(flag(ctx, "enabled"));
+            }
+            ctx.flow("next");
+        }
+    }
+
+    /** <b>Whether a body takes part in collision</b> — Unreal's {@code GetActorEnableCollision}. */
+    @NodeAttribute(name = "es_get_actor_enable_collision", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class GetActorEnableCollision extends AnnotatedNode {
+        @InputPort
+        public Entity actor;
+        @OutputPort
+        public boolean enabled;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            Entity actor = actorOf(ctx);
+            ctx.setOutput("enabled", actor != null && Body.of(actor).isCollisionEnabled());
+        }
+    }
+
+    /**
+     * <b>Whether triggers notice a body</b> — {@code SetGenerateOverlapEvents} on a Pawn's capsule, which ours
+     * is not a component to call it on: off, no volume sees the body and the pairs it is in end at once.
+     * Its own volumes keep their own switches.
+     */
+    @NodeAttribute(name = "es_set_body_generate_overlap_events", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class SetBodyGenerateOverlapEvents extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+        @InputPort
+        public Entity actor;
+        @InputPort
+        public boolean generate = true;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            Entity actor = actorOf(ctx);
+            if (actor != null) {
+                Body.of(actor).setGenerateOverlapEvents(flag(ctx, "generate"));
+            }
+            ctx.flow("next");
         }
     }
 }

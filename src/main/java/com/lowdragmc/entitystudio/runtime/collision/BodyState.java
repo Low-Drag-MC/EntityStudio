@@ -11,6 +11,9 @@ public final class BodyState {
     /** The entity's own switch — Unreal's {@code SetActorEnableCollision}. */
     boolean collisionEnabled = true;
 
+    /** Whether volumes that report overlaps see this body — the Pawn capsule's {@code bGenerateOverlapEvents}. */
+    boolean generateOverlapEvents = true;
+
     /** A profile set in Java for this one entity, or null for the usual lookup. */
     @Nullable
     String profileOverride;

@@ -18,9 +18,9 @@ import org.jetbrains.annotations.Nullable;
  *   <li><b>everybody else</b>: {@link AttackHitEvent} on the NeoForge bus;</li>
  *   <li><b>the attack's actions</b> last ({@link AttackActions}): run by the attacker's
  *       {@link HitReceiver} — its ability system, on whichever of its mounts it sits — applying the
- *       effects and sending the events. Last on purpose: the defender has been told by then, so a
- *       guard it raised in {@code On Take Hit} (a tag, a block) is already there for the effects'
- *       requirements to see.</li>
+ *       effects and sending the events, then its {@link AttackActions#more More Actions} here. Last on
+ *       purpose: the defender has been told by then, so a guard it raised in {@code On Take Hit} (a
+ *       tag, a block) is already there for the effects' requirements to see.</li>
  * </ol>
  *
  * <p>Unreal sends a blocking hit to both components and both actors
@@ -64,6 +64,17 @@ public final class HitEvents {
                 actions.onHit(hit);
             } catch (RuntimeException e) {
                 EntityStudio.LOGGER.error("[es] a hit action threw on {}", hit, e);
+            }
+        }
+        // ⚠️ Not the receiver's: a kind Java registered needs no ability system, and a grab on a
+        // character without one is still a grab
+        if (hit.authority() && hit.actions().runFor(hit)) {
+            for (AttackAction action : hit.actions().more) {
+                try {
+                    action.run(hit);
+                } catch (RuntimeException e) {
+                    EntityStudio.LOGGER.error("[es] the attack action {} threw on {}", action.type().id(), hit, e);
+                }
             }
         }
     }

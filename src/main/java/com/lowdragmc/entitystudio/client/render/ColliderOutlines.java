@@ -15,6 +15,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
@@ -43,14 +44,16 @@ import java.util.List;
  * exactly that answer most of the time. A wireframe that looked the same either way would hide the
  * one thing somebody turning this on is trying to find out.
  *
- * <h2>Three colours, because there are three questions</h2>
+ * <h2>The colours answer three questions (doc 41 §13.3)</h2>
  *
  * <ul>
- *   <li><b>green</b> — a volume that can be hit (faded when it is out of the world);</li>
- *   <li><b>amber</b> — a volume on the attack channel: something that can hurt, sitting there;</li>
- *   <li><b>red</b> — a volume an <b>open attack window</b> is swinging <i>this instant</i>, which is
- *       the only way to see a shape a notify carries on a bone: that volume is not a collider and
- *       exists for as long as the window does ({@code OpenAttackWindows}).</li>
+ *   <li><b>What is it</b> — one colour per object type: green for {@code es:hurt}, amber for
+ *       {@code es:attack}, blue for {@code es:trigger}, and a colour of its own for every other type a
+ *       project registers. <b>Faded</b>: switched off, or out of the world.</li>
+ *   <li><b>Is a window swinging it</b> — <b>red</b>, drawn from the window this instant, which is the
+ *       only way to see a shape a notify carries on a bone: that volume is not a collider and exists for
+ *       as long as the window does ({@code OpenAttackWindows}).</li>
+ *   <li><b>Did something just come in</b> — <b>white</b> for a moment after the volume begins an overlap.</li>
  * </ul>
  */
 public final class ColliderOutlines {
@@ -58,18 +61,25 @@ public final class ColliderOutlines {
     private ColliderOutlines() {
     }
 
-    private static final int IN_WORLD = 0xFF56C271;
-    private static final int OUT_OF_WORLD = 0x60C25656;
+    private static final int HURT = 0x56C271;
     /**
      * A volume that can <b>hurt</b> somebody, in a colour that says so.
      *
      * <p>⚠️ Every volume used to be the same green, which made the one thing an author is usually
      * looking for — "where does my sword actually reach" — indistinguishable from the hit boxes it is
-     * swinging through. The channel is the only thing that knows which is which.
+     * swinging through. The object type is the only thing that knows which is which.
      */
-    private static final int ATTACK = 0xFFFFA53C;
+    private static final int ATTACK = 0xFFA53C;
+    private static final int TRIGGER = 0x4FA3FF;
+    private static final int BODY = 0xE0E0E0;
+    private static final int WORLD = 0xA0784B;
+    private static final int LIT = 0xFF000000;
+    private static final int FADED = 0x60000000;
     /** An attack window that is <b>open right now</b>: the volume being swept, this instant. */
     private static final int SWINGING = 0xFFFF3C3C;
+    private static final int JUST_BEGAN = 0xFFFFFFFF;
+    /** How long a begun overlap stays white: one tick is three frames at sixty, too short to notice. */
+    private static final long FLASH_TICKS = 4;
 
     /**
      * Draws every collider in the level, in level space, with the camera already offset out.
@@ -118,6 +128,7 @@ public final class ColliderOutlines {
                                      Minecraft minecraft) {
         VertexConsumer buffer = bufferSource.getBuffer(ESRenderTypes.xrayLines());
         List<ColliderComponent> colliders = new ArrayList<>();
+        long now = minecraft.level.getGameTime();
         for (ESEntityRuntime runtime : ESLevelRuntime.tracked(minecraft.level)) {
             Entity host = runtime.entity();
             if (host == null || !host.isAlive()) {
@@ -129,7 +140,7 @@ public final class ColliderOutlines {
             }
             for (ColliderComponent collider : colliders) {
                 if (collider.isActive()) {
-                    draw(poseStack, buffer, camera, collider);
+                    draw(poseStack, buffer, camera, collider, now);
                 }
             }
         }
@@ -184,13 +195,12 @@ public final class ColliderOutlines {
     }
 
     private static void draw(PoseStack poseStack, VertexConsumer buffer, Vec3 camera,
-                             ColliderComponent collider) {
-        boolean live = collider.isInWorld();
-        // amber for a volume that hurts, green for one that can be hurt — and the faded red stays the
-        // answer to "why did that go straight through", whichever it is
-        int colour = live
-                ? (CollisionChannels.ATTACK_ID.equals(collider.objectType()) ? ATTACK : IN_WORLD)
-                : OUT_OF_WORLD;
+                             ColliderComponent collider, long now) {
+        // faded is the answer to "why did that go straight through", whatever the volume is.
+        // ⚠️ Compared this way round: `now - began` overflows for a volume that never began one
+        // (Long.MIN_VALUE), and every outline was white.
+        int colour = collider.overlapBeganAt() > now - FLASH_TICKS ? JUST_BEGAN
+                : typeColour(collider.objectType()) | (collider.isInWorld() ? LIT : FADED);
         // ⚠️ Absolute minus camera, subtracted as doubles and narrowed once — the same rule the
         // collision world's origin follows, and for the same reason. Taking the relative position
         // and subtracting the camera would be mixing two different frames; taking the absolute one
@@ -209,6 +219,18 @@ public final class ColliderOutlines {
                     place(line[0], line[1], line[2], turn, at),
                     place(line[3], line[4], line[5], turn, at), colour);
         }
+    }
+
+    /** The colour of an object type, without alpha: the shipped ones by name, any other by its id. */
+    private static int typeColour(String objectType) {
+        return switch (objectType) {
+            case CollisionChannels.HURT_ID -> HURT;
+            case CollisionChannels.ATTACK_ID -> ATTACK;
+            case CollisionChannels.TRIGGER_ID -> TRIGGER;
+            case CollisionChannels.BODY_ID -> BODY;
+            case CollisionChannels.WORLD_ID -> WORLD;
+            default -> Mth.hsvToRgb((objectType.hashCode() & 0xFF) / 255f, 0.55f, 0.95f) & 0xFFFFFF;
+        };
     }
 
     /** The collider's shape at its object's world scale, or the shape itself when there is none. */

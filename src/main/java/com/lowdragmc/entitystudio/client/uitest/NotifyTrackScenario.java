@@ -25,10 +25,14 @@ import com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyTrackEditor;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.runtime.combat.AttackAction;
+import com.lowdragmc.entitystudio.runtime.combat.AttackActionTypes;
+import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
 import com.lowdragmc.entitystudio.runtime.notify.NamedNotify;
 import com.lowdragmc.entitystudio.runtime.notify.NamedNotifyState;
 import com.lowdragmc.entitystudio.runtime.notify.ScriptNotify;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
@@ -1504,6 +1508,8 @@ public class NotifyTrackScenario implements UIScenario {
     private static void attackWindowRows(ScenarioBuilder s) {
         String attackWindow = Component.translatable(AttackNotify.TYPE.langKey()).getString();
         s.group("an Attack Window says what swings, what it hits and what a hit does", g -> {
+            // before the window is inspected: the More Actions list is drawn only when there is a kind to add
+            g.step("a mod registers a kind of attack action", ctx -> ctx.log("registered " + MarkAction.TYPE.id()));
             EsUiTest.rightClickPoint(g, "right-click empty space for an attack window",
                     ctx -> lanePoint(ctx, 0, freeTimeOn(ctx, 0, PLACE_AT + 5f, 0.6f)));
             g.settleMs(300);
@@ -1723,6 +1729,19 @@ public class NotifyTrackScenario implements UIScenario {
                                 && labels.contains(Component.translatable("es.notify.attack.set_by_caller_tag").getString())
                                 && labels.contains(Component.translatable("es.notify.attack.set_by_caller_value").getString());
                     })
+                    .step("ask for one more action", ctx ->
+                            EsUiTest.pressIn(ctx, view(ctx).details(), "es_attack_more_add"))
+                    .settleMs(300);
+            EsUiTest.clickMenuLeaf(g, "pick the kind the mod registered", MarkAction.ID);
+            g.settleMs(400)
+                    .check("the window carries one of that kind, drawn under its name with its own row", ctx -> {
+                        var more = attackNotify(ctx).actions().more;
+                        List<String> labels = detailLabels(ctx);
+                        ctx.log("more actions " + more + ", labels " + labels);
+                        return more.size() == 1 && more.getFirst() instanceof MarkAction
+                                && labels.contains(MarkAction.ID)
+                                && labels.contains(MarkAction.STRENGTH);
+                    })
                     .step("take it off the clip again", ctx -> {
                         ClipDocument.NotifyItem item = attackNotifyItem(ctx);
                         if (item != null) {
@@ -1732,6 +1751,29 @@ public class NotifyTrackScenario implements UIScenario {
                     .settleMs(200)
                     .check("and it is gone", ctx -> attackNotifyItem(ctx) == null);
         });
+    }
+
+    /**
+     * A kind of attack action as a mod registers one — with no translation, so it is listed and titled
+     * by its id. Registered when the scenario first names it, not when the class list is read.
+     */
+    public static final class MarkAction extends AttackAction {
+        /** Constants, so naming them while the steps are built does not load the class. */
+        static final String ID = "estest:mark";
+        static final String STRENGTH = "estest.mark.strength";
+        static final AttackActionTypes.Type<MarkAction> TYPE = AttackActionTypes.register(ID, MarkAction::new);
+
+        @Configurable(name = STRENGTH)
+        public float strength = 1f;
+
+        @Override
+        public AttackActionTypes.Type<?> type() {
+            return TYPE;
+        }
+
+        @Override
+        public void run(Hit hit) {
+        }
     }
 
     /** The one Attack Window in the document, or null. */

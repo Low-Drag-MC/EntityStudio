@@ -65,7 +65,7 @@ public class ColliderOutlineScenario implements UIScenario {
     private static final String WINDOW = "es.outline.window";
     private static final String WALL = "es.outline.wall";
 
-    /** {@code ColliderOutlines.IN_WORLD} — the colour a live volume is drawn in. */
+    /** {@code ColliderOutlines.HURT} — the colour a live hurt volume is drawn in. */
     private static final int LIVE = 0x56C271;
     /** {@code ColliderOutlines.ATTACK} — a volume that can hurt somebody. */
     private static final int ATTACKING = 0xFFA53C;

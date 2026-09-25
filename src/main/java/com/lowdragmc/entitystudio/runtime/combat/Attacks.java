@@ -109,6 +109,18 @@ public final class Attacks {
         }
 
         /**
+         * <b>A source of Java's own</b> (doc 41 §14) — anything that can say each tick what shape it is and
+         * where: a projectile's head, a beam's tip, the links of a chain. Swept and overlapped as a volume
+         * is, and asking as {@code es:attack} unless a volume above said otherwise.
+         */
+        public Attack source(AttackWindow.Source source) {
+            if (source != null) {
+                sources.add(source);
+            }
+            return this;
+        }
+
+        /**
          * <b>Shape</b> (doc 41 §7.2): a volume of the attack's own, hung on {@code bone} of the pose
          * {@code bones} reads, with {@code profile}'s collision — made for this attack and taken out of
          * the world when it ends. In the world meanwhile exactly as a volume of the prefab would be.

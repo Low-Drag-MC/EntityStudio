@@ -156,4 +156,15 @@ public final class OverlapLedger {
             volume.endContactsWith(entity);
         }
     }
+
+    /** Ends every pair with {@code entity}'s body, on the spot — its volumes' pairs are theirs. */
+    static void endBodyPairsWith(Entity entity) {
+        OverlapLedger ledger = of(entity.level());
+        if (ledger == null || !ledger.pairs.containsKey(entity)) {
+            return;
+        }
+        for (ColliderComponent volume : new ArrayList<>(ledger.holding)) {
+            volume.endContactsWithBody(entity);
+        }
+    }
 }

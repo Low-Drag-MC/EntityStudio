@@ -271,6 +271,64 @@ public final class DamageGameTest {
     }
 
     /**
+     * ⭐⭐ <b>A vanilla arrow is a hit</b> (doc 41 §6.3): the body it strikes hears {@code On Take Hit} —
+     * vanilla, with the part its flight met and the arrow as what struck — as it would a blade's.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aVanillaArrowIsAHitOnThePartItStruck(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        buildFloor(helper);
+        Victim victim = victim(helper, new BlockPos(3, 2, 3), null);
+        List<Hit> taken = new ArrayList<>();
+        var told = Body.of(victim.pig()).onTakeHit(taken::add);
+        try {
+            shoot(victim.pig(), victim.head());
+        } finally {
+            told.close();
+        }
+        assertEq(helper, "one hit", 1, taken.size());
+        Hit hit = taken.get(0);
+        assertTrue(helper, "vanilla's, on the head, struck by an arrow: " + hit, hit.vanilla()
+                && "Head".equals(hit.targetPartName()) && hit.causer() instanceof Arrow && hit.authority());
+        helper.succeed();
+    }
+
+    /** ⭐⭐ <b>And so is a vanilla player's swing</b>, on the part they looked at. */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aPlayersSwingIsAHitOnThePartTheyLookedAt(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        buildFloor(helper);
+        Victim victim = victim(helper, new BlockPos(3, 2, 4), null);
+        Pig pig = victim.pig();
+        var player = helper.makeMockServerPlayerInLevel();
+        List<Hit> taken = new ArrayList<>();
+        List<Hit> dealt = new ArrayList<>();
+        var told = Body.of(pig).onTakeHit(taken::add);
+        var toldPlayer = Body.of(player).onHit(dealt::add);
+        try {
+            player.moveTo(pig.getX(), pig.getY(), pig.getZ() - 2.0, 0f, 0f);
+            player.lookAt(EntityAnchorArgument.Anchor.EYES, victim.chest().worldPositionAbsolute());
+            player.attack(pig);
+        } finally {
+            told.close();
+            toldPlayer.close();
+        }
+        assertEq(helper, "one hit taken", 1, taken.size());
+        assertTrue(helper, "vanilla's, on the chest, struck by the player: " + taken.get(0), taken.get(0).vanilla()
+                && "Chest".equals(taken.get(0).targetPartName()) && taken.get(0).causer() == player);
+        assertEq(helper, "and the player's side heard it too", 1, dealt.size());
+        helper.succeed();
+    }
+
+    /**
      * ⭐⭐ <b>A vanilla arrow into a plain body is point damage too</b> — where its flight met the box,
      * as vanilla's own test met it (the box grown by the arrow's 0.3), and no part.
      */

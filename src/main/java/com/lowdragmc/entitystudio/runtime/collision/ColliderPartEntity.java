@@ -68,11 +68,17 @@ public class ColliderPartEntity extends PartEntity<Entity> {
      * and z</b> ({@code EntityDimensions.makeBoundingBox} halves one width for both), so an oriented
      * capsule cannot be expressed and the honest approximation is the sphere that contains it. That
      * inaccuracy is the price of this route and the reason the aimed paths do not use it.
+     *
+     * <p>At the scale the volume is in the world at — a wing on a boss scaled up is a bigger wing.
+     *
+     * <p>⚠️ Against the box the entity <b>wears</b>, not the size last asked for: a part is born in its
+     * host's type's dimensions (a pig's 0.9), and a sphere that happened to want the 1 × 1 it was first
+     * given was never refreshed out of them.
      */
     public void refreshSize() {
-        float r = collider.shape().boundingRadius();
+        float r = collider.shape().boundingRadius() * collider.placedScale();
         float wanted = Math.max(0.01f, r * 2f);
-        if (Math.abs(wanted - size.width()) > 1.0E-4f) {
+        if (Math.abs(wanted - getBbWidth()) > 1.0E-4f || Math.abs(wanted - getBbHeight()) > 1.0E-4f) {
             size = EntityDimensions.scalable(wanted, wanted);
             refreshDimensions();
         }

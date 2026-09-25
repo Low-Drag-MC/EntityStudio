@@ -6,13 +6,20 @@ import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.combat.AttackInfo;
+import com.lowdragmc.entitystudio.runtime.combat.Hit;
+import com.lowdragmc.entitystudio.runtime.combat.HitEvents;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
@@ -34,10 +41,11 @@ import java.util.function.Predicate;
  *       legs misses, as against Unreal's per-bone bodies.</li>
  * </ul>
  *
- * <p>And it remembers <b>where</b> vanilla's blows land (doc 41 §8.5), so a vanilla damage names a part
- * too ({@code EsDamage.hitOf}): what a projectile's flight met ({@link #aimed}), and what a player's
- * look meets when their swing lands ({@link #onAttack}) — the server only checks a melee's distance, so
- * it is found again there.
+ * <p>And it tells of vanilla's blows as hits (doc 41 §6.3) and remembers <b>where</b> they landed
+ * (§8.5), so the defender hears {@code On Take Hit} with the part and a vanilla damage names it too
+ * ({@code EsDamage.hitOf}): what a projectile's flight met ({@link #aimed}, told on impact —
+ * {@link #onProjectileImpact}), and what a player's look meets when their swing lands
+ * ({@link #onAttack}) — the server only checks a melee's distance, so it is found again there.
  *
  * <p>⚠️ Narrow on purpose: {@code Level.getEntities(box)} is also how vanilla pushes, suffocates and
  * finds targets; answering it with volumes would make a wing push players around. Only the aiming
@@ -88,34 +96,26 @@ public final class VanillaHits {
      */
     public static HitResult bodyHit(Entity entity, Vec3 from, Vec3 to, double inflation) {
         AABB box = entity.getBoundingBox().inflate(inflation);
-        Vec3 at = box.contains(from) ? from : box.clip(from, to).orElse(from);
+        // a segment that misses the box (a look the server has a tick behind) meets it nearest the start
+        Vec3 at = box.contains(from) ? from : box.clip(from, to).orElseGet(() -> new Vec3(
+                Math.max(box.minX, Math.min(box.maxX, from.x)), Math.max(box.minY, Math.min(box.maxY, from.y)),
+                Math.max(box.minZ, Math.min(box.maxZ, from.z))));
         double length = from.distanceTo(to);
-        Vector3f normal = faceOf(box, at, from);
+        Vector3f normal = faceOf(box, at, from, to);
         return new HitResult(entity, null, null, null, CollisionChannels.BODY_ID, at, at, normal,
                 length < 1.0E-9 ? 0f : (float) Math.min(1.0, from.distanceTo(at) / length), from.distanceTo(at),
                 from, to, true, box.contains(from), null);
     }
 
-    /** The outward normal of the box face {@code at} lies on; back towards {@code from} when on none. */
-    private static Vector3f faceOf(AABB box, Vec3 at, Vec3 from) {
-        final double eps = 1.0E-6;
-        if (Math.abs(at.x - box.minX) < eps) {
-            return new Vector3f(-1f, 0f, 0f);
-        }
-        if (Math.abs(at.x - box.maxX) < eps) {
-            return new Vector3f(1f, 0f, 0f);
-        }
-        if (Math.abs(at.y - box.minY) < eps) {
-            return new Vector3f(0f, -1f, 0f);
-        }
-        if (Math.abs(at.y - box.maxY) < eps) {
-            return new Vector3f(0f, 1f, 0f);
-        }
-        if (Math.abs(at.z - box.minZ) < eps) {
-            return new Vector3f(0f, 0f, -1f);
-        }
-        if (Math.abs(at.z - box.maxZ) < eps) {
-            return new Vector3f(0f, 0f, 1f);
+    /**
+     * The outward normal of the box face {@code at} lies on — on an edge, the one the segment ran into
+     * hardest ({@link Narrowphase#opposingFace}); back towards {@code from} when on none.
+     */
+    private static Vector3f faceOf(AABB box, Vec3 at, Vec3 from, Vec3 to) {
+        Vector3f face = Narrowphase.opposingFace(Narrowphase.facesAt(box, at.x, at.y, at.z),
+                to.x - from.x, to.y - from.y, to.z - from.z);
+        if (face.lengthSquared() > 1.0E-12f) {
+            return face;
         }
         Vector3f back = new Vector3f((float) (from.x - at.x), (float) (from.y - at.y), (float) (from.z - at.z));
         return back.lengthSquared() > 1.0E-12f ? back.normalize() : back.set(0f, 1f, 0f);
@@ -150,18 +150,21 @@ public final class VanillaHits {
     /**
      * <b>A player's swing lands: which part of the target did it meet?</b> The client picked the target
      * and sent only its id; the server checks the distance and nothing else (doc 41 §2.2). So the
-     * player's look is cast again here, on the server, against that one target — precise first, its
-     * volumes if it has live ones, else its box.
+     * player's look is cast again here against that one target — precise first, its volumes if it has
+     * live ones, else its box — and the swing is a hit on both sides (doc 41 §6.3): the defender hears
+     * {@code On Take Hit}, a vanilla one, with the part.
      *
      * <p>⚠️ Reach plus the padding the server's own reach check allows, so a swing the server accepted
-     * finds its target. A look the server has slightly behind the client's can still miss it; the
-     * damage then names no part, which is the honest answer.
+     * finds its target. A look the server has slightly behind the client's can still miss it; the hit
+     * then lands on the box and the damage names no part, which is the honest answer.
+     *
+     * <p>⚠️ Last, so a mod that cancels the swing has done so before anybody is told it landed.
      */
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onAttack(AttackEntityEvent event) {
         Player player = event.getEntity();
         Entity target = event.getTarget();
-        if (player.level().isClientSide() || target == null) {
+        if (target == null) {
             return;
         }
         Vec3 eye = player.getEyePosition();
@@ -174,7 +177,37 @@ public final class VanillaHits {
                 break;
             }
         }
-        aimed(player, met);
+        if (!player.level().isClientSide()) {
+            aimed(player, met);
+        }
+        dispatch(met != null ? met : bodyHit(target, eye, reach, 0.0), player, player);
+    }
+
+    /**
+     * <b>A vanilla projectile struck somebody</b> — an arrow, a snowball, a trident: a hit, on both sides
+     * (doc 41 §6.3), where its flight met the target this tick ({@link #aimed}) — a volume, or the box.
+     *
+     * <p>⚠️ Last, so a mod that cancels the impact has done so before anybody is told of it.
+     */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onProjectileImpact(ProjectileImpactEvent event) {
+        if (!(event.getRayTraceResult() instanceof EntityHitResult struck)) {
+            return;
+        }
+        Projectile projectile = event.getProjectile();
+        Entity target = struck.getEntity();
+        HitResult met = aimedHit(projectile, target);
+        if (met == null) {
+            // a projectile that finds its targets some other way than the helper we refine
+            Vec3 at = projectile.position();
+            met = bodyHit(target, at, at.add(projectile.getDeltaMovement()), 0.0);
+        }
+        Entity owner = projectile.getOwner();
+        dispatch(met, owner != null ? owner : projectile, projectile);
+    }
+
+    private static void dispatch(HitResult met, Entity attacker, Entity causer) {
+        HitEvents.dispatch(new Hit(met, AttackInfo.vanilla(attacker, causer), null, "", met.time(), true));
     }
 
     /** Whether vanilla's box test should skip this entity, because its volumes answer the aim instead. */

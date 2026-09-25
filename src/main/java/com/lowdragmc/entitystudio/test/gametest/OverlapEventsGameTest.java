@@ -84,6 +84,27 @@ public final class OverlapEventsGameTest {
         }
     }
 
+    /**
+     * The entries of a log naming one of {@code scene}.
+     *
+     * <p>⚠️ The batch's scenes stand a few blocks apart, and a volume of the next one within reach of
+     * this one's spheres makes a pair as real as the ones asserted — which it did the day one more test
+     * joined the batch and moved its neighbours (2026-09-25).
+     */
+    private static List<String> naming(List<String> log, Entity... scene) {
+        List<String> kept = new ArrayList<>();
+        for (String entry : log) {
+            String id = entry.substring(2).split("/")[0];
+            for (Entity entity : scene) {
+                if (id.equals(String.valueOf(entity.getId()))) {
+                    kept.add(entry);
+                    break;
+                }
+            }
+        }
+        return kept;
+    }
+
     private static String describe(Overlap overlap) {
         String part = overlap.otherVolume() == null || overlap.otherVolume().owner() == null
                 ? "" : "/" + overlap.otherVolume().owner().name();
@@ -232,29 +253,30 @@ public final class OverlapEventsGameTest {
                     volume.offset().set("Left".equals(name) ? -0.4f : 0.4f, 1f, 0f), "Left", "Right");
             ticks(3, carrier, walker);
             assertEq(helper, "the carrier's own two volumes overlap, as one volume-level begin on each",
-                    2, log.of("V").size());
+                    2, naming(log.of("V"), carrier).size());
             assertTrue(helper, "one on each, naming the other: " + log.of("V"),
                     log.of("V").contains("V+" + carrier.getId() + "/Right")
                             && log.of("V").contains("V+" + carrier.getId() + "/Left"));
-            assertEq(helper, "and never as an entity beginning to overlap itself", List.of(), log.of("C"));
+            assertEq(helper, "and never as an entity beginning to overlap itself", List.of(),
+                    naming(log.of("C"), carrier, walker));
 
             walker.moveTo(carrier.getX(), carrier.getY(), carrier.getZ() + 0.5);
             ticks(3, carrier, walker);
             assertEq(helper, "both volumes found the walker, and the carrier heard it begin once",
-                    List.of("C+" + walker.getId()), log.of("C"));
+                    List.of("C+" + walker.getId()), naming(log.of("C"), carrier, walker));
             assertEq(helper, "and so did the walker, of the carrier",
-                    List.of("W+" + carrier.getId()), log.of("W"));
+                    List.of("W+" + carrier.getId()), naming(log.of("W"), carrier, walker));
 
             volumes.get(0).setCollisionEnabled(false);
             assertEq(helper, "one volume letting go ends nothing at entity level — the other still has it",
-                    List.of("C+" + walker.getId()), log.of("C"));
+                    List.of("C+" + walker.getId()), naming(log.of("C"), carrier, walker));
 
             walker.moveTo(carrier.getX() + 7, carrier.getY(), carrier.getZ() + 7);
             ticks(3, carrier, walker);
             assertEq(helper, "the last pair ending ends it for the carrier",
-                    List.of("C+" + walker.getId(), "C-" + walker.getId()), log.of("C"));
+                    List.of("C+" + walker.getId(), "C-" + walker.getId()), naming(log.of("C"), carrier, walker));
             assertEq(helper, "and for the walker",
-                    List.of("W+" + carrier.getId(), "W-" + carrier.getId()), log.of("W"));
+                    List.of("W+" + carrier.getId(), "W-" + carrier.getId()), naming(log.of("W"), carrier, walker));
         }
         helper.succeed();
     }
@@ -664,6 +686,55 @@ public final class OverlapEventsGameTest {
         }
         assertEq(helper, "the trigger's volume event, then both entities' — Unreal's order",
                 List.of("cloud:volume", "cloud:entity", "pig:entity"), heard);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>A pair is both volumes'</b>, so either one ignoring the other's body keeps it from forming —
+     * from whichever side the query that would have found it runs. Unreal's {@code IgnoreActorWhenMoving}
+     * is on the component that moves; ours is asked of both, because both look every tick.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aVolumeIgnoringABodyIsNotPairedWithItsVolumesEither(GameTestHelper helper) {
+        if (unavailable(helper)) {
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        Pig left = ESGameTestHelpers.pig(helper, new BlockPos(3, 2, 3));
+        Pig right = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 3));
+        // ⚠️ Seeing only each other: triggers by type that answer triggers alone, which nothing else in
+        // this batch is — its other scenes stand a few blocks off, and their spheres answer everything
+        java.util.function.BiConsumer<String, ColliderComponent> onlyEachOther = (name, volume) -> {
+            volume.setResponseToAll(com.lowdragmc.entitystudio.core.collision.ChannelResponse.IGNORE);
+            volume.setObjectType(com.lowdragmc.entitystudio.core.collision.CollisionChannels.TRIGGER_ID);
+            volume.setResponse(com.lowdragmc.entitystudio.core.collision.CollisionChannels.TRIGGER_ID,
+                    com.lowdragmc.entitystudio.core.collision.ChannelResponse.OVERLAP);
+        };
+        ColliderComponent a = carrying(helper, left, onlyEachOther, "A").get(0);
+        ColliderComponent b = carrying(helper, right, onlyEachOther, "B").get(0);
+        // b looks away from the pig carrying a; a, which does not, is the one whose query would find b
+        b.ignoreWhenOverlapping(left, true);
+        List<Overlap> begun = new ArrayList<>();
+        var listening = a.onBeginOverlap(begun::add);
+
+        try {
+            ticks(3, left, right);
+        } finally {
+            listening.close();
+        }
+
+        // ⚠️ Counted, not just looked at: without the rule a opens the pair on its update and b's own
+        // query, which does not see a, closes it on b's — a pair that flickers every tick and is
+        // closed again by the time anybody asks
+        assertEq(helper, "a never began a pair with b: " + begun.stream().map(OverlapEventsGameTest::describe).toList(),
+                0, begun.size());
+        assertTrue(helper, "a has not paired with b", !a.isOverlapping(b));
+        assertTrue(helper, "nor b with a", !b.isOverlapping(a));
+
+        b.ignoreWhenOverlapping(left, false);
+        ticks(2, left, right);
+        assertTrue(helper, "and once b looks again, they pair", a.isOverlapping(b) && b.isOverlapping(a));
         helper.succeed();
     }
 }
