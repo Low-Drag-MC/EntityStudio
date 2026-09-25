@@ -370,6 +370,10 @@ public class PrefabVariantsScenario implements UIScenario {
                 ctx.require("the damaged file could be written: " + e, false);
             }
         });
+        // the browser polls the folder and rebuilds its grid on a new file: a click aimed before that
+        // rebuild lands between the new cells
+        s.waitUntil("the grid lists the damaged file too", ctx ->
+                browserCell(ctx, PrefabLoader.fileFor(unreadableVariantId(ctx)).getName()) != null);
         EsUiTest.rightClickPoint(s, "right-click the sword's file", cell("uitest_variants_sword.esprefab"));
         EsUiTest.clickMenuLeaf(s, "create a variant of it", "Create Prefab Variant");
         s.waitUntil("a variant of the sword is written beside it, under the next name", ctx -> {
