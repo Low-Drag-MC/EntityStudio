@@ -95,6 +95,31 @@ class ResponseTableTest {
         assertEquals(ChannelResponse.IGNORE, table.get(CollisionChannels.VANILLA_AIM_ID));
     }
 
+    /**
+     * ⭐ <b>A redirect said after a table was built reaches its rows</b> — a settings table saved in the
+     * editor renames a channel while every volume's table is already made. The row stayed under the old
+     * name, which nothing asks for, while the registry's comment said the version bump re-resolved it.
+     */
+    @Test
+    void aRedirectSaidAfterTheTableWasBuiltReachesItsRows() {
+        CollisionChannels.register("estest:redirect_target", CollisionChannels.Kind.OBJECT, ChannelResponse.IGNORE);
+        ResponseTable table = ResponseTable.fromRules(List.of(
+                new ChannelRule("estest:redirect_old", ChannelResponse.BLOCK)));
+        assertEquals(ChannelResponse.IGNORE, table.get("estest:redirect_target"), "not redirected yet");
+        CollisionChannels.redirect("estest:redirect_old", "estest:redirect_target", "estest");
+        try {
+            assertEquals(ChannelResponse.BLOCK, table.get("estest:redirect_target"),
+                    "the old row now answers for the channel it names");
+            assertEquals(CollisionChannels.bit("estest:redirect_target"),
+                    table.blockMask() & CollisionChannels.bit("estest:redirect_target"), "and the mask says so");
+            ResponseTable both = table.with("estest:redirect_target", ChannelResponse.OVERLAP);
+            assertEquals(ChannelResponse.OVERLAP, both.get("estest:redirect_target"),
+                    "a row naming the channel itself wins over one redirected to it");
+        } finally {
+            CollisionChannels.removeRedirects("estest");
+        }
+    }
+
     /** Unreal's rule for two sides: the weaker one. */
     @Test
     void twoSidesAgreeOnTheWeaker() {

@@ -5,6 +5,7 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -29,6 +30,12 @@ import java.util.Set;
  * — Unreal's order. A handler in between can end the pair (a pickup that removes what touched it):
  * the end then finds the count it takes back, and nothing was announced, so nothing is ended at
  * entity level either. Counting after the handlers left that pair counted for good.
+ *
+ * <p>⚠️ <b>And an End waits for its Begin to be told.</b> The same pickup ends the pair while the other
+ * volume, the bus and the entities have not yet heard it begin; told there and then, they would hear
+ * the End first and the Begin after — a coin they are inside of for good. So an End that arrives
+ * while its pair's Begin is being told is kept until the Begin has reached everybody
+ * ({@link #beginTelling}). Unreal tells it on the spot and has this ordering bug; stricter, on purpose.
  *
  * <p>One per level and side, kept by the level's {@link CollisionWorld}: a volume only ever holds a
  * pair while it is in that world.
@@ -115,6 +122,51 @@ public final class OverlapLedger {
             if (of.isEmpty()) {
                 pairs.remove(from);
             }
+        }
+    }
+
+    /** The two ends a pair joins, either way round: two volumes, or a volume and a body. By identity. */
+    record Ends(Object a, Object b) {
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof Ends other && (other.a == a && other.b == b || other.a == b && other.b == a);
+        }
+
+        @Override
+        public int hashCode() {
+            return System.identityHashCode(a) ^ System.identityHashCode(b);
+        }
+    }
+
+    /** Pairs whose Begin is being told, each with the End it is to wait for. */
+    private final Map<Ends, List<Runnable>> telling = new HashMap<>();
+
+    /**
+     * <b>A pair's Begin is being told</b>: should one of its listeners end the pair meanwhile — a coin
+     * that is picked up, a blade switched off — the End waits until every listener has heard the Begin,
+     * so nobody hears them the wrong way round.
+     *
+     * @return false when this pair is already being told — the outer telling owns it
+     */
+    boolean beginTelling(Ends ends) {
+        return telling.putIfAbsent(ends, new ArrayList<>(0)) == null;
+    }
+
+    /** Whether {@code end} has to wait for the pair's Begin; if so, it is kept and told afterwards. */
+    boolean holdEnd(Ends ends, Runnable end) {
+        List<Runnable> waiting = telling.get(ends);
+        if (waiting == null) {
+            return false;
+        }
+        waiting.add(end);
+        return true;
+    }
+
+    /** The Begin is told: now the End, if a listener brought one. */
+    void doneTelling(Ends ends) {
+        List<Runnable> waiting = telling.remove(ends);
+        if (waiting != null) {
+            waiting.forEach(Runnable::run);
         }
     }
 

@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfile;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.util.Subscription;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
@@ -217,8 +218,17 @@ public final class Body {
 
     // ---- the hot-path helpers the query layer uses: no view, no allocation ----
 
-    /** Whether this entity takes part in collision at all; a tree riding nothing has no switch to be off. */
+    /**
+     * Whether this entity takes part in collision at all; a tree riding nothing has no switch to be off.
+     *
+     * <p>⚠️ A spectator never does — its body nor the volumes it carries: vanilla leaves it out of every pick
+     * and every projectile ({@code EntitySelector.NO_SPECTATORS}, {@code Player.canBeHitByProjectile}), and one
+     * flying through a trigger opened pairs, took attack hits and turned up in Overlap Actors.
+     */
     public static boolean enabled(@Nullable Entity entity) {
+        if (entity != null && entity.isSpectator()) {
+            return false;
+        }
         BodyState state = entity != null && entity.hasData(ESAttachments.BODY) ? entity.getData(ESAttachments.BODY) : null;
         return state == null || state.collisionEnabled;
     }
@@ -236,6 +246,11 @@ public final class Body {
      * and {@code NoCollision} for the rest.
      */
     public static CollisionProfile profileOf(Entity entity) {
+        if (entity instanceof ColliderPartEntity) {
+            // a volume's stand-in in the entity scan, carrying its host's type: a data map naming that type
+            // met it as a second body the host's ignore did not leave out
+            return noCollision();
+        }
         String id = null;
         if (entity.hasData(ESAttachments.BODY)) {
             id = entity.getData(ESAttachments.BODY).profileOverride;
@@ -256,9 +271,16 @@ public final class Body {
         }
         CollisionProfile profile = CollisionProfiles.get(id);
         if (profile == null) {
-            profile = CollisionProfiles.get(CollisionProfiles.NO_COLLISION);
+            WarnOnce.warn("body-profile-" + id, "[es] {} is on collision profile '{}', which is not registered "
+                    + "— its body answers nothing. Registered: {}", entity.getType().getDescriptionId(), id,
+                    CollisionProfiles.ids());
+            profile = noCollision();
         }
         return profile;
+    }
+
+    private static CollisionProfile noCollision() {
+        return CollisionProfiles.get(CollisionProfiles.NO_COLLISION);
     }
 
     /**
@@ -267,18 +289,24 @@ public final class Body {
      * {@link #volumesChanged}) or the channel registry renumbers.
      */
     public static long volumeMask(Entity entity) {
-        BodyState state = liveVolumes(entity);
+        BodyState state = liveState(entity);
         return state == null ? 0L : state.volumeMask;
     }
 
     /** The object types this entity's live volumes are. */
     public static long volumeTypeMask(Entity entity) {
-        BodyState state = liveVolumes(entity);
+        BodyState state = liveState(entity);
         return state == null ? 0L : state.volumeTypeMask;
     }
 
+    /** This entity's live volumes — in the world, switched on. Cached with the masks; not to be changed. */
+    public static List<ColliderComponent> liveVolumes(Entity entity) {
+        BodyState state = liveState(entity);
+        return state == null ? List.of() : state.volumes;
+    }
+
     @Nullable
-    private static BodyState liveVolumes(Entity entity) {
+    private static BodyState liveState(Entity entity) {
         ESEntityRuntime runtime = ESEntityRuntime.of(entity);
         if (runtime == null) {
             return null;
@@ -313,6 +341,7 @@ public final class Body {
         state.volumeTypeMask = types;
         state.volumeTypes = typeBits;
         state.volumeAnswers = answers;
+        state.volumes = live.isEmpty() ? List.of() : List.copyOf(live);
         state.volumeMaskVersion = version;
         return state;
     }
@@ -326,7 +355,7 @@ public final class Body {
      */
     public static boolean answersByVolumes(Entity entity, String channel, long objectTypes) {
         long bit = CollisionChannels.bit(channel);
-        BodyState state = bit == 0L ? null : liveVolumes(entity);
+        BodyState state = bit == 0L ? null : liveState(entity);
         if (state == null || (state.volumeMask & bit) == 0L || (state.volumeTypeMask & objectTypes) == 0L) {
             return false;
         }

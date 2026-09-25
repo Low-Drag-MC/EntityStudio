@@ -175,6 +175,51 @@ public final class CollisionSettingsNodesGameTest {
         keep(model, off, "actorEnabled", EsCollisionNodes.GetActorEnableCollision.class, "enabled", y);
 
         y += 300f;
+        NodeModel actorIgnoreEvent = event(model, "actorIgnore", true, y);
+        NodeModel actorIgnore = GraphAuthoring.addNode(model, EsCollisionNodes.IgnoreActorWhenMoving.class,
+                new Vector2f(300, y));
+        GraphAuthoring.wire(model, actorIgnoreEvent, "next", actorIgnore, "trigger");
+        GraphAuthoring.wire(model, actorIgnoreEvent, EventParams.portId(0), actorIgnore, "actor");
+        NodeModel keptActors = keep(model, actorIgnore, "ignoredActors", EsCollisionNodes.GetMoveIgnoreActors.class,
+                "entities", y);
+        NodeModel clearActors = GraphAuthoring.addNode(model, EsCollisionNodes.ClearMoveIgnoreActors.class,
+                new Vector2f(1200, y));
+        GraphAuthoring.wire(model, keptActors, "next", clearActors, "trigger");
+        keep(model, clearActors, "actorsAfterClear", EsCollisionNodes.GetMoveIgnoreActors.class, "entities", y + 150f);
+
+        y += 450f;
+        NodeModel compIgnoreEvent = componentEvent(model, "compIgnore", y);
+        NodeModel compIgnore = GraphAuthoring.addNode(model, EsCollisionNodes.IgnoreComponentWhenMoving.class,
+                new Vector2f(300, y));
+        GraphAuthoring.wire(model, compIgnoreEvent, "next", compIgnore, "trigger");
+        GraphAuthoring.wire(model, compIgnoreEvent, EventParams.portId(0), compIgnore, "component");
+        NodeModel keptComps = keep(model, compIgnore, "ignoredComps", EsCollisionNodes.GetMoveIgnoreComponents.class,
+                "components", y);
+        NodeModel clearComps = GraphAuthoring.addNode(model, EsCollisionNodes.ClearMoveIgnoreComponents.class,
+                new Vector2f(1200, y));
+        GraphAuthoring.wire(model, keptComps, "next", clearComps, "trigger");
+        keep(model, clearComps, "compsAfterClear", EsCollisionNodes.GetMoveIgnoreComponents.class, "components",
+                y + 150f);
+
+        y += 450f;
+        NodeModel compInsideEvent = componentEvent(model, "compInside", y);
+        NodeModel isInside = GraphAuthoring.addNode(model, EsCollisionNodes.IsOverlappingComponent.class,
+                new Vector2f(300, y + 150f));
+        GraphAuthoring.wire(model, compInsideEvent, EventParams.portId(0), isInside, "component");
+        NodeModel keptInside = setFrom(model, "compInside", isInside, "inside", 600, y);
+        GraphAuthoring.wire(model, compInsideEvent, "next", keptInside, "trigger");
+        NodeModel comps = GraphAuthoring.addNode(model, EsCollisionNodes.GetOverlappingComponents.class,
+                new Vector2f(300, y + 300f));
+        GraphAuthoring.wire(model, keptInside, "next", setFrom(model, "compCount", comps, "count", 900, y), "trigger");
+
+        y += 450f;
+        NodeModel begin = GraphAuthoring.addNode(model, EsCollisionNodes.OnOverlapBegin.class, new Vector2f(0, y));
+        NodeModel keptOther = setFrom(model, "otherComp", begin, "otherComp", 300, y);
+        GraphAuthoring.wire(model, begin, "next", keptOther, "trigger");
+        GraphAuthoring.wire(model, keptOther, "next", setFrom(model, "overlapped", begin, "overlappedComponent", 600, y),
+                "trigger");
+
+        y += 300f;
         NodeModel bodyQuietEvent = event(model, "bodyQuiet", true, y);
         NodeModel bodyQuiet = GraphAuthoring.addNode(model, EsCollisionNodes.SetBodyGenerateOverlapEvents.class,
                 new Vector2f(300, y));
@@ -192,6 +237,16 @@ public final class CollisionSettingsNodesGameTest {
             GraphAuthoring.setOption(event, EventParams.OPTION, EventParams.write(List.of(
                     new EventParams.Param("actor", TypeHandleHelpers.fromType(Entity.class)))));
         }
+        return event;
+    }
+
+    /** A custom event with one ESComponent parameter. */
+    private static NodeModel componentEvent(CustomGraphModelImpl model, String name, float y) {
+        NodeModel event = GraphAuthoring.addNode(model, EsLatentNodes.CustomEvent.class, new Vector2f(0, y));
+        GraphAuthoring.setOption(event, "name", name);
+        GraphAuthoring.setOption(event, EventParams.OPTION, EventParams.write(List.of(
+                new EventParams.Param("component", TypeHandleHelpers.fromType(
+                        com.lowdragmc.entitystudio.runtime.prefab.ESComponent.class)))));
         return event;
     }
 
@@ -305,6 +360,58 @@ public final class CollisionSettingsNodesGameTest {
         assertTrue(helper, "the pair ended", !fixture.trigger().isOverlapping(fixture.victim()));
         frameThenTick(fixture.host());
         assertTrue(helper, "and stays ended", !fixture.trigger().isOverlapping(fixture.victim()));
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>Unreal's move-ignore lists and component overlaps, from a graph</b>: Get / Clear Move Ignore
+     * Actors, Ignore Component When Moving with Get / Clear Move Ignore Components, Is Overlapping Component
+     * and Get Overlapping Components — and an overlap entry's Other Comp, which is what they take.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theMoveIgnoreAndComponentNodesAnswer(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        Fixture fixture = fixture(helper);
+
+        // a lit blade on the pig: the trigger sees it, and it reports back — the only pair to begin now, the
+        // pig's body being in the trigger since the fixture
+        ColliderComponent blade = ColliderGameTest.mounted(helper, fixture.victim(), c -> {
+            c.setProfile(CollisionProfiles.ATTACK_VOLUME);
+            c.setGenerateOverlapEvents(true);   // a preset does not carry it; the Attack Volume factory would
+        });
+        var lease = blade.lease();
+        try {
+            for (int i = 0; i < 2; i++) {
+                frameThenTick(fixture.victim());
+                frameThenTick(fixture.host());
+            }
+            assertTrue(helper, "the trigger holds the blade: blade in world " + blade.isInWorld() + ", on "
+                    + blade.isCollisionEnabled() + ", reports " + blade.isGeneratingOverlapEvents() + "; trigger holds "
+                    + fixture.trigger().overlappingVolumes() + " / " + fixture.trigger().overlapping() + ", blade holds "
+                    + blade.overlappingVolumes(), fixture.trigger().isOverlapping(blade));
+            assertEq(helper, "On Component Begin Overlap handed the blade over as Other Comp", blade,
+                    fixture.read("otherComp"));
+            assertEq(helper, "and the trigger as Overlapped Component", fixture.trigger(), fixture.read("overlapped"));
+            fixture.call("compInside", blade);
+            assertEq(helper, "Is Overlapping Component says so", true, fixture.read("compInside"));
+            assertEq(helper, "Get Overlapping Components counts it", 1, fixture.read("compCount"));
+
+            fixture.call("compIgnore", blade);
+            assertEq(helper, "Ignore Component When Moving put it on the list", List.of(blade),
+                    fixture.read("ignoredComps"));
+            assertTrue(helper, "which ended the pair", !fixture.trigger().isOverlapping(blade));
+            assertEq(helper, "and Clear took it off", List.of(), fixture.read("compsAfterClear"));
+        } finally {
+            lease.close();
+        }
+
+        fixture.call("actorIgnore", fixture.victim());
+        assertEq(helper, "Get Move Ignore Actors lists the pig", List.of(fixture.victim()), fixture.read("ignoredActors"));
+        assertEq(helper, "and after Clear, nobody", List.of(), fixture.read("actorsAfterClear"));
         helper.succeed();
     }
 

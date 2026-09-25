@@ -159,6 +159,9 @@ public final class Box3DBackend implements CollisionBackend {
     /** How many worlds are open. Only for the message above, and for a test that makes several. */
     static int LIVE_WORLDS;
 
+    /** The smallest a volume's body is made, in blocks: under a millimetre, nothing an author meant. */
+    private static final float MIN_SIZE = 1.0E-3f;
+
     /** A query world: no gravity, no stepping, no sleeping, one thread. */
     private static final class Box3DWorld implements World {
 
@@ -224,10 +227,12 @@ public final class Box3DBackend implements CollisionBackend {
 
             B3Hull hull = null;
             B3Shape created;
+            // a body of no size is one no query can meet, and a hull of no size is not a hull
+            float radius = Math.max(MIN_SIZE, shape.radius);
             switch (shape.kind) {
                 case SPHERE -> {
                     B3Vec3 centre = new B3Vec3(0f, 0f, 0f);
-                    B3Sphere sphere = new B3Sphere(centre, shape.radius);
+                    B3Sphere sphere = new B3Sphere(centre, radius);
                     created = body.CreateSphereShape(shapeDef, sphere);
                     sphere.dispose();
                     centre.dispose();
@@ -237,7 +242,7 @@ public final class Box3DBackend implements CollisionBackend {
                     // the two segment ends
                     B3Vec3 bottom = new B3Vec3(0f, -shape.halfHeight, 0f);
                     B3Vec3 top = new B3Vec3(0f, shape.halfHeight, 0f);
-                    B3Capsule capsule = new B3Capsule(bottom, top, shape.radius);
+                    B3Capsule capsule = new B3Capsule(bottom, top, radius);
                     created = body.CreateCapsuleShape(shapeDef, capsule);
                     capsule.dispose();
                     top.dispose();
@@ -246,8 +251,8 @@ public final class Box3DBackend implements CollisionBackend {
                 case BOX -> {
                     // ⚠️ Box3D has no box primitive: a box is a hull, and a hull is a NEW_OBJECT
                     // that has to be destroyed with the body rather than rebuilt per tick.
-                    hull = B3Hull.CreateBox(shape.halfExtents.x, shape.halfExtents.y,
-                            shape.halfExtents.z);
+                    hull = B3Hull.CreateBox(Math.max(MIN_SIZE, shape.halfExtents.x),
+                            Math.max(MIN_SIZE, shape.halfExtents.y), Math.max(MIN_SIZE, shape.halfExtents.z));
                     created = body.CreateHullShape(shapeDef, hull);
                 }
                 default -> throw new IllegalStateException("unhandled shape " + shape.kind);
@@ -260,6 +265,8 @@ public final class Box3DBackend implements CollisionBackend {
             bodyDef.dispose();
 
             long shapeId = created.GetId();
+            // the wrapper is ours to free — the shape itself belongs to the body and goes with it
+            created.dispose();
             owners.put(shapeId, owner);
             Box3DBody handle = new Box3DBody(this, body, shapeId, hull);
             bodies.add(handle);

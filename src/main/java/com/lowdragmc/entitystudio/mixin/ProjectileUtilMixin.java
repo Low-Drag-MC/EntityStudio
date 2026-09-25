@@ -136,7 +136,7 @@ public class ProjectileUtilMixin {
                                             CallbackInfoReturnable<EntityHitResult> callback,
                                             float inflation) {
         boolean thrown = inflation >= 0f;
-        HitResult ours = VanillaHits.nearest(shooter, startVec, endVec, filter);
+        HitResult ours = VanillaHits.nearest(shooter, startVec, endVec, filter, thrown);
         EntityHitResult vanilla = callback.getReturnValue();
         if (ours != null && (vanilla == null || entitystudio$vanillaDistanceSqr(vanilla, startVec, endVec, inflation)
                 > startVec.distanceToSqr(ours.impactPoint()))) {

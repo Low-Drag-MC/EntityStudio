@@ -305,7 +305,10 @@ public final class EsCombatNodes {
         /** A registered damage type id; empty picks player/mob/generic from the attacker. */
         @InputPort
         public String damageType = "";
-        /** Vanilla melee knockback, away from the attacker. 0 for none; vanilla's own swing is about 0.4. */
+        /**
+         * Knockback <b>on top of</b> the damage's own: taking damage already pushes about 0.4 away from the
+         * attacker in vanilla, unless the damage type is tagged {@code minecraft:no_knockback}. 0 adds none.
+         */
         @InputPort
         public float knockback = 0f;
         /** Ignore Minecraft's ten-tick invulnerability window — see the class note. */

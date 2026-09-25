@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.combat;
 
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.BodyEvents;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
@@ -147,8 +148,15 @@ public final class DamageEvents {
             return amount;
         }
 
-        /** Changes what arrives — Minecraft's own event is given the new number. */
+        /**
+         * Changes what arrives — Minecraft's own event is given the new number. Not-a-number is refused:
+         * a health of NaN is a body that can never die.
+         */
         public void setAmount(float amount) {
+            if (Float.isNaN(amount)) {
+                WarnOnce.warn("damage-nan", "[es] a damage listener set the amount to not-a-number — ignored");
+                return;
+            }
             this.amount = amount;
         }
 

@@ -4,12 +4,12 @@ import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.combat.HitLedger;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
+import com.lowdragmc.entitystudio.runtime.collision.LoadedBlocks;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.world.phys.shapes.CollisionContext;
+import net.neoforged.neoforge.entity.PartEntity;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 
@@ -49,9 +49,9 @@ import java.util.List;
  * {@link #SUBSTEP_DEGREES} between the two samples is cut into as many casts, positions
  * interpolated and rotations slerped; the ledger makes sure a body met by two of them is one hit.
  *
- * <p>⚠️ Steady state — a tick in which nothing is met — allocates nothing: the samples, the
- * interpolated rotation and the query's own collector are all reused. Hits are rare, and a hit is
- * worth an object.
+ * <p>The window's own state is reused from tick to tick — the samples, the interpolated rotation and the
+ * query's collector. The casts themselves are the query layer's and allocate a little each (the query,
+ * its two ends, what it met); a hit is worth an object.
  */
 public final class AttackWindow {
 
@@ -222,11 +222,36 @@ public final class AttackWindow {
      * window ends — an interrupted montage included.
      */
     public void close() {
+        closed = true;
         releaseLeases();
         for (int i = 0; i < owned.size(); i++) {
             owned.get(i).discard();
         }
         owned.clear();
+    }
+
+    /**
+     * Set by {@link #close()}, and checked wherever a window does something: a listener told of one of
+     * its hits — or of its own volume's overlap — can close it from inside its own tick (a recoil that
+     * plays another montage, a body that leaves the world), and the rest of that tick must neither
+     * report more hits nor bring back a volume it has just discarded.
+     */
+    private boolean closed;
+
+    /** Whether {@link #close()} was called — a closed window swings nothing. */
+    public boolean isClosed() {
+        return closed;
+    }
+
+    /**
+     * Takes the volumes this window made for itself out of the world until its next tick places them again —
+     * for an attacker its level stopped tracking without removing it, which does not tick
+     * ({@link ColliderComponent#leaveWorld}).
+     */
+    public void leaveWorld() {
+        for (int i = 0; i < owned.size(); i++) {
+            owned.get(i).leaveWorld();
+        }
     }
 
     private void releaseLeases() {
@@ -240,15 +265,18 @@ public final class AttackWindow {
 
     /** Unreal's {@code NotifyTick}: {@code seconds} of window time, and one sweep per source. */
     public void tick(float seconds) {
+        if (closed) {
+            return;
+        }
         // the window's own volumes first: placed where their bone is now, and reporting overlaps like
         // any volume of the prefab — nothing else ticks them
-        for (int i = 0; i < owned.size(); i++) {
+        for (int i = 0; i < owned.size() && !closed; i++) {
             owned.get(i).updateTick(seconds);
         }
         ledger.advance(seconds);
         for (int i = 0; i < sources.size(); i++) {
             Tracked tracked = sources.get(i);
-            if (capped()) {
+            if (closed || capped()) {
                 return;
             }
             if (!tracked.primed) {
@@ -289,7 +317,7 @@ public final class AttackWindow {
         sightFrom = new Vec3(fromX, fromY, fromZ);
         for (int i = 0; i < sources.size(); i++) {
             Tracked tracked = sources.get(i);
-            if (capped()) {
+            if (closed || capped()) {
                 return;
             }
             if (!tracked.source.sample(current)) {
@@ -357,7 +385,7 @@ public final class AttackWindow {
     }
 
     private void prime(Tracked tracked) {
-        if (!tracked.source.sample(current)) {
+        if (closed || !tracked.source.sample(current)) {
             return;
         }
         query.asking(tracked.source.collider());
@@ -383,7 +411,7 @@ public final class AttackWindow {
         }
         int steps = substeps(from.rotation, current.rotation);
         float width = 1f / steps;
-        for (int k = 0; k < steps && !capped(); k++) {
+        for (int k = 0; k < steps && !capped() && !closed; k++) {
             double t0 = (double) k / steps;
             double t1 = (double) (k + 1) / steps;
             from.rotation.slerp(current.rotation, (float) t0, stepRotation);
@@ -425,16 +453,16 @@ public final class AttackWindow {
      * @param fractionScale  how much of it this query covered
      */
     private void report(List<HitResult> results, Tracked tracked, float fractionOffset, float fractionScale) {
-        for (int i = 0; i < results.size(); i++) {
+        for (int i = 0; i < results.size() && !closed; i++) {
             HitResult result = results.get(i);
             if (result.isBlock()) {
                 continue;   // a wall stops the sweep (the query cut the list there) and is nobody to hit
             }
-            // the target is the body; a volume on a tree riding nothing is its own target
-            Object target = result.entity() != null ? result.entity() : result.volume();
+            Object target = targetOf(result);
             if (target == null) {
                 continue;
             }
+            result = shieldIfAsSoon(results, i, target);
             // before the ledger: a body behind a wall this tick is not hit, and may be hit next tick
             // when the blade comes round the corner
             if (lineOfSight && !seen(result)) {
@@ -447,6 +475,46 @@ public final class AttackWindow {
             sink.onHit(new Hit(result, info, tracked.source.collider(), tracked.source.bone(),
                     fractionOffset + result.time() * fractionScale, first));
         }
+    }
+
+    /**
+     * <b>The part of one target this query's hit on it counts as</b> — the first met, unless one of the
+     * target's parts that blocks (a shield) was met no later: then the blow landed on the shield.
+     *
+     * <p>⚠️ Only the first result per target is admitted to the ledger, and at one instant the query
+     * puts an overlap before a block — so a blade meeting a guard's chest and shield together, or
+     * starting inside both, was "not blocked" or "blocked" by nothing but the order the parts came back
+     * in. A shield at the same instant as the chest is in front of it.
+     */
+    private static HitResult shieldIfAsSoon(List<HitResult> results, int first, Object target) {
+        HitResult earliest = results.get(first);
+        if (earliest.blocking()) {
+            return earliest;
+        }
+        for (int j = first + 1; j < results.size(); j++) {
+            HitResult other = results.get(j);
+            if (other.time() > earliest.time() + 1.0E-6f) {
+                break;
+            }
+            if (targetOf(other) == target && other.blocking()) {
+                return other;
+            }
+        }
+        return earliest;
+    }
+
+    /**
+     * Who a result counts against in the ledger: the entity — the one a vanilla part belongs to, so a
+     * blade through a dragon's head and neck is one hit on the dragon and not one per part — or, for a
+     * volume on a tree riding nothing, the volume itself.
+     */
+    @Nullable
+    private static Object targetOf(HitResult result) {
+        Entity entity = result.entity();
+        if (entity instanceof PartEntity<?> part) {
+            return part.getParent();
+        }
+        return entity != null ? entity : result.volume();
     }
 
     /**
@@ -485,8 +553,7 @@ public final class AttackWindow {
         if (length < 1.0E-6) {
             return true;
         }
-        BlockHitResult wall = level.clip(new ClipContext(from, to, ClipContext.Block.COLLIDER,
-                ClipContext.Fluid.NONE, CollisionContext.empty()));
+        BlockHitResult wall = new LoadedBlocks(level).clip(from, to);
         return wall.getType() != net.minecraft.world.phys.HitResult.Type.BLOCK
                 || from.distanceTo(wall.getLocation()) >= length - SIGHT_SLACK;
     }

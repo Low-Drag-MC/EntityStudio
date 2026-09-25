@@ -507,6 +507,46 @@ public final class CollisionQueryGameTest {
         helper.succeed();
     }
 
+    /**
+     * ⭐ <b>A shape edited in place is the shape in the world</b> — {@code shape()} is the component's to be
+     * edited, and the volume is made again at the next tick from what it now says.
+     *
+     * <p>⚠️ The volume was keyed on its filter and scale and never on its shape: an edited radius was the
+     * one its own queries asked with, while everything else met the old one.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void anEditedShapeIsTheShapeInTheWorld(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        CollisionProfiles.bootstrap();
+        ESGameTestHelpers.buildFloor(helper);
+        Pig body = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        var tree = MoverPrefabs.giveBody(body, () -> {
+            var root = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("body");
+            var carrier = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("Ball");
+            carrier.transform().localPosition(0f, 1f, 0f);
+            carrier.addComponent(ColliderComponent.hurtBox(EsShape.sphere(0.4f)));
+            root.addChild(carrier);
+            return root;
+        });
+        assertTrue(helper, "the tree built", tree != null);
+        ColliderComponent ball = tree.root().getComponentInChildren(ColliderComponent.class);
+        ESGameTestHelpers.tick(body);
+        ESGameTestHelpers.tick(body);
+        Vec3 justOutside = new Vec3(body.getX() + 0.6, body.getY() + 1.0, body.getZ());
+        EsShape probe = EsShape.sphere(0.05f);
+        assertTrue(helper, "nothing is there at a radius of 0.4", volumesAt(body, probe, justOutside).isEmpty());
+
+        ball.shape().radius = 0.8f;
+        ESGameTestHelpers.tick(body);
+        assertTrue(helper, "edited to 0.8, the volume reaches out there",
+                volumesAt(body, probe, justOutside).stream().anyMatch(r -> r.volume() == ball));
+        helper.succeed();
+    }
+
     /** Volumes only: this is about the volume's size, and the pig's own box is not the question. */
     private static List<OverlapResult> volumesAt(Entity body, EsShape probe, Vec3 at) {
         return Collision.overlap(body.level(), probe, UPRIGHT, at).byChannel(CollisionChannels.ATTACK_ID)
@@ -882,6 +922,350 @@ public final class CollisionQueryGameTest {
         knife.ignoreWhenOverlapping(target, false);
         assertTrue(helper, "and told to see it again, it does",
                 Collision.sweepVolume(knife, above, through).multi().stream().anyMatch(h -> h.entity() == target));
+        helper.succeed();
+    }
+
+    // ---- the review round (2026-09-25) ----
+
+    /**
+     * ⭐⭐ <b>A ray's normal on a volume is the surface's</b> — Unreal's line trace: {@code Normal} is the
+     * {@code ImpactNormal} and {@code Location} the {@code ImpactPoint} ({@code HitResult.h:40, :56}).
+     *
+     * <p>⚠️⚠️ It used to be the direction between the location, worked out in doubles, and the backend's
+     * point, a float measured from an origin up to a thousand blocks off: the float noise between the two.
+     * Straight down onto a sphere, this very scene read (0, ±1, 0) at random.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aRaysNormalOnAVolumeIsItsSurfaces(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        Stack stack = stacked(helper);
+        HitResult hit = fromAbove(stack, null).get(0);
+        assertEq(helper, "the high sphere is met first", stack.high(), hit.volume());
+        assertTrue(helper, "facing straight up, off its top: " + hit.normal(), hit.normal().y > 0.9999f);
+        assertTrue(helper, "the normal is the impact normal", hit.normal().distance(hit.impactNormal()) < 1.0E-6f);
+        assertTrue(helper, "and the location the impact point",
+                hit.location().distanceTo(hit.impactPoint()) < 1.0E-9);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐⭐ <b>Initial overlaps, as Unreal's three questions treat them</b> ({@code SceneQuery.cpp:390–409},
+     * {@code CollisionQueryFilterCallback.cpp:211–227}): a sweep's multi goes on past a blocker it starts
+     * inside, a sweep's test does not count one, a sweep's single does whatever it was told about initial
+     * overlaps — and a ray stops at one, every question.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void initialOverlapsAreAnsweredAsUnrealDoes(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        Stack stack = stacked(helper);
+        stack.high().setResponse(CollisionChannels.ATTACK_ID, ChannelResponse.BLOCK);
+        ESGameTestHelpers.tick(stack.body());
+        Pig body = stack.body();
+        Vec3 inside = new Vec3(body.getX(), body.getY() + 3.0, body.getZ());
+        Vec3 below = new Vec3(body.getX(), body.getY() + 0.2, body.getZ());
+        EsShape bead = EsShape.sphere(0.1f);
+        java.util.function.Supplier<TraceQuery> sweep = () -> Collision.sweep(body.level(), bead, UPRIGHT, inside, below)
+                .byChannel(CollisionChannels.ATTACK_ID).world(false).filter(entity -> entity == body);
+
+        List<HitResult> multi = sweep.get().multi();
+        assertEq(helper, "a sweep's multi reports the blocker it starts in, and goes on: " + multi, 2, multi.size());
+        assertTrue(helper, "the first, blocking and starting penetrating",
+                multi.get(0).volume() == stack.high() && multi.get(0).blocking() && multi.get(0).startPenetrating());
+        assertEq(helper, "then the one below", stack.low(), multi.get(1).volume());
+        assertTrue(helper, "its test does not count what it starts in", !sweep.get().test());
+        assertEq(helper, "its single does", stack.high(), sweep.get().single().volume());
+        assertEq(helper, "even told not to find initial overlaps — Unreal's single never asks",
+                stack.high(), sweep.get().findInitialOverlaps(false).single().volume());
+        assertTrue(helper, "while its multi, told so, leaves it out",
+                sweep.get().findInitialOverlaps(false).multi().stream().noneMatch(hit -> hit.volume() == stack.high()));
+
+        stack.low().setResponse(CollisionChannels.ATTACK_ID, ChannelResponse.BLOCK);
+        ESGameTestHelpers.tick(body);
+        assertTrue(helper, "a blocker it travels into is a test's answer", sweep.get().test());
+
+        List<HitResult> ray = down(body, 3.0, 0.2).world(false).filter(entity -> entity == body).multi();
+        assertEq(helper, "a ray stops at the blocker it starts in: " + ray, 1, ray.size());
+        assertTrue(helper, "and its test counts it",
+                down(body, 3.0, 0.2).world(false).filter(entity -> entity == body).test());
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>A sweep setting off beside a body has not started inside it</b> — the capsule is half a block
+     * from the pig, inside the box grown by its bounding radius and not touching it.
+     *
+     * <p>⚠️⚠️ That grown box was answered as "starts inside": moving through the pig, it was an initial
+     * overlap and dropped with {@code findInitialOverlaps(false)}; moving away, it hit the pig at time zero.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aSweepSettingOffBesideABodyHasNotStartedInIt(GameTestHelper helper) {
+        CollisionProfiles.bootstrap();
+        ESGameTestHelpers.buildFloor(helper);
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        var box = pig.getBoundingBox();
+        double y = (box.minY + box.maxY) / 2;
+        double z = (box.minZ + box.maxZ) / 2;
+        Vec3 beside = new Vec3(box.maxX + 0.5, y, z);
+        EsShape capsule = EsShape.capsule(0.1f, 0.8f);
+        java.util.function.BiFunction<Vec3, Vec3, TraceQuery> sweep = (from, to) -> Collision.sweep(pig.level(), capsule,
+                UPRIGHT, from, to).byChannel(CollisionChannels.ATTACK_ID).world(false).filter(entity -> entity == pig);
+
+        assertTrue(helper, "moving away, it meets nothing",
+                sweep.apply(beside, beside.add(2.0, 0.0, 0.0)).multi().isEmpty());
+        List<HitResult> through = sweep.apply(beside, beside.add(-3.0, 0.0, 0.0)).multi();
+        assertEq(helper, "moving through, it meets the pig: " + through, 1, through.size());
+        HitResult hit = through.get(0);
+        assertTrue(helper, "not at the start, and not as starting inside: " + hit.time(),
+                hit.time() > 0.05f && !hit.startPenetrating());
+        assertEq(helper, "where the capsule's side reaches the box", box.maxX + 0.1, hit.location().x, 0.02);
+        assertEq(helper, "and told not to find initial overlaps, it still meets it", 1,
+                sweep.apply(beside, beside.add(-3.0, 0.0, 0.0)).findInitialOverlaps(false).multi().size());
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>A filter that asks a question of its own does not cut the cast short</b>.
+     *
+     * <p>⚠️⚠️ The filter used to run inside the native cast. A line of sight asked from it re-aimed the
+     * backend's one cast callback, and the outer cast saw no volume after the first it filtered.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aFilterThatAsksAQuestionDoesNotCutTheCast(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        Stack stack = stacked(helper);
+        Pig body = stack.body();
+        List<HitResult> hits = down(body, 5.0, 0.2).world(false).filter(entity -> {
+            Collision.trace(body.level(), new Vec3(body.getX(), body.getY() + 6.0, body.getZ()),
+                    new Vec3(body.getX(), body.getY() + 0.1, body.getZ())).byChannel(CollisionChannels.ATTACK_ID)
+                    .world(false).multi();
+            return entity == body;
+        }).multi();
+        assertEq(helper, "both volumes, as without the filter's question: " + hits, 2, hits.size());
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>Precise first steps aside only for volumes the query would really meet</b> (doc 41 §3.4) — as
+     * this query asks them: left out ({@code volumes(false)}, {@code ignoreVolumes}), or the very volume
+     * asking, the body is met instead.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyStepsAsideOnlyForVolumesTheQueryMeets(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        Stack stack = stacked(helper);
+        Pig body = stack.body();
+        assertTrue(helper, "asked with volumes, the body steps aside",
+                fromAbove(stack, null).stream().noneMatch(HitResult::isBody));
+        List<HitResult> noVolumes = down(body, 5.0, 0.2).world(false).volumes(false).filter(e -> e == body).multi();
+        assertTrue(helper, "leaving volumes out, the body is met: " + noVolumes,
+                noVolumes.size() == 1 && noVolumes.get(0).isBody());
+        List<HitResult> ignored = down(body, 5.0, 0.2).world(false).ignoreVolumes(stack.high(), stack.low())
+                .filter(e -> e == body).multi();
+        assertTrue(helper, "ignoring both volumes, the body is met: " + ignored,
+                ignored.size() == 1 && ignored.get(0).isBody());
+
+        ESGameTestHelpers.buildFloor(helper);
+        Pig lone = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
+        ColliderComponent only = ColliderGameTest.mounted(helper, lone, c -> c.setProfile(CollisionProfiles.OVERLAP_ALL));
+        ESGameTestHelpers.tick(lone);
+        ESGameTestHelpers.tick(lone);
+        assertTrue(helper, "a volume asking about its own body finds it — it is its body's only volume",
+                Collision.overlapVolume(only).world(false).filter(e -> e == lone).multi().stream()
+                        .anyMatch(found -> found.isBody() && found.entity() == lone));
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>A query at nowhere meets nothing and moves nothing</b> — a not-a-number point, an infinite end.
+     *
+     * <p>⚠️⚠️ The first thing placed in an empty world sets its origin; a NaN there stayed while anything was
+     * in the world, and every collider after it came out not-a-number and switched itself off.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aQueryAtNowhereMeetsNothing(GameTestHelper helper) {
+        CollisionProfiles.bootstrap();
+        ESGameTestHelpers.buildFloor(helper);
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        var level = pig.level();
+        Vec3 here = pig.getBoundingBox().getCenter();
+        assertTrue(helper, "an overlap at not-a-number meets nothing",
+                Collision.overlap(level, EsShape.sphere(1f), UPRIGHT, new Vec3(Double.NaN, here.y, here.z)).multi().isEmpty());
+        assertTrue(helper, "nor does a trace to infinity",
+                Collision.trace(level, here, new Vec3(Double.POSITIVE_INFINITY, here.y, here.z)).multi().isEmpty());
+        CollisionWorld world = CollisionWorld.of(level);
+        double originX = world.originX();
+        assertTrue(helper, "and not-a-number never becomes the origin", !world.anchorNear(Double.NaN, 0, 0));
+        assertEq(helper, "which stays where it was", originX, world.originX(), 0.0);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>Blocks are asked without loading anything, and without end</b>.
+     *
+     * <p>⚠️⚠️ A trace used {@code Level.clip}, which on a server loads — and generates — every chunk it
+     * crosses; an overlap far outside the world's height ran a loop whose bound had overflowed an
+     * {@code int}, forever.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void blocksAreAskedWithoutLoadingAChunk(GameTestHelper helper) {
+        CollisionProfiles.bootstrap();
+        ESGameTestHelpers.buildFloor(helper);
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        var level = helper.getLevel();
+        Vec3 here = pig.getBoundingBox().getCenter();
+        Vec3 far = here.add(2000.0, 0.0, 0.0);
+        int farX = net.minecraft.core.SectionPos.blockToSectionCoord(far.x);
+        int farZ = net.minecraft.core.SectionPos.blockToSectionCoord(far.z);
+        assertTrue(helper, "the far chunk is not loaded to begin with",
+                !level.getChunkSource().hasChunk(farX, farZ));
+        Collision.trace(level, here, far).byChannel(CollisionChannels.VISIBILITY_ID).bodies(false).volumes(false).multi();
+        assertTrue(helper, "and a trace out to it has not loaded it", !level.getChunkSource().hasChunk(farX, farZ));
+
+        assertTrue(helper, "an overlap three billion blocks up answers, and meets nothing",
+                Collision.overlap(level, EsShape.sphere(1f), UPRIGHT, new Vec3(here.x, 3.0E9, here.z)).multi().isEmpty());
+        assertTrue(helper, "nor three billion blocks out",
+                Collision.overlap(level, EsShape.sphere(1f), UPRIGHT, new Vec3(3.0E9, here.y, here.z)).multi().isEmpty());
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>A name nothing registered finds nothing</b> — not even a body whose table answers every channel.
+     *
+     * <p>⚠️ The body's table answered the unknown name with its {@code *} row, and a typo in a channel found
+     * every body on {@code OverlapAll}.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void anUnknownChannelFindsNothing(GameTestHelper helper) {
+        CollisionProfiles.bootstrap();
+        ESGameTestHelpers.buildFloor(helper);
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        Body.of(pig).setProfile(CollisionProfiles.OVERLAP_ALL);
+        try {
+            assertTrue(helper, "a known channel meets the pig — on " + Body.profileOf(pig).id() + ", alive "
+                            + pig.isAlive() + ", at " + pig.position() + ", the ray meeting "
+                            + down(pig, 5.0, 0.2).world(false).multi(),
+                    !down(pig, 5.0, 0.2).world(false).filter(e -> e == pig).multi().isEmpty());
+            assertTrue(helper, "an unknown channel does not",
+                    down(pig, 5.0, 0.2).byChannel("es:no_such_channel").filter(e -> e == pig).multi().isEmpty());
+            assertTrue(helper, "nor an unknown profile",
+                    down(pig, 5.0, 0.2).byProfile("es:no_such_profile").filter(e -> e == pig).multi().isEmpty());
+        } finally {
+            Body.of(pig).setProfile(null);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>An object-type query finds a volume that ignores every channel</b> — it asks what a volume is,
+     * never what it answers, as Unreal's does.
+     *
+     * <p>⚠️ Such a volume had no bit in its native mask, and Box3D wants one either way.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void anObjectTypeQueryFindsAVolumeThatAnswersNothing(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        Stack stack = stacked(helper);
+        stack.high().setResponseToAll(ChannelResponse.IGNORE);
+        ESGameTestHelpers.tick(stack.body());
+        Pig body = stack.body();
+        List<HitResult> byType = Collision.trace(body.level(), new Vec3(body.getX(), body.getY() + 5.0, body.getZ()),
+                new Vec3(body.getX(), body.getY() + 0.2, body.getZ())).byObjectTypes(CollisionChannels.HURT_ID)
+                .world(false).multi();
+        assertTrue(helper, "the volume answering nothing is found as what it is: " + byType,
+                byType.stream().anyMatch(hit -> hit.volume() == stack.high()));
+        assertTrue(helper, "while a channel query passes it by",
+                fromAbove(stack, null).stream().noneMatch(hit -> hit.volume() == stack.high()));
+        helper.succeed();
+    }
+
+    /** ⭐ <b>A box with a negative half extent is the same box</b> — a pin can hand one in; sizes are sizes. */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aBoxWithANegativeHalfExtentIsTheSameBox(GameTestHelper helper) {
+        CollisionProfiles.bootstrap();
+        ESGameTestHelpers.buildFloor(helper);
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        Vec3 centre = pig.getBoundingBox().getCenter();
+        assertTrue(helper, "a box of -0.5 on every side overlaps the pig it is centred on",
+                Collision.overlap(pig.level(), EsShape.box(-0.5f, -0.5f, -0.5f), UPRIGHT, centre)
+                        .byChannel(CollisionChannels.ATTACK_ID).world(false).filter(e -> e == pig).multi().stream()
+                        .anyMatch(found -> found.entity() == pig));
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>A ray that starts inside a block meets it where it starts, facing back</b> — the initial overlap,
+     * as for a volume, where vanilla's clip reports it a thousandth of the way along facing an axis. And a ray
+     * of no length meets nothing at all, as Unreal traces none ({@code SceneQuery.cpp:512–515}).
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aRayStartingInABlockMeetsItWhereItStarts(GameTestHelper helper) {
+        CollisionProfiles.bootstrap();
+        ESGameTestHelpers.buildFloor(helper);
+        BlockPos stone = new BlockPos(4, 5, 4);
+        helper.setBlock(stone, Blocks.STONE);
+        Vec3 inside = Vec3.atCenterOf(helper.absolutePos(stone));
+        Vec3 out = inside.add(0.0, 3.0, 0.0);
+        List<HitResult> hits = Collision.trace(helper.getLevel(), inside, out).byChannel(CollisionChannels.ATTACK_ID)
+                .bodies(false).volumes(false).multi();
+        assertEq(helper, "the stone is met: " + hits, 1, hits.size());
+        HitResult hit = hits.get(0);
+        assertTrue(helper, "at time zero, starting inside it", hit.time() == 0f && hit.startPenetrating());
+        assertTrue(helper, "where the ray starts", hit.location().distanceTo(inside) < 1.0E-9);
+        assertTrue(helper, "facing back down the ray: " + hit.normal(), hit.normal().y < -0.999f);
+        assertTrue(helper, "a ray of no length meets nothing, the block it stands in included",
+                Collision.trace(helper.getLevel(), inside, inside).byChannel(CollisionChannels.ATTACK_ID).multi().isEmpty());
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>A dying body's volumes are out of every query</b>, as its box already was.
+     *
+     * <p>⚠️ Through the twenty ticks of a death, a mob's hurt boxes still took a cleave's hits, its grabs and
+     * its radial damage.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aDyingBodysVolumesAreMetByNothing(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        Stack stack = stacked(helper);
+        Pig body = stack.body();
+        assertEq(helper, "alive, both volumes are met", 2, fromAbove(stack, null).size());
+        float health = body.getHealth();
+        body.setHealth(0f);
+        try {
+            assertTrue(helper, "dying, neither is", fromAbove(stack, null).isEmpty());
+        } finally {
+            body.setHealth(health);
+        }
         helper.succeed();
     }
 }

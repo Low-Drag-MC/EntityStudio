@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.runtime.collision;
 import com.lowdragmc.entitystudio.EntityStudio;
 
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -53,11 +52,13 @@ final class Box3DNatives {
             return false;
         }
         try {
-            Path dir = Files.createTempDirectory("es-box3d");
-            dir.toFile().deleteOnExit();
+            byte[][] libraries = {read("runtime" + suffix), read("box3d" + suffix)};
+            String[] names = {found("runtime" + suffix), found("box3d" + suffix)};
+            Path dir = sharedDirectory(libraries);
+            sweepOldDirectories(dir);
             // runtime first: box3d is linked against jParser's glue
-            loadThroughTheBinding(extract(dir, "runtime" + suffix));
-            loadThroughTheBinding(extract(dir, "box3d" + suffix));
+            loadThroughTheBinding(place(dir, names[0], libraries[0]));
+            loadThroughTheBinding(place(dir, names[1], libraries[1]));
             loaded = true;
         } catch (Throwable t) {
             // Throwable, because UnsatisfiedLinkError is an Error and is the likely one
@@ -144,30 +145,99 @@ final class Box3DNatives {
     }
 
     /**
-     * Copies one library out of the jars and onto disk.
+     * One library's bytes, out of the jars.
      *
      * <p>⚠️ {@code ClassLoader}, not {@code Class} — see the class note. The prefixed name is tried
      * first because that is what a non-Windows build is called ({@code libbox3d64.so}); the plain
      * one is the Windows shape.
      */
-    private static Path extract(Path dir, String name) throws Exception {
+    private static byte[] read(String name) throws Exception {
         ClassLoader loader = Box3DNatives.class.getClassLoader();
-        String prefixed = "lib" + name;
-        InputStream in = loader.getResourceAsStream(prefixed);
-        String found = prefixed;
+        InputStream in = loader.getResourceAsStream(found(name));
         if (in == null) {
-            in = loader.getResourceAsStream(name);
-            found = name;
-        }
-        if (in == null) {
-            throw new IllegalStateException("neither '" + prefixed + "' nor '" + name
+            throw new IllegalStateException("neither 'lib" + name + "' nor '" + name
                     + "' is on the classpath — the platform artifact is missing from the build");
         }
-        Path target = dir.resolve(found);
-        try (InputStream stream = in; OutputStream out = Files.newOutputStream(target)) {
-            stream.transferTo(out);
+        try (InputStream stream = in) {
+            return stream.readAllBytes();
         }
-        target.toFile().deleteOnExit();
+    }
+
+    /** Which of the two names the library goes by on this classpath. */
+    private static String found(String name) {
+        return Box3DNatives.class.getClassLoader().getResource("lib" + name) != null ? "lib" + name : name;
+    }
+
+    /**
+     * <b>One directory per build of the libraries, shared by every launch</b> — named by a hash of
+     * their bytes, so a launch finds the copy the last one wrote instead of writing its own.
+     *
+     * <p>⚠️⚠️ It used to be a fresh temporary directory per launch, deleted on exit — and Windows does
+     * not delete a library a process has loaded, so every launch left two megabytes behind:
+     * 4 245 directories, 8.7 GB, on the machine this was written on.
+     */
+    private static Path sharedDirectory(byte[][] libraries) throws Exception {
+        java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+        for (byte[] library : libraries) {
+            digest.update(library);
+        }
+        String hash = java.util.HexFormat.of().formatHex(digest.digest(), 0, 8);
+        Path dir = Path.of(System.getProperty("java.io.tmpdir")).resolve(DIRECTORY + hash);
+        Files.createDirectories(dir);
+        return dir;
+    }
+
+    private static final String DIRECTORY = "es-box3d-";
+
+    /**
+     * Writes one library into the shared directory unless an intact copy is there already — through a
+     * temporary file and a move, so two launches writing at once never leave a half-written library,
+     * and a copy another process has loaded (which Windows will not let anybody replace) is used as is.
+     */
+    private static Path place(Path dir, String name, byte[] library) throws Exception {
+        Path target = dir.resolve(name);
+        if (Files.isRegularFile(target) && Files.size(target) == library.length) {
+            return target;
+        }
+        Path partial = Files.createTempFile(dir, name, ".part");
+        try {
+            Files.write(partial, library);
+            Files.move(partial, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (java.io.IOException e) {
+            if (!(Files.isRegularFile(target) && Files.size(target) == library.length)) {
+                throw e;
+            }
+        } finally {
+            Files.deleteIfExists(partial);
+        }
         return target;
+    }
+
+    /**
+     * Clears away the per-launch copies earlier builds left, best effort: a copy a running process has
+     * loaded cannot be deleted on Windows and is skipped, and one younger than an hour is left alone in
+     * case an older build is extracting into it right now.
+     */
+    private static void sweepOldDirectories(Path keep) {
+        long cutoff = System.currentTimeMillis() - 3_600_000L;
+        try (var entries = Files.newDirectoryStream(keep.getParent(), "es-box3d*")) {
+            for (Path dir : entries) {
+                if (dir.equals(keep) || !Files.isDirectory(dir)
+                        || dir.getFileName().toString().startsWith(DIRECTORY)
+                        || Files.getLastModifiedTime(dir).toMillis() > cutoff) {
+                    continue;
+                }
+                try (var files = Files.list(dir)) {
+                    for (Path file : (Iterable<Path>) files::iterator) {
+                        Files.deleteIfExists(file);
+                    }
+                    Files.deleteIfExists(dir);
+                } catch (Exception ignored) {
+                    // loaded by a process still running: its turn comes after it exits
+                }
+            }
+        } catch (Exception e) {
+            EntityStudio.LOGGER.debug("[es] could not sweep old Box3D copies", e);
+        }
     }
 }

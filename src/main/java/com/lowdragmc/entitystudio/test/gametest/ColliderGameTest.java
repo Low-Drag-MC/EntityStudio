@@ -985,4 +985,178 @@ public final class ColliderGameTest {
         }
         helper.succeed();
     }
+
+    // ---- the review round (2026-09-25) ----
+
+    /**
+     * ⭐⭐ <b>A level's world made again takes its volumes in</b> — what switching the backend does to a live
+     * level. The new world counts its origin's generations from the start, as the old one did.
+     *
+     * <p>⚠️⚠️ Matched by level and generation, a collider kept the closed world's volume, called itself in
+     * the world — so its body stepped aside, precise first — and could be found by nothing.
+     */
+    @GameTest(template = "empty", batch = "collider_world_swap")
+    @PrefixGameTestTemplate(false)
+    public static void aWorldMadeAgainTakesItsVolumesIn(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        CollisionChannels.bootstrap();
+        var nether = helper.getLevel().getServer().getLevel(net.minecraft.world.level.Level.NETHER);
+        assertTrue(helper, "the server has a Nether", nether != null);
+        CollisionWorld.unload(nether);
+        // ⚠️ an empty world is the one whose origin moves — to wherever it is next asked about, which
+        // must never be not-a-number: it would stay while anything was in the world, and put all of it nowhere
+        assertTrue(helper, "an empty world takes no origin from not-a-number",
+                !CollisionWorld.of(nether).anchorNear(Double.NaN, 64.0, 0.0));
+        Pig pig = net.minecraft.world.entity.EntityType.PIG.create(nether);
+        try {
+            assertTrue(helper, "a pig could be made", pig != null);
+            pig.setNoGravity(true);
+            pig.moveTo(8.5, 200.0, 8.5, 0f, 0f);
+            var tree = MoverPrefabs.giveBody(pig, () -> {
+                ESObject root = new ESObject("body");
+                ESObject carrier = new ESObject("HurtBox");
+                ColliderComponent collider = ColliderComponent.hurtBox(EsShape.sphere(0.5f));
+                collider.offset().set(0f, 1f, 0f);
+                carrier.addComponent(collider);
+                root.addChild(carrier);
+                return root;
+            });
+            assertTrue(helper, "the body was built", tree != null);
+            ColliderComponent volume = tree.root().getComponentInChildren(ColliderComponent.class);
+            ESGameTestHelpers.tick(pig);
+            ESGameTestHelpers.tick(pig);
+            CollisionWorld first = CollisionWorld.existing(nether);
+            assertEq(helper, "it is in the Nether's world", volume, rayAt(pig, 1.0, ANY, hurt()));
+
+            CollisionWorld.unload(nether);
+            ESGameTestHelpers.tick(pig);
+            assertTrue(helper, "a new world was made", CollisionWorld.existing(nether) != null
+                    && CollisionWorld.existing(nether) != first);
+            assertEq(helper, "and the volume is in it, to be found", volume, rayAt(pig, 1.0, ANY, hurt()));
+        } finally {
+            if (pig != null) {
+                pig.discard();
+            }
+            CollisionWorld.unload(nether);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>A switched-off component asked a question stays out of the world</b>.
+     *
+     * <p>⚠️⚠️ A query aimed at a volume places it first, and that used to bring a disabled component's volume
+     * back — where nothing ticked it again, so it stayed there for triggers to pair with for good.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aDisabledColliderAskedAQuestionStaysOut(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        ColliderComponent collider = mounted(helper, pig, c -> {
+        });
+        ESGameTestHelpers.tick(pig);
+        ESGameTestHelpers.tick(pig);
+        assertEq(helper, "it is found to begin with", collider, rayAt(pig, 1.0, ANY, hurt()));
+        int volumes = CollisionWorld.existing(pig.level()).census().volumes();
+
+        collider.setEnabled(false);
+        Collision.overlapVolume(collider).multi();
+        Collision.sweepVolume(collider, pig.position(), pig.position().add(0.0, 1.0, 0.0)).multi();
+        assertTrue(helper, "asked two questions, it did not come back", !collider.isInWorld()
+                && rayAt(pig, 1.0, ANY, hurt()) == null);
+        assertEq(helper, "and the world holds one volume fewer", volumes - 1,
+                CollisionWorld.existing(pig.level()).census().volumes());
+
+        collider.setEnabled(true);
+        ESGameTestHelpers.tick(pig);
+        assertEq(helper, "enabled again, it is back", collider, rayAt(pig, 1.0, ANY, hurt()));
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>A profile set while a window borrows the volume wins over the borrow</b> — its switch is written,
+     * as {@code Set Collision Enabled} writes it. A blade given NoCollision mid-swing used to keep hitting
+     * until the window ended, while its profile already said NoCollision.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aProfileSetDuringABorrowWinsOverIt(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        ColliderComponent blade = mounted(helper, pig, c -> c.setProfile(CollisionProfiles.ATTACK_VOLUME));
+        CollisionLease lease = blade.lease();
+        try {
+            ESGameTestHelpers.tick(pig);
+            assertTrue(helper, "borrowed, it is on", blade.isCollisionEnabled() && blade.isInWorld());
+            blade.setProfile(CollisionProfiles.NO_COLLISION);
+            assertTrue(helper, "on NoCollision it is off at once, the borrow notwithstanding",
+                    !blade.isCollisionEnabled() && !blade.isInWorld());
+        } finally {
+            lease.close();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>A profile nothing registered makes the volume Custom</b> and changes no value — Unreal's
+     * {@code InvalidateCollisionProfileName} ({@code BodyInstance.cpp:4508–4512}). Kept as a name, it read
+     * back as a preset that had applied nothing.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void anUnknownProfileMakesTheVolumeCustom(GameTestHelper helper) {
+        CollisionProfiles.bootstrap();
+        ColliderComponent volume = ColliderComponent.hurtBox(EsShape.sphere(0.5f));
+        String type = volume.objectType();
+        var table = volume.responses();
+        volume.setProfile("es:no_such_profile");
+        assertEq(helper, "it is Custom", CollisionProfiles.CUSTOM, volume.profile());
+        assertEq(helper, "its type is what it was", type, volume.objectType());
+        assertEq(helper, "and so is its table", table, volume.responses());
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>A frame never moves the volume in the world</b> — only where it is drawn.
+     *
+     * <p>⚠️⚠️ Frames wrote the collision world: between a frame and the next tick every client volume stood
+     * at a render-interpolated pose, and whatever ticked first on the client met it where the server's copy
+     * never was.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aFrameNeverMovesTheVolumeInTheWorld(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        ColliderComponent collider = mounted(helper, pig, c -> {
+        });
+        ESGameTestHelpers.tick(pig);
+        ESGameTestHelpers.tick(pig);
+        Vec3 placed = collider.worldPositionAbsolute();
+        pig.setPos(pig.getX() + 0.5, pig.getY(), pig.getZ());
+        collider.updateFrame(0.05f);
+        assertTrue(helper, "the world's copy stayed where the tick put it: " + collider.worldPositionAbsolute(),
+                collider.worldPositionAbsolute().distanceTo(placed) < 1.0E-6);
+        assertTrue(helper, "and the drawing moved with the body: " + collider.drawnPositionAbsolute(),
+                Math.abs(collider.drawnPositionAbsolute().x - (placed.x + 0.5)) < 1.0E-3);
+        ESGameTestHelpers.tick(pig);
+        assertTrue(helper, "the next tick places it", Math.abs(collider.worldPositionAbsolute().x - (placed.x + 0.5)) < 1.0E-3);
+        helper.succeed();
+    }
 }

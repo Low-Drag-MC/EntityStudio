@@ -176,8 +176,9 @@ public final class ColliderOutlines {
             return;
         }
         Matrix4f pose = poseStack.last().pose();
-        for (int i = 0; i < open.size(); i++) {
-            AttackWindow window = open.get(i);
+        // the iterator, not size()/get(i): it walks a snapshot, and an integrated server closing a window
+        // between the two calls threw on the render thread
+        for (AttackWindow window : open) {
             Entity attacker = window.info().attacker();
             if (attacker == null || attacker.level() != minecraft.level) {
                 continue;
@@ -205,10 +206,10 @@ public final class ColliderOutlines {
         // collision world's origin follows, and for the same reason. Taking the relative position
         // and subtracting the camera would be mixing two different frames; taking the absolute one
         // as a float first would throw away the very bits that make it land on the model.
-        Vec3 absolute = collider.worldPositionAbsolute();
+        Vec3 absolute = collider.drawnPositionAbsolute();
         Vector3f at = new Vector3f((float) (absolute.x - camera.x), (float) (absolute.y - camera.y),
                 (float) (absolute.z - camera.z));
-        Quaternionf turn = new Quaternionf(collider.worldRotation());
+        Quaternionf turn = new Quaternionf(collider.drawnRotation());
         Matrix4f pose = poseStack.last().pose();
         // ⚠️ At the scale the VOLUME was built at, not at the authored numbers. A collider follows
         // its object's world scale (`ColliderComponent.worldScale`), so an outline drawn from the

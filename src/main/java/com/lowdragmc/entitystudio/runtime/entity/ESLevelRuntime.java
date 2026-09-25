@@ -349,7 +349,9 @@ public final class ESLevelRuntime {
      */
     public static int reloadPrefabs(Level level) {
         int reloaded = 0;
-        for (ESEntityRuntime runtime : tracked(level)) {
+        // a copy: releasing ends overlaps, and an End handler that discards an entity takes it out of the
+        // live map this would be walking
+        for (ESEntityRuntime runtime : List.copyOf(tracked(level))) {
             runtime.releaseAll();
             reloaded++;
         }

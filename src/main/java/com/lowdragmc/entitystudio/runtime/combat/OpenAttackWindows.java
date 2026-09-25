@@ -46,7 +46,8 @@ public final class OpenAttackWindows {
     }
 
     /**
-     * The open windows, to be walked by index — live, not a copy.
+     * The open windows, live — to be walked with its iterator, which is a snapshot: a window closed by
+     * another thread between a {@code size()} and a {@code get(i)} makes the index walk throw.
      *
      * <p>⚠️ <b>An entry is not a promise that the attacker is still there.</b> Nothing is pruned here:
      * a reader has to tolerate a window whose attacker has gone (the drawing skips a null one and one
@@ -56,6 +57,15 @@ public final class OpenAttackWindows {
      */
     public static List<AttackWindow> view() {
         return OPEN;
+    }
+
+    /** Takes the Shapes of {@code attacker}'s open windows out of the world — see {@link AttackWindow#leaveWorld}. */
+    public static void leaveWorld(Entity attacker) {
+        for (AttackWindow window : OPEN) {
+            if (window.info().attacker() == attacker) {
+                window.leaveWorld();
+            }
+        }
     }
 
     /**

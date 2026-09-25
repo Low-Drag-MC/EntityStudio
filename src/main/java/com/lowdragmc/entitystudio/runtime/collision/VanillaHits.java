@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.collision;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.ChannelResponse;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
+import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -19,6 +20,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.entity.PartEntity;
 import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import org.jetbrains.annotations.Nullable;
@@ -72,15 +74,27 @@ public final class VanillaHits {
      *
      * @param filter vanilla's predicate for this call, applied to the volume's <b>entity</b>, which is
      *               what vanilla would have been testing
+     * @param thrown the thrown overload's rules rather than the crosshair's: see the two notes below
      */
     @Nullable
-    public static HitResult nearest(Entity shooter, Vec3 from, Vec3 to, Predicate<Entity> filter) {
+    public static HitResult nearest(Entity shooter, Vec3 from, Vec3 to, Predicate<Entity> filter, boolean thrown) {
         Level level = shooter.level();
         if (CollisionWorld.existing(level) == null) {
             return null;   // nothing has ever placed a volume here
         }
-        for (HitResult hit : Collision.trace(level, from, to).byChannel(CollisionChannels.VANILLA_AIM_ID)
-                .ignore(shooter).bodies(false).world(false).filter(filter).multi()) {
+        TraceQuery query = Collision.trace(level, from, to).byChannel(CollisionChannels.VANILLA_AIM_ID)
+                .ignore(shooter).bodies(false).world(false).filter(filter);
+        if (thrown) {
+            // ⚠️ a thrown thing never meets what it starts inside — vanilla's thrown test only clips
+            // (ProjectileUtil.java:111–125): a mob firing from a socket inside its own hurt box shot itself,
+            // and a snowball the client keeps moving struck again from inside the volume it had just hit
+            query.ignoreWhatItStartsIn();
+        } else {
+            // the rider's own mount is looked past, as vanilla's crosshair does (ProjectileUtil.java:84)
+            Entity ridden = shooter.getRootVehicle();
+            query.filter(entity -> entity.canRiderInteract() || entity.getRootVehicle() != ridden);
+        }
+        for (HitResult hit : query.multi()) {
             // the first thing met, blocking or not: an arrow through a cape into a shield met the cape
             if (hit.entity() != null) {
                 return hit;
@@ -144,7 +158,12 @@ public final class VanillaHits {
         }
         Aimed aimed = aimer.getData(ESAttachments.AIMED);
         HitResult hit = aimed.hit();
-        return hit != null && hit.entity() == victim && aimed.tick() == aimer.level().getGameTime() ? hit : null;
+        if (hit == null || aimed.tick() != aimer.level().getGameTime()) {
+            return null;
+        }
+        // a part's damage arrives at the entity it belongs to: an arrow in a dragon's head hurts the dragon
+        Entity struck = hit.entity();
+        return struck == victim || struck instanceof PartEntity<?> part && part.getParent() == victim ? hit : null;
     }
 
     /**
@@ -229,15 +248,20 @@ public final class VanillaHits {
         for (PrefabInstance tree : runtime.all()) {
             tree.root().getComponentsInChildren(ColliderComponent.class, colliders);
         }
+        // vanilla's own measure (Player.canInteractWithEntity): from the eyes to the nearest point, within
+        // reach plus the padding — to the volume's own shape, where a box around its bounding sphere let a
+        // long thin capsule be struck two blocks to its side
+        Vec3 eye = player.getEyePosition();
+        double reach = player.entityInteractionRange() + padding;
+        EsShape shape = new EsShape();
         for (ColliderComponent collider : colliders) {
             if (!collider.isActive() || !collider.isInWorld()
                     || collider.responseTo(CollisionChannels.VANILLA_AIM_ID) == ChannelResponse.IGNORE) {
                 continue;
             }
             Vec3 at = collider.worldPositionAbsolute();
-            double r = collider.shape().boundingRadius() * collider.worldScale();
-            AABB box = new AABB(at.x - r, at.y - r, at.z - r, at.x + r, at.y + r, at.z + r);
-            if (player.canInteractWithEntity(box, padding)) {
+            if (Narrowphase.pointDistanceSqr(collider.worldShape(shape), collider.worldRotation(), at.x, at.y, at.z,
+                    eye.x, eye.y, eye.z) < reach * reach) {
                 return true;
             }
         }

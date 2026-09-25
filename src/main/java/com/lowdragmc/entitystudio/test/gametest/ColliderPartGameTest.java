@@ -199,6 +199,64 @@ public final class ColliderPartGameTest {
         helper.succeed();
     }
 
+    /**
+     * ⭐ <b>The part is never met as a body of its own</b> — it stands for a volume, which is met as itself.
+     * It carries its host's type, so a data map naming that type met it as a second body — one the host's
+     * ignore did not leave out.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void thePartIsNeverABodyOfItsOwn(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        subject(helper, pig, true);
+        Entity part = scan(helper, pig).get(0);
+        com.lowdragmc.entitystudio.runtime.collision.Body.of(part)
+                .setProfile(com.lowdragmc.entitystudio.core.collision.CollisionProfiles.BODY);
+        assertEq(helper, "whatever it is told, it answers nothing",
+                com.lowdragmc.entitystudio.core.collision.CollisionProfiles.NO_COLLISION,
+                com.lowdragmc.entitystudio.runtime.collision.Body.profileOf(part).id());
+        assertTrue(helper, "and a query around it never meets it",
+                com.lowdragmc.entitystudio.runtime.collision.Collision.overlap(pig.level(),
+                                com.lowdragmc.entitystudio.core.collision.EsShape.sphere(1.5f), new org.joml.Quaternionf(),
+                                part.getBoundingBox().getCenter())
+                        .byChannel(CollisionChannels.ATTACK_ID).world(false).multi().stream()
+                        .noneMatch(found -> found.entity() == part));
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>An untracked host takes its part out too</b> — alive, out of every loaded section, not ticking:
+     * left in the level's part table, an explosion where it had been hurt the host through it.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void anUntrackedHostTakesItsPartOut(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        subject(helper, pig, true);
+        AABB where = new AABB(pig.getX() - 1, pig.getY() + 0.5, pig.getZ() - 1,
+                pig.getX() + 1, pig.getY() + 1.5, pig.getZ() + 1);
+        assertEq(helper, "it starts there", 1, scan(helper, pig).size());
+        try {
+            pig.setPos(pig.getX(), pig.getY(), pig.getZ() + 4096.0);
+            assertTrue(helper, "alive, only untracked", !pig.isRemoved());
+            assertTrue(helper, "and nothing stands where it was",
+                    helper.getLevel().getEntities((Entity) null, where, e -> e instanceof ColliderPartEntity).isEmpty());
+        } finally {
+            pig.discard();
+        }
+        helper.succeed();
+    }
+
     /** A rig that never poses anything — a server with {@code ServerPoseEvaluation.NEVER}. */
     private static final class EmptyPoseSource
             implements com.lowdragmc.entitystudio.runtime.prefab.IPoseSource {

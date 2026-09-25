@@ -315,6 +315,64 @@ public final class EventEntriesGameTest {
     }
 
     /**
+     * ⭐ <b>An overlap that ends during Begin Play is heard neither beginning nor ending</b> — it was owed as a
+     * begin, told after Begin Play, and its end strikes it off. Told the end alone, a script counting what it
+     * stands in went below zero; Unreal has no such case, nothing overlapping before BeginPlay.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void anOverlapEndedDuringBeginPlayIsHeardNeitherWay(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        buildFloor(helper);
+        Pig cloud = pig(helper, new BlockPos(4, 2, 4));
+        Pig walker = pig(helper, new BlockPos(11, 2, 11));
+        cloud.setNoAi(true);
+        walker.setNoAi(true);
+        ColliderGameTest.mounted(helper, cloud, volume -> {
+            volume.shape().kind = EsShape.Kind.SPHERE;
+            volume.shape().radius = 1.5f;
+            volume.offset().set(0f, 0f, 0f);
+            volume.setProfile(CollisionProfiles.TRIGGER);
+            volume.setGenerateOverlapEvents(true);
+        });
+        walker.moveTo(cloud.getX(), cloud.getY(), cloud.getZ() + 0.5);
+        for (int i = 0; i < 3; i++) {
+            tick(cloud);
+        }
+        assertTrue(helper, "the two overlap before the walker has any script",
+                com.lowdragmc.entitystudio.runtime.collision.Body.of(walker).isOverlapping(cloud));
+        try {
+            ScriptComponent script = scripted(helper, walker, new AtomicReference<>(leavingScript()));
+            assertTrue(helper, "Begin Play took the walker out of collision",
+                    !com.lowdragmc.entitystudio.runtime.collision.Body.of(walker).isCollisionEnabled());
+            assertEq(helper, "never told it began", null, script.runner().variable("met"));
+            assertEq(helper, "nor that it ended", null, script.runner().variable("left"));
+        } finally {
+            com.lowdragmc.entitystudio.runtime.collision.Body.of(walker).setCollisionEnabled(true);
+        }
+        helper.succeed();
+    }
+
+    /** {@code Begin Play → Set Actor Enable Collision(off)}, and the two overlap entries of {@link #script()}. */
+    private static CompoundTag leavingScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel play = GraphAuthoring.addNode(model, com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.BeginPlay.class,
+                new Vector2f(0, 0));
+        NodeModel off = GraphAuthoring.addNode(model, EsCollisionNodes.SetActorEnableCollision.class, new Vector2f(300, 0));
+        GraphAuthoring.wire(model, play, "next", off, "trigger");
+        GraphAuthoring.setInputConstant(off, "enabled", false);
+        NodeModel begin = GraphAuthoring.addNode(model, EsCollisionNodes.OnActorBeginOverlap.class, new Vector2f(0, 200));
+        set(model, "met", begin, "other", 300, 200);
+        NodeModel end = GraphAuthoring.addNode(model, EsCollisionNodes.OnActorEndOverlap.class, new Vector2f(0, 400));
+        set(model, "left", end, "other", 300, 400);
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
      * ⭐⭐ <b>A script saved over is subscribed once, and a switched-off one not at all</b> — every
      * rebuild of the runner drops what the last one subscribed before subscribing again.
      */

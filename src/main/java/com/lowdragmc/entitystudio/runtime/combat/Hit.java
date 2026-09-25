@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.combat;
 
+import com.lowdragmc.entitystudio.core.collision.ChannelResponse;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
@@ -82,8 +83,16 @@ public record Hit(HitResult result, AttackInfo attack, @Nullable ColliderCompone
     /**
      * Whether the part answers the attack with {@code BLOCK} — the shield case: the sweep stopped here
      * and nothing behind it was met.
+     *
+     * <p>⚠️ A vanilla hit asks the other way: its query is {@code es:vanilla_aim}, which every part
+     * blocks so that an arrow stops at the first one it meets — so what it says about a shield is the
+     * part's answer to a blade ({@code es:attack}), and a body is never a shield.
      */
     public boolean blocked() {
+        if (attack.vanilla()) {
+            ColliderComponent part = result.volume();
+            return part != null && part.responseTo(CollisionChannels.ATTACK_ID) == ChannelResponse.BLOCK;
+        }
         return result.blocking();
     }
 

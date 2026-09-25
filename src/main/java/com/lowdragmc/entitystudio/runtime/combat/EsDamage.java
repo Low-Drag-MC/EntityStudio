@@ -159,7 +159,7 @@ public final class EsDamage {
      *       Unreal's falloff ({@link RadialDamage.Params#damageAt}).</li>
      * </ol>
      *
-     * @return every entity the blast reached — Unreal answers only whether there was one
+     * @return every entity the blast reached and could damage — Unreal answers only whether there was one
      */
     public static List<Entity> applyRadialWithFalloff(Level level, float baseDamage, float minimumDamage, Vec3 origin,
                                                       float innerRadius, float outerRadius, float falloff,
@@ -197,9 +197,14 @@ public final class EsDamage {
             hits.sort(Comparator.comparingDouble(hit -> hit.impactPoint().distanceToSqr(origin)));
             RadialDamage radial = new RadialDamage(origin, params, hits);
             Entity victim = each.getKey();
-            deal(victim, params.damageAt(radial.distance()), EsDamageSource
-                    .builder(type(level, instigator, damageType))
-                    .instigator(instigator).causer(causer).at(origin).radial(radial).build());
+            EsDamageSource source = EsDamageSource.builder(type(level, instigator, damageType))
+                    .instigator(instigator).causer(causer).at(origin).radial(radial).build();
+            // Unreal leaves out an actor that cannot be damaged (CanBeDamaged, GameplayStatics.cpp:746);
+            // Minecraft's word for it is per source — a creative player, an invulnerable mob, fire on the fireproof
+            if (victim.isInvulnerableTo(source)) {
+                continue;
+            }
+            deal(victim, params.damageAt(radial.distance()), source);
             victims.add(victim);
         }
         return victims;
@@ -282,6 +287,11 @@ public final class EsDamage {
         if (target == null || source == null || amount == 0f) {
             return 0f;
         }
+        if (Float.isNaN(amount)) {
+            // a health of not-a-number is a body that can never die
+            WarnOnce.warn("damage-nan", "[es] damage of not-a-number asked for — nothing was dealt");
+            return 0f;
+        }
         if (target.level().isClientSide()) {
             WarnOnce.warn("damage-client", "[es] damage asked for on a client did nothing: health is the "
                     + "server's. Gate the graph on Has Authority, or on the hit's own authority pin.");
@@ -321,7 +331,16 @@ public final class EsDamage {
         if (source instanceof EsDamageSource ours) {
             return ours.radial() != null ? ours.radial().closest() : ours.hit();
         }
-        return source == null ? null : VanillaHits.aimedHit(source.getDirectEntity(), victim);
+        if (source == null) {
+            return null;
+        }
+        Entity direct = source.getDirectEntity();
+        // ⚠️ A player's aim is their swing's, and only their swing lands there: thorns they dealt back in the
+        // same tick named the part their blade had struck, and a head's doubling doubled the thorns
+        if (direct instanceof Player && !source.is(DamageTypes.PLAYER_ATTACK)) {
+            return null;
+        }
+        return VanillaHits.aimedHit(direct, victim);
     }
 
     /**

@@ -191,7 +191,13 @@ public final class Attacks {
         public AttackWindow open() {
             AttackWindow window = build(sink);
             if (window != null) {
-                window.begin();
+                try {
+                    window.begin();
+                } catch (RuntimeException | Error e) {
+                    // the caller never got the window to close: the leases and a Shape's volume go now
+                    window.close();
+                    throw e;
+                }
             }
             return window;
         }

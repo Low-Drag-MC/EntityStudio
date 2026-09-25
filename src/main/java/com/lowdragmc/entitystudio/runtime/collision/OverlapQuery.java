@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.collision.CollisionProfile;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.debug.DrawDebugTrace;
 import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -35,10 +36,17 @@ public final class OverlapQuery extends CollisionQuery<OverlapQuery> {
 
     OverlapQuery(Level level, EsShape shape, Quaternionf rotation, Vec3 at, @Nullable ColliderComponent myVolume) {
         super(level);
-        this.shape = shape;
+        // a copy only when a number is not a size — a pin handed a negative half extent in
+        this.shape = shape.isSized() ? shape : shape.scaled(1f, new EsShape());
         this.rotation = new Quaternionf(rotation);
         this.at = at;
         this.myVolume = myVolume;
+    }
+
+    @Override
+    @Nullable
+    protected ColliderComponent asker() {
+        return myVolume;
     }
 
     /** Whether anything is here at all. */
@@ -64,8 +72,8 @@ public final class OverlapQuery extends CollisionQuery<OverlapQuery> {
     /** {@link #multi()} into the caller's list, which is cleared first. */
     public List<OverlapResult> multi(List<OverlapResult> out) {
         out.clear();
-        if (level == null) {
-            return out;   // a volume on a tree riding nothing — an editor preview has no world to ask
+        if (level == null || findsNothing() || !finite(at)) {
+            return out;   // an editor preview has no world to ask; nowhere and a name nothing registered meet nothing
         }
         if (volumes) {
             collectVolumes(out);
@@ -121,28 +129,33 @@ public final class OverlapQuery extends CollisionQuery<OverlapQuery> {
         }
     }
 
+    /**
+     * The blocks the shape overlaps — through {@link LoadedBlocks}, so a query never loads a chunk, and
+     * only where blocks can be: a bound past an {@code int}'s range made the loop below never end.
+     */
     private void collectBlocks(List<OverlapResult> out) {
         ChannelResponse response = worldResponse();
         if (response == ChannelResponse.IGNORE) {
             return;
         }
         AABB bounds = Narrowphase.bounds(shape, at.x, at.y, at.z);
+        LoadedBlocks blocks = new LoadedBlocks(level);
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-        int minX = (int) Math.floor(bounds.minX);
-        int minY = (int) Math.floor(bounds.minY);
-        int minZ = (int) Math.floor(bounds.minZ);
-        int maxX = (int) Math.floor(bounds.maxX);
-        int maxY = (int) Math.floor(bounds.maxY);
-        int maxZ = (int) Math.floor(bounds.maxZ);
+        int minX = LoadedBlocks.column(bounds.minX);
+        int minZ = LoadedBlocks.column(bounds.minZ);
+        int maxX = LoadedBlocks.column(bounds.maxX);
+        int maxZ = LoadedBlocks.column(bounds.maxZ);
+        int minY = Mth.floor(Math.max(bounds.minY, level.getMinBuildHeight()));
+        int maxY = Mth.floor(Math.min(bounds.maxY, level.getMaxBuildHeight() - 1));
         for (int x = minX; x <= maxX; x++) {
             for (int y = minY; y <= maxY; y++) {
                 for (int z = minZ; z <= maxZ; z++) {
                     cursor.set(x, y, z);
-                    BlockState state = level.getBlockState(cursor);
+                    BlockState state = blocks.getBlockState(cursor);
                     if (state.isAir()) {
                         continue;
                     }
-                    VoxelShape collision = state.getCollisionShape(level, cursor);
+                    VoxelShape collision = state.getCollisionShape(blocks, cursor);
                     if (collision.isEmpty()) {
                         continue;
                     }

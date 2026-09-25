@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.runtime.debug.DebugDraw;
 import com.lowdragmc.entitystudio.runtime.debug.DrawDebugTrace;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -290,19 +291,23 @@ public abstract class CollisionQuery<Q extends CollisionQuery<Q>> {
         return filter != null && !filter.test(entity);
     }
 
-    /** Whether a volume takes part: not ignored, its entity not excluded, the entity switched on. */
+    /**
+     * Whether a volume takes part: not ignored, its entity not excluded, switched on and alive — a body
+     * dying is out of every query, as its box is ({@code Entity::isAlive} where bodies are gathered); its
+     * hurt boxes used to go on taking a cleave's hits, its grabs and its radial damage through the fall.
+     */
     protected boolean volumeTakesPart(ColliderComponent volume) {
         if (ignoredVolumes.contains(volume)) {
             return false;
         }
         Entity host = volume.host();
-        return !excluded(host) && (host == null || Body.enabled(host));
+        return !excluded(host) && (host == null || Body.enabled(host) && host.isAlive());
     }
 
     /**
      * The profile an entity's own box answers as, if the box takes part: not excluded, switched on, on
-     * a profile that is on — and, for a channel or profile query, <b>precise first</b>: not if it has
-     * a live volume this query would meet (doc 41 §3.4).
+     * a profile that is on — and, for a channel or profile query, <b>precise first</b>: not if this query
+     * would really meet one of its live volumes (doc 41 §3.4).
      */
     @Nullable
     protected CollisionProfile bodyProfile(Entity entity) {
@@ -313,16 +318,49 @@ public abstract class CollisionQuery<Q extends CollisionQuery<Q>> {
         if (!profile.enabled().isOn()) {
             return null;
         }
-        if (preciseFirst && mode != Mode.OBJECT_TYPES && Body.answersByVolumes(entity, channel, meetableTypes())) {
+        if (preciseFirst && volumes && mode != Mode.OBJECT_TYPES && meetsAVolumeOf(entity)) {
             return null;
         }
         return profile;
     }
 
-    /** The object types this query does not ignore: its own table's, within the type limit. */
-    protected long meetableTypes() {
-        long types = queryResponses.anyMask();
-        return typeLimit != 0L ? types & typeLimit : types;
+    /**
+     * Whether this query would really meet one of {@code entity}'s live volumes — precise first's question,
+     * asked of each volume as the query itself would ask it: not left out, not the one asking, and agreeing
+     * on more than Ignore after this query's own parameters. Asked of the entity's channels alone, a query
+     * that left the volumes out ({@code volumes(false)}, {@code ignoreVolumes}, {@code ignoreTouches}) or a
+     * volume asking about its own body found neither the volumes nor the body.
+     */
+    private boolean meetsAVolumeOf(Entity entity) {
+        List<ColliderComponent> live = Body.liveVolumes(entity);
+        for (int i = 0; i < live.size(); i++) {
+            ColliderComponent volume = live.get(i);
+            if (volume != asker() && !ignoredVolumes.contains(volume)
+                    && agree(volume.objectType(), volume.responses()) != ChannelResponse.IGNORE) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The volume asking this query, which never meets itself — null for a query no volume asks. */
+    @Nullable
+    protected ColliderComponent asker() {
+        return null;
+    }
+
+    /**
+     * Whether this query can meet nothing at all: a channel or profile nothing registered, or no object
+     * type. Said here, before bodies and blocks are asked: their tables answer an unknown name with their
+     * fallback, and a typo found every body on {@code OverlapAll}.
+     */
+    protected boolean findsNothing() {
+        return mode == Mode.OBJECT_TYPES ? objectMask == 0L : CollisionChannels.bit(channel) == 0L;
+    }
+
+    /** Whether a point is somewhere — a query at not-a-number or infinity meets nothing. */
+    protected static boolean finite(Vec3 point) {
+        return Double.isFinite(point.x) && Double.isFinite(point.y) && Double.isFinite(point.z);
     }
 
     /** The category the backend is asked as. */

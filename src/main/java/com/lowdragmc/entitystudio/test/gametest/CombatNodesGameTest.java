@@ -160,6 +160,8 @@ public final class CombatNodesGameTest {
         GraphAuthoring.wire(model, event, "next", smash, "trigger");
         NodeModel hits = set(model, "smashHits", smash, "hits", 600, 700);
         GraphAuthoring.wire(model, smash, "next", hits, "trigger");
+        NodeModel smashWho = set(model, "smashEntities", smash, "entities", 900, 700);
+        GraphAuthoring.wire(model, hits, "next", smashWho, "trigger");
 
         // ⚠️ The other script-driven shape: a sweep between two points the AUTHOR chose, which is
         // what a thrust or a dash is. The ends are baked as absolute world coordinates because a
@@ -649,7 +651,11 @@ public final class CombatNodesGameTest {
         for (int i = 0; i < 2; i++) {
             frameThenTick(fight.attacker());
         }
-        assertEq(helper, "and reaches the near pig only", 1, runner.variable("smashHits"));
+        // ⚠️ By membership, as the lunge below: a sphere of two blocks reaches the next scene's bodies
+        // whenever the batch's layout puts one that near (2026-09-25, after tests joined other batches)
+        assertTrue(helper, "and reaches the near pig, not the far one or itself: " + runner.variable("smashEntities"),
+                runner.variable("smashEntities") instanceof java.util.List<?> met && met.contains(fight.victim())
+                        && !met.contains(fight.far()) && !met.contains(fight.attacker()));
         assertEq(helper, "the far pig is beyond the volume, so it is untouched",
                 fight.farHealthBefore(), fight.far().getHealth(), 0.001f);
 

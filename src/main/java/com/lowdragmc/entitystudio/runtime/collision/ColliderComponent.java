@@ -31,6 +31,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -321,12 +322,32 @@ public class ColliderComponent extends ESComponent {
 
     /** Out of the world for good — a carried volume's end: whatever it was overlapping is told so. */
     public void discard() {
+        discarded = true;
         release();
     }
 
+    /** Set by {@link #discard()}: a carried volume never comes back, whoever asks where it is. */
+    private transient boolean discarded;
+
+    /**
+     * <b>Whether this volume may be in the world at all</b> — a component running on its tree, or a
+     * carried volume not yet discarded.
+     *
+     * <p>⚠️ Asked by everything that places it, not only by the tick: a query aimed at a volume places it
+     * first ({@link #syncNow()}), and a disabled component — or a Shape whose window closed from inside
+     * its own tick — used to come back into the world that way, never to be taken out again.
+     */
+    private boolean live() {
+        return carriedOn != null ? !discarded : isActive();
+    }
+
+    /**
+     * The tree this volume is part of — its object's, or for a carried volume the one it rides. Public
+     * because a carried volume has no object to ask: a script hearing its tree's overlaps needs it.
+     */
     @Override
     @Nullable
-    protected PrefabInstance tree() {
+    public PrefabInstance tree() {
         return carriedOn != null ? carriedOn : super.tree();
     }
 
@@ -339,14 +360,22 @@ public class ColliderComponent extends ESComponent {
 
     /**
      * Puts this volume on a profile — Unreal's {@code SetCollisionProfileName}: its switch, type and
-     * table become the profile's. A profile nothing registered is kept as a name and changes nothing.
+     * table become the profile's, and the switch is written like {@link #setCollisionEnabled}'s, so it
+     * wins over an open lease. A profile nothing registered changes no value and makes the volume
+     * Custom, as there ({@code LoadProfileData} → {@code InvalidateCollisionProfileName},
+     * {@code BodyInstance.cpp:4508–4512}) — kept as a name, it would read back as a preset that applied
+     * nothing.
      */
     public void setProfile(String id) {
-        profile = ProfileName.of(id);
         CollisionProfile values = CollisionProfiles.get(id);
-        if (values != null) {
-            applyValues(values.enabled().isOn(), values.objectType(), values.responses());
+        if (values == null) {
+            WarnOnce.warn("collider-profile-" + id, "[es] collision profile '{}' is not found — the volume "
+                    + "keeps its values and is Custom. Registered: {}", id, CollisionProfiles.ids());
+            becomeCustom();
+            return;
         }
+        profile = ProfileName.of(id);
+        applyValues(values.enabled().isOn(), values.objectType(), values.responses(), true);
     }
 
     /** What this volume is. */
@@ -356,7 +385,7 @@ public class ColliderComponent extends ESComponent {
 
     /** Unreal's {@code SetCollisionObjectType} — which, as there, makes the volume Custom even when it names the same type. */
     public void setObjectType(String objectType) {
-        applyValues(collisionEnabled, objectType, responses());
+        applyValues(collisionEnabled, objectType, responses(), false);
         becomeCustom();
     }
 
@@ -397,7 +426,7 @@ public class ColliderComponent extends ESComponent {
         if (responses.equals(responses())) {
             return;
         }
-        applyValues(collisionEnabled, objectType(), responses);
+        applyValues(collisionEnabled, objectType(), responses, false);
         becomeCustom();
     }
 
@@ -410,9 +439,13 @@ public class ColliderComponent extends ESComponent {
         profile = ProfileName.of(CollisionProfiles.CUSTOM);
     }
 
-    private void applyValues(boolean enabled, String objectType, ResponseTable responses) {
+    /** @param writesSwitch whether {@code enabled} is written rather than carried over — see {@link #setProfile} */
+    private void applyValues(boolean enabled, String objectType, ResponseTable responses, boolean writesSwitch) {
         boolean wasOn = isCollisionEnabled();
         this.collisionEnabled = enabled;
+        if (writesSwitch && leases > 0) {
+            overridden = true;
+        }
         this.channel = ChannelName.of(objectType);
         this.responses.clear();
         this.responses.addAll(responses.rules());
@@ -486,13 +519,20 @@ public class ColliderComponent extends ESComponent {
         return leases;
     }
 
+    /**
+     * Gives one lease back. The last one leaves the volume off <b>at its next placement</b>, not now — unlike
+     * a write of the switch ({@link #setCollisionEnabled}), which is immediate.
+     *
+     * <p>⚠️ A combo's windows hand the blade from one to the next inside one dispatch, the old one's END
+     * delivered before the new one's BEGIN. Switched off on the spot, the blade left the world and came back,
+     * and a shield it was in heard an end and a fresh begin — its parry twice (doc 41 §7.1).
+     */
     void returnLease() {
         if (leases == 0) {
             return;
         }
-        boolean wasOn = isCollisionEnabled();
         leases--;
-        switchChanged(wasOn);
+        Body.volumesChanged(host());
     }
 
     private void switchChanged(boolean wasOn) {
@@ -580,9 +620,15 @@ public class ColliderComponent extends ESComponent {
      * the component's overlaps. A pair already open with it ends. Not saved: who to ignore is a
      * decision of the running game, as it is there.
      *
+     * <p>⚠️ Two differences from Unreal, both on purpose (doc 41 §16.1): the pair ends now, where Unreal
+     * leaves it until this component next updates its overlaps; and a pair is refused when <i>either</i> side
+     * ignores the other, where Unreal asks only the side updating — so there a pair one side ignores ends on
+     * that side's update and begins again on the other's.
+     *
      * @param ignore false takes it back
      */
     public void ignoreWhenOverlapping(Entity entity, boolean ignore) {
+        pruneIgnored();
         if (entity == null) {
             return;
         }
@@ -602,21 +648,96 @@ public class ColliderComponent extends ESComponent {
 
     /** The entities {@link #ignoreWhenOverlapping} leaves out — Unreal's {@code GetMoveIgnoreActors}. */
     public List<Entity> ignoredWhenOverlapping() {
+        pruneIgnored();
         return List.copyOf(ignoredEntities);
     }
 
-    private final transient List<Entity> ignoredEntities = new ArrayList<>(0);
+    /** Unreal's {@code ClearMoveIgnoreActors}: sees every entity again, from its next overlap update. */
+    public void clearIgnoredWhenOverlapping() {
+        ignoredEntities.clear();
+    }
 
-    /** Leaves this volume's ignored entities out of a query it asks — see {@link #ignoreWhenOverlapping}. */
-    <Q extends CollisionQuery<Q>> Q ignoringWhatItIgnores(Q query) {
+    /**
+     * <b>Leaves one other volume out of this volume's own queries</b> — Unreal's {@code IgnoreComponentWhenMoving}:
+     * as {@link #ignoreWhenOverlapping}, for one part of a body rather than all of it. A pair already open
+     * with it ends. Not saved.
+     *
+     * @param ignore false takes it back
+     */
+    public void ignoreVolumeWhenOverlapping(ColliderComponent other, boolean ignore) {
+        pruneIgnored();
+        if (other == null || other == this) {
+            return;
+        }
+        if (!ignore) {
+            ignoredVolumes.remove(other);
+            return;
+        }
+        if (!ignoredVolumes.contains(other)) {
+            ignoredVolumes.add(other);
+        }
+        for (Contact contact : List.copyOf(contacts)) {
+            if (contact.otherVolume == other && contacts.contains(contact)) {
+                endPair(contact);
+            }
+        }
+    }
+
+    /** The volumes {@link #ignoreVolumeWhenOverlapping} leaves out — Unreal's {@code GetMoveIgnoreComponents}. */
+    public List<ColliderComponent> ignoredVolumesWhenOverlapping() {
+        pruneIgnored();
+        return List.copyOf(ignoredVolumes);
+    }
+
+    /** Unreal's {@code ClearMoveIgnoreComponents}. */
+    public void clearIgnoredVolumesWhenOverlapping() {
+        ignoredVolumes.clear();
+    }
+
+    private final transient List<Entity> ignoredEntities = new ArrayList<>(0);
+    private final transient List<ColliderComponent> ignoredVolumes = new ArrayList<>(0);
+
+    /**
+     * Forgets what has gone for good — Unreal's stale-reference sweep on the same lists
+     * ({@code PrimitiveComponent.cpp:4397}, {@code :4414–4424}). An arena trigger ignoring each mob after its
+     * first entry kept every mob it had ever seen, and scanned them all in every query it asked.
+     */
+    private void pruneIgnored() {
+        ignoredEntities.removeIf(ColliderComponent::goneForGood);
+        // a volume whose tree was released rides nothing any more
+        ignoredVolumes.removeIf(volume -> volume.discarded || volume.host() == null || goneForGood(volume.host()));
+    }
+
+    /**
+     * Whether this entity object will never be in a level again. A player changing dimension is the same
+     * object on the other side, so it is not; any other removal is.
+     */
+    private static boolean goneForGood(@Nullable Entity entity) {
+        if (entity == null) {
+            return false;
+        }
+        Entity.RemovalReason reason = entity.getRemovalReason();
+        return reason != null && !(reason == Entity.RemovalReason.CHANGED_DIMENSION && entity instanceof Player);
+    }
+
+    /** Leaves what this volume ignores out of a query it asks — see {@link #ignoreWhenOverlapping}. */
+    public <Q extends CollisionQuery<Q>> Q ignoringWhatItIgnores(Q query) {
+        pruneIgnored();
         for (int i = 0; i < ignoredEntities.size(); i++) {
             query.ignore(ignoredEntities.get(i));
+        }
+        for (int i = 0; i < ignoredVolumes.size(); i++) {
+            query.ignoreVolumes(ignoredVolumes.get(i));
         }
         return query;
     }
 
     private boolean ignores(@Nullable Entity entity) {
         return entity != null && ignoredEntities.contains(entity);
+    }
+
+    private boolean ignoresVolume(@Nullable ColliderComponent other) {
+        return other != null && ignoredVolumes.contains(other);
     }
 
     /**
@@ -739,13 +860,15 @@ public class ColliderComponent extends ESComponent {
             for (ChannelRule rule : ResponseTable.fromRules(responses).rules()) {
                 migrated = migrated.with(rule.channel, rule.response);
             }
-            applyValues(collisionEnabled, objectType(), migrated);
+            applyValues(collisionEnabled, objectType(), migrated, false);
             becomeCustom();
             return;
         }
+        // ⚠️ A profile not registered keeps its name here, unlike setProfile: a file names a profile
+        // from a settings table that may simply not be loaded, and Custom would lose the link on save
         CollisionProfile values = CollisionProfiles.get(profile.id());
         if (values != null) {
-            applyValues(values.enabled().isOn(), values.objectType(), values.responses());
+            applyValues(values.enabled().isOn(), values.objectType(), values.responses(), false);
         }
     }
 
@@ -952,6 +1075,14 @@ public class ColliderComponent extends ESComponent {
     /** The world's origin generation this volume was placed in — see {@link CollisionWorld#generation()}. */
     private transient int registeredGeneration = -1;
     private transient float registeredScale;
+    /**
+     * The world itself, by identity: a level's world can be closed and a new one made for it (a backend
+     * swapped), and the new one counts its generations from the start again.
+     */
+    @Nullable
+    private transient CollisionWorld registeredWorld;
+    /** The shape the volume was made with — edited in place, it has to be made again. */
+    private final transient EsShape registeredShape = new EsShape();
     private final transient Matrix4f world = new Matrix4f();
     private final transient Vector3f position = new Vector3f();
     private final transient Quaternionf orientation = new Quaternionf();
@@ -967,12 +1098,13 @@ public class ColliderComponent extends ESComponent {
     @Override
     public void updateTick(float deltaSeconds) {
         Level level = level();
-        if (level == null) {
+        if (level == null || !live()) {
             release();
             return;
         }
         ensureVolume(level);
-        writeTransform(1f);
+        writeTransform();
+        drawnThisFrame = false;   // a frame that does not work it out again draws where the tick put it
         syncPart(level);
         updateOverlaps();
     }
@@ -1009,9 +1141,8 @@ public class ColliderComponent extends ESComponent {
                 // ends its pairs on the spot, so here it can only ever be new.
                 continue;
             }
-            if (otherVolume != null && otherVolume.ignores(self)) {
-                continue;   // the pair is both volumes', so the other one's ignoring counts too
-            }
+            // the other volume's own ignoring counts too — the pair is both volumes' — and is asked where
+            // every begin is asked, in stillThere
             Contact contact = new Contact(self, other, otherVolume);
             if (!now.contains(contact)) {
                 now.add(contact);
@@ -1049,18 +1180,34 @@ public class ColliderComponent extends ESComponent {
         }
     }
 
-    /** Whether what the query found can still be overlapped: in the world, switched on, reporting. */
-    private static boolean stillThere(Contact contact) {
-        if (contact.other.isRemoved() || !Body.enabled(contact.other)) {
+    /**
+     * Whether what the query found can still be overlapped — in the world, switched on, reporting, and
+     * the two sides still agreeing on Overlap: Unreal's {@code CanComponentsGenerateOverlap}, asked
+     * before every begin ({@code PrimitiveComponent.cpp:223–231}), because a begin handler before this
+     * one may have changed any of it.
+     */
+    private boolean stillThere(Contact contact) {
+        if (contact.other.isRemoved() || !Body.enabled(contact.other) || ignores(contact.other)
+                || ignoresVolume(contact.otherVolume)) {
             return false;
         }
-        return contact.otherVolume == null ? Body.generatesOverlapEvents(contact.other)
-                : contact.otherVolume.reportsOverlaps();
+        if (contact.otherVolume == null) {
+            if (!Body.generatesOverlapEvents(contact.other)) {
+                return false;
+            }
+            CollisionProfile body = Body.profileOf(contact.other);
+            return ChannelResponse.min(responseTo(body.objectType()), body.responses().get(objectType()))
+                    == ChannelResponse.OVERLAP;
+        }
+        ColliderComponent other = contact.otherVolume;
+        return other.reportsOverlaps() && !other.ignores(host()) && !other.ignoresVolume(this)
+                && ChannelResponse.min(responseTo(other.objectType()), other.responseTo(objectType()))
+                == ChannelResponse.OVERLAP;
     }
 
     /** Whether this volume notices overlaps at all right now. */
     private boolean reportsOverlaps() {
-        return generateOverlapEvents && isCollisionEnabled() && inWorld && Body.enabled(host());
+        return generateOverlapEvents && isCollisionEnabled() && inWorld && live() && Body.enabled(host());
     }
 
     /** The game time this volume last began an overlap, for F3+B's flash; never, until it has. */
@@ -1110,13 +1257,26 @@ public class ColliderComponent extends ESComponent {
             }
             counted.pairBegan(self, contact.other);
         }
-        sendComponentEvent(new Overlap(this, self, contact.other, otherVolume), true);
-        if (otherVolume != null && self != null) {
-            otherVolume.sendComponentEvent(new Overlap(otherVolume, contact.other, self, this), true);
+        OverlapLedger.Ends ends = endsOf(contact);
+        boolean telling = counted != null && counted.beginTelling(ends);
+        try {
+            sendComponentEvent(new Overlap(this, self, contact.other, otherVolume), true);
+            if (otherVolume != null && self != null) {
+                otherVolume.sendComponentEvent(new Overlap(otherVolume, contact.other, self, this), true);
+            }
+            if (counted != null && self != null && counted.announce(self, contact.other)) {
+                sendEntityEvent(self, contact.other, true);
+            }
+        } finally {
+            if (telling) {
+                counted.doneTelling(ends);
+            }
         }
-        if (counted != null && self != null && counted.announce(self, contact.other)) {
-            sendEntityEvent(self, contact.other, true);
-        }
+    }
+
+    /** The two ends of a pair as this volume holds it — the other volume, or the body it met. */
+    private OverlapLedger.Ends endsOf(Contact contact) {
+        return new OverlapLedger.Ends(this, contact.otherVolume != null ? contact.otherVolume : contact.other);
     }
 
     /** Closes a pair — Unreal's {@code EndComponentOverlap}, in the same order as the begin. */
@@ -1139,12 +1299,19 @@ public class ColliderComponent extends ESComponent {
             }
             lastAnnounced = counted.pairEnded(self, contact.other);
         }
-        sendComponentEvent(new Overlap(this, self, contact.other, otherVolume), false);
-        if (otherVolume != null && self != null) {
-            otherVolume.sendComponentEvent(new Overlap(otherVolume, contact.other, self, this), false);
-        }
-        if (lastAnnounced) {
-            sendEntityEvent(self, contact.other, false);
+        boolean entityLevel = lastAnnounced;
+        Runnable tell = () -> {
+            sendComponentEvent(new Overlap(this, self, contact.other, otherVolume), false);
+            if (otherVolume != null && self != null) {
+                otherVolume.sendComponentEvent(new Overlap(otherVolume, contact.other, self, this), false);
+            }
+            if (entityLevel) {
+                sendEntityEvent(self, contact.other, false);
+            }
+        };
+        // the counts are already taken back; only the telling waits, if the Begin is still being told
+        if (counted == null || !counted.holdEnd(endsOf(contact), tell)) {
+            tell.run();
         }
     }
 
@@ -1193,6 +1360,8 @@ public class ColliderComponent extends ESComponent {
         boolean wasInWorld = inWorld;
         inWorld = false;
         endAllOverlaps();
+        // its part too: left standing in the level's part table, an explosion there hurt the host through it
+        dropPart();
         if (wasInWorld) {
             Body.volumesChanged(host());
         }
@@ -1220,15 +1389,47 @@ public class ColliderComponent extends ESComponent {
     }
 
     /**
-     * Moves the volume to where the body is being <b>drawn</b> — the client only, between ticks, so a
-     * debug outline sits on the model. A frame's placement is nobody's authority; {@link #syncNow()}
-     * recomputes at the tick.
+     * Works out where the volume is being <b>drawn</b> — the client only, between ticks, so a debug
+     * outline sits on the model ({@link #drawnPositionAbsolute}).
+     *
+     * <p>⚠️ Into fields of its own, never the collision world: that is the tick's. Written here, every
+     * volume sat at a render-interpolated pose between a frame and the next tick, and whatever ticked
+     * before it on the client — a trigger's overlaps, a window's sweep — met it somewhere the server's
+     * copy never was, and began and ended overlaps the server did not.
      */
     @Override
     public void updateFrame(float deltaSeconds) {
-        if (volume != null) {
-            writeTransform(FrameTime.partialTicks());
+        drawnThisFrame = inWorld && placeInWorld(world, FrameTime.partialTicks());
+        if (drawnThisFrame) {
+            world.getTranslation(drawnPosition);
+            world.getUnnormalizedRotation(drawnOrientation);
+            if (drawnOrientation.lengthSquared() > 1.0E-12f) {
+                drawnOrientation.normalize();
+            }
+            drawnThisFrame = finite(drawnPosition) && finite(drawnOrientation);
         }
+    }
+
+    private transient boolean drawnThisFrame;
+    private final transient Vector3f drawnPosition = new Vector3f();
+    private final transient Quaternionf drawnOrientation = new Quaternionf();
+
+    /**
+     * Where this volume is <b>drawn</b> this frame, in the level — its tick placement moved along to the
+     * frame's partial tick, as the model is; where the last tick put it on a frame that did not work it out.
+     */
+    public Vec3 drawnPositionAbsolute() {
+        if (!drawnThisFrame) {
+            return worldPositionAbsolute();
+        }
+        CollisionWorld collisionWorld = registeredIn == null ? null : CollisionWorld.existing(registeredIn);
+        return collisionWorld == null ? new Vec3(drawnPosition.x, drawnPosition.y, drawnPosition.z)
+                : collisionWorld.absolute(drawnPosition);
+    }
+
+    /** How it is turned where it is drawn — see {@link #drawnPositionAbsolute()}. Live and reused. */
+    public Quaternionf drawnRotation() {
+        return drawnThisFrame ? drawnOrientation : orientation;
     }
 
     /**
@@ -1241,8 +1442,12 @@ public class ColliderComponent extends ESComponent {
         if (level == null) {
             return;
         }
+        if (!live()) {
+            release();
+            return;
+        }
         ensureVolume(level);
-        writeTransform(1f);
+        writeTransform();
     }
 
     /**
@@ -1253,6 +1458,12 @@ public class ColliderComponent extends ESComponent {
     private void ensureVolume(Level level) {
         long wantChannel = objectTypeBit();
         long wantMask = responses().anyMask();
+        if (wantMask == 0L) {
+            // ⚠️ Ignoring every channel is not "found by nothing": an object-type query does not ask
+            // responses, as in Unreal. Box3D wants a bit of the mask either way, so this one takes every
+            // query natively and the responses turn the channel queries away (CollisionQuery.agree).
+            wantMask = ~0L;
+        }
         CollisionWorld world = CollisionWorld.of(level);
         Entity host = host();
         if (host != null) {
@@ -1261,23 +1472,38 @@ public class ColliderComponent extends ESComponent {
         float wantScale = worldScale();
         boolean sameScale = registeredScale > 0f
                 && Math.abs(wantScale - registeredScale) <= registeredScale * 1.0E-3f;
-        if (volume != null && registeredIn == level && registeredGeneration == world.generation()
-                && registeredChannel == wantChannel && registeredMask == wantMask && sameScale) {
+        // a dead volume is kept only where no volume can be made: one from a write on the wrong thread
+        // would otherwise stand for this collider for good
+        boolean sameWorld = volume != null && registeredWorld == world && registeredIn == level
+                && (!volume.isDead() || !world.canHold());
+        if (sameWorld && registeredGeneration == world.generation() && registeredChannel == wantChannel
+                && registeredMask == wantMask && sameScale && shape.sameAs(registeredShape)) {
             return;
         }
-        release();
         if (wantChannel == 0L) {
+            release();
             WarnOnce.warn("collider-channel-" + channel,
                     "[es] collider's object type '{}' is not a registered channel — it will never "
                             + "be found. Registered: {}", channel, CollisionChannels.ids());
             return;
         }
+        if (sameWorld) {
+            // ⚠️ Made again, not released: in the same world its pairs are still this volume's, and
+            // this tick's overlap update keeps the ones it still meets and ends the rest — Unreal's
+            // UpdateOverlaps after a settings change (PrimitiveComponentPhysics.cpp:1352–1358). Released
+            // here, every pair ended and began again whenever a bone's scale moved: every tick.
+            volume.close();
+        } else {
+            release();
+        }
         volume = world.add(scaledShape(wantScale), wantChannel, wantMask, this);
         registeredIn = level;
+        registeredWorld = world;
         registeredChannel = wantChannel;
         registeredMask = wantMask;
         registeredGeneration = world.generation();
         registeredScale = wantScale;
+        shape.scaled(1f, registeredShape);
         writtenPosition.set(Float.NaN, Float.NaN, Float.NaN);
         Body.volumesChanged(host);
     }
@@ -1300,10 +1526,8 @@ public class ColliderComponent extends ESComponent {
         return chain * (tree == null ? 1f : tree.hostScale());
     }
 
+    /** The shape at {@code scale}, sizes made positive — a copy, made once per volume the world gets. */
     private EsShape scaledShape(float scale) {
-        if (Math.abs(scale - 1f) < 1.0E-4f) {
-            return shape;
-        }
         return shape.scaled(scale, new EsShape());
     }
 
@@ -1329,16 +1553,16 @@ public class ColliderComponent extends ESComponent {
         return Float.isFinite(largest) && largest > 1.0E-4f ? largest : 1f;
     }
 
-    /** Computes this collider's place and writes it, or takes the volume out of the world. */
-    private void writeTransform(float partialTicks) {
+    /** Computes this collider's place at the tick and writes it, or takes the volume out of the world. */
+    private void writeTransform() {
         boolean wasInWorld = inWorld;
-        placeOrRemove(partialTicks);
+        placeOrRemove();
         if (wasInWorld != inWorld) {
             Body.volumesChanged(host());
         }
     }
 
-    private void placeOrRemove(float partialTicks) {
+    private void placeOrRemove() {
         // ⚠️ A dead volume too: counted as in the world, a body would step aside for volumes nothing can
         // find, and a machine without a backend could hit no body of ours at all (doc 41 §3.4)
         if (volume == null || volume.isDead()) {
@@ -1352,7 +1576,7 @@ public class ColliderComponent extends ESComponent {
             inWorld = false;
             return;
         }
-        if (!placeInWorld(world, partialTicks)) {
+        if (!placeInWorld(world, 1f)) {
             volume.setEnabled(false);
             inWorld = false;
             return;
@@ -1373,8 +1597,9 @@ public class ColliderComponent extends ESComponent {
         }
         // ⚠️ Not moved, not written: the native write is the biggest cost this layer has (doc 41
         // §13.1), and a volume standing still — a trigger, a body at rest — would otherwise pay it
-        // every tick
-        if (!inWorld || writtenPosition.distanceSquared(position) > 1.0E-10f
+        // every tick. `!(… <=)` so that the NaN a new volume's written position is reset to forces the
+        // write: a volume made again in place is still in the world
+        if (!inWorld || !(writtenPosition.distanceSquared(position) <= 1.0E-10f)
                 || Math.abs(writtenOrientation.dot(orientation)) < 1f - 1.0E-9f) {
             volume.setTransform(position, orientation);
             writtenPosition.set(position);
@@ -1524,11 +1749,13 @@ public class ColliderComponent extends ESComponent {
             volume = null;
         }
         registeredIn = null;
+        registeredWorld = null;
         registeredChannel = 0L;
         registeredMask = 0L;
         registeredGeneration = -1;
         registeredScale = 0f;
         inWorld = false;
+        drawnThisFrame = false;
         if (hadVolume) {
             Body.volumesChanged(host());
         }

@@ -51,8 +51,18 @@ public final class LevelSweepQuery implements AttackWindow.Query {
     @Override
     public List<HitResult> cast(EsShape shape, double fromX, double fromY, double fromZ, Quaternionf rotation,
                                 double toX, double toY, double toZ) {
-        return filtered(Collision.sweep(level, shape, rotation, new Vec3(fromX, fromY, fromZ),
+        List<HitResult> met = filtered(Collision.sweep(level, shape, rotation, new Vec3(fromX, fromY, fromZ),
                 new Vec3(toX, toY, toZ))).multi(hits);
+        // ⚠️ Cut at the first blocker, one the blade starts inside included. Unreal's multi sweep goes on past
+        // what it starts inside (TraceQuery's class note) — and a blade that begins a tick inside a raised
+        // shield or a wall is stopped by it: nothing behind either is hit
+        for (int i = 0; i < met.size(); i++) {
+            if (met.get(i).blocking()) {
+                met.subList(i + 1, met.size()).clear();
+                break;
+            }
+        }
+        return met;
     }
 
     @Override
@@ -89,12 +99,7 @@ public final class LevelSweepQuery implements AttackWindow.Query {
         if (onlyObjectTypes.length > 0) {
             query.onlyObjectTypes(onlyObjectTypes);
         }
-        if (source != null) {
-            for (Entity ignored : source.ignoredWhenOverlapping()) {
-                query.ignore(ignored);
-            }
-        }
-        return query;
+        return source == null ? query : source.ignoringWhatItIgnores(query);
     }
 
     private static Vec3 centreOf(AABB box) {

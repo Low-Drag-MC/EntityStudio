@@ -10,6 +10,8 @@ import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator;
 
+import org.jetbrains.annotations.Nullable;
+
 import java.lang.reflect.Field;
 import java.util.List;
 
@@ -51,7 +53,7 @@ public final class EsShape implements IConfigurable {
      * not go through the row that declares the range. Dragged to the volume's own centre it wrote a
      * radius of 0: a swept "shape" that is a point, a bounding radius of 0, and an Inspector row
      * displaying a number outside the range it is drawn from. So the clamp lives here, next to the
-     * declaration, and {@link #clampRadius} / {@link #clampSize} are what the other writers use.
+     * declaration, and {@link #clampRadius} / {@link #clampHalfHeight} are what the other writers use.
      */
     public static final double MIN_RADIUS = 0.01;
     /** No dimension goes past this, in blocks — sixteen being a chunk's width. */
@@ -59,6 +61,7 @@ public final class EsShape implements IConfigurable {
 
     /** Half-extents for {@link Kind#BOX}, in blocks. Ignored by the other two. */
     @Configurable(name = "es.collider.half_extents", tips = "es.collider.half_extents.tips")
+    @ConfigNumber(range = {MIN_RADIUS, MAX_SIZE}, wheel = 0.05)
     public org.joml.Vector3f halfExtents = new org.joml.Vector3f(0.25f, 0.25f, 0.25f);
 
     /** Radius for {@link Kind#SPHERE} and {@link Kind#CAPSULE}, in blocks. */
@@ -214,6 +217,18 @@ public final class EsShape implements IConfigurable {
         return scaled(1f, new EsShape());
     }
 
+    /** Whether {@code other} is the same shape — the kind and the numbers that kind reads. */
+    public boolean sameAs(@Nullable EsShape other) {
+        if (other == null || other.kind != kind) {
+            return false;
+        }
+        return switch (kind) {
+            case BOX -> halfExtents.equals(other.halfExtents);
+            case SPHERE -> radius == other.radius;
+            case CAPSULE -> radius == other.radius && halfHeight == other.halfHeight;
+        };
+    }
+
     /**
      * This shape at {@code scale} times its size, written into {@code dest} — the same kind, every
      * dimension multiplied. What a volume on a scaled object is built at, and what an attack window
@@ -222,10 +237,27 @@ public final class EsShape implements IConfigurable {
      */
     public EsShape scaled(float scale, EsShape dest) {
         dest.kind = kind;
-        dest.halfExtents.set(halfExtents).mul(scale);
-        dest.radius = radius * scale;
-        dest.halfHeight = halfHeight * scale;
+        // ⚠️ Sizes, so never negative nor not-a-number: a script or a file can hand either in, and a negative
+        // half extent turned the separating-axis test inside out while the backend's corner set still hit
+        float by = Math.abs(scale);
+        dest.halfExtents.set(size(halfExtents.x * by), size(halfExtents.y * by), size(halfExtents.z * by));
+        dest.radius = size(radius * by);
+        dest.halfHeight = size(halfHeight * by);
         return dest;
+    }
+
+    /** Whether every number of this shape is a size: finite and not negative — what {@link #scaled} makes of it. */
+    public boolean isSized() {
+        return sized(radius) && sized(halfHeight) && sized(halfExtents.x) && sized(halfExtents.y)
+                && sized(halfExtents.z);
+    }
+
+    private static boolean sized(float value) {
+        return value >= 0f && value < Float.POSITIVE_INFINITY;
+    }
+
+    private static float size(float value) {
+        return Float.isFinite(value) ? Math.abs(value) : 0f;
     }
 
     @Override

@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.core.collision;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,7 +36,8 @@ public final class ResponseTable {
 
     private transient volatile Masks masks;
 
-    private record Masks(int version, long any, long block) {
+    /** What this table works out per registry version: the masks, and the rows under the names they stand for now. */
+    private record Masks(int version, long any, long block, Map<String, ChannelResponse> resolved) {
     }
 
     private ResponseTable(Map<String, ChannelResponse> rows, @Nullable ChannelResponse fallback) {
@@ -69,12 +71,39 @@ public final class ResponseTable {
 
     /** This table's answer to one channel — see the class note for the three steps. */
     public ChannelResponse get(String channel) {
-        String id = CollisionChannels.canonical(channel);
-        ChannelResponse own = rows.get(id);
+        return answer(masks().resolved, CollisionChannels.canonical(channel));
+    }
+
+    private ChannelResponse answer(Map<String, ChannelResponse> resolved, String id) {
+        ChannelResponse own = resolved.get(id);
         if (own != null) {
             return own;
         }
         return fallback != null ? fallback : CollisionChannels.defaultResponse(id);
+    }
+
+    /**
+     * The rows under the names they stand for <b>now</b>. A row is keyed by its name as of when the table
+     * was built, and a redirect said after that — a settings table saved in the editor — left it under a
+     * name nothing asks for. A row naming the channel itself wins over one redirected to it.
+     */
+    private Map<String, ChannelResponse> resolve() {
+        if (rows.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, ChannelResponse> out = new HashMap<>(rows.size() * 2);
+        rows.forEach((name, response) -> {
+            String id = CollisionChannels.canonical(name);
+            if (!id.equals(name)) {
+                out.putIfAbsent(id, response);
+            }
+        });
+        rows.forEach((name, response) -> {
+            if (CollisionChannels.canonical(name).equals(name)) {
+                out.put(name, response);
+            }
+        });
+        return out;
     }
 
     /** This table with one channel's row set. */
@@ -122,10 +151,11 @@ public final class ResponseTable {
         if (cached != null && cached.version == version) {
             return cached;
         }
+        Map<String, ChannelResponse> resolved = resolve();
         long any = 0L;
         long block = 0L;
         for (String id : CollisionChannels.ids()) {
-            ChannelResponse response = get(id);
+            ChannelResponse response = answer(resolved, id);
             long bit = CollisionChannels.bit(id);
             if (response != ChannelResponse.IGNORE) {
                 any |= bit;
@@ -134,7 +164,7 @@ public final class ResponseTable {
                 block |= bit;
             }
         }
-        Masks fresh = new Masks(version, any, block);
+        Masks fresh = new Masks(version, any, block, resolved);
         masks = fresh;
         return fresh;
     }

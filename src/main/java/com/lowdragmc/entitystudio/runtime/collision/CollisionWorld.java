@@ -245,6 +245,10 @@ public final class CollisionWorld {
      * <p>Snapped to a coarse grid so that a body wandering near a boundary cannot make it twitch.
      */
     public boolean anchorNear(double x, double y, double z) {
+        if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) {
+            // ⚠️ an origin of NaN stays while anything is in the world, and puts every volume nowhere
+            return false;
+        }
         boolean near = originSet
                 && Math.abs(x - originX) < GOOD_RANGE
                 && Math.abs(y - originY) < GOOD_RANGE
@@ -256,9 +260,10 @@ public final class CollisionWorld {
             // ⚠️ Two groups of bodies a million blocks apart, which one origin cannot serve. The far
             // one keeps working with a coarser grid rather than everything being wrenched at once.
             WarnOnce.warn("collision-origin-spread",
-                    "[es] a collider {} blocks from this level's collision origin — it stays "
-                            + "hittable but less precisely. One origin cannot serve two groups this "
-                            + "far apart.", (long) Math.abs(x - originX));
+                    "[es] a collider or query {} blocks from this level's collision origin — it "
+                            + "works, but less precisely. One origin cannot serve two groups this "
+                            + "far apart.", (long) Math.max(Math.abs(x - originX),
+                            Math.max(Math.abs(y - originY), Math.abs(z - originZ))));
             return false;
         }
         originX = Math.floor(x / 1024.0) * 1024.0;
@@ -364,13 +369,18 @@ public final class CollisionWorld {
         if (closed || !holds || !onOurThread("placing a collider")) {
             return DEAD;
         }
-        volumes++;
         Volume volume;
         synchronized (CollisionBackend.NATIVE) {
             volume = new Volume(this, world.add(shape, categoryBits, maskBits, owner), owner);
         }
+        volumes++;
         live.add(volume);
         return volume;
+    }
+
+    /** Whether {@link #add} can make a volume that is not dead — false once closed, or with no backend. */
+    boolean canHold() {
+        return holds && !closed;
     }
 
     /** Every volume a shape sitting still overlaps — an attack window, an aura, a trigger. */
@@ -387,6 +397,9 @@ public final class CollisionWorld {
         }
         anchorNear(x, y, z);
         scratchStart.set((float) (x - originX), (float) (y - originY), (float) (z - originZ));
+        if (!scratchStart.isFinite() || !rotation.isFinite()) {
+            return List.of();   // nowhere is met by nothing, and the native side is not asked
+        }
         long started = System.nanoTime();
         try {
             synchronized (CollisionBackend.NATIVE) {
@@ -447,6 +460,9 @@ public final class CollisionWorld {
         anchorNear(fromX, fromY, fromZ);
         scratchStart.set((float) (fromX - originX), (float) (fromY - originY), (float) (fromZ - originZ));
         scratchTravel.set((float) (toX - fromX), (float) (toY - fromY), (float) (toZ - fromZ));
+        if (!scratchStart.isFinite() || !scratchTravel.isFinite() || !rotation.isFinite()) {
+            return;
+        }
         long started = System.nanoTime();
         try {
             synchronized (CollisionBackend.NATIVE) {

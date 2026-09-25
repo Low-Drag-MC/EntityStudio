@@ -154,9 +154,10 @@ MUTATIONS = [
      # ⚠️ The next line is part of the anchor on purpose: `if (capped()) { return; }` appears TWICE
      # in this file — once in the overlap pass and once in the sweep — and `replace(old, new, 1)`
      # would silently mutate whichever came first, so the label could not say which one it was about.
-     # This one is the overlap pass.
-     "            if (capped()) {\n                return;\n            }\n            if (!tracked.primed) {",
-     "            if (!tracked.primed) {"),
+     # This one is the overlap pass. (Re-anchored 2026-09-25: a window closed from inside its own tick
+     # stops there too, which is the same line.)
+     "            if (closed || capped()) {\n                return;\n            }\n            if (!tracked.primed) {",
+     "            if (closed) {\n                return;\n            }\n            if (!tracked.primed) {"),
 
     ("*AttackWindowTest*",
      "every hit calls itself the first on its target",
@@ -181,8 +182,8 @@ MUTATIONS = [
     ("*AttackWindowTest*",
      "a blocking contact is reported as an ordinary one",
      HIT,
-     "    public boolean blocked() {\n        return result.blocking();",
-     "    public boolean blocked() {\n        return false;"),
+     "        }\n        return result.blocking();\n    }",
+     "        }\n        return false;\n    }"),
 
     ("*AttackWindowTest*",
      "the hit names the volume that swung rather than the one that was hit",
@@ -419,10 +420,12 @@ GAMETEST_MUTATIONS = [
      "        if (exclude != null) {\n            query.filter(entity -> !exclude.excludes(entity));\n        }",
      "        if (false) {\n            query.filter(entity -> !exclude.excludes(entity));\n        }"),
 
+    # ⚠️ Re-anchored 2026-09-25 (collider review): the target is worked out in `targetOf`, which also
+    # takes a vanilla part to the entity it belongs to.
     ("each volume of a body is its own target, so one swing hits a body once per part",
      WINDOW,
-     "            Object target = result.entity() != null ? result.entity() : result.volume();",
-     "            Object target = result.volume() != null ? result.volume() : result.entity();"),
+     "        return entity != null ? entity : result.volume();",
+     "        return result.volume() != null ? result.volume() : entity;"),
 
     # ⚠️ Re-anchored 2026-09-24 (doc 41 C3): a window's Shape is a carried volume placed by
     # BonePlacement, in the world as any volume is.
@@ -476,7 +479,7 @@ GAMETEST_MUTATIONS = [
 
     ("a body that declares hurt volumes is ALSO hit through its bounding box",
      "src/main/java/com/lowdragmc/entitystudio/runtime/collision/CollisionQuery.java",
-     "        if (preciseFirst && mode != Mode.OBJECT_TYPES && Body.answersByVolumes(entity, channel, meetableTypes())) {",
+     "        if (preciseFirst && volumes && mode != Mode.OBJECT_TYPES && meetsAVolumeOf(entity)) {",
      "        if (false) {"),
 
     # ⚠️ Re-anchored 2026-09-24 (doc 41 C3): the part a hit names is the HitResult's, so the way a

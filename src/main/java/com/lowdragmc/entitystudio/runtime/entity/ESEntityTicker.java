@@ -108,10 +108,12 @@ public final class ESEntityTicker {
             ESLevelRuntime.forget(event.getLevel(), entity.getId());
         } else {
             // untracked and alive: its trees stay, and so would its volumes, where it was — a trigger
-            // would find one there on its next update. Out until it ticks again and places them.
+            // would find one there on its next update. Out until it ticks again and places them: the
+            // prefab's, and a swing's own Shape, which no tree holds.
             for (var volume : com.lowdragmc.entitystudio.runtime.collision.Body.of(entity).volumes()) {
                 volume.leaveWorld();
             }
+            com.lowdragmc.entitystudio.runtime.combat.OpenAttackWindows.leaveWorld(entity);
         }
     }
 

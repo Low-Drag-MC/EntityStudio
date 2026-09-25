@@ -1234,13 +1234,21 @@ public class ScriptComponent extends ESComponent
             bodySubscriptions.add(body.onComponentBeginOverlap(overlap -> runOverlapEntries(() -> onOverlapBegin, overlap)));
         }
         if (!onOverlapEnd.isEmpty()) {
-            bodySubscriptions.add(body.onComponentEndOverlap(overlap -> runOverlapEntries(() -> onOverlapEnd, overlap)));
+            bodySubscriptions.add(body.onComponentEndOverlap(overlap -> {
+                if (!forgiveOwed(overlap)) {
+                    runOverlapEntries(() -> onOverlapEnd, overlap);
+                }
+            }));
         }
         if (!onActorOverlapBegin.isEmpty()) {
             bodySubscriptions.add(body.onBeginOverlap(overlap -> runEntries(() -> onActorOverlapBegin, overlap)));
         }
         if (!onActorOverlapEnd.isEmpty()) {
-            bodySubscriptions.add(body.onEndOverlap(overlap -> runEntries(() -> onActorOverlapEnd, overlap)));
+            bodySubscriptions.add(body.onEndOverlap(overlap -> {
+                if (!forgiveOwed(overlap)) {
+                    runEntries(() -> onActorOverlapEnd, overlap);
+                }
+            }));
         }
         if (!onDamageIncoming.isEmpty()) {
             bodySubscriptions.add(body.onDamageIncoming(incoming -> runEntries(() -> onDamageIncoming, incoming)));
@@ -1293,6 +1301,22 @@ public class ScriptComponent extends ESComponent
             }
         }
         return open.isEmpty() ? List.of() : open;
+    }
+
+    /**
+     * Whether {@code ended} is a Begin still owed — then it is struck off and its End is not told
+     * either: the entries never heard it begin (Begin Play switched the trigger off, say), and an End
+     * of nothing takes a count below zero. Unreal has no such case: nothing overlaps before BeginPlay.
+     */
+    private boolean forgiveOwed(com.lowdragmc.entitystudio.runtime.collision.Overlap ended) {
+        int owed = owedBegins.indexOf(ended);
+        if (owed < 0) {
+            return false;
+        }
+        var left = new ArrayList<>(owedBegins);
+        left.remove(owed);
+        owedBegins = left.isEmpty() ? List.of() : left;
+        return true;
     }
 
     /** Tells the entries what was already open when they subscribed — after Begin Play, and only what still is. */
@@ -1374,8 +1398,8 @@ public class ScriptComponent extends ESComponent
     private void runOverlapEntries(java.util.function.Supplier<List<NodeModel>> which,
                                    com.lowdragmc.entitystudio.runtime.collision.Overlap overlap) {
         var volume = overlap.volume();
-        if (volume == null || volume.owner() == null || owner == null
-                || volume.owner().tree() != owner.tree()) {
+        // the volume's tree, not its object's: an attack window's Shape is on this tree and has no object
+        if (volume == null || owner == null || volume.tree() != owner.tree()) {
             return;
         }
         EsScriptRunner active = runner();

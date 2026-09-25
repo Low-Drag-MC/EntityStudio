@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionLease;
 import com.lowdragmc.entitystudio.runtime.collision.Overlap;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
@@ -102,6 +103,12 @@ public final class EsCollisionNodes {
         /** The other side's volume, by its object's Name; empty when it was a body that walked in. */
         @OutputPort
         public String otherPart = "";
+        /** The volume itself — Unreal's Overlapped Component. */
+        @OutputPort
+        public ESComponent overlappedComponent;
+        /** The other side's volume itself — Unreal's Other Comp; none when it was a body. */
+        @OutputPort
+        public ESComponent otherComp;
 
         @Override
         public String filter() {
@@ -120,6 +127,8 @@ public final class EsCollisionNodes {
         ctx.setOutput("other", overlap == null ? null : overlap.other());
         ctx.setOutput("name", overlap == null ? "" : volumeName(overlap.volume()));
         ctx.setOutput("otherPart", overlap == null ? "" : volumeName(overlap.otherVolume()));
+        ctx.setOutput("overlappedComponent", overlap == null ? null : overlap.volume());
+        ctx.setOutput("otherComp", overlap == null ? null : overlap.otherVolume());
     }
 
     /**
@@ -146,6 +155,10 @@ public final class EsCollisionNodes {
         public String name = "";
         @OutputPort
         public String otherPart = "";
+        @OutputPort
+        public ESComponent overlappedComponent;
+        @OutputPort
+        public ESComponent otherComp;
 
         @Override
         public String filter() {
@@ -260,6 +273,52 @@ public final class EsCollisionNodes {
                     "Is Overlapping Actor", ColliderComponent.class);
             Entity who = ctx.getInput("other", Entity.class, null);
             ctx.setOutput("inside", volume != null && who != null && volume.isOverlapping(who));
+        }
+    }
+
+    /**
+     * <b>The volumes a volume is overlapping right now</b> — Unreal's {@code GetOverlappingComponents}; bodies
+     * are not volumes, so a body inside is in {@code Get Overlapping Actors} and not here.
+     */
+    @NodeAttribute(name = "es_get_overlapping_components", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class GetOverlappingComponents extends AnnotatedNode {
+        /** Which volume. See {@link GetOverlapping#target}. */
+        @InputPort
+        public ESTarget target;
+        @OutputPort
+        public List<ESComponent> components;
+        @OutputPort
+        public int count;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ColliderComponent volume = ScriptTargets.component(ctx, EsScriptEnv.contextOf(ctx),
+                    "Get Overlapping Components", ColliderComponent.class);
+            List<ColliderComponent> found = volume == null ? List.of() : volume.overlappingVolumes();
+            ctx.setOutput("components", new ArrayList<ESComponent>(found));
+            ctx.setOutput("count", found.size());
+        }
+    }
+
+    /** <b>Whether one volume is inside another right now</b> — Unreal's {@code IsOverlappingComponent}. */
+    @NodeAttribute(name = "es_is_overlapping_component", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class IsOverlappingComponent extends AnnotatedNode {
+        /** Which volume. See {@link GetOverlapping#target}. */
+        @InputPort
+        public ESTarget target;
+        /** The other volume — an overlap's Other Comp, a Get ESComponent. */
+        @InputPort
+        public ESComponent component;
+        @OutputPort
+        public boolean inside;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ColliderComponent volume = ScriptTargets.component(ctx, EsScriptEnv.contextOf(ctx),
+                    "Is Overlapping Component", ColliderComponent.class);
+            ESComponent other = ctx.getInput("component", ESComponent.class, null);
+            ctx.setOutput("inside", volume != null && other instanceof ColliderComponent otherVolume
+                    && volume.isOverlapping(otherVolume));
         }
     }
 
@@ -672,6 +731,123 @@ public final class EsCollisionNodes {
             Entity actor = ctx.getInput("actor", Entity.class, null);
             if (volume != null && actor != null) {
                 volume.ignoreWhenOverlapping(actor, flag(ctx, "shouldIgnore"));
+            }
+            ctx.setOutput("found", volume != null);
+            ctx.flow("next");
+        }
+    }
+
+    /** <b>The bodies a collider does not see</b> — Unreal's {@code Get Move Ignore Actors}. */
+    @NodeAttribute(name = "es_get_move_ignore_actors", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class GetMoveIgnoreActors extends AnnotatedNode {
+        @InputPort
+        public ESTarget target;
+        @OutputPort
+        public List<Entity> entities;
+        @OutputPort
+        public boolean found;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ColliderComponent volume = ScriptTargets.component(ctx, EsScriptEnv.contextOf(ctx),
+                    "Get Move Ignore Actors", ColliderComponent.class);
+            ctx.setOutput("entities", volume == null ? new ArrayList<>() : new ArrayList<>(volume.ignoredWhenOverlapping()));
+            ctx.setOutput("found", volume != null);
+        }
+    }
+
+    /** <b>Makes a collider see every body again</b> — Unreal's {@code Clear Move Ignore Actors}. */
+    @NodeAttribute(name = "es_clear_move_ignore_actors", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class ClearMoveIgnoreActors extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+        @InputPort
+        public ESTarget target;
+        @OutputPort
+        public boolean found;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ColliderComponent volume = colliderOf(ctx, EsScriptEnv.contextOf(ctx), "Clear Move Ignore Actors");
+            if (volume != null) {
+                volume.clearIgnoredWhenOverlapping();
+            }
+            ctx.setOutput("found", volume != null);
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * <b>Makes a collider not see one other collider, or see it again</b> — Unreal's
+     * {@code IgnoreComponentWhenMoving}: Ignore Actor When Moving for one part of a body rather than all of it.
+     */
+    @NodeAttribute(name = "es_ignore_component_when_moving", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class IgnoreComponentWhenMoving extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+        @InputPort
+        public ESTarget target;
+        /** The collider to leave out — an overlap's Other Comp, a Get ESComponent. */
+        @InputPort
+        public ESComponent component;
+        @InputPort
+        public boolean shouldIgnore = true;
+        @OutputPort
+        public boolean found;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ColliderComponent volume = colliderOf(ctx, EsScriptEnv.contextOf(ctx), "Ignore Component When Moving");
+            ESComponent other = ctx.getInput("component", ESComponent.class, null);
+            if (volume != null && other instanceof ColliderComponent otherVolume) {
+                volume.ignoreVolumeWhenOverlapping(otherVolume, flag(ctx, "shouldIgnore"));
+            }
+            ctx.setOutput("found", volume != null);
+            ctx.flow("next");
+        }
+    }
+
+    /** <b>The colliders a collider does not see</b> — Unreal's {@code Get Move Ignore Components}. */
+    @NodeAttribute(name = "es_get_move_ignore_components", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class GetMoveIgnoreComponents extends AnnotatedNode {
+        @InputPort
+        public ESTarget target;
+        @OutputPort
+        public List<ESComponent> components;
+        @OutputPort
+        public boolean found;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ColliderComponent volume = ScriptTargets.component(ctx, EsScriptEnv.contextOf(ctx),
+                    "Get Move Ignore Components", ColliderComponent.class);
+            ctx.setOutput("components", volume == null ? new ArrayList<ESComponent>()
+                    : new ArrayList<ESComponent>(volume.ignoredVolumesWhenOverlapping()));
+            ctx.setOutput("found", volume != null);
+        }
+    }
+
+    /** <b>Makes a collider see every collider again</b> — Unreal's {@code Clear Move Ignore Components}. */
+    @NodeAttribute(name = "es_clear_move_ignore_components", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class ClearMoveIgnoreComponents extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+        @InputPort
+        public ESTarget target;
+        @OutputPort
+        public boolean found;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ColliderComponent volume = colliderOf(ctx, EsScriptEnv.contextOf(ctx), "Clear Move Ignore Components");
+            if (volume != null) {
+                volume.clearIgnoredVolumesWhenOverlapping();
             }
             ctx.setOutput("found", volume != null);
             ctx.flow("next");

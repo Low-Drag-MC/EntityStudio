@@ -18,7 +18,8 @@ import java.util.Optional;
  * exact distance from its segment to the box, a box by the separating axis test. Sweeps are
  * <b>conservative</b>: the box is grown by the shape's bounding radius and the centre's path is
  * clipped against it — biased towards hitting, by at most the difference between the shape and its
- * bounding sphere plus the box's corners.
+ * bounding sphere plus the box's corners. A path that <i>starts</i> inside the grown box has no entry to
+ * clip, and is walked with the exact test instead ({@link #sweep}).
  */
 public final class Narrowphase {
 
@@ -48,18 +49,84 @@ public final class Narrowphase {
      * empty when it never does. A null shape is a ray.
      */
     public static Optional<Double> sweep(EsShape shape, Quaternionf rotation, Vec3 from, Vec3 to, AABB box) {
-        if (shape != null && overlaps(shape, rotation, from.x, from.y, from.z, box)) {
-            return Optional.of(0.0);
-        }
-        AABB grown = shape == null ? box : box.inflate(shape.boundingRadius());
-        if (grown.contains(from)) {
+        if (shape == null ? box.contains(from) : overlaps(shape, rotation, from.x, from.y, from.z, box)) {
             return Optional.of(0.0);
         }
         double length = from.distanceTo(to);
         if (length < EPSILON) {
             return Optional.empty();
         }
-        return grown.clip(from, to).map(point -> Math.min(1.0, from.distanceTo(point) / length));
+        AABB grown = shape == null ? box : box.inflate(shape.boundingRadius());
+        if (!grown.contains(from)) {
+            return grown.clip(from, to).map(point -> Math.min(1.0, from.distanceTo(point) / length));
+        }
+        // ⚠️ Beside the box without touching it — inside the grown box, which is not the shape: the clip above
+        // has no entry to find, and "started inside" is what this used to answer. A capsule setting off half a
+        // block from a pig then dropped the pig as an initial overlap, and one moving away hit it at zero.
+        // So the first moment the shape itself touches, up to where its path leaves the grown box.
+        double leaves = grown.clip(to, from).map(point -> 1.0 - to.distanceTo(point) / length).orElse(1.0);
+        return firstContact(shape, rotation, from, to, Math.max(0.0, Math.min(1.0, leaves)), box);
+    }
+
+    /** Samples a path that starts beside the box this many times before halving towards the first touch. */
+    private static final int CONTACT_SAMPLES = 32;
+
+    /**
+     * The first time in {@code (0, until]} the shape overlaps the box, or empty. The times it overlaps are one
+     * interval — both are convex — so the first sample inside it is followed by halving back to its start; one
+     * shorter than a sample's step is a graze, and missed.
+     */
+    private static Optional<Double> firstContact(EsShape shape, Quaternionf rotation, Vec3 from, Vec3 to,
+                                                 double until, AABB box) {
+        double before = 0.0;
+        for (int i = 1; i <= CONTACT_SAMPLES; i++) {
+            double t = until * i / CONTACT_SAMPLES;
+            if (overlapsAt(shape, rotation, from, to, t, box)) {
+                double hit = t;
+                for (int k = 0; k < 24; k++) {
+                    double mid = (before + hit) * 0.5;
+                    if (overlapsAt(shape, rotation, from, to, mid, box)) {
+                        hit = mid;
+                    } else {
+                        before = mid;
+                    }
+                }
+                return Optional.of(hit);
+            }
+            before = t;
+        }
+        return Optional.empty();
+    }
+
+    private static boolean overlapsAt(EsShape shape, Quaternionf rotation, Vec3 from, Vec3 to, double t, AABB box) {
+        return overlaps(shape, rotation, from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t,
+                from.z + (to.z - from.z) * t, box);
+    }
+
+    /**
+     * Squared distance from a point to {@code shape}, turned by {@code rotation} and centred at
+     * {@code (cx, cy, cz)}; zero inside. Exact for all three.
+     */
+    public static double pointDistanceSqr(EsShape shape, Quaternionf rotation, double cx, double cy, double cz,
+                                          double px, double py, double pz) {
+        // into the shape's own frame, where each is centred and upright
+        Vector3f local = new Quaternionf(rotation).conjugate()
+                .transform(new Vector3f((float) (px - cx), (float) (py - cy), (float) (pz - cz)));
+        double outside = switch (shape.kind) {
+            case SPHERE -> Math.max(0.0, local.length() - shape.radius);
+            case CAPSULE -> {
+                double along = Math.max(-shape.halfHeight, Math.min(shape.halfHeight, local.y));
+                double dy = local.y - along;
+                yield Math.max(0.0, Math.sqrt(local.x * local.x + dy * dy + local.z * local.z) - shape.radius);
+            }
+            case BOX -> {
+                double dx = Math.max(0.0, Math.abs(local.x) - shape.halfExtents.x);
+                double dy = Math.max(0.0, Math.abs(local.y) - shape.halfExtents.y);
+                double dz = Math.max(0.0, Math.abs(local.z) - shape.halfExtents.z);
+                yield Math.sqrt(dx * dx + dy * dy + dz * dz);
+            }
+        };
+        return outside * outside;
     }
 
     /** Squared distance from a point to a box; zero inside. */

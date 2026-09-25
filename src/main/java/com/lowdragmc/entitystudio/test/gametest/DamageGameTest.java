@@ -176,6 +176,15 @@ public final class DamageGameTest {
     private static float shoot(Pig pig, ColliderComponent part) {
         float before = pig.getHealth();
         Vec3 at = part.worldPositionAbsolute();
+        // ⚠️ The way in cleared first: scenes are one-block templates laid a few blocks apart, each walled
+        // in barrier, and whichever test the layout puts beside this one can have its wall where the arrow
+        // starts — it did the day tests joined other batches (2026-09-25), and the arrow sat in it, stuck
+        for (double z = at.z - 1.0; z <= at.z; z += 0.5) {
+            BlockPos on = BlockPos.containing(at.x, at.y, z);
+            if (!pig.level().getBlockState(on).isAir()) {
+                pig.level().setBlockAndUpdate(on, Blocks.AIR.defaultBlockState());
+            }
+        }
         Arrow arrow = new Arrow(pig.level(), at.x, at.y, at.z - 1.0, new ItemStack(Items.ARROW), null);
         arrow.setDeltaMovement(0.0, 0.0, 1.5);
         for (int i = 0; i < 4 && !arrow.isRemoved(); i++) {
@@ -294,6 +303,9 @@ public final class DamageGameTest {
         Hit hit = taken.get(0);
         assertTrue(helper, "vanilla's, on the head, struck by an arrow: " + hit, hit.vanilla()
                 && "Head".equals(hit.targetPartName()) && hit.causer() instanceof Arrow && hit.authority());
+        // ⚠️ Its query blocks at every part — that is how an arrow stops at the first — so "blocked" has to
+        // be asked of what the part does to a blade: a head is no shield
+        assertTrue(helper, "and not blocked, a head being no shield", !hit.blocked());
         helper.succeed();
     }
 
@@ -324,7 +336,21 @@ public final class DamageGameTest {
         assertEq(helper, "one hit taken", 1, taken.size());
         assertTrue(helper, "vanilla's, on the chest, struck by the player: " + taken.get(0), taken.get(0).vanilla()
                 && "Chest".equals(taken.get(0).targetPartName()) && taken.get(0).causer() == player);
+        assertTrue(helper, "not blocked", !taken.get(0).blocked());
         assertEq(helper, "and the player's side heard it too", 1, dealt.size());
+
+        // and a part that stops a blade is a shield to a fist too
+        victim.chest().setResponse(com.lowdragmc.entitystudio.core.collision.CollisionChannels.ATTACK_ID,
+                com.lowdragmc.entitystudio.core.collision.ChannelResponse.BLOCK);
+        taken.clear();
+        var again = Body.of(pig).onTakeHit(taken::add);
+        try {
+            player.attack(pig);
+        } finally {
+            again.close();
+        }
+        assertTrue(helper, "a chest that blocks blades blocks the swing: " + taken,
+                taken.size() == 1 && taken.get(0).blocked());
         helper.succeed();
     }
 
@@ -721,6 +747,500 @@ public final class DamageGameTest {
         }
         assertEq(helper, "every hit was refused", 20f, pig.getHealth(), EPS);
         assertEq(helper, "and none of them left its container", 0, containers(pig).size());
+        helper.succeed();
+    }
+
+    // ---- the review round (2026-09-25) ----
+
+    /**
+     * ⚠️ A batch of their own: these put volumes and players beside the arrow tests above, whose arrows fly
+     * five blocks and struck a neighbour's four-block capsule the day they joined the batch.
+     */
+    private static final String REVIEW = "damage_review";
+
+    /**
+     * A server player that is what its game mode says — the helper's mock answers {@code isSpectator()} with
+     * false and {@code isCreative()} with true whatever it is set to.
+     */
+    private static net.minecraft.server.level.ServerPlayer realPlayer(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(
+                new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "test-real-player"), false);
+        var player = new net.minecraft.server.level.ServerPlayer(level.getServer(), level, cookie.gameProfile(),
+                cookie.clientInformation());
+        var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
+        new io.netty.channel.embedded.EmbeddedChannel(connection);
+        level.getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
+        return player;
+    }
+
+    /**
+     * ⭐⭐ <b>A spectator is no body</b> — nor are the volumes it carries: vanilla leaves one out of every pick
+     * and every projectile. One flying through a trigger opened pairs and took attack hits.
+     */
+    @GameTest(template = "empty", batch = REVIEW)
+    @PrefixGameTestTemplate(false)
+    public static void aSpectatorIsNoBody(GameTestHelper helper) {
+        buildFloor(helper);
+        var player = realPlayer(helper);
+        player.moveTo(helper.absoluteVec(new Vec3(3.5, 2.0, 3.5)));
+        java.util.function.Supplier<Boolean> met = () -> com.lowdragmc.entitystudio.runtime.collision.Collision
+                .overlap(player.level(), EsShape.sphere(0.5f), new org.joml.Quaternionf(), player.getBoundingBox().getCenter())
+                .byChannel(CollisionChannels.ATTACK_ID).world(false).filter(e -> e == player).multi().stream()
+                .anyMatch(found -> found.entity() == player);
+        assertTrue(helper, "a player in survival is met", met.get());
+        player.setGameMode(net.minecraft.world.level.GameType.SPECTATOR);
+        try {
+            assertTrue(helper, "a spectator takes no part in collision", !Body.enabled(player));
+            assertTrue(helper, "and is not met", !met.get());
+        } finally {
+            player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>A thrown thing never meets what it starts inside</b> — vanilla's thrown test only clips
+     * ({@code ProjectileUtil.java:111–125}); the crosshair's does meet it, as vanilla's picks a box its eye
+     * is in.
+     *
+     * <p>⚠️ A mob firing from a socket inside its own hurt box shot itself; a snowball the client keeps
+     * moving struck again from inside the volume it had just hit.
+     */
+    @GameTest(template = "empty", batch = REVIEW)
+    @PrefixGameTestTemplate(false)
+    public static void aThrownThingNeverMeetsWhatItStartsIn(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        buildFloor(helper);
+        Victim victim = victim(helper, new BlockPos(3, 2, 4), null);
+        Pig shooter = pig(helper, new BlockPos(6, 2, 4));
+        Vec3 inChest = victim.chest().worldPositionAbsolute();
+        Vec3 up = inChest.add(0.0, 2.0, 0.0);
+        HitResult thrown = com.lowdragmc.entitystudio.runtime.collision.VanillaHits.nearest(shooter, inChest, up,
+                e -> true, true);
+        assertTrue(helper, "thrown from inside the chest, it meets the head: " + thrown,
+                thrown != null && thrown.volume() == victim.head());
+        HitResult picked = com.lowdragmc.entitystudio.runtime.collision.VanillaHits.nearest(shooter, inChest, up,
+                e -> true, false);
+        assertTrue(helper, "looked at from inside it, the chest is what is picked: " + picked,
+                picked != null && picked.volume() == victim.chest());
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>The crosshair looks past the rider's own mount</b>, as vanilla's does
+     * ({@code ProjectileUtil.java:84}): looking down through its head, a rider picked and struck its own
+     * mount.
+     */
+    @GameTest(template = "empty", batch = REVIEW)
+    @PrefixGameTestTemplate(false)
+    public static void theCrosshairLooksPastTheRidersMount(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        buildFloor(helper);
+        Victim mount = victim(helper, new BlockPos(3, 2, 4), null);
+        Pig rider = pig(helper, new BlockPos(6, 2, 4));
+        Pig onlooker = pig(helper, new BlockPos(6, 2, 6));
+        Vec3 head = mount.head().worldPositionAbsolute();
+        Vec3 above = head.add(0.0, 1.5, 0.0);
+        Vec3 below = head.add(0.0, -0.2, 0.0);
+        assertTrue(helper, "somebody else looking down at it picks its head",
+                com.lowdragmc.entitystudio.runtime.collision.VanillaHits.nearest(onlooker, above, below, e -> true, false)
+                        != null);
+        assertTrue(helper, "the rider mounted", rider.startRiding(mount.pig(), true));
+        try {
+            assertTrue(helper, "its rider looks past it",
+                    com.lowdragmc.entitystudio.runtime.collision.VanillaHits.nearest(rider, above, below, e -> true, false)
+                            == null);
+        } finally {
+            rider.stopRiding();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>A swing reaches a volume by its own shape</b> — vanilla's own measure, from the eyes to the
+     * nearest point. A box around the bounding sphere let a long thin capsule be struck two blocks off its side.
+     */
+    @GameTest(template = "empty", batch = REVIEW)
+    @PrefixGameTestTemplate(false)
+    public static void aSwingReachesAVolumeByItsShape(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        buildFloor(helper);
+        Pig pig = pig(helper, new BlockPos(3, 2, 4));
+        ColliderComponent pole = ColliderGameTest.mounted(helper, pig, c -> {
+            c.setProfile(com.lowdragmc.entitystudio.core.collision.CollisionProfiles.HURT_BOX);
+            c.shape().kind = EsShape.Kind.CAPSULE;
+            c.shape().radius = 0.2f;
+            c.shape().halfHeight = 2.0f;
+        });
+        ticks(pig, 2);
+        var player = helper.makeMockServerPlayerInLevel();
+        Vec3 centre = pole.worldPositionAbsolute();
+        double padding = 1.0;
+        double reach = player.entityInteractionRange() + padding;
+        player.moveTo(centre.x + reach + 1.0, centre.y - player.getEyeHeight(), centre.z);
+        assertTrue(helper, "a stride past reach from its side, it is out of reach",
+                !com.lowdragmc.entitystudio.runtime.collision.VanillaHits.anyColliderWithinReach(player, pig, padding));
+        player.moveTo(centre.x + reach - 0.5, centre.y - player.getEyeHeight(), centre.z);
+        assertTrue(helper, "and half a block inside it, within",
+                com.lowdragmc.entitystudio.runtime.collision.VanillaHits.anyColliderWithinReach(player, pig, padding));
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>A player's aim is their swing's</b>: thorns they deal back in the same tick land nowhere they
+     * looked, and a head's doubling does not double them.
+     */
+    @GameTest(template = "empty", batch = REVIEW)
+    @PrefixGameTestTemplate(false)
+    public static void thornsLandNowhereTheSwingerLooked(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        buildFloor(helper);
+        Victim victim = victim(helper, new BlockPos(3, 2, 4), null);
+        var player = helper.makeMockServerPlayerInLevel();
+        Vec3 at = victim.head().worldPositionAbsolute();
+        HitResult onHead = new HitResult(victim.pig(), victim.head(), null, null, CollisionChannels.HURT_ID, at, at,
+                new Vector3f(0f, 1f, 0f), 0f, 0.0, at, at, true, false, null);
+        com.lowdragmc.entitystudio.runtime.collision.VanillaHits.aimed(player, onHead);
+        var sources = helper.getLevel().damageSources();
+        assertEq(helper, "the swing names the head", onHead, EsDamage.hitOf(sources.playerAttack(player), victim.pig()));
+        assertTrue(helper, "thorns from the same player, the same tick, name nothing",
+                EsDamage.hitOf(sources.thorns(player), victim.pig()) == null);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>A dragon's head is the dragon's</b>: an arrow's aim at one of its parts names the damage the
+     * dragon takes, and a blade through two of its parts is one hit on it — not one per part.
+     */
+    @GameTest(template = "empty", batch = REVIEW)
+    @PrefixGameTestTemplate(false)
+    public static void aPartIsItsEntitysForAimAndForTheLedger(GameTestHelper helper) {
+        buildFloor(helper);
+        var dragon = net.minecraft.world.entity.EntityType.ENDER_DRAGON.create(helper.getLevel());
+        assertTrue(helper, "a dragon was made", dragon != null);
+        var head = dragon.getSubEntities()[0];
+        var neck = dragon.getSubEntities()[1];
+        Pig aimer = pig(helper, new BlockPos(3, 2, 3));
+        Vec3 at = aimer.position();
+        HitResult onHead = new HitResult(head, null, null, null, CollisionChannels.BODY_ID, at, at,
+                new Vector3f(0f, 1f, 0f), 0f, 0.0, at, at, true, false, null);
+        HitResult onNeck = new HitResult(neck, null, null, null, CollisionChannels.BODY_ID, at, at,
+                new Vector3f(0f, 1f, 0f), 0f, 0.0, at, at, true, false, null);
+        com.lowdragmc.entitystudio.runtime.collision.VanillaHits.aimed(aimer, onHead);
+        assertEq(helper, "the aim at its head is the dragon's damage's", onHead,
+                com.lowdragmc.entitystudio.runtime.collision.VanillaHits.aimedHit(aimer, dragon));
+
+        List<Hit> hits = new ArrayList<>();
+        var window = new com.lowdragmc.entitystudio.runtime.combat.AttackWindow(List.of(new StillSource(at)),
+                scripted(List.of(onHead, onNeck)), hits::add, new AttackInfo(null, null, "Sweep", 1, 1,
+                new AttackActions(), true), new com.lowdragmc.entitystudio.runtime.combat.AttackRules());
+        window.begin();
+        window.close();
+        assertEq(helper, "two of its parts at once are one hit on it", 1, hits.size());
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>A shield met at the same instant as the chest behind it blocks, whichever came back first</b> —
+     * a blade opening inside both, or held in both across a re-hit.
+     *
+     * <p>⚠️ The first result per body was the one admitted, and at one instant an overlap sorts before a
+     * block: blocked or not came down to the order the backend handed the two parts back in.
+     */
+    @GameTest(template = "empty", batch = REVIEW)
+    @PrefixGameTestTemplate(false)
+    public static void aShieldAtTheSameInstantAsTheChestBlocks(GameTestHelper helper) {
+        buildFloor(helper);
+        Victim victim = victim(helper, new BlockPos(3, 2, 4), null);
+        Vec3 at = victim.chest().worldPositionAbsolute();
+        HitResult chest = new HitResult(victim.pig(), victim.chest(), null, null, CollisionChannels.HURT_ID, at, at,
+                new Vector3f(0f, 1f, 0f), 0f, 0.0, at, at, false, true, null);
+        HitResult shield = new HitResult(victim.pig(), victim.head(), null, null, CollisionChannels.HURT_ID, at, at,
+                new Vector3f(0f, 1f, 0f), 0f, 0.0, at, at, true, true, null);
+        for (List<HitResult> order : List.of(List.of(chest, shield), List.of(shield, chest))) {
+            List<Hit> hits = new ArrayList<>();
+            var window = new com.lowdragmc.entitystudio.runtime.combat.AttackWindow(List.of(new StillSource(at)),
+                    scripted(order), hits::add, new AttackInfo(null, null, "Cut", 1, 1, new AttackActions(), true),
+                    new com.lowdragmc.entitystudio.runtime.combat.AttackRules());
+            window.begin();
+            window.close();
+            assertTrue(helper, "one hit, and blocked, answered in the order " + order.stream()
+                    .map(HitResult::blocking).toList() + ": " + hits, hits.size() == 1 && hits.get(0).blocked());
+        }
+        helper.succeed();
+    }
+
+    /** A source standing still at one point, for a window driven by a scripted query. */
+    private record StillSource(Vec3 at) implements com.lowdragmc.entitystudio.runtime.combat.AttackWindow.Source {
+        @Override
+        public boolean sample(com.lowdragmc.entitystudio.runtime.combat.AttackWindow.Sample dest) {
+            dest.x = at.x;
+            dest.y = at.y;
+            dest.z = at.z;
+            dest.rotation.identity();
+            EsShape.sphere(0.2f).scaled(1f, dest.shape);
+            return true;
+        }
+
+        @Override
+        public ColliderComponent collider() {
+            return null;
+        }
+
+        @Override
+        public String bone() {
+            return "";
+        }
+    }
+
+    /** A query answering every question with {@code results}, in that order. */
+    private static com.lowdragmc.entitystudio.runtime.combat.AttackWindow.Query scripted(List<HitResult> results) {
+        return new com.lowdragmc.entitystudio.runtime.combat.AttackWindow.Query() {
+            @Override
+            public List<HitResult> cast(EsShape shape, double fromX, double fromY, double fromZ,
+                                        org.joml.Quaternionf rotation, double toX, double toY, double toZ) {
+                return new ArrayList<>(results);
+            }
+
+            @Override
+            public List<HitResult> overlap(EsShape shape, double x, double y, double z, org.joml.Quaternionf rotation) {
+                return new ArrayList<>(results);
+            }
+        };
+    }
+
+    /**
+     * ⭐ <b>Damage of not-a-number is not dealt</b>, from an apply or from a listener's Set Damage: a health of
+     * NaN is a body that can never die.
+     */
+    @GameTest(template = "empty", batch = REVIEW)
+    @PrefixGameTestTemplate(false)
+    public static void damageOfNotANumberIsNotDealt(GameTestHelper helper) {
+        buildFloor(helper);
+        Pig pig = withPlayerHealth(pig(helper, new BlockPos(3, 2, 3)));
+        assertEq(helper, "nothing came through", 0f, EsDamage.apply(pig, Float.NaN, null, null, ""), 0f);
+        assertEq(helper, "and the health is untouched", 20f, pig.getHealth(), EPS);
+        var poison = Body.of(pig).onDamageIncoming(incoming -> incoming.setAmount(Float.NaN));
+        try {
+            pig.invulnerableTime = 0;
+            EsDamage.apply(pig, 2f, null, null, "");
+        } finally {
+            poison.close();
+        }
+        assertEq(helper, "a listener's not-a-number was ignored, and the two came through", 18f, pig.getHealth(), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>A blast passes by what cannot be hurt</b> — Unreal's {@code CanBeDamaged}
+     * ({@code GameplayStatics.cpp:746}), Minecraft's {@code isInvulnerableTo}: an invulnerable body is not
+     * among those it reached.
+     */
+    @GameTest(template = "empty", batch = "damage_invulnerable")
+    @PrefixGameTestTemplate(false)
+    public static void aBlastPassesByWhatCannotBeHurt(GameTestHelper helper) {
+        buildFloor(helper);
+        Vec3 origin = helper.absoluteVec(new Vec3(3.5, 2.45, 3.5));
+        Pig guarded = withPlayerHealth(pig(helper, new BlockPos(3, 2, 4)));
+        Pig open = withPlayerHealth(pig(helper, new BlockPos(4, 2, 3)));
+        guarded.setInvulnerable(true);
+        var reached = EsDamage.applyRadial(helper.getLevel(), 4f, origin, 3f, "", List.of(), null, null, true, "");
+        assertTrue(helper, "the one that can be hurt was reached", reached.contains(open));
+        assertTrue(helper, "and the invulnerable one was not", !reached.contains(guarded));
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>An attack that fails to open gives back what it borrowed</b> — a source throwing on its first
+     * sample left the window it was opening unreturned, and every blade it had lit, lit for good.
+     */
+    @GameTest(template = "empty", batch = REVIEW)
+    @PrefixGameTestTemplate(false)
+    public static void anAttackThatFailsToOpenGivesItsLeasesBack(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        buildFloor(helper);
+        Pig attacker = pig(helper, new BlockPos(3, 2, 3));
+        ColliderComponent blade = ColliderGameTest.mounted(helper, attacker,
+                c -> c.setProfile(com.lowdragmc.entitystudio.core.collision.CollisionProfiles.ATTACK_VOLUME));
+        ticks(attacker, 2);
+        var broken = new com.lowdragmc.entitystudio.runtime.combat.AttackWindow.Source() {
+            @Override
+            public boolean sample(com.lowdragmc.entitystudio.runtime.combat.AttackWindow.Sample dest) {
+                throw new IllegalStateException("a source that cannot say where it is");
+            }
+
+            @Override
+            public ColliderComponent collider() {
+                return null;
+            }
+
+            @Override
+            public String bone() {
+                return "";
+            }
+        };
+        boolean threw = false;
+        try {
+            com.lowdragmc.entitystudio.runtime.combat.Attacks.by(attacker).volume(blade).source(broken).open();
+        } catch (IllegalStateException expected) {
+            threw = true;
+        }
+        assertTrue(helper, "opening it threw", threw);
+        assertEq(helper, "and the blade it had borrowed is given back", 0, blade.leaseCount());
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>A window closed from inside its own tick stops there</b> — a hit's listener closing it (a recoil
+     * that plays another montage, the attacker leaving the world): the rest of that tick samples nothing
+     * and reports nothing.
+     *
+     * <p>⚠️ It went on: the next source was sampled — a Shape brought back into the world it had just been
+     * discarded from, for good — and its hits dealt.
+     */
+    @GameTest(template = "empty", batch = REVIEW)
+    @PrefixGameTestTemplate(false)
+    public static void aWindowClosedFromItsOwnTickStopsThere(GameTestHelper helper) {
+        buildFloor(helper);
+        Victim victim = victim(helper, new BlockPos(3, 2, 4), null);
+        Vec3 at = victim.chest().worldPositionAbsolute();
+        HitResult onChest = new HitResult(victim.pig(), victim.chest(), null, null, CollisionChannels.HURT_ID, at, at,
+                new Vector3f(0f, 1f, 0f), 0f, 0.0, at, at, false, true, null);
+        int[] sampled = new int[2];
+        List<com.lowdragmc.entitystudio.runtime.combat.AttackWindow.Source> sources = List.of(
+                new CountedSource(at, sampled, 0), new CountedSource(at, sampled, 1));
+        List<Hit> hits = new ArrayList<>();
+        var holder = new com.lowdragmc.entitystudio.runtime.combat.AttackWindow[1];
+        holder[0] = new com.lowdragmc.entitystudio.runtime.combat.AttackWindow(sources, scripted(List.of(onChest)),
+                hit -> {
+                    hits.add(hit);
+                    holder[0].close();
+                }, new AttackInfo(null, null, "Recoil", 1, 1, new AttackActions(), true),
+                new com.lowdragmc.entitystudio.runtime.combat.AttackRules().reHitSeconds(0.05f));
+        holder[0].begin();
+        assertEq(helper, "the first source's hit closed it", 1, hits.size());
+        assertEq(helper, "and the second source was never sampled", 0, sampled[1]);
+        holder[0].tick(0.05f);
+        assertEq(helper, "nor was anything after it, however it was ticked", 1, sampled[0]);
+        helper.succeed();
+    }
+
+    /** A source standing still, counting how often it is asked where it is. */
+    private record CountedSource(Vec3 at, int[] counts, int index)
+            implements com.lowdragmc.entitystudio.runtime.combat.AttackWindow.Source {
+        @Override
+        public boolean sample(com.lowdragmc.entitystudio.runtime.combat.AttackWindow.Sample dest) {
+            counts[index]++;
+            return new StillSource(at).sample(dest);
+        }
+
+        @Override
+        public ColliderComponent collider() {
+            return null;
+        }
+
+        @Override
+        public String bone() {
+            return "";
+        }
+    }
+
+    /**
+     * ⭐⭐ <b>A carried volume, once discarded, is out for good</b> — whoever asks where it is; and a Shape
+     * whose attacker its level stops tracking goes out of the world until the window places it again.
+     */
+    @GameTest(template = "empty", batch = REVIEW)
+    @PrefixGameTestTemplate(false)
+    public static void aCarriedVolumeStaysWhereItsOwnerPutsIt(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        buildFloor(helper);
+        Victim attacker = victim(helper, new BlockPos(3, 2, 4), null);
+        PrefabInstance tree = attacker.head().tree();
+        ColliderComponent.Placement overHead = (dest, partialTicks, ox, oy, oz) -> {
+            dest.translation((float) (attacker.pig().getX() - ox), (float) (attacker.pig().getY() + 2.5 - oy),
+                    (float) (attacker.pig().getZ() - oz));
+            return true;
+        };
+        ColliderComponent shape = ColliderComponent.carried(tree,
+                com.lowdragmc.entitystudio.core.collision.CollisionProfiles.ATTACK_VOLUME, EsShape.sphere(0.3f),
+                new Vector3f(), new Vector3f(), overHead);
+        var lit = shape.lease();   // what the window swinging it does
+        shape.updateTick(0.05f);
+        assertTrue(helper, "carried and lit, it is in the world", shape.isInWorld());
+        int volumes = CollisionWorld.existing(helper.getLevel()).census().volumes();
+
+        var window = new com.lowdragmc.entitystudio.runtime.combat.AttackWindow(List.of(), scripted(List.of()), hit -> {
+        }, new AttackInfo(attacker.pig(), tree, "Shape", 1, 1, new AttackActions(), true),
+                new com.lowdragmc.entitystudio.runtime.combat.AttackRules());
+        window.own(shape);
+        com.lowdragmc.entitystudio.runtime.combat.OpenAttackWindows.opened(window);
+        try {
+            Vec3 was = attacker.pig().position();
+            attacker.pig().setPos(was.x, was.y, was.z + 4096.0);
+            assertTrue(helper, "its attacker untracked, the Shape is out of the world", !shape.isInWorld());
+            attacker.pig().setPos(was.x, was.y, was.z);
+        } finally {
+            com.lowdragmc.entitystudio.runtime.combat.OpenAttackWindows.closed(window);
+        }
+        window.close();
+        assertTrue(helper, "closed, the window discarded it", !shape.isInWorld());
+        shape.syncNow();
+        assertTrue(helper, "and asked where it is, it stays out", !shape.isInWorld());
+        assertEq(helper, "with no volume left in the world for it", volumes - 1,
+                CollisionWorld.existing(helper.getLevel()).census().volumes());
+        lit.close();
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>An attack's sweep that starts inside a shield stops at the shield</b> — Unreal's multi sweep goes on
+     * past what it starts inside, and the attack cuts its answer there itself: nothing behind a raised
+     * shield the blade is already in is struck.
+     */
+    @GameTest(template = "empty", batch = REVIEW)
+    @PrefixGameTestTemplate(false)
+    public static void aSweepStartingInAShieldStopsThere(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        buildFloor(helper);
+        Pig guard = pig(helper, new BlockPos(3, 2, 3));
+        ColliderComponent shield = ColliderGameTest.mounted(helper, guard, c -> {
+            c.setProfile(com.lowdragmc.entitystudio.core.collision.CollisionProfiles.SHIELD);
+            c.shape().radius = 1.0f;
+            c.offset().set(0f, 0.5f, 0f);
+        });
+        ticks(guard, 2);
+        Pig behind = pig(helper, new BlockPos(3, 2, 6));
+        Vec3 inShield = shield.worldPositionAbsolute();
+        Vec3 through = new Vec3(behind.getX(), inShield.y, behind.getZ() + 1.0);
+        var query = new com.lowdragmc.entitystudio.runtime.combat.LevelSweepQuery(helper.getLevel(),
+                CollisionChannels.ATTACK_ID, List.of(), null);
+        List<HitResult> met = query.cast(EsShape.sphere(0.1f), inShield.x, inShield.y, inShield.z,
+                new org.joml.Quaternionf(), through.x, through.y, through.z);
+        assertTrue(helper, "the shield it starts in is met, blocking: " + met,
+                met.stream().anyMatch(hit -> hit.volume() == shield && hit.blocking()));
+        assertTrue(helper, "and the body behind it is not", met.stream().noneMatch(hit -> hit.entity() == behind));
         helper.succeed();
     }
 

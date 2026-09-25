@@ -1567,9 +1567,10 @@ public class AbilitySystemComponent extends ESComponent
     private boolean authoredKnockback;
 
     /**
-     * @return whether {@code source} is the hit this component is in the middle of delivering —
-     *         in which case the incoming pipeline must let it through untouched, because the number
-     *         on it is already the answer
+     * @return whether {@code source} carries a number some effect pipeline has already worked out — this
+     *         component's or any other's: the marker is on the source ({@link EsDamage#isComputed}), not on
+     *         who is delivering it. The incoming pipeline must then let it through untouched, because the
+     *         number on it is already the answer.
      */
     public boolean isOwnComputedHit(DamageSource source) {
         // ⚠️ One marker for the whole project, and it is on the source itself — see EsDamageSource.
