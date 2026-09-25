@@ -23,10 +23,108 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * real world is only that the count comes out right after a real replay, which
  * {@code MovementBackendGameTest} covers.
  *
- * <p>The modes are not told, as Unreal's are not: what a mode derives lives on the blackboards,
- * which a correction clears and winds back by itself ({@code MoverBlackboardTest}).
+ * <p>And the modes are told when the restore put the body in another one — out of the one it was
+ * in and into the restored one — as Unreal's state machine is ({@code OnSimulationRollback},
+ * {@code MovementModeStateMachine.cpp:539-547}).
  */
 class MovementRollbackTest {
+
+    /** Two modes that write down being entered and left. */
+    private record Noting(String id, java.util.List<String> heard) implements MovementMode {
+        @Override
+        public void onEnter(MoveState state, String from, MoveEnv env) {
+            heard.add("enter " + id + " from " + from);
+        }
+
+        @Override
+        public void onExit(MoveState state, String to, MoveEnv env) {
+            heard.add("exit " + id + " to " + to);
+        }
+
+        @Override
+        public void generateMove(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
+                                 ProposedMove out) {
+        }
+
+        @Override
+        public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
+                             ProposedMove proposed, MoveExecutor executor,
+                             MoveExecutor.SweepResult scratch) {
+        }
+    }
+
+    private static final class TwoModeMover extends MovementComponent {
+        final java.util.List<String> heard = new java.util.ArrayList<>();
+
+        @Override
+        public String type() {
+            return "test_two_mode_mover";
+        }
+
+        @Override
+        protected ModeTable buildModes(ModeTable table) {
+            return table.put(new Noting("test:a", heard)).put(new Noting("test:b", heard))
+                    .starting("test:a");
+        }
+    }
+
+    private static void tick(MovementComponent mover, int number) {
+        MoveInput input = new MoveInput();
+        input.dt = 0.05f;
+        input.tick = number;
+        mover.solve(input, (delta, out) -> {
+            out.reset();
+            out.moved.set(delta);
+        });
+    }
+
+    /**
+     * ⭐ A body's first tick enters its starting mode — Unreal's state machine starts in no mode and
+     * enters the one the state names at the top of its first tick. It used to be written in and never
+     * entered: no {@code onEnter}, no change record, nobody told.
+     */
+    @Test
+    void theFirstTickEntersTheStartingMode() {
+        TwoModeMover mover = new TwoModeMover();
+        java.util.List<String> told = new java.util.ArrayList<>();
+        mover.addMovementModeChangedListener((m, previous, next) -> told.add(previous + " -> " + next));
+
+        tick(mover, 1);
+        tick(mover, 2);
+
+        assertEquals(java.util.List.of("enter test:a from "), mover.heard, "entered once");
+        assertEquals(java.util.List.of(" -> test:a"), told, "and announced");
+    }
+
+    /**
+     * ⭐ A correction that restores another mode leaves the one the body was in and enters the
+     * restored one, with the change recorded on the frame being run again — Unreal's
+     * {@code OnSimulationRollback} does {@code SetModeImmediately} with {@code bIsFromRollback}.
+     * They used to be told nothing, and a mode's own bookkeeping carried on as if in the other.
+     */
+    @Test
+    void aRollbackIntoAnotherModeLeavesOneAndEntersTheOther() {
+        TwoModeMover mover = new TwoModeMover();
+        tick(mover, 1);
+        mover.heard.clear();
+
+        mover.state().modeId = "test:b";   // what a restore does
+        mover.notifySimulationRollback(7);
+
+        assertEquals(java.util.List.of("exit test:a to test:b", "enter test:b from test:a"), mover.heard);
+        mover.heard.clear();
+        tick(mover, 7);   // the frame run again, which is when the world reads what it wrote
+        var record = mover.rollbackBlackboard().tryGet(
+                com.lowdragmc.entitystudio.core.movement.CommonBlackboard.LAST_MODE_CHANGE_RECORD,
+                com.lowdragmc.entitystudio.core.movement.ModeChangeRecord.class);
+        assertEquals("test:b", record.mode());
+        assertEquals("test:a", record.previousMode());
+        assertEquals(7, record.tick(), "on the frame run again");
+        assertEquals(java.util.List.of(), mover.heard, "entered once, not again on the frame");
+
+        mover.notifySimulationRollback(8);
+        assertEquals(java.util.List.of(), mover.heard, "and a rollback that restores the same mode enters nothing");
+    }
 
     /** A mover whose table is one mode that does nothing — enough to be a mover. */
     private static final class BareMover extends MovementComponent {

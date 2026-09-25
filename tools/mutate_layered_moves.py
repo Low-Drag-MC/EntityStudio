@@ -334,6 +334,65 @@ MUTATIONS = [
      "            modeChangedListeners.get(i).onMovementModeChanged(this, previous, next);\n",
      ""),
 
+    # ---- the review of 2026-09-25: the solver core ----
+    ("*MovementMixerTest*",
+     "a whole override keeps an earlier move's mode request, as Unreal's copy of the step does not",
+     "src/main/java/com/lowdragmc/entitystudio/core/movement/MovementMixer.java",
+     "            cumulative.requestMode(moveStep.requestedMode, moveStep.remainingDt);\n        }\n    }",
+     "            if (moveStep.requestedMode != null) {\n"
+     "                cumulative.requestMode(moveStep.requestedMode, moveStep.remainingDt);\n"
+     "            }\n        }\n    }"),
+
+    ("*MovementMixerTest*",
+     "an Override Velocity takes its mode request over an Override All's",
+     "src/main/java/com/lowdragmc/entitystudio/core/movement/MovementMixer.java",
+     "            if (moveStep.requestedMode != null && was != MoveMixMode.OVERRIDE_ALL) {",
+     "            if (moveStep.requestedMode != null) {"),
+
+    ("*MoverQueriesTest*",
+     "a suggested mode counts as an instant effect's, so it blocks a layered move's preferred one",
+     MOVER,
+     "        String wasMode = state.modeId;\n",
+     "        String wasMode = input.suggestedMovementMode.isEmpty() ? state.modeId : \"\";\n"),
+
+    ("*FinishVelocityTest*",
+     "a snapshot copies a cancelled move as a running one, so it never leaves",
+     LAYERED + "LayeredMoveGroup.java",
+     "            copy.cancelRequested = move.cancelRequested;\n",
+     ""),
+
+    ("*FinishVelocityTest*",
+     "a snapshot drops a cancelled move, and with it the finish velocity its flush hands on",
+     LAYERED + "LayeredMoveGroup.java",
+     "            LayeredMove move = other.moves.get(i);\n            LayeredMove copy = move.copy();\n",
+     "            LayeredMove move = other.moves.get(i);\n"
+     "            if (move.cancelRequested) {\n                continue;\n            }\n"
+     "            LayeredMove copy = move.copy();\n"),
+
+    ("*FinishVelocityTest*",
+     "ending every move empties the group rather than ending each",
+     LAYERED + "LayeredMoveGroup.java",
+     "            if (!move.cancelRequested) {\n                move.cancelRequested = true;\n",
+     "            if (!move.cancelRequested) {\n                moves.remove(i--);\n"),
+
+    ("*MovementRollbackTest*",
+     "a fresh body's starting mode is written in and never entered",
+     MOVER,
+     "        activateMode(input.tick);\n        applyMontageRequest(input);",
+     "        applyMontageRequest(input);"),
+
+    ("*MovementRollbackTest*",
+     "a rollback into another mode enters nothing",
+     MOVER,
+     "        activateMode(newPendingFrame);\n",
+     ""),
+
+    ("*MoverQueriesTest*",
+     "a change inside a tick is entered again at the top of the next",
+     MOVER,
+     "        // Every change inside the tick entered its own mode as it went\n        activeMode = state.modeId;\n",
+     ""),
+
     # ---- saved by name (the review of 2026-09-25) ----
     ("*LayeredMoveTest*",
      "the moves are numbered on disk too, so a saved dash loads as whatever took its place",

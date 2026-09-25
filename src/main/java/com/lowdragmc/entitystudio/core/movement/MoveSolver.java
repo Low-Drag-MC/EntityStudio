@@ -21,9 +21,10 @@ import org.joml.Vector3f;
  * of mover, and they live in the modes that have them and in the {@link MoveStateBlock}s those
  * modes declare — a flying sword runs through this same function and pays for none of it.
  *
- * <p>The mode loop mirrors Unreal's {@code StartNewPhysics}: a mode that decides mid-tick it is the
- * wrong mode hands the remaining time to its successor, so walking off a ledge falls for the rest of
- * the tick instead of hanging in the air until the next one.
+ * <p>The mode loop is Unreal's sub-step loop ({@code MovementModeStateMachine.cpp:241-530}): a mode
+ * that decides mid-tick it is the wrong mode hands the time it did not spend to its successor, and a
+ * transition takes a slice before its mode has spent any of it. The shipped modes spend their whole
+ * slice — vanilla's collision leaves none of it unspent — so what they hand on is nothing.
  */
 public final class MoveSolver {
 
@@ -33,7 +34,10 @@ public final class MoveSolver {
      * <p>Two modes can each conclude the other should be running — walking finds no floor and asks
      * for falling, falling finds a floor and asks for walking, on a surface that is marginal for
      * both. Without a cap that is an infinite loop inside a tick, which presents as the server
-     * hanging rather than as anything about movement. Unreal caps the same loop for the same reason.
+     * hanging rather than as anything about movement. Unreal guards the same loop differently: it
+     * counts sub-steps that handed their whole slice back, ten in a row by default
+     * ({@code MaxTimesToRefundSubstep}, {@code MoverDeveloperSettings.cpp:8}), and then spends the
+     * slice anyway. This counts the changes a tick may make, which catches the same spin.
      */
     public static final int MAX_MODE_CHANGES = 8;
 
@@ -135,7 +139,7 @@ public final class MoveSolver {
             tracked.sweep(scratch.carry, env.up, scratch.sweep);
         }
 
-        while (remaining > 1e-6f && changes <= MAX_MODE_CHANGES) {
+        while (remaining > 1e-6f && changes < MAX_MODE_CHANGES) {
             scratch.slice.copyFrom(input);
             scratch.slice.dt = remaining;
 

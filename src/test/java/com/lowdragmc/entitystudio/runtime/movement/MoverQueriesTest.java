@@ -185,10 +185,12 @@ class MoverQueriesTest {
                 heard.add(previous + " -> " + next + (changed == mover ? "" : " on another mover")));
         mover.state().modeId = com.lowdragmc.entitystudio.core.movement.MovementModes.WALKING;
 
-        tick(mover);   // nothing underfoot: the walk ends
+        tick(mover);   // entered at the top of its first tick; then nothing underfoot, and the walk ends
+        tick(mover);   // and a tick that changes nothing announces nothing
 
-        assertEquals(List.of(com.lowdragmc.entitystudio.core.movement.MovementModes.WALKING + " -> "
-                + com.lowdragmc.entitystudio.core.movement.MovementModes.FALLING), heard);
+        assertEquals(List.of(" -> " + com.lowdragmc.entitystudio.core.movement.MovementModes.WALKING,
+                com.lowdragmc.entitystudio.core.movement.MovementModes.WALKING + " -> "
+                        + com.lowdragmc.entitystudio.core.movement.MovementModes.FALLING), heard);
     }
 
     // ---- what an instant effect reads ----
@@ -242,6 +244,70 @@ class MoverQueriesTest {
         public MovementModifier copy() {
             return copyBaseTo(new AirElsewhere());
         }
+    }
+
+    /** Prefers {@code test:b} — a preferred mode, taken up on the move's first slice. */
+    private static final class PrefersB extends com.lowdragmc.entitystudio.core.movement.layered.LayeredMove {
+        static final com.lowdragmc.entitystudio.core.movement.layered.LayeredMoveType<PrefersB> TYPE =
+                com.lowdragmc.entitystudio.core.movement.layered.LayeredMoves.register(
+                        "es:test/mover_prefers_b", PrefersB::new);
+
+        PrefersB() {
+            this.mixMode = MoveMixMode.ADDITIVE_VELOCITY;
+            this.duration = 1f;
+        }
+
+        @Override
+        public com.lowdragmc.entitystudio.core.movement.layered.LayeredMoveType<?> type() {
+            return TYPE;
+        }
+
+        @Override
+        public boolean generateMove(MoveState state, MoveInput input,
+                                    com.lowdragmc.entitystudio.core.movement.MoveEnv env,
+                                    SharedSettings settings,
+                                    com.lowdragmc.entitystudio.core.movement.ProposedMove out) {
+            out.requestMode("test:b", 0f);
+            return true;
+        }
+
+        @Override
+        public void write(ESStateOut out) {
+            writeBase(out);
+        }
+
+        @Override
+        public void read(ESStateIn in) {
+            readBase(in);
+        }
+
+        @Override
+        public com.lowdragmc.entitystudio.core.movement.layered.LayeredMove copy() {
+            return copyBase(new PrefersB());
+        }
+    }
+
+    /**
+     * ⚠️ A mode the request suggests is not a mode an instant effect set: Unreal queues it before the
+     * tick and advances into it at the top, outside ApplyInstantEffects
+     * ({@code KinematicActorSimulation.cpp:370-377}), so a layered move's preferred mode still
+     * overrules it on its first slice. Counted as an effect's, the suggestion blocked the preference.
+     */
+    @Test
+    void aSuggestedModeDoesNotBlockAPreferredOne() {
+        CharacterMovementComponent mover = new CharacterMovementComponent();
+        mover.addMovementMode(new Still("test:a"));
+        mover.addMovementMode(new Still("test:b"));
+        mover.addMovementMode(new Still("test:c"));
+        mover.state().modeId = "test:c";
+        mover.queueLayeredMove(new PrefersB());
+        MoveInput input = new MoveInput();
+        input.dt = 0.05f;
+        input.suggestedMovementMode = "test:a";   // a change, which is what an effect's would count as
+
+        mover.solve(input, NOWHERE);
+
+        assertEquals("test:b", mover.state().modeId);
     }
 
     /**

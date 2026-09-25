@@ -243,6 +243,53 @@ class MovementMixerTest {
         }
     }
 
+    /** One layer's step: {@code mix}, asking for {@code mode} or nothing. */
+    private static ProposedMove step(MoveMixMode mix, String mode) {
+        ProposedMove step = new ProposedMove();
+        step.mixMode = mix;
+        step.velocity.set(0f, 0f, 1f);
+        if (mode != null) {
+            step.requestMode(mode, 0f);
+        }
+        return step;
+    }
+
+    /**
+     * ⚠️ The two whole-proposal overrides take a move's preferred mode as Unreal's copy of its step
+     * does — the move's, or none ({@code MovementMixer.cpp:66, 79}). Kept when the override had none,
+     * an additive jump's air mode outlived the dash that overrode everything it proposed. Override
+     * Velocity keeps an earlier one unless it has its own, and does not take its own over an
+     * Override All's (:44-47).
+     */
+    @Test
+    void aWholeOverrideTakesTheMovesModeRequestOrNone() {
+        LayeredMove any = sideways();
+        for (MoveMixMode whole : new MoveMixMode[]{MoveMixMode.OVERRIDE_ALL,
+                MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY}) {
+            MovementMixer mixer = new MovementMixer();
+            ProposedMove cumulative = new ProposedMove();
+            mixer.mixLayeredMove(any, step(MoveMixMode.ADDITIVE_VELOCITY, "air"), cumulative);
+            mixer.mixLayeredMove(any, step(whole, null), cumulative);
+            assertEquals(null, cumulative.requestedMode, whole + " takes the move's none");
+        }
+
+        MovementMixer mixer = new MovementMixer();
+        ProposedMove cumulative = new ProposedMove();
+        mixer.mixLayeredMove(any, step(MoveMixMode.ADDITIVE_VELOCITY, "air"), cumulative);
+        mixer.mixLayeredMove(any, step(MoveMixMode.OVERRIDE_VELOCITY, null), cumulative);
+        assertEquals("air", cumulative.requestedMode, "an Override Velocity with none keeps the earlier one");
+
+        // outranking it, so the step is mixed at all and only the mode is held back
+        LayeredMove higher = sideways();
+        higher.priority = 1;
+        mixer = new MovementMixer();
+        cumulative = new ProposedMove();
+        mixer.mixLayeredMove(any, step(MoveMixMode.OVERRIDE_ALL, "dash"), cumulative);
+        mixer.mixLayeredMove(higher, step(MoveMixMode.OVERRIDE_VELOCITY, "air"), cumulative);
+        assertEquals(MoveMixMode.OVERRIDE_VELOCITY, cumulative.mixMode, "the override went in");
+        assertEquals("dash", cumulative.requestedMode, "and did not take its own over an Override All's");
+    }
+
     private static Vector3f run(MoveState state, MovementMixer mixer,
                                 ProcessGeneratedMovement process, int ticks) {
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();

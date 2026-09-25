@@ -26,10 +26,11 @@ import org.joml.Vector3fc;
  *       overrides the velocity also stops the body turning. Here a shove with no opinion about
  *       facing leaves the mode's turn alone — see that field for the report that made it so.</li>
  *   <li><b>The overrides take the velocity, the turn and the mode request</b>, not the whole
- *       proposal: Unreal's {@code OverrideAll} is {@code OutCumulativeMove = MoveStep}. The one field
- *       that difference touches is the direction intent, which has its own rule here, below, and
- *       Unreal's too — the whole-proposal copy is the only place Unreal lets an override erase an
- *       intent an earlier, higher-priority move had set.</li>
+ *       proposal: Unreal's {@code OverrideAll} is {@code OutCumulativeMove = MoveStep}. Of what that
+ *       copy carries, the mode request is taken as it takes it — the move's, or none — and the
+ *       direction intent is not: it has its own rule here, below, and Unreal's too, and the
+ *       whole-proposal copy is the only place Unreal lets an override erase an intent an earlier,
+ *       higher-priority move had set.</li>
  *   <li><b>Ties go to the move that has been running longer, read off {@code elapsed}</b> rather
  *       than off a start time — see {@link #checkPriority}.</li>
  *   <li>{@link #mixProposedMoves} takes the slice's length, because a proposal here carries a
@@ -115,6 +116,7 @@ public class MovementMixer {
         if (!checkPriority(activeMove)) {
             return;
         }
+        MoveMixMode was = cumulative.mixMode;
         cumulative.mixMode = mode;
         cumulative.velocity.set(moveStep.velocity);
         // ⚠️⚠️⚠️ EVERY override takes the turn, not only OVERRIDE_ALL: Unreal's OverrideVelocity
@@ -132,7 +134,16 @@ public class MovementMixer {
             // montage's must not inherit "this came out of a clip".
             cumulative.angularIsRootMotion = moveStep.angularIsRootMotion;
         }
-        if (moveStep.requestedMode != null) {
+        if (mode == MoveMixMode.OVERRIDE_VELOCITY) {
+            // Unreal's: the move's preferred mode if it has one, and not over an OverrideAll's
+            // (MovementMixer.cpp:44-47)
+            if (moveStep.requestedMode != null && was != MoveMixMode.OVERRIDE_ALL) {
+                cumulative.requestMode(moveStep.requestedMode, moveStep.remainingDt);
+            }
+        } else {
+            // ⚠️ The two whole-proposal overrides copy the move's step (:66, :79), so its preferred
+            // mode — or its lack of one — replaces an earlier move's. Kept when this had none, an
+            // additive jump's air mode outlived the dash that overrode everything it proposed.
             cumulative.requestMode(moveStep.requestedMode, moveStep.remainingDt);
         }
     }
@@ -218,9 +229,11 @@ public class MovementMixer {
         }
         // ⚠️ The layers' mode request is NOT carried into the mode's proposal: it is a preferred
         // mode, which the solver takes up before the mode is asked and on the move's first slice
-        // only — Unreal's MixProposedMoves does not carry PreferredMode either. Carried here, it
-        // became a request at the end of every slice for as long as the move ran, and a jump that
-        // landed was pulled back into the air on every tick of it.
+        // only. Unreal's MixProposedMoves does copy PreferredMode in its two whole-proposal
+        // overrides (MovementMixer.cpp:191-194, 205-213), where nothing reads it afterwards — a
+        // mode's own request there is another field, NextModeName. Here the two share one field,
+        // so carried, it became the mode's request at the end of every slice for as long as the
+        // move ran, and a jump that landed was pulled back into the air on every tick of it.
     }
 
     /** Clears the round — Unreal's {@code ResetMixerState}, before the layered moves are mixed. */

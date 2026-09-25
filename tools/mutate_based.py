@@ -41,7 +41,7 @@ CARRY = ("        if (env.baseCarry.lengthSquared() > 0f) {\n"
          + CARRY_SWEEP +
          "        }")
 
-LOOP = ("        while (remaining > 1e-6f && changes <= MAX_MODE_CHANGES) {\n"
+LOOP = ("        while (remaining > 1e-6f && changes < MAX_MODE_CHANGES) {\n"
         "            scratch.slice.copyFrom(input);")
 
 TURN = ("        if (env.baseCarryYaw != 0f) {\n"
@@ -101,7 +101,7 @@ MUTATIONS = [
      "the platform's turn is applied per slice as well, so a sliced tick spins the rider again",
      SOLVER,
      LOOP,
-     "        while (remaining > 1e-6f && changes <= MAX_MODE_CHANGES) {\n"
+     "        while (remaining > 1e-6f && changes < MAX_MODE_CHANGES) {\n"
      "            state.yaw = MovementUtils.wrapDegrees(state.yaw + env.baseCarryYaw);\n"
      "            scratch.slice.copyFrom(input);"),
 

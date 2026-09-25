@@ -302,6 +302,47 @@ class FinishVelocityTest {
     }
 
     /**
+     * ⚠️ A move cancelled between two ticks has not left yet — it leaves through the next flush,
+     * with its finish velocity — and a snapshot taken in between is the one a replay starts from.
+     * Dropped from the copy, the replay never applied the velocity the original tick did. Unreal's
+     * group copies its pending cancellations the same way.
+     */
+    @Test
+    void aSnapshotTakenMidCancelStillHandsOnTheFinishVelocity() {
+        LayeredMoveGroup live = new LayeredMoveGroup();
+        LinearVelocityMove dash = LinearVelocityMove.push(new Vector3f(0f, 0f, 12f), 1f,
+                MoveMixMode.OVERRIDE_VELOCITY);
+        dash.finish.settleAt(0f, 0f, 3f);
+        live.add(dash);
+        tick(live, new Vector3f(0f, 0f, 12f));
+        live.cancel(dash);
+
+        LayeredMoveGroup snapshot = new LayeredMoveGroup();
+        snapshot.copyFrom(live);
+        tick(snapshot, new Vector3f(0f, 0f, 10f));
+
+        assertEquals(3f, out.velocity.z, 1e-6f, "the cancelled dash left its velocity from the copy too");
+        assertTrue(snapshot.isEmpty(), "and left");
+    }
+
+    /** Ending every move at once ends each one properly — its finish velocity included. */
+    @Test
+    void cancellingEverythingStillHandsOnTheFinishVelocity() {
+        LayeredMoveGroup group = new LayeredMoveGroup();
+        LinearVelocityMove dash = LinearVelocityMove.push(new Vector3f(0f, 0f, 12f), 1f,
+                MoveMixMode.OVERRIDE_VELOCITY);
+        dash.finish.settleAt(0f, 0f, 3f);
+        group.add(dash);
+        tick(group, new Vector3f(0f, 0f, 12f));
+
+        assertTrue(group.cancelAll());
+        tick(group, new Vector3f(0f, 0f, 10f));
+
+        assertEquals(3f, out.velocity.z, 1e-6f, "the dash left its velocity on the way out");
+        assertTrue(group.isEmpty());
+    }
+
+    /**
      * A snapshot does not carry a pending residual.
      *
      * <p>It cannot legitimately have one — the residual is produced and consumed inside a single

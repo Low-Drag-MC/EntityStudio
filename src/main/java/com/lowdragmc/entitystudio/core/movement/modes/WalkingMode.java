@@ -255,8 +255,9 @@ public class WalkingMode implements MovementMode {
             return;
         }
 
-        // walked off the edge: hand the rest of the tick to falling rather than hanging in the air
-        // until the next one — and there is no floor to remember
+        // walked off the edge: into the air mode — and there is no floor to remember. Nothing of the
+        // tick is handed on: vanilla's collision spent all of it on every axis it could, where
+        // Unreal's hit-time sweep can stop part way and hands on what is left (WalkingMode.cpp:278)
         legs.grounded = false;
         env.blackboard.invalidate(CommonBlackboard.LAST_FLOOR_RESULT);
         // ...keeping the velocity of a platform it walked off, "so we carry momentum" — Unreal's

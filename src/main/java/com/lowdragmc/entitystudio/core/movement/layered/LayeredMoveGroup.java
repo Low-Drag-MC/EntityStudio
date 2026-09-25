@@ -146,9 +146,25 @@ public final class LayeredMoveGroup {
      */
     private final List<LayeredMove> queued = new java.util.ArrayList<>(2);
 
-    public void clear() {
-        moves.clear();
+    /**
+     * Ends every move — through {@link #flush}, as every end is: the queued ones never started and
+     * simply go, and the running ones are marked, so each leaves its {@link FinishVelocity} and is
+     * told it ended. Emptying the lists here, a cut dash coasted on nothing and its end was never
+     * heard.
+     *
+     * @return whether there was anything to end
+     */
+    public boolean cancelAll() {
+        boolean any = !queued.isEmpty();
         queued.clear();
+        for (int i = 0; i < moves.size(); i++) {
+            LayeredMove move = moves.get(i);
+            if (!move.cancelRequested) {
+                move.cancelRequested = true;
+                any = true;
+            }
+        }
+        return any;
     }
 
     /** Ends every move of a kind. What a cancel is. */
@@ -500,13 +516,23 @@ public final class LayeredMoveGroup {
     public void copyFrom(LayeredMoveGroup other) {
         moves.clear();
         queued.clear();
-        // ⚠️ From the SET, not from the running list: a move queued and not yet flushed is one this
-        // group is carrying, and a snapshot that skipped it would lose every move made between a
-        // tick's solve and the next one. Landing them all as active is right too — the copy is the
-        // state as of a tick boundary, which is the moment a flush would have admitted them.
-        List<LayeredMove> all = other.moves();
-        for (int i = 0; i < all.size(); i++) {
-            moves.add(all.get(i).copy());
+        // ⚠️ A move marked cancelled comes too, still marked: it has not left yet — it leaves
+        // through the next flush, which is where it hands on its FinishVelocity. Dropped here, a
+        // snapshot taken between a cancel and that flush lost the move, and a replay from it never
+        // applied the finish velocity the original tick did. Unreal's group copies its pending
+        // cancellations the same way (LayeredMove.cpp:233).
+        for (int i = 0; i < other.moves.size(); i++) {
+            LayeredMove move = other.moves.get(i);
+            LayeredMove copy = move.copy();
+            copy.cancelRequested = move.cancelRequested;
+            moves.add(copy);
+        }
+        // ⚠️ And the queued ones: a move queued and not yet flushed is one this group is carrying,
+        // and a snapshot that skipped it would lose every move made between a tick's solve and the
+        // next one. Landing them as active is right too — the copy is the state as of a tick
+        // boundary, which is the moment a flush would have admitted them.
+        for (int i = 0; i < other.queued.size(); i++) {
+            moves.add(other.queued.get(i).copy());
         }
         resetResidual();
     }

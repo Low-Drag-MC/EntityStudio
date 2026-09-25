@@ -479,11 +479,19 @@ public final class VanillaMovementGameTest {
     @PrefixGameTestTemplate(false)
     public static void aDrivenBodysLegsSwingAsItWalks(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
+        // the chunks it stands and walks in, ticked — see tickEntitiesIn
+        ESGameTestHelpers.tickEntitiesIn(helper, new BlockPos(4, 2, 2), new BlockPos(4, 2, 6));
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 2));
         CharacterMovementComponent mover = MoverPrefabs.give(pig);
         double startZ = pig.getZ();
         helper.onEachTick(() -> mover.addInputVector(0f, 0f, 1f));
-        helper.runAfterDelay(15, () -> {
+        // fifteen of the PIG's ticks, not of the test's: a chunk forced now is ticked from a tick or
+        // two later
+        helper.succeedWhen(() -> {
+            if (pig.tickCount < 15) {
+                throw new net.minecraft.gametest.framework.GameTestAssertException(
+                        "the level has ticked the pig " + pig.tickCount + " times");
+            }
             float speed = pig.walkAnimation.speed();
             assertTrue(helper, "it walked, " + (pig.getZ() - startZ), pig.getZ() - startZ > 1.0);
             assertTrue(helper, "and its legs swing, at " + speed, speed > 0.3f);
@@ -493,7 +501,6 @@ public final class VanillaMovementGameTest {
             pig.calculateEntityAnimation(false);
             assertEq(helper, "vanilla does not step them a second time", position,
                     pig.walkAnimation.position(), 0f);
-            helper.succeed();
         });
     }
 

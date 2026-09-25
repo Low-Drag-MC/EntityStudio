@@ -208,9 +208,13 @@ class MoverBlackboardTest {
         assertEquals(3, kept.tick());
 
         mover.notifySimulationRollback(3);
-        assertNull(mover.rollbackBlackboard().tryGet(
-                CommonBlackboard.LAST_MODE_CHANGE_RECORD, ModeChangeRecord.class),
-                "frame 3 is being run again, so what it wrote is gone until it writes it again");
+        ModeChangeRecord before = mover.rollbackBlackboard().tryGet(
+                CommonBlackboard.LAST_MODE_CHANGE_RECORD, ModeChangeRecord.class);
+        assertNotNull(before);
+        // frame 3 is being run again, so what it wrote is gone until it writes it again — and what
+        // is left is the change before it: the body entering its starting mode on its first frame
+        assertEquals(1, before.tick(), "frame 3's change is gone");
+        assertEquals(MovementModes.FALLING, before.mode());
     }
 
     /**

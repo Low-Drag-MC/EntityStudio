@@ -158,8 +158,10 @@ public class FallingMode implements MovementMode {
             env.blackboard.getOrAdd(CommonBlackboard.LAST_FLOOR_RESULT, FloorCheckResult.class,
                     FloorCheckResult::new).standingOn(legs.groundNormal, state.locationX(),
                     state.locationY(), state.locationZ());
-            // land, and spend what is left of the tick walking — otherwise a landing costs a tick
-            // of standing still, which is visible as a hitch at the bottom of every jump
+            // land, into the ground mode from the next tick. Nothing is handed on: vanilla's
+            // collision spent the whole tick — the fall clipped at the floor, the rest carried on —
+            // where Unreal's sweep stops at the hit and hands the ground mode what is left
+            // (FallingMode.cpp:329-343)
             proposed.requestMode(settings.groundMode(), 0f);
             return;
         }

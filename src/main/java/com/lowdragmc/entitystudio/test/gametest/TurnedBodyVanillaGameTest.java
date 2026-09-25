@@ -43,6 +43,9 @@ public final class TurnedBodyVanillaGameTest {
                 helper.setBlock(new BlockPos(x, 7, z), Blocks.STONE);
             }
         }
+        // the tests on it run real ticks: the chunk it stands in, ticked — see
+        // ESGameTestHelpers.tickEntitiesIn
+        ESGameTestHelpers.tickEntitiesIn(helper, new BlockPos(4, 4, 4), new BlockPos(4, 4, 4));
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 4, 4));
         MovementComponent mover = MoverPrefabs.give(pig);
         mover.setGravityOverride(true, new Vector3f(0f, MoveEnv.VANILLA_GRAVITY, 0f));
@@ -96,6 +99,8 @@ public final class TurnedBodyVanillaGameTest {
                 helper.setBlock(new BlockPos(0, y, z), Blocks.STONE);
             }
         }
+        // real ticks below: the chunk it stands in, ticked — see ESGameTestHelpers.tickEntitiesIn
+        ESGameTestHelpers.tickEntitiesIn(helper, new BlockPos(0, 4, 3), new BlockPos(3, 4, 3));
         var body = helper.spawn(com.lowdragmc.entitystudio.runtime.entity.ESEntities.STUDIO_ENTITY.get(),
                 new BlockPos(3, 4, 3));
         MovementComponent mover = MoverPrefabs.give(body);

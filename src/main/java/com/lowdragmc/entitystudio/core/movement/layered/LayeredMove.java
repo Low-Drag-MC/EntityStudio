@@ -83,10 +83,11 @@ public abstract class LayeredMove {
      * {@code LayeredMoveGroup.flush} — see {@code LayeredMoveGroup.queued} for what having two ways
      * out cost.
      *
-     * <p>⚠️ Transient, and not on the wire: a cancel reaches the other end as the request that
-     * caused it, on the tick it names, and that request is replayed. A mark copied into a snapshot
-     * would be a second, silent channel for the same decision — and a move restored mid-cancel is
-     * simply one the next request cancels again.
+     * <p>⚠️ Not on the wire: a cancel reaches the other end as the request that caused it, on the
+     * tick it names, and that request is replayed. But carried by a copy — a local snapshot — as
+     * Unreal's group copies its pending cancellations ({@code LayeredMove.cpp:233}): a move cancelled
+     * between two ticks has not left until the next flush, and a snapshot that dropped it lost the
+     * finish velocity that flush hands on. See {@code LayeredMoveGroup.copyFrom}.
      */
     public transient boolean cancelRequested;
 

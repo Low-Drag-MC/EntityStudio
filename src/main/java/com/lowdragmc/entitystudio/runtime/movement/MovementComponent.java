@@ -737,9 +737,10 @@ public abstract class MovementComponent extends ESComponent
     /**
      * <b>One of this mover's modes, by id, to read or to tune</b> — Unreal's
      * {@code UMoverComponent::FindMode_Mutable(FName MovementModeName)}
-     * ({@code MoverComponent.h:634}), which is {@code BlueprintPure} there and public for the same
-     * reason: a mode's authored numbers belong to whoever built the body, and a walking mode's
-     * turn generator cannot be chosen by anything that cannot reach the mode.
+     * ({@code MoverComponent.h:634-635}), public there for the same reason (Blueprint reaches a mode
+     * by class instead, through {@code FindMovementMode}, :637-638): a mode's authored numbers
+     * belong to whoever built the body, and a walking mode's turn generator cannot be chosen by
+     * anything that cannot reach the mode.
      *
      * <p>⚠️ {@link #modes} itself stays protected. The table is the mover's own bookkeeping — the
      * starting mode, the transitions, what a subclass added in {@code buildModes} — and a caller
@@ -1058,12 +1059,11 @@ public abstract class MovementComponent extends ESComponent
      * the exact move it started has {@link #cancelLayeredMove}.
      */
     public boolean clearLayeredMoves() {
-        if (state.layered.isEmpty()) {
-            return false;
+        boolean cleared = state.layered.cancelAll();
+        if (cleared) {
+            markStateDirty();
         }
-        state.layered.clear();
-        markStateDirty();
-        return true;
+        return cleared;
     }
 
     /**
@@ -1628,19 +1628,24 @@ public abstract class MovementComponent extends ESComponent
                 && dueEffects.isEmpty()) {
             return false;
         }
+        InstantMoveEffect.Context context = instantContext(executor);
+        if (suggested) {
+            // ⭐ The request's suggested mode first, and on its own: Unreal's OnPreSimulationAdvance
+            // queues it before the tick (KinematicActorSimulation.cpp:370-377), not re-entering, and
+            // the state machine advances into it at the top of the tick — outside ApplyInstantEffects,
+            // so it is not a mode "set from an instant effect" (bModeSetFromInstantEffect), and a
+            // layered move's preferred mode may still overrule it. Anything queued after it — an
+            // effect's own mode change — wins, as the later of two QueueNextMode calls does there.
+            // The same effect a queueNextMode call rides, so the same rules: a mode this body does
+            // not have is ignored.
+            String before = state.modeId;
+            suggestedMode.modeId = input.suggestedMovementMode;
+            suggestedMode.apply(state, context);
+            MoveSolver.enterModeAfterWrite(state, modes(), before, false, env, input.tick);
+        }
         // ⚠️ Remembered so the hooks can be fired below: an effect changes the mode by WRITING
         // `state.modeId`, which skips onExit/onEnter — see MoveSolver.enterModeAfterWrite.
         String wasMode = state.modeId;
-        InstantMoveEffect.Context context = instantContext(executor);
-        if (suggested) {
-            // ⭐ The request's suggested mode first: Unreal's OnPreSimulationAdvance queues it
-            // before the tick (KinematicActorSimulation.cpp:370-377), not re-entering, and anything
-            // queued after it — an effect's own mode change — wins, as the later of two
-            // QueueNextMode calls does there. The same effect a queueNextMode call rides, so the
-            // same rules: a mode this body does not have is ignored.
-            suggestedMode.modeId = input.suggestedMovementMode;
-            suggestedMode.apply(state, context);
-        }
         if (any) {
             // ⚠️ A COPY is applied, and the input's own queue is left alone: the input is recorded
             // and replayed, so consuming it here would make the second run of a corrected tick a
@@ -2543,6 +2548,10 @@ public abstract class MovementComponent extends ESComponent
         // ...and winds the rollback board back to the frame about to be run again — Unreal's
         // order (KinematicActorSimulation.cpp:144-149)
         env.rollbackBlackboard.beginRollback(newPendingFrame);
+        // ...inside which its state machine enters the mode the restore put the body in, when that
+        // is not the one it was in: out of one, into the other, the change recorded on the frame run
+        // again and announced (OnSimulationRollback, MovementModeStateMachine.cpp:539-547)
+        activateMode(newPendingFrame);
         env.rollbackBlackboard.endRollback();
         if (owner() != null) {
             owner().rollbackSubtree();
@@ -4038,6 +4047,10 @@ public abstract class MovementComponent extends ESComponent
     private final InstantEffectQueue preSimulationEffects = new InstantEffectQueue();
 
     private void solveFrame(MoveInput input, MoveExecutor executor) {
+        // Unreal's state machine enters the mode the state names at the top of the tick when it is
+        // not the one it is in — at first, when that is none (MovementModeStateMachine.cpp:227-235):
+        // so a fresh body's starting mode is entered, recorded and announced like any other
+        activateMode(input.tick);
         applyMontageRequest(input);
         runScheduled(input);
         observeJumpKey(input);
@@ -4087,6 +4100,30 @@ public abstract class MovementComponent extends ESComponent
         // replay did it once per replayed tick and a proxy — whose backend never calls this — never
         // did it at all, so a body whose orientation arrived over the wire was drawn facing wherever
         // vanilla last guessed. It happens once, after the backend, in applyOrientation().
+        // Every change inside the tick entered its own mode as it went
+        activeMode = state.modeId;
+    }
+
+    /**
+     * The mode whose {@code onEnter} last ran on this copy — Unreal's {@code CurrentModeName}, which
+     * is the state machine's and not the state's. Null until the first tick enters one.
+     */
+    @Nullable
+    private String activeMode;
+
+    /**
+     * Enters the mode the state names if it is not the one this copy is in: at the top of a tick, and
+     * inside a rollback that restored another — see {@link #notifySimulationRollback}.
+     */
+    private void activateMode(int tick) {
+        ModeTable table = modes();   // which fills a state that names no mode with the starting one
+        if (state.modeId.equals(activeMode)) {
+            return;
+        }
+        MoveSolver.enterModeAfterWrite(state, table,
+                activeMode == null ? com.lowdragmc.entitystudio.core.movement.MovementModes.NONE : activeMode,
+                false, env, tick);
+        activeMode = state.modeId;
     }
 
     /**

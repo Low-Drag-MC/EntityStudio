@@ -76,6 +76,27 @@ public final class ESGameTestHelpers {
         }
     }
 
+    /**
+     * ⚠️ <b>Has the level tick the entities between {@code from} and {@code to}</b> (relative) — for
+     * a test that runs on the level's own ticks rather than {@link #tick}.
+     *
+     * <p>GameTest forces only the chunks under its structure, and {@code empty} is one block. An
+     * entity a few blocks off it can be standing in the next chunk over, which is loaded but whose
+     * entities the level does not tick — so where the grid put the test decided whether it passed.
+     * Measured: a pig at (4, 2, 2) was ticked zero times in a hundred whenever the test's x fell 12
+     * or more into its chunk, and the suite went red on whichever test the layout moved there.
+     */
+    public static void tickEntitiesIn(GameTestHelper helper, net.minecraft.core.BlockPos from,
+                                      net.minecraft.core.BlockPos to) {
+        net.minecraft.core.BlockPos a = helper.absolutePos(from);
+        net.minecraft.core.BlockPos b = helper.absolutePos(to);
+        for (int cx = Math.min(a.getX(), b.getX()) >> 4; cx <= Math.max(a.getX(), b.getX()) >> 4; cx++) {
+            for (int cz = Math.min(a.getZ(), b.getZ()) >> 4; cz <= Math.max(a.getZ(), b.getZ()) >> 4; cz++) {
+                helper.getLevel().setChunkForced(cx, cz, true);
+            }
+        }
+    }
+
     private ESGameTestHelpers() {
     }
 
