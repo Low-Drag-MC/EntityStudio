@@ -199,12 +199,19 @@ class ModePriorityTest {
                 .starting(MovementModes.FALLING);
 
         MoveState state = Worlds.in(MovementModes.FALLING);
-        Worlds.run(state, new MoveInput(), world(false, true, false, true), landlocked,
-                Worlds.NOWHERE, 1);
+        MoveEnv env = world(false, true, false, true);
+        java.util.List<String> changes = new java.util.ArrayList<>();
+        env.modeChanged = (previous, next) -> changes.add(previous + " -> " + next);
+        Worlds.run(state, new MoveInput(), env, landlocked, Worlds.NOWHERE, 1);
         // ⚠️ After ONE tick. Obeyed, the fluid rule sends the body into a mode that is not there —
         // a tick the solver skips — and on the next the ladder catches it anyway, so twenty ticks
         // end in the same place whether the rule was skipped or obeyed.
         assertEquals(MovementModes.CLIMBING, state.modeId, "on the very tick, not one later");
+        // ⚠️⚠️ And by ONE change. Obeyed, the two rules pass the body back and forth — into the
+        // missing mode, back to the ladder — until the change budget runs out, and with an even
+        // budget the last hand is the ladder's: the mode above comes out right by parity alone.
+        assertEquals(java.util.List.of(MovementModes.FALLING + " -> " + MovementModes.CLIMBING),
+                changes, "straight to the ladder");
 
         Worlds.run(state, new MoveInput(), world(false, true, false, true), landlocked,
                 Worlds.NOWHERE, 19);
