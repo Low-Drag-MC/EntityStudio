@@ -47,7 +47,7 @@ class ServerPredictionTest {
     }
 
     private static MoveBatch batchOf(List<MoveIntent> moves) {
-        return new MoveBatch(1, moves, 0, 0, 0, 0f, "es:walking", MoveBatch.NO_TRACK);
+        return new MoveBatch(1, moves, 0, 0, 0, 0f, "es:walking", MoveBatch.NO_TRACK, 0);
     }
 
     @Test

@@ -105,6 +105,68 @@ MUTATIONS = [
      REGISTRY,
      "        for (MovementModifierType<?> type : sorted) {\n            out.add(type.id());\n        }",
      "        for (int i = sorted.size() - 1; i >= 0; i--) {\n            out.add(sorted.get(i).id());\n        }"),
+
+    # ---- the review of 2026-09-25: start and end, through a cancel and a rollback ----
+    ("*MovementModifierTest*",
+     "a group holding only one waiting for its end reads as empty, so the tick never ends it",
+     GROUP,
+     "        return active.isEmpty() && queued.isEmpty() && departed.isEmpty();",
+     "        return active.isEmpty() && queued.isEmpty();"),
+
+    ("*MovementModifierTest*",
+     "a rollback does not start the modifier it brought in",
+     GROUP,
+     "            } else {\n                restored.onStart(context);\n            }",
+     "            }"),
+
+    ("*MovementModifierTest*",
+     "a rollback does not end the modifier it took away",
+     GROUP,
+     "            if (matchIn(active, before.get(i)) == null) {\n                before.get(i).onEnd(context);",
+     "            if (false) {\n                before.get(i).onEnd(context);"),
+
+    ("*MovementModifierTest*",
+     "a survivor of a rollback loses the handle its caller holds",
+     GROUP,
+     "                restored.adoptHandleIfUnset(was.handle());",
+     ""),
+
+    ("*MovementModifierTest*",
+     "one cancelled just before a rollback is not counted as started, so the restore starts it again",
+     GROUP,
+     "        into.addAll(departed);\n",
+     ""),
+
+    ("*MovementModifierTest*",
+     "a restore keeps what the discarded timeline was waiting to end, and ends it on top of the restore",
+     GROUP,
+     "        // what was waiting for its onEnd belongs to the timeline being replaced\n        departed.clear();",
+     ""),
+
+    ("*MovementModifierTest*",
+     "a restore winds the handle counter back, so a new modifier takes a handle somebody still holds",
+     GROUP,
+     "        nextHandle = Math.max(nextHandle, other.nextHandle);",
+     "        nextHandle = other.nextHandle;"),
+
+    # ---- saved by name ----
+    ("*MovementModifierTest*",
+     "a save is written in the wire form, so a kind is saved as its place in the list",
+     "src/main/java/com/lowdragmc/entitystudio/core/state/ESStateField.java",
+     "            ESStateBytes payload = new ESStateBytes(32).forDisk();",
+     "            ESStateBytes payload = new ESStateBytes(32);"),
+
+    ("*MovementModifierTest*",
+     "the modifiers are numbered on disk too",
+     GROUP,
+     "            if (out.onDisk()) {\n                out.utf(modifier.type().id());\n            } else {\n                out.varInt(modifier.type().index());\n            }",
+     "            out.varInt(modifier.type().index());"),
+
+    ("*MovementModifierTest*",
+     "a save from before names were is read as a named one",
+     GROUP,
+     "        boolean named = first == NAMED;",
+     "        boolean named = true;"),
 ]
 
 GAMETEST_MUTATIONS = [
@@ -151,6 +213,44 @@ GAMETEST_MUTATIONS = [
      NODES,
      "                modifier.duration = ctx.getInput(\"duration\", Float.class, -1f);",
      "                modifier.duration = 0f;"),
+
+    # ---- the review of 2026-09-25: a real correction, and what the server compares ----
+    ("a correction never pairs the modifiers it swapped",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/movement/MovementComponent.java",
+     "        state.modifiers.rolledBack(startedBeforeRollback, modifierContext());\n",
+     ""),
+
+    ("a correction is decoded over the live state, so the rollback has nothing to compare",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/movement/MoveSnapshot.java",
+     "        state.copyFrom(mover.state());\n        if (!MoveStateCodec.read(encoded, mover, state)) {\n            return false;\n        }",
+     "        if (!MoveStateCodec.read(encoded, mover, mover.state())) {\n            return false;\n        }\n"
+     "        state.copyFrom(mover.state());"),
+
+    ("the server takes a client in the wrong mode at its word",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/movement/ServerPrediction.java",
+     "                    && claim.mode().equals(mover.state().modeId)\n",
+     ""),
+
+    ("the server takes a client without its modifiers at its word",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/movement/ServerPrediction.java",
+     "\n                    && claim.modifiers() == MoveBatch.modifiersOf(mover.state());",
+     ";"),
+
+    ("a queued modifier is not part of what the client claims",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/movement/MoveBatch.java",
+     "        int fingerprint = 31 * modifiers.activeCount() + modifiers.queuedCount();\n"
+     "        for (int i = 0; i < modifiers.activeCount(); i++) {\n"
+     "            fingerprint = 31 * fingerprint + modifiers.activeAt(i).type().index();\n        }\n"
+     "        for (int i = 0; i < modifiers.queuedCount(); i++) {\n"
+     "            fingerprint = 31 * fingerprint + modifiers.queuedAt(i).type().index();\n        }\n",
+     "        int fingerprint = 31 * modifiers.activeCount();\n"
+     "        for (int i = 0; i < modifiers.activeCount(); i++) {\n"
+     "            fingerprint = 31 * fingerprint + modifiers.activeAt(i).type().index();\n        }\n"),
+
+    ("the modifiers a client claims never leave it",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/movement/MoveBatch.java",
+     "        out.i32(clientModifiers);\n",
+     ""),
 ]
 
 # What only a drawn editor can answer. The two tables above cover what a picked kind DOES; none of
@@ -244,6 +344,53 @@ def main_uitest(only=None):
     _mod.sweep(table, run_uitest, lambda entry: entry)
 
 
+# What only a real connection can judge: whether a slow the server put on a standing driver ever
+# reaches the client predicting it. One es_mp_modifier run each.
+#
+#     python tools/mutate_modifier.py --mp
+MP_MUTATIONS = [
+    ("the server takes a client without its modifiers at its word",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/movement/ServerPrediction.java",
+     "\n                    && claim.modifiers() == MoveBatch.modifiersOf(mover.state());",
+     ";"),
+]
+
+
+def run_mp_modifier(_entry=None):
+    """One es_mp_modifier run — see mutate_scheduling.run_mp_scheduled."""
+    import os
+    import subprocess
+    environment = dict(os.environ)
+    environment["LDLIB2_TEST_EARLY_WINDOW"] = "false"
+    proc = subprocess.run(_mod.launcher()
+                          + ["runMpTest", "-PldMpTest=es_mp_modifier", "-PldTestHeadless",
+                             "--console=plain"],
+                          capture_output=True, timeout=1800, env=environment, **_mod.DECODE)
+    text = (proc.stdout or "") + (proc.stderr or "")
+    if _mod.compile_failed(text):
+        return ["(COMPILE FAILED — the mutation is invalid, not killed)"]
+    passed = "multi-process test: PASS" in text or "scenarios passed" in text
+    if proc.returncode == 0 and passed and "0/1" not in text:
+        return None
+    fails = [line.strip() for line in text.splitlines()
+             if "scenarios passed" in line or "multi-process test" in line
+             or "FAILED scenario" in line or "-> FAIL" in line or "FAIL " in line]
+    return fails[:5] or ["(build failed for another reason — read the output)"]
+
+
+def main_mp(only=None):
+    table = _mod.select(MP_MUTATIONS, only, 0)
+    if not table:
+        print("no MP mutation label contains", repr(only))
+        return
+    fails = run_mp_modifier()
+    if fails:
+        print("ABORTED: es_mp_modifier does not pass unmutated:", *fails[:5], sep="\n  ")
+        return
+    print("baseline   green")
+    _mod.sweep(table, run_mp_modifier, lambda entry: entry)
+
+
 if __name__ == "__main__":
     _mod.MUTATIONS = MUTATIONS
     _mod.GAMETEST_MUTATIONS = GAMETEST_MUTATIONS
@@ -252,5 +399,7 @@ if __name__ == "__main__":
         _mod.main_gametest(only)
     elif "--uitest" in sys.argv:
         main_uitest(only)
+    elif "--mp" in sys.argv:
+        main_mp(only)
     else:
         main(only)

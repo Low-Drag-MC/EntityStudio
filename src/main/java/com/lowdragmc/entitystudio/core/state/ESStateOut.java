@@ -38,4 +38,13 @@ public interface ESStateOut {
 
     /** Raw bytes, length-prefixed, for a field that carries something self-describing. */
     void bytes(byte[] value, int offset, int length);
+
+    /**
+     * Whether these bytes are going to disk rather than over the network. A registry position is a
+     * fine thing to send — both ends registered the same list — and a wrong thing to save: the next
+     * load may have a mod more or less, and the position names another kind.
+     */
+    default boolean onDisk() {
+        return false;
+    }
 }

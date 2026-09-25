@@ -288,6 +288,19 @@ MUTATIONS = [
      FALLING,
      "        if (legs.grounded && out.velocity.y > 0f) {\n",
      "        if (out.velocity.y > 0f) {\n"),
+
+    # ---- saved by name (the review of 2026-09-25) ----
+    ("*LayeredMoveTest*",
+     "the moves are numbered on disk too, so a saved dash loads as whatever took its place",
+     LAYERED + "LayeredMoveGroup.java",
+     "        if (out.onDisk()) {\n            writeIds(all, out);\n            return;\n        }\n",
+     ""),
+
+    ("*LayeredMoveTest*",
+     "a save written by name is read as numbers",
+     LAYERED + "LayeredMoveGroup.java",
+     "        if (count == NAMED) {\n            readIds(in);\n            return;\n        }\n",
+     ""),
 ]
 
 # (label, path, old, new) — a real mover, a real level, a real entity to follow

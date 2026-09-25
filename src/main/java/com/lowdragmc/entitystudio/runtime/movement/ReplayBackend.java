@@ -130,12 +130,11 @@ public final class ReplayBackend implements MoveBackend {
         if (target == null) {
             return false;
         }
-        frames[index].before.restore(mover, entity);
-        // after the restore and before the replay: a watcher told earlier would be looking at the
-        // state that is about to be thrown away, and one told later would have spent the replay
-        // reacting to ticks that were, from its point of view, a correction in progress.
+        // watchers are told after the restore and before the replay: one told earlier would be
+        // looking at the state that is about to be thrown away, and one told later would have spent
+        // the replay reacting to ticks that were, from its point of view, a correction in progress.
         // `tick` is the first frame run again
-        mover.notifySimulationRollback(tick);
+        mover.rollBackTo(frames[index].before, entity, tick);
         for (int i = 0; i < stored; i++) {
             int at = (oldest() + i) % frames.length;
             if (!isAtOrAfter(at, index)) {
@@ -186,8 +185,8 @@ public final class ReplayBackend implements MoveBackend {
             return false;
         }
 
-        authoritative.restore(mover, entity);
-        mover.notifySimulationRollback(tick + 1);   // the state is AFTER `tick`: the next is run again
+        // the state is AFTER `tick`: the next is run again
+        mover.rollBackTo(authoritative, entity, tick + 1);
         for (int i = 0; i < stored; i++) {
             int at = (oldest() + i) % frames.length;
             if (frames[at].tick <= tick) {

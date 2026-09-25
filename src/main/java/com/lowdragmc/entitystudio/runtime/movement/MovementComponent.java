@@ -2490,17 +2490,36 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /**
+     * <b>Puts this mover back to {@code snapshot}</b>, for a backend about to replay from
+     * {@code newPendingFrame}.
+     *
+     * <p>Unreal's state machine answers a rollback first, with its {@code RollbackModifiers}
+     * ({@code KinematicActorSimulation.cpp:142}, {@code MovementModeStateMachine.cpp:981-1030}): a
+     * modifier the restore brought in is started, one it took away is ended, and a survivor keeps
+     * its handle. Then everything watching is told — {@link #notifySimulationRollback}.
+     */
+    void rollBackTo(MoveSnapshot snapshot, Entity entity, int newPendingFrame) {
+        // what had started and not yet been told it ended, as the state being thrown away had it
+        state.modifiers.startedInto(startedBeforeRollback);
+        snapshot.restore(this, entity);
+        state.modifiers.rolledBack(startedBeforeRollback, modifierContext());
+        startedBeforeRollback.clear();
+        notifySimulationRollback(newPendingFrame);
+    }
+
+    private final List<com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier> startedBeforeRollback =
+            new ArrayList<>(2);
+
+    /**
      * The simulation was corrected — tell everything that was watching.
      *
-     * <p>Called by a backend that has just restored an older state, <b>before</b> it replays. Once
-     * per correction, however many ticks are about to be re-run: what a watcher has to do is
-     * resynchronise, and telling it fifteen times would have it do that fifteen times.
+     * <p>Once per correction, however many ticks are about to be re-run: what a watcher has to do
+     * is resynchronise, and telling it fifteen times would have it do that fifteen times.
      *
      * <p>Clears the blackboard and winds the rollback blackboard back, then — when this mover is on
      * a prefab tree — tells every component on it: Unreal's {@code OnPostSimulationRollback}
      * broadcast. A mover held directly by an entity has no tree and no watchers, which is the
-     * ordinary server case. The modes are not told, as Unreal's are not: what they derive lives on
-     * the two blackboards, which is what those are for.
+     * ordinary server case.
      *
      * <p><b>Not</b> {@link #onSimulationRollback()}, which this class inherits from
      * {@link ESComponent} and deliberately leaves as a no-op. That one means "you were watching a
@@ -2514,11 +2533,7 @@ public abstract class MovementComponent extends ESComponent
         env.blackboard.invalidate(com.lowdragmc.entitystudio.core.movement.MoverBlackboard
                 .InvalidationReason.ROLLBACK);
         // ...and winds the rollback board back to the frame about to be run again — Unreal's
-        // order (KinematicActorSimulation.cpp:144-149). Nothing runs inside the rollback here:
-        // what Unreal's state machine does there is re-activate a mode the restore changed and roll
-        // back its queues, and ours needs neither — a mode's hooks may only touch the state, which
-        // the restore has already put back whole, and on a copy that can be corrected everything
-        // queued is in the state (moves, modifiers) or in the recorded request (instant effects)
+        // order (KinematicActorSimulation.cpp:144-149)
         env.rollbackBlackboard.beginRollback(newPendingFrame);
         env.rollbackBlackboard.endRollback();
         if (owner() != null) {
@@ -2701,8 +2716,9 @@ public abstract class MovementComponent extends ESComponent
         scheduled.ranThrough(correction.seq());
         if (!replay.correctAfter(this, entity, correction.seq(), correctionSnapshot)) {
             // the move it names has aged out of the ring, so there is nothing to replay onto it.
-            // Taking the position anyway is still right — it is newer than anything here — but every
+            // Taking the state anyway is still right — it is newer than anything here — but every
             // input since is lost, which is what a connection that stalled for two seconds costs.
+            rollBackTo(correctionSnapshot, entity, correction.seq() + 1);
             com.lowdragmc.entitystudio.EntityStudio.LOGGER.debug(
                     "correction for move {} arrived after its history expired", correction.seq());
         }

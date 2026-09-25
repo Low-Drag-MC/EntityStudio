@@ -51,13 +51,13 @@ public final class MoveStateCodec {
     }
 
     /**
-     * Fills {@code into} from {@code bytes}.
+     * Fills {@code into} from {@code bytes}, against {@code mover}'s shape.
      *
      * @return false when the sender described a shape this side does not share, in which case
      *         nothing was written. Dropping a correction is safe — another follows on the next
      *         disagreement — and decoding one field into another is not.
      */
-    public static boolean read(byte[] bytes, MovementComponent mover) {
+    public static boolean read(byte[] bytes, MovementComponent mover, MoveState into) {
         ESStateSchema<MoveState> schema = mover.moveStateSchema();
         ESStateBytes in = ESStateBytes.reading(bytes);
         int fields = in.varInt();
@@ -68,7 +68,7 @@ public final class MoveStateCodec {
                     + "into the wrong ones", fields);
             return false;
         }
-        schema.read(mover.state(), schema.allMask(), in);
+        schema.read(into, schema.allMask(), in);
         return true;
     }
 }

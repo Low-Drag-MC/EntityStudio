@@ -80,6 +80,32 @@ public final class MoveSnapshot {
         taken = true;
     }
 
+    /**
+     * Records the state {@code encoded} carries — a correction's — decoded against {@code mover}'s
+     * shape, with the entity's distances as they are now. Where the body is, is the decoded state's
+     * to say; what the bytes do not carry is the mover's own.
+     *
+     * <p>⚠️ Neither the mover nor the entity is touched. This decoded straight into the mover once,
+     * and the rollback that followed had nothing left to compare its restore against: which
+     * modifiers a correction brought in or took away is a difference between two states, and one
+     * written over the other is no difference at all.
+     *
+     * @return false when the bytes describe a shape this side does not share — nothing was taken
+     */
+    boolean captureEncoded(byte[] encoded, MovementComponent mover, Entity entity) {
+        taken = false;
+        state.copyFrom(mover.state());
+        if (!MoveStateCodec.read(encoded, mover, state)) {
+            return false;
+        }
+        walkDist = entity.walkDist;
+        moveDist = entity.moveDist;
+        flyDist = entity.flyDist;
+        fallDistance = entity.fallDistance;
+        taken = true;
+        return true;
+    }
+
     /** Puts both back. Does nothing if nothing was ever captured. */
     public void restore(MovementComponent mover, Entity entity) {
         if (!taken) {

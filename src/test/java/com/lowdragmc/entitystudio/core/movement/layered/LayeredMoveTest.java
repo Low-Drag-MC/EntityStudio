@@ -190,19 +190,41 @@ class LayeredMoveTest {
         assertEquals(3f, back.velocity.z, 1e-6f);
     }
 
+    /**
+     * ⭐ On disk a kind is named, not numbered — the numbering is whichever mods are loaded, and the
+     * next load may have one more. It is the state's own writer that picks, so this goes through
+     * {@code write} as a save does rather than through a method only a test would call.
+     */
     @Test
     void theSaveFormRoundTripsByIdInstead() {
         LayeredMoveGroup group = new LayeredMoveGroup();
         group.add(LinearVelocityMove.impulse(0f, 6f, 0f));
 
-        ESStateBytes bytes = new ESStateBytes(64);
-        group.writeIds(bytes);
+        ESStateBytes bytes = new ESStateBytes(64).forDisk();
+        group.write(bytes);
+        assertTrue(new String(bytes.toByteArray(), java.nio.charset.StandardCharsets.UTF_8)
+                .contains(LinearVelocityMove.TYPE.id()), "the kind is written by its id");
         LayeredMoveGroup decoded = new LayeredMoveGroup();
-        decoded.readIds(ESStateBytes.reading(bytes.toByteArray()));
+        decoded.read(ESStateBytes.reading(bytes.toByteArray()));
 
         assertEquals(1, decoded.size());
         assertSame(LinearVelocityMove.TYPE, decoded.moves().getFirst().type());
         assertEquals(6f, ((LinearVelocityMove) decoded.moves().getFirst()).velocity.y, 1e-6f);
+    }
+
+    /** And a save from before names were still loads: it is told apart by its count. */
+    @Test
+    void aSaveWrittenByNumberStillLoads() {
+        LayeredMoveGroup group = new LayeredMoveGroup();
+        group.add(LinearVelocityMove.impulse(0f, 6f, 0f));
+
+        ESStateBytes bytes = new ESStateBytes(64);   // the wire form, which saves used to be
+        group.write(bytes);
+        LayeredMoveGroup decoded = new LayeredMoveGroup();
+        decoded.read(ESStateBytes.reading(bytes.toByteArray()));
+
+        assertEquals(1, decoded.size());
+        assertSame(LinearVelocityMove.TYPE, decoded.moves().getFirst().type());
     }
 
     /**

@@ -27,11 +27,14 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  *
  * <p>Unreal's modifiers write the mover's shared settings in {@code OnStart} and put them back in
  * {@code OnEnd}, reading the class default object to know what "back" was
- * ({@code StanceModifier.cpp:241-274}). The settings are not part of the synced state, so that is
- * a write a rollback cannot undo: a correction that rewinds past an {@code OnStart} leaves the
- * written value behind, and the body is permanently fast.
+ * ({@code StanceModifier.cpp:241-274}). The settings are not part of the synced state, so a
+ * rollback has to pair those writes up again by hand: its state machine fires {@code OnEnd} for a
+ * modifier the rollback removed and {@code OnStart} for one it brought in
+ * ({@code RollbackModifiers}, {@code MovementModeStateMachine.cpp:981-1030}) — which this group does
+ * too, see {@link MovementModifierGroup#rolledBack}.
  *
- * <p>So {@link #applyTo} is called <b>every tick, on a fresh copy of the authored settings</b>,
+ * <p>But nothing here depends on that pairing. {@link #applyTo} is called <b>every tick, on a
+ * fresh copy of the authored settings</b>,
  * and nothing is ever put back because nothing was ever written. A modifier that stops existing
  * stops being applied, which is the whole of its cleanup. This is the same reason a movement graph
  * answers its state rather than writing it.
@@ -136,7 +139,8 @@ public abstract class MovementModifier {
 
     /**
      * <b>Just after each slice</b> — Unreal's {@code OnPostMovement}. The body has moved and turned
-     * by then, and a mode it asked for has not been entered yet.
+     * by then, and a mode it asked for <b>has</b> been entered — Unreal advances to the next mode and
+     * then fires this ({@code MovementModeStateMachine.cpp:516-523}).
      *
      * <p>Also after a slice a transition rule took before the mode ran: Unreal fires both hooks for
      * every sub-step whatever happened in it, and a modifier that pairs them — counting, say — is

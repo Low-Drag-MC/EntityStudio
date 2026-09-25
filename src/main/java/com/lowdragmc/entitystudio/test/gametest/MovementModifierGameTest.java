@@ -223,4 +223,88 @@ public final class MovementModifierGameTest {
         assertTrue(helper, "and a second cancel is not an error", !mover.cancelModifier(handle));
         helper.succeed();
     }
+
+    /**
+     * ⭐ <b>A correction starts the modifier it brought in and ends the one it took away</b> —
+     * Unreal's {@code RollbackModifiers} ({@code MovementModeStateMachine.cpp:981-1030}), through a
+     * real correction on a predicting copy. {@code MovementModifierTest} holds the rules; this fails
+     * if the correction never asks for them.
+     *
+     * <p>The server's word has a stun on the body where this copy has a slow: the copy cancelled the
+     * stun and queued the slow after the moment the word describes.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aCorrectionStartsWhatItBroughtInAndEndsWhatItTookAway(GameTestHelper helper) {
+        StudioEntity entity = body(helper);
+        MovementComponent mover = entity.movement();
+        mover.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.AUTONOMOUS);
+        tick(entity, 3);   // frames 0..2
+        Lifetime.EVENTS.clear();
+        int stun = mover.queueModifier(new Lifetime().tagged("stun"));
+        tick(entity, 1);   // frame 3, where it starts
+        var word = com.lowdragmc.entitystudio.runtime.movement.MoveCorrection.of(3, mover);
+
+        mover.cancelModifier(stun);
+        mover.queueModifier(new Lifetime().tagged("slow"));
+        tick(entity, 1);   // frame 4
+        assertEq(helper, "as this copy lived it", java.util.List.of("start stun", "end stun", "start slow"),
+                Lifetime.EVENTS);
+
+        mover.receiveCorrection(word);
+        tick(entity, 1);
+        assertEq(helper, "the correction was taken", 1, mover.correctionsApplied());
+        assertEq(helper, "and the stun it brought back started, the slow it took away ended",
+                java.util.List.of("start stun", "end stun", "start slow", "start stun", "end slow"),
+                Lifetime.EVENTS);
+        helper.succeed();
+    }
+
+    /**
+     * Says when it starts and ends, by tag. ⚠️ Into a static list, because the one a correction puts
+     * back was read off the wire — made by this type's factory, not by the test.
+     */
+    private static final class Lifetime extends MovementModifier {
+        static final java.util.List<String> EVENTS = new java.util.ArrayList<>();
+        static final com.lowdragmc.entitystudio.core.movement.modifier.MovementModifierType<Lifetime> TYPE =
+                com.lowdragmc.entitystudio.core.movement.modifier.MovementModifiers.register(
+                        "es:test/lifetime", Lifetime::new);
+
+        Lifetime() {
+            this.duration = -1f;
+        }
+
+        @Override
+        public com.lowdragmc.entitystudio.core.movement.modifier.MovementModifierType<?> type() {
+            return TYPE;
+        }
+
+        @Override
+        public void applyTo(com.lowdragmc.entitystudio.core.movement.SharedSettings settings,
+                            com.lowdragmc.entitystudio.core.movement.MoveState state) {
+        }
+
+        @Override
+        public void onStart(Context context) {
+            EVENTS.add("start " + tag);
+        }
+
+        @Override
+        public void onEnd(Context context) {
+            EVENTS.add("end " + tag);
+        }
+
+        @Override
+        public void write(com.lowdragmc.entitystudio.core.state.ESStateOut out) {
+        }
+
+        @Override
+        public void read(com.lowdragmc.entitystudio.core.state.ESStateIn in) {
+        }
+
+        @Override
+        public MovementModifier copy() {
+            return copyBaseTo(new Lifetime());
+        }
+    }
 }

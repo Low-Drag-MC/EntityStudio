@@ -66,7 +66,7 @@ class MoveStateCodecTest {
         MoveState sent = walking();
 
         CharacterMovementComponent receiver = new CharacterMovementComponent();
-        assertTrue(MoveStateCodec.read(MoveStateCodec.write(legged(sent)), receiver));
+        assertTrue(MoveStateCodec.read(MoveStateCodec.write(legged(sent)), receiver, receiver.state()));
         MoveState received = receiver.state();
 
         assertTrue(received.matches(sent), "a correction must arrive as the state that was sent");
@@ -86,7 +86,7 @@ class MoveStateCodecTest {
     void aCorrectionCarriesTheFieldsAWatcherIsNotSent() {
         MoveState sent = walking();
         CharacterMovementComponent receiver = new CharacterMovementComponent();
-        MoveStateCodec.read(MoveStateCodec.write(legged(sent)), receiver);
+        MoveStateCodec.read(MoveStateCodec.write(legged(sent)), receiver, receiver.state());
         MoveState received = receiver.state();
 
         CharacterMoveBlock legs = received.block(CharacterMoveBlock.TYPE);
@@ -121,7 +121,7 @@ class MoveStateCodecTest {
         MoveState sent = walking();
         sent.roll = -31.5f;
         CharacterMovementComponent target = new CharacterMovementComponent();
-        MoveStateCodec.read(MoveStateCodec.write(legged(sent)), target);
+        MoveStateCodec.read(MoveStateCodec.write(legged(sent)), target, target.state());
         MoveState received = target.state();
         assertTrue(received.velocity.equals(sent.velocity, 0f));
         assertEquals(sent.yaw, received.yaw, 0f);
@@ -159,7 +159,7 @@ class MoveStateCodecTest {
         bare.modeId = "test:hover";
 
         CharacterMovementComponent target = new CharacterMovementComponent();
-        MoveStateCodec.read(MoveStateCodec.write(legged(bare)), target);
+        MoveStateCodec.read(MoveStateCodec.write(legged(bare)), target, target.state());
         MoveState received = target.state();
         CharacterMoveBlock legs = received.peek(CharacterMoveBlock.TYPE);
         assertTrue(legs == null || !legs.grounded);
@@ -185,7 +185,7 @@ class MoveStateCodecTest {
         // ⚠️ The SENDER is a legged mover too — it simply never allocated the block. A sender of a
         // different kind would be a different shape and the digest would refuse the message, which
         // is a different property and is asserted below.
-        MoveStateCodec.read(MoveStateCodec.write(legged(bare)), target);
+        MoveStateCodec.read(MoveStateCodec.write(legged(bare)), target, target.state());
 
         CharacterMoveBlock legs = target.state().peek(CharacterMoveBlock.TYPE);
         assertTrue(legs == null || !legs.grounded, "the receiver kept a state the sender never had");
@@ -337,7 +337,7 @@ class MoveStateCodecTest {
 
         HoveringMover dragon = new HoveringMover();
         dragon.state().modeId = "test:untouched";
-        assertTrue(!MoveStateCodec.read(fromLegged, dragon),
+        assertTrue(!MoveStateCodec.read(fromLegged, dragon, dragon.state()),
                 "a correction describing a shape this mover does not have must be refused");
         assertEquals("test:untouched", dragon.state().modeId, "and nothing written");
     }
@@ -448,7 +448,7 @@ class MoveStateCodecTest {
 
         CharacterMovementComponent target = new CharacterMovementComponent();
         target.state().modeId = "test:untouched";
-        assertTrue(!MoveStateCodec.read(correction, target));
+        assertTrue(!MoveStateCodec.read(correction, target, target.state()));
         assertEquals("test:untouched", target.state().modeId, "nothing was written");
     }
 }

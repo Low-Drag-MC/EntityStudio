@@ -314,10 +314,16 @@ public final class MoveSolver {
             String next = scratch.proposed.requestedMode;
             boolean staying = next == null || next.equals(state.modeId) || !modes.has(next);
 
+            // what the mode hands on, held to the slice it had — Unreal's clamp
+            // (MovementModeStateMachine.cpp:452, 511), compared in FMath::Clamp's order so that a
+            // NaN hands the whole slice on, as it does there. A mode that handed on more than it was
+            // given ran the tick long, and one that handed on NaN turned the body by NaN
+            float handedOn = scratch.proposed.remainingDt < remaining
+                    ? scratch.proposed.remainingDt : remaining;
+            handedOn = handedOn > 0f ? handedOn : 0f;
             // for the part of the tick this mode actually simulated, and no more: a mode that hands
             // half the tick to its successor has turned the body for half a tick
-            float consumed = staying ? remaining
-                    : Math.max(0f, remaining - scratch.proposed.remainingDt);
+            float consumed = staying ? remaining : remaining - handedOn;
             state.yaw = MovementUtils.wrapDegrees(state.yaw + scratch.proposed.angularYaw * consumed);
             state.pitch = MovementUtils.wrapDegrees(
                     state.pitch + scratch.proposed.angularPitch * consumed);
@@ -341,18 +347,20 @@ public final class MoveSolver {
             // is the same clamp, applied by a generator that can see both angles, on the one mode an
             // author picked it for — instead of a dial every prefab in the world carried.
 
-            // Unreal's OnPostMovement: moved and turned, and not yet in the mode it asked for
-            state.modifiers.postMovement(hooks, scratch.slice);
-
             if (staying) {
+                // Unreal's OnPostMovement ends the sub-step
+                state.modifiers.postMovement(hooks, scratch.slice);
                 return;   // the mode consumed the whole slice, or asked for one this mover lacks
             }
             // the moves were aged by the whole slice before anyone knew the mode would hand some of
             // it on; the next slice ages them by that part again
             state.layered.handBack(remaining - consumed);
-            remaining = Math.max(0f, scratch.proposed.remainingDt);
+            remaining = handedOn;
             changes++;
             switchMode(state, modes, next, env, input.tick);
+            // ⚠️ and after the change, as Unreal orders it (AdvanceToNextMode, then OnPostMovement:
+            // MovementModeStateMachine.cpp:516-523) — the same side of it a transition's slice is on
+            state.modifiers.postMovement(hooks, scratch.slice);
             if (consumed <= 0f && remaining >= input.dt) {
                 // a mode that switched without consuming any time — allowed once, but if the next
                 // one does the same we would spin. The change counter is what stops it.

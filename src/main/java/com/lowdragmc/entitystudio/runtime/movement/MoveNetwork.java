@@ -184,7 +184,8 @@ public final class MoveNetwork {
      *
      * <p>Called by the server after it has simulated the moves a client asked for. Silent agreement
      * is the normal case and costs nothing — {@link ServerPrediction#correctionFor} returns null
-     * unless the two ends actually disagree past {@link MoveCorrection#POSITION_TOLERANCE}.
+     * unless the two ends actually disagree: by more than {@link MoveCorrection#POSITION_TOLERANCE},
+     * or about the mode, or about the modifiers.
      */
     static void correctIfNeeded(MovementComponent mover, @Nullable Entity entity) {
         ServerPrediction prediction = mover.peekPrediction();

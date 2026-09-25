@@ -15,10 +15,12 @@ import java.util.List;
  * <h2>⚠️ Two lists, and the second one is not an optimisation</h2>
  *
  * <p>A modifier queued during a tick becomes active at the <b>start of the next one</b>, never
- * part-way through the tick that queued it. Unreal keeps {@code QueuedModifiers} separate for this
- * and it is a correctness rule, not a scheduling nicety: the settings for a tick are derived once,
- * before the mode runs, so a modifier that joined half-way through would apply to some substeps
- * and not others — and which ones would depend on how many substeps a mode happened to take.
+ * part-way through the tick that queued it. ⚠️ That timing is ours: Unreal keeps
+ * {@code QueuedModifiers} too but flushes them at the top of every sub-step
+ * ({@code MovementModeStateMachine.cpp:271}). Here it is a correctness rule rather than a
+ * scheduling nicety: the settings for a tick are derived once, before the mode runs, so a modifier
+ * that joined half-way through would apply to some substeps and not others — and which ones would
+ * depend on how many substeps a mode happened to take.
  */
 public final class MovementModifierGroup {
 
@@ -35,8 +37,13 @@ public final class MovementModifierGroup {
      */
     private int nextHandle = 1;
 
+    /**
+     * ⚠️ Nothing active, nothing queued, <b>and nothing waiting to be told it ended</b>. Cancelling
+     * the only modifier left one waiting, and the tick then skipped the flush that fires it — its
+     * {@code onEnd} came whenever the next modifier happened to be queued, if ever.
+     */
     public boolean isEmpty() {
-        return active.isEmpty() && queued.isEmpty();
+        return active.isEmpty() && queued.isEmpty() && departed.isEmpty();
     }
 
     public int activeCount() {
@@ -49,6 +56,10 @@ public final class MovementModifierGroup {
 
     public int queuedCount() {
         return queued.size();
+    }
+
+    public MovementModifier queuedAt(int index) {
+        return queued.get(index);
     }
 
     /**
@@ -180,44 +191,41 @@ public final class MovementModifierGroup {
         }
     }
 
-    /** Every active modifier's {@link MovementModifier#onPreMovement} — Unreal's, per sub-step. */
+    /**
+     * Every active modifier's {@link MovementModifier#onPreMovement} — Unreal's, per sub-step. The
+     * ones it reaches are the ones {@link #postMovement} reaches for the same slice.
+     */
     public void preMovement(MovementModifier.Context context,
                             com.lowdragmc.entitystudio.core.movement.MoveInput slice) {
-        if (active.isEmpty()) {
-            return;
-        }
-        List<MovementModifier> hooked = hooked();
-        for (int i = 0; i < hooked.size(); i++) {   // indexed: no iterator, every slice
-            hooked.get(i).onPreMovement(context, slice);
-        }
         hooking.clear();
+        hooking.addAll(active);
+        for (int i = 0; i < hooking.size(); i++) {   // indexed: no iterator, every slice
+            hooking.get(i).onPreMovement(context, slice);
+        }
     }
 
-    /** Every active modifier's {@link MovementModifier#onPostMovement}. */
+    /**
+     * Every {@link MovementModifier#onPostMovement} for the slice {@link #preMovement} opened.
+     *
+     * <p>⚠️ <b>The same modifiers, cancelled or not.</b> Unreal takes the active list once per
+     * sub-step and hands both hooks that list ({@code MovementModeStateMachine.cpp:290, 520-523}),
+     * and a cancel there only marks the modifier finished — so one cancelled part-way through a slice,
+     * by its own hook or another's, still closes the slice it opened. Taken again here, it had its
+     * pre hook and never the post, which {@link MovementModifier#onPostMovement} promises it.
+     */
     public void postMovement(MovementModifier.Context context,
                              com.lowdragmc.entitystudio.core.movement.MoveInput slice) {
-        if (active.isEmpty()) {
-            return;
-        }
-        List<MovementModifier> hooked = hooked();
-        for (int i = 0; i < hooked.size(); i++) {
-            hooked.get(i).onPostMovement(context, slice);
+        for (int i = 0; i < hooking.size(); i++) {
+            hooking.get(i).onPostMovement(context, slice);
         }
         hooking.clear();
     }
 
     /**
-     * The active ones, copied — ⚠️ because a hook may cancel a modifier, its own included, and a
-     * cancel removes from {@link #active} while the loop is walking it: the modifier after the
-     * cancelled one would silently miss its hook. The cancelled one gets no hooks after the one it
-     * is in, and its {@code onEnd} at the next {@link #flush}, like any other cancel.
+     * The slice's modifiers, taken when it opened — ⚠️ a copy, because a hook may cancel a modifier,
+     * its own included, and a cancel removes from {@link #active} while the loop is walking it: the
+     * modifier after the cancelled one would silently miss its hook.
      */
-    private List<MovementModifier> hooked() {
-        hooking.clear();
-        hooking.addAll(active);
-        return hooking;
-    }
-
     private final List<MovementModifier> hooking = new ArrayList<>(2);
 
     /**
@@ -310,34 +318,109 @@ public final class MovementModifierGroup {
     public void copyFrom(MovementModifierGroup other) {
         active.clear();
         queued.clear();
+        // what was waiting for its onEnd belongs to the timeline being replaced
+        departed.clear();
         for (int i = 0; i < other.active.size(); i++) {
             active.add(other.active.get(i).copy());
         }
         for (int i = 0; i < other.queued.size(); i++) {
             queued.add(other.queued.get(i).copy());
         }
-        nextHandle = other.nextHandle;
+        // ⚠️ never back: a restored snapshot rewound the counter, and the next modifier queued took
+        // a handle somebody from the discarded timeline still held — cancelling it cancelled the
+        // wrong thing. Unreal's generator is static and a rollback does not touch it
+        // (MovementModifier.cpp:11-23)
+        nextHandle = Math.max(nextHandle, other.nextHandle);
+    }
+
+    /**
+     * <b>Unreal's {@code RollbackModifiers}</b> ({@code MovementModeStateMachine.cpp:981-1030}): the
+     * state was just put back to an earlier one, and {@code before} is what {@link #startedInto}
+     * said until then. One the rollback brought in is started, one it took away is ended, and one
+     * that survived keeps the handle it had — a restored copy may have none, and the caller holding
+     * it must still reach it.
+     *
+     * <p>Against what the hooks promise: {@link MovementModifier#onStart} and
+     * {@link MovementModifier#onEnd} bracket a modifier's life on this copy, and a correction that
+     * swaps the set out from under them would otherwise leave one begun and never ended, or the
+     * reverse.
+     */
+    public void rolledBack(List<MovementModifier> before, MovementModifier.Context context) {
+        for (int i = 0; i < active.size(); i++) {
+            MovementModifier restored = active.get(i);
+            MovementModifier was = matchIn(before, restored);
+            if (was != null) {
+                restored.adoptHandleIfUnset(was.handle());
+            } else {
+                restored.onStart(context);
+            }
+        }
+        for (int i = 0; i < before.size(); i++) {
+            if (matchIn(active, before.get(i)) == null) {
+                before.get(i).onEnd(context);
+            }
+        }
+    }
+
+    /**
+     * What has started and not yet been told it ended — what {@link #rolledBack} is handed
+     * afterwards.
+     *
+     * <p>⚠️ A cancelled one waiting for its {@code onEnd} included: Unreal's cancel only asks, and
+     * the modifier stays in its active list until the next sub-step flushes the request, so that is
+     * where its rollback finds it. Left out, one cancelled just before a correction that restored
+     * it was started a second time and ended once.
+     */
+    public void startedInto(List<MovementModifier> into) {
+        into.clear();
+        into.addAll(active);
+        into.addAll(departed);
+    }
+
+    private static MovementModifier matchIn(List<MovementModifier> list, MovementModifier candidate) {
+        for (int i = 0; i < list.size(); i++) {
+            if (list.get(i).matches(candidate)) {
+                return list.get(i);
+            }
+        }
+        return null;
     }
 
     /**
      * ⚠️ Both lists travel. A modifier queued on the tick a snapshot was taken has not started
      * yet, and a replay that dropped it would start a tick the original did not.
+     *
+     * <p>By index on the wire, by id on disk — see {@code LayeredMoveGroup.write}, which has the
+     * same two forms for the same reason.
      */
     public void write(ESStateOut out) {
+        if (out.onDisk()) {
+            out.varInt(NAMED);
+        }
         writeList(active, out);
         writeList(queued, out);
     }
 
     public void read(ESStateIn in) {
-        readList(active, in);
-        readList(queued, in);
+        departed.clear();
+        int first = in.varInt();
+        boolean named = first == NAMED;
+        readList(active, in, named ? in.varInt() : first, named);
+        readList(queued, in, in.varInt(), named);
     }
+
+    /** Leads a save whose kinds are named — a count is never negative, so an older save still reads. */
+    private static final int NAMED = -1;
 
     private void writeList(List<MovementModifier> list, ESStateOut out) {
         out.varInt(list.size());
         for (int i = 0; i < list.size(); i++) {
             MovementModifier modifier = list.get(i);
-            out.varInt(modifier.type().index());
+            if (out.onDisk()) {
+                out.utf(modifier.type().id());
+            } else {
+                out.varInt(modifier.type().index());
+            }
             out.f32(modifier.duration);
             out.f32(modifier.elapsed);
             out.utf(modifier.tag);
@@ -348,16 +431,15 @@ public final class MovementModifierGroup {
         }
     }
 
-    private void readList(List<MovementModifier> list, ESStateIn in) {
+    private void readList(List<MovementModifier> list, ESStateIn in, int count, boolean named) {
         list.clear();
-        int count = in.varInt();
         for (int i = 0; i < count; i++) {
-            int index = in.varInt();
+            MovementModifierType<?> type = named
+                    ? MovementModifiers.byId(in.utf()) : MovementModifiers.byIndex(in.varInt());
             float duration = in.f32();
             float elapsed = in.f32();
             String tag = in.utf();
             byte[] raw = in.bytes();
-            MovementModifierType<?> type = MovementModifiers.byIndex(index);
             if (type == null || list.size() >= MAX_MODIFIERS) {
                 continue;
             }

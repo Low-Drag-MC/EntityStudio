@@ -173,4 +173,45 @@ class HandedBackTimeTest {
         assertEquals(2, move.askedAt.size(), "still running on the second slice");
         assertEquals(List.of(move), state.layered.moves(), "and not ended until the tick is over");
     }
+
+    /**
+     * ⚠️ A mode cannot hand on more than it was given — Unreal clamps what is handed on to the slice
+     * ({@code MovementModeStateMachine.cpp:452, 511}). Unclamped, the next mode ran five ticks inside
+     * one, and everything aged by the slices aged five ticks.
+     */
+    @Test
+    void aModeCannotHandOnMoreThanItWasGiven() {
+        ModeTable table = new ModeTable().put(new HandsOver("a", "b", 5f)).put(new Stays("b"));
+        MoveState state = new MoveState();
+        state.modeId = "a";
+        Aging move = new Aging(1f);
+        state.layered.add(move);
+
+        step(state, table);
+
+        assertEquals("b", state.modeId);
+        assertEquals(DT, move.elapsed, 1e-5f, "one tick long, not five");
+    }
+
+    /**
+     * ⚠️ Nor NaN, which turned the body by NaN and aged every move by it — for good, since nothing
+     * recovers from a NaN angle. Clamped in {@code FMath::Clamp}'s order, a NaN hands the whole
+     * slice on, as it does in Unreal.
+     */
+    @Test
+    void aModeHandingOnNaNTurnsAndAgesNothingByIt() {
+        ModeTable table = new ModeTable().put(new HandsOver("a", "b", Float.NaN)).put(new Stays("b"));
+        MoveState state = new MoveState();
+        state.modeId = "a";
+        state.yaw = 30f;
+        Aging move = new Aging(1f);
+        state.layered.add(move);
+
+        step(state, table);
+
+        assertEquals("b", state.modeId);
+        assertEquals(30f, state.yaw, 0f, "not turned, and above all not NaN");
+        assertEquals(2, move.askedAt.size(), "the next mode had the slice, as Unreal's clamp gives it");
+        assertEquals(DT, move.elapsed, 1e-5f, "and the tick is one tick long");
+    }
 }

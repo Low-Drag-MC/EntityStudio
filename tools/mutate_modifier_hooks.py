@@ -29,6 +29,7 @@ MOVER = "src/main/java/com/lowdragmc/entitystudio/runtime/movement/MovementCompo
 
 HOOKS = "*ModifierHooksTest*"
 QUERIES = "*MoverQueriesTest*"
+HANDED = "*HandedBackTimeTest*"
 
 # (suites, label, path, old, new)
 MUTATIONS = [
@@ -40,11 +41,29 @@ MUTATIONS = [
      ""),
 
     (HOOKS,
-     "onPostMovement is never called after the mode ran",
+     "onPostMovement is never called after a mode that kept the slice",
      SOLVER,
-     "            // Unreal's OnPostMovement: moved and turned, and not yet in the mode it asked for\n"
-     "            state.modifiers.postMovement(hooks, scratch.slice);",
+     "                // Unreal's OnPostMovement ends the sub-step\n"
+     "                state.modifiers.postMovement(hooks, scratch.slice);",
      ""),
+
+    (HOOKS,
+     "onPostMovement is never called after a mode that handed the slice on",
+     SOLVER,
+     "            // MovementModeStateMachine.cpp:516-523) — the same side of it a transition's slice is on\n"
+     "            state.modifiers.postMovement(hooks, scratch.slice);",
+     "            // MovementModeStateMachine.cpp:516-523) — the same side of it a transition's slice is on"),
+
+    # ⚠️ Unreal advances to the next mode and then fires the post (MovementModeStateMachine.cpp:516-523)
+    (HOOKS,
+     "the post of a slice that changed mode is fired before the change",
+     SOLVER,
+     "            switchMode(state, modes, next, env, input.tick);\n"
+     "            // ⚠️ and after the change, as Unreal orders it (AdvanceToNextMode, then OnPostMovement:\n"
+     "            // MovementModeStateMachine.cpp:516-523) — the same side of it a transition's slice is on\n"
+     "            state.modifiers.postMovement(hooks, scratch.slice);",
+     "            state.modifiers.postMovement(hooks, scratch.slice);\n"
+     "            switchMode(state, modes, next, env, input.tick);"),
 
     (HOOKS,
      "a slice a transition took has a pre and no post",
@@ -56,19 +75,43 @@ MUTATIONS = [
     (HOOKS,
      "a tick the solver skips has a pre and no post",
      SOLVER,
+     "fatal to the entity's tick.\n"
      "                state.modifiers.postMovement(hooks, scratch.slice);\n"
      "                return;",
+     "fatal to the entity's tick.\n"
      "                return;"),
 
     (HOOKS,
      "the hooks walk the live list, so a cancel inside one skips the next modifier",
      GROUP,
-     "        List<MovementModifier> hooked = hooked();\n"
-     "        for (int i = 0; i < hooked.size(); i++) {   // indexed: no iterator, every slice\n"
-     "            hooked.get(i).onPreMovement(context, slice);",
-     "        List<MovementModifier> hooked = active;\n"
-     "        for (int i = 0; i < hooked.size(); i++) {   // indexed: no iterator, every slice\n"
-     "            hooked.get(i).onPreMovement(context, slice);"),
+     "        for (int i = 0; i < hooking.size(); i++) {   // indexed: no iterator, every slice\n"
+     "            hooking.get(i).onPreMovement(context, slice);",
+     "        for (int i = 0; i < active.size(); i++) {   // indexed: no iterator, every slice\n"
+     "            active.get(i).onPreMovement(context, slice);"),
+
+    # ⚠️ Unreal hands both hooks the list it took once per sub-step (MovementModeStateMachine.cpp:290)
+    (HOOKS,
+     "the post takes the list again, so a modifier cancelled in the slice never closes it",
+     GROUP,
+     "        for (int i = 0; i < hooking.size(); i++) {\n"
+     "            hooking.get(i).onPostMovement(context, slice);",
+     "        for (int i = 0; i < active.size(); i++) {\n"
+     "            active.get(i).onPostMovement(context, slice);"),
+
+    # ⚠️ What a mode hands on is clamped to the slice, NaN included (MovementModeStateMachine.cpp:452, 511)
+    (HANDED,
+     "a mode hands on more than it was given, and the tick runs long",
+     SOLVER,
+     "            float handedOn = scratch.proposed.remainingDt < remaining\n"
+     "                    ? scratch.proposed.remainingDt : remaining;",
+     "            float handedOn = scratch.proposed.remainingDt;"),
+
+    (HANDED,
+     "a NaN handed on is taken as nothing, not as the whole slice Unreal's clamp gives",
+     SOLVER,
+     "            float handedOn = scratch.proposed.remainingDt < remaining\n"
+     "                    ? scratch.proposed.remainingDt : remaining;",
+     "            float handedOn = Math.min(scratch.proposed.remainingDt, remaining);"),
 
     (HOOKS,
      "the default context forgets which state is being stepped",

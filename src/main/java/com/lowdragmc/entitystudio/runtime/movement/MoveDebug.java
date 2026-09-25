@@ -228,15 +228,18 @@ public final class MoveDebug {
      * position, which is the result.
      *
      * <p>Ordered by how completely each one changes the answer: a different mode ran different
-     * physics for the whole tick, a different track position read the travel out of a different
-     * frame of the clip, and a different facing pointed the same travel somewhere else. Anything
-     * left over means the two sides genuinely ran the same simulation and still parted, which is a
-     * different and much more interesting problem — floating point, or an input one of them never
-     * saw.
+     * physics for the whole tick, different modifiers ran it under different settings, a different
+     * track position read the travel out of a different frame of the clip, and a different facing
+     * pointed the same travel somewhere else. Anything left over means the two sides genuinely ran
+     * the same simulation and still parted, which is a different and much more interesting
+     * problem — floating point, or an input one of them never saw.
      */
     private static String blame(MoveState state, ServerPrediction.Claim claim, float track) {
         if (!state.modeId.equals(claim.mode())) {
             return "MODE";
+        }
+        if (claim.modifiers() != MoveBatch.modifiersOf(state)) {
+            return "MODIFIERS";
         }
         if (Math.abs(track - claim.track()) > 1e-4f) {
             return isMontagePresence(track, claim.track()) ? "MONTAGE PRESENCE" : "MONTAGE PLAYHEAD";

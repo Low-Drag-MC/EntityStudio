@@ -111,9 +111,13 @@ public final class ServerPrediction {
      * others is something movement is computed <b>from</b>, so a mismatch in one of them is the
      * <i>cause</i> and the position is merely the symptom: the facing is what a montage's travel is
      * rotated by, the mode decides which physics ran at all, and the track position is where in the
-     * clip the travel was read from. Unreal carries the same three beside its {@code ClientLoc}.
+     * clip the travel was read from. Unreal's character movement sends the first two beside its
+     * location ({@code FCharacterNetworkMoveData}); the track position travels the other way there,
+     * in the correction ({@code FCharacterMoveResponseDataContainer::RootMotionTrackPosition}), and
+     * claiming it is ours. The modifiers ({@link MoveBatch#modifiersOf}) are Mover's own
+     * {@code ShouldReconcile}: which rules the body was running under.
      */
-    public record Claim(double x, double y, double z, float yaw, String mode, float track) {
+    public record Claim(double x, double y, double z, float yaw, String mode, float track, int modifiers) {
     }
 
     /**
@@ -232,7 +236,8 @@ public final class ServerPrediction {
             // client had applied when it measured itself
             if (newest > Integer.MIN_VALUE) {
                 claims.put(newest, new Claim(batch.clientX(), batch.clientY(), batch.clientZ(),
-                        batch.clientYaw(), batch.clientMode(), batch.clientTrack()));
+                        batch.clientYaw(), batch.clientMode(), batch.clientTrack(),
+                        batch.clientModifiers()));
                 while (claims.size() > MAX_CLAIMS) {
                     claims.pollFirstEntry();
                 }
@@ -387,8 +392,15 @@ public final class ServerPrediction {
             double dx = entity.getX() - claim.x();
             double dy = entity.getY() - claim.y();
             double dz = entity.getZ() - claim.z();
-            if (dx * dx + dy * dy + dz * dz
-                    <= MoveCorrection.POSITION_TOLERANCE * MoveCorrection.POSITION_TOLERANCE) {
+            // ⭐ Unreal's FMoverSyncState::ShouldReconcile: the position, AND the mode, AND which
+            // modifiers are on the body (MoverSimulationTypes.h:290-295). The last two do not show in
+            // the position until they have already moved it wrongly — or ever, for a modifier that
+            // only slows a turn — so the client would predict a body the server is not running
+            boolean agrees = dx * dx + dy * dy + dz * dz
+                    <= MoveCorrection.POSITION_TOLERANCE * MoveCorrection.POSITION_TOLERANCE
+                    && claim.mode().equals(mover.state().modeId)
+                    && claim.modifiers() == MoveBatch.modifiersOf(mover.state());
+            if (agrees) {
                 return null;
             }
             everCorrected = true;

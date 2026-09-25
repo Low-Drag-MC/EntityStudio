@@ -58,22 +58,15 @@ public record MoveCorrection(int seq, byte[] state) {
     }
 
     /**
-     * Fills {@code snapshot} with what this correction says, ready to hand to a backend.
+     * Fills {@code snapshot} with what this correction says, ready to hand to a backend — and
+     * leaves the mover and the entity as they are, for the backend's rollback to compare against
+     * (see {@link MoveSnapshot#captureEncoded}).
      *
      * @return false when the state could not be decoded — see {@link MoveStateCodec#read}. The
      *         caller must not roll back to a snapshot that was never filled in
      */
     public boolean into(MoveSnapshot snapshot, MovementComponent mover,
                         net.minecraft.world.entity.Entity entity) {
-        if (!MoveStateCodec.read(state, mover)) {
-            return false;
-        }
-        // ⚠️ The state is decoded first and the entity moved second, which is the opposite of the
-        // order this used to be in — and it has to be, because where to put the entity is now
-        // something only the decoded state can say.
-        MoveState decoded = mover.state();
-        entity.setPos(decoded.locationX(), decoded.locationY(), decoded.locationZ());
-        snapshot.capture(mover, entity);
-        return true;
+        return snapshot.captureEncoded(state, mover, entity);
     }
 }

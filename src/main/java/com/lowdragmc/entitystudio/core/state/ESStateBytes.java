@@ -51,6 +51,19 @@ public final class ESStateBytes implements ESStateOut, ESStateIn {
         return buffer;
     }
 
+    private boolean onDisk;
+
+    /** Marks this buffer as bound for disk — see {@link ESStateOut#onDisk}. */
+    public ESStateBytes forDisk() {
+        onDisk = true;
+        return this;
+    }
+
+    @Override
+    public boolean onDisk() {
+        return onDisk;
+    }
+
     // ---- shape ----
 
     public void clear() {

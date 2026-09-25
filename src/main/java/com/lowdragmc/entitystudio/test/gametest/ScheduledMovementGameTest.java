@@ -433,8 +433,9 @@ public final class ScheduledMovementGameTest {
 
     /** A request whose number is {@code seq}, asking for nothing. */
     private static MoveBatch request(int seq, StudioEntity entity) {
+        MoveState state = entity.movement().state();
         return new MoveBatch(1, List.of(new MoveIntent(seq)), entity.getX(), entity.getY(), entity.getZ(),
-                0f, MovementModes.WALKING, MoveBatch.NO_TRACK);
+                0f, state.modeId, MoveBatch.NO_TRACK, MoveBatch.modifiersOf(state));
     }
 
     /**

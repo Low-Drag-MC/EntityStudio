@@ -39,10 +39,32 @@ import java.util.List;
  * role set-up does; nothing tells this server's copy a client started over, so the client says so.
  */
 public record MoveBatch(int session, List<MoveIntent> moves, double clientX, double clientY,
-                        double clientZ, float clientYaw, String clientMode, float clientTrack) {
+                        double clientZ, float clientYaw, String clientMode, float clientTrack,
+                        int clientModifiers) {
 
     /** {@link #clientTrack} when no montage is carrying the body — Unreal's own sentinel. */
     public static final float NO_TRACK = -1f;
+
+    /**
+     * <b>Which modifiers {@code state}'s body is under</b>, as one number — what Unreal's
+     * {@code FMovementModifierGroup::ShouldReconcile} compares: how many are active and queued, and
+     * which kinds, in order, and nothing about their values ({@code MovementModifier.cpp:554-583}).
+     *
+     * <p>⚠️ Why it is claimed at all: a modifier the server queued is invisible to the position — a
+     * turn slowed to nothing moves nobody — so a claim of where the body is never disagrees, and the
+     * client predicting it never hears of the stun it is under.
+     */
+    public static int modifiersOf(com.lowdragmc.entitystudio.core.movement.MoveState state) {
+        var modifiers = state.modifiers;
+        int fingerprint = 31 * modifiers.activeCount() + modifiers.queuedCount();
+        for (int i = 0; i < modifiers.activeCount(); i++) {
+            fingerprint = 31 * fingerprint + modifiers.activeAt(i).type().index();
+        }
+        for (int i = 0; i < modifiers.queuedCount(); i++) {
+            fingerprint = 31 * fingerprint + modifiers.queuedAt(i).type().index();
+        }
+        return fingerprint;
+    }
 
     /**
      * How far into the montage that is carrying {@code state}'s body it is, or {@link #NO_TRACK}.
@@ -114,6 +136,7 @@ public record MoveBatch(int session, List<MoveIntent> moves, double clientX, dou
         out.f32(clientYaw);
         out.utf(clientMode);
         out.f32(clientTrack);
+        out.i32(clientModifiers);
     }
 
     /**
@@ -156,7 +179,7 @@ public record MoveBatch(int session, List<MoveIntent> moves, double clientX, dou
             moves.add(move);
         }
         return new MoveBatch(session, moves, in.f64(), in.f64(), in.f64(),
-                in.f32(), in.utf(), in.f32());
+                in.f32(), in.utf(), in.f32(), in.i32());
     }
 
     /**
@@ -168,6 +191,6 @@ public record MoveBatch(int session, List<MoveIntent> moves, double clientX, dou
      * with no moves in it never starts one ({@code ServerPrediction.receive}).
      */
     private static MoveBatch empty() {
-        return new MoveBatch(0, List.of(), 0, 0, 0, 0f, "", NO_TRACK);
+        return new MoveBatch(0, List.of(), 0, 0, 0, 0f, "", NO_TRACK, 0);
     }
 }

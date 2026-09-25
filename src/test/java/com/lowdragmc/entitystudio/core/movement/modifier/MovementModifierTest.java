@@ -37,10 +37,9 @@ class MovementModifierTest {
     /**
      * ⭐⭐⭐ <b>The authored settings are never touched, so a modifier needs no cleanup.</b>
      *
-     * <p>This is the one difference from Unreal worth having. Unreal writes the mover's properties
-     * on start and restores them from the class default object on end; that is state a rollback
-     * cannot undo, so a correction rewinding past an {@code OnStart} leaves the body permanently
-     * modified. Deriving means "stopped being applied" IS the cleanup.
+     * <p>Unreal writes the mover's properties on start and restores them from the class default
+     * object on end, and a rollback has to pair those up again by hand ({@code RollbackModifiers}).
+     * Deriving means "stopped being applied" IS the cleanup, with nothing to pair.
      */
     @Test
     void theAuthoredSettingsAreNeverWritten() {
@@ -491,6 +490,111 @@ class MovementModifierTest {
         assertEquals(0, ends[0]);
     }
 
+    /**
+     * ⚠️ Cancelling the only modifier still ends it, on the next tick. The tick skips its flush when
+     * the group has nothing in it — and the one waiting for its {@code onEnd} was not counted as
+     * anything, so it waited until some other modifier happened to be queued.
+     */
+    @Test
+    void cancellingTheOnlyModifierStillEndsItOnTheNextTick() {
+        MoveState state = new MoveState();
+        int[] starts = {0};
+        int[] ends = {0};
+        int handle = state.modifiers.queue(new CountingModifier(starts, ends, -1f));
+        com.lowdragmc.entitystudio.core.movement.MoveSolver.Scratch scratch =
+                new com.lowdragmc.entitystudio.core.movement.MoveSolver.Scratch();
+        // as the mover's tick asks for its settings — the call that decides whether to flush at all
+        com.lowdragmc.entitystudio.core.movement.MoveSolver.deriveSettings(
+                state, DT, SharedSettings.defaults(), scratch, contextFor(state));
+        assertEquals(1, starts[0]);
+
+        state.modifiers.cancel(handle);
+        com.lowdragmc.entitystudio.core.movement.MoveSolver.deriveSettings(
+                state, DT, SharedSettings.defaults(), scratch, contextFor(state));
+        assertEquals(1, ends[0], "ended on the tick after, with nothing else in the group");
+    }
+
+    // ---- a rollback ----
+
+    /**
+     * ⭐ <b>A rollback starts what it brought in and ends what it took away</b> — Unreal's
+     * {@code RollbackModifiers} ({@code MovementModeStateMachine.cpp:981-1030}). A survivor fires
+     * nothing, and keeps the handle its caller holds: the restored copy came off the wire without one.
+     */
+    @Test
+    void aRollbackStartsWhatItBroughtInAndEndsWhatItTookAway() {
+        MovementModifiers.bootstrap();
+        Lifetime.EVENTS.clear();
+        MoveState state = new MoveState();
+        int kept = state.modifiers.queue(new Lifetime().tagged("kept"));
+        state.modifiers.queue(new Lifetime().tagged("lost"));
+        state.modifiers.flush(DT, contextFor(state));
+
+        // what the restore puts back: `kept` and `new`, and not `lost`
+        MovementModifierGroup authority = new MovementModifierGroup();
+        authority.queue(new Lifetime().tagged("kept"));
+        authority.queue(new Lifetime().tagged("new"));
+        authority.flush(DT, contextFor(state));
+        ESStateBytes wire = new ESStateBytes(64);
+        authority.write(wire);
+        MovementModifierGroup restored = new MovementModifierGroup();
+        restored.read(ESStateBytes.reading(wire.toByteArray()));
+        Lifetime.EVENTS.clear();
+
+        java.util.List<MovementModifier> before = new java.util.ArrayList<>();
+        state.modifiers.startedInto(before);
+        state.modifiers.copyFrom(restored);
+        state.modifiers.rolledBack(before, contextFor(state));
+
+        assertEquals(java.util.List.of("start new", "end lost"), Lifetime.EVENTS);
+        assertTrue(state.modifiers.cancel(kept), "the survivor answers to the handle it was queued under");
+    }
+
+    /**
+     * ⚠️ One cancelled just before the rollback is still one that started: Unreal's cancel only asks,
+     * and the modifier sits in the active list its rollback compares until the next sub-step. Left
+     * out, a restore that put it back started it a second time — and ended it once.
+     */
+    @Test
+    void aModifierCancelledJustBeforeARollbackIsNotStartedAgain() {
+        MovementModifiers.bootstrap();
+        Lifetime.EVENTS.clear();
+        MoveState state = new MoveState();
+        int handle = state.modifiers.queue(new Lifetime().tagged("stun"));
+        state.modifiers.flush(DT, contextFor(state));
+        MovementModifierGroup snapshot = new MovementModifierGroup();
+        snapshot.copyFrom(state.modifiers);
+        state.modifiers.cancel(handle);
+
+        java.util.List<MovementModifier> before = new java.util.ArrayList<>();
+        state.modifiers.startedInto(before);
+        state.modifiers.copyFrom(snapshot);
+        state.modifiers.rolledBack(before, contextFor(state));
+        state.modifiers.flush(DT, contextFor(state));
+
+        assertEquals(java.util.List.of("start stun"), Lifetime.EVENTS,
+                "started once, and running: the restore brought back the one it had");
+    }
+
+    /**
+     * ⚠️ A restore does not wind the handle counter back. The next modifier queued took a handle
+     * somebody from the discarded timeline still held, and their cancel ended the wrong one. Unreal's
+     * generator is static and a rollback never touches it ({@code MovementModifier.cpp:11-23}).
+     */
+    @Test
+    void aRestoreDoesNotHandOutAHandleSomebodyStillHolds() {
+        MoveState state = new MoveState();
+        MovementModifierGroup earlier = new MovementModifierGroup();
+        earlier.copyFrom(state.modifiers);
+        int held = state.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged("first"));
+
+        state.modifiers.copyFrom(earlier);
+        int next = state.modifiers.queue(ScaledSpeedModifier.of(0.8f, -1f).tagged("second"));
+
+        assertNotEquals(held, next);
+        assertFalse(state.modifiers.cancel(held), "so the old handle reaches nothing");
+    }
+
     // ---- the wire ----
 
     /**
@@ -517,6 +621,116 @@ class MovementModifierTest {
         assertTrue(arrived instanceof ScaledSpeedModifier scaled && "mud".equals(scaled.tag));
         assertEquals(DT, arrived.elapsed, 1e-5f, "with its clock, not reset to zero");
         assertEquals(5f, arrived.duration, 1e-5f);
+    }
+
+    /**
+     * ⭐ <b>A save names the kind; the wire numbers it.</b> The numbering is whichever mods are
+     * loaded, and the next load may have one more — a saved slow came back as whatever kind had
+     * taken its place in the list. Through the state's own save, as a save runs it, so the choice is
+     * the writer's and not a method only a test would call.
+     */
+    @Test
+    void aSavedStateNamesItsModifiers() {
+        MovementModifiers.bootstrap();
+        MoveState state = new MoveState();
+        state.modifiers.queue(ScaledSpeedModifier.of(0.5f, 5f).tagged("mud"));
+        state.modifiers.flush(DT, contextFor(state));
+        state.modifiers.queue(SpeedCapModifier.of(1.5f, -1f).tagged("cap"));
+
+        var schema = MoveState.schema(java.util.List.of());
+        BytesOnly disk = new BytesOnly();
+        schema.save(state, schema.saveMask(), disk);
+        String saved = new String(disk.bytes.get("modifiers"), java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(saved.contains(ScaledSpeedModifier.TYPE.id()) && saved.contains(SpeedCapModifier.TYPE.id()),
+                "both kinds are written by their ids");
+
+        MoveState back = new MoveState();
+        schema.load(back, schema.saveMask(), disk);
+        assertEquals(1, back.modifiers.activeCount());
+        assertEquals(1, back.modifiers.queuedCount());
+        assertTrue(back.modifiers.activeAt(0) instanceof ScaledSpeedModifier scaled
+                && "mud".equals(scaled.tag) && scaled.elapsed == DT);
+        assertTrue(back.modifiers.queuedAt(0) instanceof SpeedCapModifier cap && "cap".equals(cap.tag));
+    }
+
+    /** And a save from before names were still loads: it is told apart by its first count. */
+    @Test
+    void aSaveWrittenByNumberStillLoads() {
+        MovementModifiers.bootstrap();
+        MoveState state = new MoveState();
+        state.modifiers.queue(ScaledSpeedModifier.of(0.5f, 5f).tagged("mud"));
+        state.modifiers.flush(DT, contextFor(state));
+        state.modifiers.queue(SpeedCapModifier.of(1.5f, -1f).tagged("cap"));
+
+        ESStateBytes old = new ESStateBytes(128);   // the wire form, which saves used to be
+        state.modifiers.write(old);
+        MovementModifierGroup back = new MovementModifierGroup();
+        back.read(ESStateBytes.reading(old.toByteArray()));
+
+        assertEquals(1, back.activeCount());
+        assertEquals(1, back.queuedCount());
+        assertTrue(back.activeAt(0) instanceof ScaledSpeedModifier);
+        assertTrue(back.queuedAt(0) instanceof SpeedCapModifier);
+    }
+
+    /** A save's named values, holding only the byte arrays — all a custom field writes. */
+    private static final class BytesOnly implements com.lowdragmc.entitystudio.core.state.ESStateValues {
+        final java.util.Map<String, byte[]> bytes = new java.util.HashMap<>();
+
+        @Override
+        public void putBytes(String name, byte[] value) {
+            bytes.put(name, value);
+        }
+
+        @Override
+        public byte[] getBytes(String name) {
+            return bytes.get(name);
+        }
+
+        @Override
+        public void putBool(String name, boolean value) {
+        }
+
+        @Override
+        public boolean getBool(String name, boolean fallback) {
+            return fallback;
+        }
+
+        @Override
+        public void putInt(String name, int value) {
+        }
+
+        @Override
+        public int getInt(String name, int fallback) {
+            return fallback;
+        }
+
+        @Override
+        public void putFloat(String name, float value) {
+        }
+
+        @Override
+        public float getFloat(String name, float fallback) {
+            return fallback;
+        }
+
+        @Override
+        public void putString(String name, String value) {
+        }
+
+        @Override
+        public String getString(String name, String fallback) {
+            return fallback;
+        }
+
+        @Override
+        public void putVec3(String name, float x, float y, float z) {
+        }
+
+        @Override
+        public boolean getVec3(String name, org.joml.Vector3f dest) {
+            return false;
+        }
     }
 
     /** A copy is deep — a snapshot that shared modifiers with the live state would not roll back. */
@@ -630,6 +844,52 @@ class MovementModifierTest {
         assertEquals(MovementModifier.NO_HANDLE,
                 state.modifiers.queue(ScaledSpeedModifier.of(0.9f, -1f).tagged("one more")),
                 "and the one past the limit says so rather than being silently dropped");
+    }
+
+    /**
+     * Says when it starts and ends, by tag. ⚠️ Into a static list, because the one a restore puts
+     * back was read off the wire — made by this type's factory, not by the test.
+     */
+    private static final class Lifetime extends MovementModifier {
+        static final java.util.List<String> EVENTS = new java.util.ArrayList<>();
+        static final MovementModifierType<Lifetime> TYPE =
+                MovementModifiers.register("es:test/lifetime", Lifetime::new);
+
+        Lifetime() {
+            this.duration = -1f;
+        }
+
+        @Override
+        public MovementModifierType<?> type() {
+            return TYPE;
+        }
+
+        @Override
+        public void applyTo(SharedSettings settings, MoveState state) {
+        }
+
+        @Override
+        public void onStart(Context context) {
+            EVENTS.add("start " + tag);
+        }
+
+        @Override
+        public void onEnd(Context context) {
+            EVENTS.add("end " + tag);
+        }
+
+        @Override
+        public void write(com.lowdragmc.entitystudio.core.state.ESStateOut out) {
+        }
+
+        @Override
+        public void read(com.lowdragmc.entitystudio.core.state.ESStateIn in) {
+        }
+
+        @Override
+        public MovementModifier copy() {
+            return copyBaseTo(new Lifetime());
+        }
     }
 
     /** Counts its own start and end, so the event rules can be stated. */

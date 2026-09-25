@@ -621,7 +621,7 @@ public abstract class ESStateField<T> {
          */
         @Override
         void save(T target, ESStateValues values) {
-            ESStateBytes payload = new ESStateBytes(32);
+            ESStateBytes payload = new ESStateBytes(32).forDisk();
             writer.write(target, payload);
             values.putBytes(name, payload.toByteArray());
         }

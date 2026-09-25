@@ -210,9 +210,13 @@ class ModifierHooksTest {
     /**
      * A hook that cancels a modifier does not make the one after it miss its own: the loop walks a
      * copy of the active list, not the list a cancel removes from.
+     *
+     * <p>⚠️ And the one cancelled still closes the slice it opened. Unreal takes the active list once
+     * per sub-step and hands both hooks that list ({@code MovementModeStateMachine.cpp:290,
+     * 520-523}); taken again for the post, the quitter had its pre and never its post.
      */
     @Test
-    void aHookCancellingAModifierDoesNotSkipTheNext() {
+    void aHookCancellingAModifierDoesNotSkipTheNextAndStillClosesItsSlice() {
         List<String> events = new ArrayList<>();
         Recording quitter = new Recording("quitter ", events) {
             @Override
@@ -225,7 +229,28 @@ class ModifierHooksTest {
         after.tag = "after";   // or the two match and the second is refused as a duplicate
         MoveState state = running("a", quitter, after);
         step(state, new ModeTable().put(new Idle("a")), new MoveSolver.Scratch());
-        assertEquals(List.of("quitter pre " + DT, "after pre " + DT, "after post " + DT), events);
+        assertEquals(List.of("quitter pre " + DT, "after pre " + DT, "quitter post " + DT,
+                "after post " + DT), events);
+    }
+
+    /**
+     * ⚠️ The post of a slice whose mode asked for another is fired in the mode it asked for —
+     * Unreal advances to the next mode and then fires it ({@code MovementModeStateMachine.cpp:
+     * 516-523}), the same side of the change a transition's slice is on.
+     */
+    @Test
+    void thePostOfASliceThatChangedModeIsFiredInTheNewMode() {
+        List<String> events = new ArrayList<>();
+        Recording watcher = new Recording("", events) {
+            @Override
+            public void onPostMovement(Context context, MoveInput slice) {
+                events.add("post in " + context.state().modeId);
+            }
+        };
+        MoveState state = running("a", watcher);
+        step(state, new ModeTable().put(new HandsOver("a", "b")).put(new Idle("b")),
+                new MoveSolver.Scratch());
+        assertEquals(List.of("pre " + DT, "post in b", "pre " + DT / 2f, "post in b"), events);
     }
 
     // ---- what they may do ----

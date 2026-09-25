@@ -251,7 +251,8 @@ public final class PlayerControlGameTest {
         // and now a claim that is plainly wrong
         prediction.receive(new MoveBatch(1, List.of(MoveIntent.NONE.withSeq(1)),
                 entity.getX() + 5, entity.getY(), entity.getZ(),
-                mover.state().yaw, mover.state().modeId, MoveBatch.trackOf(mover.state())));
+                mover.state().yaw, mover.state().modeId, MoveBatch.trackOf(mover.state()),
+                MoveBatch.modifiersOf(mover.state())));
         ESGameTestHelpers.tick(entity);
         MoveCorrection correction = prediction.correctionFor(mover, entity);
         if (correction == null) {
@@ -260,14 +261,63 @@ public final class PlayerControlGameTest {
         }
         assertEq(helper, "which names the move it is about", 1, correction.seq());
         // ⚠️ Where the body is is inside the encoded state now, not three doubles beside it, so the
-        // only honest way to ask is to decode the thing a client would decode. Measured before,
-        // because `into` puts the entity where the correction says — which would make comparing it
-        // against the entity afterwards a tautology.
+        // only honest way to ask is to decode the thing a client would decode. Measured before, so
+        // the comparison could not become a tautology if decoding ever moved the entity again.
         double serverX = entity.getX();
         var restored = new com.lowdragmc.entitystudio.runtime.movement.MoveSnapshot();
         assertTrue(helper, "and decodes", correction.into(restored, mover, entity));
         assertEq(helper, "and carries where the server really was",
                 (float) serverX, (float) restored.x(), 1e-4f);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>And a client right about where it is but wrong about what it is running</b> — Unreal's
+     * {@code FMoverSyncState::ShouldReconcile}, which compares the mode and which modifiers are on the
+     * body beside the position ({@code MoverSimulationTypes.h:290-295}). A slow the server put on a
+     * body moves it no differently on the tick it arrives, and one that only slows a turn never
+     * moves it differently at all: judged by the position alone, the client never heard of it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aClientWrongAboutItsModeOrModifiersIsCorrected(GameTestHelper helper) {
+        StudioEntity moded = drivable(helper, new BlockPos(1, 2, 1));
+        StudioEntity slowed = drivable(helper, new BlockPos(5, 2, 1));
+        MovementComponent modedMover = ESEntityRuntime.mover(moded);
+        MovementComponent slowedMover = ESEntityRuntime.mover(slowed);
+        if (modedMover == null || slowedMover == null) {
+            helper.fail("the trees did not build");
+            return;
+        }
+        // settled on the floor, and agreeing about everything
+        for (int seq = 0; seq < 4; seq++) {
+            modedMover.prediction().receive(batch(moded, MoveIntent.NONE.withSeq(seq)));
+            slowedMover.prediction().receive(batch(slowed, MoveIntent.NONE.withSeq(seq)));
+            ESGameTestHelpers.tick(moded);
+            ESGameTestHelpers.tick(slowed);
+            assertTrue(helper, "nothing to correct on " + seq,
+                    modedMover.prediction().correctionFor(modedMover, moded) == null
+                            && slowedMover.prediction().correctionFor(slowedMover, slowed) == null);
+        }
+
+        // the right place, in a mode the server is not running
+        var state = modedMover.state();
+        modedMover.prediction().receive(new MoveBatch(1, List.of(MoveIntent.NONE.withSeq(4)),
+                moded.getX(), moded.getY(), moded.getZ(), state.yaw, "es:falling",
+                MoveBatch.trackOf(state), MoveBatch.modifiersOf(state)));
+        ESGameTestHelpers.tick(moded);
+        assertTrue(helper, "a mode the server is not in is corrected",
+                modedMover.prediction().correctionFor(modedMover, moded) != null);
+
+        // the right place and mode, without the slow the server put on the body after the move.
+        // Still queued, and that counts too: Unreal compares the queued list beside the active one
+        // (MovementModifier.cpp:557-578)
+        slowedMover.prediction().receive(batch(slowed, MoveIntent.NONE.withSeq(4)));
+        ESGameTestHelpers.tick(slowed);
+        slowedMover.queueModifier(com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier
+                .of(0.5f, -1f));
+        assertTrue(helper, "a modifier the client does not have is corrected",
+                slowedMover.prediction().correctionFor(slowedMover, slowed) != null);
         helper.succeed();
     }
 
@@ -304,7 +354,7 @@ public final class PlayerControlGameTest {
         // move after it is still one already run
         var state = mover.state();
         prediction.receive(new MoveBatch(0, List.of(), entity.getX(), entity.getY(), entity.getZ(),
-                state.yaw, state.modeId, MoveBatch.NO_TRACK));
+                state.yaw, state.modeId, MoveBatch.NO_TRACK, MoveBatch.modifiersOf(state)));
         prediction.receive(batch(8, entity, forward(3)));
         ESGameTestHelpers.tick(entity);
         assertEq(helper, "a repeat of an old move is still dropped", 5, prediction.lastAppliedSeq());
@@ -355,7 +405,7 @@ public final class PlayerControlGameTest {
         character.flags = MoveFlags.LOOK | MoveFlags.SPRINT | MoveFlags.CUSTOM_0;
 
         MoveBatch sent = new MoveBatch(-123456789, List.of(first, forward(8), forward(9)), 1.5, 2.5, -3.5,
-                -42.25f, "es:falling", 0.375f);
+                -42.25f, "es:falling", 0.375f, -1234567);
         ESStateBytes out = new ESStateBytes(64);
         sent.write(out);
         MoveBatch back = MoveBatch.read(ESStateBytes.reading(out.toByteArray()));
@@ -378,6 +428,7 @@ public final class PlayerControlGameTest {
         assertEq(helper, "the facing it ended in", -42.25f, back.clientYaw(), 1e-6f);
         assertEq(helper, "the mode it was in", "es:falling", back.clientMode());
         assertEq(helper, "and how far into the montage carrying it", 0.375f, back.clientTrack(), 1e-6f);
+        assertEq(helper, "and which modifiers were on it", -1234567, back.clientModifiers());
         helper.succeed();
     }
 
@@ -542,6 +593,6 @@ public final class PlayerControlGameTest {
     private static MoveBatch batch(int session, StudioEntity entity, MoveIntent move) {
         var state = entity.movement().state();
         return new MoveBatch(session, List.of(move), entity.getX(), entity.getY(), entity.getZ(),
-                state.yaw, state.modeId, MoveBatch.trackOf(state));
+                state.yaw, state.modeId, MoveBatch.trackOf(state), MoveBatch.modifiersOf(state));
     }
 }

@@ -314,13 +314,13 @@ GAMETEST_MUTATIONS = [
 
     ("a replay winds the rollback board back one frame too few",
      REPLAY,
-     "        mover.notifySimulationRollback(tick);\n",
-     "        mover.notifySimulationRollback(tick + 1);\n"),
+     "        mover.rollBackTo(frames[index].before, entity, tick);",
+     "        mover.rollBackTo(frames[index].before, entity, tick + 1);"),
 
     ("a correction winds the rollback board back one frame too far",
      REPLAY,
-     "        mover.notifySimulationRollback(tick + 1);",
-     "        mover.notifySimulationRollback(tick);"),
+     "        mover.rollBackTo(authoritative, entity, tick + 1);",
+     "        mover.rollBackTo(authoritative, entity, tick);"),
 ]
 
 main = _mod.main

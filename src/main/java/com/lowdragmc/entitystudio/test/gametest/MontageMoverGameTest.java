@@ -661,7 +661,7 @@ public class MontageMoverGameTest {
     private static void receiveAndTick(MovementComponent mover, MoveIntent request) {
         mover.prediction().receive(new MoveBatch(1, List.of(request), pigOf.getX(), pigOf.getY(),
                 pigOf.getZ(), mover.state().yaw, mover.state().modeId,
-                MoveBatch.trackOf(mover.state())));
+                MoveBatch.trackOf(mover.state()), MoveBatch.modifiersOf(mover.state())));
         tick(pigOf);
     }
 

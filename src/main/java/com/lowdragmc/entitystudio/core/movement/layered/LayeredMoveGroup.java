@@ -512,7 +512,7 @@ public final class LayeredMoveGroup {
     }
 
     /**
-     * <b>By index — the wire form.</b>
+     * <b>By index — the wire form</b>, and by id on disk ({@link #writeIds}).
      *
      * <p>Both ends run the same build with the same mods, so the id ordering is agreed and sending
      * names would be paying to say what the receiver knows. A frame length per move so that a
@@ -523,6 +523,10 @@ public final class LayeredMoveGroup {
         // is what this group is carrying, not which side of a flush each move is on: a receiver
         // has no flush of its own to run and a move left out here is one it never hears about.
         List<LayeredMove> all = moves();
+        if (out.onDisk()) {
+            writeIds(all, out);
+            return;
+        }
         out.varInt(all.size());
         for (int i = 0; i < all.size(); i++) {
             LayeredMove move = all.get(i);
@@ -531,11 +535,21 @@ public final class LayeredMoveGroup {
         }
     }
 
+    /**
+     * Where a save's moves are named rather than numbered: a count can never be negative, so a
+     * save written before names were can still be told apart and read.
+     */
+    private static final int NAMED = -1;
+
     public void read(ESStateIn in) {
         List<LayeredMove> list = moves;
         moves.clear();
         queued.clear();
         int count = in.varInt();
+        if (count == NAMED) {
+            readIds(in);
+            return;
+        }
         for (int i = 0; i < count; i++) {
             int index = in.varInt();
             byte[] raw = in.bytes();
@@ -555,9 +569,14 @@ public final class LayeredMoveGroup {
         }
     }
 
-    /** The id form, for a save that may be opened by a build with a different set of mods. */
-    public void writeIds(ESStateOut out) {
-        List<LayeredMove> all = moves();
+    /**
+     * The id form, for a save that may be opened by a build with a different set of mods.
+     *
+     * <p>⚠️ It existed from the start and no save ever used it — the state wrote the wire form to
+     * disk too, so a mod added or removed between two sessions loaded a saved dash as another kind.
+     */
+    private void writeIds(List<LayeredMove> all, ESStateOut out) {
+        out.varInt(NAMED);
         out.varInt(all.size());
         for (int i = 0; i < all.size(); i++) {
             LayeredMove move = all.get(i);
@@ -566,10 +585,8 @@ public final class LayeredMoveGroup {
         }
     }
 
-    public void readIds(ESStateIn in) {
+    private void readIds(ESStateIn in) {
         List<LayeredMove> list = moves;
-        moves.clear();
-        queued.clear();
         int count = in.varInt();
         for (int i = 0; i < count; i++) {
             String id = in.utf();
