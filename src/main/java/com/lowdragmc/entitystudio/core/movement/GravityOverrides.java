@@ -99,7 +99,8 @@ public final class GravityOverrides {
 
     /**
      * The gravity this body falls under — Unreal's {@code GetGravityAcceleration}: the override when
-     * there is one, zero included, otherwise the world's, which here always points down.
+     * there is one, zero included, otherwise the world's, along world down — up, for a world that
+     * pulls with a negative magnitude (see {@link #upDirection}).
      *
      * @param worldMagnitude how strongly the world pulls, blocks/s² — {@code MoveEnv.gravity}
      */
