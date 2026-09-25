@@ -73,6 +73,7 @@ class MontageClaimsTest {
         assertTrue(Float.isNaN(admit(start(REF, 0f, 1f, 0))), "no predicted play has key 0");
         assertEquals(1, claims.rejected());
         assertEquals(0, claims.confirmed());
+        assertEquals(MontageClaims.Refusal.NO_KEY, claims.refusal());
     }
 
     @Test
@@ -81,6 +82,7 @@ class MontageClaimsTest {
 
         assertTrue(Float.isNaN(admit(start(REF, 0f, 1f, 7))), "the key's play is somebody else's montage");
         assertEquals(1, claims.rejected());
+        assertEquals(MontageClaims.Refusal.OTHER_MONTAGE, claims.refusal());
     }
 
     /**
@@ -156,9 +158,12 @@ class MontageClaimsTest {
         assertTrue(action.takeBack());
         assertEquals(REF, action.ref());
         assertEquals(1, claims.cancelled());
+        assertEquals(MontageClaims.Refusal.NOT_PLAYED, action.reason(), "nothing played it under its key");
+        assertEquals(11, action.key(), "the key it was claimed under, for the warning to name");
 
         assertTrue(Float.isNaN(admit(start(REF, 0f, 1f, 12))), "nothing the server plays bears this out either");
         assertEquals(1, claims.rejected());
+        assertEquals(MontageClaims.Refusal.UNPROVEN, claims.refusal());
 
         plays.put(13, new MontageClaims.Play(REF, 0.05f, 1f));
         assertEquals(1f, admit(start(REF, 0f, 1f, 13)), 0f, "borne out on arrival still runs");
@@ -176,6 +181,7 @@ class MontageClaimsTest {
 
         assertNotNull(action);
         assertTrue(action.takeBack());
+        assertEquals(MontageClaims.Refusal.OTHER_MONTAGE, action.reason());
     }
 
     /**
@@ -198,6 +204,7 @@ class MontageClaimsTest {
         assertNotNull(action);
         assertTrue(action.takeBack());
         assertEquals(1, claims.cancelled());
+        assertEquals(MontageClaims.Refusal.OUTLIVED, action.reason());
     }
 
     @Test

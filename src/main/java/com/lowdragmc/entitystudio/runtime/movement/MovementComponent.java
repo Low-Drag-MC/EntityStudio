@@ -33,6 +33,7 @@ import com.lowdragmc.entitystudio.core.movement.settings.PlanarConstraintSetting
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
@@ -1760,7 +1761,9 @@ public abstract class MovementComponent extends ESComponent
             if (request.isStart()) {
                 rate = montageClaims().admit(request, this::serverPlay);
                 if (Float.isNaN(rate)) {
-                    return;   // refused: nothing the server plays bears it out, and nothing is ended by it
+                    // refused: nothing the server plays bears it out, and nothing is ended by it
+                    warnRefusedTravel(request.montageRef, request.predictionKey, montageClaims().refusal());
+                    return;
                 }
             } else {
                 montageClaims().forget(request.montageRef);
@@ -1812,11 +1815,44 @@ public abstract class MovementComponent extends ESComponent
         if (action == null) {
             return;
         }
+        if (action.takeBack()) {
+            warnRefusedTravel(action.ref(), action.key(), action.reason());
+        }
         boolean changed = action.takeBack()
                 ? cancelTravelOf(action.ref())
                 : startMontageTravel(action.ref(), action.position(), action.rate());
         if (changed) {
             markStateDirty();
+        }
+    }
+
+    /**
+     * Says why a client's montage travel was not run — once per montage and reason, on the tick it
+     * happens and on no other. The body being pulled back is all anybody sees otherwise, and the
+     * usual cause is a script that never hands the server its play's key.
+     */
+    private static void warnRefusedTravel(String ref, int key, @Nullable MontageClaims.Refusal reason) {
+        if (reason == null) {
+            return;
+        }
+        String said = "montage-travel:" + reason + ":" + ref;
+        switch (reason) {
+            case NO_KEY -> WarnOnce.warn(said, "montage '{}' did not move the body on the server: its request "
+                    + "carried no prediction key, so there is no play to hold the travel to. Play Montage on "
+                    + "the owning client makes one; travel requested from Java has to pass it", ref);
+            case OTHER_MONTAGE -> WarnOnce.warn(said, "montage '{}' did not move the body on the server: what "
+                    + "the server plays under prediction key {} is another montage", ref, key);
+            case UNPROVEN -> WarnOnce.warn(said, "montage '{}' did not move the body on the server: its play had "
+                    + "not reached the server, and since an earlier travel on this body came to nothing the "
+                    + "server runs none on the client's word until one is borne out on arrival", ref);
+            case NOT_PLAYED -> WarnOnce.warn(said, "montage '{}' travel was taken back on the server: nothing "
+                    + "there played it under prediction key {} within {} ticks. A predicted montage has to be "
+                    + "played on the server too, under the same key — Play Montage's key into the Server RPC, "
+                    + "and the RPC's value into the server's Play Montage prediction key — or its RPC reached "
+                    + "the server that long after the request", ref, key, MontageClaims.GRACE_TICKS);
+            case OUTLIVED -> WarnOnce.warn(said, "montage '{}' travel was taken back on the server: the "
+                    + "server's play of it ended and the owner's cancel did not follow within {} ticks",
+                    ref, MontageClaims.END_GRACE_TICKS);
         }
     }
 

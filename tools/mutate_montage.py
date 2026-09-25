@@ -532,17 +532,56 @@ MUTATIONS = [
      "        return instance == null ? 1f : instance.playRate();\n"),
 
     # ---- the server's check on the travel a client asks for (MontageClaims, 2026-09-25) ----
+    # re-anchored when the refusals got their reasons: the two conditions are two branches now
     ("*MontageClaimsTest*",
      "a START under no key is run on the client's word",
      CLAIMS,
-     "        if (claim.predictionKey == 0 || (play != null && !play.ref().equals(claim.montageRef))) {\n",
-     "        if (play != null && !play.ref().equals(claim.montageRef)) {\n"),
+     "        if (claim.predictionKey == 0) {\n            return refuse(Refusal.NO_KEY);\n        }\n",
+     ""),
 
     ("*MontageClaimsTest*",
      "a START naming another montage than its key's play is run",
      CLAIMS,
-     "        if (claim.predictionKey == 0 || (play != null && !play.ref().equals(claim.montageRef))) {\n",
-     "        if (claim.predictionKey == 0) {\n"),
+     "        if (play != null && !play.ref().equals(claim.montageRef)) {\n"
+     "            return refuse(Refusal.OTHER_MONTAGE);\n        }\n",
+     ""),
+
+    # what the warning says: each refusal and take-back names its own reason
+    ("*MontageClaimsTest*",
+     "a START under no key is refused as another montage",
+     CLAIMS,
+     "            return refuse(Refusal.NO_KEY);\n",
+     "            return refuse(Refusal.OTHER_MONTAGE);\n"),
+
+    ("*MontageClaimsTest*",
+     "a refusal while the client's word counts for nothing is named as another montage",
+     CLAIMS,
+     "            return refuse(Refusal.UNPROVEN);\n",
+     "            return refuse(Refusal.OTHER_MONTAGE);\n"),
+
+    ("*MontageClaimsTest*",
+     "a START its play never bore out is taken back as outliving it",
+     CLAIMS,
+     "                return takeBack(Refusal.NOT_PLAYED);\n",
+     "                return takeBack(Refusal.OUTLIVED);\n"),
+
+    ("*MontageClaimsTest*",
+     "a claim whose key turns out to be another montage is taken back as never played",
+     CLAIMS,
+     "                return takeBack(Refusal.OTHER_MONTAGE);\n",
+     "                return takeBack(Refusal.NOT_PLAYED);\n"),
+
+    ("*MontageClaimsTest*",
+     "a travel outliving its play is taken back as never played",
+     CLAIMS,
+     "                return takeBack(Refusal.OUTLIVED);\n",
+     "                return takeBack(Refusal.NOT_PLAYED);\n"),
+
+    ("*MontageClaimsTest*",
+     "a take-back does not say which key it was claimed under",
+     CLAIMS,
+     "        Action action = new Action(ref, true, 0f, 0f, key, why);\n",
+     "        Action action = new Action(ref, true, 0f, 0f, 0, why);\n"),
 
     ("*MontageClaimsTest*",
      "a START borne out runs at the rate the client said rather than the play's",
@@ -567,8 +606,8 @@ MUTATIONS = [
     ("*MontageClaimsTest*",
      "a START never borne out runs for ever",
      CLAIMS,
-     "            if (age > GRACE_TICKS || (play != null && !play.ref().equals(ref))) {\n",
-     "            if (play != null && !play.ref().equals(ref)) {\n"),
+     "            if (age > GRACE_TICKS) {\n",
+     "            if (false) {\n"),
 
     ("*MontageClaimsTest*",
      "a take-back leaves the client's word in credit",
@@ -974,6 +1013,17 @@ GAMETEST_MUTATIONS = [
     ("a montage request is not spent on the tick it reaches",
      MOVER,
      "        if (spent != null) {\n            spent.reset();\n        }\n",
+     ""),
+
+    # the body pulled back is all a player sees; the warning is the only thing that says why
+    ("a take-back says nothing",
+     MOVER,
+     "        if (action.takeBack()) {\n            warnRefusedTravel(action.ref(), action.key(), action.reason());\n        }\n",
+     ""),
+
+    ("a refused START says nothing",
+     MOVER,
+     "                    warnRefusedTravel(request.montageRef, request.predictionKey, montageClaims().refusal());\n",
      ""),
 ]
 

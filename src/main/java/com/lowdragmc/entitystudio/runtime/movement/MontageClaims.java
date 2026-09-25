@@ -46,8 +46,27 @@ final class MontageClaims {
 
     private static final float TICK = 1f / 20f;
 
-    /** What {@link #review} asks the mover to do: take a travel back, or run it from here at this rate. */
-    record Action(String ref, boolean takeBack, float position, float rate) {
+    /** Why a client's travel was not run — which the mover says, since nothing else would. */
+    enum Refusal {
+        /** A START under no prediction key: there is no play to hold it to. */
+        NO_KEY,
+        /** The server's play under the key is another montage. */
+        OTHER_MONTAGE,
+        /** Not borne out on arrival, while the server runs nothing on the client's word. */
+        UNPROVEN,
+        /** No play under the key turned up within {@link #GRACE_TICKS}. */
+        NOT_PLAYED,
+        /** The play ended and the client's CANCEL did not follow within {@link #END_GRACE_TICKS}. */
+        OUTLIVED
+    }
+
+    /**
+     * What {@link #review} asks the mover to do: take a travel back, or run it from here at this rate.
+     *
+     * @param key    the prediction key the travel was claimed under
+     * @param reason why it is taken back; null when it is not
+     */
+    record Action(String ref, boolean takeBack, float position, float rate, int key, @Nullable Refusal reason) {
     }
 
     /** What the server is playing under a key — the three things a claim is held to. */
@@ -75,17 +94,21 @@ final class MontageClaims {
     private int confirmed;
     private int rejected;
     private int cancelled;
+    @Nullable
+    private Refusal refusal;
 
     /**
      * A START, as the server runs the request carrying it.
      *
-     * @return the rate to run its travel at, or NaN to refuse it
+     * @return the rate to run its travel at, or NaN to refuse it — {@link #refusal} says why
      */
     float admit(MontageMoveIntentBlock claim, Plays server) {
         Play play = claim.predictionKey == 0 ? null : server.find(claim.predictionKey);
-        if (claim.predictionKey == 0 || (play != null && !play.ref().equals(claim.montageRef))) {
-            rejected++;
-            return Float.NaN;
+        if (claim.predictionKey == 0) {
+            return refuse(Refusal.NO_KEY);
+        }
+        if (play != null && !play.ref().equals(claim.montageRef)) {
+            return refuse(Refusal.OTHER_MONTAGE);
         }
         if (play != null && agrees(play, claim.startPosition)) {
             begin(claim, play.rate(), false);
@@ -94,13 +117,24 @@ final class MontageClaims {
             return play.rate();
         }
         if (strict) {
-            rejected++;
-            return Float.NaN;
+            return refuse(Refusal.UNPROVEN);
         }
         // not borne out yet: on the client's word, no faster than the montage's own pace
         float provisional = play != null ? play.rate() : Math.max(-1f, Math.min(1f, claim.playRate));
         begin(claim, provisional, true);
         return provisional;
+    }
+
+    private float refuse(Refusal why) {
+        rejected++;
+        refusal = why;
+        return Float.NaN;
+    }
+
+    /** Why the last START {@link #admit} refused was refused; null before any was. */
+    @Nullable
+    Refusal refusal() {
+        return refusal;
     }
 
     private void begin(MontageMoveIntentBlock claim, float runningRate, boolean waiting) {
@@ -144,18 +178,21 @@ final class MontageClaims {
                 if (play.rate() != rate) {
                     // borne out at another pace than it ran at: from here, at the play's
                     rate = play.rate();
-                    return new Action(ref, false, play.position(), rate);
+                    return new Action(ref, false, play.position(), rate, key, null);
                 }
                 return null;
             }
-            if (age > GRACE_TICKS || (play != null && !play.ref().equals(ref))) {
-                return takeBack();
+            if (play != null && !play.ref().equals(ref)) {
+                return takeBack(Refusal.OTHER_MONTAGE);
+            }
+            if (age > GRACE_TICKS) {
+                return takeBack(Refusal.NOT_PLAYED);
             }
             return null;
         }
         if (play == null) {
             if (++orphaned > END_GRACE_TICKS) {
-                return takeBack();
+                return takeBack(Refusal.OUTLIVED);
             }
         } else {
             orphaned = 0;
@@ -167,10 +204,10 @@ final class MontageClaims {
         return Math.abs(play.position() - claimed) <= POSITION_TOLERANCE * Math.max(1f, Math.abs(play.rate()));
     }
 
-    private Action takeBack() {
+    private Action takeBack(Refusal why) {
         cancelled++;
         strict = true;
-        Action action = new Action(ref, true, 0f, 0f);
+        Action action = new Action(ref, true, 0f, 0f, key, why);
         key = 0;
         return action;
     }

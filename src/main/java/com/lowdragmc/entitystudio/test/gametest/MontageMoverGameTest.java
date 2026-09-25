@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.core.movement.MontageMoveIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveIntent;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
@@ -965,6 +966,9 @@ public class MontageMoverGameTest {
         assertTrue(helper, "taken back once the grace ran out: " + mover.state().layered.moves(),
                 montageMove(mover) == null);
         assertEq(helper, "counted as taken back", 1, mover.montageClaimsCancelled());
+        // ⚠️ the body being pulled back is all a player would see; the log is where it says why
+        assertTrue(helper, "and it said why, naming the montage",
+                WarnOnce.said("montage-travel:NOT_PLAYED:" + MONTAGE_REF));
         double atTakeBack = pigOf.getX();
         receiveAndTick(mover, new MoveIntent(seq++));
         receiveAndTick(mover, new MoveIntent(seq++));
@@ -973,6 +977,7 @@ public class MontageMoverGameTest {
         receiveAndTick(mover, startRequest(seq++, 0f, 1f, KEY + 1));
         assertTrue(helper, "a second START nothing plays is refused outright", montageMove(mover) == null);
         assertEq(helper, "counted as refused", 1, mover.montageClaimsRejected());
+        assertTrue(helper, "and said why", WarnOnce.said("montage-travel:UNPROVEN:" + MONTAGE_REF));
 
         int id = component.montages().play(montage, MONTAGE_REF, 1f, 0f, true, KEY + 2);
         assertTrue(helper, "the server plays one", id > 0);
@@ -1003,6 +1008,7 @@ public class MontageMoverGameTest {
         assertTrue(helper, "no travel: " + mover.state().layered.moves(), montageMove(mover) == null);
         assertEq(helper, "the body stood still", 0f, (float) (pigOf.getX() - x0), 1e-3f);
         assertEq(helper, "counted as refused", 1, mover.montageClaimsRejected());
+        assertTrue(helper, "and said why", WarnOnce.said("montage-travel:NO_KEY:" + MONTAGE_REF));
         helper.succeed();
     }
 
@@ -1091,6 +1097,7 @@ public class MontageMoverGameTest {
         assertTrue(helper, "and past it the server took the travel back: " + mover.state().layered.moves(),
                 montageMove(mover) == null);
         assertEq(helper, "counted as taken back", 1, mover.montageClaimsCancelled());
+        assertTrue(helper, "and said why", WarnOnce.said("montage-travel:OUTLIVED:" + MONTAGE_REF));
         helper.succeed();
     }
 }
