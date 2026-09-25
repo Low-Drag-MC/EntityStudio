@@ -18,7 +18,7 @@ import net.minecraft.world.level.levelgen.Heightmap;
  * <b>One forward walk, walked sideways</b> — the strafing sword character, and the thing Orientation
  * Warping is for (doc 36 §9.16).
  *
- * <p>The character's body is locked to the camera ({@code bodyLookLeash} 0), so holding A moves it
+ * <p>The character's body is locked to the camera ({@code orientRotationToMovement} off), so holding A moves it
  * left while it goes on facing forward. Without the node the animation's legs point at the camera
  * and the whole body slides; with it the lower body turns onto the travel and the spine turns back,
  * so the chest still faces the camera and the legs face the way it is going.
@@ -58,7 +58,7 @@ public class OrientationWarpingScenario implements UIScenario {
         EsUiTest.openEditorWithProject(s);
         EsUiTest.reimportSources(s);
         s.settleMs(1500).step("build the strafing sword character", ctx -> {
-            var built = SwordCharacterExample.install(SOURCE, SwordSet.HF_MAN, NAME, 0f, true);
+            var built = SwordCharacterExample.install(SOURCE, SwordSet.HF_MAN, NAME, false, true);
             ctx.put(BUILT, built);
             ctx.log("prefab " + built.prefabRef() + ", missing " + built.missingClips());
         });

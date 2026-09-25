@@ -9,7 +9,6 @@ import org.junit.jupiter.api.Test;
 
 import static com.lowdragmc.entitystudio.core.warp.WarpFixtures.EPS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -259,25 +258,5 @@ class SkewWarpModifierTest {
         body.run(1f, 0.05f);
         assertEquals(8f, body.position.x, EPS);
         assertEquals(4f, body.position.z, EPS, "the rest of the lunge bends to the new target");
-    }
-
-    @Test
-    void theModifierOwnsTheTurnWhenItWarpsRotationAndOtherwiseLeavesItToTheSetting() {
-        WarpFixtures.Body warping = lunge(SkewWarpModifier.builder().warpTargetName("target").build(), 0f, 1f);
-        warping.targets.addOrUpdate(WarpTarget.at("target", 8f, 0f, 0f));
-        warping.ctx.turningAllowed = true;
-        warping.tick(0.05f);
-        assertTrue(warping.ctx.rotationWarped);
-        assertTrue(warping.ctx.turns, "a rotation warp owns the turn even when turning is allowed");
-
-        WarpFixtures.Body translating = lunge(skew().build(), 0f, 1f);
-        translating.targets.addOrUpdate(WarpTarget.at("target", 8f, 0f, 0f));
-        translating.ctx.turningAllowed = true;
-        translating.tick(0.05f);
-        assertFalse(translating.ctx.rotationWarped);
-        assertFalse(translating.ctx.turns, "allowed to turn, and nothing warps the rotation: the mode's turn");
-        translating.ctx.turningAllowed = false;
-        translating.tick(0.05f);
-        assertTrue(translating.ctx.turns, "Unreal's default: the animation owns the turn while it plays");
     }
 }

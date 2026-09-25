@@ -393,7 +393,7 @@ public class FootPlacementScenario implements UIScenario {
         EsUiTest.openEditorWithProject(s);
         EsUiTest.reimportSources(s);
         s.settleMs(1500).step("build the sword character, whose graph places its feet", ctx -> {
-            SwordCharacterExample.Installed built = SwordCharacterExample.install(SOURCE, SwordSet.HF_MAN, NAME, 180f);
+            SwordCharacterExample.Installed built = SwordCharacterExample.install(SOURCE, SwordSet.HF_MAN, NAME, true);
             ctx.put(BUILT, built);
             ctx.log("prefab " + built.prefabRef() + ", blueprint " + built.blueprintRef() + ", missing " + built.missingClips());
         });

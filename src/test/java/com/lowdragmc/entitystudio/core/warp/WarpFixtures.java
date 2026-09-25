@@ -126,7 +126,7 @@ public final class WarpFixtures {
     /**
      * A body playing a montage and moving by its warped root motion — what {@code MontageRootMotionMove}
      * plus the solver do, without either: the position advances by the tick's warped travel turned
-     * into the world, the yaw by the tick's turn when the montage owns it.
+     * into the world, the yaw by the tick's turn — the montage's, and no stick to compose with it.
      */
     public static final class Body {
         public final org.joml.Vector3d position = new org.joml.Vector3d();
@@ -161,16 +161,13 @@ public final class WarpFixtures {
             ctx.modelScale = modelScale;
             ctx.body.set(position);
             ctx.bodyYaw = yaw;
-            ctx.beginTick();
             ctx.extract(from, to, delta);
             ctx.yawDeltaDeg = WarpMath.modelYawToBodyDeg(delta[3]);
             warping.bind(montage, clips);
             warping.process(ctx, delta);
             WarpMath.modelToWorld(new Vector3f(delta[0], delta[1], delta[2]), yaw, modelScale, lastStep);
             position.add(lastStep);
-            if (ctx.turns) {
-                yaw = WarpMath.wrapDeg(yaw + ctx.yawDeltaDeg);
-            }
+            yaw = WarpMath.wrapDeg(yaw + ctx.yawDeltaDeg);
             trackPosition = to;
         }
 

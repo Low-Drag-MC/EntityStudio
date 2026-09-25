@@ -8,13 +8,16 @@ import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveSolver;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.MovementMixer;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.movement.MovementUtils;
+import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
-import com.lowdragmc.entitystudio.core.movement.modes.FallingMode;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
+import com.lowdragmc.entitystudio.core.movement.turn.LeashedTurnGenerator;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.core.warp.RootMotionModifier;
@@ -26,13 +29,12 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link MontageRootMotionMove} with warp windows on its montage: the warp runs inside the move,
- * its state travels with the move, and the move owns the turn as Unreal's does (doc 34 §3.4).
+ * its state travels with the move, and its turn is root motion like the clip's own (doc 34 §3.4).
  */
 class MontageRootMotionMoveWarpTest {
 
@@ -41,7 +43,7 @@ class MontageRootMotionMoveWarpTest {
     private final MoveState state = new MoveState();
     private final MoveInput input = new MoveInput();
     private final MoveEnv env = new MoveEnv();
-    private final MoveSettings settings = new MoveSettings();
+    private final SharedSettings settings = SharedSettings.defaults();
     private final ProposedMove out = new ProposedMove();
 
     private static MontageAssets library(Montage montage, Clip... clips) {
@@ -76,14 +78,18 @@ class MontageRootMotionMoveWarpTest {
 
     /** One tick through the group, the body moved by what it proposed — the executor's half, in one line. */
     private MoveMixMode tick(LayeredMoveGroup group, float dt) {
+        return tick(group, state, env, dt);
+    }
+
+    private MoveMixMode tick(LayeredMoveGroup group, MoveState body, MoveEnv where, float dt) {
         input.dt = dt;
         out.reset();
-        MoveMixMode mix = group.generate(state, input, env, settings, out);
-        env.position.add(new Vector3f(out.velocity).mul(dt));
+        boolean proposed = group.generate(body, input, where, settings, new MovementMixer(), out);
+        where.position.add(new Vector3f(out.velocity).mul(dt));
         if (out.hasAngularVelocity) {
-            state.yaw += out.angularYaw * dt;
+            body.yaw += out.angularYaw * dt;
         }
-        return mix;
+        return proposed ? out.mixMode : null;
     }
 
     @Test
@@ -161,46 +167,26 @@ class MontageRootMotionMoveWarpTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>{@code allowTurningDuringRootMotion} hands the STICK the turn; it does not throw the
-     * CLIP's away.</b>
+     * ⚠️⚠️⚠️ <b>{@code allowTurnDuringRootMotion} lets the STICK turn the body as well; it does not
+     * throw the CLIP's turn away.</b>
      *
      * <p>Unreal is explicit, and in two separate blocks: the flag guards {@code PhysicsRotation}
      * alone ({@code CharacterMovementComponent.cpp:3043}), and the root motion's own rotation is
      * applied immediately after in a block of its own, on its own condition — that the rotation is
-     * not identity ({@code .cpp:2143}, {@code .cpp:3049}). Both were gated on this one setting here,
-     * so switching it on discarded the animation's heading.
-     *
-     * <p>⚠️ It cost nothing for as long as the importer produced no yaw curve at all
-     * ({@code RootMotionTrack}: "the importer simply passes null"), which is why no test caught it.
-     * The curve, its delta maths and this fixture have been correct the whole time — so this drives
-     * the runtime path the importer is about to start feeding.
+     * not identity ({@code .cpp:3048-3055}). Both were once gated on the one setting here, so
+     * switching it on discarded the animation's heading.
      */
     @Test
-    void theSettingHandsInputTheTurnWithoutThrowingAwayTheClipsOwn() {
+    void theSettingLetsInputTurnTheBodyWithoutThrowingAwayTheClipsOwnTurn() {
         LayeredMoveGroup group = turningLunge();
-        settings.allowTurningDuringRootMotion = true;
+        settings.characterMovement().allowTurnDuringRootMotion = true;
         tick(group, 0.05f);
 
         assertTrue(out.hasAngularVelocity,
                 "a clip that turns carries a turn whatever the setting says about the stick");
         assertTrue(Math.abs(out.angularYaw) > 1f,
                 "and it is the clip's own heading, not zero: " + out.angularYaw);
-    }
-
-    /**
-     * The same again with a clip that does <b>not</b> turn — the case the setting is actually for,
-     * and the one that must keep working: nothing to contribute, so the mode's turn stands and the
-     * leash goes on pointing the body where the stick asks.
-     */
-    @Test
-    void aClipWithNoHeadingStillHandsTheTurnBackWhenTheSettingSaysSo() {
-        LayeredMoveGroup group = lunge(SkewWarpModifier.builder().warpTargetName("target")
-                .warpRotation(false).build());
-        settings.allowTurningDuringRootMotion = true;
-        tick(group, 0.05f);
-
-        assertFalse(out.hasAngularVelocity, "nothing in the clip to turn with, so the mode keeps it");
-        assertEquals(0f, out.angularYaw, EPS);
+        assertTrue(out.angularIsRootMotion, "marked as the animation's, so the mixer composes the stick's with it");
     }
 
     /** A 1 s lunge whose clip also turns a quarter circle, with no warp window on it. */
@@ -214,21 +200,34 @@ class MontageRootMotionMoveWarpTest {
         return group;
     }
 
+    /**
+     * The move's half of who turns the body: it always proposes a turn, and always as root motion —
+     * a warped one included. Which of that the stick may add to is the mixer's question
+     * ({@code MovementMixer}), and the setting changes nothing about what the move proposes.
+     *
+     * <p>⚠️ A rotation warp's turn used to be proposed as the warp's own, replacing the mode's even
+     * with the setting on, and was documented as Unreal's rule. It is not: Unreal warps the root
+     * motion transform before the character applies it, so the warped rotation is the one
+     * {@code CharacterMovementComponent.cpp:3048-3055} puts on top of an allowed
+     * {@code PhysicsRotation}. The solver test below is the other half.
+     */
     @Test
-    void theMoveOwnsTheTurnByDefaultAndTheSettingHandsItBack() {
-        // no rotation warp: the animation's own turn, which is none — so the move says "turns"
-        // with a zero turn, and the mode's turn is replaced by nothing
+    void theMoveProposesItsTurnAsRootMotionWhetherOrNotAWarpIsSteeringIt() {
+        // no rotation warp: the animation's own turn, which is none — so the move proposes a zero,
+        // and the mode's turn is replaced by nothing unless the setting composes it
         LayeredMoveGroup group = lunge(SkewWarpModifier.builder().warpTargetName("target").warpRotation(false).build());
         env.warpTargets.addOrUpdate(WarpTarget.at("target", 8f, 0f, 0f));
         tick(group, 0.05f);
         assertTrue(out.hasAngularVelocity, "Unreal's default: the animation owns the facing while it plays");
         assertEquals(0f, out.angularYaw, EPS);
+        assertTrue(out.angularIsRootMotion);
 
-        settings.allowTurningDuringRootMotion = true;
+        settings.characterMovement().allowTurnDuringRootMotion = true;
         tick(group, 0.05f);
-        assertFalse(out.hasAngularVelocity, "the project let the stick keep the turn");
+        assertTrue(out.hasAngularVelocity, "the setting is the mixer's, not the move's");
+        assertTrue(out.angularIsRootMotion, "and it is this flag that lets the mixer compose the stick's turn");
 
-        // a rotation warp takes it back regardless
+        // a rotation warp: a real turn, and still root motion
         LayeredMoveGroup facing = lunge(SkewWarpModifier.builder().warpTargetName("target")
                 .rotationType(WarpRotationType.FACING).build());
         env.position.zero();
@@ -236,25 +235,34 @@ class MontageRootMotionMoveWarpTest {
         tick(facing, 0.05f);
         assertTrue(out.hasAngularVelocity);
         assertTrue(out.angularYaw != 0f, "turning toward the target: " + out.angularYaw);
+        assertTrue(out.angularIsRootMotion, "a warped rotation is still the root motion's");
     }
 
     @Test
     void aFacingWarpTurnsTheBodyToFaceTheTargetByTheWindowsEnd() {
-        // a clip that stands still, so the body stays at the origin and "facing the target" is one angle
-        Clip still = WarpFixtures.travel("still", 1f, 0f, 0f, 0f);
-        Montage montage = WarpFixtures.montage(new NotifyEvent[]{WarpFixtures.window(1, 0f, 1f,
-                SkewWarpModifier.builder().warpTargetName("target").rotationType(WarpRotationType.FACING)
-                        .warpTranslation(false).build())}, still);
-        env.assets = library(montage, still);
+        LayeredMoveGroup group = standingFacingWarp(env);
         state.yaw = 180f;
-        LayeredMoveGroup group = new LayeredMoveGroup();
-        group.add(MontageRootMotionMove.of("lib:m", 0f, 1f, montage, 1f));
-        env.warpTargets.addOrUpdate(WarpTarget.at("target", 0f, 0f, 20f));   // due +z of the origin
         for (int i = 0; i < 20; i++) {
             tick(group, 0.05f);
         }
         assertEquals(0f, Math.abs(com.lowdragmc.entitystudio.core.warp.WarpMath.wrapDeg(state.yaw)), 0.05f,
                 "facing +z is yaw 0; it was 180");
+    }
+
+    /**
+     * A clip that stands still with a facing warp over all of it, toward a target due +z of the
+     * origin — so the body stays put and "facing the target" is one angle, yaw 0.
+     */
+    private static LayeredMoveGroup standingFacingWarp(MoveEnv where) {
+        Clip still = WarpFixtures.travel("still", 1f, 0f, 0f, 0f);
+        Montage montage = WarpFixtures.montage(new NotifyEvent[]{WarpFixtures.window(1, 0f, 1f,
+                SkewWarpModifier.builder().warpTargetName("target").rotationType(WarpRotationType.FACING)
+                        .warpTranslation(false).build())}, still);
+        where.assets = library(montage, still);
+        where.warpTargets.addOrUpdate(WarpTarget.at("target", 0f, 0f, 20f));
+        LayeredMoveGroup group = new LayeredMoveGroup();
+        group.add(MontageRootMotionMove.of("lib:m", 0f, 1f, montage, 1f));
+        return group;
     }
 
     @Test
@@ -282,20 +290,13 @@ class MontageRootMotionMoveWarpTest {
         assertEquals(before.cachedTargetYaw, after.cachedTargetYaw, 0f);
 
         // and the decoded move carries on from there without a tick of difference
-        LayeredMoveGroup original = group;
         MoveEnv otherEnv = new MoveEnv();
         otherEnv.copyFrom(env);
         MoveState otherState = new MoveState();
         otherState.copyFrom(state);
         for (int i = 0; i < 14; i++) {
-            tick(original, 0.05f);
-            input.dt = 0.05f;
-            out.reset();
-            decoded.generate(otherState, input, otherEnv, settings, out);
-            otherEnv.position.add(new Vector3f(out.velocity).mul(0.05f));
-            if (out.hasAngularVelocity) {
-                otherState.yaw += out.angularYaw * 0.05f;
-            }
+            tick(group, 0.05f);
+            tick(decoded, otherState, otherEnv, 0.05f);
         }
         assertEquals(env.position.x, otherEnv.position.x, EPS);
         assertEquals(env.position.z, otherEnv.position.z, EPS);
@@ -317,56 +318,82 @@ class MontageRootMotionMoveWarpTest {
         }
     }
 
-    /**
-     * ⚠️ Through the real solver: the stick pushes sideways while a montage carries the body. By
-     * default the body does not turn — the montage owns the facing — and with the setting it does.
-     */
-    @Test
-    void inTheSolverTheStickCannotTurnTheBodyDuringAMontageUnlessAllowed() {
-        Clip clip = WarpFixtures.travel("lunge", 1f, 4f, 0f, 0f);
-        Montage montage = WarpFixtures.montage(new NotifyEvent[0], clip);
-        MoveEnv air = new MoveEnv();
-        air.assets = library(montage, clip);
-        ModeTable modes = new ModeTable().put(new WalkingMode()).put(new FallingMode()).starting(MovementModes.WALKING);
-        MoveInput sideways = new MoveInput();
-        sideways.intent.set(1f, 0f, 0f);   // pushing +x, which is yaw −90
+    /** Asked to face {@code yaw}, and pushing forward so the mode has something to do. */
+    private static MoveInput facing(float yaw) {
+        MoveInput input = new MoveInput();
+        input.intent.set(0f, 0f, 1f);
+        Orientation.forward(yaw, 0f, input.orientationIntent);
+        return input;
+    }
 
-        MoveState committed = new MoveState();
-        committed.modeId = MovementModes.FALLING;
-        committed.yaw = 180f;
-        committed.layered.add(MontageRootMotionMove.of("lib:m", 0f, 1f, montage, 1f));
-        MoveSettings defaults = new MoveSettings();
-        for (int tick = 0; tick < 10; tick++) {
-            MoveSolver.step(committed, sideways, air, defaults, modes, new OpenAir(), new MoveSolver.Scratch());
-        }
-        assertEquals(180f, Math.abs(committed.yaw), EPS, "the montage owns the facing");
-
-        MoveState free = new MoveState();
-        free.modeId = MovementModes.FALLING;
-        free.yaw = 180f;
-        free.layered.add(MontageRootMotionMove.of("lib:m", 0f, 1f, montage, 1f));
-        MoveSettings allowing = new MoveSettings();
-        allowing.allowTurningDuringRootMotion = true;
-        for (int tick = 0; tick < 10; tick++) {
-            MoveSolver.step(free, sideways, air, allowing, modes, new OpenAir(), new MoveSolver.Scratch());
-        }
-        assertTrue(Math.abs(free.yaw) < 179f, "the stick turned it: " + free.yaw);
+    /** A body standing under {@link #standingFacingWarp}, facing away from the target. */
+    private static MoveState standingUnderTheWarp(MoveEnv where) {
+        MoveState body = new MoveState();
+        body.modeId = MovementModes.WALKING;
+        body.yaw = 180f;
+        body.layered.add(standingFacingWarp(where).moves().getFirst());
+        return body;
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>The same for the camera, which is a different path and was the one that was wrong.</b>
+     * ⭐⭐⭐ <b>Through the real solver: an allowed stick composes with a rotation warp, and the warp
+     * still arrives.</b>
      *
-     * <p>The stick's intent is read by the <i>mode</i>, and a move that owns the turn simply replaces
-     * what the mode proposed — which is what the test above checks. The camera is read by
-     * {@code MovementUtils.leashToLook}, a constraint the solver applied <b>after</b> the turn, every
-     * slice, unconditionally. So the body was pulled back toward the camera every tick of a montage
-     * that is documented to own the facing (doc 34 Q2), and a rotation warp could never arrive: with
-     * the default leash it lands 40° short for ever, and at {@code bodyLookLeash = 0} — the value
-     * {@link MoveSettings#bodyLookLeash} itself recommends for locked-on melee — {@code leashToLook}
-     * returns the camera angle outright and the warp is a <b>silent no-op</b>.
+     * <p>Three bodies under the same facing warp. With the setting off, a stick pulling toward 90°
+     * changes nothing — the montage owns the facing, warp and all. With it on, the stick's turn goes
+     * on top of the warp's, so mid-window the body stands somewhere else than the one nobody
+     * steers; and that one, with no stick at all, ends the window facing the target.
      *
-     * <p>Both leash values are checked because 0 is not an extreme of the bug, it is a different
-     * shape of it: at 50 the warp is clamped, at 0 it is erased.
+     * <p>⚠️ The unsteered body is the control for both claims: "the yaw moved" is also what a warp
+     * that turned the body on its own reports, and only a body under the same warp without the
+     * stick tells the two apart.
+     */
+    @Test
+    void inTheSolverAnAllowedStickComposesWithARotationWarpAndTheWarpStillArrives() {
+        ModeTable modes = new ModeTable().put(new WalkingMode()).starting(MovementModes.WALKING);
+        SharedSettings allowing = SharedSettings.defaults();
+        allowing.characterMovement().allowTurnDuringRootMotion = true;
+
+        MoveEnv unsteeredEnv = new MoveEnv();
+        MoveState unsteered = standingUnderTheWarp(unsteeredEnv);
+        MoveEnv lockedEnv = new MoveEnv();
+        MoveState locked = standingUnderTheWarp(lockedEnv);
+        MoveEnv steeredEnv = new MoveEnv();
+        MoveState steered = standingUnderTheWarp(steeredEnv);
+        MoveSolver.Scratch unsteeredScratch = new MoveSolver.Scratch();
+        MoveSolver.Scratch lockedScratch = new MoveSolver.Scratch();
+        MoveSolver.Scratch steeredScratch = new MoveSolver.Scratch();
+        for (int tick = 0; tick < 10; tick++) {
+            MoveSolver.step(unsteered, new MoveInput(), unsteeredEnv, allowing, modes, new OpenAir(), unsteeredScratch);
+            MoveSolver.step(locked, facing(90f), lockedEnv, settings, modes, new OpenAir(), lockedScratch);
+            MoveSolver.step(steered, facing(90f), steeredEnv, allowing, modes, new OpenAir(), steeredScratch);
+        }
+        float lockedApart = Math.abs(MovementUtils.wrapDegrees(locked.yaw - unsteered.yaw));
+        float steeredApart = Math.abs(MovementUtils.wrapDegrees(steered.yaw - unsteered.yaw));
+        assertEquals(0f, lockedApart, EPS, "the setting off: the stick is replaced by the warp's turn");
+        assertTrue(steeredApart > 5f,
+                "the setting on: the stick's turn went on top of the warp's, got " + steeredApart + " apart");
+
+        for (int tick = 10; tick < 20; tick++) {
+            MoveSolver.step(unsteered, new MoveInput(), unsteeredEnv, allowing, modes, new OpenAir(), unsteeredScratch);
+        }
+        assertEquals(0f, Math.abs(MovementUtils.wrapDegrees(unsteered.yaw)), 0.05f,
+                "and the warp still lands the facing on the target, from 180: " + unsteered.yaw);
+    }
+
+    /**
+     * ⚠️⚠️⚠️ <b>The same for the camera, which was once a different path and the one that was
+     * wrong.</b>
+     *
+     * <p>The camera's pull used to be a constraint the solver applied <b>after</b> the turn, every
+     * slice, unconditionally — so the body was pulled back toward the camera every tick of a montage
+     * that is documented to own the facing, and a rotation warp could never arrive: with a leash of
+     * 50 it landed 40° short for ever, and at 0 the warp was a <b>silent no-op</b>. The leash is a
+     * mode's turn generator now ({@link LeashedTurnGenerator}), so it is the mode's turn and the
+     * mixer's rules apply to it like any other; this keeps it that way.
+     *
+     * <p>Both leash values are checked because 0 is not an extreme of that bug, it is a different
+     * shape of it: at 50 the warp was clamped, at 0 it was erased.
      */
     @Test
     void inTheSolverTheCameraCannotTurnTheBodyDuringAMontageEither() {
@@ -374,20 +401,19 @@ class MontageRootMotionMoveWarpTest {
         Montage montage = WarpFixtures.montage(new NotifyEvent[0], clip);
         MoveEnv air = new MoveEnv();
         air.assets = library(montage, clip);
-        ModeTable modes = new ModeTable().put(new WalkingMode()).put(new FallingMode()).starting(MovementModes.WALKING);
         MoveInput looking = new MoveInput();
         looking.set(MoveFlags.LOOK, true);
         looking.controlYaw = 0f;   // the camera faces +z; the body starts facing −z, 180° away
 
         for (float leash : new float[]{50f, 0f}) {
             MoveState committed = new MoveState();
-            committed.modeId = MovementModes.FALLING;
+            committed.modeId = MovementModes.WALKING;
             committed.yaw = 180f;
             committed.layered.add(MontageRootMotionMove.of("lib:m", 0f, 1f, montage, 1f));
-            MoveSettings defaults = new MoveSettings();
-            defaults.bodyLookLeash = leash;
+            ModeTable modes = leashed(leash);
+            MoveSolver.Scratch scratch = new MoveSolver.Scratch();
             for (int tick = 0; tick < 10; tick++) {
-                MoveSolver.step(committed, looking, air, defaults, modes, new OpenAir(), new MoveSolver.Scratch());
+                MoveSolver.step(committed, looking, air, settings, modes, new OpenAir(), scratch);
             }
             assertEquals(180f, Math.abs(committed.yaw), EPS,
                     "the montage owns the facing whatever the leash is, and this one is " + leash);
@@ -395,13 +421,22 @@ class MontageRootMotionMoveWarpTest {
 
         // and with the setting on, the leash is in charge again — at 0 the body is the camera
         MoveState free = new MoveState();
-        free.modeId = MovementModes.FALLING;
+        free.modeId = MovementModes.WALKING;
         free.yaw = 180f;
         free.layered.add(MontageRootMotionMove.of("lib:m", 0f, 1f, montage, 1f));
-        MoveSettings allowing = new MoveSettings();
-        allowing.allowTurningDuringRootMotion = true;
-        allowing.bodyLookLeash = 0f;
-        MoveSolver.step(free, looking, air, allowing, modes, new OpenAir(), new MoveSolver.Scratch());
-        assertEquals(0f, free.yaw, EPS, "turning allowed and no leash: the body is where the camera is");
+        SharedSettings allowing = SharedSettings.defaults();
+        allowing.characterMovement().allowTurnDuringRootMotion = true;
+        MoveSolver.step(free, looking, air, allowing, leashed(0f), new OpenAir(), new MoveSolver.Scratch());
+        assertEquals(0f, Math.abs(MovementUtils.wrapDegrees(free.yaw)), EPS,
+                "turning allowed and no leash: the body is where the camera is");
+    }
+
+    /** A walking mode that turns with a {@link LeashedTurnGenerator} of {@code degrees}. */
+    private static ModeTable leashed(float degrees) {
+        LeashedTurnGenerator leash = new LeashedTurnGenerator();
+        leash.leashDegrees = degrees;
+        WalkingMode walking = new WalkingMode();
+        walking.setTurnGenerator(leash);
+        return new ModeTable().put(walking).starting(MovementModes.WALKING);
     }
 }

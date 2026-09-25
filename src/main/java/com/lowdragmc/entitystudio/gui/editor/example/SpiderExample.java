@@ -215,10 +215,10 @@ public final class SpiderExample {
 
         CharacterMovementComponent mover = new CharacterMovementComponent();
         // as fast as the feet can be made to cover ground, and no faster — see MAX_SPEED
-        mover.settings().maxWalkSpeed = MAX_SPEED;
-        // the body goes where it walks, with no pull towards where the camera looks: a spider has
-        // no head to turn, and the eight-legged walk is authored facing straight down its own axis
-        mover.settings().bodyLookLeash = 180f;
+        mover.settings().characterMovement().maxSpeed = MAX_SPEED;
+        // ⚠️ Nothing to say about which way the body faces: that is a producer's flag now
+        // (PlayerInputComponent.orientRotationToMovement), this body has no player input, and the
+        // walk below pushes along its own facing — so nothing pulls it towards where a camera looks
         root.addComponent(mover);
         // …and something to drive it, so `/es walk 3` sends this spider somewhere: eight feet
         // standing still say nothing about foot placement
@@ -300,7 +300,7 @@ public final class SpiderExample {
         blueprint.setPreviewSource(sourceRef);
         blueprint.setRootMotionMode(RootMotionMode.DEFAULT);
         CharacterExample.declare(blueprint, VarType.FLOAT, SPEED);
-        CharacterExample.declare(blueprint, VarType.FLOAT, STRIDE_SCALE).setDefaultValue(1f);
+        CharacterExample.declare(blueprint, VarType.FLOAT, STRIDE_SCALE, 1f);
 
         // ---- the Event Graph: the body's speed, guarded the way every template guards it ----
         CustomGraphModelImpl event = blueprint.eventGraph().graphModel;

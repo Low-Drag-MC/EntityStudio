@@ -90,9 +90,9 @@ public class ParryScenario implements UIScenario {
         EsUiTest.openEditorWithProject(s);
         EsUiTest.reimportSources(s);
         s.settleMs(1500).step("build the guard on the sword character, and the withered", ctx -> {
-            var sword = SwordCharacterExample.install(HF_MAN, SwordSet.HF_MAN, "ParryHfMan", 180f);
+            var sword = SwordCharacterExample.install(HF_MAN, SwordSet.HF_MAN, "ParryHfMan", true);
             var guard = GuardExample.install(HF_MAN, SwordSet.HF_MAN, "ParryGuard", sword);
-            var withered = WitheredExample.install(WITHERED, WitheredSet.WITHERED, "ParryWithered", 0f);
+            var withered = WitheredExample.install(WITHERED, WitheredSet.WITHERED, "ParryWithered", false);
             ctx.put(BUILT, new Built(sword, guard, withered));
             ctx.log("guard " + guard.prefabRef() + ", withered " + withered.prefabRef());
         });

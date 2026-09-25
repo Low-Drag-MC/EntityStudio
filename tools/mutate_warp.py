@@ -51,7 +51,7 @@ POINTS = "src/main/java/com/lowdragmc/entitystudio/core/warp/SkeletonWarpPoints.
 SCALE = "src/main/java/com/lowdragmc/entitystudio/core/warp/ScaleModifier.java"
 MOVE = "src/main/java/com/lowdragmc/entitystudio/core/movement/layered/MontageRootMotionMove.java"
 GROUP = "src/main/java/com/lowdragmc/entitystudio/core/movement/layered/LayeredMoveGroup.java"
-SOLVER = "src/main/java/com/lowdragmc/entitystudio/core/movement/MoveSolver.java"
+MIXER = "src/main/java/com/lowdragmc/entitystudio/core/movement/MovementMixer.java"
 MOVER = "src/main/java/com/lowdragmc/entitystudio/runtime/movement/MovementComponent.java"
 COMPONENT = "src/main/java/com/lowdragmc/entitystudio/runtime/warp/MotionWarpingComponent.java"
 
@@ -237,24 +237,28 @@ MUTATIONS = [
      "        Vector3f relative = rootPosition.sub(bonePosition).rotateY(-boneYaw);",
      "        Vector3f relative = rootPosition.sub(bonePosition);"),
     # ---- the move and the solver ----
+    # ⚠️ Re-anchored 2026-09-25 onto the Mover line's turn model (the rebase onto master): the move
+    # always proposes its turn and marks it root motion, and MovementMixer decides what the stick may
+    # add. The group, solver and leash entries this table had went with the code they mutated —
+    # master's own tables cover the mixer — except the one rule the warp depends on, below.
     ("*MontageRootMotionMoveWarpTest*",
      "the montage never owns the turn",
      MOVE,
-     "        boolean turns = yawDeltaDeg != 0f || !settings.allowTurningDuringRootMotion;",
-     "        boolean turns = false;"),
-    # ⭐ The half of that line the setting must NOT reach: a clip that carries a heading turns the
-    # body whatever the project said about the stick. Unreal keeps the two in separate blocks
-    # (CharacterMovementComponent.cpp:3043 guards PhysicsRotation, .cpp:3049 applies root motion's
-    # own rotation ungated). Gating both on the setting is what shipped.
+     "        out.hasAngularVelocity = true;",
+     "        out.hasAngularVelocity = false;"),
+    # ⭐ The setting must NOT reach the move: a clip that carries a heading turns the body whatever
+    # the project said about the stick. Unreal keeps the two in separate blocks
+    # (CharacterMovementComponent.cpp:3043 guards PhysicsRotation, .cpp:3048-3055 applies root
+    # motion's own rotation ungated). Gating the clip's turn on the setting is what shipped once.
     ("*MontageRootMotionMoveWarpTest*",
-     "the setting that hands input the turn also throws the clip's own away",
+     "the setting that lets input turn the body also throws the clip's own away",
      MOVE,
-     "        boolean turns = yawDeltaDeg != 0f || !settings.allowTurningDuringRootMotion;",
-     "        boolean turns = (!settings.allowTurningDuringRootMotion);"),
+     "        out.hasAngularVelocity = true;",
+     "        out.hasAngularVelocity = !settings.characterMovement().allowTurnDuringRootMotion;"),
     ("*MontageRootMotionMoveWarpTest*",
      "the warp's turn is dropped",
      MOVE,
-     "        out.angularYaw = turns ? yawDeltaDeg * fade / dt : 0f;",
+     "        out.angularYaw = yawDeltaDeg * fadeWeight(dt) / dt;",
      "        out.angularYaw = 0f;"),
     # ⭐ The fade reaching the turn, not just the travel. This shipped: the blend-out fade and the
     # rotation output were written on two branches, the merge scaled one of them, and a cut lunge
@@ -262,30 +266,21 @@ MUTATIONS = [
     ("*MontageRootMotionMoveWarpTest*",
      "a cut montage hands over its whole turn instead of fading it",
      MOVE,
-     "yawDeltaDeg * fade / dt",
+     "yawDeltaDeg * fadeWeight(dt) / dt",
      "yawDeltaDeg / (dt)"),
+    # ⭐ A warped rotation is still root motion, so an allowed stick composes with it as Unreal's
+    # PhysicsRotation does; marked otherwise, the mixer lets the warp replace the stick outright.
     ("*MontageRootMotionMoveWarpTest*",
-     "the group drops a move's claim on the turn",
-     GROUP,
-     "        boolean turns = mode.overridesEverything() || scratch.hasAngularVelocity;",
-     "        boolean turns = mode.overridesEverything();"),
+     "a warped turn is not root motion, so an allowed stick is thrown away under it",
+     MOVE,
+     "        out.angularIsRootMotion = true;",
+     "        out.angularIsRootMotion = false;"),
     ("*MontageRootMotionMoveWarpTest*",
-     "the look leash pulls the body back after the move has turned it",
-     SOLVER,
-     "            if (!scratch.proposed.hasAngularVelocity) {\n"
-     "                state.yaw = MovementUtils.leashToLook(state.yaw, scratch.slice, settings);\n"
-     "            }",
-     "            state.yaw = MovementUtils.leashToLook(state.yaw, scratch.slice, settings);"),
-    ("*MontageRootMotionMoveWarpTest*",
-     "the solver never records that a move owns the turn",
-     SOLVER,
-     "        proposed.hasAngularVelocity = mix.overridesEverything() || layered.hasAngularVelocity;",
-     "        proposed.hasAngularVelocity = false;"),
-    ("*MontageRootMotionMoveWarpTest*",
-     "the solver lets the stick turn the body under a montage",
-     SOLVER,
-     "        if (proposed.hasAngularVelocity) {\n            proposed.angularYaw = layered.angularYaw;",
-     "        if (mix.overridesEverything()) {\n            proposed.angularYaw = layered.angularYaw;"),
+     "the mixer lets the stick turn the body under a montage with the setting off",
+     MIXER,
+     "                    || (character != null && character.allowTurnDuringRootMotion\n"
+     "                    && moveToMix.angularIsRootMotion);",
+     "                    || (character != null && moveToMix.angularIsRootMotion);"),
 ]
 
 GAMETEST_MUTATIONS = [
@@ -307,7 +302,7 @@ GAMETEST_MUTATIONS = [
      ""),
     ("the warp's turn never reaches the body",
      MOVE,
-     "        out.angularYaw = turns ? yawDeltaDeg * fade / dt : 0f;",
+     "        out.angularYaw = yawDeltaDeg * fadeWeight(dt) / dt;",
      "        out.angularYaw = 0f;"),
     # ---- the memo of which components the warp samples from ----
     ("the mover keeps a warping component that has been switched off",
@@ -327,13 +322,15 @@ GAMETEST_MUTATIONS = [
      "        if (all.size() < 2) {\n            return;\n        }",
      "        if (true) {\n            return;\n        }"),
     # ---- the window events reaching user code ----
+    # re-anchored 2026-09-25: the Mover line's onEnd, which its flush calls for a cancelled move and a
+    # finished one alike
     ("an interrupted montage never ends the windows it left open",
      MOVE,
-     "    public void onRemoved() {\n        warping.reset();\n    }",
-     "    public void onRemoved() {\n    }"),
+     "    public void onEnd(Context context) {\n        warping.reset();\n    }",
+     "    public void onEnd(Context context) {\n    }"),
     ("cancelling a kind of move never tells the move",
      GROUP,
-     "            move.onRemoved();\n            return true;\n        });",
+     "            move.onEnd(context);\n            return true;\n        });",
      "            return true;\n        });"),
     ("the warp never gets a listener, so no window event reaches a script",
      MOVE,

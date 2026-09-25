@@ -88,8 +88,6 @@ public final class SkewWarpModifier extends WarpModifier {
             float totalYaw = WarpMath.modelYawToBodyDeg(total[3]);
             float extraYaw = WarpMath.modelYawToBodyDeg(extra[3]);
             ctx.yawDeltaDeg = WarpMath.wrapDeg(extraYaw + warpRotation(ctx, state, deltaYaw, totalYaw));
-            ctx.rotationWarped = true;
-            ctx.turns = true;
         }
     }
 

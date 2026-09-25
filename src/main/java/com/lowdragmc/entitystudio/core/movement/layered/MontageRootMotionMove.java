@@ -84,10 +84,11 @@ import java.util.List;
  * where the body was when each opened) is part of this move and travels with it, for the reason
  * everything else here does.
  *
- * <p>A rotation warp's turn is the <b>warp's</b>, not the clip's: while one is steering the body it is
- * proposed as an ordinary override turn ({@code angularIsRootMotion} false), so it replaces the
- * mode's even on a body allowed to be turned during root motion — the warp is turning the body
- * toward its target, and a stick composed on top would turn it away again.
+ * <p>A rotation warp's turn is still <b>root motion</b>: on a body allowed to be turned during root
+ * motion the mode's turn composes with it, as Unreal applies {@code PhysicsRotation} and then the
+ * warped root motion rotation on top ({@code CharacterMovementComponent.cpp:3043-3055}). The warp
+ * still arrives, because it aims from the body's facing afresh every tick
+ * ({@code WarpModifier.warpRotation}, Unreal's {@code GetCurrentRotation()}).
  *
  * <p>Two things it does not know, on purpose:
  * <ul>
@@ -309,7 +310,6 @@ public final class MontageRootMotionMove extends LayeredMove {
 
         // the clip's own turn, in the body's degrees — what a rotation warp rewrites
         float yawDeltaDeg = WarpMath.modelYawToBodyDeg(travel[3]);
-        boolean rotationWarped = false;
 
         warping.bind(montage, segmentClips);
         // ⚠️ Every tick, from the env, rather than once when the move was made: this move is created
@@ -319,8 +319,6 @@ public final class MontageRootMotionMove extends LayeredMove {
         // either. See MoveEnv.warpListener.
         warping.setListener(env.warpListener);
         if (!warping.windows().isEmpty()) {
-            com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings character =
-                    settings.characterMovement();
             WarpContext ctx = warpContext;
             ctx.from = from;
             ctx.to = to;
@@ -334,11 +332,8 @@ public final class MontageRootMotionMove extends LayeredMove {
             ctx.bodyYaw = state.yaw;
             ctx.modelScale = modelScale;
             ctx.targets = env.warpTargets;
-            ctx.turningAllowed = character != null && character.allowTurnDuringRootMotion;
-            ctx.beginTick();
             ctx.yawDeltaDeg = yawDeltaDeg;
             warping.process(ctx, travel);
-            rotationWarped = ctx.rotationWarped;
             yawDeltaDeg = ctx.yawDeltaDeg;
         }
 
@@ -394,9 +389,10 @@ public final class MontageRootMotionMove extends LayeredMove {
         // ⭐ And that this turn is an ANIMATION's, which is the one thing
         // allowTurnDuringRootMotion needs in order to be about root motion rather than
         // about every override — Unreal asks the same question as HasAnimRootMotion(). This move is
-        // the only thing that sets it. ⚠️ Not while a rotation warp is steering: that turn is the
-        // warp's, toward its target, and it replaces the mode's even where the stick may keep turning.
-        out.angularIsRootMotion = !rotationWarped;
+        // the only thing that sets it. ⚠️ A warped turn included: Unreal warps the root motion
+        // transform before the character applies it, so the warped rotation is still the one
+        // CharacterMovementComponent.cpp:3048-3055 puts on top of an allowed PhysicsRotation.
+        out.angularIsRootMotion = true;
         return true;
     }
 

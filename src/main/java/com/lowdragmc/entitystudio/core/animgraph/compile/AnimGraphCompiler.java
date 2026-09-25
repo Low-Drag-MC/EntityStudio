@@ -1259,7 +1259,7 @@ public final class AnimGraphCompiler {
             report.error(node.id(), "'" + port + "' takes a vector but a number is wired into it — use Make Vector");
             return com.lowdragmc.entitystudio.core.animgraph.nodes.VectorPin.constant(x, y, z);
         }
-        maxExprRegs = Math.max(maxExprRegs, result.program().regCount());
+        builder.noteExprRegisters(result.program().regCount());
         return new com.lowdragmc.entitystudio.core.animgraph.nodes.VectorPin(result.program(), x, y, z);
     }
 

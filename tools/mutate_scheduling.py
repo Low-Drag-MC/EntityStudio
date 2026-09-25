@@ -230,10 +230,14 @@ GAMETEST_MUTATIONS = [
      "        if (replay.replayFrom(this, entity, earliestLate)) {",
      "        if (false) {"),
 
+    # re-anchored 2026-09-25: both replay loops sit inside the warp's `replaying` try/finally now
     ("a replay's velocity is taken for a shove",
      REPLAY,
-     "            mover.sampleEnv(entity, true);\n"
-     "            mover.solve(frames[at].input, target);\n"
+     "                mover.sampleEnv(entity, true);\n"
+     "                mover.solve(frames[at].input, target);\n"
+     "            }\n"
+     "        } finally {\n"
+     "            mover.replaying = false;\n"
      "        }\n"
      "        mover.afterReplay(entity);\n"
      "        return true;\n"
@@ -241,8 +245,11 @@ GAMETEST_MUTATIONS = [
      "\n"
      "    /**\n"
      "     * Applies an authoritative state",
-     "            mover.sampleEnv(entity, true);\n"
-     "            mover.solve(frames[at].input, target);\n"
+     "                mover.sampleEnv(entity, true);\n"
+     "                mover.solve(frames[at].input, target);\n"
+     "            }\n"
+     "        } finally {\n"
+     "            mover.replaying = false;\n"
      "        }\n"
      "        return true;\n"
      "    }\n"
@@ -253,16 +260,22 @@ GAMETEST_MUTATIONS = [
     # anchored on correctAfter's own guard: replayFrom has the same loop tail since the review
     ("a correction's velocity is taken for a shove",
      REPLAY,
-     "                continue;\n            }\n"
-     "            frames[at].before.capture(mover, entity);\n"
-     "            mover.sampleEnv(entity, true);\n"
-     "            mover.solve(frames[at].input, target);\n"
+     "                    continue;\n                }\n"
+     "                frames[at].before.capture(mover, entity);\n"
+     "                mover.sampleEnv(entity, true);\n"
+     "                mover.solve(frames[at].input, target);\n"
+     "            }\n"
+     "        } finally {\n"
+     "            mover.replaying = false;\n"
      "        }\n"
      "        mover.afterReplay(entity);",
-     "                continue;\n            }\n"
-     "            frames[at].before.capture(mover, entity);\n"
-     "            mover.sampleEnv(entity, true);\n"
-     "            mover.solve(frames[at].input, target);\n"
+     "                    continue;\n                }\n"
+     "                frames[at].before.capture(mover, entity);\n"
+     "                mover.sampleEnv(entity, true);\n"
+     "                mover.solve(frames[at].input, target);\n"
+     "            }\n"
+     "        } finally {\n"
+     "            mover.replaying = false;\n"
      "        }"),
 
     ("a server numbers a client's request by its own clock",
@@ -341,9 +354,9 @@ GAMETEST_MUTATIONS = [
 
     ("a replay from a late arrival does not record what its frames start from",
      REPLAY,
-     "            // re-captured as it goes, as correctAfter does: a second late arrival replaying from a\n"
-     "            // later frame restored the snapshot from before this replay, and undid what it put in\n"
-     "            frames[at].before.capture(mover, entity);\n",
+     "                // re-captured as it goes, as correctAfter does: a second late arrival replaying from a\n"
+     "                // later frame restored the snapshot from before this replay, and undid what it put in\n"
+     "                frames[at].before.capture(mover, entity);\n",
      ""),
 
     ("a prediction that ended keeps what it had queued for its frames",

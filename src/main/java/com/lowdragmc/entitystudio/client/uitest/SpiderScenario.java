@@ -286,14 +286,14 @@ public class SpiderScenario implements UIScenario {
                 MovementComponent mover = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime
                         .drivingMover(ctx.mc().player);
                 if (mover != null) {
-                    mover.settings().maxWalkSpeed = OVER_SPEED;
+                    mover.settings().characterMovement().maxSpeed = OVER_SPEED;
                 }
             });
             g.server("and on the server, or the two predict different rules", sc -> {
                 MovementComponent mover = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime
                         .drivingMover(sc.player());
                 if (mover != null) {
-                    mover.settings().maxWalkSpeed = OVER_SPEED;
+                    mover.settings().characterMovement().maxSpeed = OVER_SPEED;
                 }
             });
             g.step("remember where it stands", ctx -> {

@@ -12,7 +12,7 @@ import org.joml.Vector3f;
  * <p>Mutable and reused for the reason {@code MoveEnv} is: one per move per tick would be garbage
  * on every moving body. The move sets the tick half ({@link #from} to {@link #targets}) before
  * calling {@link MotionWarping#process}; that sets the window half ({@link #window}) before each
- * modifier; the modifiers write the outputs ({@link #yawDeltaDeg}, {@link #rotationWarped}).
+ * modifier; the modifiers write the output ({@link #yawDeltaDeg}).
  */
 public final class WarpContext {
 
@@ -46,32 +46,19 @@ public final class WarpContext {
     public float modelScale = 1f;
     /** The body's warp targets, resolved to world transforms. */
     public WarpTargetSet targets = new WarpTargetSet();
-    /**
-     * {@code MoveSettings.allowTurningDuringRootMotion}: whether the mode keeps turning the body
-     * while a montage carries it. Off is Unreal's default — see {@link #turns}.
-     */
-    public boolean turningAllowed;
 
     // ---- the window: set by MotionWarping before each modifier ----
 
     /** The window the modifier being run belongs to. */
     public WarpWindow window;
 
-    // ---- the outputs ----
+    // ---- the output ----
 
     /**
      * The turn this tick, body yaw degrees. Arrives as the animation's own (the extracted
      * {@code dyaw} converted by {@link WarpMath#modelYawToBodyDeg}); a rotation warp rewrites it.
      */
     public float yawDeltaDeg;
-    /** Set by a modifier that warped the rotation this tick, so the move owns the turn even when turning is allowed. */
-    public boolean rotationWarped;
-    /**
-     * Whether the montage owns the body's turn this tick — the move's {@code ProposedMove.hasAngularVelocity}.
-     * Unreal's rule ({@code CharacterMovementComponent.cpp:3044}): the animation does, unless the
-     * project allowed input rotation during root motion; and a rotation warp always does.
-     */
-    public boolean turns;
 
     // ---- scratch ----
 
@@ -88,12 +75,6 @@ public final class WarpContext {
         if (extractor != null) {
             extractor.accumulate(from, to, out);
         }
-    }
-
-    /** Resets the outputs for a tick; the move calls it before {@link MotionWarping#process}. */
-    public void beginTick() {
-        rotationWarped = false;
-        turns = !turningAllowed;
     }
 
     /** Time left in the window at this tick's start, in track seconds. */

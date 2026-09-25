@@ -460,7 +460,10 @@ public final class VanillaMovementGameTest {
         // ⚠️ Clear of x = ±1 and z = ±1, where GameTest rings the structure in barriers two high:
         // a pig dropped at (1, 6, 1) lands on the one at (1, 2, 1) and never reaches the slime
         helper.setBlock(new BlockPos(5, 1, 5), Blocks.SLIME_BLOCK);
-        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(5, 6, 5));
+        // ⚠️ Not ESGameTestHelpers.pig: that one puts ground under a body spawned over air, which here
+        // is a stone four blocks above the slime for the pig to stand on for ever
+        Pig pig = helper.spawn(net.minecraft.world.entity.EntityType.PIG, new BlockPos(5, 6, 5));
+        pig.goalSelector.removeAllGoals(goal -> true);
         MoverPrefabs.give(pig);
         double slime = helper.absolutePos(new BlockPos(5, 2, 5)).getY();
 

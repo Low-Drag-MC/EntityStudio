@@ -46,15 +46,8 @@ public class ItemRendererComponent extends ItemRendererBase {
         this.stack = stack;
     }
 
-    /**
-     * ⚠️ The null check is <b>not</b> redundant here, however it reads next to master's
-     * {@code return stack;}. There the field is {@code @NonNull} and initialised to
-     * {@link ItemStack#EMPTY}; here it is null until an author picks something, because naming that
-     * constant from a field initialiser loads the item registry as the component is constructed.
-     * Returning it raw would hand {@code ItemDrawer} a null to call {@code isEmpty()} on.
-     */
     @Override
     public ItemStack stackFor(@Nullable Entity host) {
-        return stack == null ? ItemStack.EMPTY : stack;
+        return stack;
     }
 }
