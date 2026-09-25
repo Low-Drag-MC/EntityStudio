@@ -717,7 +717,7 @@ public final class MoveState {
      * world pulls does not change which way it pulls, which is always down.
      */
     public Vector3f up(Vector3f dest) {
-        return gravity.upDirection(1f, dest);
+        return gravity.upDirection(dest);
     }
 
     /**

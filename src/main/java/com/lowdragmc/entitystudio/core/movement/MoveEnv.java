@@ -52,7 +52,7 @@ public final class MoveEnv {
     /** Resolves {@link #up} and {@link #gravityAcceleration} from what the state overrides. */
     public void resolveGravity(GravityOverrides overrides) {
         overrides.gravityAcceleration(gravity, gravityAcceleration);
-        overrides.upDirection(gravity, up);
+        overrides.upDirection(up);
         overridden = overrides.hasGravity() || overrides.hasUp();
         // how hard it pulls along -up: Unreal's `VelocityWithGravity · Up` — a gravity that is not
         // along -up keeps only its part along it, which is Unreal's falling mode exactly

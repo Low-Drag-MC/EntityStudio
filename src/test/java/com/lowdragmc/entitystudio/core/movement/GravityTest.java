@@ -39,7 +39,36 @@ class GravityTest {
     void byDefaultItIsTheWorlds() {
         GravityOverrides overrides = new GravityOverrides();
         assertVec(0f, -G, 0f, overrides.gravityAcceleration(G, new Vector3f()), "gravity");
-        assertVec(0f, 1f, 0f, overrides.upDirection(G, new Vector3f()), "up");
+        assertVec(0f, 1f, 0f, overrides.upDirection(new Vector3f()), "up");
+    }
+
+    /**
+     * ⚠️ A world that pulls upward — vanilla's {@code GRAVITY} attribute may be negative — lifts the
+     * body; it does not turn it over. Up was worked out from the signed pull, so such a body stood
+     * on its head, and its pull along its new down had the same sign: it fell.
+     */
+    @Test
+    void aWorldPullingUpwardLiftsTheBodyTheRightWayUp() {
+        MoveState state = Worlds.in(MovementModes.FALLING);
+        MoveEnv env = new MoveEnv();
+        env.gravity = -G;
+        env.descentGravity = -G;
+        MoveInput input = new MoveInput();
+        input.dt = 0.05f;
+
+        MoveSolver.step(state, input, env, SharedSettings.defaults(), Worlds.characterTable(),
+                Worlds.NOWHERE, new MoveSolver.Scratch());
+
+        assertVec(0f, 1f, 0f, env.up, "the right way up");
+        assertTrue(state.velocity.y > 0f, "and lifted: " + state.velocity);
+    }
+
+    /** ⚠️ A gravity too large to square still has a direction: up is not the zero vector. */
+    @Test
+    void aHugeGravityStillHasAnUp() {
+        assertVec(0f, 1f, 0f, MovementUtils.upFromGravity(new Vector3f(0f, -3e20f, 0f), new Vector3f()), "up");
+        assertVec(-1f, 0f, 0f, MovementUtils.upFromGravity(new Vector3f(Float.MAX_VALUE, 0f, 0f), new Vector3f()),
+                "sideways too");
     }
 
     /** ⭐ Gravity alone turns up with it: up is away from gravity. */
@@ -48,7 +77,7 @@ class GravityTest {
         GravityOverrides overrides = new GravityOverrides();
         overrides.setGravity(true, new Vector3f(5f, 0f, 0f));
         assertVec(5f, 0f, 0f, overrides.gravityAcceleration(G, new Vector3f()), "gravity");
-        assertVec(-1f, 0f, 0f, overrides.upDirection(G, new Vector3f()), "up");
+        assertVec(-1f, 0f, 0f, overrides.upDirection(new Vector3f()), "up");
     }
 
     /** An up override wins over the up gravity implies, and is normalised. */
@@ -57,7 +86,7 @@ class GravityTest {
         GravityOverrides overrides = new GravityOverrides();
         overrides.setGravity(true, new Vector3f(5f, 0f, 0f));
         overrides.setUp(true, new Vector3f(0f, 0f, 2f));
-        assertVec(0f, 0f, 1f, overrides.upDirection(G, new Vector3f()), "up");
+        assertVec(0f, 0f, 1f, overrides.upDirection(new Vector3f()), "up");
         assertVec(5f, 0f, 0f, overrides.gravityAcceleration(G, new Vector3f()), "and gravity is left alone");
     }
 
@@ -67,7 +96,7 @@ class GravityTest {
         GravityOverrides overrides = new GravityOverrides();
         overrides.setGravity(true, new Vector3f());
         assertVec(0f, 0f, 0f, overrides.gravityAcceleration(G, new Vector3f()), "gravity");
-        assertVec(0f, 1f, 0f, overrides.upDirection(G, new Vector3f()), "up");
+        assertVec(0f, 1f, 0f, overrides.upDirection(new Vector3f()), "up");
     }
 
     /** A zero up has no direction and turns the override off — Unreal logs and does the same. */
@@ -77,7 +106,7 @@ class GravityTest {
         overrides.setUp(true, new Vector3f(0f, 0f, 1f));
         overrides.setUp(true, new Vector3f());
         assertFalse(overrides.hasUp());
-        assertVec(0f, 1f, 0f, overrides.upDirection(G, new Vector3f()), "up");
+        assertVec(0f, 1f, 0f, overrides.upDirection(new Vector3f()), "up");
     }
 
     /** Off, and back to the world. */
@@ -155,7 +184,7 @@ class GravityTest {
         assertTrue(SetGravityEffect.of(3f, 0f, 0f).apply(state, null));
         assertFalse(SetGravityEffect.of(3f, 0f, 0f).apply(state, null), "the same again changes nothing");
         assertTrue(SetUpDirectionEffect.of(0f, 0f, 5f).apply(state, null));
-        assertVec(0f, 0f, 1f, state.gravity.upDirection(G, new Vector3f()), "up");
+        assertVec(0f, 0f, 1f, state.gravity.upDirection(new Vector3f()), "up");
 
         assertTrue(SetGravityEffect.cleared().apply(state, null));
         assertTrue(SetUpDirectionEffect.cleared().apply(state, null));

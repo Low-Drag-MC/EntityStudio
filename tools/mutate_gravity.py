@@ -46,8 +46,27 @@ MUTATIONS = [
     (TESTS,
      "up does not follow gravity",
      OVERRIDES,
-     "        return MovementUtils.upFromGravity(gravityAcceleration(worldMagnitude, dest), dest);",
+     "        return hasGravity ? MovementUtils.upFromGravity(gravity, dest) : dest.set(0f, 1f, 0f);",
      "        return dest.set(0f, 1f, 0f);"),
+
+    # ⚠️ the review of 2026-09-25: a world pulling upward (a negative GRAVITY attribute) turned the
+    # body over and then pulled it down its new down
+    (TESTS,
+     "up is worked out from the world's signed pull, so a world pulling upward stands the body on its head",
+     CORE + "MoveEnv.java",
+     "        overrides.upDirection(up);",
+     "        if (overrides.hasUp()) {\n            overrides.upDirection(up);\n        } else {\n"
+     "            MovementUtils.upFromGravity(gravityAcceleration, up);\n        }"),
+
+    (TESTS,
+     "a gravity too large to square has no up",
+     UTILS,
+     "        float x = gravity.x() / largest;\n"
+     "        float y = gravity.y() / largest;\n"
+     "        float z = gravity.z() / largest;\n",
+     "        float x = gravity.x();\n"
+     "        float y = gravity.y();\n"
+     "        float z = gravity.z();\n"),
 
     (TESTS,
      "a zero gravity override is ignored",
@@ -355,7 +374,7 @@ MUTATIONS = [
     (MOVER_TESTS,
      "the mover's up ignores the override",
      MOVER,
-     "        return state.gravity.upDirection(env.gravity, dest);",
+     "        return state.gravity.upDirection(dest);",
      "        return dest.set(0f, 1f, 0f);"),
 
     (MOVER_TESTS,

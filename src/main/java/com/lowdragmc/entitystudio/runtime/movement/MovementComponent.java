@@ -1424,7 +1424,7 @@ public abstract class MovementComponent extends ESComponent
 
     /** <b>Which way is up for this body</b> — Unreal's {@code GetUpDirection}. Never zero. */
     public Vector3f upDirection(Vector3f dest) {
-        return state.gravity.upDirection(env.gravity, dest);
+        return state.gravity.upDirection(dest);
     }
 
     /**

@@ -386,12 +386,17 @@ public final class MovementUtils {
      * {@code gravity} and {@code dest} may be the same vector.
      */
     public static Vector3f upFromGravity(Vector3fc gravity, Vector3f dest) {
-        float lengthSq = gravity.lengthSquared();
-        if (lengthSq < 1e-12f) {
-            return dest.set(0f, 1f, 0f);
+        // ⚠️ Scaled down by its largest part before it is squared: a float squares to infinity from
+        // about 1.8e19, and a huge gravity then came out as the zero vector — an up of no direction
+        float largest = Math.max(Math.abs(gravity.x()), Math.max(Math.abs(gravity.y()), Math.abs(gravity.z())));
+        if (!(largest > 1e-6f) || largest == Float.POSITIVE_INFINITY) {
+            return dest.set(0f, 1f, 0f);   // none, NaN or infinite: no direction to take
         }
-        float scale = -1f / (float) Math.sqrt(lengthSq);
-        return dest.set(gravity.x() * scale, gravity.y() * scale, gravity.z() * scale);
+        float x = gravity.x() / largest;
+        float y = gravity.y() / largest;
+        float z = gravity.z() / largest;
+        float scale = -1f / (float) Math.sqrt(x * x + y * y + z * z);
+        return dest.set(x * scale, y * scale, z * scale);
     }
 
     /**

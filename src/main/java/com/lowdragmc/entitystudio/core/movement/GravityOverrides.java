@@ -109,15 +109,19 @@ public final class GravityOverrides {
 
     /**
      * The body's up — Unreal's {@code GetUpDirection}: the override when there is one, otherwise away
-     * from gravity, otherwise the world's up. Never zero.
+     * from an overriding gravity, otherwise the world's up. Never zero.
      *
-     * @param worldMagnitude as for {@link #gravityAcceleration}
+     * <p>⚠️ The world's up <b>whatever the world pulls with</b>. Its pull is a magnitude, and
+     * vanilla's {@code GRAVITY} attribute may be set anywhere in −1..1: a negative one pulls a body
+     * upward, and does not turn it over. Worked out from the signed magnitude, a body under one was
+     * stood on its head — and fell, since the pull along its new down was the same sign — while
+     * {@code MoveState.up}, which asked with a magnitude of 1, said it was the right way up.
      */
-    public Vector3f upDirection(float worldMagnitude, Vector3f dest) {
+    public Vector3f upDirection(Vector3f dest) {
         if (hasUp) {
             return dest.set(up);
         }
-        return MovementUtils.upFromGravity(gravityAcceleration(worldMagnitude, dest), dest);
+        return hasGravity ? MovementUtils.upFromGravity(gravity, dest) : dest.set(0f, 1f, 0f);
     }
 
     public void copyFrom(GravityOverrides other) {
