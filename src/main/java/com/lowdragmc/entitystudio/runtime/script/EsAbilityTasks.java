@@ -50,7 +50,7 @@ public final class EsAbilityTasks {
 
     /** What a task is handed so it can come back — see {@link #await}. */
     public interface Resumer {
-        /** Resume the node that started this task, fire {@code pin}, and end the task. */
+        /** Resume the node that started this task and fire {@code pin} — ending the task first, for a one-shot wait. */
         void fire(String pin, @Nullable Object value);
     }
 
@@ -81,6 +81,14 @@ public final class EsAbilityTasks {
      * @param what the node's display name, for the one warning this can produce
      */
     public static void await(ExecContext ctx, String what, Function<Resumer, AbilityTask> start) {
+        await(ctx, what, true, start);
+    }
+
+    /**
+     * The same, and with {@code once} false a wait that <b>keeps</b> waiting after it fires — Unreal's
+     * {@code OnlyTriggerOnce = false}: every further event resumes the node again, until the ability ends.
+     */
+    public static void await(ExecContext ctx, String what, boolean once, Function<Resumer, AbilityTask> start) {
         AbilityActivation activation = activationOf(ctx);
         if (activation == null) {
             WarnOnce.warn("ability-task-no-activation:" + what,
@@ -99,7 +107,9 @@ public final class EsAbilityTasks {
             if (activation.hasEnded()) {
                 return;
             }
-            activation.endTask(id);
+            if (once) {
+                activation.endTask(id);
+            }
             activation.resume(node, new TaskResume(node, pin, value));
         };
         AbilityTask task = start.apply(resumer);

@@ -665,10 +665,12 @@ public final class OverlapEventsGameTest {
             picker.moveTo(coin.getX(), coin.getY(), coin.getZ());
             ticks(3, coin, picker);
             assertTrue(helper, "the coin was picked up", coin.isRemoved());
+            // naming this scene only: a body left standing by an earlier batch meets the coin too (2026-09-25,
+            // the day the C5 batches changed which batch runs before this one)
             assertEq(helper, "the trigger's other listener heard the begin, then the end",
-                    List.of("T+" + picker.getId(), "T-" + picker.getId()), log.of("T"));
+                    List.of("T+" + picker.getId(), "T-" + picker.getId()), naming(log.of("T"), picker));
             assertEq(helper, "and so did the coin's volume-level delegate, after it",
-                    List.of("V+" + picker.getId(), "V-" + picker.getId()), log.of("V"));
+                    List.of("V+" + picker.getId(), "V-" + picker.getId()), naming(log.of("V"), picker));
             assertEq(helper, "and the picker, whose pair was over before it could be told, heard neither",
                     List.of(), log.of("P"));
         } finally {

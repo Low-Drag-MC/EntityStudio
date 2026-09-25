@@ -53,6 +53,21 @@ public final class EsScriptTypeHandles {
     /** A motion warping switch-off condition — what the {@code Switch Off … Condition} nodes make and {@code Add Switch Off Condition} takes. */
     public static final TypeHandle SWITCH_OFF_CONDITION = TypeHandleHelpers.fromType(
             com.lowdragmc.entitystudio.core.warp.SwitchOffCondition.class, "Switch Off Condition");
+    /** Who an ability is aimed at — Unreal's {@code FGameplayAbilityTargetDataHandle} (doc 41 §10.1). */
+    public static final TypeHandle TARGET_DATA = TypeHandleHelpers.fromType(
+            com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle.class, "Target Data");
+    /** Which bodies of a target data to keep — Unreal's {@code FGameplayTargetDataFilterHandle}. */
+    public static final TypeHandle TARGET_DATA_FILTER = TypeHandleHelpers.fromType(
+            com.lowdragmc.entitystudio.runtime.ability.TargetDataFilter.class, "Target Data Filter");
+    /** A point, a body or an object to aim from — Unreal's {@code FGameplayAbilityTargetingLocationInfo}. */
+    public static final TypeHandle TARGETING_LOCATION = TypeHandleHelpers.fromType(
+            com.lowdragmc.entitystudio.runtime.ability.TargetingLocation.class, "Targeting Location");
+    /** What a gameplay event carries — Unreal's {@code FGameplayEventData}. */
+    public static final TypeHandle GAMEPLAY_EVENT_DATA = TypeHandleHelpers.fromType(
+            com.lowdragmc.entitystudio.core.ability.GameplayEventData.class, "Gameplay Event Data");
+    /** Where an effect came from — Unreal's {@code FGameplayEffectContextHandle}. */
+    public static final TypeHandle EFFECT_CONTEXT = TypeHandleHelpers.fromType(
+            com.lowdragmc.entitystudio.core.effects.EffectContext.class, "Effect Context");
 
     /** A World UI's tick mode — the pin of {@code Set Tick Mode}, Unreal's {@code ETickMode}. */
     public static final TypeHandle WORLD_UI_TICK_MODE = TypeHandleHelpers.fromType(
@@ -80,6 +95,11 @@ public final class EsScriptTypeHandles {
         TypeHandleHelpers.setCustomColor(COLLISION_LEASE, 0xFF8FD16F);
         TypeHandleHelpers.setCustomColor(FX, 0xFFC79BFF);
         TypeHandleHelpers.setCustomColor(SWITCH_OFF_CONDITION, 0xFFE0A66B);
+        TypeHandleHelpers.setCustomColor(TARGET_DATA, 0xFFE07A6B);
+        TypeHandleHelpers.setCustomColor(TARGET_DATA_FILTER, 0xFFD9906B);
+        TypeHandleHelpers.setCustomColor(TARGETING_LOCATION, 0xFFD1B06F);
+        TypeHandleHelpers.setCustomColor(GAMEPLAY_EVENT_DATA, 0xFFB98FE0);
+        TypeHandleHelpers.setCustomColor(EFFECT_CONTEXT, 0xFF8F9FE0);
     }
 
     /** Forces the class to load, so the colours are set before the first graph is drawn — and the asset handles with it. */

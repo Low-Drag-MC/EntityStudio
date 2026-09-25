@@ -74,9 +74,39 @@ public final class EsEffectNodes {
         return ScriptTargets.abilitySystem(ctx, EsScriptEnv.contextOf(ctx), node);
     }
 
+    /**
+     * Where an effect a graph applies came from: this body as instigator and causer, the ability the
+     * run is inside when it is inside one — Unreal's {@code MakeEffectContext}, which sets the ability and
+     * its level — and the hit it is answering if it is answering one.
+     *
+     * <p>⚠️⚠️ <b>The ability is read off the run's activation, and that is why it is right
+     * across a wait.</b> While an ability's body was a custom event on the character's script
+     * there was no honest answer here — the run that resumed after a montage or a delay had no
+     * way back to "which ability am I inside", so the field was left empty rather than filled
+     * with the wrong one. An activation has a lifetime and is the run's latent host, so the
+     * effect a cast applies three seconds later still names the ability that cast it, which is
+     * what "slain by" and every aggro rule are written against.
+     */
+    static EffectContext contextFrom(@Nullable AbilitySystemComponent source, @Nullable ScriptContext context) {
+        net.minecraft.world.entity.Entity body = bodyOf(source);
+        com.lowdragmc.entitystudio.runtime.combat.Hit hit =
+                context == null ? null : context.extra(com.lowdragmc.entitystudio.runtime.combat.Hit.class);
+        var activation = context != null
+                && context.latent() instanceof com.lowdragmc.entitystudio.runtime.ability.AbilityActivation running
+                ? running : null;
+        // ⚠️ instigator == causer here and will not always be: the causer is what physically did
+        // it, which for a thrown weapon is the projectile. The day a projectile applies an effect
+        // it names itself here, and everything downstream already reads the two apart.
+        EffectContext made = EffectContext.from(body, body);
+        if (activation != null) {
+            made = made.withAbility(activation.spec().def().id(), activation.level());
+        }
+        return hit == null ? made : made.withHit(hit);
+    }
+
     /** The world entity a component's prefab is mounted on, or null when it is not on one. */
     @Nullable
-    private static net.minecraft.world.entity.Entity bodyOf(@Nullable AbilitySystemComponent system) {
+    static net.minecraft.world.entity.Entity bodyOf(@Nullable AbilitySystemComponent system) {
         var owner = system == null ? null : system.owner();
         PrefabInstance tree = owner == null ? null : owner.tree();
         var runtime = tree == null ? null : tree.entity();
@@ -226,32 +256,6 @@ public final class EsEffectNodes {
         private static AbilitySystemComponent sourceOf(ExecContext ctx) {
             ScriptContext context = EsScriptEnv.contextOf(ctx);
             return context == null ? null : AbilitySystems.of(context.owner());
-        }
-
-        /**
-         * Where the effect came from: this body as instigator and causer, the ability the run is
-         * inside when it is inside one, and the hit it is answering if it is answering one.
-         *
-         * <p>⚠️⚠️ <b>The ability is read off the run's activation, and that is why it is right
-         * across a wait.</b> While an ability's body was a custom event on the character's script
-         * there was no honest answer here — the run that resumed after a montage or a delay had no
-         * way back to "which ability am I inside", so the field was left empty rather than filled
-         * with the wrong one. An activation has a lifetime and is the run's latent host, so the
-         * effect a cast applies three seconds later still names the ability that cast it, which is
-         * what "slain by" and every aggro rule are written against.
-         */
-        private static EffectContext contextFrom(@Nullable AbilitySystemComponent source,
-                                                 @Nullable ScriptContext context) {
-            net.minecraft.world.entity.Entity body = bodyOf(source);
-            com.lowdragmc.entitystudio.runtime.combat.Hit hit =
-                    context == null ? null : context.extra(com.lowdragmc.entitystudio.runtime.combat.Hit.class);
-            String ability = context != null
-                    && context.latent() instanceof com.lowdragmc.entitystudio.runtime.ability.AbilityActivation activation
-                    ? activation.spec().def().id() : "";
-            // ⚠️ instigator == causer here and will not always be: the causer is what physically did
-            // it, which for a thrown weapon is the projectile. The day a projectile applies an effect
-            // it names itself here, and everything downstream already reads the two apart.
-            return EffectContext.from(body, body).withAbility(ability).withHit(hit);
         }
 
         /**
@@ -512,8 +516,9 @@ public final class EsEffectNodes {
                 } else {
                     Integer stacks = ctx.getInput("stacks", Integer.class, 1);
                     applied = system.applyEffectToTargets(
-                            com.lowdragmc.entitystudio.core.ability.TargetData.of(list),
-                            effect, level == null ? 1 : level, stacks == null ? 1 : stacks);
+                            com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle.fromActors(list, false),
+                            effect, level == null ? 1 : level, stacks == null ? 1 : stacks,
+                            contextFrom(system, EsScriptEnv.contextOf(ctx)), null);
                 }
             }
             ctx.setOutput("applied", applied);
@@ -539,9 +544,16 @@ public final class EsEffectNodes {
         /** Whose ability system to tell. Unwired is this script's own body. */
         @InputPort
         public com.lowdragmc.entitystudio.runtime.prefab.ESTarget target;
-        /** A number to carry — how hard, how far, how many. */
+        /** A number to carry — how hard, how far, how many. Ignored when a payload is wired. */
         @InputPort
         public float magnitude;
+        /**
+         * Everything to carry — Unreal's {@code Payload}, made by {@code Make Gameplay Event Data}. The tag is
+         * still this node's, as Unreal's {@code EventTag} is its own argument; an empty tag here sends the
+         * payload's.
+         */
+        @InputPort
+        public com.lowdragmc.entitystudio.core.ability.GameplayEventData payload;
         /** How many answered: abilities started plus waits told. */
         @OutputPort
         public int answered;
@@ -560,14 +572,28 @@ public final class EsEffectNodes {
                     written == null || written.isEmpty()
                             ? com.lowdragmc.entitystudio.core.tags.GameplayTag.NONE
                             : com.lowdragmc.entitystudio.core.tags.GameplayTag.of(written);
+            var payload = ctx.getInput("payload", com.lowdragmc.entitystudio.core.ability.GameplayEventData.class, null);
+            if (tag.isNone() && payload != null) {
+                tag = payload.tag();
+            }
             int answered = 0;
             if (system != null && system.isAuthority() && !tag.isNone()) {
-                Float carried = ctx.getInput("magnitude", Float.class, 0f);
                 var context = EsScriptEnv.contextOf(ctx);
-                answered = system.handleGameplayEvent(
-                        com.lowdragmc.entitystudio.core.ability.GameplayEventData.of(tag,
-                                context == null ? null : bodyOf(AbilitySystems.of(context.owner())),
-                                bodyOf(system), carried == null ? 0f : carried));
+                net.minecraft.world.entity.Entity sender =
+                        context == null ? null : bodyOf(AbilitySystems.of(context.owner()));
+                com.lowdragmc.entitystudio.core.ability.GameplayEventData event;
+                if (payload != null) {
+                    // the payload as it was made, under this node's tag — who is left empty stays empty
+                    event = new com.lowdragmc.entitystudio.core.ability.GameplayEventData(tag,
+                            payload.instigator(), payload.target(), payload.magnitude(), payload.instigatorTags(),
+                            payload.targetTags(), payload.context(), payload.targetData(), payload.optionalObject(),
+                            payload.optionalObject2());
+                } else {
+                    Float carried = ctx.getInput("magnitude", Float.class, 0f);
+                    event = com.lowdragmc.entitystudio.core.ability.GameplayEventData.of(tag, sender,
+                            bodyOf(system), carried == null ? 0f : carried);
+                }
+                answered = system.handleGameplayEvent(event);
             }
             ctx.setOutput("answered", answered);
             ctx.flow("next");

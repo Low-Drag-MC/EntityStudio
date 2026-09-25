@@ -5,7 +5,6 @@ import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
 import com.lowdragmc.entitystudio.core.ability.AbilityTrigger;
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
-import com.lowdragmc.entitystudio.core.ability.TargetData;
 import com.lowdragmc.entitystudio.core.ability.VanillaRule;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
@@ -52,6 +51,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /**
  * <b>The one place gameplay state lives on a body</b> — Unreal's {@code UAbilitySystemComponent}.
@@ -612,7 +612,9 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * One of an attack's events, to {@code to} — Unreal's {@code SendGameplayEventToActor}: the attack's
-     * tags as the instigator's, the struck body's own as the target's, and the hit as its target data.
+     * tags as the instigator's, the struck body's own as the target's, and the hit as its target data —
+     * one {@code SingleTargetHit}, so an ability that answers with {@code Apply Effect To Target} gives the
+     * body a context holding this very hit.
      */
     private static void sendHitEvent(AbilitySystemComponent to, GameplayTag tag,
                                      com.lowdragmc.entitystudio.runtime.combat.Hit hit, EffectContext context) {
@@ -621,12 +623,8 @@ public class AbilitySystemComponent extends ESComponent
         }
         AbilitySystemComponent victim = AbilitySystems.of(hit.target());
         GameplayTagContainer targetTags = victim == null ? GameplayTagContainer.EMPTY : victim.ownedTags();
-        var target = hit.target();
-        to.handleGameplayEvent(new GameplayEventData(tag, hit.attacker(), target, 0f,
-                hit.actions().attackTags, targetTags, context,
-                new com.lowdragmc.entitystudio.core.ability.TargetData(
-                        target == null ? java.util.List.of() : java.util.List.of(target),
-                        hit.attacker() == null ? null : hit.attacker().getEyePosition(), hit.point(), hit)));
+        to.handleGameplayEvent(new GameplayEventData(tag, hit.attacker(), hit.target(), 0f,
+                hit.actions().attackTags, targetTags, context, TargetDataHandle.fromHit(hit), null, null));
     }
 
     // ---- how much of Minecraft applies to this body (doc 33 §18) ----
@@ -787,18 +785,31 @@ public class AbilitySystemComponent extends ESComponent
         void onGameplayEvent(GameplayEventData event);
     }
 
-    /** A registration, for removal — the same shape {@link TagRegistration} has. */
-    public record EventRegistration(GameplayTag tag, EventListener listener) {
+    /**
+     * A registration, for removal — the same shape {@link TagRegistration} has.
+     *
+     * @param exact whether only {@code tag} itself is heard, not its children
+     */
+    public record EventRegistration(GameplayTag tag, boolean exact, EventListener listener) {
     }
 
     private final Map<GameplayTag, List<EventRegistration>> eventListeners = new HashMap<>(0);
 
     /**
-     * Hears events sent to this body with {@code tag} — Unreal's
+     * Hears events sent to this body with {@code tag} or any tag under it — Unreal's
      * {@code AddGameplayEventTagContainerDelegate} in its single-tag form.
      */
     public EventRegistration addEventListener(GameplayTag tag, EventListener listener) {
-        EventRegistration registration = new EventRegistration(tag, listener);
+        return addEventListener(tag, false, listener);
+    }
+
+    /**
+     * The same, and with {@code exact} only {@code tag} itself — Unreal's
+     * {@code GenericGameplayEventCallbacks}, which {@code HandleGameplayEvent} looks up by the event's own
+     * tag ({@code AbilitySystemComponent_Abilities.cpp}). What {@code Wait Gameplay Event} uses by default.
+     */
+    public EventRegistration addEventListener(GameplayTag tag, boolean exact, EventListener listener) {
+        EventRegistration registration = new EventRegistration(tag, exact, listener);
         eventListeners.computeIfAbsent(tag, t -> new ArrayList<>(2)).add(registration);
         return registration;
     }
@@ -848,7 +859,11 @@ public class AbilitySystemComponent extends ESComponent
             if (!event.tag().matches(entry.getKey())) {
                 continue;
             }
+            boolean itself = event.tag().equals(entry.getKey());
             for (EventRegistration registration : new ArrayList<>(entry.getValue())) {
+                if (registration.exact() && !itself) {
+                    continue;
+                }
                 registration.listener().onGameplayEvent(event);
                 answered++;
             }
@@ -1157,8 +1172,10 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * <b>Spends the cost and starts the cooldown</b> — Unreal's {@code CommitAbility}
-     * ({@code GameplayAbility.cpp:592-708}) = commit check, then apply cost, then apply cooldown.
+     * <b>Starts the cooldown and spends the cost</b> — Unreal's {@code CommitAbility}
+     * ({@code GameplayAbility.cpp:592–609}): the commit check, then {@code CommitExecute} — the cooldown,
+     * then the cost ({@code :684–689}) — then the ability's own {@code On Commit Execute}, then the
+     * body's committed listeners.
      *
      * @return false when the check failed, in which case <b>nothing was applied</b> — the ability is
      *         expected to end itself, as Unreal's is
@@ -1172,14 +1189,103 @@ public class AbilitySystemComponent extends ESComponent
         if (isOnCooldown(settings) || !canAfford(settings, spec.level())) {
             return false;
         }
-        // ⚠️ Every cost, then the cooldown — the extras are not a special case, they are the same
-        // loop. An ability whose stamina cost applied and whose charge cost did not would be paid
-        // for twice as often as it should be.
-        for (String ref : settings.allCosts()) {
-            applyCommitEffect(ref, spec.level());
+        applyCommitEffect(settings.cooldownEffect(), spec.level());
+        applyCosts(settings, spec.level());
+        AbilityActivation activation = activations.get(handle);
+        if (activation != null) {
+            activation.commitExecute();
+        }
+        notifyAbilityCommit(spec);
+        return true;
+    }
+
+    /**
+     * <b>Spends the cost, alone</b> — Unreal's {@code K2_CommitAbilityCost}
+     * ({@code GameplayAbility.cpp:631–646, 1427–1438}): the last chance to find the body can no longer
+     * pay, then the cost. What "the mana goes when the blow lands" is made of — the ability checked the
+     * cost to start and spends it on the hit.
+     *
+     * <p>⚠️ {@code broadcastCommitEvent} tells the committed listeners <b>before</b> the check, so they
+     * hear it even when the body could not pay — Unreal's order, kept.
+     *
+     * @return false when it could not pay, and then nothing was spent
+     */
+    public boolean commitAbilityCost(int handle, boolean broadcastCommitEvent) {
+        AbilitySpec spec = ability(handle);
+        if (spec == null) {
+            return false;
+        }
+        if (broadcastCommitEvent) {
+            notifyAbilityCommit(spec);
+        }
+        AbilitySettings settings = spec.def().settings();
+        if (!canAfford(settings, spec.level())) {
+            return false;
+        }
+        applyCosts(settings, spec.level());
+        return true;
+    }
+
+    /**
+     * <b>Starts the cooldown, alone</b> — Unreal's {@code K2_CommitAbilityCooldown}
+     * ({@code GameplayAbility.cpp:611–629, 1414–1425}); {@code force} starts it even when one is
+     * already running. Listeners are told first, as for the cost.
+     *
+     * @return false when it was already cooling down and not forced
+     */
+    public boolean commitAbilityCooldown(int handle, boolean broadcastCommitEvent, boolean force) {
+        AbilitySpec spec = ability(handle);
+        if (spec == null) {
+            return false;
+        }
+        if (broadcastCommitEvent) {
+            notifyAbilityCommit(spec);
+        }
+        AbilitySettings settings = spec.def().settings();
+        if (!force && isOnCooldown(settings)) {
+            return false;
         }
         applyCommitEffect(settings.cooldownEffect(), spec.level());
         return true;
+    }
+
+    /** Unreal's {@code K2_CheckAbilityCost}: whether the body could pay right now. */
+    public boolean checkAbilityCost(int handle) {
+        AbilitySpec spec = ability(handle);
+        return spec != null && canAfford(spec.def().settings(), spec.level());
+    }
+
+    /** Unreal's {@code K2_CheckAbilityCooldown}: true when it is <b>not</b> cooling down. */
+    public boolean checkAbilityCooldown(int handle) {
+        AbilitySpec spec = ability(handle);
+        return spec != null && !isOnCooldown(spec.def().settings());
+    }
+
+    /**
+     * ⚠️ Every cost — the extras are not a special case, they are the same loop. An ability whose stamina
+     * cost applied and whose charge cost did not would be paid for twice as often as it should be.
+     */
+    private void applyCosts(AbilitySettings settings, int level) {
+        for (String ref : settings.allCosts()) {
+            applyCommitEffect(ref, level);
+        }
+    }
+
+    private final List<Consumer<AbilitySpec>> committedListeners = new ArrayList<>(0);
+
+    /**
+     * Hears every commit on this body — Unreal's {@code AbilityCommittedCallbacks}, broadcast by
+     * {@code NotifyAbilityCommit}: a whole {@link #commitAbility}, or a partial one that asked to be told.
+     */
+    public Runnable onAbilityCommitted(Consumer<AbilitySpec> listener) {
+        committedListeners.add(listener);
+        return () -> committedListeners.remove(listener);
+    }
+
+    private void notifyAbilityCommit(AbilitySpec spec) {
+        for (Consumer<AbilitySpec> listener : List.copyOf(committedListeners)) {
+            listener.accept(spec);
+        }
     }
 
     /** ⚠️ At the ability's level — see {@link #canAfford} for what a literal 1 here cost. */
@@ -1811,42 +1917,68 @@ public class AbilitySystemComponent extends ESComponent
      * authored characters would be a feature that looks broken the first time anybody uses it on a
      * crowd of zombies.
      *
+     * <p>⚠️⚠️ <b>Each body gets its own context</b> — Unreal's {@code ApplyGameplayEffectSpec}
+     * ({@code GameplayAbilityTargetTypes.cpp:31–66}) duplicates the context per target and writes that
+     * entry's target data onto it ({@link TargetData#addTo}), "because otherwise the targeting info gets
+     * accumulated and things take damage multiple times". A sweep that met three bodies is three entries,
+     * so each body's calculation reads the part <i>it</i> was hit in.
+     *
+     * <p>⚠️ <b>The caster is not skipped.</b> It used to be, which Unreal does not do: leaving yourself
+     * out is {@code Filter Target Data} with {@code No Self}, and every query here already leaves out
+     * the body asking. A caster that is in the list on purpose — a heal that includes yourself — is hit.
+     *
      * @return how many bodies it was applied to
      */
-    public int applyEffectToTargets(TargetData targets, EffectDef effect, int level) {
+    public int applyEffectToTargets(TargetDataHandle targets, EffectDef effect, int level) {
         return applyEffectToTargets(targets, effect, level, 1);
     }
 
     /** The same, each application worth {@code stacks} stacks — Unreal's {@code ApplyGameplayEffectToTarget}. */
-    public int applyEffectToTargets(TargetData targets, EffectDef effect, int level, int stacks) {
+    public int applyEffectToTargets(TargetDataHandle targets, EffectDef effect, int level, int stacks) {
+        return applyEffectToTargets(targets, effect, level, stacks,
+                EffectContext.from(hostEntity(), hostEntity()), null);
+    }
+
+    /**
+     * The same from a context the caller made — the ability's, carrying its id and level — each
+     * application's handle added to {@code handles} when given. Unreal's
+     * {@code K2_ApplyGameplayEffectSpecToTarget} answers them the same way.
+     *
+     * <p>⚠️ A body with no ability system still takes it (see above) but has no handle to give back, so
+     * {@code handles} can be shorter than the count.
+     */
+    public int applyEffectToTargets(TargetDataHandle targets, EffectDef effect, int level, int stacks,
+                                    EffectContext context, @Nullable List<Integer> handles) {
         if (targets == null || targets.isEmpty() || effect == null || !isAuthority()) {
             return 0;
         }
         int applied = 0;
         int sourceId = hostEntity() == null ? 0 : hostEntity().getId();
-        for (Entity actor : targets.actors()) {
-            if (actor == null || actor == hostEntity()) {
-                continue;
-            }
-            // ⚠️ One spec PER TARGET, not one shared between them: a spec carries the magnitudes it
-            // was captured with and the set-by-caller values it was given, and an effect that
-            // snapshots the victim's armour would otherwise read the first victim's for all of them.
-            EffectSpec spec = new EffectSpec(effect, level,
-                    EffectContext.from(hostEntity(), actor), attributes)
-                    .fromLibrary(this::resolveEffect, this::calculation)
-                    .withStacks(stacks);
-            AbilitySystemComponent victim = AbilitySystems.of(actor);
-            if (victim != null) {
-                if (victim.applyEffect(spec, sourceId) >= 0) {
+        for (TargetData entry : targets.entries()) {
+            for (Entity actor : entry.actors()) {
+                // ⚠️ One spec PER TARGET, not one shared between them: a spec carries the magnitudes it
+                // was captured with and the set-by-caller values it was given, and an effect that
+                // snapshots the victim's armour would otherwise read the first victim's for all of them.
+                EffectSpec spec = new EffectSpec(effect, level, entry.addTo(context, false), attributes)
+                        .fromLibrary(this::resolveEffect, this::calculation)
+                        .withStacks(stacks);
+                AbilitySystemComponent victim = AbilitySystems.of(actor);
+                if (victim != null) {
+                    int handle = victim.applyEffect(spec, sourceId);
+                    if (handle >= 0) {
+                        applied++;
+                        if (handles != null) {
+                            handles.add(handle);
+                        }
+                    }
+                    continue;
+                }
+                var plain = com.lowdragmc.entitystudio.runtime.combat.PlainBodyTarget.of(actor, hostEntity());
+                // ⚠️ The answer, not the attempt: this count is the node's output, and an author reading
+                // "3" off an effect that landed on nobody has been told the opposite of what happened.
+                if (plain != null && plain.apply(spec, sourceId)) {
                     applied++;
                 }
-                continue;
-            }
-            var plain = com.lowdragmc.entitystudio.runtime.combat.PlainBodyTarget.of(actor, hostEntity());
-            // ⚠️ The answer, not the attempt: this count is the node's output, and an author reading
-            // "3" off an effect that landed on nobody has been told the opposite of what happened.
-            if (plain != null && plain.apply(spec, sourceId)) {
-                applied++;
             }
         }
         return applied;

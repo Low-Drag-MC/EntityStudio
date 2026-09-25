@@ -65,6 +65,10 @@ public interface AbilityBody {
      */
     void onEnd(AbilityActivation run, boolean cancelled);
 
+    /** The whole commit went through — see {@link GameplayAbility#onCommitExecute}. */
+    default void onCommitExecute(AbilityActivation run) {
+    }
+
     /**
      * Delivers a named event to this ability's own handler.
      *

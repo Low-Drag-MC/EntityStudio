@@ -56,6 +56,24 @@ public record HitResult(@Nullable Entity entity, @Nullable ColliderComponent vol
                 distance, traceStart, traceEnd, blocking, startPenetrating, myVolume);
     }
 
+    /**
+     * <b>A hit made up for something that was found without being struck</b> — an overlap, a body picked
+     * by area: Unreal's Targeting AOE task synthesises one the same way ({@code TargetingSelectionTask_AOE.cpp:241–295}):
+     * the location and impact point are where the body stands, the trace starts at {@code from}, and the
+     * distance is between the two. There is no normal.
+     *
+     * <p>⚠️ The trace <b>ends at the body</b>, where Unreal's is left at the level's zero — so a target
+     * datum made of it faces the body rather than the world's centre.
+     */
+    public static HitResult found(Entity entity, @Nullable ColliderComponent volume, Vec3 from,
+                                  @Nullable ColliderComponent myVolume, boolean blocking) {
+        Vec3 at = entity.position();
+        String type = volume != null ? volume.objectType()
+                : com.lowdragmc.entitystudio.core.collision.CollisionChannels.BODY_ID;
+        return new HitResult(entity, volume, null, null, type, at, at, new Vector3f(), 1f, at.distanceTo(from),
+                from, at, blocking, false, myVolume);
+    }
+
     /** Whether what was met is an entity's own box rather than one of its parts. */
     public boolean isBody() {
         return entity != null && volume == null;

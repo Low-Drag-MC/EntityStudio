@@ -268,9 +268,15 @@ public final class EsDamage {
         EsDamageSource.Builder source = EsDamageSource.builder(type(level, instigator, ""))
                 .instigator(instigator).causer(causer == null ? instigator : causer)
                 .origin(EsDamageSource.Origin.EFFECT).spec(spec).computed(true);
-        Hit hit = spec == null ? null : spec.context().hit();
-        if (hit != null && hit.target() == victim) {
-            source.hit(hit.result(), travel(hit.result(), hit.attacker())).attack(hit.attack());
+        KeptHit kept = spec == null ? null : spec.context().hit();
+        if (kept != null && kept.isOn(victim)) {
+            // rebuilt with whoever is still there — the context keeps ids, not bodies (KeptHit)
+            Hit hit = kept.hit(level);
+            HitResult result = hit != null ? hit.result() : kept.result(level);
+            source.hit(result, travel(result, hit == null ? instigator : hit.attacker()));
+            if (hit != null) {
+                source.attack(hit.attack());
+            }
         }
         return source.build();
     }

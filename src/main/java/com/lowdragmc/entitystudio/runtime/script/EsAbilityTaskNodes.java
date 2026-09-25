@@ -198,14 +198,22 @@ public final class EsAbilityTaskNodes {
     // ---- gameplay events -------------------------------------------------------------------
 
     /**
-     * <b>Waits for an event sent to this body</b> — Unreal's {@code UAbilityTask_WaitGameplayEvent}.
+     * <b>Waits for an event sent to this body</b> — Unreal's {@code UAbilityTask_WaitGameplayEvent}
+     * ({@code AbilityTask_WaitGameplayEvent.cpp}), with its four settings and its defaults.
      *
      * <p>The counterpart of {@code Send Gameplay Event}, and the reason that node is worth having:
      * whoever sends the event does not have to know which abilities care. A parry that waits on
-     * {@code event.blocked} is installed by granting it.
+     * {@code event.blocked} is installed by granting it; a swing that pays for itself when it lands
+     * waits on its own hit event and commits the cost there.
      *
-     * <p>⚠️ <b>Hierarchical</b>: waiting on {@code event.hit} hears {@code event.hit.critical}. The
-     * payload's own tag is handed out, so a graph can still tell which arrived.
+     * <ul>
+     *   <li>{@code onlyTriggerOnce} — false by default, as Unreal's: a swing that hits three bodies is
+     *       three events, and the wait answers every one until the ability ends. It used to stop after
+     *       the first while its tooltip said otherwise.</li>
+     *   <li>{@code onlyMatchExact} — <b>true</b> by default, as Unreal's: {@code event.hit} does not hear
+     *       {@code event.hit.critical} unless this is off. It used to be hierarchical only.</li>
+     *   <li>{@code externalTarget} — another body's events instead of this one's.</li>
+     * </ul>
      */
     @NodeAttribute(name = "es_task_wait_gameplay_event", group = GROUP, graphTypes = EsAbilityGraph.class)
     public static class WaitGameplayEvent extends AnnotatedNode {
@@ -213,11 +221,18 @@ public final class EsAbilityTaskNodes {
 
         @ExecInputPort
         public ExecutionFlow trigger;
+        /** Another body to listen to — Unreal's {@code OptionalExternalTarget}. Unwired is this ability's own. */
+        @InputPort
+        public net.minecraft.world.entity.Entity externalTarget;
+        @InputPort
+        public boolean onlyTriggerOnce = false;
+        @InputPort
+        public boolean onlyMatchExact = true;
         @ExecOutputPort
         public ExecutionFlow received;
-        /** The number the event carried — how hard, how far, how many. */
+        /** Everything the event carried — {@code Break Gameplay Event Data} reads it. */
         @OutputPort
-        public float magnitude;
+        public com.lowdragmc.entitystudio.core.ability.GameplayEventData payload;
 
         @Override
         protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
@@ -226,10 +241,14 @@ public final class EsAbilityTaskNodes {
 
         @Override
         public void execute(ExecContext ctx) {
-            if (EsAbilityTasks.resumed(ctx, "magnitude")) {
+            if (EsAbilityTasks.resumed(ctx, "payload")) {
                 return;
             }
             AbilitySystemComponent system = EsAbilityTasks.systemOf(ctx);
+            var external = ctx.getInput("externalTarget", net.minecraft.world.entity.Entity.class, null);
+            if (external != null) {
+                system = com.lowdragmc.entitystudio.runtime.ability.AbilitySystems.of(external);
+            }
             String written = optionValue(TAG_OPTION, String.class, "");
             GameplayTag tag = written == null || written.isEmpty()
                     ? GameplayTag.NONE : GameplayTag.of(written);
@@ -237,10 +256,154 @@ public final class EsAbilityTaskNodes {
                 EsAbilityTasks.await(ctx, "Wait Gameplay Event", resumer -> null);
                 return;
             }
-            EsAbilityTasks.await(ctx, "Wait Gameplay Event", resumer -> {
-                var registration = system.addEventListener(tag,
-                        event -> resumer.fire("received", event.magnitude()));
-                return () -> system.removeEventListener(registration);
+            Boolean once = ctx.getInput("onlyTriggerOnce", Boolean.class, false);
+            Boolean exact = ctx.getInput("onlyMatchExact", Boolean.class, true);
+            AbilitySystemComponent listened = system;
+            EsAbilityTasks.await(ctx, "Wait Gameplay Event", once != null && once, resumer -> {
+                var registration = listened.addEventListener(tag, exact == null || exact,
+                        event -> resumer.fire("received", event));
+                return () -> listened.removeEventListener(registration);
+            });
+        }
+    }
+
+    // ---- overlaps -------------------------------------------------------------------------
+
+    /**
+     * <b>Waits for this body to start overlapping something</b> — Unreal's
+     * {@code UAbilityTask_WaitOverlap}, <b>with the meaning its name has</b> (doc 41 §10.7).
+     *
+     * <p>⚠️ A deliberate difference. Unreal's binds its root component's {@code OnComponentHit} —
+     * <i>blocking</i> hits — and its header says so: "Fixme: this is still incomplete … Only actually
+     * activates on Blocking hits" ({@code AbilityTask_WaitOverlap.h:16–20}). This waits for an overlap to
+     * begin: the body's first pair with another ({@code On Actor Begin Overlap}), or one volume's when
+     * {@code volume} is wired. What stays Unreal's: it fires once, ends, and hands the other body over as
+     * one {@code SingleTargetHit}.
+     */
+    @NodeAttribute(name = "es_task_wait_overlap", group = GROUP, graphTypes = EsAbilityGraph.class)
+    public static class WaitOverlap extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        /** One volume of this body to watch — a Get ESComponent. Unwired is the whole body. */
+        @InputPort
+        public com.lowdragmc.entitystudio.runtime.prefab.ESComponent volume;
+        @ExecOutputPort
+        public ExecutionFlow onOverlap;
+        /** The body it began overlapping, as one entry — its volume, when it was one of its volumes. */
+        @OutputPort
+        public com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle targetData;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            if (EsAbilityTasks.resumed(ctx, "targetData")) {
+                return;
+            }
+            AbilitySystemComponent system = EsAbilityTasks.systemOf(ctx);
+            var avatar = system == null ? null : system.hostEntity();
+            var watched = ctx.getInput("volume", com.lowdragmc.entitystudio.runtime.prefab.ESComponent.class, null);
+            if (watched != null && !(watched instanceof com.lowdragmc.entitystudio.runtime.collision.ColliderComponent)) {
+                // a component that is not a volume would otherwise quietly widen the wait to the whole body
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("wait-overlap-not-volume:" + ctx.getNode().getUid(),
+                        "[es] Wait Overlap was handed a {}, which is not a Collider — it waits on nothing",
+                        watched.getClass().getSimpleName());
+                return;
+            }
+            if (avatar == null) {
+                EsAbilityTasks.await(ctx, "Wait Overlap", resumer -> null);
+                return;
+            }
+            EsAbilityTasks.await(ctx, "Wait Overlap", resumer -> {
+                java.util.function.Consumer<com.lowdragmc.entitystudio.runtime.collision.Overlap> heard = overlap -> {
+                    var mine = overlap.volume();
+                    var from = mine != null ? mine.worldPositionAbsolute() : avatar.position();
+                    resumer.fire("onOverlap", com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle.fromHitResult(
+                            com.lowdragmc.entitystudio.runtime.collision.HitResult.found(overlap.other(),
+                                    overlap.otherVolume(), from, mine, false)));
+                };
+                var subscription = watched instanceof com.lowdragmc.entitystudio.runtime.collision.ColliderComponent one
+                        ? one.onBeginOverlap(heard)
+                        : com.lowdragmc.entitystudio.runtime.collision.Body.of(avatar).onBeginOverlap(heard);
+                return subscription::close;
+            });
+        }
+    }
+
+    // ---- targeting -----------------------------------------------------------------------
+
+    /**
+     * <b>Runs a targeting preset from this ability's body</b> — Unreal's {@code UAbilityTask_PerformTargeting}
+     * ({@code AbilityTask_PerformTargeting.cpp}): {@code PerformTargetingRequest}, and with
+     * {@code initialTargets} wired {@code PerformFilteringRequest}.
+     *
+     * <p>Now, {@code On Target Ready} fires at once and the task is over; with {@code allowAsync} it fires from
+     * the server tick that finishes the search, once, and the ability ending first takes the search out of
+     * the queue.
+     *
+     * <p>⚠️ The body is both source <b>and instigator</b>. Unreal's task never sets the instigator, so a preset's
+     * "ignore the instigator" does nothing there; here it leaves this body out, as its name says.
+     */
+    @NodeAttribute(name = "es_task_perform_targeting", group = GROUP, graphTypes = EsAbilityGraph.class)
+    public static class PerformTargeting extends AnnotatedNode {
+
+        @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            EsTargetDataNodes.definePresetPin(ctx);
+        }
+
+        /** Read by reflection for the pin's constant — the pin itself is defined above. */
+        public String preset = "";
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        /** Unreal's {@code bAllowAsync}: spread over server ticks, answering later. */
+        @InputPort
+        public boolean allowAsync = false;
+        /** Bodies to start from — Unreal's {@code PerformFilteringRequest}'s {@code InTargets}. */
+        @InputPort
+        public java.util.List<net.minecraft.world.entity.Entity> initialTargets;
+        @ExecOutputPort
+        public ExecutionFlow onTargetReady;
+        @OutputPort
+        public java.util.List<net.minecraft.world.entity.Entity> targets;
+        @OutputPort
+        public java.util.List<com.lowdragmc.entitystudio.runtime.collision.HitResult> hitResults;
+        @OutputPort
+        public com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle targetData;
+
+        @Override
+        @SuppressWarnings("unchecked")
+        public void execute(ExecContext ctx) {
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
+            var resume = context == null ? null : context.extra(EsAbilityTasks.TaskResume.class);
+            if (resume != null && resume.node() == ctx.getNode()) {
+                EsTargetDataNodes.writeResults(ctx,
+                        resume.value() instanceof com.lowdragmc.entitystudio.runtime.targeting.TargetingRequest done
+                                ? done : null);
+                ctx.flow(resume.pin());
+                return;
+            }
+            AbilitySystemComponent system = EsAbilityTasks.systemOf(ctx);
+            var avatar = system == null ? null : system.hostEntity();
+            if (avatar == null) {
+                EsAbilityTasks.await(ctx, "Perform Targeting", resumer -> null);
+                return;
+            }
+            var searching = com.lowdragmc.entitystudio.runtime.targeting.TargetingSourceContext.of(avatar)
+                    .withInstigator(avatar);
+            java.util.List<net.minecraft.world.entity.Entity> initial =
+                    ctx.getInput("initialTargets", java.util.List.class, null);
+            var found = EsTargetDataNodes.presetOf(context, ctx.getInput(EsTargetDataNodes.PRESET_PIN, String.class, ""),
+                    "Perform Targeting");
+            Boolean async = ctx.getInput("allowAsync", Boolean.class, false);
+            if (async == null || !async) {
+                EsTargetDataNodes.writeResults(ctx, com.lowdragmc.entitystudio.runtime.targeting.Targeting.execute(
+                        found, searching, initial == null ? java.util.List.of() : initial));
+                ctx.flow("onTargetReady");
+                return;
+            }
+            EsAbilityTasks.await(ctx, "Perform Targeting", resumer -> {
+                var request = com.lowdragmc.entitystudio.runtime.targeting.Targeting.startAsync(found, searching,
+                        initial == null ? java.util.List.of() : initial, done -> resumer.fire("onTargetReady", done));
+                return () -> com.lowdragmc.entitystudio.runtime.targeting.Targeting.remove(request);
             });
         }
     }

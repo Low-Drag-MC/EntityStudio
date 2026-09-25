@@ -57,6 +57,14 @@ public interface GameplayAbility {
     }
 
     /**
+     * The whole commit went through — Unreal's {@code K2_CommitExecute}, called by {@code CommitAbility}
+     * after the cooldown and the cost were applied ({@code GameplayAbility.cpp:600–603}). ⚠️ Not by
+     * {@code Commit Ability Cost} or {@code Commit Ability Cooldown} alone, as in Unreal.
+     */
+    default void onCommitExecute(AbilityActivation run) {
+    }
+
+    /**
      * Something the ability was waiting on came back — a montage callback, a gameplay event.
      *
      * <p>⚠️ The graph's equivalent is a latent node resuming. A Java ability that parks a timer with

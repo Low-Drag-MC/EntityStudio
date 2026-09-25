@@ -91,6 +91,24 @@ public final class EsCalculationNodes {
     }
 
     /**
+     * <b>Get Effect Context</b> — where the effect being calculated came from: Unreal's
+     * {@code ExecutionParams.GetOwningSpec().GetContext()}. {@code Break Effect Context} reads the hit off it
+     * — which part, which point, which way — so a headshot is a branch in the formula (doc 41 §10.2).
+     */
+    @NodeAttribute(name = "es_execution_effect_context", group = GROUP, graphTypes = EsCalculationGraph.class)
+    public static class GetEffectContext extends AnnotatedNode {
+        @OutputPort
+        public com.lowdragmc.entitystudio.core.effects.EffectContext context;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            Run run = runOf(ctx);
+            ctx.setOutput("context", run == null ? com.lowdragmc.entitystudio.core.effects.EffectContext.NONE
+                    : run.context().spec().context());
+        }
+    }
+
+    /**
      * <b>Capture Attribute</b> — one number off one of the two bodies. Unreal's
      * {@code FGameplayEffectAttributeCaptureDefinition}.
      *

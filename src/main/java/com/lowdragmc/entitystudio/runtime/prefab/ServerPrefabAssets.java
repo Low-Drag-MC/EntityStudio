@@ -87,6 +87,12 @@ public final class ServerPrefabAssets implements PrefabAssets.Resolver {
             new com.lowdragmc.entitystudio.runtime.asset.AssetFile.Cache<>(
                     com.lowdragmc.entitystudio.runtime.asset.AttributeSetCodec.TYPE,
                     com.lowdragmc.entitystudio.runtime.asset.AttributeSetCodec::read);
+    /** And a targeting preset — what an ability's lock-on and area pick are made of. */
+    private final com.lowdragmc.entitystudio.runtime.asset.AssetFile.Cache<
+            com.lowdragmc.entitystudio.runtime.targeting.TargetingPreset> targetingPresets =
+            new com.lowdragmc.entitystudio.runtime.asset.AssetFile.Cache<>(
+                    com.lowdragmc.entitystudio.runtime.targeting.TargetingPresetCodec.TYPE,
+                    com.lowdragmc.entitystudio.runtime.targeting.TargetingPresetCodec::read);
     /**
      * An authored damage formula. Identity, like a script: the asset <b>is</b> the graph, and
      * whoever runs it builds its own runner from the tag (see {@code CalculationExecution}).
@@ -160,6 +166,13 @@ public final class ServerPrefabAssets implements PrefabAssets.Resolver {
     @Override
     public com.lowdragmc.entitystudio.core.attributes.AttributeSetDef attributeSet(String ref) {
         return attributeSets.get(ref);
+    }
+
+    /** A targeting preset, read from its file. */
+    @Nullable
+    @Override
+    public com.lowdragmc.entitystudio.runtime.targeting.TargetingPreset targetingPreset(String ref) {
+        return targetingPresets.get(ref);
     }
 
     /** An authored damage formula's graph, read from its file. */

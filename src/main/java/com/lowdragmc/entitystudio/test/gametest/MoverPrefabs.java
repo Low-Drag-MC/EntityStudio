@@ -335,6 +335,11 @@ public final class MoverPrefabs {
             return inner.attributeSet(ref);
         }
 
+        @Override
+        public com.lowdragmc.entitystudio.runtime.targeting.TargetingPreset targetingPreset(String ref) {
+            return inner.targetingPreset(ref);
+        }
+
         /**
          * ⚠️⚠️ Every kind is forwarded <b>by hand</b> here, and a kind that is missing falls through
          * to the interface's {@code default null} — which is silence, not an error. Adding

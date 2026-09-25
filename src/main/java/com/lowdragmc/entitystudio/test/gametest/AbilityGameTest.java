@@ -1205,11 +1205,13 @@ public class AbilityGameTest {
         }
         float casterBefore = health(f);
 
-        // ⚠️ The caster is IN the list, which is what an overlap centred on it would hand over
+        // ⚠️ The caster is IN the list, and Unreal applies to whatever the list names — leaving yourself
+        // out is Filter Target Data with No Self (GameplayAbilityTargetDataFilter.h:34–61)
         var aimed = new java.util.ArrayList<>(crowd);
         aimed.add(f.pig);
-        int applied = f.system.applyEffectToTargets(
-                com.lowdragmc.entitystudio.core.ability.TargetData.of(aimed), effect(DAMAGE_REF), 1);
+        var handle = com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle.fromActors(aimed, false)
+                .filter(com.lowdragmc.entitystudio.runtime.ability.TargetDataFilter.noSelf(f.pig));
+        int applied = f.system.applyEffectToTargets(handle, effect(DAMAGE_REF), 1);
         ticks(f.pig, 2);
 
         assertEq(helper, "three bodies took it, and not the caster", 3f, applied, EPS);
@@ -1218,7 +1220,14 @@ public class AbilityGameTest {
                             + " was " + before[i],
                     ((net.minecraft.world.entity.LivingEntity)crowd.get(i)).getHealth() < before[i] - 0.01f);
         }
-        assertEq(helper, "⚠️ and the caster is untouched — it was in the list", casterBefore, health(f), EPS);
+        assertEq(helper, "⚠️ and the caster is untouched — filtered out", casterBefore, health(f), EPS);
+
+        // and unfiltered it is not skipped, as Unreal's ApplyGameplayEffectSpec does not skip it
+        int self = f.system.applyEffectToTargets(
+                com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle.fromActor(f.pig), effect(DAMAGE_REF), 1);
+        ticks(f.pig, 2);
+        assertEq(helper, "a caster in the list on purpose takes it", 1f, self, EPS);
+        assertTrue(helper, "and loses health: " + health(f), health(f) < casterBefore - 0.01f);
         helper.succeed();
     }
 
@@ -1258,8 +1267,8 @@ public class AbilityGameTest {
                                         com.lowdragmc.entitystudio.core.effects.AttributeCapture.Calculation.MAGNITUDE,
                                         true),
                                 0f, 0f)));
-        f.system.applyEffectToTargets(com.lowdragmc.entitystudio.core.ability.TargetData.of(
-                java.util.List.of(weak.pig, tough.pig)), proportional, 1);
+        f.system.applyEffectToTargets(com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle.fromActors(
+                java.util.List.of(weak.pig, tough.pig), false), proportional, 1);
         ticks(f.pig, 2);
 
         float weakLost = weakHealth - weak.system.attribute(AttributeSets.HEALTH);

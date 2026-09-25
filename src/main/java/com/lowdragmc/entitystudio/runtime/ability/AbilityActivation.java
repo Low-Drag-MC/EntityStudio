@@ -183,6 +183,13 @@ public final class AbilityActivation implements LatentHost {
         return !ended || ending;
     }
 
+    /** The whole commit went through — runs the body's {@code On Commit Execute}; nothing once ended. */
+    void commitExecute() {
+        if (!ended) {
+            body.onCommitExecute(this);
+        }
+    }
+
     /**
      * <b>Ends it, once</b>, runs the {@code On End Ability} entries, and sweeps up everything it was
      * waiting on.

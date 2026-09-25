@@ -24,6 +24,7 @@ public final class GraphAbilityBody implements AbilityBody {
     private final EsScriptRunner runner;
     private final List<NodeModel> activateEntries;
     private final List<NodeModel> endEntries;
+    private final List<NodeModel> commitEntries;
     private final Map<String, List<NodeModel>> customEvents;
 
     public GraphAbilityBody(EsScriptRunner runner) {
@@ -31,6 +32,7 @@ public final class GraphAbilityBody implements AbilityBody {
         EsScriptGraph graph = runner.graph();
         activateEntries = graph.entriesOf(EsAbilityGraphNodes.OnActivate.class);
         endEntries = graph.entriesOf(EsAbilityGraphNodes.OnEnd.class);
+        commitEntries = graph.entriesOf(EsAbilityGraphNodes.OnCommitExecute.class);
         Map<String, List<NodeModel>> events = new HashMap<>();
         for (NodeModel node : graph.entriesOf(EsLatentNodes.CustomEvent.class)) {
             if (node instanceof ICustomNodeModel custom
@@ -65,6 +67,13 @@ public final class GraphAbilityBody implements AbilityBody {
     public void onEnd(AbilityActivation run, boolean cancelled) {
         if (!endEntries.isEmpty()) {
             runner.execute(run.context(null), endEntries);
+        }
+    }
+
+    @Override
+    public void onCommitExecute(AbilityActivation run) {
+        if (!commitEntries.isEmpty() && run.isRunnable()) {
+            runner.execute(run.context(null), commitEntries);
         }
     }
 

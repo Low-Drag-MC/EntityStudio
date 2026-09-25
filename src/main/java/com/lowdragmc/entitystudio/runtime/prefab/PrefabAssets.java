@@ -247,6 +247,15 @@ public final class PrefabAssets {
             return null;
         }
 
+        /**
+         * A targeting preset (doc 41 §10.6), by reference — Unreal's {@code UTargetingPreset}. ⚠️ One object is
+         * shared by every search made with it, so nothing may change what this answers.
+         */
+        @Nullable
+        default com.lowdragmc.entitystudio.runtime.targeting.TargetingPreset targetingPreset(String ref) {
+            return null;
+        }
+
         /** Human-readable form of a reference, for labels. The raw reference is a fine fallback. */
         default String displayName(String ref) {
             return ref;
@@ -459,6 +468,12 @@ public final class PrefabAssets {
             @Override
             public com.lowdragmc.entitystudio.core.attributes.AttributeSetDef attributeSet(String ref) {
                 return isBlank(ref) ? null : inner.attributeSet(ref);
+            }
+
+            @Nullable
+            @Override
+            public com.lowdragmc.entitystudio.runtime.targeting.TargetingPreset targetingPreset(String ref) {
+                return isBlank(ref) ? null : inner.targetingPreset(ref);
             }
 
             @Nullable

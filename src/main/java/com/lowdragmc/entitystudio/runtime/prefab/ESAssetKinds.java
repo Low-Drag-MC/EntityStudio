@@ -71,6 +71,7 @@ public final class ESAssetKinds {
     public static final String ABILITY_ID = "ability";
     public static final String ATTRIBUTE_SET_ID = "attribute_set";
     public static final String CALCULATION_ID = "calculation";
+    public static final String TARGETING_PRESET_ID = "targeting_preset";
 
     public static final ESAssetKind MESH = register(MESH_ID);
     public static final ESAssetKind MATERIAL = register(MATERIAL_ID);
@@ -106,6 +107,8 @@ public final class ESAssetKinds {
     public static final ESAssetKind ATTRIBUTE_SET = register(ATTRIBUTE_SET_ID);
     /** A damage formula as a graph (doc 33 §4.3) — see {@code CalculationResource}. */
     public static final ESAssetKind CALCULATION = register(CALCULATION_ID);
+    /** A targeting preset — Unreal's {@code UTargetingPreset}; see {@code TargetingPresetResource}. */
+    public static final ESAssetKind TARGETING_PRESET = register(TARGETING_PRESET_ID);
 
     private ESAssetKinds() {
     }

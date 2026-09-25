@@ -219,6 +219,12 @@ class PrefabAssetsGuardTest {
         }
 
         @Override
+        public com.lowdragmc.entitystudio.runtime.targeting.TargetingPreset targetingPreset(String ref) {
+            asked.add("targetingPreset");
+            return null;
+        }
+
+        @Override
         public net.minecraft.nbt.CompoundTag calculation(String ref) {
             asked.add("calculation");
             return null;

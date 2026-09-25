@@ -1,0 +1,484 @@
+package com.lowdragmc.entitystudio.test.gametest;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.ability.AbilityDef;
+import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
+import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
+import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.core.attributes.ModOp;
+import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
+import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.core.effects.EffectContext;
+import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.effects.EffectModifier;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
+import com.lowdragmc.entitystudio.runtime.combat.AttackActions;
+import com.lowdragmc.entitystudio.runtime.combat.AttackInfo;
+import com.lowdragmc.entitystudio.runtime.combat.Hit;
+import com.lowdragmc.entitystudio.runtime.combat.HitEvents;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsAbilityTaskNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsEffectNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsTargetDataNodes;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.DoOnceNode;
+import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Vector2f;
+import org.joml.Vector3f;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
+/**
+ * <b>Hits into abilities</b> (doc 41 §10, C5): target data as a list with a hit per body, an effect context per
+ * body, the wait that hears every hit, the four commit nodes, and Wait Overlap.
+ *
+ * <p>⭐ The gate is {@link #aSwingPaysItsCostOnlyWhenItLands}: an ability that checks its cost to start,
+ * swings, and pays from the hit — a miss costs nothing, three bodies cost once, each body is hurt.
+ */
+@GameTestHolder(EntityStudio.MODID)
+public class AbilityTargetGameTest {
+
+    private static final float EPS = 1e-4f;
+    private static final String ABILITY_REF = "estest:target_ability";
+    private static final String DAMAGE = "estest:target_damage";
+    private static final String COST = "estest:target_cost";
+    private static final String COOLDOWN = "estest:target_cooldown";
+    private static final String MARK = "estest:target_mark";
+    private static final String STAIN = "estest:target_stain";
+    private static final String ON_COOLDOWN = "cooldown.target";
+    private static final String HIT_EVENT = "event.target.hit";
+    private static final String PING = "event.target.ping";
+
+    private static final String MARK_SET = "estest:target_marks";
+    private static final String MARKS = "estest:target_marked";
+
+    static {
+        AttributeSets.define(AttributeSetDef.of(MARK_SET, AttributeDef.atLeast(MARKS, 0f, 0f)));
+    }
+
+    private static EffectDef effect(String ref) {
+        return switch (ref) {
+            case DAMAGE -> EffectDef.instant(DAMAGE, EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f));
+            case COST -> EffectDef.instant(COST, EffectModifier.of(AttributeSets.STAMINA, ModOp.ADD_BASE, -5f));
+            case COOLDOWN -> EffectDef.builder(COOLDOWN).lasting(2f)
+                    .component(new com.lowdragmc.entitystudio.core.effects.EffectComponents.GrantTagsToTarget(
+                            GameplayTagContainer.parse(ON_COOLDOWN)))
+                    .build();
+            case MARK -> EffectDef.instant(MARK, EffectModifier.of(MARKS, ModOp.ADD_BASE, 1f));
+            // lasting, and changing nothing: it is there to be looked at, context and all
+            case STAIN -> EffectDef.builder(STAIN).lasting(30f).build();
+            default -> null;
+        };
+    }
+
+    private record Body(Entity pig, AbilitySystemComponent system, PrefabInstance tree) {
+    }
+
+    /** A pig with an ability system and this file's effects, granted {@code graph} as its ability when given. */
+    private static Body body(GameTestHelper helper, BlockPos at, CompoundTag graph, AbilitySettings settings,
+                             boolean trigger) {
+        var pig = withPlayerHealth(pig(helper, at));
+        AbilityDef ability = graph == null ? null : AbilityDef.of(ABILITY_REF, graph, settings);
+        var assets = withAbilities(withEffects(clipLibrary(ref -> null, ref -> null), AbilityTargetGameTest::effect),
+                ref -> ABILITY_REF.equals(ref) ? ability : null);
+        var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"), assets, root -> {
+            AbilitySystemComponent system = new AbilitySystemComponent();
+            system.setAttributeSets(List.of(AttributeSets.VITALS, AttributeSets.COMBAT, MARK_SET));
+            root.addComponent(system);
+            if (trigger) {
+                ColliderComponent volume = ColliderComponent.withProfile(CollisionProfiles.TRIGGER,
+                        EsShape.sphere(1.5f), true);
+                volume.setGenerateOverlapEvents(true);
+                root.addComponent(volume);
+            }
+        });
+        var root = component.owner();
+        return new Body(pig, root.getComponent(AbilitySystemComponent.class), root.tree());
+    }
+
+    private static Body body(GameTestHelper helper, BlockPos at) {
+        return body(helper, at, null, null, false);
+    }
+
+    private static void ticks(int n, Entity... bodies) {
+        for (int i = 0; i < n; i++) {
+            for (Entity body : bodies) {
+                frameThenTick(body);
+            }
+        }
+    }
+
+    /** A hit by {@code from} on {@code target} at {@code point}, as an attack window makes one. */
+    private static Hit hit(Body from, Entity target, Vec3 point, AttackActions actions) {
+        return Hit.on(target, null, point, new Vector3f(0, 0, 1), false,
+                new AttackInfo(from.pig, from.tree, "Slash", 1, 0, actions, true));
+    }
+
+    private static float marks(Body body) {
+        return body.system.attribute(MARKS);
+    }
+
+    /** ⚠️ Taken away at the end: they stand outside the one-block structure, which the runner does not clear. */
+    private static void gone(Body... bodies) {
+        for (Body body : bodies) {
+            body.pig.discard();
+        }
+    }
+
+    // ---- target data and context ----------------------------------------------------------------
+
+    /**
+     * ⭐⭐ <b>Each body gets its own context, holding its own hit</b> — Unreal's {@code ApplyGameplayEffectSpec}
+     * copies the context per target and writes that entry onto it ({@code GameplayAbilityTargetTypes.cpp:31–66}).
+     *
+     * <p>⚠️ Also the causer: it used to be written as the <b>victim</b> — every area effect credited to the
+     * one it hurt.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void eachBodyGetsItsOwnHitInItsContext(GameTestHelper helper) {
+        buildFloor(helper);
+        Body caster = body(helper, new BlockPos(1, 2, 1));
+        Body a = body(helper, new BlockPos(3, 2, 1));
+        Body b = body(helper, new BlockPos(1, 2, 3));
+        ticks(2, caster.pig, a.pig, b.pig);
+
+        Vec3 onA = a.pig.position().add(0, 0.5, 0);
+        Vec3 onB = b.pig.position().add(0, 0.9, 0);
+        var data = TargetDataHandle.fromHits(List.of(hit(caster, a.pig, onA, new AttackActions()),
+                hit(caster, b.pig, onB, new AttackActions())));
+        assertEq(helper, "two hits are two entries", 2, data.size());
+        int applied = caster.system.applyEffectToTargets(data, effect(STAIN), 1);
+        assertEq(helper, "both took it", 2, applied);
+
+        EffectContext ofA = a.system.effectNamed(STAIN).spec().context();
+        EffectContext ofB = b.system.effectNamed(STAIN).spec().context();
+        assertTrue(helper, "a's context holds a hit on a", ofA.hit() != null && ofA.hit().isOn(a.pig));
+        assertTrue(helper, "b's holds one on b — not a's, not both", ofB.hit() != null && ofB.hit().isOn(b.pig));
+        assertTrue(helper, "each at its own point: " + ofA.hit().impactPoint() + " / " + ofB.hit().impactPoint(),
+                ofA.hit().impactPoint().distanceTo(onA) < 1e-6 && ofB.hit().impactPoint().distanceTo(onB) < 1e-6);
+        assertTrue(helper, "and its origin is its own trace start", ofA.hasOrigin()
+                && ofA.origin().distanceTo(onA) < 1e-6 && ofB.origin().distanceTo(onB) < 1e-6);
+        assertEq(helper, "the caster is the instigator", caster.pig.getId(), ofA.instigatorId());
+        assertEq(helper, "⚠️ and the causer — not the one hurt", caster.pig.getId(), ofA.causerId());
+        assertTrue(helper, "the hit it keeps is the attack's", ofA.hit().isAttack()
+                && "Slash".equals(ofA.hit().window()));
+        gone(caster, a, b);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐⭐ <b>The C5 gate: a swing that pays only when it lands.</b>
+     *
+     * <pre>
+     *   [Activate] → Wait Gameplay Event(hit) ─received→ Apply Gameplay Effect To Target(payload's target data, damage)
+     *                                                    → Do Once → Commit Ability Cost
+     * </pre>
+     *
+     * <p>Activation only checks the cost; nothing is spent until a hit arrives. Three bodies hit by one swing
+     * are three events: the wait answers every one (Unreal's {@code OnlyTriggerOnce = false}), each body is
+     * hurt through its own entry, and the cost goes once.
+     */
+    @GameTest(template = "empty", batch = "c5_gate")
+    @PrefixGameTestTemplate(false)
+    public static void aSwingPaysItsCostOnlyWhenItLands(GameTestHelper helper) {
+        buildFloor(helper);
+        Body caster = body(helper, new BlockPos(1, 2, 1), payOnHitGraph(),
+                AbilitySettings.of(null, null, null, null, null, COST, ""), false);
+        List<Body> struck = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            struck.add(body(helper, new BlockPos(3 + i, 2, 3)));
+        }
+        ticks(2, caster.pig);
+        float stamina = caster.system.attribute(AttributeSets.STAMINA);
+        int handle = caster.system.grantAbility(
+                com.lowdragmc.entitystudio.runtime.ability.GameplayAssets.ability(caster.system, ABILITY_REF), 1);
+        assertTrue(helper, "it can afford the swing and starts", caster.system.tryActivateAbility(handle));
+        ticks(5, caster.pig);
+        assertEq(helper, "⭐ a swing that has hit nothing has cost nothing", stamina,
+                caster.system.attribute(AttributeSets.STAMINA), EPS);
+
+        AttackActions actions = new AttackActions();
+        actions.eventToInstigator = GameplayTag.of(HIT_EVENT);
+        float[] before = new float[struck.size()];
+        for (int i = 0; i < struck.size(); i++) {
+            before[i] = ((LivingEntity) struck.get(i).pig).getHealth();
+            Entity target = struck.get(i).pig;
+            HitEvents.dispatch(hit(caster, target, target.position().add(0, 0.5, 0), actions));
+        }
+        ticks(2, caster.pig);
+
+        assertEq(helper, "⭐ three bodies hit, paid once", stamina - 5f,
+                caster.system.attribute(AttributeSets.STAMINA), EPS);
+        for (int i = 0; i < struck.size(); i++) {
+            float now = ((LivingEntity) struck.get(i).pig).getHealth();
+            assertTrue(helper, "body " + i + " was hurt through its own entry: " + now + " was " + before[i],
+                    now < before[i] - 0.5f);
+        }
+        caster.system.endAbility(handle, false);
+        ticks(1, caster.pig);
+        assertEq(helper, "and the ability ending hands the wait back", 0, caster.system.eventListenerCount());
+        for (Body body : struck) {
+            body.pig.discard();
+        }
+        helper.succeed();
+    }
+
+    private static CompoundTag payOnHitGraph() {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel wait = addNode(model, EsAbilityTaskNodes.WaitGameplayEvent.class, new Vector2f(200, 0));
+        setOption(wait, EsAbilityTaskNodes.WaitGameplayEvent.TAG_OPTION, HIT_EVENT);
+        wire(model, activate, "next", wait, "trigger");
+        NodeModel payload = addNode(model, EsTargetDataNodes.BreakEventData.class, new Vector2f(200, 200));
+        wire(model, wait, "payload", payload, "payload");
+        NodeModel strike = addNode(model, EsAbilityGraphNodes.ApplyEffectToTarget.class, new Vector2f(400, 0));
+        setInputConstant(strike, EsEffectNodes.EFFECT_PIN, DAMAGE);
+        wire(model, wait, "received", strike, "trigger");
+        wire(model, payload, "targetData", strike, "targetData");
+        NodeModel once = addNode(model, DoOnceNode.class, new Vector2f(600, 0));
+        wire(model, strike, "next", once, "in");
+        NodeModel pay = addNode(model, EsAbilityGraphNodes.CommitCost.class, new Vector2f(800, 0));
+        wire(model, once, "out", pay, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * ⭐⭐ <b>A hit event's payload carries the hit in its context</b>: {@code Break Gameplay Event Data} →
+     * {@code Break Effect Context} reads {@code Has Hit Result} true for an attack's event and false for a bare
+     * one — the reading a graph branches a headshot on.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aHitEventsContextCarriesTheHit(GameTestHelper helper) {
+        buildFloor(helper);
+        Body caster = body(helper, new BlockPos(1, 2, 1), contextGraph(),
+                AbilitySettings.of(null, null, null, null, null, "", ""), false);
+        Body target = body(helper, new BlockPos(3, 2, 3));
+        ticks(2, caster.pig);
+        int handle = caster.system.grantAbility(
+                com.lowdragmc.entitystudio.runtime.ability.GameplayAssets.ability(caster.system, ABILITY_REF), 1);
+        assertTrue(helper, "it starts", caster.system.tryActivateAbility(handle));
+        ticks(2, caster.pig);
+
+        caster.system.handleGameplayEvent(GameplayEventData.of(GameplayTag.of(HIT_EVENT)));
+        ticks(1, caster.pig);
+        assertEq(helper, "a bare event has no hit in its context", 0f, marks(caster), EPS);
+
+        AttackActions actions = new AttackActions();
+        actions.eventToInstigator = GameplayTag.of(HIT_EVENT);
+        HitEvents.dispatch(hit(caster, target.pig, target.pig.position().add(0, 0.5, 0), actions));
+        ticks(1, caster.pig);
+        assertEq(helper, "⭐ an attack's event has one", 1f, marks(caster), EPS);
+        caster.system.endAbility(handle, false);
+        gone(caster, target);
+        helper.succeed();
+    }
+
+    /** {@code Activate → Wait(hit) → Branch(Break Effect Context(Break Gameplay Event Data(payload).context).hasHitResult) → mark}. */
+    private static CompoundTag contextGraph() {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel wait = addNode(model, EsAbilityTaskNodes.WaitGameplayEvent.class, new Vector2f(200, 0));
+        setOption(wait, EsAbilityTaskNodes.WaitGameplayEvent.TAG_OPTION, HIT_EVENT);
+        wire(model, activate, "next", wait, "trigger");
+        NodeModel payload = addNode(model, EsTargetDataNodes.BreakEventData.class, new Vector2f(200, 200));
+        wire(model, wait, "payload", payload, "payload");
+        NodeModel context = addNode(model, EsTargetDataNodes.BreakEffectContext.class, new Vector2f(400, 200));
+        wire(model, payload, "context", context, "context");
+        NodeModel branch = addNode(model,
+                com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(600, 0));
+        wire(model, wait, "received", branch, "in");
+        wire(model, context, "hasHitResult", branch, "cond");
+        NodeModel mark = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(800, 0));
+        setInputConstant(mark, EsEffectNodes.EFFECT_PIN, MARK);
+        wire(model, branch, "trueExec", mark, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    // ---- the wait ----------------------------------------------------------------------------------
+
+    /**
+     * ⭐⭐ <b>Unreal's two defaults.</b> It keeps answering ({@code OnlyTriggerOnce = false}) and hears the tag
+     * itself only ({@code OnlyMatchExact = true}); both turned over, it hears a child tag once and stops.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aWaitHearsEveryEventOfItsOwnTagByDefault(GameTestHelper helper) {
+        buildFloor(helper);
+        Body plain = body(helper, new BlockPos(1, 2, 1), waitGraph(false, true), AbilitySettings.of(
+                null, null, null, null, null, "", ""), false);
+        Body turned = body(helper, new BlockPos(3, 2, 3), waitGraph(true, false), AbilitySettings.of(
+                null, null, null, null, null, "", ""), false);
+        ticks(2, plain.pig, turned.pig);
+        for (Body body : List.of(plain, turned)) {
+            int handle = body.system.grantAbility(com.lowdragmc.entitystudio.runtime.ability.GameplayAssets
+                    .ability(body.system, ABILITY_REF), 1);
+            assertTrue(helper, "it starts", body.system.tryActivateAbility(handle));
+        }
+        ticks(2, plain.pig, turned.pig);
+
+        for (Body body : List.of(plain, turned)) {
+            body.system.handleGameplayEvent(GameplayEventData.of(GameplayTag.of(PING)));
+            body.system.handleGameplayEvent(GameplayEventData.of(GameplayTag.of(PING + ".child")));
+            body.system.handleGameplayEvent(GameplayEventData.of(GameplayTag.of(PING)));
+        }
+        ticks(2, plain.pig, turned.pig);
+        assertEq(helper, "⭐ the default wait answered both of its own, and not the child", 2f, marks(plain), EPS);
+        assertEq(helper, "the turned-over one heard the child too — and only the first event", 1f, marks(turned), EPS);
+        gone(plain, turned);
+        helper.succeed();
+    }
+
+    private static CompoundTag waitGraph(boolean once, boolean exact) {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel wait = addNode(model, EsAbilityTaskNodes.WaitGameplayEvent.class, new Vector2f(200, 0));
+        setOption(wait, EsAbilityTaskNodes.WaitGameplayEvent.TAG_OPTION, PING);
+        setInputConstant(wait, "onlyTriggerOnce", once);
+        setInputConstant(wait, "onlyMatchExact", exact);
+        wire(model, activate, "next", wait, "trigger");
+        NodeModel mark = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(400, 0));
+        setInputConstant(mark, EsEffectNodes.EFFECT_PIN, MARK);
+        wire(model, wait, "received", mark, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    // ---- commit ----------------------------------------------------------------------------------
+
+    /**
+     * ⭐⭐ <b>The commit, in parts and whole</b> — Unreal's {@code CommitAbilityCost} / {@code CommitAbilityCooldown}
+     * alone, and {@code CommitAbility}: cooldown, then cost, then {@code Event Commit Execute}, then the
+     * body's committed listeners.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theCommitNodesPayWhatTheySay(GameTestHelper helper) {
+        buildFloor(helper);
+        Body body = body(helper, new BlockPos(1, 2, 1), commitGraph(),
+                AbilitySettings.of(null, null, null, null, null, COST, COOLDOWN), false);
+        ticks(2, body.pig);
+        int handle = body.system.grantAbility(com.lowdragmc.entitystudio.runtime.ability.GameplayAssets
+                .ability(body.system, ABILITY_REF), 1);
+        List<String> heard = new ArrayList<>();
+        Runnable stop = body.system.onAbilityCommitted(spec -> heard.add(spec.def().id()));
+        float stamina = body.system.attribute(AttributeSets.STAMINA);
+
+        assertTrue(helper, "the cost alone", body.system.commitAbilityCost(handle, false));
+        assertEq(helper, "is five stamina", stamina - 5f, body.system.attribute(AttributeSets.STAMINA), EPS);
+        assertTrue(helper, "and no cooldown", body.system.checkAbilityCooldown(handle));
+        assertEq(helper, "and told nobody, not having been asked to", 0, heard.size());
+
+        assertTrue(helper, "the cooldown alone", body.system.commitAbilityCooldown(handle, true, false));
+        assertTrue(helper, "is on", !body.system.checkAbilityCooldown(handle));
+        assertEq(helper, "told the listeners", 1, heard.size());
+        assertTrue(helper, "a second is refused", !body.system.commitAbilityCooldown(handle, false, false));
+        assertTrue(helper, "unless forced", body.system.commitAbilityCooldown(handle, false, true));
+
+        ticks(45, body.pig);   // the 2 s cooldown runs out
+        assertTrue(helper, "the ability starts", body.system.tryActivateAbility(handle));
+        ticks(2, body.pig);
+        assertEq(helper, "⭐ its whole commit ran Event Commit Execute", 1f, marks(body), EPS);
+        assertEq(helper, "and paid", stamina - 10f, body.system.attribute(AttributeSets.STAMINA), EPS);
+        assertEq(helper, "and told the listeners", 2, heard.size());
+
+        body.system.attributes().setBase(AttributeSets.STAMINA, 2f);
+        assertTrue(helper, "⭐ Check Ability Cost says it cannot pay", !body.system.checkAbilityCost(handle));
+        assertTrue(helper, "and Commit Ability Cost refuses — nothing spent",
+                !body.system.commitAbilityCost(handle, true) && body.system.attribute(AttributeSets.STAMINA) == 2f);
+        assertEq(helper, "⚠️ having told the listeners first, as Unreal does", 3, heard.size());
+        stop.run();
+        gone(body);
+        helper.succeed();
+    }
+
+    private static CompoundTag commitGraph() {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel commit = addNode(model, EsAbilityGraphNodes.Commit.class, new Vector2f(200, 0));
+        wire(model, activate, "next", commit, "trigger");
+        NodeModel executed = addNode(model, EsAbilityGraphNodes.OnCommitExecute.class, new Vector2f(0, 300));
+        NodeModel mark = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(200, 300));
+        setInputConstant(mark, EsEffectNodes.EFFECT_PIN, MARK);
+        wire(model, executed, "next", mark, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    // ---- wait overlap ------------------------------------------------------------------------------
+
+    /**
+     * ⭐⭐ <b>Wait Overlap waits for an overlap</b> — deliberately not Unreal's, which binds blocking hits and
+     * says so in its header. A pig walking into the body's trigger resumes it once, handing the pig over as
+     * one entry.
+     */
+    @GameTest(template = "empty", batch = "c5_wait_overlap")
+    @PrefixGameTestTemplate(false)
+    public static void waitOverlapHandsOverWhatWalkedIn(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        buildFloor(helper);
+        Body body = body(helper, new BlockPos(4, 2, 4), overlapGraph(),
+                AbilitySettings.of(null, null, null, null, null, "", ""), true);
+        Entity visitor = pig(helper, new BlockPos(11, 2, 11));
+        ticks(3, body.pig, visitor);
+        int handle = body.system.grantAbility(com.lowdragmc.entitystudio.runtime.ability.GameplayAssets
+                .ability(body.system, ABILITY_REF), 1);
+        assertTrue(helper, "it starts", body.system.tryActivateAbility(handle));
+        ticks(3, body.pig, visitor);
+        assertEq(helper, "nothing has come near", 0f, marks(body), EPS);
+
+        visitor.moveTo(body.pig.getX(), body.pig.getY(), body.pig.getZ());
+        ticks(3, body.pig, visitor);
+        visitor.moveTo(body.pig.getX() + 7, body.pig.getY(), body.pig.getZ() + 7);
+        ticks(3, body.pig, visitor);
+        visitor.moveTo(body.pig.getX(), body.pig.getY(), body.pig.getZ());
+        ticks(3, body.pig, visitor);
+        assertEq(helper, "⭐ it answered the first time, once — the wait is over after it", 1f, marks(body), EPS);
+        // ⚠️ Gone before the next batch lays its triggers on this spot: a pig left standing outside the
+        // structure is not cleared, and the next batch's trigger would meet it
+        visitor.discard();
+        body.pig.discard();
+        helper.succeed();
+    }
+
+    /** {@code Activate → Wait Overlap → Apply Effect(mark)} — the mark counts the answers. */
+    private static CompoundTag overlapGraph() {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel wait = addNode(model, EsAbilityTaskNodes.WaitOverlap.class, new Vector2f(200, 0));
+        wire(model, activate, "next", wait, "trigger");
+        NodeModel mark = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(400, 0));
+        setInputConstant(mark, EsEffectNodes.EFFECT_PIN, MARK);
+        wire(model, wait, "onOverlap", mark, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+}

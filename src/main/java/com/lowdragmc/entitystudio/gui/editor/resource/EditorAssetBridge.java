@@ -231,6 +231,13 @@ public final class EditorAssetBridge {
 
         @Nullable
         @Override
+        public com.lowdragmc.entitystudio.runtime.targeting.TargetingPreset targetingPreset(String ref) {
+            ensureLibrary();
+            return AssetLookup.findByRef(TargetingPresetResource.INSTANCE, ref);
+        }
+
+        @Nullable
+        @Override
         public InputContextDef inputContext(String ref) {
             ensureLibrary();
             return AssetLookup.findByRef(InputContextResource.INSTANCE, ref);
@@ -343,6 +350,8 @@ public final class EditorAssetBridge {
                 ref -> Icons.LEFT_CLICK);
         AssetPickers.register(ESAssetKinds.INPUT_CONTEXT, InputContextResource.INSTANCE, InputContextDef.class,
                 ref -> Icons.WIDGET_SETTING);
+        AssetPickers.register(ESAssetKinds.TARGETING_PRESET, TargetingPresetResource.INSTANCE,
+                com.lowdragmc.entitystudio.runtime.targeting.TargetingPreset.class, ref -> Icons.FILTER);
         AssetPickers.register(ESAssetKinds.SCRIPT, ScriptResource.INSTANCE, CompoundTag.class, ref -> Icons.NODE);
         AssetPickers.register(ESAssetKinds.MONTAGE, MontageResource.INSTANCE,
                 Montage.class, ref -> Icons.FILE);

@@ -1,15 +1,26 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
+import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
+import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.GameplayAssets;
+import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
+import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
 import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
+import com.lowdragmc.kilagraph.graph.core.InputPort;
 import com.lowdragmc.kilagraph.graph.core.OutputPort;
 import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * <b>The nodes only an ability has</b> — the entries an activation is run from, and the calls that
@@ -160,6 +171,174 @@ public final class EsAbilityGraphNodes {
     }
 
     /**
+     * <b>Event Commit Execute</b> — Unreal's {@code K2_CommitExecute}: runs when a whole
+     * {@code Commit Ability} went through, after the cooldown and the cost were applied.
+     *
+     * <p>⚠️ Not after {@code Commit Ability Cost} or {@code Commit Ability Cooldown} alone — Unreal calls it
+     * from {@code CommitAbility} only ({@code GameplayAbility.cpp:600–603}).
+     */
+    @NodeAttribute(name = "es_ability_on_commit_execute", group = GROUP, graphTypes = EsAbilityGraph.class)
+    public static class OnCommitExecute extends AnnotatedNode {
+        @ExecOutputPort
+        public ExecutionFlow next;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * <b>Commit Ability Cost</b> — Unreal's {@code K2_CommitAbilityCost}: spends the cost alone, the
+     * cooldown left for later or never.
+     *
+     * <p>What "the mana goes when the blow lands" is made of: activation <b>checks</b> the cost, the ability
+     * swings, and this runs from the hit — a swing that misses costs nothing. {@code committed} is false
+     * when the body can no longer pay, and then nothing was spent.
+     */
+    @NodeAttribute(name = "es_ability_commit_cost", group = GROUP, graphTypes = EsAbilityGraph.class)
+    public static class CommitCost extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+        /** Tell the body's committed listeners — before the check, as Unreal does. */
+        @InputPort
+        public boolean broadcastCommitEvent = false;
+        @OutputPort
+        public boolean committed;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            AbilityActivation activation = activationOf(ctx);
+            Boolean broadcast = ctx.getInput("broadcastCommitEvent", Boolean.class, false);
+            ctx.setOutput("committed", activation != null && activation.system().commitAbilityCost(
+                    activation.spec().handle(), broadcast != null && broadcast));
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * <b>Commit Ability Cooldown</b> — Unreal's {@code K2_CommitAbilityCooldown}: starts the cooldown
+     * alone; {@code forceCooldown} starts it even over one already running.
+     */
+    @NodeAttribute(name = "es_ability_commit_cooldown", group = GROUP, graphTypes = EsAbilityGraph.class)
+    public static class CommitCooldown extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+        @InputPort
+        public boolean broadcastCommitEvent = false;
+        @InputPort
+        public boolean forceCooldown = false;
+        @OutputPort
+        public boolean committed;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            AbilityActivation activation = activationOf(ctx);
+            Boolean broadcast = ctx.getInput("broadcastCommitEvent", Boolean.class, false);
+            Boolean force = ctx.getInput("forceCooldown", Boolean.class, false);
+            ctx.setOutput("committed", activation != null && activation.system().commitAbilityCooldown(
+                    activation.spec().handle(), broadcast != null && broadcast, force != null && force));
+            ctx.flow("next");
+        }
+    }
+
+    /** <b>Check Ability Cost</b> — Unreal's {@code K2_CheckAbilityCost}: whether the body could pay now. */
+    @NodeAttribute(name = "es_ability_check_cost", group = GROUP, graphTypes = EsAbilityGraph.class)
+    public static class CheckCost extends AnnotatedNode {
+        @OutputPort
+        public boolean canPay;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            AbilityActivation activation = activationOf(ctx);
+            ctx.setOutput("canPay", activation != null
+                    && activation.system().checkAbilityCost(activation.spec().handle()));
+        }
+    }
+
+    /**
+     * <b>Check Ability Cooldown</b> — Unreal's {@code K2_CheckAbilityCooldown}: true when it is
+     * <b>not</b> cooling down.
+     */
+    @NodeAttribute(name = "es_ability_check_cooldown", group = GROUP, graphTypes = EsAbilityGraph.class)
+    public static class CheckCooldown extends AnnotatedNode {
+        @OutputPort
+        public boolean ready;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            AbilityActivation activation = activationOf(ctx);
+            ctx.setOutput("ready", activation != null
+                    && activation.system().checkAbilityCooldown(activation.spec().handle()));
+        }
+    }
+
+    /**
+     * <b>Apply Gameplay Effect To Target</b> — Unreal's {@code BP_ApplyGameplayEffectToTarget}: one effect
+     * on every body the target data names, from this ability.
+     *
+     * <p>Each body gets its own context carrying its own entry — its hit, its origin — so a hit event's
+     * target data wired straight in gives the calculation the part that body was struck in
+     * ({@link AbilitySystemComponent#applyEffectToTargets}). The context names this ability and its level.
+     */
+    @NodeAttribute(name = "es_ability_apply_effect_to_target", group = GROUP, graphTypes = EsAbilityGraph.class)
+    public static class ApplyEffectToTarget extends AnnotatedNode {
+
+        @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            EsEffectNodes.defineEffectPin(ctx);
+        }
+
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+        @InputPort
+        public TargetDataHandle targetData;
+        /** Unreal's {@code GameplayEffectLevel}. */
+        @InputPort
+        public int level = 1;
+        @InputPort
+        public int stacks = 1;
+        /** One per body that has an ability system and took it — Unreal's return value. */
+        @OutputPort
+        public List<Integer> handles;
+        /** How many bodies took it, those without an ability system included. */
+        @OutputPort
+        public int applied;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            AbilityActivation activation = activationOf(ctx);
+            List<Integer> handles = new ArrayList<>(2);
+            int applied = 0;
+            TargetDataHandle targets = ctx.getInput("targetData", TargetDataHandle.class, null);
+            String ref = ctx.getInput(EsEffectNodes.EFFECT_PIN, String.class, "");
+            if (activation != null && targets != null && ref != null && !ref.isEmpty()) {
+                AbilitySystemComponent system = activation.system();
+                EffectDef effect = GameplayAssets.effect(system, ref);
+                if (effect == null) {
+                    ESRpc.warnOnce("apply-to-target-missing:" + ref,
+                            "Apply Gameplay Effect To Target found no effect at '{}'", ref);
+                } else {
+                    Integer level = ctx.getInput("level", Integer.class, 1);
+                    Integer stacks = ctx.getInput("stacks", Integer.class, 1);
+                    applied = system.applyEffectToTargets(targets, effect, level == null ? 1 : level,
+                            stacks == null ? 1 : stacks,
+                            EsEffectNodes.contextFrom(system, EsScriptEnv.contextOf(ctx)), handles);
+                }
+            }
+            ctx.setOutput("handles", handles);
+            ctx.setOutput("applied", applied);
+            ctx.flow("next");
+        }
+    }
+
+    /**
      * <b>End Ability</b> — the ability says it is finished. Unreal's {@code EndAbility}.
      *
      * <p>⚠️ Not the same node as the script's {@code End Ability}, which ends an ability <i>named</i>
@@ -249,11 +428,15 @@ public final class EsAbilityGraphNodes {
         public net.minecraft.world.entity.Entity instigator;
         @OutputPort
         public net.minecraft.world.entity.Entity target;
+        /** All of it — Unreal's {@code TriggerEventData}; {@code Break Gameplay Event Data} reads the rest. */
+        @OutputPort
+        public GameplayEventData payload;
 
         @Override
         public void evaluate(EvalContext ctx) {
             AbilityActivation activation = activationOf(ctx);
             var event = activation == null ? null : activation.event();
+            ctx.setOutput("payload", event);
             ctx.setOutput("triggered", event != null);
             ctx.setOutput("tag", event == null ? "" : event.tag().name());
             ctx.setOutput("magnitude", event == null ? 0f : event.magnitude());

@@ -327,7 +327,9 @@ public class HitEffectGameTest {
         assertTrue(helper, "from the attacker", event.instigator() == attacker.pig);
         assertTrue(helper, "on the victim", event.target() == victim.pig);
         assertTrue(helper, "tagged as the blow was", event.instigatorTags().hasTag(HEAVY));
-        assertTrue(helper, "carrying the hit", event.targetData() != null && event.targetData().hit() != null);
+        assertEq(helper, "carrying the hit as one entry", 1, event.targetData().size());
+        assertTrue(helper, "a hit on the victim", event.targetData().hit(0) != null
+                && event.targetData().containsActor(0, victim.pig));
         assertTrue(helper, "and the attacker's copy is the same blow", landed.getFirst().instigatorTags().hasTag(HEAVY));
         helper.succeed();
     }

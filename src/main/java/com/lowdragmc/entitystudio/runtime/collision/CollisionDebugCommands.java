@@ -46,6 +46,17 @@ public final class CollisionDebugCommands {
                                     false);
                             return 1;
                         }))
+                // Unreal's ts.debug.PrintTargetingDebugToLog: every finished search, task by task, in the log
+                .then(Commands.literal("targetinglog")
+                        .executes(context -> {
+                            boolean on = !com.lowdragmc.entitystudio.runtime.targeting.Targeting.logResults;
+                            com.lowdragmc.entitystudio.runtime.targeting.Targeting.logResults = on;
+                            context.getSource().sendSuccess(() -> Component.literal(on
+                                    ? "every targeting search is written to the log — draw its queries with "
+                                    + "tracetag " + com.lowdragmc.entitystudio.runtime.targeting.Targeting.TRACE_TAG
+                                    : "targeting searches are no longer logged"), false);
+                            return 1;
+                        }))
                 .then(Commands.literal("stats")
                         .executes(context -> {
                             var lines = CollisionStats.report();

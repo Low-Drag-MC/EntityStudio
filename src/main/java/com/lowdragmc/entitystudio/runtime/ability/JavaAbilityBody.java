@@ -39,6 +39,11 @@ public final class JavaAbilityBody implements AbilityBody {
      * asking and discarding the answer. {@link AbilityBody#onEvent} says why that asymmetry stays.
      */
     @Override
+    public void onCommitExecute(AbilityActivation run) {
+        ability.onCommitExecute(run);
+    }
+
+    @Override
     public boolean onEvent(AbilityActivation run, String name, Map<String, Object> args) {
         return run.isRunnable() && ability.onEvent(run, name, args);
     }
