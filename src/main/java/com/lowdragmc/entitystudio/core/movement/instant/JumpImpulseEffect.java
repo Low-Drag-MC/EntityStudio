@@ -43,11 +43,12 @@ public final class JumpImpulseEffect extends InstantMoveEffect {
     public float upwardsSpeed;
 
     /**
-     * Which mode a jumping body belongs in — Unreal's {@code AirMovementModeName}, which it reads
-     * off the shared settings for the same reason this is a field: a mover whose air mode is not
-     * the stock one (a glider, a swimmer surfacing) still has to be able to jump.
+     * Which mode a jumping body belongs in, or blank for the mover's own — Unreal's: it reads
+     * {@code AirMovementModeName} off the shared settings, so a mover whose air mode is not the stock
+     * one (a glider, a swimmer surfacing) jumps into its own. Named here only to send one body
+     * somewhere other than its settings say.
      */
-    public String airMode = MovementModes.FALLING;
+    public String airMode = "";
 
     public JumpImpulseEffect() {
     }
@@ -58,7 +59,7 @@ public final class JumpImpulseEffect extends InstantMoveEffect {
         return effect;
     }
 
-    /** Sends it into a mode other than the stock air one. Blank leaves the mode alone. */
+    /** Sends it into a mode other than the mover's own air mode. Blank is the mover's own. */
     public JumpImpulseEffect into(String airMode) {
         this.airMode = airMode == null ? "" : airMode;
         return this;
@@ -73,8 +74,13 @@ public final class JumpImpulseEffect extends InstantMoveEffect {
     public boolean apply(MoveState state, Context context) {
         // ⚠️ The mode FIRST, as Unreal writes it first: the velocity below means nothing to a
         // walking mode, which zeroes it on the same tick before anything moves.
-        if (!airMode.isEmpty()) {
-            state.modeId = airMode;
+        String mode = !airMode.isEmpty() ? airMode
+                : context != null ? context.settings().airMode() : MovementModes.FALLING;
+        // ⚠️ Only a mode the body has — what Unreal's state machine checks before it takes one
+        // (MovementModeStateMachine.cpp:166-173). Written blind, a body without it was in no mode at
+        // all, and the solver skips every tick of that: a jump that froze the body where it stood.
+        if (context == null || context.hasMode(mode)) {
+            state.modeId = mode;
         }
         // ⭐ Up is the body's (doc 43) — Unreal's `v - v.ProjectOnToNormal(Up) + Up * UpwardsSpeed`
         // (BasicInstantMovementEffects.cpp:218-261). With the world's up, that is setting y.
@@ -84,6 +90,10 @@ public final class JumpImpulseEffect extends InstantMoveEffect {
         } else {
             float along = state.velocity.dot(up);
             state.velocity.fma(upwardsSpeed - along, up);
+        }
+        // ...and the platform it leaves, whose velocity it keeps (:224-226, 246)
+        if (context != null) {
+            state.velocity.add(context.env().baseVelocity);
         }
         return true;
     }

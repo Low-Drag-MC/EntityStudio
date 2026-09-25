@@ -90,19 +90,20 @@ public final class MoveSolver {
         int changes = 0;
         /** Which pass of the loop this is — Unreal's SubStepCount, which bFirstSubStepOnly reads. */
         int slice = 0;
-        /** Whether this tick's based-movement carry has been spent — see where it is applied. */
-        boolean carried = false;
         // Every sweep below goes through this, so the state's location stays true across a sliced
         // tick — which the plane constraint reads. See LocationTracker.
         MoveExecutor tracked = scratch.tracker.begin(executor, state);
 
         // ⭐ The platform's turn, before anything else looks at the facing. A body carried by a
         // rotating base is turned by it — Unreal does this to the component's quaternion in
-        // ApplyMovementBaseChange — and the velocity turns with it, so a rider walking across a
-        // turning boat keeps walking across the boat instead of off the side of it.
+        // ApplyMovementBaseChange (BasedMovementUtils.cpp:331-349).
         //
-        // ⚠️ Before the loop and once, not per slice, for the same reason the carry below is: the
-        // whole tick's turn happened once, whatever the tick is divided into.
+        // ⚠️ The facing only. Unreal keeps the world velocity while it carries a body ("keep same
+        // velocity", :519-524), and so does this now; turning it too was ours. A rider walking across
+        // a turning deck is walked by its own input, which already points where it means to go.
+        //
+        // ⚠️ Before the loop and once, not per slice: the whole tick's turn happened once, whatever
+        // the tick is divided into.
         //
         // ⚠️ It is applied to the body's facing rather than proposed as an angular velocity,
         // because it is not something the body did: a turn generator that finds itself pointing
@@ -111,7 +112,27 @@ public final class MoveSolver {
         // is its target — which is also exactly right.
         if (env.baseCarryYaw != 0f) {
             state.yaw = MovementUtils.wrapDegrees(state.yaw + env.baseCarryYaw);
-            MovementUtils.rotateYaw(state.velocity, env.baseCarryYaw);
+        }
+
+        // ⭐ Carried by whatever the body is standing on, in a sweep of its own before the modes run —
+        // Unreal's ApplyMovementBaseChange, which moves a based body out of band from the
+        // simulation and sweeps "in case the base movement pushes us into an obstacle... we need to
+        // get scraped off" (BasedMovementUtils.cpp:354-360).
+        //
+        // ⚠️⚠️ A sweep of its own, and not folded into the mode's step as it was: what a mode sweeps
+        // it reads back as its own movement. A rider walking against a platform's travel that
+        // brushed a wall took the combined displacement for its walk and turned its velocity round
+        // to match — the platform's speed, the wrong way.
+        //
+        // ⚠️ Along the plane, for a constrained body: the constraint is absolute, and a plane a
+        // platform can carry you off is not one.
+        if (env.baseCarry.lengthSquared() > 0f) {
+            scratch.carry.set(env.baseCarry);
+            if (constrained) {
+                MovementUtils.projectOntoPlane(scratch.carry, plane.planeConstraintNormal);
+            }
+            scratch.sweep.reset();
+            tracked.sweep(scratch.carry, env.up, scratch.sweep);
         }
 
         while (remaining > 1e-6f && changes <= MAX_MODE_CHANGES) {
@@ -264,30 +285,9 @@ public final class MoveSolver {
                 intoFrame(state, scratch, up, turned, true);
             }
 
-            // ⭐ Carried by whatever the body is standing on — Unreal's based movement, folded into
-            // the step so it is swept like everything else rather than teleported before it.
-            //
-            // ⚠️ Into the DELTA and not the velocity: step off a moving platform and you drop where
-            // you were rather than being flung, because the platform was moving you and you were
-            // not moving. Unreal leaves Velocity alone here for the same reason.
-            //
-            // ⚠️⚠️⚠️ ONCE per tick, on the first slice that actually runs — not once per slice.
-            // A slice's dt is all the time that is LEFT, and a mode that hands some of it back has
-            // already been given the whole of it: on a tick where a mode hands over half way the
-            // slices' dts sum to MORE than the tick, so anything spent per slice is over-applied —
-            // on exactly the ticks something interesting happened (stepping off a ledge, entering
-            // water), which is the kind of error that reads as a twitch and gets blamed on the
-            // animation.
-            if (!carried && env.baseCarry.lengthSquared() > 0f) {
-                scratch.proposed.delta.add(MovementUtils.worldToLocal(up, scratch.carry.set(env.baseCarry)));
-                carried = true;
-            }
-
             // ⭐ The plane, on what is about to be executed — Unreal's ConstrainDirectionToPlane
             // and SnapUpdatedComponentToPlane, both of them, here.
             //
-            // ⚠️ After the carry, so a constrained body is not carried off its plane by a platform:
-            // the constraint is absolute, and a plane something can push you out of is not one.
             // ⚠️ AFTER everything that proposes motion, so a layered move, a mode and a finish
             // velocity are all constrained alike; a constraint applied before the merge would be
             // one any override could step straight out of.

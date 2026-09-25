@@ -260,9 +260,8 @@ MUTATIONS = [
     (MULTI_JUMP_TESTS,
      "an overriding jump drops the run it was taken at",
      MULTI_JUMP,
-     "            case OVERRIDE_VELOCITY, OVERRIDE_ALL -> out.velocity.set(state.velocity.x, upwardsSpeed,\n"
-     "                    state.velocity.z);\n",
-     "            case OVERRIDE_VELOCITY, OVERRIDE_ALL -> out.velocity.set(0f, upwardsSpeed, 0f);\n"),
+     "                out.velocity.set(state.velocity.x, upwardsSpeed, state.velocity.z);\n",
+     "                out.velocity.set(0f, upwardsSpeed, 0f);\n"),
 
     (MULTI_JUMP_TESTS,
      "a jump does not ask for the air mode",

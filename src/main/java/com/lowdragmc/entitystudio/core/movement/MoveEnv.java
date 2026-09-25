@@ -269,29 +269,40 @@ public final class MoveEnv {
      * more than the tick and anything scaled by one is over-applied on precisely the ticks something
      * interesting happened.
      *
-     * <h2>⭐ Carried into the step, not applied as a teleport before it</h2>
+     * <h2>⭐ Swept on its own, before the modes run</h2>
      *
-     * <p>It is added to the step the body is about to take, so it goes through the same sweep as
-     * everything else: a rider carried into a wall is stopped by the wall, rather than placed
-     * inside it.
+     * <p>As Unreal moves a based body, in a sweep of its own: a rider carried into a wall is scraped
+     * off it rather than placed inside it, and what a mode sweeps and reads back as its own movement
+     * is only its own.
      *
-     * <h2>⚠️ It is not added to the body's velocity, and that is the behaviour</h2>
+     * <h2>⚠️ Not the body's velocity while it is carried</h2>
      *
-     * <p>Step off a moving platform and you drop where you were, not flung — because the platform
-     * was moving you, you were not moving. Unreal is the same: based movement moves the component
-     * and leaves {@code Velocity} alone. It is also what keeps a rider's own walking speed the speed
-     * it walks <i>across the platform</i>.
+     * <p>A rider's velocity is its own — the speed it walks <i>across</i> the deck — and being carried
+     * leaves it alone, as Unreal's based movement does ("keep same velocity",
+     * {@code BasedMovementUtils.cpp:519-524}). What the body takes with it when it <b>leaves</b> is
+     * {@link #baseVelocity}.
      */
     public final org.joml.Vector3f baseCarry = new org.joml.Vector3f();
 
     /**
+     * <b>How fast what the body stands on is carrying it</b>, blocks per second, world space —
+     * Unreal's {@code GetMovementBaseVelocityAtPoint} at the body: {@link #baseCarry} over the tick.
+     *
+     * <p>What a body leaving the platform keeps. A jump off it adds this — Unreal's three jumps all do
+     * ({@code BasicInstantMovementEffects.cpp:224-246}, {@code BasicLayeredMoves.cpp:201-204},
+     * {@code MultiJumpLayeredMove.cpp:146-149}) — and so does walking off its edge, "so we carry
+     * momentum" ({@code WalkingMode.cpp:393-402}). Zero while nothing carries the body, and while
+     * resimulating: a replay does not ask the world where its platforms were.
+     */
+    public final org.joml.Vector3f baseVelocity = new org.joml.Vector3f();
+
+    /**
      * How far the platform has turned this tick, degrees — zero when nothing is turning this body.
      *
-     * <p>Applied to the body's facing <b>and to its velocity</b>: a rider walking forward across a
-     * turning boat keeps walking across the boat, not off the side of it. Unreal's
-     * {@code bIgnoreBaseRotation} is what suppresses this half while leaving {@link #baseCarry}
-     * alone, which is the honest division — a rider that does not turn with a carousel is still
-     * carried around it.
+     * <p>Applied to the body's facing only: Unreal turns the component and keeps the world velocity
+     * ({@code BasedMovementUtils.cpp:331-349, 519-524}). Its {@code bIgnoreBaseRotation} is what
+     * suppresses this while leaving {@link #baseCarry} alone, which is the honest division — a rider
+     * that does not turn with a carousel is still carried around it.
      */
     public float baseCarryYaw;
 
@@ -318,6 +329,7 @@ public final class MoveEnv {
 
     public void reset() {
         baseCarry.zero();
+        baseVelocity.zero();
         baseCarryYaw = 0f;
         gravity = VANILLA_GRAVITY;
         descentGravity = VANILLA_GRAVITY;
@@ -364,6 +376,7 @@ public final class MoveEnv {
 
     public void copyFrom(MoveEnv other) {
         baseCarry.set(other.baseCarry);
+        baseVelocity.set(other.baseVelocity);
         baseCarryYaw = other.baseCarryYaw;
         assets = other.assets;
         montages = other.montages;

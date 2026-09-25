@@ -96,6 +96,24 @@ class JumpMovesTest {
         assertEquals(0f, out.velocity.y, 1e-6f);
     }
 
+    /**
+     * ⭐ A launch off a moving platform keeps the platform's velocity, as Unreal's does
+     * ({@code BasicLayeredMoves.cpp:199-204}). This used to say we had no movement base to take it
+     * from — true once, and not for a long time.
+     */
+    @Test
+    void aJumpImpulseKeepsThePlatformsVelocity() {
+        state.velocity.set(3f, 0f, 0f);
+        env.baseVelocity.set(6f, 0f, -1f);
+        LayeredMoveGroup group = new LayeredMoveGroup();
+        group.add(JumpImpulseMove.of(9f, 0f));
+
+        assertEquals(MoveMixMode.OVERRIDE_VELOCITY, generate(group, 0.05f));
+        assertEquals(9f, out.velocity.x, 1e-6f, "its own run and the deck's");
+        assertEquals(9f, out.velocity.y, 1e-6f);
+        assertEquals(-1f, out.velocity.z, 1e-6f);
+    }
+
     // ---- JumpToMove ----
 
     /**

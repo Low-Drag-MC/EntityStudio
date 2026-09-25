@@ -85,6 +85,12 @@ public final class MovePredictor {
         // tests the floor itself on entry for the same reason.
         scratch.env.copyFrom(env);
         scratch.env.blackboard.invalidateAll();
+        // ⚠️ The platform's travel and turn are one TICK's, and a step here lasts `dt`: every step
+        // was carried a whole tick's worth, so a trajectory stepped at twice the tick left the rider
+        // half as far along the deck as it would be
+        float perTick = input.dt > 1e-6f ? dt / input.dt : 1f;
+        scratch.env.baseCarry.mul(perTick);
+        scratch.env.baseCarryYaw *= perTick;
 
         // ⚠️ The ROLLBACK board, by contrast, is the live one — shared by copyFrom — and is told a
         // prediction is running, so the predicted steps read the live values and write into its

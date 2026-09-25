@@ -259,6 +259,11 @@ public class WalkingMode implements MovementMode {
         // until the next one — and there is no floor to remember
         legs.grounded = false;
         env.blackboard.invalidate(CommonBlackboard.LAST_FLOOR_RESULT);
+        // ...keeping the velocity of a platform it walked off, "so we carry momentum" — Unreal's
+        // walking, WalkingMode.cpp:393-402. In the body's frame, as the mode's velocity is
+        if (env.baseVelocity.lengthSquared() > 0f) {
+            state.velocity.add(MovementUtils.worldToLocal(env.up, new org.joml.Vector3f(env.baseVelocity)));
+        }
         proposed.requestMode(settings.airMode(), 0f);
     }
 }

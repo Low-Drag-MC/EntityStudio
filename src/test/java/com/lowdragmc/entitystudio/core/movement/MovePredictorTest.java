@@ -219,4 +219,28 @@ class MovePredictorTest {
     void anEmptyTrajectoryReadsZero() {
         assertEquals(new Vector3f(), new MoveTrajectory(4).offsetAt(1f, new Vector3f()));
     }
+
+    /**
+     * ⚠️ A platform carries a body by so much per <b>tick</b>, and a prediction stepped at another
+     * length is carried by as much of that as each step lasts. Every step used to take a whole tick's
+     * worth, so a rider predicted in steps of two ticks was placed half as far along the deck as it
+     * would be — and in steps of half a tick, twice.
+     */
+    @Test
+    void aStepOfAnotherLengthIsCarriedByAsMuchAsItLasts() {
+        MoveState rider = new MoveState();
+        rider.modeId = MovementModes.FALLING;
+        MoveInput input = new MoveInput();
+        input.dt = DT;
+        MoveEnv env = new MoveEnv();
+        env.baseCarry.set(0.3f, 0f, 0f);   // six blocks a second, one tick's worth
+        env.baseCarryYaw = 9f;             // and 180° a second
+
+        MoveTrajectory out = new MoveTrajectory(2);
+        MovePredictor.predict(rider, input, env, SharedSettings.defaults(), modes(), DT * 2, 2,
+                new MovePredictor.Scratch(), out);
+
+        assertEquals(1.2f, out.offsetAt(1).x, 1e-4f, "two steps of two ticks, carried six a second");
+        assertEquals(36f, out.yawAt(1), 1e-3f, "and turned 180° a second");
+    }
 }

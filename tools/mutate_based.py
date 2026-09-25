@@ -30,66 +30,66 @@ TRACKER = "src/main/java/com/lowdragmc/entitystudio/core/movement/LocationTracke
 BASED = "src/main/java/com/lowdragmc/entitystudio/runtime/movement/BasedMovement.java"
 MOVER = "src/main/java/com/lowdragmc/entitystudio/runtime/movement/MovementComponent.java"
 
-CARRY_ADD = ("                scratch.proposed.delta.add(MovementUtils.worldToLocal(up,"
-             " scratch.carry.set(env.baseCarry)));\n")
+CARRY_SWEEP = "            tracked.sweep(scratch.carry, env.up, scratch.sweep);\n"
 
-CARRY = ("            if (!carried && env.baseCarry.lengthSquared() > 0f) {\n"
-         + CARRY_ADD +
-         "                carried = true;\n"
-         "            }")
+CARRY = ("        if (env.baseCarry.lengthSquared() > 0f) {\n"
+         "            scratch.carry.set(env.baseCarry);\n"
+         "            if (constrained) {\n"
+         "                MovementUtils.projectOntoPlane(scratch.carry, plane.planeConstraintNormal);\n"
+         "            }\n"
+         "            scratch.sweep.reset();\n"
+         + CARRY_SWEEP +
+         "        }")
 
-PLANE = ("            if (constrained) {\n"
-         "                // the plane is the world's, and so is where the body is\n"
-         "                scratch.proposed.intoFrame(up, false);\n"
-         "                constrainToPlane(state, scratch.proposed, plane);\n"
-         "                scratch.proposed.intoFrame(up, true);\n"
-         "            }")
+LOOP = ("        while (remaining > 1e-6f && changes <= MAX_MODE_CHANGES) {\n"
+        "            scratch.slice.copyFrom(input);")
 
 TURN = ("        if (env.baseCarryYaw != 0f) {\n"
         "            state.yaw = MovementUtils.wrapDegrees(state.yaw + env.baseCarryYaw);\n"
-        "            MovementUtils.rotateYaw(state.velocity, env.baseCarryYaw);\n"
         "        }")
+
+WALKING = "src/main/java/com/lowdragmc/entitystudio/core/movement/modes/WalkingMode.java"
+PREDICTOR = "src/main/java/com/lowdragmc/entitystudio/core/movement/MovePredictor.java"
+JUMP_EFFECT = "src/main/java/com/lowdragmc/entitystudio/core/movement/instant/JumpImpulseEffect.java"
+MULTI_JUMP = "src/main/java/com/lowdragmc/entitystudio/core/movement/layered/MultiJumpMove.java"
+JUMP_MOVE = "src/main/java/com/lowdragmc/entitystudio/core/movement/layered/JumpImpulseMove.java"
 
 # (suites, label, path, old, new)
 MUTATIONS = [
     ("*BasedMovementTest*",
      "nothing is carried at all",
-     SOLVER, CARRY, ""),
+     SOLVER, CARRY_SWEEP, ""),
 
     # ⚠️⚠️⚠️ The form this was first written in.
     ("*BasedMovementTest*",
      "the carry is spent per slice, so a sliced tick carries half as far again",
-     SOLVER, CARRY,
-     "            if (env.baseCarry.lengthSquared() > 0f) {\n"
-     + CARRY_ADD +
-     "            }"),
+     SOLVER, CARRY + "\n\n" + LOOP,
+     LOOP + "\n" + CARRY),
 
     ("*BasedMovementTest*",
-     "the carry goes into the velocity, so stepping off a platform flings the body",
+     "the carry goes into the velocity, so being carried reads as moving",
      SOLVER,
-     CARRY_ADD,
-     "                scratch.proposed.velocity.add(env.baseCarry);\n" + CARRY_ADD),
+     CARRY_SWEEP,
+     CARRY_SWEEP + "            state.velocity.add(env.baseCarry);\n"),
+
+    # ⚠️⚠️⚠️ What folding the carry into the mode's step did: the walk read the deck's travel back
+    # as its own the moment it touched anything. (The fold itself would span the whole loop; this is
+    # the same thing seen from where it did the damage.)
+    ("*BasedMovementTest*",
+     "the walk reads the platform's travel back as its own",
+     WALKING,
+     "            MovementUtils.adoptSweptVelocity(state.velocity, scratch.moved, input.dt);",
+     "            MovementUtils.adoptSweptVelocity(state.velocity,"
+     " scratch.moved.add(env.baseCarry), input.dt);"),
 
     # ⚠️ The constraint is absolute: a plane something can push you out of is not one.
     ("*BasedMovementTest*",
-     "the plane is constrained before the carry, so a platform pushes a body off its plane",
+     "a platform carries a constrained body off its plane, to be pulled back after",
      SOLVER,
-     CARRY + "\n\n"
-     "            // ⭐ The plane, on what is about to be executed — Unreal's"
-     " ConstrainDirectionToPlane\n"
-     "            // and SnapUpdatedComponentToPlane, both of them, here.\n"
-     "            //\n"
-     "            // ⚠️ After the carry, so a constrained body is not carried off its plane by a"
-     " platform:\n"
-     "            // the constraint is absolute, and a plane something can push you out of is not"
-     " one.\n"
-     "            // ⚠️ AFTER everything that proposes motion, so a layered move, a mode and a"
-     " finish\n"
-     "            // velocity are all constrained alike; a constraint applied before the merge"
-     " would be\n"
-     "            // one any override could step straight out of.\n"
-     + PLANE,
-     PLANE + "\n\n" + CARRY),
+     "            if (constrained) {\n"
+     "                MovementUtils.projectOntoPlane(scratch.carry, plane.planeConstraintNormal);\n"
+     "            }\n",
+     ""),
 
     # ---- the half a carried velocity could never express ----
 
@@ -98,39 +98,111 @@ MUTATIONS = [
      SOLVER, TURN, ""),
 
     ("*BasedMovementTest*",
-     "the platform's turn is applied per slice, so a sliced tick spins the rider twice",
+     "the platform's turn is applied per slice as well, so a sliced tick spins the rider again",
      SOLVER,
-     TURN + "\n\n"
+     LOOP,
      "        while (remaining > 1e-6f && changes <= MAX_MODE_CHANGES) {\n"
-     "            scratch.slice.copyFrom(input);",
-     "        while (remaining > 1e-6f && changes <= MAX_MODE_CHANGES) {\n"
-     "            if (env.baseCarryYaw != 0f) {\n"
-     "                state.yaw = MovementUtils.wrapDegrees(state.yaw + env.baseCarryYaw);\n"
-     "                MovementUtils.rotateYaw(state.velocity, env.baseCarryYaw);\n"
-     "            }\n"
+     "            state.yaw = MovementUtils.wrapDegrees(state.yaw + env.baseCarryYaw);\n"
      "            scratch.slice.copyFrom(input);"),
 
     ("*BasedMovementTest*",
-     "the rider's momentum is not turned, so walking across a turning deck walks off the side",
+     "the rider's momentum is turned with the deck, which Unreal's is not",
      SOLVER,
-     "            MovementUtils.rotateYaw(state.velocity, env.baseCarryYaw);",
-     ""),
+     "            state.yaw = MovementUtils.wrapDegrees(state.yaw + env.baseCarryYaw);\n",
+     "            state.yaw = MovementUtils.wrapDegrees(state.yaw + env.baseCarryYaw);\n"
+     "            MovementUtils.rotateYaw(state.velocity, env.baseCarryYaw);\n"),
 
     ("*BasedMovementTest*",
      "the rider is turned the wrong way round the deck",
      SOLVER,
-     "            state.yaw = MovementUtils.wrapDegrees(state.yaw + env.baseCarryYaw);\n"
-     "            MovementUtils.rotateYaw(state.velocity, env.baseCarryYaw);",
-     "            state.yaw = MovementUtils.wrapDegrees(state.yaw - env.baseCarryYaw);\n"
-     "            MovementUtils.rotateYaw(state.velocity, -env.baseCarryYaw);"),
+     "            state.yaw = MovementUtils.wrapDegrees(state.yaw + env.baseCarryYaw);\n",
+     "            state.yaw = MovementUtils.wrapDegrees(state.yaw - env.baseCarryYaw);\n"),
+
+    # ---- what a body leaving a platform keeps (the review of 2026-09-25) ----
+
+    ("*BasedMovementTest*",
+     "walking off a moving platform drops straight down beside it",
+     WALKING,
+     "        if (env.baseVelocity.lengthSquared() > 0f) {\n"
+     "            state.velocity.add(MovementUtils.worldToLocal(env.up,"
+     " new org.joml.Vector3f(env.baseVelocity)));\n"
+     "        }\n",
+     ""),
+
+    ("*InstantMoveEffectTest*",
+     "a jump off a moving platform leaves with only its own velocity",
+     JUMP_EFFECT,
+     "            state.velocity.add(context.env().baseVelocity);",
+     ""),
+
+    ("*InstantMoveEffectTest*",
+     "a jump goes into the stock falling mode whatever the mover's settings say",
+     JUMP_EFFECT,
+     "                : context != null ? context.settings().airMode() : MovementModes.FALLING;",
+     "                : MovementModes.FALLING;"),
+
+    ("*InstantMoveEffectTest*",
+     "a jump puts the body into a mode it does not have, and it freezes",
+     JUMP_EFFECT,
+     "        if (context == null || context.hasMode(mode)) {\n"
+     "            state.modeId = mode;\n"
+     "        }",
+     "        state.modeId = mode;"),
+
+    ("*MultiJumpMoveTest*",
+     "an overriding multi jump leaves the platform's velocity behind",
+     MULTI_JUMP,
+     "                if (env.baseVelocity.lengthSquared() > 0f) {\n",
+     "                if (false) {\n"),
+
+    ("*MultiJumpMoveTest*",
+     "an additive multi jump adds the platform's velocity too, which Unreal's does not",
+     MULTI_JUMP,
+     "            case ADDITIVE_VELOCITY -> out.velocity.set(0f, upwardsSpeed, 0f);",
+     "            case ADDITIVE_VELOCITY -> out.velocity.set(env.baseVelocity.x, upwardsSpeed,"
+     " env.baseVelocity.z);"),
+
+    ("*JumpMovesTest*",
+     "a held jump impulse leaves the platform's velocity behind",
+     JUMP_MOVE,
+     "        if (env.baseVelocity.lengthSquared() > 0f) {\n",
+     "        if (false) {\n"),
+
+    ("*MovePredictorTest*",
+     "a predicted step of any length is carried a whole tick's worth",
+     PREDICTOR,
+     "        scratch.env.baseCarry.mul(perTick);\n",
+     ""),
+
+    ("*MovePredictorTest*",
+     "a predicted step of any length is turned a whole tick's worth",
+     PREDICTOR,
+     "        scratch.env.baseCarryYaw *= perTick;\n",
+     ""),
+
+    ("*MoverQueriesTest*",
+     "an instant effect reads the author's settings rather than the ones the modifiers leave",
+     MOVER,
+     "                    return preSimulationSettings();",
+     "                    return settings;"),
 
     # ---- the state's own transform ----
 
     (["*BasedMovementTest*", "*PlanarConstraintTest*"],
      "the state does not follow the body through a sweep, so the plane is held against a stale spot",
      TRACKER,
+     "        delegate.sweep(delta, out);\n"
+     "        state.moveByWorld(out.moved.x, out.moved.y, out.moved.z);\n"
+     "    }\n\n"
+     "    @Override\n"
+     "    public void sweep(Vector3f delta, org.joml.Vector3fc up, SweepResult out) {\n"
+     "        delegate.sweep(delta, up, out);\n"
      "        state.moveByWorld(out.moved.x, out.moved.y, out.moved.z);",
-     ""),
+     "        delegate.sweep(delta, out);\n"
+     "    }\n\n"
+     "    @Override\n"
+     "    public void sweep(Vector3f delta, org.joml.Vector3fc up, SweepResult out) {\n"
+     "        delegate.sweep(delta, up, out);"),
 
     # ⚠️⚠️⚠️ What the sweep ACHIEVED, not what it was asked for. A body stopped by a wall, stepped
     # up onto a slab or shoved out of a block moved by something other than the delta it was handed.
@@ -138,9 +210,19 @@ MUTATIONS = [
      "the state follows what was asked for rather than what the world allowed",
      TRACKER,
      "        delegate.sweep(delta, out);\n"
+     "        state.moveByWorld(out.moved.x, out.moved.y, out.moved.z);\n"
+     "    }\n\n"
+     "    @Override\n"
+     "    public void sweep(Vector3f delta, org.joml.Vector3fc up, SweepResult out) {\n"
+     "        delegate.sweep(delta, up, out);\n"
      "        state.moveByWorld(out.moved.x, out.moved.y, out.moved.z);",
      "        state.moveByWorld(delta.x, delta.y, delta.z);\n"
-     "        delegate.sweep(delta, out);"),
+     "        delegate.sweep(delta, out);\n"
+     "    }\n\n"
+     "    @Override\n"
+     "    public void sweep(Vector3f delta, org.joml.Vector3fc up, SweepResult out) {\n"
+     "        state.moveByWorld(delta.x, delta.y, delta.z);\n"
+     "        delegate.sweep(delta, up, out);"),
 
     ("*MoveStateLocationTest*",
      "a base that moves does not carry its rider, because the capture is never refreshed",
@@ -302,6 +384,17 @@ GAMETEST_MUTATIONS = [
      BASED,
      "            return entity.getYRot();",
      "            return 0f;"),
+
+    # ---- what a body leaving a platform keeps (the review of 2026-09-25) ----
+    ("a platform's velocity is never worked out, so a jump off it keeps nothing",
+     MOVER,
+     "            env.baseVelocity.set(env.baseCarry).div(dt);\n",
+     ""),
+
+    ("a teleport off a moving platform takes the platform's step with it",
+     MOVER,
+     "                    teleported = true;\n",
+     ""),
 ]
 
 # ⚠️ Not here: the `grounded` gate on looking for a base at all. Removing it survives every test,

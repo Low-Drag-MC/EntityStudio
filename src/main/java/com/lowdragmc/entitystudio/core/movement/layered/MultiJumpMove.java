@@ -23,11 +23,9 @@ import com.lowdragmc.entitystudio.core.util.WarnOnce;
  *
  * <p>Reads {@code MoveInput.jumpJustPressed}, Unreal's {@code bIsJumpJustPressed}, and the floor the
  * last tick left on the blackboard ({@link CommonBlackboard#LAST_FLOOR_RESULT}), as Unreal's reads
- * its {@code LastFloorResult}.
- *
- * <p>⚠️ Unreal folds in the velocity of a movement base being left. We do not, and neither does
- * {@code JumpImpulseEffect}: a body carried by a platform leaves the carry behind when it leaves the
- * platform (see {@code BasedMovementGameTest.jumpingOffAPlatformLeavesItBehind}).
+ * its {@code LastFloorResult}. A jump that overrides the velocity keeps the velocity of the platform
+ * it leaves, as Unreal's does ({@code MultiJumpLayeredMove.cpp:138-150}; see
+ * {@code MoveEnv.baseVelocity}).
  */
 public final class MultiJumpMove extends LayeredMove {
 
@@ -87,13 +85,13 @@ public final class MultiJumpMove extends LayeredMove {
             if (first && onWalkableFloor) {
                 // the first jump, from a floor: the jump from walking, and out, so it is not also
                 // counted as one in the air
-                return performJump(state, input, settings, out);
+                return performJump(state, input, env, settings, out);
             }
             // ⚠️ "not the frame of the last jump", where Unreal's is "later than it": our frames can
             // start again lower — a server that begins running a client's requests numbers by them
             if (input.tick != lastJumpFrame && jumpsInAirRemaining > 0) {
                 jumpsInAirRemaining--;
-                jumped = performJump(state, input, settings, out);
+                jumped = performJump(state, input, env, settings, out);
             } else {
                 // nothing added, so the air mode's own control is what the body gets
                 out.mixMode = MoveMixMode.ADDITIVE_VELOCITY;
@@ -109,16 +107,22 @@ public final class MultiJumpMove extends LayeredMove {
         return jumped;
     }
 
-    private boolean performJump(MoveState state, MoveInput input, SharedSettings settings, ProposedMove out) {
+    private boolean performJump(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
+                                ProposedMove out) {
         lastJumpFrame = input.tick;
         out.requestMode(settings.airMode(), 0f);
         // in the body's frame, as a move is asked inside the solver (doc 43): up is +y
         switch (mixMode) {
             case ADDITIVE_VELOCITY -> out.velocity.set(0f, upwardsSpeed, 0f);
             // the jump replaces the vertical and keeps the rest, which is what makes a jump taken at
-            // a run go somewhere
-            case OVERRIDE_VELOCITY, OVERRIDE_ALL -> out.velocity.set(state.velocity.x, upwardsSpeed,
-                    state.velocity.z);
+            // a run go somewhere — and the platform it leaves, whose velocity it keeps
+            case OVERRIDE_VELOCITY, OVERRIDE_ALL -> {
+                out.velocity.set(state.velocity.x, upwardsSpeed, state.velocity.z);
+                if (env.baseVelocity.lengthSquared() > 0f) {
+                    out.velocity.add(com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal(
+                            env.up, new org.joml.Vector3f(env.baseVelocity)));
+                }
+            }
             default -> {
                 WarnOnce.warn("multi-jump-mix-mode",
                         "a Multi Jump layered move was queued as {} and did nothing", mixMode);

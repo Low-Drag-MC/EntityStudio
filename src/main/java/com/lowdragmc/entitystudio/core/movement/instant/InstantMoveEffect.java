@@ -106,6 +106,11 @@ public abstract class InstantMoveEffect {
 
         MoveEnv env();
 
+        /**
+         * The shared settings as the modifiers already running leave them — what Unreal's effects
+         * read off the component, where its modifiers write theirs. One that starts this tick is not
+         * in them yet: a tick's settings are worked out after its effects.
+         */
         SharedSettings settings();
     }
 }

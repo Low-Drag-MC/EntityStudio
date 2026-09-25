@@ -178,8 +178,8 @@ MUTATIONS = [
     (TESTS,
      "a platform's carry is taken as the body's",
      SOLVER,
-     "scratch.proposed.delta.add(MovementUtils.worldToLocal(up, scratch.carry.set(env.baseCarry)));",
-     "scratch.proposed.delta.add(env.baseCarry);"),
+     "            tracked.sweep(scratch.carry, env.up, scratch.sweep);",
+     "            tracked.sweep(MovementUtils.worldToLocal(env.up, scratch.carry), env.up, scratch.sweep);"),
 
     (TESTS,
      "the last word is had in the body's frame",

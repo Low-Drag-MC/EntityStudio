@@ -179,6 +179,34 @@ class MultiJumpMoveTest {
         assertEquals(MovementModes.FALLING, out.requestedMode, "and into the air mode");
     }
 
+    /**
+     * ⭐ And the platform it leaves: Unreal's overriding jump adds the base's velocity
+     * ({@code MultiJumpLayeredMove.cpp:138-150}), its additive one does not.
+     */
+    @Test
+    void anOverridingJumpKeepsThePlatformsVelocityAndAnAdditiveOneDoesNot() {
+        env.baseVelocity.set(6f, 0f, 0f);
+        state.velocity.set(3f, -2f, 1f);
+        MoveInput input = new MoveInput();
+        input.tick = 4;
+        input.jumpJustPressed = true;
+
+        MultiJumpMove overriding = MultiJumpMove.of(1, 8.4f);
+        overriding.jumpsInAirRemaining = 1;
+        overriding.elapsed = 1f;
+        ProposedMove over = new ProposedMove();
+        assertTrue(overriding.generateMove(state, input, env, settings, over));
+        assertEquals(new Vector3f(9f, 8.4f, 1f), over.velocity);
+
+        MultiJumpMove additive = MultiJumpMove.of(1, 8.4f);
+        additive.mixMode = MoveMixMode.ADDITIVE_VELOCITY;
+        additive.jumpsInAirRemaining = 1;
+        additive.elapsed = 1f;
+        ProposedMove add = new ProposedMove();
+        assertTrue(additive.generateMove(state, input, env, settings, add));
+        assertEquals(new Vector3f(0f, 8.4f, 0f), add.velocity);
+    }
+
     /** Additive, the jump is added to what the body is doing instead of replacing its vertical. */
     @Test
     void additiveItAddsTheJump() {

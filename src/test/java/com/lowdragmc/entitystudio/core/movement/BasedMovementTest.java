@@ -24,6 +24,7 @@ class BasedMovementTest {
     private static final class Recording implements MoveExecutor {
 
         final Vector3f asked = new Vector3f();
+        final java.util.List<Vector3f> each = new java.util.ArrayList<>();
         int sweeps;
 
         @Override
@@ -31,6 +32,7 @@ class BasedMovementTest {
             out.reset();
             out.moved.set(delta);
             asked.add(delta);
+            each.add(new Vector3f(delta));
             sweeps++;
         }
     }
@@ -110,17 +112,54 @@ class BasedMovementTest {
         return env;
     }
 
-    /** ⭐ A standing body is moved by exactly one tick of its platform's travel. */
+    /**
+     * ⭐ A standing body is moved by exactly one tick of its platform's travel — in a sweep of its
+     * own, before the mode's, as Unreal's based movement moves it ({@code ApplyMovementBaseChange}).
+     */
     @Test
-    void theCarryReachesTheSweep() {
+    void theCarryIsSweptOnItsOwnBeforeTheMode() {
         ModeTable table = new ModeTable().put(new Still("test:still")).starting("test:still");
         Recording world = new Recording();
 
         MoveSolver.step(standing("test:still"), tick(), carrying(0.1f, 0f, 0f),
                 SharedSettings.defaults(), table, world, new MoveSolver.Scratch());
 
-        assertEquals(0.1f, world.asked.x, EPS, "one tick of the platform's travel");
-        assertEquals(1, world.sweeps);
+        assertEquals(2, world.sweeps, "the carry, then the mode");
+        assertEquals(0.1f, world.each.get(0).x, EPS, "one tick of the platform's travel, first");
+        assertEquals(0f, world.each.get(1).length(), EPS, "and none of it in the mode's step");
+    }
+
+    /**
+     * ⚠️⚠️⚠️ <b>What a mode reads back as its own movement is its own.</b>
+     *
+     * <p>A rider walking one way on a deck travelling the other, brushing a wall: the walk reads what
+     * it achieved back into its velocity whenever it touches something. With the deck's travel in
+     * the same sweep, what it achieved was the deck's — the rider's velocity turned round and it
+     * walked backwards across the deck with the key held forward.
+     */
+    @Test
+    void aRiderBrushingAWallKeepsItsOwnWalk() {
+        MoveState state = Worlds.in(MovementModes.WALKING);
+        MoveInput input = tick();
+        input.intent.set(0f, 0f, 1f);   // forward, which is +Z at yaw 0
+        MoveEnv env = carrying(0f, 0f, -0.3f);   // a deck travelling the other way, six a second
+        // a floor, and a wall running alongside: touched every tick, in the way of nothing
+        MoveExecutor alongAWall = (delta, out) -> {
+            out.reset();
+            out.moved.set(delta.x, Math.max(delta.y, 0f), delta.z);
+            out.onGround = true;
+            out.verticalCollision = delta.y < 0f;
+            out.horizontalCollision = true;
+        };
+        MoveSolver.Scratch scratch = new MoveSolver.Scratch();
+
+        for (int i = 0; i < 10; i++) {
+            MoveSolver.step(state, input, env, SharedSettings.defaults(), Worlds.characterTable(),
+                    alongAWall, scratch);
+        }
+
+        assertTrue(state.velocity.z > 3f,
+                "still walking forward across the deck: " + state.velocity.z);
     }
 
     /**
@@ -145,21 +184,22 @@ class BasedMovementTest {
         MoveSolver.step(standing("test:first"), tick(), carrying(0.1f, 0f, 0f),
                 SharedSettings.defaults(), table, world, new MoveSolver.Scratch());
 
-        assertEquals(2, world.sweeps, "the tick really was sliced in two");
-        assertEquals(0.1f, world.asked.x, EPS,
-                "and the two slices between them carry exactly one tick's worth");
+        assertEquals(3, world.sweeps, "the carry, then the tick's two slices");
+        assertEquals(0.1f, world.asked.x, EPS, "and exactly one tick's worth of carry between them");
     }
 
     /**
      * ⚠️⚠️⚠️ <b>Being carried is not moving.</b>
      *
-     * <p>The body's own velocity is untouched, so stepping off a platform drops it where it was
-     * rather than flinging it. Adding a velocity is the easier way to write this and is the wrong
-     * one; Unreal leaves {@code Velocity} alone for the same reason.
+     * <p>While the body stands on the platform its velocity is its own — the speed it walks across
+     * the deck — as Unreal's based movement keeps it ("keep same velocity"). What it takes when it
+     * leaves is {@link MoveEnv#baseVelocity}: {@link #walkingOffAPlatformKeepsItsVelocity}.
      */
     @Test
     void theCarryIsNotAddedToTheBodysVelocity() {
-        ModeTable table = new ModeTable().put(new Still("test:still")).starting("test:still");
+        // ⚠️ A mode that keeps whatever velocity the body had, so anything put into it shows: one
+        // that sets its own from nothing would wipe the evidence
+        ModeTable table = new ModeTable().put(new Coasting("test:still")).starting("test:still");
         MoveState state = standing("test:still");
 
         MoveSolver.step(state, tick(), carrying(0.1f, 0f, 0f), SharedSettings.defaults(), table,
@@ -167,6 +207,39 @@ class BasedMovementTest {
 
         assertEquals(0f, state.velocity.x, EPS, "the body is not moving under its own power");
         assertEquals(0f, state.horizontalSpeed(), EPS);
+    }
+
+    /**
+     * ⭐ <b>Walking off a moving platform keeps its velocity</b> — "so we carry momentum", Unreal's
+     * walking ({@code WalkingMode.cpp:393-402}). It used to drop straight down beside a deck that
+     * sailed on, which is the rule Unreal's comment is there to state the opposite of.
+     */
+    @Test
+    void walkingOffAPlatformKeepsItsVelocity() {
+        MoveState state = Worlds.in(MovementModes.WALKING);
+        MoveEnv env = carrying(0.3f, 0f, 0f);
+        env.baseVelocity.set(6f, 0f, 0f);
+
+        // nothing underfoot: the walk ends at the edge
+        MoveSolver.step(state, tick(), env, SharedSettings.defaults(), Worlds.characterTable(),
+                Worlds.NOWHERE, new MoveSolver.Scratch());
+
+        assertEquals(MovementModes.FALLING, state.modeId, "it walked off");
+        assertEquals(6f, state.velocity.x, 1e-3f, "and took the deck's velocity with it");
+    }
+
+    /** And a body that stays on it does not: standing still on a deck is standing still. */
+    @Test
+    void standingOnAPlatformDoesNotTakeItsVelocity() {
+        MoveState state = Worlds.in(MovementModes.WALKING);
+        MoveEnv env = carrying(0.3f, 0f, 0f);
+        env.baseVelocity.set(6f, 0f, 0f);
+
+        MoveSolver.step(state, tick(), env, SharedSettings.defaults(), Worlds.characterTable(),
+                Worlds.FLOOR, new MoveSolver.Scratch());
+
+        assertEquals(MovementModes.WALKING, state.modeId);
+        assertEquals(0f, state.velocity.x, EPS);
     }
 
     /** Nothing under the body is nothing added — the ordinary case, and it must cost nothing. */
@@ -200,6 +273,8 @@ class BasedMovementTest {
 
         assertEquals(0.1f, world.asked.x, EPS, "carried along the plane");
         assertEquals(0f, world.asked.z, EPS, "and not across it");
+        assertEquals(0f, world.each.get(0).z, EPS,
+                "not even for the length of the carry's own sweep, to be pulled back after it");
     }
 
     // ---- the half a carried velocity could never express ----
@@ -230,15 +305,13 @@ class BasedMovementTest {
     }
 
     /**
-     * ⭐ <b>And turns its momentum with it.</b>
-     *
-     * <p>A rider walking across a turning boat keeps walking across the boat. Left alone, the
-     * velocity is a world-space direction that no longer means what it meant when the mode computed
-     * it, so the rider walks off the side — and does it smoothly enough to read as a physics bug
-     * rather than as a missing rotation.
+     * ⚠️ <b>But not its momentum.</b> Unreal turns the component with its base and keeps the world
+     * velocity ("keep same velocity", {@code BasedMovementUtils.cpp:519-524}); turning the velocity
+     * too was ours. A rider walking across a turning deck is walked by its own input, which already
+     * points where it means to go.
      */
     @Test
-    void aTurningPlatformTurnsTheBodysVelocityWithIt() {
+    void aTurningPlatformLeavesTheBodysVelocityAlone() {
         ModeTable table = new ModeTable().put(new Coasting("test:still")).starting("test:still");
         MoveState state = standing("test:still");
         state.velocity.set(0f, 0f, 4f);   // walking along +Z
@@ -249,10 +322,9 @@ class BasedMovementTest {
         MoveSolver.step(state, tick(), env, settings, table, new Recording(),
                 new MoveSolver.Scratch());
 
-        // Minecraft's yaw: +Z turned by 90° points along −X — see Orientation
-        assertEquals(-4f, state.velocity.x, 1e-3f, "the walk turned with the deck");
-        assertEquals(0f, state.velocity.z, 1e-3f);
-        assertEquals(4f, state.horizontalSpeed(), 1e-3f, "and kept its speed");
+        assertEquals(90f, state.yaw, 1e-3f, "the body turned with the deck");
+        assertEquals(0f, state.velocity.x, 1e-3f, "and its velocity did not");
+        assertEquals(4f, state.velocity.z, 1e-3f);
     }
 
     /**

@@ -185,10 +185,9 @@ public final class BasedMovementGameTest {
     /**
      * ⚠️⚠️⚠️ <b>Being carried is not going fast.</b>
      *
-     * <p>The carry is folded into the step and never into the velocity, so a body that rode a
-     * platform for a second and then lost it drops where it was instead of being flung. Unreal
-     * leaves {@code Velocity} alone for the same reason — and the mistake is the natural one,
-     * because adding a velocity is the easier way to write it.
+     * <p>The carry is swept on its own and never put into the velocity: while it stands on the
+     * platform a body's velocity is its own, as Unreal's based movement keeps it ("keep same
+     * velocity"). What it takes with it when it leaves is the next test's.
      */
     @GameTest(template = "empty", timeoutTicks = 600)
     @PrefixGameTestTemplate(false)
@@ -210,7 +209,75 @@ public final class BasedMovementGameTest {
     }
 
     /**
-     * <b>Jumping off a platform leaves it behind.</b>
+     * ⭐ <b>A jump off a moving platform keeps the platform's velocity</b> — Unreal's jump does
+     * ({@code BasicInstantMovementEffects.cpp:224-246}). It used to leave with its own and nothing
+     * else, and the deck sailed on beneath it.
+     *
+     * <p>The platform moves on the tick of the jump too, so the jump is taken from a deck that is
+     * carrying the body at that moment — the one thing that makes "the platform's velocity"
+     * something to have.
+     */
+    @GameTest(template = "empty", timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void jumpingOffAMovingPlatformKeepsItsVelocity(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Boat boat = platform(helper, new BlockPos(1, 3, 1));
+        StudioEntity rider = riderOn(helper, boat);
+        CharacterMovementComponent mover = rider.movement();
+        for (int i = 0; i < 4; i++) {
+            boat.setPos(boat.getX() + STEP, boat.getY(), boat.getZ());
+            ESGameTestHelpers.tick(rider);
+        }
+
+        assertTrue(helper, "it can jump", mover.jump());
+        boat.setPos(boat.getX() + STEP, boat.getY(), boat.getZ());
+        ESGameTestHelpers.tick(rider);
+
+        float deck = (float) (STEP * 20);
+        EntityStudio.LOGGER.info("[es] jumped off a deck moving {} b/s: velocity {}", deck,
+                mover.state().velocity);
+        assertTrue(helper, "it is in the air", !mover.isGrounded());
+        // the deck's speed, less a tick of the air's own braking — a body that left with only its
+        // own, which was nothing, would have nothing to brake
+        float kept = mover.state().velocity.x;
+        assertTrue(helper, "and took the deck's velocity with it: " + kept + " of " + deck,
+                kept > deck * 0.6f && kept <= deck + 1e-3f);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ A body teleported off a moving platform is on nothing — Unreal's teleport leaves it with no
+     * base ({@code BasicInstantMovementEffects.cpp:61-66}) — so the platform's travel that tick does
+     * not follow it to where it landed.
+     */
+    @GameTest(template = "empty", timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void aTeleportOffAMovingPlatformLeavesItBehind(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Boat boat = platform(helper, new BlockPos(1, 3, 1));
+        StudioEntity rider = riderOn(helper, boat);
+        MovementComponent mover = rider.movement();
+        for (int i = 0; i < 4; i++) {
+            boat.setPos(boat.getX() + STEP, boat.getY(), boat.getZ());
+            ESGameTestHelpers.tick(rider);
+        }
+
+        net.minecraft.core.BlockPos floor = helper.absolutePos(new BlockPos(3, 2, 3));
+        double toX = floor.getX() + 0.5;
+        double toZ = floor.getZ() + 0.5;
+        assertTrue(helper, "queued", mover.queueInstantEffect(
+                com.lowdragmc.entitystudio.core.movement.instant.TeleportEffect.to(toX, floor.getY(), toZ)));
+        boat.setPos(boat.getX() + STEP, boat.getY(), boat.getZ());
+        ESGameTestHelpers.tick(rider);
+
+        assertEq(helper, "landed where it was sent, not a deck's step beyond it", toX, rider.getX(), 1e-4);
+        assertEq(helper, "on no platform", com.lowdragmc.entitystudio.core.movement.MoveState.NO_BASE,
+                mover.state().movementBaseId());
+        helper.succeed();
+    }
+
+    /**
+     * <b>A body clear of a platform is not carried by it.</b>
      *
      * <p>⚠️ What this does <b>not</b> prove is the {@code grounded} gate, and the attempt is worth
      * recording. Removing that gate survives every test here, because at the only height where "in
@@ -221,7 +288,7 @@ public final class BasedMovementGameTest {
      */
     @GameTest(template = "empty", timeoutTicks = 600)
     @PrefixGameTestTemplate(false)
-    public static void jumpingOffAPlatformLeavesItBehind(GameTestHelper helper) {
+    public static void aBodyClearOfAPlatformIsNotCarried(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
         Boat boat = platform(helper, new BlockPos(1, 3, 1));
         StudioEntity rider = riderOn(helper, boat);

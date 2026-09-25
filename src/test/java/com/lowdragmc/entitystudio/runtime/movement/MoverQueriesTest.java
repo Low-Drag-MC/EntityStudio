@@ -173,4 +173,76 @@ class MoverQueriesTest {
 
         assertEquals(List.of("lived", "replayed"), heard);
     }
+
+    // ---- what an instant effect reads ----
+
+    /** A mode with nothing to say, so a body put in it stays there. */
+    private record Still(String id) implements com.lowdragmc.entitystudio.core.movement.MovementMode {
+        @Override
+        public void generateMove(MoveState state, MoveInput input,
+                                 com.lowdragmc.entitystudio.core.movement.MoveEnv env,
+                                 SharedSettings settings,
+                                 com.lowdragmc.entitystudio.core.movement.ProposedMove out) {
+        }
+
+        @Override
+        public void simulate(MoveState state, MoveInput input,
+                             com.lowdragmc.entitystudio.core.movement.MoveEnv env,
+                             SharedSettings settings,
+                             com.lowdragmc.entitystudio.core.movement.ProposedMove proposed,
+                             MoveExecutor executor, MoveExecutor.SweepResult scratch) {
+        }
+    }
+
+    /** Sends the body's air somewhere other than its author did — what a modifier may do to any setting. */
+    private static final class AirElsewhere extends MovementModifier {
+        static final MovementModifierType<AirElsewhere> TYPE =
+                MovementModifiers.register("es:test/air_elsewhere", AirElsewhere::new);
+
+        AirElsewhere() {
+            this.duration = -1f;
+        }
+
+        @Override
+        public MovementModifierType<?> type() {
+            return TYPE;
+        }
+
+        @Override
+        public void applyTo(SharedSettings settings, MoveState state) {
+            settings.characterMovement().airMovementMode = "test:elsewhere";
+        }
+
+        @Override
+        public void write(ESStateOut out) {
+        }
+
+        @Override
+        public void read(ESStateIn in) {
+        }
+
+        @Override
+        public MovementModifier copy() {
+            return copyBaseTo(new AirElsewhere());
+        }
+    }
+
+    /**
+     * ⚠️ An instant effect reads the settings as the running modifiers leave them — Unreal's read
+     * the component's, which its modifiers write — and not the author's. A jump under a modifier that
+     * sends the body's air elsewhere jumped into the author's air mode.
+     */
+    @Test
+    void anInstantEffectReadsTheSettingsTheModifiersLeave() {
+        CharacterMovementComponent mover = new CharacterMovementComponent();
+        mover.addMovementMode(new Still("test:elsewhere"));
+        mover.queueModifier(new AirElsewhere());
+        tick(mover);   // it starts
+
+        mover.queueInstantEffect(
+                com.lowdragmc.entitystudio.core.movement.instant.JumpImpulseEffect.of(8f));
+        tick(mover);
+
+        assertEquals("test:elsewhere", mover.state().modeId);
+    }
 }

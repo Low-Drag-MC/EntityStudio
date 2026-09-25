@@ -27,11 +27,9 @@ import com.lowdragmc.entitystudio.core.util.WarnOnce;
  * once and contributes nothing, because a bad mix mode on a knockback is not worth killing a tick
  * over.
  *
- * <p>⚠️ Unreal also folds in the velocity of the movement base being left — a body jumping off a
- * moving platform keeps the platform's speed. We have no movement base on {@link MoveState}, so a
- * jump from a moving boat loses it; the boat case is already excluded upstream
- * ({@code DrivenEntities}: a passenger is not driven), which leaves moving blocks, which vanilla
- * does not have either.
+ * <p>And it folds in the velocity of the platform being left, as Unreal's does
+ * ({@code BasicLayeredMoves.cpp:199-204}): a body jumping off a moving deck keeps the deck's speed.
+ * See {@code MoveEnv.baseVelocity}.
  */
 public final class JumpImpulseMove extends LayeredMove {
 
@@ -68,8 +66,13 @@ public final class JumpImpulseMove extends LayeredMove {
                     mixMode);
             return false;
         }
-        // the horizontal survives, which is what makes a jump taken at a run go somewhere
+        // the horizontal survives, which is what makes a jump taken at a run go somewhere — in the
+        // body's frame, as a move is asked inside the solver (doc 43)
         out.velocity.set(state.velocity.x, upwardsSpeed, state.velocity.z);
+        if (env.baseVelocity.lengthSquared() > 0f) {
+            out.velocity.add(com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal(
+                    env.up, new org.joml.Vector3f(env.baseVelocity)));
+        }
         return true;
     }
 

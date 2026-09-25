@@ -98,7 +98,9 @@ GAMETEST_MUTATIONS = [
     # mover in the world, and MovementBackendGameTest is the thing that noticed.
     ("asking whether the body was standing gives it legs it never had",
      MOVER,
+     "        // read \"it has legs now\" for every mover in the world.\n"
      "        CharacterMoveBlock legs = state.peek(CharacterMoveBlock.TYPE);",
+     "        // read \"it has legs now\" for every mover in the world.\n"
      "        CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);"),
 
     ("a body that has never stood is treated as standing, so its landing is silent",

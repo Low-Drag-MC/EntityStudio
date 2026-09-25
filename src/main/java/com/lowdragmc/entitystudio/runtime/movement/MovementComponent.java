@@ -1668,6 +1668,9 @@ public abstract class MovementComponent extends ESComponent
     /** Set by {@code InstantMoveEffect.Context.reenterMode} for the duration of one apply pass. */
     private boolean reenterModeRequested;
 
+    /** Set by {@code InstantMoveEffect.Context.teleportTo}: this tick's instant effects moved the body. */
+    private boolean teleported;
+
     private final InstantEffectQueue scratchInstantEffects = new InstantEffectQueue();
 
     /** Reused for the request's suggested mode — see {@link #applyInstantEffects}. */
@@ -1688,6 +1691,7 @@ public abstract class MovementComponent extends ESComponent
                     // effects forget it (BasicInstantMovementEffects.cpp:71, 174)
                     env.blackboard.invalidate(
                             com.lowdragmc.entitystudio.core.movement.CommonBlackboard.LAST_FLOOR_RESULT);
+                    teleported = true;
                     return true;
                 }
 
@@ -1708,7 +1712,7 @@ public abstract class MovementComponent extends ESComponent
 
                 @Override
                 public SharedSettings settings() {
-                    return settings;
+                    return preSimulationSettings();
                 }
             };
         }
@@ -3994,23 +3998,34 @@ public abstract class MovementComponent extends ESComponent
         runScheduled(input);
         observeJumpKey(input);
         preSimulationTick(input);
+        // ⚠️ peek, not block: a mover with no legs is entitled to have allocated none, and
+        // MovementBackendGameTest asserts exactly that. Asking the creating way would have made this
+        // read "it has legs now" for every mover in the world.
+        CharacterMoveBlock legs = state.peek(CharacterMoveBlock.TYPE);
+        // ⚠️ What the platform did, BEFORE the instant effects: Unreal's based movement runs ahead
+        // of the simulation tick, and a jump off a platform is handed the platform's velocity
+        // (JumpImpulseEffect) — which this is where it is worked out.
+        adoptWorldTransform(legs, preSimulationSettings(), input.dt);
+        teleported = false;
         // ⚠️ BEFORE the solver, which is Unreal's order too (MovementModeStateMachine applies
         // instant effects and only then reads the mode). An effect may force the mode, and the
         // transition rules run inside the step — so applying afterwards would run a whole tick in
         // the mode the caller was trying to replace.
         scratch.modeSetByInstantEffect = applyInstantEffects(input, executor);
+        if (teleported) {
+            // somewhere else now, and on nothing — Unreal's teleport leaves the body with no base
+            // (BasicInstantMovementEffects.cpp:61-66). The solver starts from where it landed.
+            syncLocationFromWorld();
+            state.setMovementBase(null);
+            env.baseCarry.zero();
+            env.baseVelocity.zero();
+            env.baseCarryYaw = 0f;
+        }
         // ⚠️ After the instant effects and before the step. After, because an effect may have
         // forced a mode and a remap modifier is entitled to redirect the mode the tick actually
         // runs in; before, because the settings a tick uses must not change part-way through it.
         SharedSettings effective = MoveSolver.deriveSettings(
                 state, input.dt, settings, scratch, modifierContext());
-        // ⚠️ peek, not block: a mover with no legs is entitled to have allocated none, and
-        // MovementBackendGameTest asserts exactly that. Asking the creating way would have made this
-        // read "it has legs now" for every mover in the world.
-        CharacterMoveBlock legs = state.peek(CharacterMoveBlock.TYPE);
-        // ⚠️ After the instant effects, so a teleport is in the position the solver starts from
-        // rather than one tick behind it.
-        adoptWorldTransform(legs, effective);
         scratch.modifierContext = modifierContext();   // so the hooks can tell a replay
         scratch.mixer = movementMixer();
         scratch.processGeneratedMovement = processGeneratedMovement;
@@ -4047,8 +4062,8 @@ public abstract class MovementComponent extends ESComponent
 
     /**
      * <b>Puts the state in step with the world, and works out what the platform under the body did
-     * to it</b> — Unreal's {@code UBasedMovementUtils::ApplyMovementBaseChange}, which the walking
-     * mode calls at the top of its own simulation tick for the same reason.
+     * to it</b> — Unreal's {@code UBasedMovementUtils::ApplyMovementBaseChange}, which its based
+     * movement runs ahead of the simulation tick.
      *
      * <p>The order inside matters and is not obvious:
      * <ol>
@@ -4057,17 +4072,21 @@ public abstract class MovementComponent extends ESComponent
      *   <li>the base's transform is then re-captured, which moves where {@code locationX()} says the
      *       body is by exactly one tick of the platform's travel — rotation included;</li>
      *   <li>that difference becomes {@link MoveEnv#baseCarry}, and the location is put <b>back</b>.
-     *       The body has not moved yet: the carry is folded into the step the solver is about to
-     *       sweep, and leaving the state pre-carried would have the tracker apply it a second time
-     *       when that sweep reported what it achieved.</li>
+     *       The body has not moved yet: the solver sweeps the carry, and leaving the state
+     *       pre-carried would have the tracker apply it a second time when that sweep reported what
+     *       it achieved.</li>
      * </ol>
      *
      * <p>⚠️⚠️ Nothing is asked of the world while <b>resimulating</b>. A replay re-runs ticks whose
      * platform has since moved on, so re-querying would carry the body by this frame's platform
      * travel once for every replayed tick. See {@link MoveEnv#resimulating}.
+     *
+     * @param dt the tick's length, which the carry is spread over for {@link MoveEnv#baseVelocity}
      */
-    private void adoptWorldTransform(@Nullable CharacterMoveBlock legs, SharedSettings effective) {
+    private void adoptWorldTransform(@Nullable CharacterMoveBlock legs, SharedSettings effective,
+                                     float dt) {
         env.baseCarry.zero();
+        env.baseVelocity.zero();
         env.baseCarryYaw = 0f;
         Entity entity = hostEntity();
         if (entity == null) {
@@ -4096,6 +4115,9 @@ public abstract class MovementComponent extends ESComponent
         state.updateCurrentMovementBase();
         env.baseCarry.set((float) (state.locationX() - wasX), (float) (state.locationY() - wasY),
                 (float) (state.locationZ() - wasZ));
+        if (dt > 1e-6f) {
+            env.baseVelocity.set(env.baseCarry).div(dt);
+        }
         var character = effective.characterMovement();
         env.baseCarryYaw = character != null && character.ignoreBaseRotation ? 0f
                 : MovementUtils.wrapDegrees(state.capturedBaseYaw() - wasYaw);

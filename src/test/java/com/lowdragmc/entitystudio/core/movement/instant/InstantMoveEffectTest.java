@@ -137,6 +137,60 @@ class InstantMoveEffectTest {
         assertEquals(4f, state.velocity.z, 1e-4f);
     }
 
+    /**
+     * ⭐ Into the mover's own air mode — Unreal reads {@code AirMovementModeName} off the shared
+     * settings. It used to name the stock falling mode outright, so a mover whose air is a glide
+     * jumped into a mode its settings never mentioned.
+     */
+    @Test
+    void aJumpImpulseGoesIntoTheMoversOwnAirMode() {
+        MoveState state = new MoveState();
+        state.modeId = com.lowdragmc.entitystudio.core.movement.MovementModes.WALKING;
+        Recording context = new Recording();
+        context.settings.characterMovement().airMovementMode =
+                com.lowdragmc.entitystudio.core.movement.MovementModes.FLYING;
+
+        roundTrip(JumpImpulseEffect.of(8f)).apply(state, context);
+
+        assertEquals(com.lowdragmc.entitystudio.core.movement.MovementModes.FLYING, state.modeId);
+    }
+
+    /**
+     * ⚠️ And only into a mode the body has — Unreal's state machine refuses one it does not
+     * ({@code MovementModeStateMachine.cpp:166-173}). Written blind, the body was in no mode at all
+     * and the solver skipped every tick of it: a jump that froze it where it stood.
+     */
+    @Test
+    void aJumpImpulseIntoAModeTheBodyLacksLeavesTheMode() {
+        MoveState state = new MoveState();
+        state.modeId = com.lowdragmc.entitystudio.core.movement.MovementModes.WALKING;
+        Recording context = new Recording();
+        context.modes.remove(com.lowdragmc.entitystudio.core.movement.MovementModes.FALLING);
+
+        roundTrip(JumpImpulseEffect.of(8f)).apply(state, context);
+
+        assertEquals(com.lowdragmc.entitystudio.core.movement.MovementModes.WALKING, state.modeId);
+        assertEquals(8f, state.velocity.y, 1e-4f, "and still jumps");
+    }
+
+    /**
+     * ⭐ A jump off a moving platform keeps the platform's velocity — Unreal's
+     * ({@code BasicInstantMovementEffects.cpp:224-246}). The body used to leave the deck with only
+     * its own, and the deck sailed on beneath it.
+     */
+    @Test
+    void aJumpImpulseKeepsThePlatformsVelocity() {
+        MoveState state = new MoveState();
+        state.velocity.set(1f, 0f, 0f);
+        Recording context = new Recording();
+        context.env.baseVelocity.set(6f, 0.5f, 0f);
+
+        roundTrip(JumpImpulseEffect.of(8f)).apply(state, context);
+
+        assertEquals(7f, state.velocity.x, 1e-4f, "its own run and the deck's");
+        assertEquals(8.5f, state.velocity.y, 1e-4f, "and the deck's rise on top of the jump");
+    }
+
     @Test
     void applyVelocitySetsOrAdds() {
         MoveState set = new MoveState();
