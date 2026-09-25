@@ -96,6 +96,7 @@ public class WitheredGasScenario implements UIScenario {
             player.connection.teleport(bx + 0.5, y, bz + 0.5, 180f, 0f);
             player.setDeltaMovement(0, 0, 0);
         });
+        EsUiTest.faceBodyAlongTheView(s);
         EsUiTest.clearSubjects(s);
         s.setGameMode(GameType.CREATIVE);
         s.server("wear it", sc -> sc.server().getCommands().performPrefixedCommand(
@@ -103,6 +104,14 @@ public class WitheredGasScenario implements UIScenario {
                 "es mount @s body " + sc.get(PREFAB) + " replace"));
         s.timeoutMs(30_000).waitUntil("the server's copy has the ability system", ctx ->
                 serverSystem(ctx) != null && !serverSystem(ctx).abilities().isEmpty());
+        // the pigs go where the player LOOKS, and the strike goes where the body faces
+        s.checkServer("and it faces where the player looks", sc -> {
+            var mover = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(sc.player());
+            float off = mover == null ? 180f
+                    : net.minecraft.util.Mth.wrapDegrees(mover.state().yaw - sc.player().getYRot());
+            sc.log("body " + off + " degrees off the view");
+            return Math.abs(off) < 1f;
+        });
 
         // ⚠️ The body's own healing dial, not a gamerule: a fed player heals faster than this
         // scenario presses, and the second reading would land on a body that had healed back. It is

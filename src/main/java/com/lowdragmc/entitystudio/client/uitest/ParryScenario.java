@@ -108,6 +108,7 @@ public class ParryScenario implements UIScenario {
             player.connection.teleport(bx + 0.5, y, bz + 0.5, 180f, 0f);
             player.setDeltaMovement(0, 0, 0);
         });
+        EsUiTest.faceBodyAlongTheView(s);
         EsUiTest.clearSubjects(s);
         s.setGameMode(GameType.SURVIVAL);
         s.server("wear the withered, fed and at full health", sc -> {
@@ -118,6 +119,14 @@ public class ParryScenario implements UIScenario {
             sc.player().getFoodData().setFoodLevel(20);
         });
         s.timeoutMs(30_000).waitUntilServer("the server's withered is up", sc -> serverAnimation(sc.player()) != null);
+        // the guard goes where the player LOOKS, and the blow goes where the body faces
+        s.checkServer("and it faces where the player looks", sc -> {
+            var mover = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(sc.player());
+            float off = mover == null ? 180f
+                    : net.minecraft.util.Mth.wrapDegrees(mover.state().yaw - sc.player().getYRot());
+            sc.log("body " + off + " degrees off the view");
+            return Math.abs(off) < 1f;
+        });
         // ⚠️ Behind the shoulder: the withered's controls are third-person only (WitheredInputExample
         // .controls), so a click in first person is vanilla's punch and the chain never starts
         s.step("look from behind the shoulder", ctx ->

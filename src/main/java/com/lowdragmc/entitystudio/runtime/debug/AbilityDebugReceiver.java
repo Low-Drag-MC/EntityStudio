@@ -38,7 +38,18 @@ public final class AbilityDebugReceiver {
     }
 
     static void receive(AbilityDebugPayloads.Reading payload, IPayloadContext context) {
-        context.enqueueWork(() -> LATEST.put(payload.snapshot().entityId(), payload.snapshot()));
+        context.enqueueWork(() -> accept(payload.snapshot()));
+    }
+
+    /**
+     * Keeps a reading — <b>only of a body still asked about</b>. One the server sent before it heard
+     * the subscription dropped arrives after {@link #drainWanted} has cleared these, and kept, it
+     * would stay for good: nothing clears an empty subscription a second time.
+     */
+    static void accept(AbilityDebugSnapshot snapshot) {
+        if (sent.contains(snapshot.entityId())) {
+            LATEST.put(snapshot.entityId(), snapshot);
+        }
     }
 
     /** The newest reading of one body, or null when none has arrived yet. */

@@ -966,6 +966,40 @@ public final class EsUiTest {
         });
     }
 
+    private static final String VIEW_YAW = "es.uitest.view_yaw";
+
+    /**
+     * Turns the player's body to where the player looks, on the server and on this client — before
+     * a prefab is mounted, because {@code MovementComponent.setTarget} seeds the mover's facing from
+     * the body.
+     *
+     * <p>⚠️⚠️ A teleport turns the view and leaves vanilla's {@code yBodyRot} up to 50° behind it, by
+     * however far the scenarios before this one left it turned. A character that faces the camera
+     * only while it is pushed ({@code orientRotationToMovement} off) then stands at that angle until
+     * it moves: measured, {@code es_parry} swung 50° wide of the guard placed in front of the view,
+     * after the scenarios before it in its shard and never alone.
+     */
+    public static ScenarioBuilder faceBodyAlongTheView(ScenarioBuilder s) {
+        s.server("turn the body to where the player looks", sc -> {
+            var player = sc.player();
+            sc.put(VIEW_YAW, player.getYRot());
+            player.setYBodyRot(player.getYRot());
+            player.setYHeadRot(player.getYRot());
+        });
+        return s.timeoutMs(10_000).waitUntil("and on this client, once the view has arrived", ctx -> {
+            Float yaw = ctx.get(VIEW_YAW);
+            var player = ctx.mc().player;
+            if (yaw == null || player == null || Math.abs(Mth.wrapDegrees(player.getYRot() - yaw)) > 0.5f) {
+                return false;
+            }
+            player.setYBodyRot(yaw);
+            player.yBodyRotO = yaw;
+            player.setYHeadRot(yaw);
+            player.yHeadRotO = yaw;
+            return true;
+        });
+    }
+
     /**
      * The client's subject.
      *

@@ -609,9 +609,16 @@ MUTATIONS = [
      EXEC_ROW,
      "            if (!row.effect.isEmpty()) {\n                effects.add(row.toConditional());\n            }",
      "            effects.add(row.toConditional());"),
+
+    # ---- the debug overlay's readings (es_attribute_debug caught it under a loaded sweep) ----
+    ("*AbilityDebugReceiverTest*",
+     "a reading that lands after the subscription was dropped is kept, and stays",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/debug/AbilityDebugReceiver.java",
+     "        if (sent.contains(snapshot.entityId())) {",
+     "        if (true) {"),
 ]
 
-EXEC_CTX = "src/main/java/com/lowdragmc/entitystudio/core/effects/ExecutionContext.java"
+EXEC_CTX ="src/main/java/com/lowdragmc/entitystudio/core/effects/ExecutionContext.java"
 CALC_CODEC = "src/main/java/com/lowdragmc/entitystudio/runtime/asset/CalculationCodec.java"
 
 GAMETEST_MUTATIONS = [
