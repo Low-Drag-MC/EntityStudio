@@ -9,6 +9,14 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import net.minecraft.client.Minecraft;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
+import net.neoforged.neoforge.common.NeoForge;
+import org.lwjgl.opengl.GL11C;
+import org.lwjgl.opengl.GL30C;
+
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * <b>A health bar over a mob's head</b> — the world-UI path end to end (doc 40).
@@ -55,8 +63,41 @@ public class WorldUIScenario implements UIScenario {
                 .settleAfterAssertions(false);
     }
 
+    /**
+     * Frames seen, and frames that went on into something other than the main target, once every
+     * frame hook had run — watched from before the picture is made until after it is let go of.
+     */
+    private static final AtomicInteger FRAMES = new AtomicInteger();
+    private static final AtomicInteger WRONG_TARGET = new AtomicInteger();
+    private static volatile boolean watching;
+    private static boolean listening;
+
+    /**
+     * ⚠️ Making or destroying a target binds framebuffer 0 on its way out, and the frame hook runs
+     * with the main target already bound — so a picture coming or going sent that frame's level into
+     * the window's own framebuffer, which showed as one frame with half the world missing.
+     */
+    private static void watchTheFramesTarget() {
+        if (!listening) {
+            listening = true;
+            NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, RenderFrameEvent.Pre.class, event -> {
+                if (watching) {
+                    FRAMES.incrementAndGet();
+                    if (GL11C.glGetInteger(GL30C.GL_DRAW_FRAMEBUFFER_BINDING)
+                            != Minecraft.getInstance().getMainRenderTarget().frameBufferId) {
+                        WRONG_TARGET.incrementAndGet();
+                    }
+                }
+            });
+        }
+        FRAMES.set(0);
+        WRONG_TARGET.set(0);
+        watching = true;
+    }
+
     @Override
     public void define(ScenarioBuilder s) {
+        s.step("watch which target every frame goes on with", ctx -> watchTheFramesTarget());
         WorldUIFixture.spawnSubject(s)
                 .check("the client stood up exactly one interface", ctx -> WorldUIs.liveCount() == 1)
                 .screenshot("world_ui_health_full")
@@ -127,7 +168,13 @@ public class WorldUIScenario implements UIScenario {
                 })
                 .server("remove the villager", sc -> WorldUIFixture.run(sc, "kill @e[type=minecraft:villager]"))
                 .timeoutMs(5_000)
-                .waitUntil("the interface is released with its entity", ctx -> WorldUIs.liveCount() == 0);
+                .waitUntil("the interface is released with its entity", ctx -> WorldUIs.liveCount() == 0)
+                .check("the level went on into the main target on every frame, the two a picture came and went on too",
+                        ctx -> {
+                            watching = false;
+                            ctx.log("frames watched: " + FRAMES.get() + ", left on another target: " + WRONG_TARGET.get());
+                            return FRAMES.get() > 0 && WRONG_TARGET.get() == 0;
+                        });
 
         WorldUIFixture.cleanUp(s);
     }

@@ -285,6 +285,12 @@ public final class WorldUIs {
      * note for the three rules.
      *
      * <p>Called once per frame, before the level is drawn.
+     *
+     * <p>⚠️ <b>All of it in one scope.</b> The main target is already bound here
+     * ({@code Minecraft.runTick} binds it, then fires this), and making, resizing or destroying a
+     * target binds framebuffer 0 on its way out — a new one clears itself, a destroyed one unbinds. The
+     * level was then drawn into the window's own framebuffer on the frame a picture came or went, and
+     * came out with half its passes missing: the frame a reticle was put up or taken down.
      */
     public static void renderFrame(float partialTick) {
         frame++;
@@ -292,20 +298,22 @@ public final class WorldUIs {
             return;
         }
         long now = System.nanoTime();
-        Iterator<Live> it = LIVE.values().iterator();
-        while (it.hasNext()) {
-            Live live = it.next();
-            boolean unseen = now - live.lastSeenNanos > UNSEEN_NANOS_BEFORE_RELEASE;
-            if (live.gone() || (unseen && live.isEditorTree())) {
-                live.release();
-                it.remove();
-                continue;
+        try (var ignored = RenderTargetScope.capture()) {
+            Iterator<Live> it = LIVE.values().iterator();
+            while (it.hasNext()) {
+                Live live = it.next();
+                boolean unseen = now - live.lastSeenNanos > UNSEEN_NANOS_BEFORE_RELEASE;
+                if (live.gone() || (unseen && live.isEditorTree())) {
+                    live.release();
+                    it.remove();
+                    continue;
+                }
+                if (unseen && live.dropsPictureWhenUnseen()) {
+                    live.releasePicture();
+                }
+                live.redrawIfDue(partialTick);
+                live.keepUpright(now);
             }
-            if (unseen && live.dropsPictureWhenUnseen()) {
-                live.releasePicture();
-            }
-            live.redrawIfDue(partialTick);
-            live.keepUpright(now);
         }
     }
 
@@ -316,8 +324,11 @@ public final class WorldUIs {
      * their components stopping is the first release rule.
      */
     public static void releaseAll() {
-        for (Live live : LIVE.values()) {
-            live.release();
+        // the same scope as renderFrame's: the screen drawn after this goes to the main target too
+        try (var ignored = RenderTargetScope.capture()) {
+            for (Live live : LIVE.values()) {
+                live.release();
+            }
         }
         LIVE.clear();
     }
