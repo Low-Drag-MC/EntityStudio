@@ -85,8 +85,6 @@ public final class MontagePlayer {
      * this rather than diffing records every tick (doc 24 §4.5).
      */
     private int version;
-    private static final java.util.concurrent.atomic.AtomicInteger PREDICTION_KEYS =
-            new java.util.concurrent.atomic.AtomicInteger();
     /** Root motion accumulated by the instances' sub-steps, {@code [dx, dy, dz, dyaw]}, model space. */
     private final float[] rootMotion = new float[4];
     private final Vector3f scratch = new Vector3f();
@@ -187,12 +185,12 @@ public final class MontagePlayer {
     }
 
     /**
-     * The next prediction key this process hands out — one counter per process, which is one per
-     * connection where it matters (a client has one). GAS's {@code FPredictionKey::GenerateNewPredictionKey}.
+     * The next prediction key this process hands out — GAS's {@code FPredictionKey::GenerateNewPredictionKey}.
+     * The same counter an ability's keys come from ({@code PredictionKey.nextClientKey}), so a play a
+     * script predicted and one an ability predicted can never be filed under the same number.
      */
     public static int nextPredictionKey() {
-        int key = PREDICTION_KEYS.incrementAndGet();
-        return key == 0 ? PREDICTION_KEYS.incrementAndGet() : key;
+        return com.lowdragmc.entitystudio.core.ability.PredictionKey.nextClientKey();
     }
 
     /**

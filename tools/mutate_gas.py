@@ -1809,6 +1809,23 @@ GAMETEST_MUTATIONS = [
      "src/main/java/com/lowdragmc/entitystudio/runtime/entity/ESStateSync.java",
      "            long ownedChanged = owner == null ? 0L\n",
      "            long ownedChanged = false ? 0L\n"),
+    # ---- C6: target data and gameplay events on the wire ----
+    ("C6 a hit arrives without its body",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/ability/TargetDataTypes.java",
+     "            out.putInt(\"entity\", hit.entity().getId());",
+     "            out.putInt(\"entity\", 0);"),
+    ("C6 a list of bodies is cut short at Unreal's 31",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/ability/TargetDataTypes.java",
+     "                    int[] ids = new int[data.bodies().size()];",
+     "                    int[] ids = new int[Math.min(31, data.bodies().size())];"),
+    ("C6 a place on a body arrives as the world's centre",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/ability/TargetDataTypes.java",
+     "            case ACTOR -> out.putInt(\"entity\", location.actor() == null ? 0 : location.actor().getId());",
+     "            case ACTOR -> out.putInt(\"entity\", 0);"),
+    ("C6 an event leaves its target data behind",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/ability/GameplayEventWire.java",
+     "            out.put(\"targetData\", TargetDataTypes.write(event.targetData()));",
+     "            { }"),
 ]
 
 

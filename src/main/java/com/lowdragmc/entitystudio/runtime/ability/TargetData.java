@@ -31,10 +31,11 @@ import java.util.List;
  * from the query that made it to the apply that spends it; an effect that keeps the hit keeps a
  * {@link com.lowdragmc.entitystudio.runtime.combat.KeptHit} instead, which holds nothing.
  *
- * <p>⚠️⚠️ Not on the wire yet, so a client cannot report what it aimed at and a server has nothing to
- * validate — that is doc 41 §10.5, which needs ability prediction first (C6).
+ * <p><b>Open, as Unreal's is</b>: a project adds its own kind of datum by implementing this and
+ * registering how it crosses the wire ({@link TargetDataTypes#register}) — what a client aimed at
+ * travels to the server as one of these (doc 41 §17.10).
  */
-public sealed interface TargetData permits TargetData.SingleTargetHit, TargetData.ActorArray, TargetData.LocationInfo {
+public interface TargetData {
 
     /** The bodies this names that are still in the world — Unreal's {@code GetActors}. Never null. */
     List<Entity> actors();
