@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.input;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
+import com.lowdragmc.entitystudio.runtime.input.MappingContexts;
 import com.lowdragmc.entitystudio.runtime.input.VanillaInteraction;
 import com.lowdragmc.entitystudio.runtime.input.ViewPerspective;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
@@ -255,6 +256,8 @@ public final class ESClientInput {
                 }
             }
             SCRATCH.clear();
+            // and what a graph added for a while — Unreal's AddMappingContext
+            MappingContexts.forEach((ref, count) -> WANTED.merge(ref, count, Integer::sum));
         }
         if (WANTED.equals(HELD)) {
             return;
@@ -343,6 +346,7 @@ public final class ESClientInput {
         ESInputRuntime.get().clear();
         HELD.clear();
         WANTED.clear();
+        MappingContexts.clear();
         ClientKeys.clearOverrides();
         ClientKeys.forgetCaches();
         // ⚠️ Including the mouse. It is only ever filled while there is a player to turn, and only

@@ -1,6 +1,14 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
+import com.lowdragmc.entitystudio.core.material.BlendMode;
+import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
+import com.lowdragmc.entitystudio.core.material.MaterialData;
+import com.lowdragmc.entitystudio.core.material.MaterialValue;
+import com.lowdragmc.entitystudio.core.material.RenderStateOverrides;
+import com.lowdragmc.entitystudio.core.material.TextureBinding;
+import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.effects.EffectDuration;
@@ -14,6 +22,8 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AbilityResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.EffectResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.TargetDataFilter;
@@ -23,6 +33,7 @@ import com.lowdragmc.entitystudio.runtime.ability.target.WorldReticleComponent;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask;
 import com.lowdragmc.entitystudio.runtime.asset.AbilityCodec;
 import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
+import com.lowdragmc.entitystudio.runtime.input.EsMappingContextNodes;
 import com.lowdragmc.entitystudio.runtime.input.InputBinding;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
@@ -32,9 +43,7 @@ import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.input.VanillaInteraction;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.WorldUIBlendMode;
-import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.WorldUIFacing;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityNodes;
@@ -42,13 +51,12 @@ import com.lowdragmc.entitystudio.runtime.script.EsAbilityTaskNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsCollisionQueryNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsEffectNodes;
 import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsMaterialNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsPrefabNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsReticleNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsTargetDataNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsWorldUINodes;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.SpawnClassPins;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
@@ -58,6 +66,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImp
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
+import org.joml.Matrix4f;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
@@ -91,13 +100,13 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  *     + AbilitySystemComponent   ← attributes, the four abilities, the tags
  *     + ScriptComponent          ← key → Try Activate Ability, where the key was pressed
  *     + InputContextComponent    ← which key means which action
- *     + AimOrigin, TargetingKeys ← where the blast aims from; the mouse buttons while it aims
+ *     + AimOrigin                ← where the blast aims from
  *
  *   es_effect   ×4   what a hit DOES
  *   es_ability  ×4   what an attack IS — a graph with its own lifetime
  *   input action×6   a name a key can be bound to
- *   input context×2  the bindings, and the targeting keys
- *   prefab      ×1   the circle (with its own script)
+ *   input context×2  the bindings, and the mouse buttons the blast adds while it aims (Add Mapping Context)
+ *   prefab      ×1   the circle: a ring mesh, and a script that colours it
  * </pre>
  *
  * <p>⚠️ <b>A SECOND input context and a SECOND script, beside the withered's own.</b> Contexts are
@@ -165,8 +174,6 @@ public final class WitheredGasExample {
     public static final float BLAST_FOOTPRINT = 1f;
     /** Where the aim starts: an empty object at the chest — Unreal's socket. */
     public static final String AIM_ORIGIN = "AimOrigin";
-    /** An object carrying the targeting keys, switched on only while the circle is up. */
-    public static final String TARGETING_KEYS = "TargetingKeys";
     /**
      * Above the character's own contexts, so while the circle is up the two mouse buttons confirm and cancel
      * rather than swing — Unreal's mapping context pushed at a higher priority for as long as the targeting lasts.
@@ -218,12 +225,24 @@ public final class WitheredGasExample {
                 AbilityCodec.write(AbilityDef.of("", areaGraph(plagueEffect,
                         character.skillsMontageRef(), PLAGUE_RADIUS))));
 
+        // the keys that mean confirm and cancel while the circle is up — the blast adds them and takes them away
+        String confirmAction = writeAsset(InputActionResource.INSTANCE, name + "ConfirmTarget",
+                new InputActionDef().valueType(InputValueType.BOOL));
+        String cancelAction = writeAsset(InputActionResource.INSTANCE, name + "CancelTarget",
+                new InputActionDef().valueType(InputValueType.BOOL));
+        String targetingRef = writeAsset(InputContextResource.INSTANCE, name + "Targeting",
+                targetingContext(confirmAction, cancelAction));
+
         // the blast: what it takes, what it shows where it aims, and the ability
         String blastEffect = writeAsset(EffectResource.INSTANCE, name + "Blast", instant(BLAST_DAMAGE));
         String reticleScript = writeAsset(ScriptResource.INSTANCE, name + "ReticleScript", reticleScript());
-        ResourceLocation reticle = CharacterExample.writePrefab(name + "Reticle", reticle(name, reticleScript));
+        String ringMesh = writeAsset(MeshResource.INSTANCE, name + "ReticleRing", ringMesh(name + "ReticleRing"));
+        String ringMaterial = writeAsset(MaterialResource.INSTANCE, name + "ReticleRing", ringMaterial(name + "ReticleRing"));
+        ResourceLocation reticle = CharacterExample.writePrefab(name + "Reticle",
+                reticle(name, reticleScript, ringMesh, ringMaterial));
         String blastAbility = writeAsset(AbilityResource.INSTANCE, name + "BlastAbility",
-                AbilityCodec.write(AbilityDef.of("", blastGraph(blastEffect, character.skillsMontageRef(), reticle))));
+                AbilityCodec.write(AbilityDef.of("", blastGraph(blastEffect, character.skillsMontageRef(), reticle,
+                        targetingRef))));
 
         String strikeAction = writeAsset(InputActionResource.INSTANCE, name + "StrikeKey",
                 new InputActionDef().valueType(InputValueType.BOOL));
@@ -233,14 +252,8 @@ public final class WitheredGasExample {
                 new InputActionDef().valueType(InputValueType.BOOL));
         String blastAction = writeAsset(InputActionResource.INSTANCE, name + "BlastKey",
                 new InputActionDef().valueType(InputValueType.BOOL));
-        String confirmAction = writeAsset(InputActionResource.INSTANCE, name + "ConfirmTarget",
-                new InputActionDef().valueType(InputValueType.BOOL));
-        String cancelAction = writeAsset(InputActionResource.INSTANCE, name + "CancelTarget",
-                new InputActionDef().valueType(InputValueType.BOOL));
         String contextRef = writeAsset(InputContextResource.INSTANCE, name + "GasKeys",
                 keys(strikeAction, cleaveAction, plagueAction, blastAction));
-        String targetingRef = writeAsset(InputContextResource.INSTANCE, name + "TargetingKeys",
-                targetingKeys(confirmAction, cancelAction));
         String scriptRef = writeAsset(ScriptResource.INSTANCE, name + "GasScript",
                 script(List.of(strikeAction, cleaveAction, plagueAction, blastAction),
                         List.of(strikeAbility, cleaveAbility, plagueAbility, blastAbility),
@@ -248,7 +261,7 @@ public final class WitheredGasExample {
 
         addAbilityLayer(tree[0], List.of(strikeAbility, cleaveAbility, plagueAbility, blastAbility),
                 contextRef, scriptRef);
-        addTargeting(tree[0], targetingRef);
+        addAimOrigin(tree[0]);
         CharacterExample.writePrefab(name, tree[0]);
 
         return new Built(character.prefabRef(), strikeEffect, cleaveEffect, plagueEffect,
@@ -257,21 +270,13 @@ public final class WitheredGasExample {
     }
 
     /**
-     * <b>What aiming needs on the body</b>: where the aim starts — an empty object at the chest, which follows the
-     * body as it moves while aiming — and the targeting keys, carried by an object that is off until the circle is
-     * up (the blast turns it on and off, {@link #blastGraph}).
+     * <b>Where the aim starts</b>: an empty object at the chest, which follows the body as it moves while aiming —
+     * Unreal's socket.
      */
-    private static void addTargeting(ESObject root, String targetingRef) {
+    private static void addAimOrigin(ESObject root) {
         ESObject aim = new ESObject(AIM_ORIGIN);
         aim.transform().localPosition(0f, 1.4f, 0f);
         root.addChild(aim);
-
-        ESObject keys = new ESObject(TARGETING_KEYS);
-        InputContextComponent context = new InputContextComponent();
-        context.setContextRef(targetingRef);
-        keys.addComponent(context);
-        keys.setEnabled(false);
-        root.addChild(keys);
     }
 
     /**
@@ -446,31 +451,33 @@ public final class WitheredGasExample {
      * <b>Blast</b> — a circle aimed on the ground, then everything in it (doc 41 §17.10):
      *
      * <pre>
-     *   Activate → keys on → Wait Target Data (Ground Trace, the player confirms)
-     *     Valid Data → keys off → Commit → Play Montage and Wait
+     *   Activate → Add Mapping Context (targeting) → Wait Target Data (Ground Trace, the player confirms)
+     *     Valid Data → Remove Mapping Context → Commit → Play Montage and Wait
      *                    (blended in) → Wait Target Data (Radius round where it landed, at once) → Apply Effect To Target
      *                    (completed / interrupted) → End
      *     Cancelled  → Cancel
-     *   On End → keys off
+     *   On End → Remove Mapping Context
      * </pre>
+     *
+     * <p>The targeting context is Unreal's mapping context pushed at a higher priority for as long as the aiming
+     * lasts: the mouse buttons confirm and cancel rather than swing, and the character's script hands them to the
+     * ability system ({@code Input Confirm} / {@code Input Cancel}).
      *
      * <p>⚠️ <b>Both copies run it</b>, the player's and the server's, each doing its part: the player's puts the
      * circle up, lets them aim and sends where they put it; the server's waits for that and is the one whose
      * effect lands. The radius is worked out on both — Unreal's radius does its work on the server — so the
      * player's copy only predicts it.
      */
-    private static CompoundTag blastGraph(String effectRef, String montageRef, ResourceLocation reticle) {
+    private static CompoundTag blastGraph(String effectRef, String montageRef, ResourceLocation reticle,
+                                          String targetingRef) {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
 
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel keysObject = addNode(model, EsScriptNodes.GetObject.class, new Vector2f(0, 700));
-        setInputConstant(keysObject, "path", TARGETING_KEYS);
         // the two mouse buttons confirm and cancel for as long as the circle is up
-        NodeModel keysOn = addNode(model, EsPrefabNodes.SetObjectEnabled.class, new Vector2f(260, 0));
+        NodeModel keysOn = addNode(model, EsMappingContextNodes.AddMappingContext.class, new Vector2f(260, 0));
         wire(model, activate, "next", keysOn, "trigger");
-        wire(model, keysObject, "object", keysOn, "target");
-        setInputConstant(keysOn, "enabled", true);
+        setInputConstant(keysOn, EsMappingContextNodes.CONTEXT_PIN, targetingRef);
 
         NodeModel aimFrom = addNode(model, EsScriptNodes.GetObject.class, new Vector2f(260, 300));
         setInputConstant(aimFrom, "path", AIM_ORIGIN);
@@ -489,10 +496,9 @@ public final class WitheredGasExample {
         wire(model, start, "location", aim, "startLocation");
 
         // put down: the keys go back to the character, and the blast is paid for
-        NodeModel keysOff = addNode(model, EsPrefabNodes.SetObjectEnabled.class, new Vector2f(1100, -200));
+        NodeModel keysOff = addNode(model, EsMappingContextNodes.RemoveMappingContext.class, new Vector2f(1100, -200));
         wire(model, aim, "validData", keysOff, "trigger");
-        wire(model, keysObject, "object", keysOff, "target");
-        setInputConstant(keysOff, "enabled", false);
+        setInputConstant(keysOff, EsMappingContextNodes.CONTEXT_PIN, targetingRef);
         NodeModel commit = addNode(model, EsAbilityGraphNodes.Commit.class, new Vector2f(1360, -200));
         wire(model, keysOff, "next", commit, "trigger");
         NodeModel paid = addNode(model, BranchNode.class, new Vector2f(1620, -200));
@@ -533,60 +539,118 @@ public final class WitheredGasExample {
         NodeModel cancel = addNode(model, EsAbilityGraphNodes.CancelSelf.class, new Vector2f(1100, 150));
         wire(model, aim, "cancelled", cancel, "trigger");
 
-        // ⚠️ However it ends, the keys go back — an ability cancelled from outside never reaches the pins above
+        // ⚠️ However it ends, the keys go back — an ability cancelled from outside never reaches the pins above.
+        // Taken away twice when it was put down is fine: a context removed more times than added is simply gone
         NodeModel ended = addNode(model, EsAbilityGraphNodes.OnEnd.class, new Vector2f(0, 900));
-        NodeModel keysBack = addNode(model, EsPrefabNodes.SetObjectEnabled.class, new Vector2f(260, 900));
+        NodeModel keysBack = addNode(model, EsMappingContextNodes.RemoveMappingContext.class, new Vector2f(260, 900));
         wire(model, ended, "next", keysBack, "trigger");
-        wire(model, keysObject, "object", keysBack, "target");
-        setInputConstant(keysBack, "enabled", false);
+        setInputConstant(keysBack, EsMappingContextNodes.CONTEXT_PIN, targetingRef);
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
     // ---- the reticle: what the circle looks like, and how it answers ----------------------------
 
     /**
-     * <b>The circle the blast shows where it aims</b> — a prefab with {@link WorldReticleComponent} on it, which
-     * is what Unreal's {@code ReticleClass} names: a disc lying on the ground, green (it starts where it can go,
-     * as Unreal's reticle starts valid), scaled and coloured by its script.
+     * <b>The circle the blast shows where it aims</b> — a prefab with {@link WorldReticleComponent} at its root,
+     * which is what Unreal's {@code ReticleClass} names: a ring lying on the ground, green (it starts where it can
+     * go, as Unreal's reticle starts valid), scaled and coloured by its script.
      */
-    private static ESObject reticle(String name, String scriptRef) {
+    private static ESObject reticle(String name, String scriptRef, String meshRef, String materialRef) {
         ESObject root = new ESObject(name + "Reticle");
         root.addComponent(new WorldReticleComponent());
-        // the canvas turned from standing to lying face up, a hair above the ground so the ground does not cut it
-        root.transform().localPosition(0f, 0.05f, 0f);
-        root.transform().localRotation(new org.joml.Quaternionf().rotationX((float) Math.toRadians(-90)));
-        WorldUIComponent disc = new WorldUIComponent();
-        disc.setTemplate(AssetRef.of(TARGET_CIRCLE));
-        // 64 pixels at 32 to the block: two blocks across, a radius of one — the script scales it to the blast's
-        disc.setDrawSize(64, 64);
-        disc.setPixelsPerBlock(32f);
-        disc.setPivot(0.5f, 0.5f);
-        disc.setFacing(WorldUIFacing.COMPONENT);
-        disc.setBlendMode(WorldUIBlendMode.TRANSPARENT);
-        disc.setTwoSided(true);
-        disc.setTintColorAndOpacity(argb(VALID_TINT));
-        root.addComponent(disc);
+        // a hair above the ground, so the ground does not cut it
+        ESObject look = new ESObject("Ring");
+        look.transform().localPosition(0f, 0.05f, 0f);
+        MeshRendererComponent ring = new MeshRendererComponent();
+        ring.setMesh(AssetRef.of(meshRef));
+        ring.setMaterials(new String[]{materialRef});
+        look.addComponent(ring);
+        root.addChild(look);
         ScriptComponent script = new ScriptComponent();
         script.setScriptRef(scriptRef);
         root.addComponent(script);
         return root;
     }
 
-    /** The built-in disc a reticle's World UI shows, white so the tint is its colour. */
-    private static final String TARGET_CIRCLE = "entitystudio:target_circle";
-    private static final Vector4f VALID_TINT = new Vector4f(0.35f, 1f, 0.35f, 0.9f);
-    private static final Vector4f INVALID_TINT = new Vector4f(1f, 0.3f, 0.3f, 0.9f);
-    /** The circle's tint where it can go, as the World UI holds it. */
-    public static final int VALID_TINT_ARGB = argb(VALID_TINT);
+    /** The material parameter the reticle's script colours the ring by — the built-in shaders' {@code Tint}. */
+    public static final String TINT_PARAMETER = BuiltinShaders.TINT;
+    /** The ring's colour where it can go. */
+    public static final Vector4f VALID_TINT = new Vector4f(0.35f, 1f, 0.35f, 0.9f);
     /** And where it cannot. */
-    public static final int INVALID_TINT_ARGB = argb(INVALID_TINT);
+    public static final Vector4f INVALID_TINT = new Vector4f(1f, 0.3f, 0.3f, 0.9f);
+    /** How far in from the rim the ring's solid edge reaches, as a share of its radius. */
+    private static final float RING_INNER = 0.85f;
+    private static final int RING_SEGMENTS = 48;
+    /** The fill inside the rim — mostly see-through, so the ground under the circle still reads. */
+    private static final int FILL_ALPHA = 60;
+
+    /**
+     * <b>A ring of radius one, lying flat</b>: a solid rim and a faint fill, one submesh, the fill's faintness in
+     * its vertex colours — so one {@code Tint} colours both and the rim stays the part that reads.
+     */
+    private static Mesh ringMesh(String name) {
+        int n = RING_SEGMENTS;
+        // the centre, then per segment: the fill's edge, and the rim's inner and outer edge — the fill and the rim
+        // meet at one radius on vertices of their own, so the fill stays faint right up to a solid rim
+        int vertices = 1 + n * 3;
+        float[] positions = new float[vertices * 3];
+        float[] normals = new float[vertices * 3];
+        float[] uv = new float[vertices * 2];
+        byte[] colors = new byte[vertices * 4];
+        vertex(positions, normals, uv, colors, 0, 0f, 0f, FILL_ALPHA);
+        for (int s = 0; s < n; s++) {
+            double angle = 2 * Math.PI * s / n;
+            float x = (float) Math.cos(angle);
+            float z = (float) Math.sin(angle);
+            int first = 1 + s * 3;
+            vertex(positions, normals, uv, colors, first, x * RING_INNER, z * RING_INNER, FILL_ALPHA);
+            vertex(positions, normals, uv, colors, first + 1, x * RING_INNER, z * RING_INNER, 255);
+            vertex(positions, normals, uv, colors, first + 2, x, z, 255);
+        }
+        int[] indices = new int[n * 9];
+        int i = 0;
+        for (int s = 0; s < n; s++) {
+            int fill = 1 + s * 3;
+            int nextFill = 1 + ((s + 1) % n) * 3;
+            int[] triangles = {
+                    0, nextFill, fill,
+                    fill + 1, nextFill + 1, fill + 2,
+                    fill + 2, nextFill + 1, nextFill + 2};
+            for (int index : triangles) {
+                indices[i++] = index;
+            }
+        }
+        SubMesh ring = new SubMesh(0, positions, normals, uv, colors, null, null, indices);
+        return new Mesh(name, new String[0], new Matrix4f[0], new SubMesh[]{ring});
+    }
+
+    /** One vertex of the ring: flat, facing up, white with the given alpha. */
+    private static void vertex(float[] positions, float[] normals, float[] uv, byte[] colors, int v, float x, float z,
+                               int alpha) {
+        positions[v * 3] = x;
+        positions[v * 3 + 2] = z;
+        normals[v * 3 + 1] = 1f;
+        uv[v * 2] = 0.5f + x * 0.5f;
+        uv[v * 2 + 1] = 0.5f + z * 0.5f;
+        colors[v * 4] = colors[v * 4 + 1] = colors[v * 4 + 2] = (byte) 255;
+        colors[v * 4 + 3] = (byte) alpha;
+    }
+
+    /** Unlit, white, see-through, both sides: the colour is the {@code Tint} the script sets. */
+    private static MaterialData ringMaterial(String name) {
+        return new MaterialData(name, BuiltinShaders.UNLIT_ID, java.util.Map.of(), RenderStateOverrides.NONE)
+                .withParam(BuiltinShaders.BASE_COLOR, MaterialValue.texture(TextureBinding.WHITE))
+                .withParam(BuiltinShaders.TINT, MaterialValue.color(VALID_TINT.x, VALID_TINT.y, VALID_TINT.z, VALID_TINT.w))
+                .withBlend(BlendMode.TRANSLUCENT)
+                .withTwoSided(true);
+    }
 
     /**
      * The reticle's script — two of the events Unreal's reticle Blueprint implements:
      *
      * <pre>
      *   On Parameters Initialized (AOE scale) → Set Local Scale
-     *   On Valid Target Changed (valid)       → green / red
+     *   On Valid Target Changed (valid)       → Set Color Parameter Value On Materials (Tint, green / red)
      * </pre>
      */
     private static CompoundTag reticleScript() {
@@ -604,21 +668,20 @@ public final class WitheredGasExample {
         NodeModel which = addNode(model, BranchNode.class, new Vector2f(300, 300));
         wire(model, changed, "next", which, "in");
         wire(model, changed, "valid", which, "cond");
-        NodeModel green = addNode(model, EsWorldUINodes.SetTintColorAndOpacity.class, new Vector2f(600, 200));
-        setInputConstant(green, "color", new Vector4f(VALID_TINT));
+        // the ring is on a child object: the target is it, found by name
+        NodeModel ringObject = addNode(model, EsScriptNodes.GetObject.class, new Vector2f(300, 560));
+        setInputConstant(ringObject, "path", "Ring");
+        NodeModel green = addNode(model, EsMaterialNodes.SetColorParameterValueOnMaterials.class, new Vector2f(600, 200));
+        setInputConstant(green, "parameterName", TINT_PARAMETER);
+        setInputConstant(green, "parameterValue", new Vector4f(VALID_TINT));
+        wire(model, ringObject, "object", green, "target");
         wire(model, which, "trueExec", green, "trigger");
-        NodeModel red = addNode(model, EsWorldUINodes.SetTintColorAndOpacity.class, new Vector2f(600, 420));
-        setInputConstant(red, "color", new Vector4f(INVALID_TINT));
+        NodeModel red = addNode(model, EsMaterialNodes.SetColorParameterValueOnMaterials.class, new Vector2f(600, 420));
+        setInputConstant(red, "parameterName", TINT_PARAMETER);
+        setInputConstant(red, "parameterValue", new Vector4f(INVALID_TINT));
+        wire(model, ringObject, "object", red, "target");
         wire(model, which, "falseExec", red, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
-    }
-
-    private static int argb(Vector4f c) {
-        return channel(c.w) << 24 | channel(c.x) << 16 | channel(c.y) << 8 | channel(c.z);
-    }
-
-    private static int channel(float value) {
-        return Math.round(Math.max(0f, Math.min(1f, value)) * 255f);
     }
 
     // ---- the keys ---------------------------------------------------------------------------
@@ -633,10 +696,10 @@ public final class WitheredGasExample {
     }
 
     /**
-     * <b>The targeting keys</b>: the two mouse buttons, above the character's own — so while this is on they
-     * confirm and cancel and do not swing — and nothing of Minecraft's on them either.
+     * <b>The targeting context</b> the blast adds while it aims: the two mouse buttons, above the character's own —
+     * so while it is added they confirm and cancel and do not swing — and nothing of Minecraft's on them either.
      */
-    private static InputContextDef targetingKeys(String confirm, String cancel) {
+    private static InputContextDef targetingContext(String confirm, String cancel) {
         InputContextDef context = new InputContextDef().priority(TARGETING_PRIORITY)
                 .suppressing(VanillaInteraction.BREAK_BLOCK, VanillaInteraction.ATTACK_ENTITY,
                         VanillaInteraction.SWING_AT_NOTHING, VanillaInteraction.USE_BLOCK,

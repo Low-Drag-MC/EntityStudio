@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.core.material.MaterialData;
+import com.lowdragmc.entitystudio.core.material.MaterialParamType;
+import com.lowdragmc.entitystudio.core.material.MaterialValue;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.MorphDeformer;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
@@ -9,8 +11,12 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
+import org.joml.Vector4f;
 
 import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * What the two renderer components share: a mesh reference and an explicit per-slot material
@@ -315,14 +321,100 @@ public abstract class MeshRendererBase extends ESComponent {
     // did not already do, and it put a frame-shaped method on a class the server loads.
 
     /**
-     * The material for one submesh slot, or null when the slot is unassigned or unresolved.
+     * The material for one submesh slot, or null when the slot is unassigned or unresolved — with what
+     * {@link #setScalarParameterValueOnMaterials} and its two siblings set on top.
      *
      * <p>Public because the drawer is a separate object in another package — which is the point:
      * the component holds what a material assignment <i>is</i>, and drawing reads it.
      */
     @Nullable
     public MaterialData materialForSlot(int slot) {
-        return slot >= 0 && slot < resolvedMaterials.length ? resolvedMaterials[slot] : null;
+        MaterialData shared = slot >= 0 && slot < resolvedMaterials.length ? resolvedMaterials[slot] : null;
+        return shared == null || materialParameters.isEmpty() ? shared : dynamicMaterial(slot, shared);
+    }
+
+    // ------------------------------------------------------------------ material parameters
+
+    /** One value set on the materials: a scalar, or Unreal's four-channel vector. */
+    private record MaterialParameterValue(boolean scalar, float[] values) {
+    }
+
+    /**
+     * What this renderer sets on its materials, by parameter name — Unreal's dynamic material instance values,
+     * which belong to the component and to no material asset: not saved, not sent, gone with the component.
+     */
+    private final transient Map<String, MaterialParameterValue> materialParameters = new LinkedHashMap<>();
+    private transient int materialParameterVersion;
+    private transient MaterialData[] dynamicShared = new MaterialData[0];
+    private transient MaterialData[] dynamicMaterials = new MaterialData[0];
+    private transient int[] dynamicVersions = new int[0];
+
+    /**
+     * <b>Every scalar parameter of that name, on every material this renderer draws with</b> — Unreal's
+     * {@code SetScalarParameterValueOnMaterials} ({@code MeshComponent.h:210}): this renderer's alone, the
+     * material assets untouched. A material whose shader has no float parameter of the name is left as it is.
+     */
+    public void setScalarParameterValueOnMaterials(String name, float value) {
+        setMaterialParameter(name, new MaterialParameterValue(true, new float[]{value}));
+    }
+
+    /**
+     * Unreal's {@code SetVectorParameterValueOnMaterials}: every vector parameter of that name, the vector as
+     * a colour with full alpha — Unreal's vector parameters are four channels and it converts the same way.
+     */
+    public void setVectorParameterValueOnMaterials(String name, Vector3f value) {
+        setMaterialParameter(name, new MaterialParameterValue(false, new float[]{value.x, value.y, value.z, 1f}));
+    }
+
+    /** Unreal's {@code SetColorParameterValueOnMaterials}: every vector parameter of that name — a tint, say. */
+    public void setColorParameterValueOnMaterials(String name, Vector4f color) {
+        setMaterialParameter(name, new MaterialParameterValue(false, new float[]{color.x, color.y, color.z, color.w}));
+    }
+
+    private void setMaterialParameter(String name, MaterialParameterValue value) {
+        if (name == null || name.isEmpty()) {
+            return;
+        }
+        materialParameters.put(name, value);
+        materialParameterVersion++;
+    }
+
+    /** One slot's material with this renderer's values on it, made again only when either changed. */
+    private MaterialData dynamicMaterial(int slot, MaterialData shared) {
+        if (dynamicMaterials.length != resolvedMaterials.length) {
+            dynamicShared = new MaterialData[resolvedMaterials.length];
+            dynamicMaterials = new MaterialData[resolvedMaterials.length];
+            dynamicVersions = new int[resolvedMaterials.length];
+        }
+        if (dynamicShared[slot] == shared && dynamicVersions[slot] == materialParameterVersion
+                && dynamicMaterials[slot] != null) {
+            return dynamicMaterials[slot];
+        }
+        MaterialData dynamic = shared;
+        for (var entry : materialParameters.entrySet()) {
+            var declared = shared.shader().param(entry.getKey());
+            var value = declared == null ? null : valueFor(declared.type(), entry.getValue());
+            if (value != null) {
+                dynamic = dynamic.withParam(entry.getKey(), value);
+            }
+        }
+        dynamicShared[slot] = shared;
+        dynamicMaterials[slot] = dynamic;
+        dynamicVersions[slot] = materialParameterVersion;
+        return dynamic;
+    }
+
+    /** The value as the shader's parameter holds it; null where a scalar meets a vector or the other way round. */
+    @Nullable
+    private static MaterialValue valueFor(MaterialParamType type, MaterialParameterValue value) {
+        float[] v = value.values();
+        return switch (type) {
+            case FLOAT -> value.scalar() ? MaterialValue.scalar(v[0]) : null;
+            case VEC3 -> value.scalar() ? null : MaterialValue.vec3(v[0], v[1], v[2]);
+            case VEC4 -> value.scalar() ? null : MaterialValue.vec4(v[0], v[1], v[2], v[3]);
+            case COLOR -> value.scalar() ? null : MaterialValue.color(v[0], v[1], v[2], v[3]);
+            default -> null;
+        };
     }
 
     /**

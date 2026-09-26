@@ -47,7 +47,8 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
     public enum TextureSource {
         FILE(null),
         PLAYER_SKIN(TextureBinding.PLAYER_SKIN),
-        WORLD_UI(TextureBinding.WORLD_UI);
+        WORLD_UI(TextureBinding.WORLD_UI),
+        WHITE(TextureBinding.WHITE);
 
         /** The engine source this means, or null for a file. */
         @Nullable

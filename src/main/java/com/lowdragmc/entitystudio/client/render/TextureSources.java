@@ -24,7 +24,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * The last is asked per draw and never cached by name, because the same binding on two bodies is
  * two textures.
  *
- * <p>Two sources today, {@link TextureBinding#PLAYER_SKIN_ID} and {@link TextureBinding#WORLD_UI_ID}.
+ * <p>Three sources today, {@link TextureBinding#PLAYER_SKIN_ID}, {@link TextureBinding#WORLD_UI_ID} and
+ * {@link TextureBinding#WHITE_ID}.
  * The next ones — the block atlas, a lightmap — go here, and a material naming a source this build
  * does not have draws the missing texture and says so once.
  */
@@ -40,6 +41,20 @@ public final class TextureSources {
             ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "world_ui_no_picture");
     private static boolean noPictureRegistered;
 
+    /** {@link TextureBinding#WHITE}: one white pixel, so the draw's colour is its tint. */
+    private static final ResourceLocation WHITE = ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "white");
+    private static boolean whiteRegistered;
+
+    private static ResourceLocation white() {
+        if (!whiteRegistered) {
+            NativeImage pixel = new NativeImage(1, 1, true);
+            pixel.setPixelRGBA(0, 0, 0xFFFFFFFF);
+            Minecraft.getInstance().getTextureManager().register(WHITE, new DynamicTexture(pixel));
+            whiteRegistered = true;
+        }
+        return WHITE;
+    }
+
     /**
      * @param host  the entity wearing the mesh, or null — an editor preview, an asset tile
      * @param owner the object the renderer is on, or null where there is none — an asset tile
@@ -54,6 +69,9 @@ public final class TextureSources {
         }
         if (binding.isWorldUi()) {
             return worldUi(owner);
+        }
+        if (binding.isWhite()) {
+            return white();
         }
         if (binding.isEngineSource()) {
             if (UNKNOWN_REPORTED.add(binding.ref())) {

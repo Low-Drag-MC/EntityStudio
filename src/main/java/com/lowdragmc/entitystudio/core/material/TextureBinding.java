@@ -30,6 +30,13 @@ public record TextureBinding(String ref) {
     public static final String WORLD_UI_ID = "es:world_ui";
     public static final TextureBinding WORLD_UI = new TextureBinding(WORLD_UI_ID);
 
+    /**
+     * The engine source id for plain white — a material whose colour is its {@code Tint} alone, as an Unreal
+     * material with a constant for its base colour: a reticle a script turns green or red.
+     */
+    public static final String WHITE_ID = "es:white";
+    public static final TextureBinding WHITE = new TextureBinding(WHITE_ID);
+
     /** The prefix every engine source id carries; a name is anything else. */
     public static final String ENGINE_PREFIX = "es:";
 
@@ -56,5 +63,9 @@ public record TextureBinding(String ref) {
 
     public boolean isWorldUi() {
         return WORLD_UI_ID.equals(ref);
+    }
+
+    public boolean isWhite() {
+        return WHITE_ID.equals(ref);
     }
 }

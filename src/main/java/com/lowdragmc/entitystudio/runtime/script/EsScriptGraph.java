@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.script;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
 import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
+import com.lowdragmc.entitystudio.runtime.input.EsMappingContextNodes;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes.NotifyEntry;
 import com.lowdragmc.kilagraph.blueprint.BlueprintGraph;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.EntryNode;
@@ -86,6 +87,7 @@ public class EsScriptGraph extends BlueprintGraph {
      */
     public EsScriptGraph() {
         EsInputNodes.init();
+        EsMappingContextNodes.init();
         EsScriptNodes.init();
         EsPrefabNodes.init();
         EsMontageNodes.init();
@@ -107,6 +109,7 @@ public class EsScriptGraph extends BlueprintGraph {
         EsReticleNodes.init();
         EsDelegateNodes.init();
         EsSpawnNodes.init();
+        EsMaterialNodes.init();
         EsScriptTypeHandles.init();
         EsTagTypeHandles.init();
     }

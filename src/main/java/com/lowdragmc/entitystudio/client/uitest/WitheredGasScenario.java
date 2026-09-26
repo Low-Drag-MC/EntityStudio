@@ -76,8 +76,6 @@ public class WitheredGasScenario implements UIScenario {
     private static final double BLAST_AIM = 6.0;
     /** How far to either side of the circle's middle the two inside stand. */
     private static final double BLAST_ASIDE = 1.8;
-    private static final int VALID_ARGB = WitheredGasExample.VALID_TINT_ARGB;
-    private static final int INVALID_ARGB = WitheredGasExample.INVALID_TINT_ARGB;
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -280,10 +278,10 @@ public class WitheredGasScenario implements UIScenario {
             g.step("press R", ctx -> HeldKeys.raw(WitheredGasExample.BLAST_KEY));
             g.settleMs(150).step("let go", ctx -> HeldKeys.release(ctx.mc().player));
             g.timeoutMs(15_000).waitUntil("a circle is up, on this client", ctx -> reticle(ctx) != null);
-            g.check("and nothing stands in the world for it — no entity", ctx -> {
+            g.check("and nothing stands in the world for it but two prefabs, no entity — the aim and its circle", ctx -> {
                 int live = com.lowdragmc.entitystudio.client.runtime.ClientLocalPrefabs.live();
                 ctx.log("prefabs standing with no entity under them: " + live);
-                return live == 1;
+                return live == 2;
             });
             g.timeoutMs(5_000).waitUntil("green, standing where the aim meets the ground", ctx -> {
                 var reticle = reticle(ctx);
@@ -292,7 +290,7 @@ public class WitheredGasScenario implements UIScenario {
                         + reticle.isTargetValid()) + " expected near " + centre);
                 return reticle != null && reticle.isTargetValid() && horizontal(reticle.location(), centre) < 0.6;
             });
-            g.check("its script coloured it green", ctx -> tintOf(ctx) == VALID_ARGB);
+            g.check("its script coloured it green", ctx -> tinted(ctx, WitheredGasExample.VALID_TINT));
             g.check("and sized it to the blast, from the parameters it was handed", ctx -> {
                 var reticle = reticle(ctx);
                 org.joml.Vector3f scale = reticle == null || reticle.owner() == null ? new org.joml.Vector3f()
@@ -307,7 +305,7 @@ public class WitheredGasScenario implements UIScenario {
                 var reticle = reticle(ctx);
                 return reticle != null && !reticle.isTargetValid();
             });
-            g.check("its script coloured it red", ctx -> tintOf(ctx) == INVALID_ARGB);
+            g.check("its script coloured it red", ctx -> tinted(ctx, WitheredGasExample.INVALID_TINT));
             g.screenshot("31_circle_red");
             // ⚠️⚠️ Unreal's circle would be deaf from here on (§17.10.4 #3): its one-shot confirm is gone
             g.step("left click where it cannot go", ctx -> HeldKeys.raw(WitheredGasExample.CONFIRM_KEY));
@@ -486,14 +484,16 @@ public class WitheredGasScenario implements UIScenario {
         return null;
     }
 
-    /** The circle's World UI tint — what its script set. */
-    private static int tintOf(TestContext ctx) {
+    /** Whether the ring draws in {@code expected} — the Tint its script set on its material, as the drawer reads it. */
+    private static boolean tinted(TestContext ctx, org.joml.Vector4f expected) {
         var reticle = reticle(ctx);
-        var ui = reticle == null || reticle.owner() == null ? null : reticle.owner().root()
-                .getComponentInChildren(com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent.class);
-        int tint = ui == null ? 0 : ui.tintColorAndOpacity();
-        ctx.log("tint " + Integer.toHexString(tint));
-        return tint;
+        var ring = reticle == null || reticle.owner() == null ? null : reticle.owner().root()
+                .getComponentInChildren(com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase.class);
+        var material = ring == null ? null : ring.materialForSlot(0);
+        float[] tint = material == null ? null : material.tint();
+        ctx.log("tint " + (tint == null ? null : java.util.Arrays.toString(tint)));
+        return tint != null && Math.abs(tint[0] - expected.x) < 1e-3f && Math.abs(tint[1] - expected.y) < 1e-3f
+                && Math.abs(tint[2] - expected.z) < 1e-3f && Math.abs(tint[3] - expected.w) < 1e-3f;
     }
 
     private static double horizontal(Vec3 a, Vec3 b) {
