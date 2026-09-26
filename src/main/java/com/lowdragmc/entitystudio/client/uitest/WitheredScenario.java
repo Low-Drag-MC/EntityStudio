@@ -186,6 +186,13 @@ public class WitheredScenario implements UIScenario {
     /** How much the view swung in total — the control on the scripted mouse. */
     private static final String SPUN_TOTAL = "es.withered.spun_total";
 
+    /** Walking straight back while the view swings: frames run, sign changes seen, and the worst of each. */
+    private static final String SWING_POLLS = "es.withered.swing_polls";
+    private static final String SWING_FLIPS = "es.withered.swing_flips";
+    private static final String SWING_LAST_SIGN = "es.withered.swing_last_sign";
+    private static final String SWING_WORST_OFF_BACK = "es.withered.swing_worst_off_back";
+    private static final String SWING_MOST_FORWARD = "es.withered.swing_most_forward";
+
     /** How far one attack carried the body with nothing held, and with forward held. */
     private static final String ATTACK_TRAVEL_FREE = "es.withered.attack_travel_free";
     private static final String ATTACK_TRAVEL_HELD = "es.withered.attack_travel_held";
@@ -349,6 +356,77 @@ public class WitheredScenario implements UIScenario {
         walk(s, "left", 0f, 1f, -90f, "72_withered_walk_l");
         walk(s, "right", 0f, -1f, 90f, "73_withered_walk_r");
         walk(s, "backward", -1f, 0f, 180f, "74_withered_walk_b");
+
+        // ---- straight back while the view swings ----
+        //
+        // ⚠️⚠️⚠️ The walk above holds the view still, and its `near` compares through wrapDegrees —
+        // the test's own comparison was wrapped while the product's smoothing was not, so it could
+        // never see this. The report: "按住 S 后退，鼠标一动就一卡一卡，WAD 没事". Straight back is +180
+        // or −180 on a rounding error, the sign changes as the view turns, and a Direction axis that
+        // does not wrap smooths the long way between them — through walk_r, walk_f and walk_l. Measured
+        // before the fix, over this same drive: 28 flips in 360 frames, the smoothed Direction anywhere
+        // in [−145, 180], walk_f at up to 0.98 of the pose.
+        s.group("walking straight back while the view swings stays on the backwards walk", g -> {
+            g.step("hold S", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player != null) {
+                    HeldKeys.hold(player, -1f, 0f, false);
+                }
+                ctx.put(SWING_POLLS, 0);
+                ctx.put(SWING_FLIPS, 0);
+                ctx.put(SWING_LAST_SIGN, 0f);
+                ctx.put(SWING_WORST_OFF_BACK, 0f);
+                ctx.put(SWING_MOST_FORWARD, 0f);
+            });
+            g.timeoutMs(20_000).waitUntil("and it is sampling the backwards walk at full speed", ctx -> {
+                float[] at = filteredLocomotion(ctx);
+                return at != null && at[0] > WitheredExample.WALK_SPEED * 0.9f && 180f - Math.abs(at[1]) < 5f;
+            });
+            g.timeoutMs(60_000).waitUntil("swing the view back and forth while it walks", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                int polls = ctx.<Integer>get(SWING_POLLS);
+                if (player != null) {
+                    // ±30° at a degree a frame: a person looking around, through vanilla's own
+                    // mouse path (Entity.turn scales by 0.15)
+                    player.turn(((polls / 30) % 2 == 0 ? 1f : -1f) / 0.15f, 0);
+                }
+                float direction = graphFloat(ctx, CharacterExample.DIRECTION);
+                float sign = Math.signum(direction);
+                if (Math.abs(direction) > 170f && sign != 0f) {
+                    float last = ctx.get(SWING_LAST_SIGN);
+                    if (last != 0f && last != sign) {
+                        ctx.put(SWING_FLIPS, ctx.<Integer>get(SWING_FLIPS) + 1);
+                    }
+                    ctx.put(SWING_LAST_SIGN, sign);
+                }
+                float[] at = filteredLocomotion(ctx);
+                if (at != null) {
+                    ctx.put(SWING_WORST_OFF_BACK, Math.max(ctx.<Float>get(SWING_WORST_OFF_BACK),
+                            180f - Math.abs(at[1])));
+                }
+                ctx.put(SWING_MOST_FORWARD, Math.max(ctx.<Float>get(SWING_MOST_FORWARD), forwardWalkWeight(ctx)));
+                ctx.put(SWING_POLLS, polls + 1);
+                return polls + 1 >= 360;
+            });
+            // the control: the drive has to have put Direction on both sides of the seam, or the
+            // two checks after it pass on a walk that never reached it
+            g.check("Direction really did cross the seam while the view turned", ctx -> {
+                ctx.log("Direction changed sign " + ctx.<Integer>get(SWING_FLIPS) + " times in 360 frames");
+                return ctx.<Integer>get(SWING_FLIPS) > 0;
+            });
+            g.check("the blend space kept sampling straight back", ctx -> {
+                float worst = ctx.get(SWING_WORST_OFF_BACK);
+                ctx.log("the smoothed Direction strayed at most " + worst + "° from straight back");
+                return worst < 10f;
+            });
+            g.check("and the forward walk never came into the pose", ctx -> {
+                float forward = ctx.get(SWING_MOST_FORWARD);
+                ctx.log("walk_f's largest share of the pose: " + forward);
+                return forward < 0.02f;
+            });
+            g.step("let go", ctx -> release(ctx));
+            g.settleMs(300).step("and come to a stop", ctx -> { });
+        });
 
         // ---- the dodge ----
 
@@ -2179,6 +2257,44 @@ public class WitheredScenario implements UIScenario {
         if (player != null) {
             HeldKeys.release(player);
         }
+    }
+
+    @Nullable
+    private static com.lowdragmc.entitystudio.core.animgraph.nodes.BlendSpaceNode locomotionNode(TestContext ctx) {
+        var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+        var instance = blueprint == null ? null : blueprint.instance();
+        return instance == null ? null : instance.debugFindBlendSpaceNode();
+    }
+
+    /** Where the locomotion blend space is actually sampling — after its smoothing, on its axes. */
+    @Nullable
+    private static float[] filteredLocomotion(TestContext ctx) {
+        var node = locomotionNode(ctx);
+        var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+        return node == null || blueprint == null ? null : node.debugFilteredPosition(blueprint.instance());
+    }
+
+    /**
+     * walk_f's share of the pose right now: the weight on the sample straight ahead at walking speed,
+     * found in the asset rather than by its position in the list.
+     */
+    private static float forwardWalkWeight(TestContext ctx) {
+        var node = locomotionNode(ctx);
+        var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+        var space = com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.findByRef(
+                com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource.INSTANCE,
+                built(ctx).locomotionSpaceRef());
+        if (node == null || blueprint == null || space == null) {
+            return Float.NaN;
+        }
+        float[] weights = node.debugSampleWeights(blueprint.instance());
+        for (int i = 0; i < space.sampleCount() && i < weights.length; i++) {
+            var sample = space.sample(i);
+            if (sample.y() == 0f && sample.x() == WitheredExample.WALK_SPEED) {
+                return weights[i];
+            }
+        }
+        return Float.NaN;
     }
 
     private static WitheredExample.Installed built(TestContext ctx) {

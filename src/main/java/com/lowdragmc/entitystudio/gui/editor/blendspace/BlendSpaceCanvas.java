@@ -20,6 +20,7 @@ import org.joml.Vector2f;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * The blend space's sample layout — Persona's blend space grid: samples are draggable points, and
@@ -57,6 +58,9 @@ public class BlendSpaceCanvas extends UIElement {
     private static final int SAMPLE_BORDER = 0xFF2A2A2A;
     private static final int SELECTED_COLOR = 0xFFFF8800;
     private static final int CURSOR_COLOR = 0xFF50C878;
+    /** The cursor's colour scaled by 0.7, alpha included, as Unreal draws its filtered position. */
+    private static final int FILTERED_COLOR = 0xB3388C54;
+    private static final float FILTERED_RADIUS = 3f;
     private static final int TEXT_COLOR = 0xFFAAAAAA;
 
     private record SampleDrag(BlendSpaceDocument.Sample sample) {
@@ -78,6 +82,8 @@ public class BlendSpaceCanvas extends UIElement {
     /** Fired while a sample is being dragged, so the details panel's numbers keep up. */
     private Consumer<BlendSpaceDocument.Sample> onSampleMoved = sample -> {
     };
+    /** Where the preview is actually sampling the space, or null while nothing is running. */
+    private Supplier<float[]> filteredPosition = () -> null;
 
     @Nullable
     private BlendSpaceDocument.Sample selected;
@@ -94,8 +100,8 @@ public class BlendSpaceCanvas extends UIElement {
         addClass("es-blendspace-canvas");
         Style.defaultPipeline(getLayout(), l -> l.widthPercent(100).flex(1));
 
-        cursorX = document.xMin();
-        cursorY = document.isTwoDimensional() ? (document.yMin() + document.yMax()) / 2f : 0f;
+        cursorX = document.axisX().min();
+        cursorY = document.isTwoDimensional() ? (document.axisY().min() + document.axisY().max()) / 2f : 0f;
 
         addEventListener(UIEvents.MOUSE_DOWN, this::onCanvasMouseDown);
         addEventListener(UIEvents.DRAG_SOURCE_UPDATE, this::onDragUpdate);
@@ -112,6 +118,29 @@ public class BlendSpaceCanvas extends UIElement {
     public BlendSpaceCanvas setOnSamplesChanged(Runnable callback) {
         this.onSamplesChanged = callback;
         return this;
+    }
+
+    /**
+     * Where to draw the second marker: the point the running preview is actually sampling, in axis
+     * units — see {@link #filteredPosition()}.
+     */
+    public BlendSpaceCanvas setFilteredPosition(Supplier<float[]> source) {
+        this.filteredPosition = source;
+        return this;
+    }
+
+    /**
+     * The point the preview is actually sampling: the crosshair after the axes' smoothing, clamped
+     * or wrapped onto them. Unreal's blend space editor draws it under the preview point, dimmer
+     * ({@code SAnimationBlendSpaceGridWidget.cpp:675-680}), and it is the only thing on screen that
+     * shows what Smoothing Time and Wrap Input do: with smoothing on it trails the crosshair, and on
+     * a wrapping axis it goes round through the edge instead of back across the grid.
+     *
+     * @return {@code {x, y}} in axis units, or null while there is no preview running
+     */
+    @Nullable
+    public float[] filteredPosition() {
+        return filteredPosition.get();
     }
 
     public float cursorX() {
@@ -161,7 +190,7 @@ public class BlendSpaceCanvas extends UIElement {
 
     /** Screen x for an axis value. */
     public float plotX(float axisValue) {
-        return plotLeft() + normalize(axisValue, document.xMin(), document.xMax()) * plotWidth();
+        return plotLeft() + normalize(axisValue, document.axisX().min(), document.axisX().max()) * plotWidth();
     }
 
     /** Screen y for an axis value; +Y reads upward, like every other 2D chart. */
@@ -169,17 +198,17 @@ public class BlendSpaceCanvas extends UIElement {
         if (!document.isTwoDimensional()) {
             return plotTop() + plotHeight() / 2f;
         }
-        return plotTop() + (1f - normalize(axisValue, document.yMin(), document.yMax())) * plotHeight();
+        return plotTop() + (1f - normalize(axisValue, document.axisY().min(), document.axisY().max())) * plotHeight();
     }
 
     private float axisXAt(float screenX) {
         float t = (screenX - plotLeft()) / plotWidth();
-        return document.xMin() + t * (document.xMax() - document.xMin());
+        return document.axisX().min() + t * (document.axisX().max() - document.axisX().min());
     }
 
     private float axisYAt(float screenY) {
         float t = (screenY - plotTop()) / plotHeight();
-        return document.yMin() + (1f - t) * (document.yMax() - document.yMin());
+        return document.axisY().min() + (1f - t) * (document.axisY().max() - document.axisY().min());
     }
 
     private static float normalize(float value, float min, float max) {
@@ -301,11 +330,11 @@ public class BlendSpaceCanvas extends UIElement {
     }
 
     private float clampX(float value) {
-        return Math.max(document.xMin(), Math.min(document.xMax(), value));
+        return Math.max(document.axisX().min(), Math.min(document.axisX().max(), value));
     }
 
     private float clampY(float value) {
-        return Math.max(document.yMin(), Math.min(document.yMax(), value));
+        return Math.max(document.axisY().min(), Math.min(document.axisY().max(), value));
     }
 
     @Nullable
@@ -345,8 +374,8 @@ public class BlendSpaceCanvas extends UIElement {
 
     /** Interior division lines only — the border is drawn on top, as one closed loop. */
     private void drawGrid(GuiGraphics graphics) {
-        int divX = document.xDivisions();
-        int divY = document.isTwoDimensional() ? document.yDivisions() : 1;
+        int divX = document.axisX().divisions();
+        int divY = document.isTwoDimensional() ? document.axisY().divisions() : 1;
         float left = plotLeft(), top = plotTop(), right = left + plotWidth(), bottom = top + plotHeight();
         for (int i = 1; i < divX; i++) {
             float x = left + plotWidth() * i / divX;
@@ -421,8 +450,12 @@ public class BlendSpaceCanvas extends UIElement {
         }
     }
 
-    /** The crosshair: where the preview currently is in the space. */
+    /** The crosshair — where the preview is asked to be — over where it actually is. */
     private void drawCursor(GuiGraphics graphics) {
+        float[] filtered = filteredPosition();
+        if (filtered != null) {
+            circle(graphics, plotX(filtered[0]), plotY(filtered[1]), FILTERED_RADIUS, FILTERED_COLOR, 0, 0f);
+        }
         float cx = plotX(cursorX);
         float cy = plotY(cursorY);
         line(graphics, cx - CURSOR_ARM, cy, cx + CURSOR_ARM, cy, CURSOR_COLOR, 1.5f);
@@ -434,15 +467,15 @@ public class BlendSpaceCanvas extends UIElement {
     private void drawRulers(GuiGraphics graphics) {
         float left = plotLeft(), top = plotTop();
         float right = left + plotWidth(), bottom = top + plotHeight();
-        text(graphics, format(document.xMin()), left, bottom + 3);
-        rightText(graphics, format(document.xMax()), right, bottom + 3);
-        centeredText(graphics, "<- " + document.axisXName() + " ->", (left + right) / 2f, bottom + 3);
+        text(graphics, format(document.axisX().min()), left, bottom + 3);
+        rightText(graphics, format(document.axisX().max()), right, bottom + 3);
+        centeredText(graphics, "<- " + document.axisX().name() + " ->", (left + right) / 2f, bottom + 3);
         if (document.isTwoDimensional()) {
-            rightText(graphics, format(document.yMax()), left - 4, top);
-            rightText(graphics, format(document.yMin()), left - 4, bottom - 6);
+            rightText(graphics, format(document.axisY().max()), left - 4, top);
+            rightText(graphics, format(document.axisY().min()), left - 4, bottom - 6);
             // pinned to the pane edge, not the plot edge: at the plot edge it collides with the
             // label of any sample sitting mid-axis
-            text(graphics, document.axisYName(), getContentX() + 2, (top + bottom) / 2f - 3);
+            text(graphics, document.axisY().name(), getContentX() + 2, (top + bottom) / 2f - 3);
         }
     }
 

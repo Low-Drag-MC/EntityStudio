@@ -243,8 +243,14 @@ public final class BlendSpaceTriangulation {
 
     // ---- construction helpers
 
+    /**
+     * Into the unit square — after clamping to the axis, or folding round it when it wraps, which is
+     * Unreal's {@code GetClampedAndWrappedBlendInput} ahead of {@code ConvertBlendInputToGridSpace}
+     * ({@code BlendSpace.cpp:2127-2130}). A wrapped query that its smoothing has carried past +180 is
+     * at −179 on the other edge, not pinned to +180.
+     */
     private static float normalize(BlendSpace.Axis axis, float value) {
-        return (axis.clamp(value) - axis.min()) / (axis.max() - axis.min());
+        return (axis.clampOrWrap(value) - axis.min()) / (axis.max() - axis.min());
     }
 
     private static void normalize(float[] weights) {

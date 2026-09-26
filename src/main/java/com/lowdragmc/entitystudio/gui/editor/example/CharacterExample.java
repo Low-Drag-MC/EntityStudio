@@ -620,6 +620,27 @@ public final class CharacterExample {
     // ---- blend spaces ----
 
     /**
+     * How every example blend space eases its inputs: Unreal's Exponential at 0.4 s.
+     *
+     * <p>⚠️ That is the response these were tuned with before smoothing had a type — an exponential
+     * approach with a 0.15 s time constant — written in Unreal's units: its Exponential divides the
+     * Smoothing Time by e ({@code AnimInterpFilter.cpp:218}), and 0.15·e ≈ 0.41. Unreal's default
+     * type is a Spring Damper; moving to it would be a change of feel rather than a fix.
+     */
+    static final BlendSpace.Smoothing AXIS_SMOOTHING =
+            BlendSpace.Smoothing.of(0.4f, BlendSpace.SmoothingType.EXPONENTIAL);
+
+    /**
+     * The Direction axis every strafe set here is laid out on: −180..180, with <b>Wrap Input on</b>
+     * because both ends are straight back ({@link BlendSpace.Axis#wrapInput}). Without it, walking
+     * backwards while the view turned flickered through the forward and sideways walks — the report
+     * was withered's, "按住 S 后退，鼠标一动就一卡一卡".
+     */
+    static BlendSpace.Axis directionAxis() {
+        return new BlendSpace.Axis(DIRECTION, -180f, 180f, AXIS_SMOOTHING).withWrapInput(true);
+    }
+
+    /**
      * Idle → walk → run → sprint along speed, and — when the set has strafes — the same row again
      * at ±90° and 180°.
      *
@@ -630,7 +651,7 @@ public final class CharacterExample {
      * to make visible rather than silently approximate.
      */
     static BlendSpace locomotionSpace(String name, Clips clips, boolean twoDimensional) {
-        var speed = new BlendSpace.Axis(SPEED, 0f, SPRINT_SPEED, 0.15f);
+        var speed = new BlendSpace.Axis(SPEED, 0f, SPRINT_SPEED, AXIS_SMOOTHING);
         String idle = clips.idle();
         String walk = clips.or(clips.set.walk(), clips.set.idle());
         String run = clips.or(clips.set.run(), clips.set.walk());
@@ -645,8 +666,7 @@ public final class CharacterExample {
         String back = clips.or(clips.set.walkBack(), clips.set.walk());
         String left = clips.or(clips.set.strafeLeft(), clips.set.walk());
         String right = clips.or(clips.set.strafeRight(), clips.set.walk());
-        var direction = new BlendSpace.Axis(DIRECTION, -180f, 180f, 0.15f);
-        return new BlendSpace(name + "Locomotion", speed, direction, List.of(
+        return new BlendSpace(name + "Locomotion", speed, directionAxis(), List.of(
                 // standing still is the same pose whichever way the stick was last pointing, so the
                 // idle sits on every column: without it the triangulation at speed 0 interpolates
                 // between two walk cycles and the character marches on the spot
@@ -672,7 +692,7 @@ public final class CharacterExample {
     }
 
     static BlendSpace crouchSpace(String name, Clips clips) {
-        var speed = new BlendSpace.Axis(SPEED, 0f, CROUCH_SPEED, 0.15f);
+        var speed = new BlendSpace.Axis(SPEED, 0f, CROUCH_SPEED, AXIS_SMOOTHING);
         String crouchIdle = clips.or(clips.set.crouchIdle(), clips.set.idle());
         String crouchWalk = clips.or(clips.set.crouchWalk(), clips.set.walk());
         if (clips.set.crouchBack() == null) {
@@ -680,9 +700,8 @@ public final class CharacterExample {
                     new BlendSpace.Sample(crouchIdle, 0f, 0f),
                     new BlendSpace.Sample(crouchWalk, CROUCH_SPEED, 0f)));
         }
-        var direction = new BlendSpace.Axis(DIRECTION, -180f, 180f, 0.15f);
         String crouchBack = clips.or(clips.set.crouchBack(), clips.set.crouchWalk());
-        return new BlendSpace(name + "Crouch", speed, direction, List.of(
+        return new BlendSpace(name + "Crouch", speed, directionAxis(), List.of(
                 new BlendSpace.Sample(crouchIdle, 0f, -180f),
                 new BlendSpace.Sample(crouchIdle, 0f, 0f),
                 new BlendSpace.Sample(crouchIdle, 0f, 180f),
@@ -692,7 +711,7 @@ public final class CharacterExample {
     }
 
     static BlendSpace swimSpace(String name, Clips clips) {
-        var speed = new BlendSpace.Axis(SPEED, 0f, SWIM_SPEED, 0.15f);
+        var speed = new BlendSpace.Axis(SPEED, 0f, SWIM_SPEED, AXIS_SMOOTHING);
         return new BlendSpace(name + "Swim", speed, null, List.of(
                 new BlendSpace.Sample(clips.or(clips.set.swimIdle(), clips.set.idle()), 0f, 0f),
                 new BlendSpace.Sample(clips.or(clips.set.swimForward(), clips.set.walk()),
@@ -707,7 +726,7 @@ public final class CharacterExample {
      * animation is the cross-fade between them.
      */
     static BlendSpace flySpace(String name, Clips clips) {
-        var speed = new BlendSpace.Axis(SPEED, 0f, FLY_SPEED, 0.15f);
+        var speed = new BlendSpace.Axis(SPEED, 0f, FLY_SPEED, AXIS_SMOOTHING);
         return new BlendSpace(name + "Fly", speed, null, List.of(
                 new BlendSpace.Sample(clips.or(clips.set.flyIdle(), clips.set.idle()), 0f, 0f),
                 new BlendSpace.Sample(clips.or(clips.set.flyForward(), clips.set.idle()),

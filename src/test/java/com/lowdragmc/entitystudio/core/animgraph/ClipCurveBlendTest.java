@@ -239,7 +239,7 @@ public class ClipCurveBlendTest {
      */
     @Test
     void aBlendSpaceBlendsItsSamplesCurves() {
-        BlendSpace space = new BlendSpace("locomotion", new BlendSpace.Axis("Speed", 0f, 10f, 0f), null,
+        BlendSpace space = new BlendSpace("locomotion", new BlendSpace.Axis("Speed", 0f, 10f), null,
                 java.util.List.of(new BlendSpace.Sample("walk", 0f, 0f),
                         new BlendSpace.Sample("run", 10f, 0f)));
 

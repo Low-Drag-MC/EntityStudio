@@ -15,8 +15,10 @@ import com.lowdragmc.entitystudio.gui.editor.configurator.ConfiguratorLayouts;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.ui.SplittableWindow;
@@ -45,6 +47,7 @@ import org.joml.Vector2f;
 
 import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 
@@ -117,6 +120,7 @@ public class BlendSpaceEditorView extends View {
         this.canvas = new BlendSpaceCanvas(document, this::onLayoutEdited, this::onCursorMoved,
                 this::onSampleSelected);
         this.canvas.setOnSampleMoved(sample -> markDirty());
+        this.canvas.setFilteredPosition(this::previewFilteredPosition);
         // adding or deleting a sample on the grid changes the list the details pane shows; without
         // this the left pane kept listing a sample that no longer existed
         this.canvas.setOnSamplesChanged(this::rebuildDetails);
@@ -376,49 +380,94 @@ public class BlendSpaceEditorView extends View {
                         rebuildDetails();     // a second axis group appears or disappears
                     },
                     document.isTwoDimensional(), false)));
-            father.addConfigurator(axisGroup("es.blendspace.axis_x", document::axisXName,
-                    document::setAxisXName, document::xMin, document::setXMin,
-                    document::xMax, document::setXMax, document::xSmoothing, document::setXSmoothing,
-                    document::xDivisions, document::setXDivisions, document::xSnap, document::setXSnap));
+            father.addConfigurator(axisGroup("es.blendspace.axis_x", document.axisX()));
             if (document.isTwoDimensional()) {
-                father.addConfigurator(axisGroup("es.blendspace.axis_y", document::axisYName,
-                        document::setAxisYName, document::yMin, document::setYMin,
-                        document::yMax, document::setYMax, document::ySmoothing, document::setYSmoothing,
-                        document::yDivisions, document::setYDivisions, document::ySnap, document::setYSnap));
+                father.addConfigurator(axisGroup("es.blendspace.axis_y", document.axisY()));
             }
             father.addConfigurator(samplesGroup());
         }));
     }
 
-    private ConfiguratorGroup axisGroup(String title,
-                                        java.util.function.Supplier<String> nameGet,
-                                        Consumer<String> nameSet,
-                                        java.util.function.Supplier<Float> minGet, Consumer<Float> minSet,
-                                        java.util.function.Supplier<Float> maxGet, Consumer<Float> maxSet,
-                                        java.util.function.Supplier<Float> smoothGet, Consumer<Float> smoothSet,
-                                        java.util.function.Supplier<Integer> divGet, Consumer<Integer> divSet,
-                                        java.util.function.Supplier<Boolean> snapGet, Consumer<Boolean> snapSet) {
+    /**
+     * One axis's settings in Unreal's order ({@code BlendSpaceDetails.cpp:198-262}): the
+     * {@code FBlendParameter} rows, then Smoothing Time, Smoothing Type, Damping Ratio and Max Speed.
+     *
+     * <p>⚠️ The last three have edit conditions — Type needs a Smoothing Time, Damping Ratio a Spring
+     * Damper, Max Speed an Exponential or a Spring Damper — and <b>Unreal greys them out where these
+     * are hidden</b>. An LDLib2 configurator has no disabled look, and a row that looks editable but
+     * changes nothing is worse than no row; the Anim Dynamics panel hides its conditional rows for the
+     * same reason. Shown and hidden every tick rather than rebuilt, so typing into Smoothing Time —
+     * whose first keystroke may well be a 0 — never tears down the field being typed into.
+     */
+    private ConfiguratorGroup axisGroup(String title, BlendSpaceDocument.Axis axis) {
         ConfiguratorGroup group = new ConfiguratorGroup(title, false);
         group.addConfigurator(new StringConfigurator("es.blendspace.axis_name",
-                nameGet, value -> { nameSet.accept(value); markDirty(); }, nameGet.get(), false));
+                axis::name, value -> { axis.setName(value); markDirty(); }, axis.name(), false));
         group.addConfigurator(new NumberConfigurator("es.blendspace.axis_min",
-                minGet::get, value -> { minSet.accept(value.floatValue()); onLayoutEdited(); },
-                minGet.get(), false).setWheel(0.1f));
+                axis::min, value -> { axis.setMin(value.floatValue()); onLayoutEdited(); },
+                axis.min(), false).setWheel(0.1f).setTips("es.blendspace.axis_min.tips"));
         group.addConfigurator(new NumberConfigurator("es.blendspace.axis_max",
-                maxGet::get, value -> { maxSet.accept(value.floatValue()); onLayoutEdited(); },
-                maxGet.get(), false).setWheel(0.1f));
+                axis::max, value -> { axis.setMax(value.floatValue()); onLayoutEdited(); },
+                axis.max(), false).setWheel(0.1f).setTips("es.blendspace.axis_max.tips"));
         group.addConfigurator(ConfiguratorLayouts.shrinkLabel(new NumberConfigurator(
                 "es.blendspace.axis_divisions",
-                divGet::get, value -> { divSet.accept(value.intValue()); markDirty(); },
-                divGet.get(), false).setRange(1, 64).setWheel(1f)));
+                axis::divisions, value -> { axis.setDivisions(value.intValue()); markDirty(); },
+                axis.divisions(), false).setRange(1, 64).setWheel(1f)
+                .setTips("es.blendspace.axis_divisions.tips")));
         group.addConfigurator(ConfiguratorLayouts.shrinkLabel(new BooleanConfigurator(
                 "es.blendspace.axis_snap",
-                snapGet, value -> { snapSet.accept(value); markDirty(); }, snapGet.get(), false)));
+                axis::snap, value -> { axis.setSnap(value); markDirty(); }, axis.snap(), false)
+                .setTips("es.blendspace.axis_snap.tips")));
+        group.addConfigurator(ConfiguratorLayouts.shrinkLabel(new BooleanConfigurator(
+                "es.blendspace.axis_wrap",
+                axis::wrapInput, value -> { axis.setWrapInput(value); onLayoutEdited(); },
+                axis.wrapInput(), false)
+                .setTips("es.blendspace.axis_wrap.tips")));
         group.addConfigurator(ConfiguratorLayouts.shrinkLabel(new NumberConfigurator(
                 "es.blendspace.axis_smoothing",
-                smoothGet::get, value -> { smoothSet.accept(value.floatValue()); onLayoutEdited(); },
-                smoothGet.get(), false).setWheel(0.05f)));
+                axis::smoothingTime, value -> { axis.setSmoothingTime(value.floatValue()); onLayoutEdited(); },
+                axis.smoothingTime(), false).setRange(0f, null).setWheel(0.05f)
+                .setTips("es.blendspace.axis_smoothing.tips")));
+
+        SelectorConfigurator<BlendSpace.SmoothingType> type = new SelectorConfigurator<>(
+                "es.blendspace.axis_smoothing_type",
+                axis::smoothingType, value -> { axis.setSmoothingType(value); onLayoutEdited(); },
+                axis.smoothingType(), false, List.of(BlendSpace.SmoothingType.values()),
+                value -> Component.translatable(value.langKey()).getString());
+        type.selector.layout(l -> l.widthPercent(100));
+        type.setTips("es.blendspace.axis_smoothing_type.tips");
+        Configurator typeRow = ConfiguratorLayouts.shrinkLabel(type);
+        Configurator dampingRow = ConfiguratorLayouts.shrinkLabel(new NumberConfigurator(
+                "es.blendspace.axis_damping",
+                axis::dampingRatio, value -> { axis.setDampingRatio(value.floatValue()); onLayoutEdited(); },
+                axis.dampingRatio(), false).setRange(0f, null).setWheel(0.05f)
+                .setTips("es.blendspace.axis_damping.tips"));
+        Configurator maxSpeedRow = ConfiguratorLayouts.shrinkLabel(new NumberConfigurator(
+                "es.blendspace.axis_max_speed",
+                axis::maxSpeed, value -> { axis.setMaxSpeed(value.floatValue()); onLayoutEdited(); },
+                axis.maxSpeed(), false).setRange(0f, null).setWheel(1f)
+                .setTips("es.blendspace.axis_max_speed.tips"));
+        group.addConfigurator(typeRow);
+        group.addConfigurator(dampingRow);
+        group.addConfigurator(maxSpeedRow);
+        Runnable conditions = () -> {
+            BlendSpace.Smoothing smoothing = axis.smoothing();
+            typeRow.setDisplay(smoothing.isEnabled());
+            dampingRow.setDisplay(smoothing.usesDampingRatio());
+            maxSpeedRow.setDisplay(smoothing.usesMaxSpeed());
+        };
+        conditions.run();
+        group.addEventListener(UIEvents.TICK, e -> conditions.run());
         return group;
+    }
+
+    /** What the canvas's second marker shows: where the running preview is actually sampling. */
+    @Nullable
+    private float[] previewFilteredPosition() {
+        var driver = preview.driver();
+        var instance = driver == null ? null : driver.instance();
+        var node = instance == null ? null : instance.debugFindBlendSpaceNode();
+        return node == null ? null : node.debugFilteredPosition(instance);
     }
 
     /** Every sample, addressable without hunting for its dot — Persona's Blend Samples list. */

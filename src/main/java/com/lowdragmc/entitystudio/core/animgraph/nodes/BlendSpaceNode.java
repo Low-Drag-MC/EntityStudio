@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.core.animgraph.nodes;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.clip.BlendAxisFilter;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.BlendSpaceBinding;
 import com.lowdragmc.entitystudio.core.clip.Clip;
@@ -9,6 +10,7 @@ import com.lowdragmc.entitystudio.core.clip.ClipBinding;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.clip.SampleCursors;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
@@ -21,8 +23,10 @@ import org.joml.Vector3f;
  * run therefore stay foot-locked to each other through the whole transition — blending them at
  * independent rates is exactly what produces sliding feet.
  *
- * <p>Inputs are smoothed per axis before they are used ({@link BlendSpace.Axis#smoothing}); a
- * gameplay speed that snaps from 0 to 6 would otherwise pop the blend.
+ * <p>Inputs are smoothed per axis before they are used ({@link BlendSpace.Axis#smoothing}, run by a
+ * {@link BlendAxisFilter} per axis — Unreal's {@code FBlendFilter}); a gameplay speed that snaps
+ * from 0 to 6 would otherwise pop the blend. The smoothed point is then clamped to the axes, or
+ * folded round the ones that wrap, and that is where the space is sampled.
  */
 public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
 
@@ -91,7 +95,8 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
         float phase;                    // normalized [0, 1)
         float prevPhase;
         float duration;                 // blended, this frame
-        float smoothedX, smoothedY;
+        final BlendAxisFilter filterX = new BlendAxisFilter();
+        final BlendAxisFilter filterY = new BlendAxisFilter();
         float lastWeight;
         boolean justReset;
         /** Per sample: that clip's curve order → the instance's table. Shared arrays, resolved once. */
@@ -150,6 +155,10 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
         s.prevPhase = 0f;
         s.lastWeight = 0f;
         s.justReset = true;
+        // the next input is taken as it is: easing in from a stale one would walk the blend across
+        // the whole space every time a state is re-entered (Unreal re-initialises its filter here too)
+        s.filterX.reset();
+        s.filterY.reset();
         java.util.Arrays.fill(s.weights, 0f);
         for (SampleCursors cursors : s.cursors) {
             if (cursors != null) {
@@ -178,18 +187,12 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
         BlendSpace space = s.binding.space();
         float targetX = x.eval(instance);
         float targetY = y == null ? 0f : y.eval(instance);
-        if (s.justReset) {
-            // snap on the first frame: easing in from a stale zero would walk the blend across the
-            // whole space every time a state is re-entered
-            s.smoothedX = targetX;
-            s.smoothedY = targetY;
-        } else {
-            s.smoothedX = smooth(s.smoothedX, targetX, space.axisX().smoothing(), dt);
-            s.smoothedY = space.axisY() == null ? targetY
-                    : smooth(s.smoothedY, targetY, space.axisY().smoothing(), dt);
-        }
+        float filteredX = s.filterX.update(targetX, space.axisX(), dt);
+        float filteredY = space.axisY() == null ? targetY
+                : s.filterY.update(targetY, space.axisY(), dt);
 
-        s.binding.solve(s.smoothedX, s.smoothedY, s.weights);
+        // the solver clamps each axis, or folds a wrapping one round, before it looks for a triangle
+        s.binding.solve(filteredX, filteredY, s.weights);
         s.duration = s.binding.blendedDuration(s.weights);
 
         float prev = s.justReset ? s.phase - 1e-6f : s.phase;
@@ -269,18 +272,6 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
             instance.accumulateRootMotion(weight * share, delta.x, delta.y, delta.z,
                     motion.deltaYawBetween(prevPhase * duration, to * duration, true));
         }
-    }
-
-    /**
-     * Exponential approach with a time constant, so the result is frame-rate independent —
-     * {@code smoothing} is roughly the time to close the gap.
-     */
-    private static float smooth(float current, float target, float smoothing, float dt) {
-        if (smoothing <= 1e-4f || dt <= 0f) {
-            return target;
-        }
-        float alpha = 1f - (float) Math.exp(-dt / smoothing);
-        return current + (target - current) * alpha;
     }
 
     private static float wrap(float phase) {
@@ -433,6 +424,31 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
     }
 
     // ---- tooling
+
+    /**
+     * <b>Where the space is actually being sampled</b>, in axis units: the input after its smoothing,
+     * clamped to the axes or folded round the ones that wrap — the second, dimmer marker Unreal's
+     * blend space editor draws beside the preview point ({@code SAnimationBlendSpaceGridWidget.cpp:675-680},
+     * clamped and wrapped the same way at {@code :2628-2631}). {@code y} is 0 on a 1D space.
+     *
+     * @return {@code {x, y}}, or null while the node has no blend space to play
+     */
+    @Nullable
+    public float[] debugFilteredPosition(AnimGraphInstance instance) {
+        State s = state(instance);
+        if (s.binding == null) {
+            return null;
+        }
+        BlendSpace space = s.binding.space();
+        float y = space.axisY() == null ? 0f : space.axisY().clampOrWrap(s.filterY.output());
+        return new float[]{space.axisX().clampOrWrap(s.filterX.output()), y};
+    }
+
+    /** Every sample's share of the pose this frame, in the asset's sample order; a copy. */
+    public float[] debugSampleWeights(AnimGraphInstance instance) {
+        State s = state(instance);
+        return s.weights == null ? new float[0] : s.weights.clone();
+    }
 
     /**
      * Where each contributing sample currently sits in <b>its own</b> cycle, as a fraction.

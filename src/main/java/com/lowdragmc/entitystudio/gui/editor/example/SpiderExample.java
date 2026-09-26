@@ -260,7 +260,7 @@ public final class SpiderExample {
 
     /** Idle and walk over one axis — the two clips this demo needs. */
     private static BlendSpace locomotion(String name, String sourceUuid) {
-        var speed = new BlendSpace.Axis(SPEED, 0f, WALK_SPEED, 0.15f);
+        var speed = new BlendSpace.Axis(SPEED, 0f, WALK_SPEED, CharacterExample.AXIS_SMOOTHING);
         return new BlendSpace(name + "Locomotion", speed, null, List.of(
                 new BlendSpace.Sample(clip(sourceUuid, IDLE), 0f, 0f),
                 new BlendSpace.Sample(clip(sourceUuid, WALK), WALK_SPEED, 0f)));

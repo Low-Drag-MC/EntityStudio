@@ -45,7 +45,7 @@ class AimOffsetGraphTest {
 
     /** Two samples: aim at -1 turns the arm 40° one way, at +1 the other way. */
     private static BlendSpace aimSpace() {
-        return new BlendSpace("aim", new BlendSpace.Axis("Aim", -1f, 1f, 0f), null,
+        return new BlendSpace("aim", new BlendSpace.Axis("Aim", -1f, 1f), null,
                 List.of(new BlendSpace.Sample("aim_left", -1f, 0f),
                         new BlendSpace.Sample("aim_right", 1f, 0f)));
     }
@@ -130,7 +130,7 @@ class AimOffsetGraphTest {
         g.wire(which, "out", aim, "blendSpace");
         g.wire(aim, "pose", out, "result");
 
-        BlendSpace wide = new BlendSpace("wide", new BlendSpace.Axis("Aim", -1f, 1f, 0f), null,
+        BlendSpace wide = new BlendSpace("wide", new BlendSpace.Axis("Aim", -1f, 1f), null,
                 List.of(new BlendSpace.Sample("wide_left", -1f, 0f),
                         new BlendSpace.Sample("wide_right", 1f, 0f)));
         Map<String, BlendSpace> spaces = Map.of("wide", wide, "aim", aimSpace());

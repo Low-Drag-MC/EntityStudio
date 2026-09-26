@@ -19,7 +19,7 @@ class BlendSpaceTriangulationTest {
         for (int i = 0; i < positions.length; i++) {
             samples.add(new BlendSpace.Sample("clip" + i, positions[i], 0f));
         }
-        return new BlendSpace("bs", new BlendSpace.Axis("Speed", 0f, 600f, 0f), null, samples);
+        return new BlendSpace("bs", new BlendSpace.Axis("Speed", 0f, 600f), null, samples);
     }
 
     private static float[] solve(BlendSpace space, float x, float y) {
@@ -90,8 +90,8 @@ class BlendSpaceTriangulationTest {
     private static BlendSpace square() {
         // a unit-ish square: four corners of (Speed 0..600) x (Direction -180..180)
         return new BlendSpace("bs",
-                new BlendSpace.Axis("Speed", 0f, 600f, 0f),
-                new BlendSpace.Axis("Direction", -180f, 180f, 0f),
+                new BlendSpace.Axis("Speed", 0f, 600f),
+                new BlendSpace.Axis("Direction", -180f, 180f),
                 List.of(new BlendSpace.Sample("a", 0f, -180f),
                         new BlendSpace.Sample("b", 600f, -180f),
                         new BlendSpace.Sample("c", 0f, 180f),
@@ -142,8 +142,8 @@ class BlendSpaceTriangulationTest {
     @Test
     void axisRangesAreNormalized() {
         BlendSpace space = new BlendSpace("bs",
-                new BlendSpace.Axis("Speed", 0f, 600f, 0f),
-                new BlendSpace.Axis("Lean", -1f, 1f, 0f),
+                new BlendSpace.Axis("Speed", 0f, 600f),
+                new BlendSpace.Axis("Lean", -1f, 1f),
                 List.of(new BlendSpace.Sample("a", 0f, -1f),
                         new BlendSpace.Sample("b", 600f, -1f),
                         new BlendSpace.Sample("c", 0f, 1f),
@@ -160,8 +160,8 @@ class BlendSpaceTriangulationTest {
     @Test
     void collinearSamplesInA2DSpaceFallBackToALine() {
         BlendSpace space = new BlendSpace("bs",
-                new BlendSpace.Axis("X", 0f, 100f, 0f),
-                new BlendSpace.Axis("Y", 0f, 100f, 0f),
+                new BlendSpace.Axis("X", 0f, 100f),
+                new BlendSpace.Axis("Y", 0f, 100f),
                 List.of(new BlendSpace.Sample("a", 0f, 50f),
                         new BlendSpace.Sample("b", 50f, 50f),
                         new BlendSpace.Sample("c", 100f, 50f)));
@@ -177,8 +177,8 @@ class BlendSpaceTriangulationTest {
     @Test
     void twoSamplesInA2DSpaceBlendAlongTheirLine() {
         BlendSpace space = new BlendSpace("bs",
-                new BlendSpace.Axis("X", 0f, 100f, 0f),
-                new BlendSpace.Axis("Y", 0f, 100f, 0f),
+                new BlendSpace.Axis("X", 0f, 100f),
+                new BlendSpace.Axis("Y", 0f, 100f),
                 List.of(new BlendSpace.Sample("a", 0f, 0f),
                         new BlendSpace.Sample("b", 100f, 100f)));
         float[] w = solve(space, 50f, 50f);
@@ -192,6 +192,47 @@ class BlendSpaceTriangulationTest {
         BlendSpace space = oneD(300f);
         assertArrayEquals(new float[]{1f}, solve(space, 0f, 0f), EPS);
         assertArrayEquals(new float[]{1f}, solve(space, 9999f, 0f), EPS);
+    }
+
+    // ---- Wrap Input
+
+    /** Straight back at both ends, straight ahead in the middle — a Direction axis. */
+    private static BlendSpace direction(boolean wrap) {
+        return new BlendSpace("bs", new BlendSpace.Axis("Direction", -180f, 180f).withWrapInput(wrap), null,
+                List.of(new BlendSpace.Sample("back", -180f, 0f),
+                        new BlendSpace.Sample("forward", 0f, 0f),
+                        new BlendSpace.Sample("back", 180f, 0f)));
+    }
+
+    /**
+     * A query past the end of a wrapping axis comes back in at the other end — 190 is −170, between
+     * the back sample at −180 and the forward one — where an axis that does not wrap pins it to the
+     * end it passed. Unreal's {@code GetClampedAndWrappedBlendInput}, ahead of the grid lookup.
+     */
+    @Test
+    void aWrappingAxisFoldsAQueryPastItsEndOntoTheOtherEdge() {
+        float[] folded = solve(direction(true), 190f, 0f);
+        assertSumsToOne(folded);
+        assertEquals(170f / 180f, folded[0], EPS);
+        assertEquals(10f / 180f, folded[1], EPS);
+        assertEquals(0f, folded[2], EPS);
+
+        assertArrayEquals(new float[]{0f, 0f, 1f}, solve(direction(false), 190f, 0f), EPS);
+    }
+
+    /** Unreal's {@code FMath::Wrap}: inclusive at both ends, whole turns out land on the end they came from. */
+    @Test
+    void wrappingKeepsBothEndsAndFoldsWholeTurns() {
+        BlendSpace.Axis axis = new BlendSpace.Axis("Direction", -180f, 180f).withWrapInput(true);
+        assertEquals(180f, axis.wrap(180f), 0f, "+180 is in range and stays");
+        assertEquals(-180f, axis.wrap(-180f), 0f, "and so is −180");
+        assertEquals(-170f, axis.wrap(190f), EPS);
+        assertEquals(170f, axis.wrap(-190f), EPS);
+        assertEquals(180f, axis.wrap(540f), EPS, "a whole turn past +180 is +180");
+        assertEquals(-180f, axis.wrap(-540f), EPS);
+        assertEquals(10f, axis.wrap(730f), EPS, "two turns and ten degrees");
+        assertEquals(180f, axis.withWrapInput(false).clampOrWrap(190f), 0f,
+                "and an axis that does not wrap clamps instead");
     }
 
     @Test

@@ -468,7 +468,7 @@ public final class SwordCharacterExample {
 
     /** Idle → walk → run over speed, the run again at sprint speed — the 1D shape of {@code CharacterExample}'s. */
     private static BlendSpace armedSpace(String name, Clips clips) {
-        var speed = new BlendSpace.Axis(SPEED, 0f, SPRINT_SPEED, 0.15f);
+        var speed = new BlendSpace.Axis(SPEED, 0f, SPRINT_SPEED, CharacterExample.AXIS_SMOOTHING);
         String idle = clips.require(clips.set.armedIdle(), "ArmedIdle");
         String walk = clips.require(clips.set.armedWalk(), "ArmedWalk");
         String run = clips.require(clips.set.armedRun(), "ArmedRun");

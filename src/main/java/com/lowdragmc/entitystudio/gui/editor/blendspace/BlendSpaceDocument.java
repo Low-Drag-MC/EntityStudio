@@ -26,6 +26,155 @@ public class BlendSpaceDocument {
         }
     }
 
+    /**
+     * One axis while it is being edited — the mutable twin of {@link BlendSpace.Axis}, and what
+     * Unreal's details panel groups as Horizontal or Vertical Axis: its {@code FBlendParameter} and
+     * its {@code FInterpolationParameter} together ({@code BlendSpaceDetails.cpp:198-262}).
+     *
+     * <p>The setters hold the asset's own floors (Unreal's {@code ClampMin}s), so what the panel shows
+     * is what will be saved.
+     */
+    public static final class Axis {
+        private String name;
+        private float min;
+        private float max;
+        private int divisions = 4;
+        private boolean snap = true;
+        private boolean wrapInput;
+        private float smoothingTime;
+        private BlendSpace.SmoothingType smoothingType = BlendSpace.Smoothing.NONE.type();
+        private float dampingRatio = BlendSpace.Smoothing.NONE.dampingRatio();
+        private float maxSpeed;
+
+        Axis(String name, float min, float max) {
+            this.name = name;
+            this.min = min;
+            this.max = max;
+        }
+
+        void copyFrom(BlendSpace.Axis axis) {
+            name = axis.name();
+            min = axis.min();
+            max = axis.max();
+            divisions = axis.gridDivisions();
+            snap = axis.snapToGrid();
+            wrapInput = axis.wrapInput();
+            smoothingTime = axis.smoothing().time();
+            smoothingType = axis.smoothing().type();
+            dampingRatio = axis.smoothing().dampingRatio();
+            maxSpeed = axis.smoothing().maxSpeed();
+        }
+
+        /** The asset form. The range is repaired here so a half-typed axis cannot throw. */
+        BlendSpace.Axis toAsset() {
+            return new BlendSpace.Axis(name, min, Math.max(max, min + 1e-3f), divisions, snap,
+                    wrapInput, smoothing());
+        }
+
+        /** The four smoothing numbers as the asset holds them — what the edit conditions ask. */
+        public BlendSpace.Smoothing smoothing() {
+            return new BlendSpace.Smoothing(smoothingTime, smoothingType, dampingRatio, maxSpeed);
+        }
+
+        public String name() {
+            return name;
+        }
+
+        public void setName(String value) {
+            this.name = value;
+        }
+
+        public float min() {
+            return min;
+        }
+
+        public void setMin(float value) {
+            this.min = value;
+        }
+
+        public float max() {
+            return max;
+        }
+
+        public void setMax(float value) {
+            this.max = value;
+        }
+
+        // ---- grid (authoring only: what samples snap to and what the canvas rules)
+
+        public int divisions() {
+            return divisions;
+        }
+
+        public void setDivisions(int value) {
+            this.divisions = Math.max(1, value);
+        }
+
+        public boolean snap() {
+            return snap;
+        }
+
+        public void setSnap(boolean value) {
+            this.snap = value;
+        }
+
+        public boolean wrapInput() {
+            return wrapInput;
+        }
+
+        public void setWrapInput(boolean value) {
+            this.wrapInput = value;
+        }
+
+        // ---- smoothing
+
+        public float smoothingTime() {
+            return smoothingTime;
+        }
+
+        public void setSmoothingTime(float value) {
+            this.smoothingTime = Math.max(0f, value);
+        }
+
+        public BlendSpace.SmoothingType smoothingType() {
+            return smoothingType;
+        }
+
+        public void setSmoothingType(BlendSpace.SmoothingType value) {
+            this.smoothingType = value == null ? BlendSpace.Smoothing.NONE.type() : value;
+        }
+
+        public float dampingRatio() {
+            return dampingRatio;
+        }
+
+        public void setDampingRatio(float value) {
+            this.dampingRatio = Math.max(0f, value);
+        }
+
+        public float maxSpeed() {
+            return maxSpeed;
+        }
+
+        public void setMaxSpeed(float value) {
+            this.maxSpeed = Math.max(0f, value);
+        }
+
+        /** {@code value} clamped to the range, then onto the nearest grid line if this axis snaps. */
+        float snapped(float value) {
+            float clamped = clamp(value);
+            if (!snap || max - min < 1e-6f) {
+                return clamped;
+            }
+            float step = (max - min) / Math.max(1, divisions);
+            return clamp(min + Math.round((clamped - min) / step) * step);
+        }
+
+        float clamp(float value) {
+            return value < min ? min : Math.min(value, max);
+        }
+    }
+
     private String name;
     /**
      * What the editor previews this space on. <b>Not part of the asset</b>: a view setting the
@@ -34,11 +183,8 @@ public class BlendSpaceDocument {
      */
     private PreviewSubject previewSubject = PreviewSubject.NONE;
     private boolean twoDimensional;
-    private String axisXName = "X", axisYName = "Y";
-    private float xMin, xMax = 1f, xSmoothing;
-    private float yMin = -1f, yMax = 1f, ySmoothing;
-    private int xDivisions = 4, yDivisions = 4;
-    private boolean xSnap = true, ySnap = true;
+    private final Axis axisX = new Axis("X", 0f, 1f);
+    private final Axis axisY = new Axis("Y", -1f, 1f);
     private final List<Sample> samples = new ArrayList<>();
 
     public BlendSpaceDocument(String name) {
@@ -48,19 +194,9 @@ public class BlendSpaceDocument {
     public static BlendSpaceDocument fromAsset(BlendSpace space) {
         BlendSpaceDocument document = new BlendSpaceDocument(space.name());
         document.twoDimensional = space.isTwoDimensional();
-        document.axisXName = space.axisX().name();
-        document.xMin = space.axisX().min();
-        document.xMax = space.axisX().max();
-        document.xSmoothing = space.axisX().smoothing();
-        document.xDivisions = space.axisX().gridDivisions();
-        document.xSnap = space.axisX().snapToGrid();
+        document.axisX.copyFrom(space.axisX());
         if (space.axisY() != null) {
-            document.axisYName = space.axisY().name();
-            document.yMin = space.axisY().min();
-            document.yMax = space.axisY().max();
-            document.ySmoothing = space.axisY().smoothing();
-            document.yDivisions = space.axisY().gridDivisions();
-            document.ySnap = space.axisY().snapToGrid();
+            document.axisY.copyFrom(space.axisY());
         }
         for (int i = 0; i < space.sampleCount(); i++) {
             BlendSpace.Sample sample = space.sample(i);
@@ -75,12 +211,8 @@ public class BlendSpaceDocument {
         for (Sample sample : samples) {
             assetSamples.add(new BlendSpace.Sample(sample.clipRef, sample.x, sample.y));
         }
-        BlendSpace.Axis x = new BlendSpace.Axis(axisXName, xMin, Math.max(xMax, xMin + 1e-3f),
-                xSmoothing, xDivisions, xSnap);
-        BlendSpace.Axis y = twoDimensional
-                ? new BlendSpace.Axis(axisYName, yMin, Math.max(yMax, yMin + 1e-3f),
-                        ySmoothing, yDivisions, ySnap) : null;
-        return new BlendSpace(name, x, y, assetSamples);
+        return new BlendSpace(name, axisX.toAsset(), twoDimensional ? axisY.toAsset() : null,
+                assetSamples);
     }
 
     public String name() {
@@ -121,7 +253,7 @@ public class BlendSpaceDocument {
     }
 
     public Sample addSample(String clipRef, float x, float y) {
-        Sample sample = new Sample(clipRef, clamp(x, xMin, xMax), clamp(y, yMin, yMax));
+        Sample sample = new Sample(clipRef, axisX.clamp(x), axisY.clamp(y));
         samples.add(sample);
         return sample;
     }
@@ -130,125 +262,24 @@ public class BlendSpaceDocument {
         samples.remove(sample);
     }
 
-    private static float clamp(float value, float min, float max) {
-        return value < min ? min : Math.min(value, max);
-    }
-
     // ---- axes
 
-    public String axisXName() {
-        return axisXName;
+    /** The horizontal axis — Unreal's "Horizontal Axis" group. */
+    public Axis axisX() {
+        return axisX;
     }
 
-    public void setAxisXName(String value) {
-        this.axisXName = value;
-    }
-
-    public String axisYName() {
-        return axisYName;
-    }
-
-    public void setAxisYName(String value) {
-        this.axisYName = value;
-    }
-
-    public float xMin() {
-        return xMin;
-    }
-
-    public void setXMin(float value) {
-        this.xMin = value;
-    }
-
-    public float xMax() {
-        return xMax;
-    }
-
-    public void setXMax(float value) {
-        this.xMax = value;
-    }
-
-    public float xSmoothing() {
-        return xSmoothing;
-    }
-
-    public void setXSmoothing(float value) {
-        this.xSmoothing = Math.max(0f, value);
-    }
-
-    public float yMin() {
-        return yMin;
-    }
-
-    public void setYMin(float value) {
-        this.yMin = value;
-    }
-
-    public float yMax() {
-        return yMax;
-    }
-
-    public void setYMax(float value) {
-        this.yMax = value;
-    }
-
-    public float ySmoothing() {
-        return ySmoothing;
-    }
-
-    public void setYSmoothing(float value) {
-        this.ySmoothing = Math.max(0f, value);
-    }
-
-    // ---- grid (authoring only: what samples snap to and what the canvas rules)
-
-    public int xDivisions() {
-        return xDivisions;
-    }
-
-    public void setXDivisions(int value) {
-        this.xDivisions = Math.max(1, value);
-    }
-
-    public int yDivisions() {
-        return yDivisions;
-    }
-
-    public void setYDivisions(int value) {
-        this.yDivisions = Math.max(1, value);
-    }
-
-    public boolean xSnap() {
-        return xSnap;
-    }
-
-    public void setXSnap(boolean value) {
-        this.xSnap = value;
-    }
-
-    public boolean ySnap() {
-        return ySnap;
-    }
-
-    public void setYSnap(boolean value) {
-        this.ySnap = value;
+    /** The vertical axis. Kept while the space is 1D, so switching back restores what it was. */
+    public Axis axisY() {
+        return axisY;
     }
 
     /** Snaps a point to the grid, per axis, honouring each axis's own snap flag. */
     public float snapX(float value) {
-        return snap(value, xMin, xMax, xDivisions, xSnap);
+        return axisX.snapped(value);
     }
 
     public float snapY(float value) {
-        return twoDimensional ? snap(value, yMin, yMax, yDivisions, ySnap) : 0f;
-    }
-
-    private static float snap(float value, float min, float max, int divisions, boolean enabled) {
-        float clamped = clamp(value, min, max);
-        if (!enabled || max - min < 1e-6f) {
-            return clamped;
-        }
-        float step = (max - min) / Math.max(1, divisions);
-        return clamp(min + Math.round((clamped - min) / step) * step, min, max);
+        return twoDimensional ? axisY.snapped(value) : 0f;
     }
 }

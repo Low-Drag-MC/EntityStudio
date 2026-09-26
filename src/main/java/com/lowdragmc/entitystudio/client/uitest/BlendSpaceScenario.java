@@ -3,6 +3,14 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.clip.BlendSpace;
+import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import net.minecraft.network.chat.Component;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.BlendSpaceNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.ABPEditorView;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendSpacePlayerEditorNode;
@@ -22,6 +30,7 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
@@ -48,6 +57,9 @@ public class BlendSpaceScenario implements UIScenario {
     private static final String SIDECAR_NEW_PATH = "sidecar_new_path";
     private static final String LOW = "fingerprint_low";
     private static final String HERE = "fingerprint_here";
+    /** The smallest |Direction| the grid's smoothed marker showed while crossing the seam. */
+    private static final String SEAM_NEAREST_AHEAD = "seam_nearest_ahead";
+    private static final String SEAM_POLLS = "seam_polls";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -211,6 +223,70 @@ public class BlendSpaceScenario implements UIScenario {
                         ctx -> ctx.<Float>get(HERE) > 1e-3f))
                 .screenshot("43_bs_2d_blended");
 
+        // ---- the vertical axis's smoothing rows and Wrap Input (Unreal's axis settings) ----
+        //
+        // Driven through the widgets' own setters, so each row's writer runs — which is what a click
+        // does. The fixture's Direction axis is an Exponential, so the rows start on that condition.
+        s.group("the smoothing rows show only what the smoothing type uses, as Unreal's edit conditions say",
+                g -> g
+                        .check("an Exponential shows its type and speed limit, not a damping ratio", ctx -> {
+                            ctx.log("vertical axis rows shown: " + shownRows(ctx));
+                            return row(ctx, SelectorConfigurator.class, "es.blendspace.axis_smoothing_type").isDisplayed()
+                                    && !row(ctx, NumberConfigurator.class, "es.blendspace.axis_damping").isDisplayed()
+                                    && row(ctx, NumberConfigurator.class, "es.blendspace.axis_max_speed").isDisplayed();
+                        })
+                        // the settle BEFORE the step it follows: `.settleMs(n).step()` runs the step
+                        // and then waits, so the rows' tick has flipped them by the checks
+                        .settleMs(300).step("pick Spring Damper",
+                                ctx -> selectSmoothing(ctx, BlendSpace.SmoothingType.SPRING_DAMPER))
+                        .check("the document took it", ctx -> view(ctx).document().axisY().smoothingType()
+                                == BlendSpace.SmoothingType.SPRING_DAMPER)
+                        .check("and now the damping ratio is a row", ctx -> {
+                            ctx.log("vertical axis rows shown: " + shownRows(ctx));
+                            return row(ctx, NumberConfigurator.class, "es.blendspace.axis_damping").isDisplayed();
+                        })
+                        .settleMs(300).step("pick Averaged",
+                                ctx -> selectSmoothing(ctx, BlendSpace.SmoothingType.AVERAGED))
+                        .check("a windowed type has neither a damping ratio nor a speed limit", ctx -> {
+                            ctx.log("vertical axis rows shown: " + shownRows(ctx));
+                            return !row(ctx, NumberConfigurator.class, "es.blendspace.axis_damping").isDisplayed()
+                                    && !row(ctx, NumberConfigurator.class, "es.blendspace.axis_max_speed").isDisplayed();
+                        })
+                        .step("back to Spring Damper for what follows",
+                                ctx -> selectSmoothing(ctx, BlendSpace.SmoothingType.SPRING_DAMPER)));
+
+        // ⚠️ The control first: without Wrap Input a turn across the seam goes back across the grid.
+        // Without it the second half could pass on a drive that never reached the seam.
+        seamCrossing(s, "without Wrap Input");
+        s.group("without Wrap Input the preview point goes back across the grid", g -> g
+                .check("it passed through straight ahead on the way", ctx -> {
+                    float nearest = ctx.get(SEAM_NEAREST_AHEAD);
+                    ctx.log("closest the smoothed Direction came to 0: " + nearest);
+                    return nearest < 90f;
+                }));
+
+        s.step("switch Wrap Input on for the vertical axis", ctx -> {
+            BooleanConfigurator wrap = row(ctx, BooleanConfigurator.class, "es.blendspace.axis_wrap");
+            ctx.require("the Wrap Input row is off to start with", !wrap.toggle.isOn());
+            // the second argument is "tell the listeners", which is the row's writer
+            wrap.toggle.setOn(true, true);
+        }).settleMs(300).check("the document and the asset it saves both wrap", ctx ->
+                view(ctx).document().axisY().wrapInput() && view(ctx).document().toAsset().axisY().wrapInput());
+
+        seamCrossing(s, "with Wrap Input");
+        s.group("with Wrap Input the preview point goes round through the edge", g -> g
+                .check("it never left the back of the grid", ctx -> {
+                    float nearest = ctx.get(SEAM_NEAREST_AHEAD);
+                    ctx.log("closest the smoothed Direction came to 0: " + nearest);
+                    return nearest > 165f;
+                })
+                .check("and it settled where it was sent", ctx -> {
+                    float[] filtered = view(ctx).canvas().filteredPosition();
+                    ctx.log("the grid's second marker is at " + Arrays.toString(filtered));
+                    return filtered != null && Math.abs(filtered[1] - (-170f)) < 2f;
+                }))
+                .screenshot("43b_bs_wrapped");
+
         // ---- and the point of the whole asset: drag it into an Animation Blueprint ----
         s.group("saving, then using it in a blueprint", g -> g
                 // the real Save button rather than save(): the asset had no save UI at all until
@@ -315,6 +391,98 @@ public class BlendSpaceScenario implements UIScenario {
                     return !stillThere && !EditorMeta.has(removed);
                 })
                 .teardown("close the editor", ctx -> ctx.mc().setScreen(null));
+    }
+
+    /**
+     * Sends the preview from Direction +170 to −170 — twenty degrees through straight back — and
+     * records, frame by frame through the grid's own second marker, how close the smoothed point
+     * came to straight ahead on the way.
+     *
+     * <p>Through {@code canvas.setCursor}, not the parameters: the view writes the crosshair into the
+     * preview every tick, so a parameter written behind its back is overwritten a frame later.
+     */
+    private static void seamCrossing(ScenarioBuilder s, String label) {
+        s.step(label + ": park the preview at +170", ctx -> view(ctx).canvas().setCursor(480f, 170f));
+        // ⚠️ a WAIT, not a settle and a check: `.settleMs(n).check()` runs the check first and waits
+        // afterwards, which read a point still half way there
+        s.timeoutMs(10_000).waitUntil(label + ": the smoothed point gets there first", ctx -> {
+            float[] filtered = view(ctx).canvas().filteredPosition();
+            return filtered != null && Math.abs(filtered[1] - 170f) < 1f;
+        }).step(label + ": send it to −170", ctx -> {
+                    ctx.put(SEAM_NEAREST_AHEAD, 180f);
+                    ctx.put(SEAM_POLLS, 0);
+                    view(ctx).canvas().setCursor(480f, -170f);
+                });
+        s.timeoutMs(20_000).waitUntil(label + ": watch the smoothed point cross", ctx -> {
+            float[] filtered = view(ctx).canvas().filteredPosition();
+            if (filtered != null) {
+                ctx.put(SEAM_NEAREST_AHEAD, Math.min(ctx.<Float>get(SEAM_NEAREST_AHEAD), Math.abs(filtered[1])));
+            }
+            int polls = ctx.<Integer>get(SEAM_POLLS) + 1;
+            ctx.put(SEAM_POLLS, polls);
+            // long enough for the smoothing to have finished whichever way it went: a poll is a
+            // frame, and at the fixture's 0.27 s the move is over well inside a second
+            return polls >= 180;
+        });
+    }
+
+    /** One of the vertical axis's rows, found by its label within the Vertical Axis group. */
+    private static <T extends Configurator> T row(TestContext ctx, Class<T> type, String labelKey) {
+        String wanted = Component.translatable(labelKey).getString();
+        List<T> rows = new ArrayList<>();
+        collect(verticalAxisGroup(ctx), type, rows);
+        for (T row : rows) {
+            if (row.label.getText().getString().equals(wanted)) {
+                return row;
+            }
+        }
+        throw new IllegalStateException("the vertical axis has no " + labelKey + " row: " + shownRows(ctx));
+    }
+
+    private static ConfiguratorGroup verticalAxisGroup(TestContext ctx) {
+        String wanted = Component.translatable("es.blendspace.axis_y").getString();
+        List<ConfiguratorGroup> groups = new ArrayList<>();
+        collect(view(ctx), ConfiguratorGroup.class, groups);
+        for (ConfiguratorGroup group : groups) {
+            if (group.getLabel().getString().equals(wanted)) {
+                return group;
+            }
+        }
+        throw new IllegalStateException("no Vertical Axis group in the details pane");
+    }
+
+    /** The labels of the vertical axis's rows that are showing — for the log. */
+    private static List<String> shownRows(TestContext ctx) {
+        List<Configurator> rows = new ArrayList<>();
+        collect(verticalAxisGroup(ctx), Configurator.class, rows);
+        List<String> shown = new ArrayList<>();
+        for (Configurator row : rows) {
+            if (row.isDisplayed() && !(row instanceof ConfiguratorGroup)) {
+                shown.add(row.label.getText().getString());
+            }
+        }
+        return shown;
+    }
+
+    /**
+     * Picks a smoothing type through the selector's own setter — {@code setSelected}, not
+     * {@code setValue}, which moves the widget and never tells the row's writer.
+     */
+    @SuppressWarnings("unchecked")
+    private static void selectSmoothing(TestContext ctx, BlendSpace.SmoothingType type) {
+        SelectorConfigurator<BlendSpace.SmoothingType> selector =
+                row(ctx, SelectorConfigurator.class, "es.blendspace.axis_smoothing_type");
+        ctx.require("the Smoothing Type row offers " + type, selector.selector.getCandidates().contains(type));
+        selector.selector.setSelected(type);
+    }
+
+    private static <T> void collect(UIElement element, Class<T> type, List<T> out) {
+        if (type.isInstance(element)) {
+            out.add(type.cast(element));
+        }
+        for (var child : element.getChildren()) {
+            collect(child, type, out);
+        }
     }
 
     /** The resource panel for the library's own blend spaces — the provider rename and remove go through. */

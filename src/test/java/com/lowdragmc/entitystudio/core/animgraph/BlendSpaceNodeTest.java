@@ -37,7 +37,7 @@ public class BlendSpaceNodeTest {
         for (int i = 0; i < sampleSpeeds.length; i++) {
             samples.add(new BlendSpace.Sample("clip" + i, sampleSpeeds[i], 0f));
         }
-        return new BlendSpace("locomotion", new BlendSpace.Axis("Speed", 0f, 600f, 0f), null, samples);
+        return new BlendSpace("locomotion", new BlendSpace.Axis("Speed", 0f, 600f), null, samples);
     }
 
     /** One Blend Space node driven by a Speed variable. */
@@ -53,7 +53,11 @@ public class BlendSpaceNodeTest {
     }
 
     private static AnimGraphInstance instance(BlendSpace space, Clip... clips) {
-        CompileResult result = AnimGraphCompiler.compile(graph());
+        return instance(graph(), space, clips);
+    }
+
+    private static AnimGraphInstance instance(IRGraph graph, BlendSpace space, Clip... clips) {
+        CompileResult result = AnimGraphCompiler.compile(graph);
         assertTrue(result.success(), () -> "compile failed: " + result.report().messages());
         Map<String, Clip> byName = new java.util.HashMap<>();
         for (Clip clip : clips) {
@@ -152,10 +156,14 @@ public class BlendSpaceNodeTest {
 
     // ---- smoothing
 
+    /** Unreal's default smoothing — a critically damped spring — at half a second. */
+    private static final BlendSpace.Smoothing HALF_SECOND =
+            BlendSpace.Smoothing.of(0.5f, BlendSpace.SmoothingType.SPRING_DAMPER);
+
     @Test
     void axisSmoothingEasesTheInputInsteadOfSnapping() {
         BlendSpace smoothed = new BlendSpace("locomotion",
-                new BlendSpace.Axis("Speed", 0f, 600f, 0.5f), null,
+                new BlendSpace.Axis("Speed", 0f, 600f, HALF_SECOND), null,
                 List.of(new BlendSpace.Sample("clip0", 0f, 0f), new BlendSpace.Sample("clip1", 600f, 0f)));
         AnimGraphInstance instance = instance(smoothed, flat("clip0", 0f, 1f), flat("clip1", 10f, 1f));
 
@@ -180,12 +188,161 @@ public class BlendSpaceNodeTest {
     @Test
     void smoothingSnapsOnReset() {
         BlendSpace smoothed = new BlendSpace("locomotion",
-                new BlendSpace.Axis("Speed", 0f, 600f, 0.5f), null,
+                new BlendSpace.Axis("Speed", 0f, 600f, HALF_SECOND), null,
                 List.of(new BlendSpace.Sample("clip0", 0f, 0f), new BlendSpace.Sample("clip1", 600f, 0f)));
         AnimGraphInstance instance = instance(smoothed, flat("clip0", 0f, 1f), flat("clip1", 10f, 1f));
         setSpeed(instance, 600f);
         instance.update(0.016f);
         assertEquals(10f, spineX(instance), EPS, "first frame after a reset snaps to the input");
+    }
+
+    /**
+     * The same on a real re-entry, not only on a fresh instance: whatever the smoothing had settled
+     * on before is forgotten, as Unreal re-initialises its filter when the player is (re)initialised.
+     */
+    @Test
+    void smoothingForgetsWhereItWasWhenThePlayerStartsAgain() {
+        BlendSpace smoothed = new BlendSpace("locomotion",
+                new BlendSpace.Axis("Speed", 0f, 600f, HALF_SECOND), null,
+                List.of(new BlendSpace.Sample("clip0", 0f, 0f), new BlendSpace.Sample("clip1", 600f, 0f)));
+        AnimGraphInstance instance = instance(smoothed, flat("clip0", 0f, 1f), flat("clip1", 10f, 1f));
+        setSpeed(instance, 0f);
+        for (int i = 0; i < 60; i++) {
+            instance.update(1f / 60f);
+        }
+        instance.resetToInitial();
+        setSpeed(instance, 600f);
+        instance.update(1f / 60f);
+        assertEquals(10f, spineX(instance), EPS, "started again from the input, not eased in from 0");
+    }
+
+    // ---- Wrap Input
+
+    /**
+     * A Direction axis laid out the way every strafe set is: the backwards clip at both ends, the
+     * forwards one in the middle. The pose reads 10 while the space samples straight back and 0 while
+     * it samples straight ahead, so how far it wandered is on the spine.
+     */
+    private static BlendSpace directionSpace(boolean wrap) {
+        BlendSpace.Axis direction = new BlendSpace.Axis("Direction", -180f, 180f,
+                BlendSpace.Smoothing.of(0.4f, BlendSpace.SmoothingType.EXPONENTIAL)).withWrapInput(wrap);
+        return new BlendSpace("locomotion", direction, null, List.of(
+                new BlendSpace.Sample("back", -180f, 0f),
+                new BlendSpace.Sample("forward", 0f, 0f),
+                new BlendSpace.Sample("back", 180f, 0f)));
+    }
+
+    /**
+     * Straight back, reported the way a turning view reports it: exactly +180 or exactly −180, the
+     * sign changing every few frames on a rounding error. Measured on withered, 28 flips in 360
+     * frames. Returns the least the pose read while it happened.
+     */
+    private static float leastBackwardsWhileTheSignFlips(BlendSpace space) {
+        AnimGraphInstance instance = instance(space, flat("back", 10f, 1f), flat("forward", 0f, 1f));
+        float least = Float.MAX_VALUE;
+        for (int frame = 0; frame < 240; frame++) {
+            setSpeed(instance, (frame / 4) % 2 == 0 ? 180f : -180f);
+            instance.update(1f / 60f);
+            least = Math.min(least, spineX(instance));
+        }
+        return least;
+    }
+
+    /**
+     * ⚠️ The control: this is the report, "按住 S 后退，鼠标一动就一卡一卡". Without Wrap Input the
+     * smoothing chases −180 from +180 the long way, through the forward clip at 0, and a body walking
+     * backwards keeps being blended toward walking forwards. Without this the next test could pass
+     * because the drive never reaches the seam at all.
+     */
+    @Test
+    void withoutWrapInputASignFlipAtTheSeamWalksTheBlendAcrossTheWholeAxis() {
+        float least = leastBackwardsWhileTheSignFlips(directionSpace(false));
+        assertTrue(least < 7f, "the forward clip should have come in, least backwards was " + least);
+    }
+
+    @Test
+    void aWrappingAxisTakesTheShortWayRoundTheSeam() {
+        float least = leastBackwardsWhileTheSignFlips(directionSpace(true));
+        assertEquals(10f, least, 0.01f, "straight back must stay straight back whichever sign it has");
+    }
+
+    /** Speed on X and Direction on Y, each from a variable of its own — how a strafe set is driven. */
+    private static IRGraph speedAndDirectionGraph() {
+        GB g = new GB(IRGraph.ANIMGRAPH);
+        g.var("Speed", VarType.FLOAT, 0f);
+        g.var("Direction", VarType.FLOAT, 0f);
+        IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
+        IRNode blendSpace = g.add(NodeTypeIds.BLEND_SPACE, opts("blendSpace", "locomotion"));
+        IRNode speed = g.add(NodeTypeIds.VAR_GET, opts("var", "Speed"));
+        IRNode direction = g.add(NodeTypeIds.VAR_GET, opts("var", "Direction"));
+        g.wire(speed, "out", blendSpace, "x");
+        g.wire(direction, "out", blendSpace, "y");
+        g.wire(blendSpace, "pose", out, "result");
+        return g.build();
+    }
+
+    /** Withered's layout in miniature: idle down the speed-0 column, back at both ends of the walk row. */
+    private static BlendSpace strafeSet(boolean wrap) {
+        BlendSpace.Smoothing smoothing = BlendSpace.Smoothing.of(0.4f, BlendSpace.SmoothingType.EXPONENTIAL);
+        return new BlendSpace("locomotion",
+                new BlendSpace.Axis("Speed", 0f, 4f, smoothing),
+                new BlendSpace.Axis("Direction", -180f, 180f, smoothing).withWrapInput(wrap),
+                List.of(new BlendSpace.Sample("idle", 0f, -180f),
+                        new BlendSpace.Sample("idle", 0f, 0f),
+                        new BlendSpace.Sample("idle", 0f, 180f),
+                        new BlendSpace.Sample("back", 4f, -180f),
+                        new BlendSpace.Sample("forward", 4f, 0f),
+                        new BlendSpace.Sample("back", 4f, 180f)));
+    }
+
+    private static float leastBackwardsWalkingWhileTheSignFlips(BlendSpace space) {
+        AnimGraphInstance instance = instance(speedAndDirectionGraph(), space,
+                flat("idle", 5f, 1f), flat("back", 10f, 1f), flat("forward", 0f, 1f));
+        instance.setFloat(instance.paramIndex("Speed"), 4f);
+        float least = Float.MAX_VALUE;
+        for (int frame = 0; frame < 240; frame++) {
+            instance.setFloat(instance.paramIndex("Direction"), (frame / 4) % 2 == 0 ? 180f : -180f);
+            instance.update(1f / 60f);
+            least = Math.min(least, spineX(instance));
+        }
+        return least;
+    }
+
+    /**
+     * The report's own shape — Direction is the <b>second</b> axis of a strafe set, and the one that
+     * has to wrap. Walking at full speed straight back, with the sign flipping as it does while the
+     * view turns, the pose must stay on the backwards walk; the control shows the same drive
+     * without Wrap Input pulling the forward walk in.
+     */
+    @Test
+    void aWrappingDirectionOnTheSecondAxisHoldsAWalkStraightBack() {
+        assertEquals(10f, leastBackwardsWalkingWhileTheSignFlips(strafeSet(true)), 0.01f);
+        float unwrapped = leastBackwardsWalkingWhileTheSignFlips(strafeSet(false));
+        assertTrue(unwrapped < 7f, "the control should have pulled the forward walk in, got " + unwrapped);
+    }
+
+    /**
+     * A real turn across the seam, not a flip: from 170 to −170 is 20° through straight back. The
+     * smoothed point goes round through 180 — the blend stays on the backwards clip the whole way —
+     * and settles at −170 rather than stopping at the edge it crossed.
+     */
+    @Test
+    void aTurnAcrossTheSeamGoesRoundThroughIt() {
+        AnimGraphInstance instance = instance(directionSpace(true), flat("back", 10f, 1f),
+                flat("forward", 0f, 1f));
+        setSpeed(instance, 170f);
+        instance.update(1f / 60f);
+        setSpeed(instance, -170f);
+        float least = Float.MAX_VALUE;
+        for (int frame = 0; frame < 120; frame++) {
+            instance.update(1f / 60f);
+            least = Math.min(least, spineX(instance));
+        }
+        assertTrue(least > 9f, "never back through the forward clip, least backwards was " + least);
+        var node = (com.lowdragmc.entitystudio.core.animgraph.nodes.BlendSpaceNode)
+                instance.debugFindBlendSpaceNode();
+        assertEquals(-170f, node.debugFilteredPosition(instance)[0], 0.5f,
+                "and it ends where it was sent, folded back onto the axis");
     }
 
     // ---- play rate (FAnimNode_BlendSpacePlayer::PlayRate)

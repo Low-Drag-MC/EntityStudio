@@ -1586,10 +1586,13 @@ public final class EsFixtures {
         String run = clips.get(2);
         // no preview model on the space: the editor infers the fox from the clips it is made of
 
-        var speed = new BlendSpace.Axis("Speed", 0f, 600f, 0.1f);
+        // an Exponential of 0.27 s: the 0.1 s time constant this fixture always had, in Unreal's units
+        // (its Smoothing Time is the constant times e — see BlendSpaceCodec.readSmoothing)
+        var smoothing = BlendSpace.Smoothing.of(0.27f, BlendSpace.SmoothingType.EXPONENTIAL);
+        var speed = new BlendSpace.Axis("Speed", 0f, 600f, smoothing);
         BlendSpace space;
         if (twoDimensional) {
-            var direction = new BlendSpace.Axis("Direction", -180f, 180f, 0.1f);
+            var direction = new BlendSpace.Axis("Direction", -180f, 180f, smoothing);
             space = new BlendSpace("Locomotion2D", speed, direction, List.of(
                     new BlendSpace.Sample(survey, 0f, 0f),
                     new BlendSpace.Sample(walk, 300f, -90f),

@@ -39,7 +39,7 @@ public final class BlendSpaceCodec {
 
     public static BlendSpace read(CompoundTag tag) {
         BlendSpace.Axis axisX = tag.contains("axisX", Tag.TAG_COMPOUND)
-                ? readAxis(tag.getCompound("axisX")) : new BlendSpace.Axis("X", 0f, 1f, 0f);
+                ? readAxis(tag.getCompound("axisX")) : new BlendSpace.Axis("X", 0f, 1f);
         BlendSpace.Axis axisY = tag.contains("axisY", Tag.TAG_COMPOUND)
                 ? readAxis(tag.getCompound("axisY")) : null;
         List<BlendSpace.Sample> samples = new ArrayList<>();
@@ -57,9 +57,14 @@ public final class BlendSpaceCodec {
         tag.putString("name", axis.name());
         tag.putFloat("min", axis.min());
         tag.putFloat("max", axis.max());
-        tag.putFloat("smoothing", axis.smoothing());
         tag.putInt("gridDivisions", axis.gridDivisions());
         tag.putBoolean("snapToGrid", axis.snapToGrid());
+        tag.putBoolean("wrapInput", axis.wrapInput());
+        BlendSpace.Smoothing smoothing = axis.smoothing();
+        tag.putFloat("smoothing", smoothing.time());
+        tag.putString("smoothingType", smoothing.type().name());
+        tag.putFloat("dampingRatio", smoothing.dampingRatio());
+        tag.putFloat("maxSpeed", smoothing.maxSpeed());
         return tag;
     }
 
@@ -73,7 +78,29 @@ public final class BlendSpaceCodec {
         // an asset written before grid settings existed reads as the same defaults a new axis gets
         int divisions = tag.contains("gridDivisions") ? tag.getInt("gridDivisions") : 4;
         boolean snap = !tag.contains("snapToGrid") || tag.getBoolean("snapToGrid");
-        return new BlendSpace.Axis(tag.getString("name"), min, max, tag.getFloat("smoothing"),
-                divisions, snap);
+        return new BlendSpace.Axis(tag.getString("name"), min, max, divisions, snap,
+                tag.getBoolean("wrapInput"), readSmoothing(tag));
+    }
+
+    /**
+     * ⚠️ <b>A file without {@code smoothingType} is from before smoothing had a type, and its number
+     * meant something else.</b> It was the time constant of an exponential approach; Unreal's
+     * Smoothing Time is that constant times e ({@code AnimInterpFilter.cpp:218} divides by e). So an
+     * old 0.15 reads as an Exponential of 0.15·e ≈ 0.41 — the same response, now in Unreal's units —
+     * rather than as 0.15 s of Unreal's default spring, which would quietly make every existing blend
+     * space nearly three times snappier. An old 0 was no smoothing and stays none.
+     */
+    private static BlendSpace.Smoothing readSmoothing(CompoundTag tag) {
+        float time = tag.getFloat("smoothing");
+        if (!tag.contains("smoothingType", Tag.TAG_STRING)) {
+            return time > 0f
+                    ? BlendSpace.Smoothing.of(time * (float) Math.E, BlendSpace.SmoothingType.EXPONENTIAL)
+                    : BlendSpace.Smoothing.NONE;
+        }
+        return new BlendSpace.Smoothing(time,
+                BlendSpace.SmoothingType.parse(tag.getString("smoothingType"),
+                        BlendSpace.Smoothing.NONE.type()),
+                tag.contains("dampingRatio") ? tag.getFloat("dampingRatio") : BlendSpace.Smoothing.NONE.dampingRatio(),
+                tag.getFloat("maxSpeed"));
     }
 }

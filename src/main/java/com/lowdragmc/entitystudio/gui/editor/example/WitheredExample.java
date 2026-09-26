@@ -370,10 +370,18 @@ public final class WitheredExample {
      * character marches on the spot; with it, standing still is the same pose whichever way the stick
      * was last pointing. {@code walk_b} appears at both −180 and +180 for the same reason on the
      * other axis: the seam has to be the same pose from both sides or crossing it pops.
+     *
+     * <p>⚠️⚠️ <b>And that is only half of the seam.</b> The same pose on both sides stops a jump from
+     * +180 to −180 popping only while nothing smooths the input; the axis's smoothing, left to itself,
+     * chases −180 from +180 the long way, through +90, 0 and −90. Straight back is exactly where the
+     * input sits on the seam and flips across it on a rounding error whenever the view turns, so
+     * holding S and moving the mouse walked the blend through the forward and sideways cycles —
+     * "按住 S 后退，鼠标一动就一卡一卡". The Direction axis wraps ({@link CharacterExample#directionAxis}),
+     * which is the other half.
      */
     private static BlendSpace locomotionSpace(String name, WitheredSet set, Clips clips) {
-        var speed = new BlendSpace.Axis(SPEED, 0f, WALK_SPEED, 0.15f);
-        var direction = new BlendSpace.Axis(DIRECTION, -180f, 180f, 0.15f);
+        var speed = new BlendSpace.Axis(SPEED, 0f, WALK_SPEED, CharacterExample.AXIS_SMOOTHING);
+        var direction = CharacterExample.directionAxis();
         String idle = clips.require(set.idle(), "Idle");
         String forward = clips.require(set.walkForward(), "WalkForward");
         String back = clips.require(set.walkBack(), "WalkBack");

@@ -529,7 +529,7 @@ public final class AnimGraphGameTest {
                 findCustom(main.graphModel, OutputPoseEditorNode.class), "result");
 
         CompiledAnimGraph compiled = compile(helper, blueprint, "driven blend space");
-        BlendSpace other = new BlendSpace("other", new BlendSpace.Axis("Speed", 0f, 100f, 0f), null,
+        BlendSpace other = new BlendSpace("other", new BlendSpace.Axis("Speed", 0f, 100f), null,
                 List.of(new BlendSpace.Sample("slow", 0f, 0f), new BlendSpace.Sample("fast", 100f, 0f)));
         var locomotion = locomotion();
         var instance = com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding.bind(compiled,
@@ -538,7 +538,7 @@ public final class AnimGraphGameTest {
                         constX("still", "spine", 9f, 1f, true)),
                 name -> switch (name) {
                     case "locomotion" -> locomotion;
-                    case "other" -> new BlendSpace("other", new BlendSpace.Axis("Speed", 0f, 100f, 0f),
+                    case "other" -> new BlendSpace("other", new BlendSpace.Axis("Speed", 0f, 100f),
                             null, List.of(new BlendSpace.Sample("still", 0f, 0f)));
                     default -> null;
                 }).newInstance();
@@ -989,8 +989,10 @@ public final class AnimGraphGameTest {
     @PrefixGameTestTemplate(false)
     public static void blendSpaceAssetSurvivesResourceRoundTrip(GameTestHelper helper) {
         BlendSpace original = new BlendSpace("locomotion",
-                new BlendSpace.Axis("Speed", 0f, 600f, 0.25f, 6, true),
-                new BlendSpace.Axis("Direction", -180f, 180f, 0.1f, 8, false),
+                new BlendSpace.Axis("Speed", 0f, 600f, 6, true, false,
+                        BlendSpace.Smoothing.of(0.25f, BlendSpace.SmoothingType.CUBIC)),
+                new BlendSpace.Axis("Direction", -180f, 180f, 8, false, true,
+                        new BlendSpace.Smoothing(0.1f, BlendSpace.SmoothingType.SPRING_DAMPER, 0.7f, 90f)),
                 List.of(new BlendSpace.Sample("idle", 0f, 0f),
                         new BlendSpace.Sample("run", 600f, 90f)));
 
@@ -1004,6 +1006,12 @@ public final class AnimGraphGameTest {
         assertEq(helper, "grid divisions survived", 6, loaded.axisX().gridDivisions());
         assertTrue(helper, "snap survived", loaded.axisX().snapToGrid());
         assertTrue(helper, "the other axis kept snapping off", !loaded.axisY().snapToGrid());
+        assertTrue(helper, "wrap input survived", loaded.axisY().wrapInput());
+        assertTrue(helper, "and stayed off where it was off", !loaded.axisX().wrapInput());
+        assertEq(helper, "a windowed smoothing survived whole",
+                original.axisX().smoothing(), loaded.axisX().smoothing());
+        assertEq(helper, "and a spring's, with its damping and speed limit",
+                original.axisY().smoothing(), loaded.axisY().smoothing());
         assertEq(helper, "sample count", 2, loaded.sampleCount());
         assertEq(helper, "sample clip", "run", loaded.sample(1).clipName());
         assertEq(helper, "sample y", 90f, loaded.sample(1).y(), EPS);
@@ -2221,7 +2229,7 @@ public final class AnimGraphGameTest {
 
     /** Two samples one axis apart, so a weight shows up directly as the spine's x. */
     private static BlendSpace locomotion() {
-        return new BlendSpace("locomotion", new BlendSpace.Axis("Speed", 0f, 100f, 0f), null,
+        return new BlendSpace("locomotion", new BlendSpace.Axis("Speed", 0f, 100f), null,
                 List.of(new BlendSpace.Sample("slow", 0f, 0f), new BlendSpace.Sample("fast", 100f, 0f)));
     }
 
