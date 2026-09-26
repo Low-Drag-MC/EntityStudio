@@ -1,0 +1,213 @@
+package com.lowdragmc.entitystudio.test.mptest;
+
+import com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient;
+import com.lowdragmc.entitystudio.core.montage.MontageInstance;
+import com.lowdragmc.entitystudio.core.montage.MontageListener;
+import com.lowdragmc.entitystudio.gui.editor.example.WitheredGasExample;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
+import com.lowdragmc.lowdraglib2.uitest.ServerContext;
+import com.lowdragmc.lowdraglib2.uitest.mp.MPScenario;
+import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.animal.Pig;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * <b>A circle on the ground, cast by one player and watched by another</b> — doc 41 §17.10's gate, across real
+ * connections: the driver presses R, aims the circle, puts it down with a left click; the server hurts who was
+ * inside it and not who was outside; the watcher sees the cast and never sees a circle.
+ *
+ * <p>What only this run can say: the aim crosses a real network — the driver's copy sends where it put the circle
+ * ({@code server_set_replicated_target_data}), a dedicated server decodes it and runs its own copy on to the
+ * damage — and the circle is the aiming player's alone (Unreal's reticle does not replicate).
+ *
+ * <h2>⚠️ It needs the seeded library</h2>
+ *
+ * <p>The prefab is {@code es_withered_gas}'s, built out of an imported model, so it has to be in each run
+ * directory already:
+ *
+ * <pre>gradlew runMpTest -PldMpTest=es_mp_ground_aoe -PldMpSeedFrom=runs/client/ldlib2 -PldTestHeadless</pre>
+ *
+ * <p>after a run of {@code es_withered_gas} wrote it there.
+ */
+@LDLRegister(name = "es_mp_ground_aoe", group = "entitystudio", registry = MPScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class MpGroundAoeScenario implements MPScenario {
+
+    /** What {@code es_withered_gas} writes. */
+    private static final ResourceLocation PREFAB = PrefabLoader.defaultId(PrefabLoader.nameFrom("WitheredGasDemo"));
+    private static final String MOUNT = "body";
+
+    /** How far ahead of the driver the aim goes; the circle stands a footprint short of it. */
+    private static final double AIM = 6.0;
+    private static final double CENTRE = AIM - WitheredGasExample.BLAST_FOOTPRINT;
+    /** How far either side of the circle's middle the two inside stand. */
+    private static final double ASIDE = 1.8;
+
+    /** Every montage the WATCHER played, recorded by a listener rather than sampled. */
+    private static final String WATCHER_SAW = "es.mp.aoe.watcher_saw";
+
+    /** The three pigs, on the server: two inside the circle, one past it. */
+    private final List<Integer> pigs = new ArrayList<>(3);
+    private final List<Float> before = new ArrayList<>(3);
+
+    @Override
+    public void configure(MPScenarioOptions options) {
+        options.clients(EsMpStage.DRIVER, EsMpStage.WATCHER)
+                .tags("entitystudio", "ability", "replication")
+                .scenarioTimeoutMs(240_000);
+    }
+
+    @Override
+    public void define(MPScenarioBuilder s) {
+        s.server("stand the watcher off to the side", sc -> EsMpStage.stand(sc, -5, 2, 90f));
+        s.serverSettle(20);
+        s.server("mount the withered with its abilities on the driver", sc -> {
+            EsMpStage.resetDriver(sc);
+            EsMpStage.unmount(sc, EsMpFixtures.MOUNT);
+            EsMpStage.mount(sc, MOUNT, PREFAB, "replace");
+        });
+        s.serverWaitUntil("the server's copy has its abilities", sc -> {
+            AbilitySystemComponent system = AbilitySystems.of(sc.player(EsMpStage.DRIVER));
+            return system != null && !system.abilities().isEmpty();
+        });
+        s.server("two pigs round where the circle will stand, one past it", sc -> {
+            var level = sc.server().overworld();
+            double x = EsMpStage.X;
+            double z = EsMpStage.Z + CENTRE;   // the driver faces +Z
+            double[][] spots = {{x + ASIDE, z}, {x - ASIDE, z}, {x, z + WitheredGasExample.BLAST_RADIUS + 2.0}};
+            pigs.clear();
+            before.clear();
+            for (double[] spot : spots) {
+                Pig pig = EntityType.PIG.create(level);
+                if (pig == null) {
+                    continue;
+                }
+                pig.goalSelector.removeAllGoals(goal -> true);
+                pig.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(40.0);
+                pig.setHealth(40f);
+                pig.moveTo(spot[0], EsMpStage.Y, spot[1], 0f, 0f);
+                level.addFreshEntity(pig);
+                pigs.add(pig.getId());
+                before.add(pig.getHealth());
+            }
+            sc.check("three pigs", pigs.size() == 3);
+        });
+        s.serverSettle(10);
+
+        s.client(EsMpStage.WATCHER, "the watcher looks at the driver, and listens for what it plays", b -> b
+                .step("out of its own way, facing them", ctx -> {
+                    EsMpClient.firstPerson(ctx);
+                    EsMpClient.lookAt(ctx, EsMpStage.DRIVER_NAME);
+                })
+                .timeoutMs(25_000)
+                .waitUntil("the character has arrived on this client", ctx ->
+                        EsMpClient.mountCount(ctx, EsMpStage.DRIVER_NAME) > 0
+                                && EsMpClient.blueprintOf(ctx, EsMpStage.DRIVER_NAME) != null)
+                .step("listen", ctx -> {
+                    List<String> seen = new java.util.concurrent.CopyOnWriteArrayList<>();
+                    ctx.put(WATCHER_SAW, seen);
+                    EsMpClient.blueprintOf(ctx, EsMpStage.DRIVER_NAME).montages().addListener(new MontageListener() {
+                        @Override
+                        public void onMontageStarted(MontageInstance instance) {
+                            seen.add(instance.montage().name());
+                        }
+                    });
+                }));
+
+        // ⚠️ Third person: the circle is aimed along the view, and the withered's own controls are third-person only
+        s.client(EsMpStage.DRIVER, "the driver aims a circle", b -> b
+                .step("behind the shoulder", EsMpClient::thirdPerson)
+                .settleMs(400)
+                .timeoutMs(25_000)
+                .waitUntil("its mover is the one predicting", ctx -> EsMpClient.ownMover(ctx) != null)
+                .step("look where it should go", ctx -> EsMpClient.lookAtPoint(ctx, EsMpStage.X, EsMpStage.Y,
+                        EsMpStage.Z + AIM))
+                .step("press R", ctx -> EsMpClient.hold(ctx, WitheredGasExample.BLAST_KEY))
+                .settleMs(120)
+                .step("let go", EsMpClient::release)
+                .timeoutMs(15_000)
+                .waitUntil("a circle is up on this client", ctx ->
+                        EsMpClient.reticleOf(ctx, EsMpStage.DRIVER_NAME) != null)
+                .timeoutMs(5_000)
+                .waitUntil("green, where the aim meets the ground", ctx -> {
+                    var reticle = EsMpClient.reticleOf(ctx, EsMpStage.DRIVER_NAME);
+                    ctx.log("circle " + (reticle == null ? null : reticle.location() + " valid "
+                            + reticle.isTargetValid()));
+                    return reticle != null && reticle.isTargetValid()
+                            && Math.abs(reticle.location().z - (EsMpStage.Z + CENTRE)) < 0.6
+                            && Math.abs(reticle.location().x - EsMpStage.X) < 0.6;
+                })
+                .screenshot("90_the_circle"));
+        s.serverWaitUntil("the server runs the blast too, waiting for where it is put", sc -> anyActive(sc));
+        // ⭐ The circle is the aiming player's alone, as Unreal's reticle is: nothing is sent to anybody else
+        s.client(EsMpStage.WATCHER, "the watcher has no circle", b -> b
+                .check("nothing stands in this world for it", ctx -> EsMpClient.localPrefabs() == 0
+                        && EsMpClient.reticleOf(ctx, EsMpStage.DRIVER_NAME) == null));
+
+        s.client(EsMpStage.DRIVER, "the driver puts it down", b -> b
+                .step("left click", ctx -> EsMpClient.hold(ctx, WitheredGasExample.CONFIRM_KEY))
+                .settleMs(120)
+                .step("let go", EsMpClient::release)
+                .timeoutMs(5_000)
+                .waitUntil("the circle is taken down", ctx -> EsMpClient.reticleOf(ctx, EsMpStage.DRIVER_NAME) == null
+                        && EsMpClient.localPrefabs() == 0));
+        s.serverWaitUntil("⭐ the two inside lose health", sc -> lostHealth(sc, 0) && lostHealth(sc, 1));
+        s.server("⭐ and the one past it does not", sc -> sc.check("the far pig is untouched", !lostHealth(sc, 2)));
+        s.client(EsMpStage.WATCHER, "the watcher saw the cast", b -> b
+                .timeoutMs(10_000)
+                .waitUntil("the driver's cast played here", ctx -> {
+                    List<String> seen = ctx.get(WATCHER_SAW);
+                    ctx.log("the watcher played " + seen);
+                    return seen != null && seen.stream().anyMatch(name -> name.contains("Skill"));
+                })
+                .screenshot("91_the_watcher"));
+        s.serverWaitUntil("the blast is over", sc -> !anyActive(sc));
+        s.server("take the pigs away, and the character", sc -> {
+            for (int id : pigs) {
+                Entity pig = sc.server().overworld().getEntity(id);
+                if (pig != null) {
+                    pig.discard();
+                }
+            }
+            EsMpStage.unmount(sc, MOUNT);
+        });
+    }
+
+    private boolean lostHealth(ServerContext sc, int i) {
+        if (i >= pigs.size()) {
+            return false;
+        }
+        Entity pig = sc.server().overworld().getEntity(pigs.get(i));
+        return pig instanceof LivingEntity living && living.getHealth() < before.get(i) - 0.01f;
+    }
+
+    private static boolean anyActive(ServerContext sc) {
+        AbilitySystemComponent system = system(sc);
+        if (system == null) {
+            return false;
+        }
+        for (var spec : system.abilities()) {
+            if (spec.isActive()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Nullable
+    private static AbilitySystemComponent system(ServerContext sc) {
+        return AbilitySystems.of(sc.player(EsMpStage.DRIVER));
+    }
+}

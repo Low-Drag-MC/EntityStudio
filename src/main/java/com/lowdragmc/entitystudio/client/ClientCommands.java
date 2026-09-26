@@ -426,15 +426,20 @@ public class ClientCommands {
             } else if (which == Which.WITHERED_GAS) {
                 var built = WitheredGasExample.install("withered", WitheredSet.WITHERED, "WitheredGas");
                 prefab = built.prefabRef().toString();
-                next = "wear it and press F, G and H — everything the ordinary withered does still "
-                        + "works, and these are three more keys. F strikes ONE body in front. G "
+                next = "wear it and press F, G, H and R — everything the ordinary withered does still "
+                        + "works, and these are four more keys. R puts a circle on the ground where "
+                        + "you look: green where it can go, red where it cannot (too close, or no room). "
+                        + "Left click puts it down and everything inside it takes "
+                        + WitheredGasExample.BLAST_DAMAGE + " health; right click takes it away and "
+                        + "nothing happens - the mouse buttons are the circle's while it is up, and "
+                        + "the character's again after. F strikes ONE body in front. G "
                         + "cleaves EVERYTHING within " + WitheredGasExample.CLEAVE_RADIUS + " blocks "
                         + "for less each. H is the plague: everything within "
                         + WitheredGasExample.PLAGUE_RADIUS + " blocks bleeds one health a second for "
                         + WitheredGasExample.PLAGUE_SECONDS + " seconds and holds the "
                         + WitheredGasExample.PLAGUED_TAG + " tag while it does, stacking three deep. "
                         + "Summon a few pigs with /summon minecraft:pig ~2 ~ ~ and watch F and G "
-                        + "differ. ⚠️ The three abilities are ONE graph shape between them: what "
+                        + "differ. ⚠️ Cleave and plague are ONE graph shape between them: what "
                         + "makes the plague a plague is the es_effect it names, not the ability - "
                         + "open WitheredGasPlague in the editor and change its duration. /es attr @s "
                         + "reads the numbers, and F3+E draws the effects on whatever you are "

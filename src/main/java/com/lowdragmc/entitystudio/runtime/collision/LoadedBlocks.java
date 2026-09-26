@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.collision;
 
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.BlockGetter;
@@ -18,6 +19,9 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * <b>The level's blocks as a query sees them</b>: what is loaded, and air where nothing is — so asking a
@@ -110,6 +114,55 @@ public final class LoadedBlocks implements BlockGetter {
         }
         return clip(new ClipContext(from, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE,
                 CollisionContext.empty()));
+    }
+
+    /**
+     * {@code Level.clip}'s walk with the start judged <b>where the trace starts</b>.
+     *
+     * <p>⚠️ Not vanilla's per-block test: {@code VoxelShape.clip} calls a full block "started inside" when a point a
+     * thousandth of the way along is in it — nothing at a player's reach, and a whole block along a trace a
+     * thousand long: a ground trace setting off a quarter of a block above the floor was told it began inside it,
+     * and answered where it began.
+     */
+    @Override
+    public BlockHitResult clip(ClipContext context) {
+        Vec3 from = context.getFrom();
+        Vec3 to = context.getTo();
+        return BlockGetter.traverseBlocks(from, to, context, (ctx, pos) -> {
+            List<AABB> parts = ctx.getBlockShape(getBlockState(pos), this, pos).toAabbs();
+            if (parts.isEmpty()) {
+                return null;
+            }
+            for (AABB part : parts) {
+                if (part.move(pos).contains(from)) {
+                    Vec3 along = to.subtract(from);
+                    return new BlockHitResult(from, Direction.getNearest(along.x, along.y, along.z).getOpposite(), pos,
+                            true);
+                }
+            }
+            return AABB.clip(parts, from, to, pos);
+        }, ctx -> {
+            Vec3 back = ctx.getFrom().subtract(ctx.getTo());
+            return BlockHitResult.miss(ctx.getTo(), Direction.getNearest(back.x, back.y, back.z),
+                    BlockPos.containing(ctx.getTo()));
+        });
+    }
+
+    /** A loaded block's collision boxes, where they stand; none for air or a block not loaded. */
+    public List<AABB> boxes(BlockPos pos) {
+        BlockState state = getBlockState(pos);
+        if (state.isAir()) {
+            return List.of();
+        }
+        List<AABB> parts = state.getCollisionShape(this, pos).toAabbs();
+        if (parts.isEmpty()) {
+            return parts;
+        }
+        List<AABB> placed = new ArrayList<>(parts.size());
+        for (AABB part : parts) {
+            placed.add(part.move(pos));
+        }
+        return placed;
     }
 
     /** Whether {@code point} is inside a loaded block's collision shape. */

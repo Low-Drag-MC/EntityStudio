@@ -170,6 +170,9 @@ public final class EditorAssetBridge {
         AssetPickers.register(ESAssetKinds.ATTRIBUTE_SET, AttributeSetResource.INSTANCE, AttributeSetDocument.class,
                 (ref, document) -> document.toDef(ref), ref -> Icons.FILE);
         AssetPickers.register(ESAssetKinds.CALCULATION, CalculationResource.INSTANCE, ref -> Icons.NODE);
+        // a prefab is an id, not a library resource: its row searches the installed ones — see PrefabRefRow
+        AssetPickers.registerRow(ESAssetKinds.PREFAB,
+                com.lowdragmc.entitystudio.gui.editor.configurator.PrefabRefRow::row);
     }
 
     private static IGuiTexture materialPreview(String materialName) {

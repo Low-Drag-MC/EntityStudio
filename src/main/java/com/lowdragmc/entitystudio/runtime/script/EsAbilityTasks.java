@@ -45,13 +45,56 @@ public final class EsAbilityTasks {
      * a montage finishes, blends out or is interrupted, and they are three pins on one node. That is
      * the same shape {@code EsMontageNodes.MontageCallback} already uses.
      */
-    public record TaskResume(NodeModel node, String pin, @Nullable Object value) {
+    public static final class TaskResume {
+        private final NodeModel node;
+        private final String pin;
+        @Nullable
+        private final Object value;
+        private boolean taken;
+
+        public TaskResume(NodeModel node, String pin, @Nullable Object value) {
+            this.node = node;
+            this.pin = pin;
+            this.value = value;
+        }
+
+        public NodeModel node() {
+            return node;
+        }
+
+        public String pin() {
+            return pin;
+        }
+
+        @Nullable
+        public Object value() {
+            return value;
+        }
+
+        /**
+         * Whether this is {@code node}'s resume to take — <b>once</b>. The run it starts goes on from the node, and
+         * a wire that leads back into the same node ({@code Cancelled → Wait Target Data}, to try again) reaches
+         * it with this still in the context: taken a second time it would fire the same pin again, for ever.
+         */
+        public boolean take(NodeModel node) {
+            if (taken || this.node != node) {
+                return false;
+            }
+            taken = true;
+            return true;
+        }
     }
 
     /** What a task is handed so it can come back — see {@link #await}. */
     public interface Resumer {
         /** Resume the node that started this task and fire {@code pin} — ending the task first, for a one-shot wait. */
         void fire(String pin, @Nullable Object value);
+
+        /**
+         * The same, ending the task first even in a wait that keeps waiting: the pin that is its last —
+         * {@code Cancelled} on a {@code CustomMulti} {@code Wait Target Data}, after which the node may start anew.
+         */
+        void finish(String pin, @Nullable Object value);
     }
 
     /**
@@ -62,7 +105,7 @@ public final class EsAbilityTasks {
     public static boolean resumed(ExecContext ctx, String valueOutput) {
         ScriptContext context = EsScriptEnv.contextOf(ctx);
         TaskResume resume = context == null ? null : context.extra(TaskResume.class);
-        if (resume == null || resume.node() != ctx.getNode()) {
+        if (resume == null || !resume.take(ctx.getNode())) {
             return false;
         }
         if (valueOutput != null && resume.value() != null) {
@@ -103,14 +146,26 @@ public final class EsAbilityTasks {
         // ⚠️ The resumer ends the task BEFORE resuming, not after: the node is about to run again,
         // and a node that finds itself still waiting takes branch 2 above and does nothing. That is
         // the whole failure mode of a one-shot wait that forgot to unsubscribe first.
-        Resumer resumer = (pin, value) -> {
-            if (activation.hasEnded()) {
-                return;
+        Resumer resumer = new Resumer() {
+            @Override
+            public void fire(String pin, @Nullable Object value) {
+                resume(pin, value, once);
             }
-            if (once) {
-                activation.endTask(id);
+
+            @Override
+            public void finish(String pin, @Nullable Object value) {
+                resume(pin, value, true);
             }
-            activation.resume(node, new TaskResume(node, pin, value));
+
+            private void resume(String pin, @Nullable Object value, boolean end) {
+                if (activation.hasEnded()) {
+                    return;
+                }
+                if (end) {
+                    activation.endTask(id);
+                }
+                activation.resume(node, new TaskResume(node, pin, value));
+            }
         };
         AbilityTask task = start.apply(resumer);
         if (task == null) {

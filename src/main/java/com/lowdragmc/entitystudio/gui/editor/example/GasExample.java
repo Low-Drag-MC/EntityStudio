@@ -38,7 +38,6 @@ import com.lowdragmc.entitystudio.runtime.script.EsAbilityNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsEffectNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
@@ -90,8 +89,6 @@ public final class GasExample {
 
     /** G: not a key any other example in this folder binds, and not one Minecraft uses. */
     public static final String SWING_KEY = "key.keyboard.g";
-    /** What the client asks the server for when the key goes down. */
-    public static final String RPC_SWING = "Swing";
     /** The script variable the client sets when the key fires — see {@link #script}. */
     public static final String PRESSED_VAR = "Pressed";
     /** The same reading for the second key. */
@@ -101,7 +98,6 @@ public final class GasExample {
 
     /** H: the second key, which applies something that lasts. */
     public static final String POISON_KEY = "key.keyboard.h";
-    public static final String RPC_POISON = "Poison";
     /**
      * The poison ability's wind-up — a real wait, inside the ability's own graph.
      *
@@ -378,55 +374,46 @@ public final class GasExample {
     }
 
     /**
-     * <b>The character's script is now two blocks per key, not three</b>, and which side each runs
-     * on is the whole lesson:
+     * <b>The character's script is one block per key</b>, and where it runs is the whole lesson:
      *
      * <pre>
-     *   [client]  On Input Action(Swing).started  →  Call Server RPC("Swing")
-     *   [server]  Server RPC entry("Swing")       →  Try Activate Ability(Swing)
+     *   [the player's client]  On Input Action(Swing).started  →  Try Activate Ability(Swing)
      * </pre>
      *
-     * <p>⚠️⚠️ <b>The third block is gone, and that is M4.</b> It used to be
+     * <p>⚠️⚠️ <b>The ability's body is not here, and that is M4.</b> It used to be
      * {@code Custom Event(Swing) → Apply Effect → End Ability} sitting right here, in the
      * <i>character's</i> graph, with the ability asset naming it by string. It lives in the ability
      * now ({@link #abilityGraph}). What this file keeps is the only part that is genuinely the
      * character's business: which key asks for which ability.
      *
-     * <p>⚠️⚠️ <b>The key cannot apply the effect itself.</b> Input happens on the copy a player is
-     * sitting at, and an attribute is the server's answer — a client that changed its own would be
-     * overwritten by the next update, having shown a wrong number in between. So the press asks, and
-     * the server decides. This is the shape doc 33 §4.4 describes and the one prediction replaces:
-     * it will run the ability locally <i>as well</i>, under a key the server can reject.
+     * <p>⚠️⚠️ <b>Activated where the key was pressed, as Unreal's are</b> (doc 41 §17.10.2). The ability is
+     * predicted: the player's copy runs it at once and asks the server to run it too, and it is the
+     * server's copy whose effect lands — an attribute is the server's answer, and a client that
+     * changed its own would be overwritten by the next update. The client's copy only shows what it
+     * expects. It used to be a server RPC that activated the ability there: a round trip before
+     * anything happened, and nothing predicted.
      *
-     * <p>⚠️ And the second separation, which is the ability system's own: the RPC does not apply the
-     * effect either. It activates the <b>ability</b>, and the ability's own graph is what applies it
-     * — which is why a second press while the first is still winding up does nothing, and why every
-     * gate still to come (a cost, a cooldown, a tag that blocks it) lands on the ability rather than
-     * in every graph that presses a key.
+     * <p>⚠️ And the separation that is the ability system's own: the key does not apply the effect.
+     * It activates the <b>ability</b>, and the ability's own graph is what applies it — which is why
+     * a second press while the first is still winding up does nothing, and why every gate (a cost, a
+     * cooldown, a tag that blocks it) lands on the ability rather than in every graph that presses a
+     * key.
      */
     private static CompoundTag script(String actionRef, String abilityRef,
                                       String poisonActionRef, String poisonAbilityRef) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        chain(model, actionRef, abilityRef, RPC_SWING, PRESSED_VAR, 0f);
-        // ⚠️ The second key is the same two blocks with different names — which is the point: an
+        chain(model, actionRef, abilityRef, PRESSED_VAR, 0f);
+        // ⚠️ The second key is the same block with different names — which is the point: an
         // ability that winds up and poisons is not a different KIND of thing from one that takes a
         // health at once, it is another asset the same press asks for.
-        chain(model, poisonActionRef, poisonAbilityRef, RPC_POISON, POISONED_VAR, 700f);
+        chain(model, poisonActionRef, poisonAbilityRef, POISONED_VAR, 700f);
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
-    /** One key → one server request → one ability, laid out below {@code y}. */
+    /** One key → one ability, laid out below {@code y}. */
     private static void chain(CustomGraphModelImpl model, String actionRef, String abilityRef,
-                              String rpc, String pressedVar, float y) {
-
-        // ⚠️ The entry first: a call node's argument pins ARE the entry's declaration, so an entry
-        // built after its caller would leave the caller with no pins (SwordInputExample says the
-        // same thing at more length). This one carries nothing, which is legal and is the point —
-        // "I pressed the key" is the whole message.
-        NodeModel entry = addNode(model, EsScriptNodes.ServerRpc.class, new Vector2f(0, y + 320));
-        setOption(entry, "name", rpc);
-
+                              String pressedVar, float y) {
         NodeModel key = addNode(model, EsInputNodes.InputActionEvent.class, new Vector2f(0, y));
         setOption(key, EsInputNodes.ACTION_OPTION, actionRef);
         // ⚠️ A variable that records the press on the side the press happened. It is here for the
@@ -439,12 +426,8 @@ public final class GasExample {
         wire(model, key, "elapsedSeconds", pressed, "value");
         wire(model, key, "started", pressed, "trigger");
 
-        NodeModel ask = addNode(model, EsScriptNodes.CallServerRpc.class, new Vector2f(680, y));
-        setOption(ask, "name", rpc);
-        wire(model, pressed, "next", ask, "trigger");
-
-        NodeModel activate = addNode(model, EsAbilityNodes.ActivateAbility.class, new Vector2f(340, y + 320));
+        NodeModel activate = addNode(model, EsAbilityNodes.ActivateAbility.class, new Vector2f(680, y));
         setInputConstant(activate, EsAbilityNodes.ABILITY_PIN, abilityRef);
-        wire(model, entry, "next", activate, "trigger");
+        wire(model, pressed, "next", activate, "trigger");
     }
 }

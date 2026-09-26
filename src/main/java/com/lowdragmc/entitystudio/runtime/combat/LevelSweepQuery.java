@@ -32,6 +32,7 @@ public final class LevelSweepQuery implements AttackWindow.Query {
     @Nullable
     private final AttackExclusion exclude;
     private final List<HitResult> hits = new ArrayList<>(4);
+    private final List<HitResult> walls = new ArrayList<>(1);
     private final List<OverlapResult> overlaps = new ArrayList<>(4);
     @Nullable
     private ColliderComponent source;
@@ -51,8 +52,19 @@ public final class LevelSweepQuery implements AttackWindow.Query {
     @Override
     public List<HitResult> cast(EsShape shape, double fromX, double fromY, double fromZ, Quaternionf rotation,
                                 double toX, double toY, double toZ) {
-        List<HitResult> met = filtered(Collision.sweep(level, shape, rotation, new Vec3(fromX, fromY, fromZ),
-                new Vec3(toX, toY, toZ))).multi(hits);
+        Vec3 from = new Vec3(fromX, fromY, fromZ);
+        Vec3 to = new Vec3(toX, toY, toZ);
+        List<HitResult> met = filtered(Collision.sweep(level, shape, rotation, from, to)).world(false).multi(hits);
+        // ⚠️ The blocks along the blade's middle only (doc 41 §16.1 #7), not against its shape as a sweep meets
+        // them: a blade skimming the floor is not stopped by it, only one whose middle goes into a block — what
+        // keeps a blade reaching past its middle from cutting through a wall is the sight rule
+        for (HitResult wall : filtered(Collision.trace(level, from, to)).bodies(false).volumes(false).multi(walls)) {
+            int at = 0;
+            while (at < met.size() && met.get(at).time() <= wall.time()) {
+                at++;
+            }
+            met.add(at, wall);
+        }
         // ⚠️ Cut at the first blocker, one the blade starts inside included. Unreal's multi sweep goes on past
         // what it starts inside (TraceQuery's class note) — and a blade that begins a tick inside a raised
         // shield or a wall is stopped by it: nothing behind either is hit

@@ -426,6 +426,32 @@ public final class EsMpClient {
      * Graph writes {@code Speed} from the mover, so a non-zero value here means this client resolved
      * the blueprint, compiled it, ran it, and read its <i>own</i> {@code SIMULATED} mover to do so.
      */
+    /**
+     * The circle a named player's target actor has up on <b>this</b> client, or null — read off that body's
+     * ability system, where its actor is listed. Only the aiming player's own client ever has one.
+     */
+    @Nullable
+    public static com.lowdragmc.entitystudio.runtime.ability.target.WorldReticle reticleOf(TestContext ctx,
+                                                                                          String username) {
+        Player player = playerNamed(ctx, username);
+        var system = player == null ? null : com.lowdragmc.entitystudio.runtime.ability.AbilitySystems.of(player);
+        if (system == null) {
+            return null;
+        }
+        for (var actor : system.spawnedTargetActors()) {
+            if (actor instanceof com.lowdragmc.entitystudio.runtime.ability.target.TraceTargetActor trace
+                    && trace.reticle() != null && !trace.reticle().isDestroyed()) {
+                return trace.reticle();
+            }
+        }
+        return null;
+    }
+
+    /** How many prefabs stand in this client's world with no entity under them — a reticle is one. */
+    public static int localPrefabs() {
+        return com.lowdragmc.entitystudio.client.runtime.ClientLocalPrefabs.live();
+    }
+
     /** The blueprint component on a named player's tree, for anything that wants more than one value. */
     @org.jetbrains.annotations.Nullable
     public static com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent blueprintOf(

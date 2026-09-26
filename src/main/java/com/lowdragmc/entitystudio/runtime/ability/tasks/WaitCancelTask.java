@@ -51,7 +51,7 @@ public final class WaitCancelTask implements AbilityTask {
         run.system().consumeGenericReplicatedEvent(GenericReplicatedEvent.GENERIC_CANCEL, run.spec().handle(),
                 run.activationKey());
         onCancel.run();
-        cancel();   // Unreal's EndTask
+        run.endTask(this);   // Unreal's EndTask
     }
 
     private void onLocalCancel() {

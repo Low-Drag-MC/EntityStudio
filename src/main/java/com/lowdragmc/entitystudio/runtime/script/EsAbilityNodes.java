@@ -222,4 +222,49 @@ public final class EsAbilityNodes {
             ctx.flow("next");
         }
     }
+
+    /**
+     * <b>Target Confirm</b> — Unreal's {@code TargetConfirm}: every target actor the body's abilities have up is
+     * confirmed, each one that allows a confirm now — not the player's confirm, which only what listens for it hears.
+     */
+    @NodeAttribute(name = "es_target_confirm", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class TargetConfirm extends AnnotatedNode {
+        @ExecInputPort
+        public TypeHandles.ExecutionFlow trigger;
+        @ExecOutputPort
+        public TypeHandles.ExecutionFlow next;
+        @InputPort
+        public ESTarget target;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            AbilitySystemComponent system = ScriptTargets.abilitySystem(
+                    ctx, EsScriptEnv.contextOf(ctx), "Target Confirm");
+            if (system != null) {
+                system.targetConfirm();
+            }
+            ctx.flow("next");
+        }
+    }
+
+    /** <b>Target Cancel</b> — Unreal's {@code TargetCancel}: every target actor the body's abilities have up is cancelled. */
+    @NodeAttribute(name = "es_target_cancel", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class TargetCancel extends AnnotatedNode {
+        @ExecInputPort
+        public TypeHandles.ExecutionFlow trigger;
+        @ExecOutputPort
+        public TypeHandles.ExecutionFlow next;
+        @InputPort
+        public ESTarget target;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            AbilitySystemComponent system = ScriptTargets.abilitySystem(
+                    ctx, EsScriptEnv.contextOf(ctx), "Target Cancel");
+            if (system != null) {
+                system.targetCancel();
+            }
+            ctx.flow("next");
+        }
+    }
 }

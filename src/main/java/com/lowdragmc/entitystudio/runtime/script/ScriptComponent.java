@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
 import com.lowdragmc.entitystudio.core.rpc.RpcInvocation;
 import com.lowdragmc.entitystudio.core.rpc.RpcKind;
+import com.lowdragmc.entitystudio.runtime.ability.target.WorldReticle;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.input.ActionSource;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
@@ -215,6 +216,8 @@ public class ScriptComponent extends ESComponent
     private List<NodeModel> onRootMotion = List.of();
     /** The script's {@code On Warp Condition} entries — a script switch-off condition's answer. */
     private List<NodeModel> onWarpCondition = List.of();
+    /** The script's reticle entries, by event — run when this script's prefab is a target actor's reticle. */
+    private Map<WorldReticle.EventKind, List<NodeModel>> reticleEntries = Map.of();
 
     /**
      * The remote calls this script declares — one per rpc entry node, by name, sorted so both ends
@@ -828,6 +831,31 @@ public class ScriptComponent extends ESComponent
         }
         if (wanted != null) {
             active.execute(context(0f, event), wanted);
+        }
+    }
+
+    // ---- a target actor's reticle (doc 41 §17.10) ----
+
+    /**
+     * <b>An event of the reticle this script's prefab is</b> — Unreal's reticle Blueprint events
+     * ({@link WorldReticle}), run on the entries that answer it.
+     */
+    public void fireReticle(WorldReticle.ReticleEvent event) {
+        // ⚠️ Resolved here rather than read: a reticle's first event (its parameters) comes the moment it is put
+        // up, before anything has ticked the tree — and the entries are indexed when the runner is
+        EsScriptRunner active = runner();
+        List<NodeModel> entries = reticleEntries.get(event.kind());
+        if (active == null || entries == null || entries.isEmpty() || !isActive()) {
+            return;
+        }
+        active.execute(context(0f, event), new ArrayList<>(entries));
+    }
+
+    private static void putReticle(Map<WorldReticle.EventKind, List<NodeModel>> into, EsScriptGraph graph,
+                                   WorldReticle.EventKind kind, Class<?> entry) {
+        List<NodeModel> found = graph.entriesOf(entry);
+        if (!found.isEmpty()) {
+            into.put(kind, found);
         }
     }
 
@@ -1759,6 +1787,7 @@ public class ScriptComponent extends ESComponent
             onWarp = List.of();
             onRootMotion = List.of();
             onWarpCondition = List.of();
+            reticleEntries = Map.of();
             rpcSchema = ESRpcSchema.empty();
             noteRpcTableChanged(hadRpcs);
             return;
@@ -1802,6 +1831,13 @@ public class ScriptComponent extends ESComponent
         onWarp = warp.isEmpty() ? List.of() : warp;
         onRootMotion = graph.entriesOf(EsMotionWarpingNodes.OnRootMotion.class);
         onWarpCondition = graph.entriesOf(EsMotionWarpingNodes.OnWarpCondition.class);
+        Map<WorldReticle.EventKind, List<NodeModel>> reticle = new EnumMap<>(WorldReticle.EventKind.class);
+        putReticle(reticle, graph, WorldReticle.EventKind.VALID_TARGET_CHANGED, EsReticleNodes.OnValidTargetChanged.class);
+        putReticle(reticle, graph, WorldReticle.EventKind.TARGETING_AN_ACTOR, EsReticleNodes.OnTargetingAnActor.class);
+        putReticle(reticle, graph, WorldReticle.EventKind.PARAMETERS_INITIALIZED, EsReticleNodes.OnParametersInitialized.class);
+        putReticle(reticle, graph, WorldReticle.EventKind.MATERIAL_PARAM_FLOAT, EsReticleNodes.OnMaterialParamFloat.class);
+        putReticle(reticle, graph, WorldReticle.EventKind.MATERIAL_PARAM_VECTOR, EsReticleNodes.OnMaterialParamVector.class);
+        reticleEntries = reticle.isEmpty() ? Map.of() : reticle;
         Map<EsMontageNodes.Kind, List<NodeModel>> montage = new EnumMap<>(EsMontageNodes.Kind.class);
         putEntries(montage, graph, EsMontageNodes.Kind.STARTED, EsMontageNodes.OnMontageStarted.class);
         putEntries(montage, graph, EsMontageNodes.Kind.BLENDING_OUT, EsMontageNodes.OnMontageBlendingOut.class);

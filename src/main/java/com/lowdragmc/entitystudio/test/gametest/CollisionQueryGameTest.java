@@ -818,6 +818,60 @@ public final class CollisionQueryGameTest {
     }
 
     /**
+     * ⭐⭐ <b>A sweep meets the blocks with its shape</b> (doc 41 §16.1 #7) — Unreal's sweep against static
+     * geometry: a sphere dropped onto the floor stops with its middle a radius above it, one sent at a wall runs
+     * into it a radius short of its face, and one skimming the floor from the start is inside the blocks and meets
+     * nothing more of them — they are one body to a sweep, as Unreal's level geometry is one mesh.
+     *
+     * <p>It used to be the centre's path alone: the sphere sank half into the floor and the wall was met by its
+     * middle — a ground trace's spot for a shape landed a radius underground.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aSweepMeetsTheBlocksWithItsShape(GameTestHelper helper) {
+        CollisionProfiles.bootstrap();
+        ESGameTestHelpers.buildFloor(helper);
+        BlockPos wall = new BlockPos(5, 2, 3);
+        helper.setBlock(wall, net.minecraft.world.level.block.Blocks.STONE);
+        try {
+            var level = helper.getLevel();
+            EsShape ball = EsShape.sphere(0.25f);
+            double floor = helper.absolutePos(new BlockPos(0, 2, 0)).getY();
+
+            Vec3 above = helper.absoluteVec(new Vec3(2.5, 3.0, 3.5));
+            HitResult landed = Collision.sweep(level, ball, UPRIGHT, above, above.subtract(0.0, 2.0, 0.0))
+                    .byProfile(CollisionProfiles.BLOCK_ALL).single();
+            assertTrue(helper, "a dropped sphere lands on the floor", landed != null && landed.isBlock()
+                    && !landed.startPenetrating());
+            assertTrue(helper, "⭐ with its middle a radius above it: " + landed.location(),
+                    Math.abs(landed.location().y - (floor + 0.25)) < 1e-3);
+            assertTrue(helper, "touching it at its bottom: " + landed.impactPoint(),
+                    Math.abs(landed.impactPoint().y - floor) < 1e-3);
+
+            // clear of the floor, level with the middle of the wall block's row
+            Vec3 ahead = helper.absoluteVec(new Vec3(2.5, 2.5, 3.5));
+            HitResult walled = Collision.sweep(level, ball, UPRIGHT, ahead, ahead.add(3.0, 0.0, 0.0))
+                    .byProfile(CollisionProfiles.BLOCK_ALL).single();
+            double face = helper.absolutePos(wall).getX();
+            assertTrue(helper, "⭐ runs into the wall a radius short of its face: "
+                    + (walled == null ? null : walled.location()), walled != null && walled.isBlock()
+                    && Math.abs(walled.location().x - (face - 0.25)) < 1e-3);
+
+            Vec3 skimming = helper.absoluteVec(new Vec3(1.5, 2.1, 1.5));
+            List<HitResult> skim = Collision.sweep(level, ball, UPRIGHT, skimming, skimming.add(2.0, 0.0, 0.0))
+                    .byProfile(CollisionProfiles.BLOCK_ALL).multi();
+            assertTrue(helper, "⭐ skimming the floor meets it where it starts, and no more of it: " + skim,
+                    skim.size() == 1 && skim.get(0).isBlock() && skim.get(0).startPenetrating());
+            assertTrue(helper, "and told not to find what it starts in, nothing",
+                    Collision.sweep(level, ball, UPRIGHT, skimming, skimming.add(2.0, 0.0, 0.0))
+                            .byProfile(CollisionProfiles.BLOCK_ALL).findInitialOverlaps(false).multi().isEmpty());
+        } finally {
+            helper.setBlock(wall, net.minecraft.world.level.block.Blocks.AIR);
+        }
+        helper.succeed();
+    }
+
+    /**
      * ⭐⭐ <b>A sphere grazing a body's top edge</b>: its {@code Impact Normal} is the face it ran into —
      * Unreal's {@code FindGeometryOpposingNormal} for a box ({@code AABB.h:249–285}) — and its
      * {@code Normal} leans from the edge towards the sphere's middle, as a sweep's does in Unreal. Until

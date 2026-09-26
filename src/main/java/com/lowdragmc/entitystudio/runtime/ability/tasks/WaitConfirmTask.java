@@ -39,7 +39,7 @@ public final class WaitConfirmTask implements AbilityTask {
         if (!done) {
             done = true;
             onConfirm.run();
-            cancel();   // Unreal's EndTask: "Kill us so we don't keep getting broadcast messages"
+            run.endTask(this);   // Unreal's EndTask: "Kill us so we don't keep getting broadcast messages"
         }
     }
 

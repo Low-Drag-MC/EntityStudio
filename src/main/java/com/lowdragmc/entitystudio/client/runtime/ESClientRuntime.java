@@ -51,12 +51,19 @@ public final class ESClientRuntime {
             com.lowdragmc.entitystudio.client.input.ESClientInput.reset();
             // and what a predicting ability queued to search a level that is going away
             com.lowdragmc.entitystudio.runtime.targeting.Targeting.forgetClient();
+            // and whatever was aiming there, with what it showed
+            com.lowdragmc.entitystudio.runtime.ability.target.TargetActors.forgetClient();
+            ClientLocalPrefabs.clear();
         }
 
-        /** The client's own targeting queue — a predicting ability's async requests (see {@code Targeting}). */
+        /**
+         * The client's own targeting queue — a predicting ability's async requests (see {@code Targeting}) — and
+         * the prefabs standing in the world with no entity under them.
+         */
         @SubscribeEvent
         public static void onClientTick(net.neoforged.neoforge.client.event.ClientTickEvent.Post event) {
             com.lowdragmc.entitystudio.runtime.targeting.Targeting.tickClient();
+            ClientLocalPrefabs.tick();
         }
     }
 
@@ -104,6 +111,9 @@ public final class ESClientRuntime {
                 // clock and are common code. A dedicated server installs nothing and gets 1.
                 com.lowdragmc.entitystudio.runtime.prefab.FrameTime.install(
                         com.lowdragmc.entitystudio.client.fx.ClientFrames::partialTicks);
+                // and where a prefab with no entity under it stands — a target actor's reticle. A
+                // dedicated server installs nothing and puts nothing up
+                ClientLocalPrefabs.install();
             });
         }
 
@@ -132,6 +142,10 @@ public final class ESClientRuntime {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
             return;
         }
+        // the prefabs with no entity under them, queued like the entity pass's and before its flush
+        ClientLocalPrefabs.render(event.getPoseStack(),
+                net.minecraft.client.Minecraft.getInstance().renderBuffers().bufferSource(),
+                event.getCamera().getPosition());
         // ⚠️ Deform BEFORE the flush: everything the entity pass queued has to be written and made
         // visible by a memory barrier before a draw reads it. One batch, one barrier.
         DeformScheduler.runQueuedWork();

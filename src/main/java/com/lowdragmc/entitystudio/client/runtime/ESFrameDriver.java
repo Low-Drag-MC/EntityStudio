@@ -161,6 +161,10 @@ public final class ESFrameDriver {
             boolean seen = now - handle.lastDrawnNanos() < ESEntityRuntime.SEEN_WINDOW_NANOS;
             handle.updateFrame(frame, lastDeltaSeconds, seen, parallel ? WORKERS : null);
         }
+        // the target actors aiming on this client follow the aim every frame, and then what they show
+        // is advanced where they have just put it
+        com.lowdragmc.entitystudio.runtime.ability.target.TargetActors.tickClient(lastDeltaSeconds);
+        ClientLocalPrefabs.frame(lastDeltaSeconds);
         // ⚠️ Started, NOT waited for. The render thread goes on to draw the sky and all the opaque
         // terrain before anything reads a pose; whoever reads one first calls
         // {@link ESAnimParallel#await()}. See there for why letting it walk away is safe.

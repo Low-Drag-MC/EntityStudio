@@ -91,7 +91,7 @@ public final class WaitConfirmCancelTask implements AbilityTask {
         done = true;
         run.system().consumeGenericReplicatedEvent(type, run.spec().handle(), run.activationKey());
         ending.run();
-        cancel();
+        run.endTask(this);
     }
 
     private void onLocalConfirm() {

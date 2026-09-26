@@ -317,9 +317,8 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
     }
 
     /**
-     * Blocks, along the centre line — exact for a ray, the centre's path for a sweep (doc 41 §16.1 #7) —
-     * through {@link LoadedBlocks}, so a query never loads a chunk and never looks further than
-     * {@link LoadedBlocks#MAX_REACH}.
+     * Blocks — a ray along its line, a sweep with its shape ({@link #sweepBlocks}) — through {@link LoadedBlocks},
+     * so a query never loads a chunk and never looks further than {@link LoadedBlocks#MAX_REACH}.
      */
     private void collectBlocks(List<HitResult> out, double length) {
         ChannelResponse response = worldResponse();
@@ -328,11 +327,8 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
         }
         LoadedBlocks blocks = new LoadedBlocks(level);
         boolean blocking = response == ChannelResponse.BLOCK;
-        if (length < NO_LENGTH) {
-            // a sweep of no length: whether its centre stands in a block
-            if (blocks.inside(from)) {
-                out.add(blockInsideAt(BlockPos.containing(from), blocking));
-            }
+        if (shape != null) {
+            sweepBlocks(out, length, blocks, blocking);
             return;
         }
         BlockHitResult hit = blocks.clip(from, to);
@@ -340,8 +336,7 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
             return;
         }
         if (hit.isInside()) {
-            // started inside it: Unreal's initial overlap — where the trace starts, facing back along it.
-            // Vanilla reports it a thousandth of the way along, facing the nearest axis.
+            // started inside it: Unreal's initial overlap — where the trace starts, facing back along it
             out.add(blockInsideAt(hit.getBlockPos(), blocking));
             return;
         }
@@ -350,6 +345,118 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
         Vector3f normal = new Vector3f(hit.getDirection().step());
         out.add(new HitResult(null, null, hit.getBlockPos(), hit.getDirection(), CollisionChannels.WORLD_ID,
                 at, at, normal, time, from.distanceTo(at), from, to, blocking, false, myVolume));
+    }
+
+    /**
+     * <b>Blocks against the travelling shape</b> — Unreal's sweep against static geometry: what the shape starts
+     * inside, then the first block its path runs into, by {@link Narrowphase} against each block's collision boxes
+     * — exact where it starts, conservative on the way (a capsule or a box meets a corner up to its bounding
+     * sphere early), as a sweep against a body is.
+     *
+     * <p>⚠️ It used to be the centre's path alone (§16.1 #7): a sphere dropped onto the floor stopped with its
+     * middle on the floor — half of it under the ground — and one setting off beside a wall never met it.
+     *
+     * <p>Walked cell by cell along the centre line, testing the blocks within the shape's reach of each (and a cell
+     * more, for a fence or a wall standing half a block into the cell above it), and stopped once the centre has
+     * left the cell where the first contact was found: nothing met later can have been met sooner.
+     */
+    private void sweepBlocks(List<HitResult> out, double length, LoadedBlocks blocks, boolean blocking) {
+        // what it starts inside, exactly, as an overlap asks it
+        AABB startBounds = Narrowphase.bounds(shape, from.x, from.y, from.z);
+        for (BlockPos pos : BlockPos.betweenClosed(LoadedBlocks.column(startBounds.minX),
+                net.minecraft.util.Mth.floor(startBounds.minY), LoadedBlocks.column(startBounds.minZ),
+                LoadedBlocks.column(startBounds.maxX), net.minecraft.util.Mth.floor(startBounds.maxY),
+                LoadedBlocks.column(startBounds.maxZ))) {
+            for (AABB part : blocks.boxes(pos)) {
+                if (Narrowphase.overlaps(shape, rotation, from.x, from.y, from.z, part)) {
+                    // ⚠️ And that is all it meets of the blocks. They are one body to a sweep, as Unreal's level
+                    // geometry is one mesh: a blade skimming the floor from the start would otherwise run into each
+                    // block of the floor in turn, the first cutting the sweep short of everything past it
+                    out.add(blockInsideAt(pos.immutable(), blocking));
+                    return;
+                }
+            }
+        }
+        if (length < NO_LENGTH) {
+            return;   // a sweep of no length is an overlap
+        }
+        Vec3 end = length > LoadedBlocks.MAX_REACH ? from.add(to.subtract(from).scale(LoadedBlocks.MAX_REACH / length)) : to;
+        double reachable = from.distanceTo(end);
+        int reach = net.minecraft.util.Mth.ceil(shape.boundingRadius());
+        // ⚠️ Walked only where blocks can be. Above and below the world there are none, and a ground trace's drop of
+        // a thousand blocks, tried once per step back towards its caster, walked every one of those cells: aimed at
+        // the horizon it held the thread for minutes
+        double low = level.getMinBuildHeight() - reach - 1.0;
+        double high = level.getMaxBuildHeight() + reach + 1.0;
+        double t0 = 0.0;
+        double t1 = 1.0;
+        if (Math.abs(end.y - from.y) < 1.0E-12) {
+            if (from.y < low || from.y > high) {
+                return;
+            }
+        } else {
+            double a = (low - from.y) / (end.y - from.y);
+            double b = (high - from.y) / (end.y - from.y);
+            t0 = Math.max(0.0, Math.min(a, b));
+            t1 = Math.min(1.0, Math.max(a, b));
+            if (t0 > t1) {
+                return;
+            }
+        }
+        Vec3 walkFrom = from.add(end.subtract(from).scale(t0));
+        Vec3 walkTo = from.add(end.subtract(from).scale(t1));
+        double[] best = {Double.MAX_VALUE};
+        BlockPos[] bestPos = {null};
+        AABB[] bestBox = {null};
+        int[][] last = {null};
+        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+        net.minecraft.world.level.BlockGetter.traverseBlocks(walkFrom, walkTo, this, (query, centre) -> {
+            // the blocks within the shape's reach of this cell — and one more below, for a fence or a wall standing
+            // half a block into the cell above it — less those the previous cell already asked about
+            int[] before = last[0];
+            for (int dx = -reach; dx <= reach; dx++) {
+                for (int dy = -reach - 1; dy <= reach; dy++) {
+                    for (int dz = -reach; dz <= reach; dz++) {
+                        int x = centre.getX() + dx;
+                        int y = centre.getY() + dy;
+                        int z = centre.getZ() + dz;
+                        if (before != null && Math.abs(x - before[0]) <= reach && y - before[1] >= -reach - 1
+                                && y - before[1] <= reach && Math.abs(z - before[2]) <= reach) {
+                            continue;
+                        }
+                        cursor.set(x, y, z);
+                        for (AABB part : blocks.boxes(cursor)) {
+                            Optional<Double> when = Narrowphase.sweep(shape, rotation, from, end, part);
+                            if (when.isPresent() && when.get() > 0.0 && when.get() < best[0]) {
+                                best[0] = when.get();
+                                bestPos[0] = cursor.immutable();
+                                bestBox[0] = part;
+                            }
+                        }
+                    }
+                }
+            }
+            last[0] = new int[]{centre.getX(), centre.getY(), centre.getZ()};
+            if (bestPos[0] == null) {
+                return null;
+            }
+            // the centre has left this cell after the first contact: nothing met later can have been met sooner
+            double leaves = new AABB(centre).clip(end, from).map(point -> 1.0 - end.distanceTo(point) / reachable)
+                    .orElse(1.0);
+            return leaves >= best[0] ? Boolean.TRUE : null;
+        }, query -> null);
+        if (bestPos[0] == null) {
+            return;
+        }
+        double t = best[0] * reachable / length;
+        Vec3 location = lerp(t);
+        Vec3 impact = clamp(location, bestBox[0]);
+        Vector3f impactNormal = boxFace(bestBox[0], impact, location);
+        Vector3f normal = shape.kind == EsShape.Kind.BOX ? new Vector3f(impactNormal)
+                : towards(impact, location, impactNormal);
+        out.add(new HitResult(null, null, bestPos[0], Direction.getNearest(impactNormal.x, impactNormal.y, impactNormal.z),
+                CollisionChannels.WORLD_ID, location, impact, normal, impactNormal, (float) t, t * length, from, to,
+                blocking, false, myVolume));
     }
 
     private HitResult blockInsideAt(BlockPos pos, boolean blocking) {

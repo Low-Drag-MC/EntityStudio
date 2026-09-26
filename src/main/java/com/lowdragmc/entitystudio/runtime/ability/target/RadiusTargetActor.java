@@ -1,0 +1,91 @@
+package com.lowdragmc.entitystudio.runtime.ability.target;
+
+import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
+import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
+import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
+import com.lowdragmc.entitystudio.runtime.collision.Collision;
+import com.lowdragmc.entitystudio.runtime.collision.OverlapResult;
+import com.lowdragmc.entitystudio.runtime.debug.DebugDraw;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * <b>Everyone within a radius</b> — Unreal's {@code AGameplayAbilityTargetActor_Radius}
+ * ({@code GameplayAbilityTargetActor_Radius.cpp}): confirmed, it hands back every body within
+ * {@link #radius} of where the aim starts, as one {@code ActorArray}.
+ *
+ * <p>⚠️ Two of Unreal's defaults, kept: it runs <b>on the server</b> ({@code ShouldProduceTargetDataOnServer}
+ * — the client only confirms), and the <b>caster is counted</b> if it stands inside; a filter with
+ * {@code No Self} leaves it out. It has no reticle.
+ */
+public class RadiusTargetActor extends GameplayAbilityTargetActor {
+
+    private static final float DEBUG_SECONDS = 2f;
+
+    /** Unreal's {@code Radius}, in blocks. */
+    protected float radius;
+
+    public RadiusTargetActor() {
+        shouldProduceTargetDataOnServer = true;
+    }
+
+    public void setRadius(float radius) {
+        this.radius = radius;
+    }
+
+    public float radius() {
+        return radius;
+    }
+
+    @Override
+    public void startTargeting(AbilityActivation ability) {
+        super.startTargeting(ability);
+        sourceActor = ability.system().hostEntity();
+    }
+
+    /** Unreal's {@code ConfirmTargetingAndContinue}: the bodies around where the aim starts, now. */
+    @Override
+    public void confirmTargetingAndContinue() {
+        if (sourceActor != null) {
+            Vec3 origin = startLocation.location();
+            broadcastTargetDataReady(makeTargetData(performOverlap(origin)));
+        }
+    }
+
+    /** Unreal's {@code MakeTargetData}: one {@code ActorArray}, its source the start location, not the literal origin. */
+    protected TargetDataHandle makeTargetData(List<Entity> actors) {
+        return owningAbility == null ? TargetDataHandle.EMPTY : TargetDataHandle.fromActors(startLocation, actors, false);
+    }
+
+    /**
+     * Unreal's {@code PerformOverlap}: a sphere asked for bodies ({@code ECC_Pawn}), each once, the filter's
+     * leftovers kept in the order they were found.
+     */
+    protected List<Entity> performOverlap(Vec3 origin) {
+        Level level = sourceActor == null ? this.level : sourceActor.level();
+        List<Entity> hitActors = new ArrayList<>();
+        if (level == null || radius <= 0f) {
+            return hitActors;
+        }
+        List<OverlapResult> overlaps = Collision.overlap(level, EsShape.sphere(radius), Collision.NO_TURN, origin)
+                .byObjectTypes(CollisionChannels.BODY_ID).multi();
+        for (OverlapResult overlap : overlaps) {
+            Entity body = overlap.entity();
+            if (body instanceof LivingEntity && !hitActors.contains(body) && passesFilter(body)) {
+                hitActors.add(body);
+            }
+        }
+        if (debug) {
+            // Unreal's: red when it found nobody, for two seconds
+            DebugDraw.shape(level, EsShape.sphere(radius), Collision.NO_TURN, origin,
+                    hitActors.isEmpty() ? DebugDraw.RED : DebugDraw.GREEN, false, DEBUG_SECONDS);
+        }
+        return hitActors;
+    }
+}

@@ -41,6 +41,11 @@ public final class EsAssetTypeHandles {
         for (ESAssetKind<?> kind : ESAssetKinds.all()) {
             of(kind);
         }
+        // ⚠️ And a prefab's, which no library lists — nothing named one in a graph until a target actor's
+        // reticle did. Made on first use, it was made too late: a saved graph's constants are read by their
+        // type's id before the node that would have made it runs, so the reticle came back empty on every
+        // machine but the one that had just written the graph.
+        of(ESAssetKinds.PREFAB);
     }
 
     /** The handle for a kind, made on first use. */

@@ -1,0 +1,720 @@
+package com.lowdragmc.entitystudio.test.gametest;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.ability.PredictionKey;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
+import com.lowdragmc.entitystudio.runtime.ability.GameplayAbility;
+import com.lowdragmc.entitystudio.runtime.ability.GenericReplicatedEvent;
+import com.lowdragmc.entitystudio.runtime.ability.TargetDataFilter;
+import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
+import com.lowdragmc.entitystudio.runtime.ability.TargetingLocation;
+import com.lowdragmc.entitystudio.runtime.ability.target.GameplayAbilityTargetActor;
+import com.lowdragmc.entitystudio.runtime.ability.target.GroundTraceTargetActor;
+import com.lowdragmc.entitystudio.runtime.ability.target.RadiusTargetActor;
+import com.lowdragmc.entitystudio.runtime.ability.target.TargetActors;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitConfirmCancelTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask.ConfirmationType;
+import com.lowdragmc.entitystudio.runtime.collision.HitResult;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.Sheep;
+import net.minecraft.world.entity.vehicle.Boat;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
+
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.buildFloor;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
+
+/**
+ * <b>Target actors and the wait on them</b> — doc 41 §17.10 H, Unreal's {@code UAbilityTask_WaitTargetData} and its
+ * {@code AGameplayAbilityTargetActor}s, driven through the Java API.
+ *
+ * <p>Two bodies, as {@code AbilityConfirmGameTest}: one a player drives, whose server copy waits for what the
+ * player's client sends (handed to the handler it would reach), and a pig nobody steers, whose own copy is the
+ * one that aims. The round trip — the player's client aiming, the reticle, the server hurting who was in the
+ * circle — is {@code es_mp_ground_aoe}'s.
+ */
+@GameTestHolder(EntityStudio.MODID)
+public final class TargetActorGameTest {
+
+    private static final String MOCK_PLAYER = "esMockPlayer";
+    private static final String NET = "ability_net";
+    private static final String AIMER = "estest:target_aimer";
+    private static final UUID TASK_ID = UUID.fromString("5f0c9a52-4f7e-4a1d-9e84-7a43c50e9b11");
+
+    // what the next wait is made of, set by each test before it asks
+    private static Supplier<? extends GameplayAbilityTargetActor> make = () -> null;
+    @Nullable
+    private static GameplayAbilityTargetActor given;
+    private static ConfirmationType confirmation = ConfirmationType.INSTANT;
+    @Nullable
+    private static WaitTargetDataTask task;
+    private static final List<TargetDataHandle> VALID = new ArrayList<>();
+    private static final List<TargetDataHandle> CANCELLED = new ArrayList<>();
+    private static final AtomicInteger CANCELLED_ENDS = new AtomicInteger();
+
+    private TargetActorGameTest() {
+    }
+
+    /** Waits for target data when told to — with the actor and the confirmation the test set. */
+    private static final class Aimer implements GameplayAbility {
+        @Override
+        public void onActivate(AbilityActivation run) {
+        }
+
+        @Override
+        public boolean onEvent(AbilityActivation run, String name, Map<String, Object> args) {
+            task = given != null
+                    ? WaitTargetDataTask.usingActor(run, confirmation, given, VALID::add, CANCELLED::add)
+                    : WaitTargetDataTask.waitTargetData(run, confirmation, make, VALID::add, CANCELLED::add);
+            run.beginTask(TASK_ID, task);
+            return true;
+        }
+
+        @Override
+        public void onEnd(AbilityActivation run, boolean cancelled) {
+            if (cancelled) {
+                CANCELLED_ENDS.incrementAndGet();
+            }
+        }
+    }
+
+    /** Confirmable only while {@link #allowed} — what a ground trace aimed nowhere good is, without the ground. */
+    private static final class Gate extends GameplayAbilityTargetActor {
+        boolean allowed;
+
+        Gate() {
+            shouldProduceTargetDataOnServer = true;
+        }
+
+        @Override
+        public boolean isConfirmTargetingAllowed() {
+            return allowed;
+        }
+    }
+
+    /** Refuses whatever a client sends — Unreal's {@code OnReplicatedTargetDataReceived} returning false. */
+    private static final class Refuser extends GameplayAbilityTargetActor {
+        @Override
+        public boolean onReplicatedTargetDataReceived(TargetDataHandle data) {
+            return false;
+        }
+    }
+
+    private static void register() {
+        GameplayAbilities.resetForTests();
+        make = () -> null;
+        given = null;
+        confirmation = ConfirmationType.INSTANT;
+        task = null;
+        VALID.clear();
+        CANCELLED.clear();
+        CANCELLED_ENDS.set(0);
+        GameplayAbilities.define(AIMER, Aimer::new);
+    }
+
+    private record Fixture(Entity body, AbilitySystemComponent system, @Nullable ServerPlayer driver) {
+
+        int handle() {
+            var spec = system.abilityNamed(AIMER);
+            return spec == null ? -1 : spec.handle();
+        }
+
+        AbilityActivation run() {
+            return system.activation(handle());
+        }
+
+        boolean running() {
+            var spec = system.abilityNamed(AIMER);
+            return spec != null && spec.isActive();
+        }
+    }
+
+    @Nullable
+    private static AbilitySystemComponent mountSystem(Entity entity) {
+        var instance = MoverPrefabs.giveBody(entity, () -> {
+            ESObject root = new ESObject("aim_body");
+            AbilitySystemComponent system = new AbilitySystemComponent();
+            system.setAbilityRefs(List.of(AIMER));
+            root.addComponent(system);
+            return root;
+        });
+        return instance == null ? null : instance.root().getComponent(AbilitySystemComponent.class);
+    }
+
+    /** A pig nobody steers: its server copy is its own, and aims. */
+    private static Fixture mob(GameTestHelper helper) {
+        buildFloor(helper);
+        var pig = pig(helper, new BlockPos(1, 2, 1));
+        AbilitySystemComponent system = mountSystem(pig);
+        assertTrue(helper, "the tree built", system != null);
+        return new Fixture(pig, system, null);
+    }
+
+    /** A body a player drives: the server's copy waits for what the player's client sends. */
+    private static Fixture driven(GameTestHelper helper) {
+        buildFloor(helper);
+        Boat boat = helper.spawn(EntityType.BOAT, new BlockPos(2, 2, 2));
+        AbilitySystemComponent system = mountSystem(boat);
+        assertTrue(helper, "the tree built", system != null);
+        ServerPlayer driver = helper.makeMockServerPlayerInLevel();
+        assertTrue(helper, "the player got aboard", driver.startRiding(boat, true));
+        return new Fixture(boat, system, driver);
+    }
+
+    private static void cleanUp(GameTestHelper helper, Fixture f, Entity... others) {
+        if (f.driver() != null) {
+            f.driver().stopRiding();
+            helper.getLevel().getServer().getPlayerList().remove(f.driver());
+        }
+        f.body().discard();
+        for (Entity other : others) {
+            other.discard();
+        }
+    }
+
+    private static PredictionKey clientKey(int key) {
+        return new PredictionKey(key, 0, false);
+    }
+
+    private static Sheep sheep(GameTestHelper helper, BlockPos at) {
+        return helper.spawnWithNoFreeWill(EntityType.SHEEP, at);
+    }
+
+    /** A radius of {@code radius} around {@code body}, keeping sheep only. */
+    private static Supplier<RadiusTargetActor> sheepAround(Entity body, float radius) {
+        return () -> {
+            RadiusTargetActor actor = new RadiusTargetActor();
+            actor.setRadius(radius);
+            actor.setStartLocation(TargetingLocation.of(body));
+            actor.setFilter(new TargetDataFilter(null, TargetDataFilter.Self.ANY, null, Sheep.class, false));
+            return actor;
+        };
+    }
+
+    // ---- the server's copy of a player's run ----------------------------------------------------
+
+    /**
+     * ⭐ <b>The server puts nothing up for a player's aim and waits for it</b> — Unreal's
+     * {@code ShouldSpawnTargetActor} (not locally controlled, not produced on the server) and
+     * {@code RegisterTargetDataCallbacks}: what the player's copy sends is the answer, under the key it came
+     * with, and the wait ends itself and leaves the run's list.
+     */
+    @GameTest(template = "empty", batch = MOCK_PLAYER)
+    @PrefixGameTestTemplate(false)
+    public static void theServerPutsNothingUpAndWaitsForThePlayersAim(GameTestHelper helper) {
+        register();
+        Fixture f = driven(helper);
+        try {
+            make = GroundTraceTargetActor::new;
+            confirmation = ConfirmationType.USER_CONFIRMED;
+            PredictionKey key = clientKey(2_100);
+            f.system().serverTryActivateAbility(f.handle(), false, key, null);
+            int live = TargetActors.live();
+            f.run().callEvent("aim", null);
+            assertTrue(helper, "nothing is put up on the server", f.system().spawnedTargetActors().isEmpty()
+                    && TargetActors.live() == live && task.targetActor() == null);
+            assertTrue(helper, "it waits on the player", task.isWaitingOnRemotePlayerData());
+
+            TargetDataHandle data = TargetDataHandle.fromActors(List.of(f.body()), false);
+            f.system().serverSetReplicatedTargetData(f.handle(), key, data, GameplayTag.NONE, clientKey(2_101));
+            assertEq(helper, "what the player sent is the answer", List.of(data), VALID);
+            assertTrue(helper, "not a cancel", CANCELLED.isEmpty());
+            assertTrue(helper, "the aim's own key was acknowledged", f.system().isAcknowledged(2_101));
+            assertTrue(helper, "and used up", !f.system().replicatedData(f.handle(), key).targetConfirmed());
+            assertTrue(helper, "⭐ the wait ended itself and left the run's list", !f.run().hasTask(TASK_ID)
+                    && !task.isWaitingOnRemotePlayerData());
+        } finally {
+            cleanUp(helper, f);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * <b>An aim that came before the server's run reached the wait is its answer at once</b> — Unreal's
+     * {@code CallReplicatedTargetDataDelegatesIfSet} in {@code RegisterTargetDataCallbacks}.
+     */
+    @GameTest(template = "empty", batch = MOCK_PLAYER)
+    @PrefixGameTestTemplate(false)
+    public static void anAimThatCameFirstIsAnsweredWhenTheWaitStarts(GameTestHelper helper) {
+        register();
+        Fixture f = driven(helper);
+        try {
+            make = GroundTraceTargetActor::new;
+            confirmation = ConfirmationType.USER_CONFIRMED;
+            PredictionKey key = clientKey(2_200);
+            f.system().serverTryActivateAbility(f.handle(), false, key, null);
+            TargetDataHandle data = TargetDataHandle.fromActors(List.of(f.body()), false);
+            f.system().serverSetReplicatedTargetData(f.handle(), key, data, GameplayTag.NONE, clientKey(2_201));
+            f.run().callEvent("aim", null);
+            assertEq(helper, "the wait heard it at once", List.of(data), VALID);
+            assertTrue(helper, "and waits on nobody", !task.isWaitingOnRemotePlayerData() && !f.run().hasTask(TASK_ID));
+        } finally {
+            cleanUp(helper, f);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * <b>The player's cancel is a cancel here, and their run ending cancels the wait</b> — Unreal's
+     * {@code OnTargetDataReplicatedCancelledCallback}, and {@code SetRemoteInstanceHasEnded} with a wait on the
+     * player's data: nothing is coming.
+     */
+    @GameTest(template = "empty", batch = MOCK_PLAYER)
+    @PrefixGameTestTemplate(false)
+    public static void thePlayersCancelIsACancelAndTheirRunEndingCancelsTheWait(GameTestHelper helper) {
+        register();
+        Fixture f = driven(helper);
+        try {
+            make = GroundTraceTargetActor::new;
+            confirmation = ConfirmationType.USER_CONFIRMED;
+            f.system().serverTryActivateAbility(f.handle(), false, clientKey(2_300), null);
+            f.run().callEvent("aim", null);
+            f.system().serverSetReplicatedTargetDataCancelled(f.handle(), clientKey(2_300), clientKey(2_301));
+            assertEq(helper, "a cancel", 1, CANCELLED.size());
+            assertTrue(helper, "handing back nothing", CANCELLED.get(0).isEmpty() && VALID.isEmpty());
+            assertTrue(helper, "and the wait is over", !f.run().hasTask(TASK_ID));
+            f.system().endAbility(f.handle(), false);
+
+            f.system().serverTryActivateAbility(f.handle(), false, clientKey(2_310), null);
+            f.run().callEvent("aim", null);
+            f.system().serverEndAbility(f.handle(), clientKey(2_310), PredictionKey.NONE);
+            assertTrue(helper, "the player's run ended, so the server's stopped", !f.running());
+            assertEq(helper, "cancelled, as Unreal's SetRemoteInstanceHasEnded does", 1, CANCELLED_ENDS.get());
+        } finally {
+            cleanUp(helper, f);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>A radius is put up on the server and answers the player's confirm</b> — Unreal's
+     * {@code ShouldProduceTargetDataOnServer}: the player's copy only confirms, the server's searches, at the
+     * moment the confirm arrives. Who was inside the circle is the answer; who was outside is not.
+     */
+    @GameTest(template = "empty", batch = MOCK_PLAYER)
+    @PrefixGameTestTemplate(false)
+    public static void aRadiusIsPutUpOnTheServerAndAnswersThePlayersConfirm(GameTestHelper helper) {
+        register();
+        Fixture f = driven(helper);
+        Sheep inside = sheep(helper, new BlockPos(3, 2, 2));
+        Sheep outside = sheep(helper, new BlockPos(7, 2, 6));
+        try {
+            make = sheepAround(f.body(), 3f);
+            confirmation = ConfirmationType.USER_CONFIRMED;
+            PredictionKey key = clientKey(2_400);
+            f.system().serverTryActivateAbility(f.handle(), false, key, null);
+            int live = TargetActors.live();
+            f.run().callEvent("aim", null);
+            assertEq(helper, "put up on the server", 1, f.system().spawnedTargetActors().size());
+            assertEq(helper, "and ticking", live + 1, TargetActors.live());
+            assertTrue(helper, "listening for the player's confirm, not this machine's buttons",
+                    !f.system().isGenericConfirmBound());
+            assertTrue(helper, "nothing yet", VALID.isEmpty());
+
+            f.system().serverSetReplicatedEvent(GenericReplicatedEvent.GENERIC_CONFIRM, f.handle(), key,
+                    clientKey(2_401));
+            assertEq(helper, "the player's confirm is answered", 1, VALID.size());
+            List<Entity> found = VALID.get(0).allActors();
+            assertTrue(helper, "⭐ who was inside: " + found, found.contains(inside));
+            assertTrue(helper, "⭐ and not who was outside", !found.contains(outside));
+            assertTrue(helper, "and only what the filter keeps — not the player riding inside it: " + found,
+                    found.stream().allMatch(Sheep.class::isInstance));
+            assertTrue(helper, "and it went away", f.system().spawnedTargetActors().isEmpty()
+                    && TargetActors.live() == live);
+        } finally {
+            cleanUp(helper, f, inside, outside);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * <b>An actor made beforehand can turn an aim into a cancel</b> — Unreal's {@code WaitTargetDataUsingActor}
+     * hands the actor to {@code RegisterTargetDataCallbacks} before it knows it will not stay up, so an aim
+     * already here is offered to it ({@code OnReplicatedTargetDataReceived}); refused, it is a cancel. And the
+     * actor is taken down, the server having no use for it.
+     */
+    @GameTest(template = "empty", batch = MOCK_PLAYER)
+    @PrefixGameTestTemplate(false)
+    public static void anActorMadeBeforehandCanTurnAnAimIntoACancel(GameTestHelper helper) {
+        register();
+        Fixture f = driven(helper);
+        try {
+            Refuser refuser = new Refuser();
+            given = refuser;
+            confirmation = ConfirmationType.USER_CONFIRMED;
+            PredictionKey key = clientKey(2_500);
+            f.system().serverTryActivateAbility(f.handle(), false, key, null);
+            TargetDataHandle data = TargetDataHandle.fromActors(List.of(f.body()), false);
+            f.system().serverSetReplicatedTargetData(f.handle(), key, data, GameplayTag.NONE, clientKey(2_501));
+            f.run().callEvent("aim", null);
+            assertEq(helper, "the refused aim is a cancel", List.of(data), CANCELLED);
+            assertTrue(helper, "not an answer", VALID.isEmpty());
+            assertTrue(helper, "and the actor was taken down", refuser.isDestroyed()
+                    && f.system().spawnedTargetActors().isEmpty());
+        } finally {
+            cleanUp(helper, f);
+        }
+        helper.succeed();
+    }
+
+    // ---- a body nobody steers, aiming on the server ---------------------------------------------
+
+    /**
+     * <b>An instant radius answers at once, and counts its caster</b> — Unreal's default: a radius searches for
+     * every pawn, and the one casting is one; a filter leaves it out.
+     */
+    @GameTest(template = "empty", batch = NET)
+    @PrefixGameTestTemplate(false)
+    public static void anInstantRadiusAnswersAtOnceAndCountsItsCaster(GameTestHelper helper) {
+        register();
+        Fixture f = mob(helper);
+        Sheep inside = sheep(helper, new BlockPos(2, 2, 2));
+        Sheep outside = sheep(helper, new BlockPos(7, 2, 6));
+        try {
+            make = () -> {
+                RadiusTargetActor actor = new RadiusTargetActor();
+                actor.setRadius(3f);
+                actor.setStartLocation(TargetingLocation.of(f.body()));
+                return actor;
+            };
+            assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
+            f.run().callEvent("aim", null);
+            assertEq(helper, "answered at once", 1, VALID.size());
+            List<Entity> found = VALID.get(0).allActors();
+            assertTrue(helper, "the sheep inside: " + found, found.contains(inside) && !found.contains(outside));
+            assertTrue(helper, "⚠️ and the caster, as Unreal's", found.contains(f.body()));
+            assertTrue(helper, "and nothing is left up", f.system().spawnedTargetActors().isEmpty());
+        } finally {
+            cleanUp(helper, f, inside, outside);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>An instant ground trace confirms</b>: it traces before it is asked whether it may (§17.10.4 #1 —
+     * Unreal's is asked before its first tick and never may), aims along the body's own look with no player to
+     * aim for it (#4 — Unreal's crashes), and hands back the spot on the ground the look meets.
+     */
+    @GameTest(template = "empty", batch = NET)
+    @PrefixGameTestTemplate(false)
+    public static void anInstantGroundTraceConfirmsWhereTheLookMeetsTheGround(GameTestHelper helper) {
+        register();
+        Fixture f = mob(helper);
+        try {
+            Entity pig = f.body();
+            look(pig, 0f, 45f);
+            Vec3 eye = pig.getEyePosition();
+            make = () -> {
+                GroundTraceTargetActor actor = new GroundTraceTargetActor();
+                actor.setShouldProduceTargetDataOnServer(true);
+                actor.setStartLocation(TargetingLocation.literal(eye));
+                actor.setMaxRange(20f);
+                return actor;
+            };
+            assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
+            f.run().callEvent("aim", null);
+            assertEq(helper, "⭐ confirmed at once", 1, VALID.size());
+            HitResult hit = VALID.get(0).hitResult(0);
+            assertTrue(helper, "as a hit", hit != null);
+            double floor = helper.absolutePos(new BlockPos(0, 2, 0)).getY();
+            // looking 45° down along +z from the eyes: the ground is as far ahead as the eyes are high
+            double ahead = eye.y - floor;
+            assertTrue(helper, "on the ground: " + hit.location(), Math.abs(hit.location().y - floor) < 0.05);
+            assertTrue(helper, "where the look meets it: " + hit.location() + " from " + eye,
+                    Math.abs(hit.location().z - (eye.z + ahead)) < 0.1 && Math.abs(hit.location().x - eye.x) < 0.1);
+            assertTrue(helper, "measured from where the aim starts", hit.traceStart().distanceTo(eye) < 1e-6);
+        } finally {
+            cleanUp(helper, f);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * <b>A ground trace with a size finds a spot it fits</b>: Unreal's {@code AdjustCollisionResultForShape},
+     * stepping back from where the aim landed towards the caster until the shape stands on something — and refused
+     * when the aim is closer than the shape is wide ("Bad case!"), which the reticle is told.
+     */
+    @GameTest(template = "empty", batch = NET)
+    @PrefixGameTestTemplate(false)
+    public static void aGroundTraceWithASizeFindsASpotItFits(GameTestHelper helper) {
+        register();
+        Fixture f = mob(helper);
+        try {
+            Entity pig = f.body();
+            look(pig, 0f, 45f);
+            Vec3 eye = pig.getEyePosition();
+            make = () -> {
+                GroundTraceTargetActor actor = new GroundTraceTargetActor();
+                actor.setShouldProduceTargetDataOnServer(true);
+                actor.setStartLocation(TargetingLocation.literal(eye));
+                actor.setMaxRange(20f);
+                actor.setCollisionRadius(0.25f);
+                return actor;
+            };
+            confirmation = ConfirmationType.CUSTOM;
+            assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
+            f.run().callEvent("aim", null);
+            GroundTraceTargetActor actor = (GroundTraceTargetActor) task.targetActor();
+            actor.tick(0.05f);
+            assertTrue(helper, "⭐ a spot fits: " + actor.position(), actor.lastTraceWasGood()
+                    && actor.isConfirmTargetingAllowed());
+            double floor = helper.absolutePos(new BlockPos(0, 2, 0)).getY();
+            Vec3 at = actor.position();
+            assertTrue(helper, "on the ground: " + at, Math.abs(at.y - floor) < 0.05);
+            double ahead = eye.y - floor;
+            assertTrue(helper, "between the caster and where the aim landed: " + at,
+                    at.z > pig.getZ() + 0.25 - 1e-3 && at.z < eye.z + ahead + 1e-3);
+
+            look(pig, 0f, 85f);   // at its own feet: nearer than the shape is wide
+            actor.tick(0.05f);
+            assertTrue(helper, "too near to fit is refused", !actor.lastTraceWasGood()
+                    && !actor.isConfirmTargetingAllowed());
+            // Unreal's ExternalConfirm hands back what the actor has without asking whether it may
+            task.externalConfirm(false);
+            HitResult refused = VALID.get(VALID.size() - 1).hitResult(0);
+            assertTrue(helper, "⚠️ set down, not left floating by the shape's height (§17.10.4 #2): "
+                    + refused.location(), Math.abs(refused.location().y - floor) < 0.05);
+        } finally {
+            cleanUp(helper, f);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * <b>Aimed at the horizon, a ground trace with a size says at once there is no spot</b> — nothing is below where
+     * the aim ended. Unreal searches back from there in 20–50 cm steps; from the default range of ten thousand
+     * blocks that held the server thread for minutes (a test of this file did, once).
+     */
+    @GameTest(template = "empty", batch = NET)
+    @PrefixGameTestTemplate(false)
+    public static void aGroundTraceAimedAtTheHorizonHasNoSpotAndSaysSoAtOnce(GameTestHelper helper) {
+        register();
+        Fixture f = mob(helper);
+        try {
+            look(f.body(), 0f, -5f);   // a little above level, over the flat world
+            make = () -> {
+                GroundTraceTargetActor actor = new GroundTraceTargetActor();
+                actor.setShouldProduceTargetDataOnServer(true);
+                actor.setStartLocation(TargetingLocation.literal(f.body().getEyePosition()));
+                actor.setCollisionRadius(0.25f);
+                return actor;
+            };
+            confirmation = ConfirmationType.CUSTOM;
+            assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
+            f.run().callEvent("aim", null);
+            GroundTraceTargetActor actor = (GroundTraceTargetActor) task.targetActor();
+            long started = System.nanoTime();
+            actor.tick(0.05f);
+            long millis = (System.nanoTime() - started) / 1_000_000L;
+            assertTrue(helper, "no spot", !actor.lastTraceWasGood());
+            assertTrue(helper, "⭐ and said at once: " + millis + " ms", millis < 2_000L);
+        } finally {
+            cleanUp(helper, f);
+        }
+        helper.succeed();
+    }
+
+    /** A ground trace whose search for a spot the test asks directly. */
+    private static final class Probe extends GroundTraceTargetActor {
+        @Nullable
+        HitResult spotBetween(net.minecraft.world.level.Level level, Vec3 from, Vec3 to, Entity source) {
+            return adjustCollisionResultForShape(level, from, to, source);
+        }
+    }
+
+    /**
+     * <b>A body is not somewhere to stand</b> — Unreal's {@code AdjustCollisionResultForShape} skips a spot whose
+     * sweep lands on a pawn ("Off the map, or hit an actor"). Searched from high above, the shape's first tries come
+     * down on a sheep's back; the spot it settles on is the ground short of the sheep.
+     *
+     * <p>⚠️ From above on purpose: from a caster's own height every try over a sheep starts inside it and is
+     * skipped for that, which a spot-on-a-body rule taken away would not change — the first version of this test
+     * passed both ways.
+     */
+    @GameTest(template = "empty", batch = NET)
+    @PrefixGameTestTemplate(false)
+    public static void aGroundTraceDoesNotStandOnABody(GameTestHelper helper) {
+        register();
+        Fixture f = mob(helper);
+        Sheep inTheWay = sheep(helper, new BlockPos(1, 2, 4));
+        try {
+            Probe probe = new Probe();
+            probe.setShouldProduceTargetDataOnServer(true);
+            probe.setCollisionRadius(0.25f);
+            // it ticks with the server's target actors while the test runs: aimed at the floor, not the horizon
+            probe.setMaxRange(10f);
+            look(f.body(), 0f, 45f);
+            make = () -> probe;
+            confirmation = ConfirmationType.CUSTOM;
+            assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
+            f.run().callEvent("aim", null);
+            double floor = helper.absolutePos(new BlockPos(0, 2, 0)).getY();
+            Vec3 sheepAt = inTheWay.position();
+            // three blocks up, from well short of the sheep to just past its middle
+            Vec3 from = new Vec3(sheepAt.x, floor + 3.0, sheepAt.z - 2.5);
+            Vec3 to = new Vec3(sheepAt.x, floor + 3.0, sheepAt.z + 0.3);
+            HitResult spot = probe.spotBetween(helper.getLevel(), from, to, f.body());
+            assertTrue(helper, "a spot is found", spot != null);
+            assertTrue(helper, "⭐ on the ground, not on the sheep's back: " + spot.location() + " on " + spot.entity(),
+                    spot.entity() == null && Math.abs(spot.location().y - (floor + 0.25)) < 0.05);
+            assertTrue(helper, "short of the sheep: " + spot.location() + " against " + sheepAt,
+                    spot.location().z < sheepAt.z - 0.45 - 0.25 + 1e-3);
+        } finally {
+            cleanUp(helper, f, inTheWay);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>A refused confirm leaves the actor listening</b> (§17.10.4 #3): Unreal's player confirm is emptied
+     * before anybody hears it, so a confirm its actor refused was the last one it ever heard; ours binds again.
+     */
+    @GameTest(template = "empty", batch = NET)
+    @PrefixGameTestTemplate(false)
+    public static void aRefusedConfirmLeavesTheActorListening(GameTestHelper helper) {
+        register();
+        Fixture f = mob(helper);
+        try {
+            Gate gate = new Gate();
+            make = () -> gate;
+            confirmation = ConfirmationType.USER_CONFIRMED;
+            assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
+            f.run().callEvent("aim", null);
+            assertTrue(helper, "it listens for the confirm", f.system().isGenericConfirmBound());
+            f.system().inputConfirm();
+            assertTrue(helper, "refused: nothing handed back", VALID.isEmpty() && !gate.isDestroyed());
+            assertTrue(helper, "⭐ and still listening", f.system().isGenericConfirmBound());
+            gate.allowed = true;
+            f.system().inputConfirm();
+            assertEq(helper, "the next confirm goes through", 1, VALID.size());
+            assertTrue(helper, "and it went away with nothing left bound", gate.isDestroyed()
+                    && !f.system().isGenericConfirmBound() && !f.system().isGenericCancelBound());
+        } finally {
+            cleanUp(helper, f);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * <b>Custom Multi hands back every confirm and ends only on a cancel</b> — Unreal's {@code ExternalConfirm(false)};
+     * a wait that ends itself leaves the run's list (Unreal's {@code EndTask}), so its node may start it again.
+     */
+    @GameTest(template = "empty", batch = NET)
+    @PrefixGameTestTemplate(false)
+    public static void customMultiAnswersEveryConfirmAndEndsOnACancel(GameTestHelper helper) {
+        register();
+        Fixture f = mob(helper);
+        try {
+            make = sheepAround(f.body(), 3f);
+            confirmation = ConfirmationType.CUSTOM_MULTI;
+            assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
+            f.run().callEvent("aim", null);
+            task.externalConfirm(false);
+            task.externalConfirm(false);
+            assertEq(helper, "two confirms, two answers", 2, VALID.size());
+            assertTrue(helper, "still waiting", f.run().hasTask(TASK_ID) && !task.targetActor().isDestroyed());
+            task.externalCancel();
+            assertEq(helper, "the cancel", 1, CANCELLED.size());
+            assertTrue(helper, "⭐ ended, and off the run's list", !f.run().hasTask(TASK_ID)
+                    && task.targetActor().isDestroyed());
+
+            // and the same for a wait that ends itself on its answer
+            UUID confirmId = UUID.randomUUID();
+            f.run().beginTask(confirmId, new WaitConfirmCancelTask(f.run(), () -> {
+            }, () -> {
+            }));
+            f.system().inputConfirm();
+            assertTrue(helper, "⭐ a confirm wait that answered is off the run's list too", !f.run().hasTask(confirmId));
+        } finally {
+            cleanUp(helper, f);
+        }
+        helper.succeed();
+    }
+
+    /** <b>Target Confirm and Target Cancel</b> — Unreal's {@code TargetConfirm} / {@code TargetCancel} on every actor up. */
+    @GameTest(template = "empty", batch = NET)
+    @PrefixGameTestTemplate(false)
+    public static void targetConfirmAndTargetCancelReachEveryActorUp(GameTestHelper helper) {
+        register();
+        Fixture f = mob(helper);
+        Sheep inside = sheep(helper, new BlockPos(2, 2, 2));
+        try {
+            make = sheepAround(f.body(), 3f);
+            confirmation = ConfirmationType.CUSTOM;
+            assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
+            f.run().callEvent("aim", null);
+            assertTrue(helper, "not bound to the player's buttons", !f.system().isGenericConfirmBound());
+            f.system().targetConfirm();
+            assertEq(helper, "Target Confirm confirms it", 1, VALID.size());
+            assertTrue(helper, "with who was inside", VALID.get(0).allActors().contains(inside));
+            assertTrue(helper, "and it went away", f.system().spawnedTargetActors().isEmpty());
+
+            f.run().callEvent("aim", null);
+            f.system().targetCancel();
+            assertEq(helper, "Target Cancel cancels it", 1, CANCELLED.size());
+            assertTrue(helper, "and it went away", f.system().spawnedTargetActors().isEmpty());
+        } finally {
+            cleanUp(helper, f, inside);
+        }
+        helper.succeed();
+    }
+
+    /** <b>The ability ending takes the actor down</b>, with the player's buttons it was listening to. */
+    @GameTest(template = "empty", batch = NET)
+    @PrefixGameTestTemplate(false)
+    public static void theAbilityEndingTakesTheActorDown(GameTestHelper helper) {
+        register();
+        Fixture f = mob(helper);
+        try {
+            make = sheepAround(f.body(), 3f);
+            confirmation = ConfirmationType.USER_CONFIRMED;
+            assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
+            int live = TargetActors.live();
+            f.run().callEvent("aim", null);
+            assertTrue(helper, "up and listening", TargetActors.live() == live + 1 && f.system().isGenericConfirmBound());
+            GameplayAbilityTargetActor actor = task.targetActor();
+            f.system().endAbility(f.handle(), true);
+            assertTrue(helper, "taken down", actor.isDestroyed() && TargetActors.live() == live
+                    && f.system().spawnedTargetActors().isEmpty());
+            assertTrue(helper, "and deaf", !f.system().isGenericConfirmBound() && !f.system().isGenericCancelBound());
+            assertTrue(helper, "having handed back nothing", VALID.isEmpty() && CANCELLED.isEmpty());
+        } finally {
+            cleanUp(helper, f);
+        }
+        helper.succeed();
+    }
+
+    /** Turns a body to look {@code yaw} / {@code pitch} degrees, head and all. */
+    private static void look(Entity body, float yaw, float pitch) {
+        body.setYRot(yaw);
+        body.setXRot(pitch);
+        body.setYHeadRot(yaw);
+        if (body instanceof net.minecraft.world.entity.LivingEntity living) {
+            living.yHeadRotO = yaw;
+            living.yBodyRot = yaw;
+        }
+        body.yRotO = yaw;
+        body.xRotO = pitch;
+    }
+}

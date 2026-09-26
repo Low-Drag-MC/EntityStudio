@@ -38,6 +38,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.core.tags.TagWire;
+import com.lowdragmc.entitystudio.runtime.ability.target.GameplayAbilityTargetActor;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
@@ -2889,6 +2890,61 @@ public class AbilitySystemComponent extends ESComponent
     /** Unreal's {@code InputCancel}. */
     public void inputCancel() {
         localInputCancel();
+    }
+
+    // -- the target actors this body's abilities have up (doc 41 §17.10 H) --
+
+    private final List<GameplayAbilityTargetActor> spawnedTargetActors = new ArrayList<>(0);
+
+    /** Unreal's {@code SpawnedTargetActors.Push}, what {@code Wait Target Data} does when it starts one. */
+    public void addSpawnedTargetActor(GameplayAbilityTargetActor actor) {
+        if (!spawnedTargetActors.contains(actor)) {
+            spawnedTargetActors.add(actor);
+        }
+    }
+
+    /** One went away — Unreal's list forgets a destroyed actor when it is next walked; ours when it goes. */
+    public void forgetSpawnedTargetActor(GameplayAbilityTargetActor actor) {
+        spawnedTargetActors.remove(actor);
+    }
+
+    /** The target actors this body's abilities have up, oldest first. */
+    public List<GameplayAbilityTargetActor> spawnedTargetActors() {
+        return List.copyOf(spawnedTargetActors);
+    }
+
+    /**
+     * <b>Every target actor up, confirmed</b> — Unreal's {@code TargetConfirm}
+     * ({@code AbilitySystemComponent_Abilities.cpp:2992–3015}): each one that allows a confirm now confirms
+     * (and stays listed if it does not go away on confirming); the others stay as they were.
+     */
+    public void targetConfirm() {
+        var actors = List.copyOf(spawnedTargetActors);
+        spawnedTargetActors.clear();
+        for (var actor : actors) {
+            if (actor.isDestroyed()) {
+                continue;
+            }
+            if (actor.isConfirmTargetingAllowed()) {
+                if (!actor.destroyOnConfirmation()) {
+                    spawnedTargetActors.add(actor);
+                }
+                actor.confirmTargeting();
+            } else {
+                spawnedTargetActors.add(actor);
+            }
+        }
+    }
+
+    /** Every target actor up, cancelled — Unreal's {@code TargetCancel}. */
+    public void targetCancel() {
+        var actors = List.copyOf(spawnedTargetActors);
+        spawnedTargetActors.clear();
+        for (var actor : actors) {
+            if (!actor.isDestroyed()) {
+                actor.cancelTargeting();
+            }
+        }
     }
 
     private static PredictionKey key(Object current, Object serverInitiated) {

@@ -69,6 +69,15 @@ public class WitheredGasScenario implements UIScenario {
     private static final String START = "es.wgas.start";
     /** Where each of the crowd was put, in {@link #CROWD}'s order. */
     private static final String SPOTS = "es.wgas.spots";
+    /** Where the blast's aim meets the ground, and where its circle then stands. */
+    private static final String AIMED = "es.wgas.aimed";
+    private static final String CENTRE = "es.wgas.centre";
+    /** How far ahead the blast is aimed — well past twice its footprint, so it can go there. */
+    private static final double BLAST_AIM = 6.0;
+    /** How far to either side of the circle's middle the two inside stand. */
+    private static final double BLAST_ASIDE = 1.8;
+    private static final int VALID_ARGB = WitheredGasExample.VALID_TINT_ARGB;
+    private static final int INVALID_ARGB = WitheredGasExample.INVALID_TINT_ARGB;
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -237,6 +246,112 @@ public class WitheredGasScenario implements UIScenario {
             g.screenshot("22_plagued");
         });
 
+        // ---- R: a circle on the ground (doc 41 §17.10) -----------------------------------------
+        s.timeoutMs(20_000).waitUntil("the plague's cast is over", ctx -> !anyAbilityRunning(ctx));
+        backToTheStart(s);
+        s.server("two of them round where the circle will stand, one well past it", sc -> {
+            Vec3 start = sc.get(START);
+            double yaw = Math.toRadians(sc.player().getYRot());
+            Vec3 ahead = new Vec3(-Math.sin(yaw), 0, Math.cos(yaw)).normalize();
+            Vec3 side = new Vec3(ahead.z, 0, -ahead.x);
+            // ⚠️ The circle stands a footprint short of where the aim meets the ground: the ground trace's
+            // first try is that far back towards the caster (Unreal's AdjustCollisionResultForShape)
+            Vec3 aimed = start.add(ahead.scale(BLAST_AIM));
+            Vec3 centre = start.add(ahead.scale(BLAST_AIM - WitheredGasExample.BLAST_FOOTPRINT));
+            // inside the blast, and far enough off its middle that the ground trace's shape does not land on them
+            List<Vec3> spots = List.of(centre.add(side.scale(BLAST_ASIDE)), centre.add(side.scale(-BLAST_ASIDE)),
+                    centre.add(ahead.scale(WitheredGasExample.BLAST_RADIUS + 2.0)));
+            List<Integer> ids = sc.get(CROWD);
+            for (int i = 0; i < ids.size(); i++) {
+                Entity pig = sc.level().getEntity(ids.get(i));
+                if (pig != null) {
+                    pig.teleportTo(spots.get(i).x, spots.get(i).y, spots.get(i).z);
+                    pig.setDeltaMovement(0, 0, 0);
+                }
+            }
+            sc.put(SPOTS, spots);
+            sc.put(AIMED, aimed);
+            sc.put(CENTRE, centre);
+        });
+        s.serverTicks(2);
+        s.server("note what they have now", sc -> sc.put(BEFORE, healths(sc)));
+        s.group("R puts a circle where the player looks: green where it can go, red where it cannot", g -> {
+            g.step("look where the circle should go", ctx -> lookAt(ctx, ctx.get(AIMED)));
+            g.step("press R", ctx -> HeldKeys.raw(WitheredGasExample.BLAST_KEY));
+            g.settleMs(150).step("let go", ctx -> HeldKeys.release(ctx.mc().player));
+            g.timeoutMs(15_000).waitUntil("a circle is up, on this client", ctx -> reticle(ctx) != null);
+            g.check("and nothing stands in the world for it — no entity", ctx -> {
+                int live = com.lowdragmc.entitystudio.client.runtime.ClientLocalPrefabs.live();
+                ctx.log("prefabs standing with no entity under them: " + live);
+                return live == 1;
+            });
+            g.timeoutMs(5_000).waitUntil("green, standing where the aim meets the ground", ctx -> {
+                var reticle = reticle(ctx);
+                Vec3 centre = ctx.get(CENTRE);
+                ctx.log("reticle " + (reticle == null ? null : reticle.location() + " valid "
+                        + reticle.isTargetValid()) + " expected near " + centre);
+                return reticle != null && reticle.isTargetValid() && horizontal(reticle.location(), centre) < 0.6;
+            });
+            g.check("its script coloured it green", ctx -> tintOf(ctx) == VALID_ARGB);
+            g.check("and sized it to the blast, from the parameters it was handed", ctx -> {
+                var reticle = reticle(ctx);
+                org.joml.Vector3f scale = reticle == null ? new org.joml.Vector3f()
+                        : reticle.prefab().instance().root().transform().localScale();
+                ctx.log("reticle scale " + scale);
+                return Math.abs(scale.x - WitheredGasExample.BLAST_RADIUS) < 1e-3f;
+            });
+            g.screenshot("30_circle_green");
+
+            g.step("look down at the feet", ctx -> lookDown(ctx, 80f));
+            g.timeoutMs(5_000).waitUntil("red: nearer than the circle is wide", ctx -> {
+                var reticle = reticle(ctx);
+                return reticle != null && !reticle.isTargetValid();
+            });
+            g.check("its script coloured it red", ctx -> tintOf(ctx) == INVALID_ARGB);
+            g.screenshot("31_circle_red");
+            // ⚠️⚠️ Unreal's circle would be deaf from here on (§17.10.4 #3): its one-shot confirm is gone
+            g.step("left click where it cannot go", ctx -> HeldKeys.raw(WitheredGasExample.CONFIRM_KEY));
+            g.settleMs(150).step("let go", ctx -> HeldKeys.release(ctx.mc().player));
+            g.settleMs(400).check("nothing happens, and the circle stays up", ctx -> reticle(ctx) != null
+                    && anyAbilityRunning(ctx) && unchanged(ctx, 0) && unchanged(ctx, 1) && unchanged(ctx, 2));
+
+            g.step("look where it can go again", ctx -> lookAt(ctx, ctx.get(AIMED)));
+            g.timeoutMs(5_000).waitUntil("green again", ctx -> {
+                var reticle = reticle(ctx);
+                return reticle != null && reticle.isTargetValid();
+            });
+            g.step("left click", ctx -> HeldKeys.raw(WitheredGasExample.CONFIRM_KEY));
+            g.settleMs(150).step("let go", ctx -> HeldKeys.release(ctx.mc().player));
+            g.timeoutMs(5_000).waitUntil("the circle is taken down", ctx -> reticle(ctx) == null
+                    && com.lowdragmc.entitystudio.client.runtime.ClientLocalPrefabs.live() == 0);
+            g.timeoutMs(20_000).waitUntil("⭐ the two inside it lose health", ctx -> {
+                List<Float> now = clientHealths(ctx);
+                List<Float> was = ctx.get(BEFORE);
+                ctx.log("healths " + now + " from " + was);
+                return now.size() == 3 && was != null && now.get(0) < was.get(0) - 0.01f
+                        && now.get(1) < was.get(1) - 0.01f;
+            });
+            g.check("⭐ and the one past it does not", ctx -> unchanged(ctx, 2));
+            g.screenshot("32_after_blast");
+        });
+
+        s.timeoutMs(20_000).waitUntil("the blast is over", ctx -> !anyAbilityRunning(ctx));
+        s.server("note what they have now", sc -> sc.put(BEFORE, healths(sc)));
+        s.group("right click takes the circle away, and nothing happens", g -> {
+            g.step("look where the circle should go", ctx -> lookAt(ctx, ctx.get(AIMED)));
+            g.step("press R", ctx -> HeldKeys.raw(WitheredGasExample.BLAST_KEY));
+            g.settleMs(150).step("let go", ctx -> HeldKeys.release(ctx.mc().player));
+            g.timeoutMs(15_000).waitUntil("a circle is up", ctx -> reticle(ctx) != null);
+            g.timeoutMs(5_000).waitUntil("the server is running it too", ctx -> anyAbilityRunning(ctx));
+            g.step("right click", ctx -> HeldKeys.raw(WitheredGasExample.CANCEL_KEY));
+            g.settleMs(150).step("let go", ctx -> HeldKeys.release(ctx.mc().player));
+            g.timeoutMs(5_000).waitUntil("the circle is gone, and the server's run with it", ctx ->
+                    reticle(ctx) == null && !anyAbilityRunning(ctx));
+            g.settleMs(600).check("nobody lost anything", ctx -> unchanged(ctx, 0) && unchanged(ctx, 1)
+                    && unchanged(ctx, 2));
+            g.step("look ahead again", ctx -> lookDown(ctx, 0f));
+        });
+
         s.group("and the character it is hung on still works", g -> {
             // ⚠️ The point of adding the layer instead of replacing the prefab: the withered's own
             // combo is still on the same body. If the second input context had displaced the first,
@@ -335,6 +450,63 @@ public class WitheredGasScenario implements UIScenario {
             }
         }
         return out;
+    }
+
+    /** The view turned to look at {@code target} — the camera and the aim both follow it. */
+    private static void lookAt(TestContext ctx, Vec3 target) {
+        var player = ctx.mc().player;
+        Vec3 d = target.subtract(player.getEyePosition());
+        float yaw = (float) Math.toDegrees(Math.atan2(-d.x, d.z));
+        float pitch = (float) -Math.toDegrees(Math.atan2(d.y, Math.sqrt(d.x * d.x + d.z * d.z)));
+        player.setYRot(yaw);
+        player.yRotO = yaw;
+        player.setXRot(pitch);
+        player.xRotO = pitch;
+    }
+
+    private static void lookDown(TestContext ctx, float pitch) {
+        var player = ctx.mc().player;
+        player.setXRot(pitch);
+        player.xRotO = pitch;
+    }
+
+    /** The circle this client has up, or null — read off the body's own ability system, where its actor is listed. */
+    @Nullable
+    private static com.lowdragmc.entitystudio.runtime.ability.target.WorldReticle reticle(TestContext ctx) {
+        AbilitySystemComponent system = ctx.mc().player == null ? null : AbilitySystems.of(ctx.mc().player);
+        if (system == null) {
+            return null;
+        }
+        for (var actor : system.spawnedTargetActors()) {
+            if (actor instanceof com.lowdragmc.entitystudio.runtime.ability.target.TraceTargetActor trace
+                    && trace.reticle() != null && !trace.reticle().isDestroyed()) {
+                return trace.reticle();
+            }
+        }
+        return null;
+    }
+
+    /** The circle's World UI tint — what its script set. */
+    private static int tintOf(TestContext ctx) {
+        var reticle = reticle(ctx);
+        var ui = reticle == null ? null : reticle.prefab().instance().root()
+                .getComponentInChildren(com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent.class);
+        int tint = ui == null ? 0 : ui.tintColorAndOpacity();
+        ctx.log("tint " + Integer.toHexString(tint));
+        return tint;
+    }
+
+    private static double horizontal(Vec3 a, Vec3 b) {
+        double dx = a.x - b.x;
+        double dz = a.z - b.z;
+        return Math.sqrt(dx * dx + dz * dz);
+    }
+
+    /** Whether body {@code i} of the crowd has what it had when last noted. */
+    private static boolean unchanged(TestContext ctx, int i) {
+        List<Float> now = clientHealths(ctx);
+        List<Float> was = ctx.get(BEFORE);
+        return now.size() == 3 && was != null && Math.abs(now.get(i) - was.get(i)) < 0.01f;
     }
 
     private static boolean anyAbilityRunning(TestContext ctx) {

@@ -4,21 +4,38 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeContainer;
 import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityTask;
+import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
+import com.lowdragmc.entitystudio.runtime.ability.target.GameplayAbilityTargetActor;
+import com.lowdragmc.entitystudio.runtime.ability.target.TargetActorTypes;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitCancelTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitConfirmCancelTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitConfirmTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
 import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
 import com.lowdragmc.kilagraph.graph.core.InputPort;
 import com.lowdragmc.kilagraph.graph.core.OutputPort;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
+import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.BiFunction;
+import java.util.function.Consumer;
 
 /**
  * <b>Ability tasks</b> — Unreal's {@code UAbilityTask} family, the verbs an ability waits on
@@ -377,7 +394,7 @@ public final class EsAbilityTaskNodes {
         public void execute(ExecContext ctx) {
             ScriptContext context = EsScriptEnv.contextOf(ctx);
             var resume = context == null ? null : context.extra(EsAbilityTasks.TaskResume.class);
-            if (resume != null && resume.node() == ctx.getNode()) {
+            if (resume != null && resume.take(ctx.getNode())) {
                 EsTargetDataNodes.writeResults(ctx,
                         resume.value() instanceof com.lowdragmc.entitystudio.runtime.targeting.TargetingRequest done
                                 ? done : null);
@@ -600,6 +617,200 @@ public final class EsAbilityTaskNodes {
             var run = EsAbilityTasks.activationOf(ctx);
             EsAbilityTasks.await(ctx, "Wait Cancel", resumer -> run == null ? null
                     : new WaitCancelTask(run, () -> resumer.fire("onCancel", null)));
+        }
+    }
+
+    // ---- target actors (doc 41 §17.10) ------------------------------------------------------
+
+    /** The option that picks a kind of target actor — Unreal's {@code Class} pin. */
+    public static final String CLASS_OPTION = "class";
+
+    /** The kinds of target actor, with None first — Unreal's class pin, which starts empty. */
+    static void defineTargetActorClassOption(IOptionDefinitionContext ctx) {
+        ctx.addOption(CLASS_OPTION, TypeHandles.STRING)
+                .withDisplayName(Component.empty())
+                .withDefaultValue("")
+                .withConfigurable((value, type) -> IConfigurable.create(group -> {
+                    List<String> ids = new ArrayList<>();
+                    ids.add("");
+                    ids.addAll(TargetActorTypes.ids());
+                    group.addConfigurator(new SelectorConfigurator<>("es.node.option.target_actor_class",
+                            () -> value.getValue() instanceof String id ? id : "",
+                            value::setValue, "", true, ids,
+                            id -> id.isEmpty() ? "es.target_actor.type.none" : TargetActorTypes.label(id)));
+                }))
+                .build();
+    }
+
+    /**
+     * The chosen kind's settings as pins — Unreal's {@code ExposeOnSpawn} pins. Keyed by setting name, so a
+     * value an author typed survives switching to a kind that has the same setting.
+     */
+    static void defineTargetActorPins(IPortDefinitionContext ctx, @Nullable TargetActorTypes.Type type) {
+        if (type == null) {
+            return;
+        }
+        for (TargetActorTypes.Parameter parameter : type.parameters()) {
+            EventParams.Param param = parameter.declaration();
+            var port = ctx.addInputPort(param.name(), param.type())
+                    .withDisplayName(Component.translatable(parameter.label()));
+            if (param.declaredDefault() != null) {
+                port.withDefaultValue(param.declaredDefault());
+            }
+            port.build();
+        }
+    }
+
+    /** The pins' values by setting name, read now — what the actor is made with, Unreal's deferred spawn. */
+    static Map<String, Object> readTargetActorPins(ExecContext ctx, TargetActorTypes.Type type) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        for (TargetActorTypes.Parameter parameter : type.parameters()) {
+            String name = parameter.declaration().name();
+            values.put(name, ctx.getInputRaw(name));
+        }
+        return values;
+    }
+
+    /**
+     * The task, with its two pins wired to the node: a wait's last answer takes the wait off before the node runs
+     * on (so the node may start it anew), any other keeps it.
+     */
+    private static WaitTargetDataTask answering(EsAbilityTasks.Resumer resumer,
+                                                BiFunction<Consumer<TargetDataHandle>, Consumer<TargetDataHandle>, WaitTargetDataTask> make) {
+        WaitTargetDataTask[] task = new WaitTargetDataTask[1];
+        task[0] = make.apply(data -> answer(resumer, task[0], "validData", data),
+                data -> answer(resumer, task[0], "cancelled", data));
+        return task[0];
+    }
+
+    private static void answer(EsAbilityTasks.Resumer resumer, WaitTargetDataTask task, String pin, TargetDataHandle data) {
+        if (task.isLastAnswer()) {
+            resumer.finish(pin, data);
+        } else {
+            resumer.fire(pin, data);
+        }
+    }
+
+    /**
+     * <b>Wait Target Data</b> — Unreal's {@code WaitTargetData} ({@link WaitTargetDataTask}): puts up a target
+     * actor of the chosen class — its settings are the pins below the class — and waits for what it hands back.
+     *
+     * <p>⚠️ With the class left at None it waits on nothing and says so; Unreal's asserts.
+     */
+    @NodeAttribute(name = "es_task_wait_target_data", group = GROUP, graphTypes = EsAbilityGraph.class)
+    public static class WaitTargetData extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @InputPort
+        public WaitTargetDataTask.ConfirmationType confirmationType = WaitTargetDataTask.ConfirmationType.INSTANT;
+        @ExecOutputPort
+        public ExecutionFlow validData;
+        @ExecOutputPort
+        public ExecutionFlow cancelled;
+        @OutputPort
+        public TargetDataHandle data;
+
+        @Override
+        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
+            defineTargetActorClassOption(ctx);
+        }
+
+        @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            defineTargetActorPins(ctx, TargetActorTypes.byId(optionValue(CLASS_OPTION, String.class, "")));
+        }
+
+        @Override
+        public void execute(ExecContext ctx) {
+            if (EsAbilityTasks.resumed(ctx, "data")) {
+                return;
+            }
+            var run = EsAbilityTasks.activationOf(ctx);
+            TargetActorTypes.Type type = TargetActorTypes.byId(ctx.getOption(CLASS_OPTION, String.class, ""));
+            var confirmation = confirmationOf(ctx);
+            Map<String, Object> values = type == null ? Map.of() : readTargetActorPins(ctx, type);
+            EsAbilityTasks.await(ctx, "Wait Target Data", confirmation != WaitTargetDataTask.ConfirmationType.CUSTOM_MULTI,
+                    resumer -> run == null || type == null ? null
+                            : answering(resumer, (valid, cancel) -> WaitTargetDataTask.waitTargetData(run, confirmation,
+                            () -> type.create(values), valid, cancel)));
+        }
+    }
+
+    /**
+     * <b>Wait Target Data Using Actor</b> — Unreal's {@code WaitTargetDataUsingActor}: the same wait with an actor
+     * made beforehand ({@code Spawn Target Actor}) — taken down again on a copy that should not have one up.
+     */
+    @NodeAttribute(name = "es_task_wait_target_data_using_actor", group = GROUP, graphTypes = EsAbilityGraph.class)
+    public static class WaitTargetDataUsingActor extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @InputPort
+        public WaitTargetDataTask.ConfirmationType confirmationType = WaitTargetDataTask.ConfirmationType.INSTANT;
+        @InputPort
+        public GameplayAbilityTargetActor targetActor;
+        @ExecOutputPort
+        public ExecutionFlow validData;
+        @ExecOutputPort
+        public ExecutionFlow cancelled;
+        @OutputPort
+        public TargetDataHandle data;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            if (EsAbilityTasks.resumed(ctx, "data")) {
+                return;
+            }
+            var run = EsAbilityTasks.activationOf(ctx);
+            var actor = ctx.getInput("targetActor", GameplayAbilityTargetActor.class, null);
+            var confirmation = confirmationOf(ctx);
+            EsAbilityTasks.await(ctx, "Wait Target Data Using Actor",
+                    confirmation != WaitTargetDataTask.ConfirmationType.CUSTOM_MULTI,
+                    resumer -> run == null || actor == null ? null
+                            : answering(resumer, (valid, cancel) -> WaitTargetDataTask.usingActor(run, confirmation,
+                            actor, valid, cancel)));
+        }
+    }
+
+    private static WaitTargetDataTask.ConfirmationType confirmationOf(ExecContext ctx) {
+        var confirmation = ctx.getInput("confirmationType", WaitTargetDataTask.ConfirmationType.class,
+                WaitTargetDataTask.ConfirmationType.INSTANT);
+        return confirmation == null ? WaitTargetDataTask.ConfirmationType.INSTANT : confirmation;
+    }
+
+    /**
+     * <b>Spawn Target Actor</b> — what Unreal's {@code Spawn Actor from Class} is for a target actor class: one
+     * made with its settings given, for {@code Wait Target Data Using Actor}. It does nothing until a wait starts
+     * it.
+     */
+    @NodeAttribute(name = "es_spawn_target_actor", group = GROUP, graphTypes = EsAbilityGraph.class)
+    public static class SpawnTargetActor extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+        @OutputPort
+        public GameplayAbilityTargetActor targetActor;
+
+        @Override
+        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
+            defineTargetActorClassOption(ctx);
+        }
+
+        @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            defineTargetActorPins(ctx, TargetActorTypes.byId(optionValue(CLASS_OPTION, String.class, "")));
+        }
+
+        @Override
+        public void execute(ExecContext ctx) {
+            String id = ctx.getOption(CLASS_OPTION, String.class, "");
+            TargetActorTypes.Type type = TargetActorTypes.byId(id);
+            if (type == null) {
+                WarnOnce.warn("spawn-target-actor-class:" + id,
+                        "Spawn Target Actor has no class picked, or names '{}' which nothing here registered", id);
+            }
+            ctx.setOutput("targetActor", type == null ? null : type.create(readTargetActorPins(ctx, type)));
+            ctx.flow("next");
         }
     }
 }

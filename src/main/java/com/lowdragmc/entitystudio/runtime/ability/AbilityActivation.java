@@ -525,6 +525,15 @@ public final class AbilityActivation implements LatentHost {
         }
     }
 
+    /**
+     * A task ending itself — Unreal's {@code EndTask}, which takes it off the ability's list as well: a node
+     * whose wait ended this way may start it again.
+     */
+    public void endTask(AbilityTask task) {
+        tasks.values().removeIf(running -> running == task);
+        task.cancel();
+    }
+
     /** Whether {@code node} is waiting on a task right now — what tells a re-trigger apart. */
     public boolean hasTask(UUID node) {
         return tasks.containsKey(node);

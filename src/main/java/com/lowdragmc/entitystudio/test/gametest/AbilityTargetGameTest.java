@@ -484,4 +484,150 @@ public class AbilityTargetGameTest {
         wire(model, wait, "onOverlap", mark, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
+
+    // ---- Wait Target Data (doc 41 §17.10 H) ------------------------------------------------------------
+
+    /**
+     * ⭐⭐ <b>Wait Target Data marks everyone inside the circle</b>: picking the Radius class gives the node its
+     * settings as pins, and {@code Valid Data} carries who was inside to {@code Apply Effect To Target} — the
+     * caster among them, as Unreal's radius counts it.
+     */
+    @GameTest(template = "empty", batch = "ability_net")
+    @PrefixGameTestTemplate(false)
+    public static void waitTargetDataMarksEveryoneInsideTheCircle(GameTestHelper helper) {
+        buildFloor(helper);
+        Vec3 centre = helper.absoluteVec(new Vec3(1.5, 2, 1.5));
+        Body caster = body(helper, new BlockPos(1, 2, 1), radiusGraph(centre, "instant", false),
+                AbilitySettings.of(null, null, null, null, null, "", ""), false);
+        Body inside = body(helper, new BlockPos(3, 2, 1));
+        Body outside = body(helper, new BlockPos(7, 2, 6));
+        ticks(2, caster.pig, inside.pig, outside.pig);
+        int handle = caster.system.grantAbility(com.lowdragmc.entitystudio.runtime.ability.GameplayAssets
+                .get(ESAssetKinds.ABILITY, caster.system, ABILITY_REF), 1);
+        assertTrue(helper, "it starts", caster.system.tryActivateAbility(handle));
+        ticks(2, caster.pig, inside.pig, outside.pig);
+        assertEq(helper, "⭐ the one inside is marked", 1f, marks(inside), EPS);
+        assertEq(helper, "⭐ the one outside is not", 0f, marks(outside), EPS);
+        assertEq(helper, "⚠️ and the caster is, as Unreal's radius counts it", 1f, marks(caster), EPS);
+        gone(caster, inside, outside);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>A wait whose Cancelled leads back into itself starts again</b>: a Custom Multi wait ends only on a
+     * cancel, and the node is free to start anew from its own pin — the resume is taken once, so the second
+     * arrival is a new start rather than the same answer again (which went round for ever), and the ended wait
+     * is off the run's list before the node runs on (which kept the node "still waiting").
+     */
+    @GameTest(template = "empty", batch = "ability_net")
+    @PrefixGameTestTemplate(false)
+    public static void aWaitWhoseCancelLeadsBackIntoItselfStartsAgain(GameTestHelper helper) {
+        buildFloor(helper);
+        Vec3 centre = helper.absoluteVec(new Vec3(1.5, 2, 1.5));
+        Body caster = body(helper, new BlockPos(1, 2, 1), radiusGraph(centre, "custom_multi", true),
+                AbilitySettings.of(null, null, null, null, null, "", ""), false);
+        ticks(2, caster.pig);
+        int handle = caster.system.grantAbility(com.lowdragmc.entitystudio.runtime.ability.GameplayAssets
+                .get(ESAssetKinds.ABILITY, caster.system, ABILITY_REF), 1);
+        assertTrue(helper, "it starts", caster.system.tryActivateAbility(handle));
+        ticks(2, caster.pig);
+        var up = caster.system.spawnedTargetActors();
+        assertEq(helper, "a radius is up", 1, up.size());
+        caster.system.targetCancel();
+        var again = caster.system.spawnedTargetActors();
+        assertEq(helper, "⭐ cancelled, and one is up again", 1, again.size());
+        assertTrue(helper, "a new one", again.get(0) != up.get(0) && up.get(0).isDestroyed());
+        caster.system.endAbility(handle, true);
+        assertTrue(helper, "and the ability ending takes it down", caster.system.spawnedTargetActors().isEmpty());
+        gone(caster);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>A node after a second wait reads what the first wait handed back</b> — Unreal's ubergraph frame keeps
+     * every node's outputs for as long as the ability runs. Ours kept them only while a {@code Delay} was pending,
+     * so the chain a task resumed read nothing that came before it: the example's blast searched round the
+     * world's origin and hurt nobody.
+     */
+    @GameTest(template = "empty", batch = "ability_net")
+    @PrefixGameTestTemplate(false)
+    public static void aNodeAfterASecondWaitReadsWhatTheFirstHandedBack(GameTestHelper helper) {
+        buildFloor(helper);
+        Vec3 centre = helper.absoluteVec(new Vec3(1.5, 2, 1.5));
+        Body caster = body(helper, new BlockPos(1, 2, 1), laterGraph(centre),
+                AbilitySettings.of(null, null, null, null, null, "", ""), false);
+        Body inside = body(helper, new BlockPos(3, 2, 1));
+        ticks(2, caster.pig, inside.pig);
+        int handle = caster.system.grantAbility(com.lowdragmc.entitystudio.runtime.ability.GameplayAssets
+                .get(ESAssetKinds.ABILITY, caster.system, ABILITY_REF), 1);
+        assertTrue(helper, "it starts", caster.system.tryActivateAbility(handle));
+        ticks(2, caster.pig, inside.pig);
+        caster.system.targetConfirm();
+        ticks(1, caster.pig, inside.pig);
+        assertEq(helper, "nothing marked before the second wait answers", 0f, marks(inside), EPS);
+        caster.system.handleGameplayEvent(GameplayEventData.of(GameplayTag.of(PING)));
+        ticks(1, caster.pig, inside.pig);
+        assertEq(helper, "⭐ the mark lands on who the first wait found", 1f, marks(inside), EPS);
+        caster.system.endAbility(handle, false);
+        gone(caster, inside);
+        helper.succeed();
+    }
+
+    /**
+     * {@code Activate → Wait Target Data(Radius, Custom) → Valid Data → Wait Gameplay Event(ping) → Apply Effect To
+     * Target(mark, the FIRST wait's data)}.
+     */
+    private static CompoundTag laterGraph(Vec3 centre) {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel aim = addNode(model, EsAbilityTaskNodes.WaitTargetData.class, new Vector2f(200, 0));
+        setOption(aim, EsAbilityTaskNodes.CLASS_OPTION,
+                com.lowdragmc.entitystudio.runtime.ability.target.TargetActorTypes.RADIUS);
+        setInputConstant(aim, "confirmationType",
+                com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask.ConfirmationType.CUSTOM);
+        setInputConstant(aim, "radius", 3f);
+        wire(model, activate, "next", aim, "trigger");
+        NodeModel where = addNode(model, EsTargetDataNodes.MakeTargetingLocation.class, new Vector2f(0, 200));
+        setInputConstant(where, "literalPosition", new Vector3f((float) centre.x, (float) centre.y, (float) centre.z));
+        wire(model, where, "location", aim, "startLocation");
+        NodeModel later = addNode(model, EsAbilityTaskNodes.WaitGameplayEvent.class, new Vector2f(400, 0));
+        setOption(later, EsAbilityTaskNodes.WaitGameplayEvent.TAG_OPTION, PING);
+        wire(model, aim, "validData", later, "trigger");
+        NodeModel mark = addNode(model, EsAbilityGraphNodes.ApplyEffectToTarget.class, new Vector2f(600, 0));
+        setInputConstant(mark, EsEffectNodes.EFFECT_PIN, MARK);
+        wire(model, later, "received", mark, "trigger");
+        wire(model, aim, "data", mark, "targetData");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * {@code Activate → Wait Target Data(Radius 3 around centre) → Valid Data → Apply Effect To Target(mark)}; with
+     * {@code loop}, its {@code Cancelled} wired back into its own trigger.
+     */
+    private static CompoundTag radiusGraph(Vec3 centre, String confirmation, boolean loop) {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel wait = addNode(model, EsAbilityTaskNodes.WaitTargetData.class, new Vector2f(200, 0));
+        setOption(wait, EsAbilityTaskNodes.CLASS_OPTION,
+                com.lowdragmc.entitystudio.runtime.ability.target.TargetActorTypes.RADIUS);
+        setInputConstant(wait, "confirmationType",
+                net.minecraft.util.StringRepresentable.fromEnum(
+                        com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask.ConfirmationType::values)
+                        .byName(confirmation));
+        setInputConstant(wait, "radius", 3f);
+        wire(model, activate, "next", wait, "trigger");
+        NodeModel where = addNode(model, EsTargetDataNodes.MakeTargetingLocation.class, new Vector2f(0, 200));
+        setInputConstant(where, "literalPosition", new Vector3f((float) centre.x, (float) centre.y, (float) centre.z));
+        wire(model, where, "location", wait, "startLocation");
+        NodeModel mark = addNode(model, EsAbilityGraphNodes.ApplyEffectToTarget.class, new Vector2f(400, 0));
+        setInputConstant(mark, EsEffectNodes.EFFECT_PIN, MARK);
+        wire(model, wait, "validData", mark, "trigger");
+        wire(model, wait, "data", mark, "targetData");
+        if (loop) {
+            wire(model, wait, "cancelled", wait, "trigger");
+        }
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
 }

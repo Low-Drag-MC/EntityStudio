@@ -45,12 +45,17 @@ public final class GraphAbilityBody implements AbilityBody {
     }
 
     /**
-     * ⚠️ The chains a wait will resume read their entry's outputs, so those have to survive the run
-     * that set them — the same retention a {@code ScriptComponent} gives its own latent nodes.
+     * ⚠️ <b>What every node of the run published stays readable until the run ends</b> — Unreal's ubergraph
+     * frame, which lives as long as the ability instance: a node after a task reads what an earlier task handed
+     * back, as the blast reads where its circle was put down when its montage blends in.
+     *
+     * <p>It used to be kept only while a {@code Delay} was pending ({@link AbilityActivation#isWaiting}), so a
+     * chain resumed by a task — a montage's pins, a wait's answer — read nothing of what came before it: the
+     * blast searched round the world's origin.
      */
     @Override
     public void bind(AbilityActivation run) {
-        runner.retainExecOutputsWhile(run::isWaiting);
+        runner.retainExecOutputsWhile(() -> !run.hasEnded());
     }
 
     @Override

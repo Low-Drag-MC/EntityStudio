@@ -230,6 +230,14 @@ public final class ESCommonComponents {
                         com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.TYPE,
                         com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent::new)
                 .category(ESComponentType.GAMEPLAY));
+        // What makes a prefab a target actor's reticle (doc 41 §17.10): the class defaults of Unreal's
+        // AGameplayAbilityWorldReticle. Both sides, though a reticle is only ever put up on the aiming
+        // player's client: a prefab carrying one still loads on a server, and a type it does not know
+        // would be dropped with everything under it.
+        shipped(ESComponentType.of(
+                        com.lowdragmc.entitystudio.runtime.ability.target.WorldReticleComponent.TYPE,
+                        com.lowdragmc.entitystudio.runtime.ability.target.WorldReticleComponent::new)
+                .category(ESComponentType.GAMEPLAY));
         // The warp targets a body carries and the conditions on them (doc 34): the server's are
         // replicated, a client's own are its prediction. Read by the mover before every solve.
         shipped(ESComponentType.of(

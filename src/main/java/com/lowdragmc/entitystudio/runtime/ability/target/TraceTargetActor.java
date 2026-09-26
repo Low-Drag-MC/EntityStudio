@@ -1,0 +1,251 @@
+package com.lowdragmc.entitystudio.runtime.ability.target;
+
+import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
+import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
+import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
+import com.lowdragmc.entitystudio.runtime.collision.Collision;
+import com.lowdragmc.entitystudio.runtime.collision.HitResult;
+import com.lowdragmc.entitystudio.runtime.debug.DebugDraw;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
+
+import java.util.List;
+
+/**
+ * <b>A target actor that aims with a trace</b> — Unreal's abstract {@code AGameplayAbilityTargetActor_Trace}
+ * ({@code GameplayAbilityTargetActor_Trace.cpp}): every frame it traces where the player is aiming, moves
+ * itself (and its reticle) there, and when confirmed hands back the hit.
+ *
+ * <p><b>Aiming is two traces</b>, Unreal's: the camera's ray, clipped to a sphere of {@link #maxRange}
+ * around where the aim starts, finds what the player is looking at; the aim is then redrawn from the start
+ * towards that point. So the range is measured from the caster, not from the camera, and a third-person
+ * camera still puts the target under the crosshair.
+ */
+public abstract class TraceTargetActor extends GameplayAbilityTargetActor {
+
+    /** Unreal's 999999 cm, in blocks. */
+    public static final float DEFAULT_MAX_RANGE = 9999.99f;
+    /** Unreal's 16 cm debug sphere where the aim ends, in blocks. */
+    private static final float DEBUG_END_RADIUS = 0.16f;
+
+    /** How far the aim reaches from where it starts — Unreal's {@code MaxRange}. */
+    protected float maxRange = DEFAULT_MAX_RANGE;
+    /**
+     * What the traces are asked as — Unreal's {@code TraceProfile}. ⚠️ Unreal's default is no profile at
+     * all, which makes its trace channel undefined ({@code GetCollisionProfileChannelAndResponseParams}
+     * leaves it unset); ours is {@link CollisionProfiles#BLOCK_ALL}: stopped by everything.
+     */
+    protected String traceProfile = CollisionProfiles.BLOCK_ALL;
+    /** Whether what the camera found may tilt the aim — Unreal's {@code bTraceAffectsAimPitch}. */
+    protected boolean traceAffectsAimPitch = true;
+    @Nullable
+    protected WorldReticle reticleActor;
+
+    public void setMaxRange(float maxRange) {
+        this.maxRange = Math.max(0f, maxRange);
+    }
+
+    public void setTraceProfile(String profile) {
+        this.traceProfile = profile == null || profile.isEmpty() ? CollisionProfiles.BLOCK_ALL : profile;
+    }
+
+    public void setTraceAffectsAimPitch(boolean affects) {
+        this.traceAffectsAimPitch = affects;
+    }
+
+    @Nullable
+    public WorldReticle reticle() {
+        return reticleActor;
+    }
+
+    /** Unreal's {@code PerformTrace}: where the aim lands this frame. */
+    protected abstract HitResult performTrace(Entity source);
+
+    /**
+     * Unreal's {@code LineTraceWithFilter}: the first hit that is not a body the filter drops — ⚠️ and a
+     * dropped body that blocks still ends the trace, as Unreal's does. Nothing met reads as a miss at the end.
+     */
+    protected HitResult lineTraceWithFilter(Level level, Vec3 start, Vec3 end, @Nullable Entity ignored) {
+        var query = Collision.trace(level, start, end).byProfile(traceProfile);
+        if (ignored != null) {
+            query.ignore(ignored);
+        }
+        return firstPassing(query.multi(), start, end);
+    }
+
+    /** Unreal's {@code SweepWithFilter}: the same with a shape, whose hits include what it starts inside. */
+    protected HitResult sweepWithFilter(Level level, Vec3 start, Vec3 end, EsShape shape, @Nullable Entity ignored) {
+        var query = Collision.sweep(level, shape, Collision.NO_TURN, start, end).byProfile(traceProfile)
+                .findInitialOverlaps(true);
+        if (ignored != null) {
+            query.ignore(ignored);
+        }
+        return firstPassing(query.multi(), start, end);
+    }
+
+    private HitResult firstPassing(List<HitResult> hits, Vec3 start, Vec3 end) {
+        for (HitResult hit : hits) {
+            if (hit.entity() == null || passesFilter(hit.entity())) {
+                return blocking(hit);   // "treat it as a blocking hit"
+            }
+        }
+        return miss(start, end);
+    }
+
+    /** A hit as Unreal's {@code bBlockingHit = true} copy of it. */
+    protected static HitResult blocking(HitResult hit) {
+        if (hit.blocking()) {
+            return hit;
+        }
+        return new HitResult(hit.entity(), hit.volume(), hit.blockPos(), hit.face(), hit.objectType(),
+                hit.location(), hit.impactPoint(), hit.normal(), hit.impactNormal(), hit.time(), hit.distance(),
+                hit.traceStart(), hit.traceEnd(), true, hit.startPenetrating(), hit.myVolume());
+    }
+
+    /** Nothing met: Unreal's default {@code FHitResult} with its trace set — its location is the end. */
+    protected static HitResult miss(Vec3 start, Vec3 end) {
+        return new HitResult(null, null, null, null, "", end, end, new Vector3f(), 1f, start.distanceTo(end),
+                start, end, false, false, null);
+    }
+
+    /** The same hit found somewhere else — Unreal writes {@code Location} on the struct it holds. */
+    protected static HitResult at(HitResult hit, Vec3 location) {
+        return new HitResult(hit.entity(), hit.volume(), hit.blockPos(), hit.face(), hit.objectType(), location,
+                hit.impactPoint(), hit.normal(), hit.impactNormal(), hit.time(), hit.distance(), hit.traceStart(),
+                hit.traceEnd(), hit.blocking(), hit.startPenetrating(), hit.myVolume());
+    }
+
+    /** The same hit traced from somewhere else — Unreal's "reset the trace start so the target data uses the correct origin". */
+    protected static HitResult from(HitResult hit, Vec3 traceStart) {
+        return new HitResult(hit.entity(), hit.volume(), hit.blockPos(), hit.face(), hit.objectType(), hit.location(),
+                hit.impactPoint(), hit.normal(), hit.impactNormal(), hit.time(), hit.distance(), traceStart,
+                hit.traceEnd(), hit.blocking(), hit.startPenetrating(), hit.myVolume());
+    }
+
+    /**
+     * <b>Where the aim goes</b> — Unreal's {@code AimWithPlayerController} ({@code GameplayAbilityTargetActor_Trace.cpp:84–123}).
+     *
+     * <p>⚠️ With no player steering the body, Unreal {@code check}s and crashes (§17.10.4 #4); ours aims along
+     * the body's own look instead, which is what "the controller's view" is for a body nobody controls.
+     *
+     * @return the end of the aim, {@link #maxRange} from {@code traceStart}
+     */
+    protected Vec3 aimWithPlayerController(Entity source, Vec3 traceStart) {
+        PlayerViewPoints.ViewPoint view = primaryPC != null ? PlayerViewPoints.of(primaryPC)
+                : new PlayerViewPoints.ViewPoint(source.getEyePosition(), source.getLookAngle());
+        Vec3 viewDir = view.direction();
+        Vec3 viewStart = view.origin();
+        Vec3 viewEnd = viewStart.add(viewDir.scale(maxRange));
+        Vec3 clipped = clipCameraRayToAbilityRange(viewStart, viewDir, traceStart, maxRange);
+        if (clipped != null) {
+            viewEnd = clipped;
+        }
+        HitResult hit = lineTraceWithFilter(source.level(), viewStart, viewEnd, source);
+        boolean useTraceResult = hit.blocking() && traceStart.distanceToSqr(hit.location()) <= maxRange * maxRange;
+        Vec3 adjustedEnd = useTraceResult ? hit.location() : viewEnd;
+        Vec3 adjustedAimDir = adjustedEnd.subtract(traceStart);
+        adjustedAimDir = adjustedAimDir.lengthSqr() < 1e-12 ? viewDir : adjustedAimDir.normalize();
+        if (!traceAffectsAimPitch && useTraceResult) {
+            Vec3 originalAimDir = viewEnd.subtract(traceStart);
+            if (originalAimDir.lengthSqr() > 1e-12) {
+                originalAimDir = originalAimDir.normalize();
+                double horizontal = Math.sqrt(adjustedAimDir.x * adjustedAimDir.x + adjustedAimDir.z * adjustedAimDir.z);
+                double pitch = Math.asin(Mth.clamp(originalAimDir.y, -1, 1));
+                double scale = horizontal < 1e-9 ? 0 : Math.cos(pitch) / horizontal;
+                adjustedAimDir = new Vec3(adjustedAimDir.x * scale, Math.sin(pitch), adjustedAimDir.z * scale);
+                if (horizontal < 1e-9) {
+                    adjustedAimDir = originalAimDir;
+                }
+            }
+        }
+        return traceStart.add(adjustedAimDir.scale(maxRange));
+    }
+
+    /**
+     * Unreal's {@code ClipCameraRayToAbilityRange}: where the camera's ray leaves a sphere of {@code range}
+     * around {@code center}, or null when it misses it (it points away with the center behind it).
+     */
+    @Nullable
+    public static Vec3 clipCameraRayToAbilityRange(Vec3 camera, Vec3 direction, Vec3 center, double range) {
+        Vec3 cameraToCenter = center.subtract(camera);
+        double dotToCenter = cameraToCenter.dot(direction);
+        if (dotToCenter < 0) {
+            return null;
+        }
+        double distanceSquared = cameraToCenter.lengthSqr() - dotToCenter * dotToCenter;
+        double radiusSquared = range * range;
+        if (distanceSquared > radiusSquared) {
+            return null;
+        }
+        double distanceAlongRay = dotToCenter + Math.sqrt(radiusSquared - distanceSquared);
+        return camera.add(direction.scale(distanceAlongRay));
+    }
+
+    /** Unreal's {@code StartTargeting}: the caster is the aim's source, and the reticle is put up. */
+    @Override
+    public void startTargeting(AbilityActivation ability) {
+        super.startTargeting(ability);
+        sourceActor = ability.system().hostEntity();
+        if (reticleClass != null && level != null) {
+            reticleActor = WorldReticle.spawn(level, reticleClass, position);
+            if (reticleActor != null) {
+                reticleActor.initializeReticle(this, primaryPC, reticleAoeScale);
+            }
+        }
+    }
+
+    /**
+     * Unreal's {@code Tick}: on every copy but a watcher's, trace and stand where the aim landed — then the
+     * reticle, which Unreal ticks after the actor it belongs to.
+     */
+    @Override
+    public void tick(float deltaSeconds) {
+        Entity source = sourceActor;
+        if (source != null && !isSimulated(source)) {
+            HitResult hit = performTrace(source);
+            position = hit.entity() != null || hit.blockPos() != null ? hit.impactPoint() : hit.traceEnd();
+            if (debug) {
+                DebugDraw.line(source.level(), source.getBoundingBox().getCenter(), position, DebugDraw.GREEN, false, 0f);
+                DebugDraw.shape(source.level(), EsShape.sphere(DEBUG_END_RADIUS), Collision.NO_TURN, position,
+                        DebugDraw.GREEN, false, 0f);
+            }
+        }
+        if (reticleActor != null) {
+            reticleActor.tick(deltaSeconds);
+        }
+    }
+
+    /** A watcher's copy — Unreal's {@code ROLE_SimulatedProxy}, which does not aim. */
+    private static boolean isSimulated(Entity source) {
+        return source.level().isClientSide() && !ESEntityRuntime.isLocallyControlled(source);
+    }
+
+    /** Unreal's {@code ConfirmTargetingAndContinue}: the hit where the aim is now. */
+    @Override
+    public void confirmTargetingAndContinue() {
+        if (sourceActor != null) {
+            debug = false;
+            broadcastTargetDataReady(makeTargetData(performTrace(sourceActor)));
+        }
+    }
+
+    /** Unreal's {@code MakeTargetData}: one {@code SingleTargetHit}. */
+    protected TargetDataHandle makeTargetData(HitResult hit) {
+        return TargetDataHandle.fromHitResult(hit);
+    }
+
+    /** Unreal's {@code EndPlay}: the reticle goes with it. */
+    @Override
+    protected void onDestroyed() {
+        if (reticleActor != null) {
+            reticleActor.destroy();
+            reticleActor = null;
+        }
+    }
+}

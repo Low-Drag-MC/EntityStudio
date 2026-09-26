@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.prefab;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
+import com.lowdragmc.lowdraglib2.gui.texture.SDFRectTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
@@ -30,6 +31,12 @@ public final class BuiltInWorldUIs {
     /** A health bar reading the host entity's health — shown by {@code HealthBarPrefab}. */
     public static final ResourceLocation HEALTH_BAR =
             ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "health_bar");
+    /**
+     * A disc with a rim, white — what a target actor's reticle lies on the ground, coloured by its tint (doc 41
+     * §17.10): green where the aim can go, red where it cannot.
+     */
+    public static final ResourceLocation TARGET_CIRCLE =
+            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "target_circle");
 
     private static boolean registered;
 
@@ -42,6 +49,20 @@ public final class BuiltInWorldUIs {
         }
         registered = true;
         WorldUIProviders.register(HEALTH_BAR, BuiltInWorldUIs::healthBar);
+        WorldUIProviders.register(TARGET_CIRCLE, BuiltInWorldUIs::targetCircle);
+    }
+
+    /** The whole canvas as a disc: faint inside, a bright rim. White, so the component's tint is its colour. */
+    private static UI targetCircle(WorldUIComponent component) {
+        UIElement root = new UIElement();
+        root.layout(layout -> {
+            layout.widthPercent(100);
+            layout.heightPercent(100);
+        });
+        float radius = Math.min(component.drawWidth(), component.drawHeight()) * 0.5f;
+        root.style(style -> style.backgroundTexture(SDFRectTexture.of(0x50FFFFFF).setBorderColor(0xFFFFFFFF)
+                .setStroke(3f).setRadius(radius)));
+        return UI.of(root);
     }
 
     /**

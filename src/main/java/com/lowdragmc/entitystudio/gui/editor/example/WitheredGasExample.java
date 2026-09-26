@@ -16,6 +16,11 @@ import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.TargetDataFilter;
+import com.lowdragmc.entitystudio.runtime.ability.TargetingLocation;
+import com.lowdragmc.entitystudio.runtime.ability.target.TargetActorTypes;
+import com.lowdragmc.entitystudio.runtime.ability.target.WorldReticleComponent;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask;
 import com.lowdragmc.entitystudio.runtime.asset.AbilityCodec;
 import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
 import com.lowdragmc.entitystudio.runtime.input.InputBinding;
@@ -24,7 +29,12 @@ import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
 import com.lowdragmc.entitystudio.runtime.input.InputMappingDef;
 import com.lowdragmc.entitystudio.runtime.input.InputValueType;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
+import com.lowdragmc.entitystudio.runtime.input.VanillaInteraction;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUIBlendMode;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUIFacing;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityNodes;
@@ -33,8 +43,12 @@ import com.lowdragmc.entitystudio.runtime.script.EsCollisionQueryNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsEffectNodes;
 import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsPrefabNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsReticleNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsTargetDataNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsWorldUINodes;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.string.MatchesNode;
@@ -44,6 +58,8 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import org.joml.Vector2f;
+import org.joml.Vector3f;
+import org.joml.Vector4f;
 
 import java.util.List;
 
@@ -54,13 +70,16 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
 
 /**
- * <b>The withered character with a Gameplay Ability System on it</b> — three attacks that show what
- * the layer is for (doc 33 §29).
+ * <b>The withered character with a Gameplay Ability System on it</b> — four attacks that show what
+ * the layer is for (doc 33 §29, doc 41 §17.10).
  *
  * <pre>
  *   F  Strike   one target in front          a montage, a trace, one effect
  *   G  Cleave   everything within 3 blocks   the same, with Apply Effect To Targets
  *   H  Plague   everything within 4 blocks   a LASTING effect: they bleed for six seconds
+ *   R  Blast    everything in a circle you   a circle on the ground follows the aim — green where it
+ *               put down                     can go, red where it cannot; left click puts it down,
+ *                                            right click takes it away
  * </pre>
  *
  * <p><b>What this file is really showing is the composition</b>, which is four components and four
@@ -68,14 +87,16 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  *
  * <pre>
  *   the withered prefab (its own mover, camera, animation blueprint, input)
- *     + AbilitySystemComponent   ← attributes, the three abilities, the tags
- *     + ScriptComponent          ← key → server → Try Activate Ability
+ *     + AbilitySystemComponent   ← attributes, the four abilities, the tags
+ *     + ScriptComponent          ← key → Try Activate Ability, where the key was pressed
  *     + InputContextComponent    ← which key means which action
+ *     + AimOrigin, TargetingKeys ← where the blast aims from; the mouse buttons while it aims
  *
- *   es_effect   ×3   what a hit DOES
- *   es_ability  ×3   what an attack IS — a graph with its own lifetime
- *   input action×3   a name a key can be bound to
- *   input context×1  the bindings
+ *   es_effect   ×4   what a hit DOES
+ *   es_ability  ×4   what an attack IS — a graph with its own lifetime
+ *   input action×6   a name a key can be bound to
+ *   input context×2  the bindings, and the targeting keys
+ *   prefab      ×1   the circle (with its own script)
  * </pre>
  *
  * <p>⚠️ <b>A SECOND input context and a SECOND script, beside the withered's own.</b> Contexts are
@@ -124,12 +145,35 @@ public final class WitheredGasExample {
     /** What the plague holds on whoever has it — a tag anything else can read or block on. */
     public static final String PLAGUED_TAG = "state.plagued";
 
+    /** Aim a circle on the ground, then everything in it (doc 41 §17.10). */
+    public static final String BLAST_KEY = "key.keyboard.r";
+    /** While the circle is up: puts it down — the fire button of Unreal's third-person template. */
+    public static final String CONFIRM_KEY = "key.mouse.left";
+    /** While the circle is up: takes it away, having done nothing. */
+    public static final String CANCEL_KEY = "key.mouse.right";
+    /** Health each body in the circle takes. */
+    public static final float BLAST_DAMAGE = 3f;
+    /** The circle's radius, blocks. */
+    public static final float BLAST_RADIUS = 2.5f;
+    /** How far from the body the circle may go, blocks. */
+    public static final float BLAST_RANGE = 16f;
+    /**
+     * How wide a spot the circle needs — the ground trace's collision radius. It cannot go nearer the body than
+     * twice this, nor where no spot that wide is free: that is when it turns red.
+     */
+    public static final float BLAST_FOOTPRINT = 1f;
+    /** Where the aim starts: an empty object at the chest — Unreal's socket. */
+    public static final String AIM_ORIGIN = "AimOrigin";
+    /** An object carrying the targeting keys, switched on only while the circle is up. */
+    public static final String TARGETING_KEYS = "TargetingKeys";
+    /**
+     * Above the character's own contexts, so while the circle is up the two mouse buttons confirm and cancel
+     * rather than swing — Unreal's mapping context pushed at a higher priority for as long as the targeting lasts.
+     */
+    public static final int TARGETING_PRIORITY = 10;
+
     /** The body locked to the camera, as {@code /entitystudio_example withered} installs it. */
     public static final boolean ORIENT_TO_MOVEMENT = false;
-
-    private static final String RPC_STRIKE = "GasStrike";
-    private static final String RPC_CLEAVE = "GasCleave";
-    private static final String RPC_PLAGUE = "GasPlague";
 
     private WitheredGasExample() {
     }
@@ -139,6 +183,7 @@ public final class WitheredGasExample {
                         String strikeEffectRef, String cleaveEffectRef, String plagueEffectRef,
                         String strikeAbilityRef, String cleaveAbilityRef, String plagueAbilityRef,
                         String contextRef, String scriptRef,
+                        String blastEffectRef, String blastAbilityRef, ResourceLocation reticleRef,
                         WitheredExample.Installed character) {
     }
 
@@ -172,24 +217,60 @@ public final class WitheredGasExample {
                 AbilityCodec.write(AbilityDef.of("", areaGraph(plagueEffect,
                         character.skillsMontageRef(), PLAGUE_RADIUS))));
 
+        // the blast: what it takes, what it shows where it aims, and the ability
+        String blastEffect = writeAsset(EffectResource.INSTANCE, name + "Blast", instant(BLAST_DAMAGE));
+        String reticleScript = writeAsset(ScriptResource.INSTANCE, name + "ReticleScript", reticleScript());
+        ResourceLocation reticle = CharacterExample.writePrefab(name + "Reticle", reticle(name, reticleScript));
+        String blastAbility = writeAsset(AbilityResource.INSTANCE, name + "BlastAbility",
+                AbilityCodec.write(AbilityDef.of("", blastGraph(blastEffect, character.skillsMontageRef(), reticle))));
+
         String strikeAction = writeAsset(InputActionResource.INSTANCE, name + "StrikeKey",
                 new InputActionDef().valueType(InputValueType.BOOL));
         String cleaveAction = writeAsset(InputActionResource.INSTANCE, name + "CleaveKey",
                 new InputActionDef().valueType(InputValueType.BOOL));
         String plagueAction = writeAsset(InputActionResource.INSTANCE, name + "PlagueKey",
                 new InputActionDef().valueType(InputValueType.BOOL));
+        String blastAction = writeAsset(InputActionResource.INSTANCE, name + "BlastKey",
+                new InputActionDef().valueType(InputValueType.BOOL));
+        String confirmAction = writeAsset(InputActionResource.INSTANCE, name + "ConfirmTarget",
+                new InputActionDef().valueType(InputValueType.BOOL));
+        String cancelAction = writeAsset(InputActionResource.INSTANCE, name + "CancelTarget",
+                new InputActionDef().valueType(InputValueType.BOOL));
         String contextRef = writeAsset(InputContextResource.INSTANCE, name + "GasKeys",
-                keys(strikeAction, cleaveAction, plagueAction));
+                keys(strikeAction, cleaveAction, plagueAction, blastAction));
+        String targetingRef = writeAsset(InputContextResource.INSTANCE, name + "TargetingKeys",
+                targetingKeys(confirmAction, cancelAction));
         String scriptRef = writeAsset(ScriptResource.INSTANCE, name + "GasScript",
-                script(strikeAction, strikeAbility, cleaveAction, cleaveAbility,
-                        plagueAction, plagueAbility));
+                script(List.of(strikeAction, cleaveAction, plagueAction, blastAction),
+                        List.of(strikeAbility, cleaveAbility, plagueAbility, blastAbility),
+                        confirmAction, cancelAction));
 
-        addAbilityLayer(tree[0], List.of(strikeAbility, cleaveAbility, plagueAbility),
+        addAbilityLayer(tree[0], List.of(strikeAbility, cleaveAbility, plagueAbility, blastAbility),
                 contextRef, scriptRef);
+        addTargeting(tree[0], targetingRef);
         CharacterExample.writePrefab(name, tree[0]);
 
         return new Built(character.prefabRef(), strikeEffect, cleaveEffect, plagueEffect,
-                strikeAbility, cleaveAbility, plagueAbility, contextRef, scriptRef, character);
+                strikeAbility, cleaveAbility, plagueAbility, contextRef, scriptRef,
+                blastEffect, blastAbility, reticle, character);
+    }
+
+    /**
+     * <b>What aiming needs on the body</b>: where the aim starts — an empty object at the chest, which follows the
+     * body as it moves while aiming — and the targeting keys, carried by an object that is off until the circle is
+     * up (the blast turns it on and off, {@link #blastGraph}).
+     */
+    private static void addTargeting(ESObject root, String targetingRef) {
+        ESObject aim = new ESObject(AIM_ORIGIN);
+        aim.transform().localPosition(0f, 1.4f, 0f);
+        root.addChild(aim);
+
+        ESObject keys = new ESObject(TARGETING_KEYS);
+        InputContextComponent context = new InputContextComponent();
+        context.setContextRef(targetingRef);
+        keys.addComponent(context);
+        keys.setEnabled(false);
+        root.addChild(keys);
     }
 
     /**
@@ -360,47 +441,238 @@ public final class WitheredGasExample {
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
+    /**
+     * <b>Blast</b> — a circle aimed on the ground, then everything in it (doc 41 §17.10):
+     *
+     * <pre>
+     *   Activate → keys on → Wait Target Data (Ground Trace, the player confirms)
+     *     Valid Data → keys off → Commit → Play Montage and Wait
+     *                    (blended in) → Wait Target Data (Radius round where it landed, at once) → Apply Effect To Target
+     *                    (completed / interrupted) → End
+     *     Cancelled  → Cancel
+     *   On End → keys off
+     * </pre>
+     *
+     * <p>⚠️ <b>Both copies run it</b>, the player's and the server's, each doing its part: the player's puts the
+     * circle up, lets them aim and sends where they put it; the server's waits for that and is the one whose
+     * effect lands. The radius is worked out on both — Unreal's radius does its work on the server — so the
+     * player's copy only predicts it.
+     */
+    private static CompoundTag blastGraph(String effectRef, String montageRef, ResourceLocation reticle) {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+
+        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel keysObject = addNode(model, EsScriptNodes.GetObject.class, new Vector2f(0, 700));
+        setInputConstant(keysObject, "path", TARGETING_KEYS);
+        // the two mouse buttons confirm and cancel for as long as the circle is up
+        NodeModel keysOn = addNode(model, EsPrefabNodes.SetObjectEnabled.class, new Vector2f(260, 0));
+        wire(model, activate, "next", keysOn, "trigger");
+        wire(model, keysObject, "object", keysOn, "target");
+        setInputConstant(keysOn, "enabled", true);
+
+        NodeModel aimFrom = addNode(model, EsScriptNodes.GetObject.class, new Vector2f(260, 300));
+        setInputConstant(aimFrom, "path", AIM_ORIGIN);
+        NodeModel start = addNode(model, EsTargetDataNodes.MakeTargetingLocation.class, new Vector2f(520, 300));
+        setOption(start, "locationType", TargetingLocation.Kind.OBJECT);
+        wire(model, aimFrom, "object", start, "sourceObject");
+
+        NodeModel aim = addNode(model, EsAbilityTaskNodes.WaitTargetData.class, new Vector2f(780, 0));
+        setOption(aim, EsAbilityTaskNodes.CLASS_OPTION, TargetActorTypes.GROUND_TRACE);
+        setInputConstant(aim, "confirmationType", WaitTargetDataTask.ConfirmationType.USER_CONFIRMED);
+        setInputConstant(aim, "maxRange", BLAST_RANGE);
+        setInputConstant(aim, "collisionRadius", BLAST_FOOTPRINT);
+        setInputConstant(aim, "reticleClass", reticle.toString());
+        setInputConstant(aim, "reticleAoeScale", new Vector3f(BLAST_RADIUS, BLAST_RADIUS, BLAST_RADIUS));
+        wire(model, keysOn, "next", aim, "trigger");
+        wire(model, start, "location", aim, "startLocation");
+
+        // put down: the keys go back to the character, and the blast is paid for
+        NodeModel keysOff = addNode(model, EsPrefabNodes.SetObjectEnabled.class, new Vector2f(1100, -200));
+        wire(model, aim, "validData", keysOff, "trigger");
+        wire(model, keysObject, "object", keysOff, "target");
+        setInputConstant(keysOff, "enabled", false);
+        NodeModel commit = addNode(model, EsAbilityGraphNodes.Commit.class, new Vector2f(1360, -200));
+        wire(model, keysOff, "next", commit, "trigger");
+        NodeModel paid = addNode(model, BranchNode.class, new Vector2f(1620, -200));
+        wire(model, commit, "next", paid, "in");
+        wire(model, commit, "committed", paid, "cond");
+
+        NodeModel play = addNode(model, EsAbilityTaskNodes.PlayMontageAndWait.class, new Vector2f(1880, -200));
+        setInputConstant(play, EsMontageNodes.MONTAGE_PIN, montageRef);
+        wire(model, paid, "trueExec", play, "trigger");
+
+        // ⚠️ Round where it was put down, not round the body: the point the player's copy sent, read off the data
+        NodeModel landed = addNode(model, EsTargetDataNodes.Get.class, new Vector2f(1880, 200));
+        wire(model, aim, "data", landed, "targetData");
+        NodeModel centre = addNode(model, EsTargetDataNodes.MakeTargetingLocation.class, new Vector2f(2140, 200));
+        wire(model, landed, "endPoint", centre, "literalPosition");
+        // everyone but the one casting it — Unreal's radius counts its caster unless told not to
+        NodeModel notSelf = addNode(model, EsTargetDataNodes.MakeFilter.class, new Vector2f(2140, 480));
+        setOption(notSelf, "selfFilter", TargetDataFilter.Self.NO_SELF);
+        NodeModel around = addNode(model, EsAbilityTaskNodes.WaitTargetData.class, new Vector2f(2400, -200));
+        setOption(around, EsAbilityTaskNodes.CLASS_OPTION, TargetActorTypes.RADIUS);
+        setInputConstant(around, "confirmationType", WaitTargetDataTask.ConfirmationType.INSTANT);
+        setInputConstant(around, "radius", BLAST_RADIUS);
+        wire(model, play, "onBlendedIn", around, "trigger");
+        wire(model, centre, "location", around, "startLocation");
+        wire(model, notSelf, "filter", around, "filter");
+
+        NodeModel apply = addNode(model, EsAbilityGraphNodes.ApplyEffectToTarget.class, new Vector2f(2720, -200));
+        setInputConstant(apply, EsEffectNodes.EFFECT_PIN, effectRef);
+        wire(model, around, "validData", apply, "trigger");
+        wire(model, around, "data", apply, "targetData");
+
+        NodeModel end = addNode(model, EsAbilityGraphNodes.EndSelf.class, new Vector2f(2400, 100));
+        wire(model, play, "onCompleted", end, "trigger");
+        wire(model, play, "onInterrupted", end, "trigger");
+        wire(model, paid, "falseExec", end, "trigger");
+
+        // taken away: nothing happens, and the ability says it was cancelled
+        NodeModel cancel = addNode(model, EsAbilityGraphNodes.CancelSelf.class, new Vector2f(1100, 150));
+        wire(model, aim, "cancelled", cancel, "trigger");
+
+        // ⚠️ However it ends, the keys go back — an ability cancelled from outside never reaches the pins above
+        NodeModel ended = addNode(model, EsAbilityGraphNodes.OnEnd.class, new Vector2f(0, 900));
+        NodeModel keysBack = addNode(model, EsPrefabNodes.SetObjectEnabled.class, new Vector2f(260, 900));
+        wire(model, ended, "next", keysBack, "trigger");
+        wire(model, keysObject, "object", keysBack, "target");
+        setInputConstant(keysBack, "enabled", false);
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    // ---- the reticle: what the circle looks like, and how it answers ----------------------------
+
+    /**
+     * <b>The circle the blast shows where it aims</b> — a prefab with {@link WorldReticleComponent} on it, which
+     * is what Unreal's {@code ReticleClass} names: a disc lying on the ground, green (it starts where it can go,
+     * as Unreal's reticle starts valid), scaled and coloured by its script.
+     */
+    private static ESObject reticle(String name, String scriptRef) {
+        ESObject root = new ESObject(name + "Reticle");
+        root.addComponent(new WorldReticleComponent());
+        // the canvas turned from standing to lying face up, a hair above the ground so the ground does not cut it
+        root.transform().localPosition(0f, 0.05f, 0f);
+        root.transform().localRotation(new org.joml.Quaternionf().rotationX((float) Math.toRadians(-90)));
+        WorldUIComponent disc = new WorldUIComponent();
+        disc.setTemplate(AssetRef.of(TARGET_CIRCLE));
+        // 64 pixels at 32 to the block: two blocks across, a radius of one — the script scales it to the blast's
+        disc.setDrawSize(64, 64);
+        disc.setPixelsPerBlock(32f);
+        disc.setPivot(0.5f, 0.5f);
+        disc.setFacing(WorldUIFacing.COMPONENT);
+        disc.setBlendMode(WorldUIBlendMode.TRANSPARENT);
+        disc.setTwoSided(true);
+        disc.setTintColorAndOpacity(argb(VALID_TINT));
+        root.addComponent(disc);
+        ScriptComponent script = new ScriptComponent();
+        script.setScriptRef(scriptRef);
+        root.addComponent(script);
+        return root;
+    }
+
+    /** The built-in disc a reticle's World UI shows, white so the tint is its colour. */
+    private static final String TARGET_CIRCLE = "entitystudio:target_circle";
+    private static final Vector4f VALID_TINT = new Vector4f(0.35f, 1f, 0.35f, 0.9f);
+    private static final Vector4f INVALID_TINT = new Vector4f(1f, 0.3f, 0.3f, 0.9f);
+    /** The circle's tint where it can go, as the World UI holds it. */
+    public static final int VALID_TINT_ARGB = argb(VALID_TINT);
+    /** And where it cannot. */
+    public static final int INVALID_TINT_ARGB = argb(INVALID_TINT);
+
+    /**
+     * The reticle's script — two of the events Unreal's reticle Blueprint implements:
+     *
+     * <pre>
+     *   On Parameters Initialized (AOE scale) → Set Local Scale
+     *   On Valid Target Changed (valid)       → green / red
+     * </pre>
+     */
+    private static CompoundTag reticleScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+
+        NodeModel initialized = addNode(model, EsReticleNodes.OnParametersInitialized.class, new Vector2f(0, 0));
+        NodeModel size = addNode(model, EsPrefabNodes.SetLocalScale.class, new Vector2f(300, 0));
+        wire(model, initialized, "next", size, "trigger");
+        wire(model, initialized, "aoeScale", size, "scale");
+
+        NodeModel changed = addNode(model, EsReticleNodes.OnValidTargetChanged.class, new Vector2f(0, 300));
+        NodeModel which = addNode(model, BranchNode.class, new Vector2f(300, 300));
+        wire(model, changed, "next", which, "in");
+        wire(model, changed, "valid", which, "cond");
+        NodeModel green = addNode(model, EsWorldUINodes.SetTintColorAndOpacity.class, new Vector2f(600, 200));
+        setInputConstant(green, "color", new Vector4f(VALID_TINT));
+        wire(model, which, "trueExec", green, "trigger");
+        NodeModel red = addNode(model, EsWorldUINodes.SetTintColorAndOpacity.class, new Vector2f(600, 420));
+        setInputConstant(red, "color", new Vector4f(INVALID_TINT));
+        wire(model, which, "falseExec", red, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    private static int argb(Vector4f c) {
+        return channel(c.w) << 24 | channel(c.x) << 16 | channel(c.y) << 8 | channel(c.z);
+    }
+
+    private static int channel(float value) {
+        return Math.round(Math.max(0f, Math.min(1f, value)) * 255f);
+    }
+
     // ---- the keys ---------------------------------------------------------------------------
 
-    private static InputContextDef keys(String strike, String cleave, String plague) {
+    private static InputContextDef keys(String strike, String cleave, String plague, String blast) {
         InputContextDef context = new InputContextDef();
         context.bind(new InputBinding(KeySpec.raw(STRIKE_KEY), new InputMappingDef(strike)));
         context.bind(new InputBinding(KeySpec.raw(CLEAVE_KEY), new InputMappingDef(cleave)));
         context.bind(new InputBinding(KeySpec.raw(PLAGUE_KEY), new InputMappingDef(plague)));
+        context.bind(new InputBinding(KeySpec.raw(BLAST_KEY), new InputMappingDef(blast)));
         return context;
     }
 
     /**
-     * Three keys, three server requests, three abilities — the same two blocks each.
-     *
-     * <p>⚠️ The request goes to the server because abilities are the server's: an ability activated
-     * on a client would spend a cost and apply effects that only one machine believes in.
+     * <b>The targeting keys</b>: the two mouse buttons, above the character's own — so while this is on they
+     * confirm and cancel and do not swing — and nothing of Minecraft's on them either.
      */
-    private static CompoundTag script(String strikeAction, String strikeAbility,
-                                      String cleaveAction, String cleaveAbility,
-                                      String plagueAction, String plagueAbility) {
-        EsScriptGraph graph = new EsScriptGraph();
-        CustomGraphModelImpl model = graph.graphModel;
-        chain(model, strikeAction, strikeAbility, RPC_STRIKE, 0f);
-        chain(model, cleaveAction, cleaveAbility, RPC_CLEAVE, 640f);
-        chain(model, plagueAction, plagueAbility, RPC_PLAGUE, 1280f);
-        return model.serializeNBT(Platform.getFrozenRegistry());
+    private static InputContextDef targetingKeys(String confirm, String cancel) {
+        InputContextDef context = new InputContextDef().priority(TARGETING_PRIORITY)
+                .suppressing(VanillaInteraction.BREAK_BLOCK, VanillaInteraction.ATTACK_ENTITY,
+                        VanillaInteraction.SWING_AT_NOTHING, VanillaInteraction.USE_BLOCK,
+                        VanillaInteraction.INTERACT_ENTITY, VanillaInteraction.USE_ITEM);
+        context.bind(new InputBinding(KeySpec.raw(CONFIRM_KEY), new InputMappingDef(confirm)));
+        context.bind(new InputBinding(KeySpec.raw(CANCEL_KEY), new InputMappingDef(cancel)));
+        return context;
     }
 
-    private static void chain(CustomGraphModelImpl model, String actionRef, String abilityRef,
-                              String rpc, float y) {
-        // ⚠️ The entry before its caller: a call node's argument pins ARE the entry's declaration.
-        NodeModel entry = addNode(model, EsScriptNodes.ServerRpc.class, new Vector2f(0, y + 300));
-        setOption(entry, "name", rpc);
-
-        NodeModel key = addNode(model, EsInputNodes.InputActionEvent.class, new Vector2f(0, y));
-        setOption(key, EsInputNodes.ACTION_OPTION, actionRef);
-        NodeModel ask = addNode(model, EsScriptNodes.CallServerRpc.class, new Vector2f(360, y));
-        setOption(ask, "name", rpc);
-        wire(model, key, "started", ask, "trigger");
-
-        NodeModel activate = addNode(model, EsAbilityNodes.ActivateAbility.class, new Vector2f(360, y + 300));
-        setInputConstant(activate, EsAbilityNodes.ABILITY_PIN, abilityRef);
-        wire(model, entry, "next", activate, "trigger");
+    /**
+     * <b>A key, an ability — activated where the key was pressed</b>, as Unreal's are: the player's copy runs it at
+     * once and asks the server to run it too (doc 41 §17.10.2). And the targeting keys: {@code Input Confirm} and
+     * {@code Input Cancel}, which whatever is waiting on the player's confirm hears.
+     *
+     * <p>⚠️ It used to ask the server with an RPC and let the server activate it. That still works — the server
+     * hands a player's own ability back to their client — but it is a round trip before anything happens, and
+     * nothing is predicted.
+     */
+    private static CompoundTag script(List<String> actions, List<String> abilities, String confirmAction,
+                                      String cancelAction) {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        for (int i = 0; i < actions.size(); i++) {
+            float y = i * 320f;
+            NodeModel key = addNode(model, EsInputNodes.InputActionEvent.class, new Vector2f(0, y));
+            setOption(key, EsInputNodes.ACTION_OPTION, actions.get(i));
+            NodeModel activate = addNode(model, EsAbilityNodes.ActivateAbility.class, new Vector2f(360, y));
+            setInputConstant(activate, EsAbilityNodes.ABILITY_PIN, abilities.get(i));
+            wire(model, key, "started", activate, "trigger");
+        }
+        float y = actions.size() * 320f;
+        NodeModel confirmKey = addNode(model, EsInputNodes.InputActionEvent.class, new Vector2f(0, y));
+        setOption(confirmKey, EsInputNodes.ACTION_OPTION, confirmAction);
+        NodeModel confirm = addNode(model, EsAbilityNodes.InputConfirm.class, new Vector2f(360, y));
+        wire(model, confirmKey, "started", confirm, "trigger");
+        NodeModel cancelKey = addNode(model, EsInputNodes.InputActionEvent.class, new Vector2f(0, y + 320));
+        setOption(cancelKey, EsInputNodes.ACTION_OPTION, cancelAction);
+        NodeModel cancel = addNode(model, EsAbilityNodes.InputCancel.class, new Vector2f(360, y + 320));
+        wire(model, cancelKey, "started", cancel, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
     }
 }
