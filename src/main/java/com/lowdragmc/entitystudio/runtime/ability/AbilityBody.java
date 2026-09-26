@@ -69,6 +69,14 @@ public interface AbilityBody {
     default void onCommitExecute(AbilityActivation run) {
     }
 
+    /** A task began waiting on the player's confirm — see {@link GameplayAbility#onWaitingForConfirmInputBegin}. */
+    default void onWaitingForConfirmInputBegin(AbilityActivation run) {
+    }
+
+    /** And stopped. */
+    default void onWaitingForConfirmInputEnd(AbilityActivation run) {
+    }
+
     /**
      * Delivers a named event to this ability's own handler.
      *

@@ -47,15 +47,32 @@ public class MpAbilityNetScenario implements MPScenario {
     public static final String PREDICTED = "esmp:net_predicted";
     public static final String SERVER_INITIATED = "esmp:net_server_initiated";
     public static final String GATED = "esmp:net_gated";
+    /** Waits for the player's confirm at once, and ends on it — on both copies. */
+    public static final String CONFIRMER = "esmp:net_confirmer";
     /** What {@link EsMpFixtures#ABILITY_NET} grants. */
-    public static final List<String> ABILITIES = List.of(PREDICTED, SERVER_INITIATED, GATED);
+    public static final List<String> ABILITIES = List.of(PREDICTED, SERVER_INITIATED, GATED, CONFIRMER);
     /** Held only on the server's copy (a loose tag is never sent), so only the server refuses {@link #GATED}. */
     private static final String STUNNED = "state.stunned";
 
     /** This process's readings — each side reads its own. */
     private static final AtomicInteger ENDS = new AtomicInteger();
     private static final AtomicInteger CANCELLED_ENDS = new AtomicInteger();
+    private static final AtomicInteger CONFIRMS = new AtomicInteger();
     private static volatile String lastEndMode = "";
+
+    /** Waits for the player's confirm, ends on it; a cancel cancels. */
+    private static final class Confirmer implements GameplayAbility {
+        @Override
+        public void onActivate(AbilityActivation run) {
+            run.beginTask(java.util.UUID.randomUUID(),
+                    new com.lowdragmc.entitystudio.runtime.ability.tasks.WaitConfirmCancelTask(run,
+                            () -> {
+                                CONFIRMS.incrementAndGet();
+                                run.end(false);
+                            },
+                            () -> run.end(true)));
+        }
+    }
 
     /** One that runs until something ends it, and remembers how its last run stood when it did. */
     private static final class Waiting implements GameplayAbility {
@@ -81,6 +98,7 @@ public class MpAbilityNetScenario implements MPScenario {
         GameplayAbilities.define(GATED, AbilitySettings.of(null,
                 new GameplayTagRequirements(GameplayTagContainer.EMPTY, GameplayTagContainer.parse(STUNNED), null),
                 null, null, null, "", ""), Waiting::new);
+        GameplayAbilities.define(CONFIRMER, Confirmer::new);
     }
 
     @Override
@@ -216,6 +234,25 @@ public class MpAbilityNetScenario implements MPScenario {
         s.client(EsMpStage.DRIVER, "and the owner's run ends", b -> b
                 .timeoutMs(10_000)
                 .waitUntil("it stops", ctx -> !ownSystem(ctx).abilityNamed(PREDICTED).isActive()));
+
+        // ---- the player's confirm reaches the server's wait ----
+        s.server("clear the server's confirms", sc -> CONFIRMS.set(0));
+        s.client(EsMpStage.DRIVER, "the owner starts one that waits for a confirm", b -> b
+                .step("press", ctx -> {
+                    CONFIRMS.set(0);
+                    ctx.check("it started", ownSystem(ctx).tryActivateAbility(handle(ctx, CONFIRMER)));
+                })
+                .check("and waits on the player's confirm", ctx -> ownSystem(ctx).isGenericConfirmBound()));
+        s.serverWaitUntil("the server's run waits for the player", sc -> {
+            AbilityActivation run = serverRun(sc, CONFIRMER);
+            return run != null && serverSpec(sc, CONFIRMER).isActive();
+        });
+        s.client(EsMpStage.DRIVER, "the player confirms", b -> b
+                .step("confirm", ctx -> ownSystem(ctx).inputConfirm())
+                .check("heard here, and the run ended", ctx -> CONFIRMS.get() == 1
+                        && !ownSystem(ctx).abilityNamed(CONFIRMER).isActive()));
+        s.serverWaitUntil("the server's wait heard it and its run ended", sc ->
+                CONFIRMS.get() == 1 && !serverSpec(sc, CONFIRMER).isActive());
 
         s.teardownServer("unmount", sc -> EsMpStage.unmount(sc, EsMpFixtures.MOUNT));
     }

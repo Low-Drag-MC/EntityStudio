@@ -498,7 +498,23 @@ public final class AbilityActivation implements LatentHost {
         if (previous != null) {
             previous.cancel();
         }
+        task.activate();
         return true;
+    }
+
+    /**
+     * A task has started waiting on the player's confirm or cancel — Unreal's
+     * {@code OnWaitingForConfirmInputBegin}, told to a Java ability ({@link GameplayAbility#onWaitingForConfirmInputBegin}).
+     */
+    public void onWaitingForConfirmInputBegin() {
+        if (!ended) {
+            body.onWaitingForConfirmInputBegin(this);
+        }
+    }
+
+    /** And stopped — Unreal's {@code OnWaitingForConfirmInputEnd}. */
+    public void onWaitingForConfirmInputEnd() {
+        body.onWaitingForConfirmInputEnd(this);
     }
 
     /** Ends the task {@code node} started, if it is still running. What a task calls when it fires. */

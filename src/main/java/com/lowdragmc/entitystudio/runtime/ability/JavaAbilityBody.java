@@ -44,6 +44,16 @@ public final class JavaAbilityBody implements AbilityBody {
     }
 
     @Override
+    public void onWaitingForConfirmInputBegin(AbilityActivation run) {
+        ability.onWaitingForConfirmInputBegin(run);
+    }
+
+    @Override
+    public void onWaitingForConfirmInputEnd(AbilityActivation run) {
+        ability.onWaitingForConfirmInputEnd(run);
+    }
+
+    @Override
     public boolean onEvent(AbilityActivation run, String name, Map<String, Object> args) {
         return run.isRunnable() && ability.onEvent(run, name, args);
     }

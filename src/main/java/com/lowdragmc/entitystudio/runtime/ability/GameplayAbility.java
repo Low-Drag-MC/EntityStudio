@@ -65,6 +65,17 @@ public interface GameplayAbility {
     }
 
     /**
+     * A task of this run began waiting on the player's confirm or cancel ({@code Wait Confirm Cancel}) —
+     * Unreal's {@code OnWaitingForConfirmInputBegin}, the moment a HUD shows "click to confirm".
+     */
+    default void onWaitingForConfirmInputBegin(AbilityActivation run) {
+    }
+
+    /** It stopped waiting — Unreal's {@code OnWaitingForConfirmInputEnd}. */
+    default void onWaitingForConfirmInputEnd(AbilityActivation run) {
+    }
+
+    /**
      * Something the ability was waiting on came back — a montage callback, a gameplay event.
      *
      * <p>⚠️ The graph's equivalent is a latent node resuming. A Java ability that parks a timer with

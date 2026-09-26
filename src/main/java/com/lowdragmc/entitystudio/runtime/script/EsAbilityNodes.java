@@ -175,4 +175,51 @@ public final class EsAbilityNodes {
             ctx.setOutput("granted", spec != null);
         }
     }
+
+    /**
+     * <b>Input Confirm</b> — Unreal's {@code InputConfirm}: tells whatever on the body is waiting on the
+     * player's confirm (a {@code Wait Confirm Cancel}, a target actor waiting to be confirmed) — once, then
+     * it is forgotten. What a script calls from the key it chose for confirming.
+     */
+    @NodeAttribute(name = "es_input_confirm", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class InputConfirm extends AnnotatedNode {
+        @ExecInputPort
+        public TypeHandles.ExecutionFlow trigger;
+        @ExecOutputPort
+        public TypeHandles.ExecutionFlow next;
+        /** Whose; unwired, the script's own body. */
+        @InputPort
+        public ESTarget target;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            AbilitySystemComponent system = ScriptTargets.abilitySystem(
+                    ctx, EsScriptEnv.contextOf(ctx), "Input Confirm");
+            if (system != null) {
+                system.inputConfirm();
+            }
+            ctx.flow("next");
+        }
+    }
+
+    /** <b>Input Cancel</b> — Unreal's {@code InputCancel}: the cancel half of {@link InputConfirm}. */
+    @NodeAttribute(name = "es_input_cancel", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class InputCancel extends AnnotatedNode {
+        @ExecInputPort
+        public TypeHandles.ExecutionFlow trigger;
+        @ExecOutputPort
+        public TypeHandles.ExecutionFlow next;
+        @InputPort
+        public ESTarget target;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            AbilitySystemComponent system = ScriptTargets.abilitySystem(
+                    ctx, EsScriptEnv.contextOf(ctx), "Input Cancel");
+            if (system != null) {
+                system.inputCancel();
+            }
+            ctx.flow("next");
+        }
+    }
 }

@@ -1596,6 +1596,8 @@ public class AbilitySystemComponent extends ESComponent
      * entries by then, and running them twice is what a single method would do.
      */
     void onActivationEnded(AbilityActivation activation) {
+        // Unreal's ClearAbilityReplicatedDataCache in EndAbility: what was sent about this run goes with it
+        abilityTargetDataMap.remove(new CacheKey(activation.spec().handle(), activation.activationKey()));
         finish(activation.spec().handle());
     }
 
@@ -2321,6 +2323,8 @@ public class AbilitySystemComponent extends ESComponent
             rpc(CLIENT_ACTIVATE_FAILED, handle, key.current());
             return;
         }
+        // "Consume any pending target info, to clear out cancels from old executions"
+        consumeAllReplicatedData(handle, key);
         try (ScopedPredictionWindow ignored = ScopedPredictionWindow.server(this, key)) {
             if (!internalTryActivateAbility(handle, key, event)) {
                 rpc(CLIENT_ACTIVATE_FAILED, handle, key.current());
@@ -2513,6 +2517,380 @@ public class AbilitySystemComponent extends ESComponent
         remoteEndOrCancelAbility(handle, activationKey, true);
     }
 
+    // -- what a client sends about a run: target data, confirm / cancel, generic signals (doc 41 §17.10 G) --
+
+    static final String SERVER_SET_REPLICATED_TARGET_DATA = "server_set_replicated_target_data";
+    static final String SERVER_SET_REPLICATED_TARGET_DATA_CANCELLED = "server_set_replicated_target_data_cancelled";
+    static final String SERVER_SET_REPLICATED_EVENT = "server_set_replicated_event";
+    static final String SERVER_SET_REPLICATED_EVENT_WITH_PAYLOAD = "server_set_replicated_event_with_payload";
+    static final String CLIENT_SET_REPLICATED_EVENT = "client_set_replicated_event";
+
+    /** One run's cache is named by its grant and the key it was started under — Unreal's {@code FGameplayAbilitySpecHandleAndPredictionKey}. */
+    private record CacheKey(int handle, PredictionKey key) {
+    }
+
+    private final Map<CacheKey, AbilityReplicatedDataCache> abilityTargetDataMap = new HashMap<>(0);
+
+    /** What {@link #callOrAddReplicatedDelegate} did: ran it at once, or registered it (and how to take it back). */
+    public record Registration(boolean calledNow, Runnable remove) {
+    }
+
+    private AbilityReplicatedDataCache findOrAdd(int handle, PredictionKey key) {
+        return abilityTargetDataMap.computeIfAbsent(new CacheKey(handle, key), k -> new AbilityReplicatedDataCache());
+    }
+
+    /** The cache of one run, or null when nothing was ever sent or waited on for it. */
+    @Nullable
+    public AbilityReplicatedDataCache replicatedData(int handle, PredictionKey key) {
+        return abilityTargetDataMap.get(new CacheKey(handle, key));
+    }
+
+    /**
+     * ⚠️⚠️ <b>Whether a message about this run should be kept at all</b> — ours, not Unreal's. Unreal files
+     * whatever arrives under its (grant, key) and deletes the entry only when that run ends
+     * ({@code ClearAbilityReplicatedDataCache}), so a message arriving <i>after</i> the run ended — or for a
+     * run the server refused — makes an entry nothing will ever delete. A run the message can belong to is
+     * one running now under that key.
+     */
+    private boolean isRunningUnder(int handle, PredictionKey key) {
+        AbilityActivation run = activations.get(handle);
+        return run != null && !run.hasEnded() && run.activationKey().equals(key);
+    }
+
+    /** Unreal's {@code ConsumeAllReplicatedData}: forget what was sent for the run, keep who waits. */
+    public void consumeAllReplicatedData(int handle, PredictionKey key) {
+        AbilityReplicatedDataCache cache = replicatedData(handle, key);
+        if (cache != null) {
+            cache.reset();
+        }
+    }
+
+    /** Unreal's {@code ConsumeClientReplicatedTargetData}: the data and its confirm / cancel, not the signals. */
+    public void consumeClientReplicatedTargetData(int handle, PredictionKey key) {
+        AbilityReplicatedDataCache cache = replicatedData(handle, key);
+        if (cache != null) {
+            cache.targetData = TargetDataHandle.EMPTY;
+            cache.targetConfirmed = false;
+            cache.targetCancelled = false;
+        }
+    }
+
+    /** Unreal's {@code ConsumeGenericReplicatedEvent}: one signal is taken, so a later wait does not see it again. */
+    public void consumeGenericReplicatedEvent(GenericReplicatedEvent type, int handle, PredictionKey key) {
+        AbilityReplicatedDataCache cache = replicatedData(handle, key);
+        if (cache != null) {
+            cache.event(type).triggered = false;
+        }
+    }
+
+    /** Unreal's {@code GetReplicatedDataOfGenericReplicatedEvent}: whether the signal came, and its payload. */
+    @Nullable
+    public AbilityReplicatedDataCache.ReplicatedEvent replicatedEvent(GenericReplicatedEvent type, int handle,
+                                                                       PredictionKey key) {
+        AbilityReplicatedDataCache cache = replicatedData(handle, key);
+        return cache == null ? null : cache.event(type);
+    }
+
+    /** Unreal's {@code CancelAbilityTargetData}: the data is dropped and whoever waits is told it was cancelled. */
+    public void cancelAbilityTargetData(int handle, PredictionKey key) {
+        AbilityReplicatedDataCache cache = replicatedData(handle, key);
+        if (cache != null) {
+            cache.reset();
+            List.copyOf(cache.targetCancelledListeners).forEach(Runnable::run);
+        }
+    }
+
+    /** Hears the run's target data arrive — Unreal's {@code AbilityTargetDataSetDelegate}. */
+    public Runnable addTargetDataSetListener(int handle, PredictionKey key,
+                                             java.util.function.BiConsumer<TargetDataHandle, GameplayTag> listener) {
+        AbilityReplicatedDataCache cache = findOrAdd(handle, key);
+        cache.targetSetListeners.add(listener);
+        return () -> cache.targetSetListeners.remove(listener);
+    }
+
+    /** Hears the run's targeting cancelled — Unreal's {@code AbilityTargetDataCancelledDelegate}. */
+    public Runnable addTargetDataCancelledListener(int handle, PredictionKey key, Runnable listener) {
+        AbilityReplicatedDataCache cache = findOrAdd(handle, key);
+        cache.targetCancelledListeners.add(listener);
+        return () -> cache.targetCancelledListeners.remove(listener);
+    }
+
+    /** Hears one signal about the run — Unreal's {@code AbilityReplicatedEventDelegate}. */
+    public Runnable addReplicatedEventListener(GenericReplicatedEvent type, int handle, PredictionKey key,
+                                               Runnable listener) {
+        AbilityReplicatedDataCache.ReplicatedEvent event = findOrAdd(handle, key).event(type);
+        event.listeners.add(listener);
+        return () -> event.listeners.remove(listener);
+    }
+
+    /**
+     * <b>The target data already here, told now</b> — Unreal's {@code CallReplicatedTargetDataDelegatesIfSet}:
+     * a task registering after the data arrived still gets it, under the key it came with — installed as
+     * the window's, and ⚠️ not acknowledged a second time.
+     *
+     * @return whether anything was told
+     */
+    public boolean callReplicatedTargetDataDelegatesIfSet(int handle, PredictionKey key) {
+        AbilityReplicatedDataCache cache = replicatedData(handle, key);
+        if (cache == null) {
+            return false;
+        }
+        try (ScopedPredictionWindow ignored = ScopedPredictionWindow.server(this, cache.predictionKey, false)) {
+            if (cache.targetConfirmed) {
+                TargetDataHandle data = cache.targetData;
+                GameplayTag tag = cache.applicationTag;
+                List.copyOf(cache.targetSetListeners).forEach(listener -> listener.accept(data, tag));
+                return true;
+            }
+            if (cache.targetCancelled) {
+                List.copyOf(cache.targetCancelledListeners).forEach(Runnable::run);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Unreal's {@code CallReplicatedEventDelegateIfSet}: one signal that already came, told now. */
+    public boolean callReplicatedEventDelegateIfSet(GenericReplicatedEvent type, int handle, PredictionKey key) {
+        AbilityReplicatedDataCache cache = replicatedData(handle, key);
+        if (cache == null || !cache.event(type).triggered) {
+            return false;
+        }
+        try (ScopedPredictionWindow ignored = ScopedPredictionWindow.server(this, cache.predictionKey, false)) {
+            List.copyOf(cache.event(type).listeners).forEach(Runnable::run);
+        }
+        return true;
+    }
+
+    /** Unreal's {@code CallAllReplicatedDelegatesIfSet}: the data or its cancel, then every signal that came. */
+    public void callAllReplicatedDelegatesIfSet(int handle, PredictionKey key) {
+        AbilityReplicatedDataCache cache = replicatedData(handle, key);
+        if (cache == null) {
+            return;
+        }
+        try (ScopedPredictionWindow ignored = ScopedPredictionWindow.server(this, cache.predictionKey, false)) {
+            if (cache.targetConfirmed) {
+                TargetDataHandle data = cache.targetData;
+                GameplayTag tag = cache.applicationTag;
+                List.copyOf(cache.targetSetListeners).forEach(listener -> listener.accept(data, tag));
+            } else if (cache.targetCancelled) {
+                List.copyOf(cache.targetCancelledListeners).forEach(Runnable::run);
+            }
+            for (AbilityReplicatedDataCache.ReplicatedEvent event : cache.genericEvents) {
+                if (event.triggered) {
+                    List.copyOf(event.listeners).forEach(Runnable::run);
+                }
+            }
+        }
+    }
+
+    /**
+     * <b>Runs {@code listener} now if the signal already came, or waits for it</b> — Unreal's
+     * {@code CallOrAddReplicatedDelegate}. What a server-side wait on a client's confirm is made of.
+     */
+    public Registration callOrAddReplicatedDelegate(GenericReplicatedEvent type, int handle, PredictionKey key,
+                                                    Runnable listener) {
+        AbilityReplicatedDataCache cache = findOrAdd(handle, key);
+        if (cache.event(type).triggered) {
+            try (ScopedPredictionWindow ignored = ScopedPredictionWindow.server(this, cache.predictionKey, false)) {
+                listener.run();
+            }
+            return new Registration(true, () -> {
+            });
+        }
+        cache.event(type).listeners.add(listener);
+        return new Registration(false, () -> cache.event(type).listeners.remove(listener));
+    }
+
+    /**
+     * <b>A signal about a run, recorded and told</b> — Unreal's {@code InvokeReplicatedEvent}: marked as
+     * come (so a wait that registers later still sees it), under the key it was sent with.
+     *
+     * @return whether anybody was waiting
+     */
+    public boolean invokeReplicatedEvent(GenericReplicatedEvent type, int handle, PredictionKey key,
+                                         PredictionKey currentKey) {
+        return invokeReplicatedEventWithPayload(type, handle, key, currentKey, null);
+    }
+
+    /** The same carrying a vector — Unreal's {@code InvokeReplicatedEventWithPayload}. */
+    public boolean invokeReplicatedEventWithPayload(GenericReplicatedEvent type, int handle, PredictionKey key,
+                                                    PredictionKey currentKey, @Nullable org.joml.Vector3f payload) {
+        AbilityReplicatedDataCache cache = findOrAdd(handle, key);
+        AbilityReplicatedDataCache.ReplicatedEvent event = cache.event(type);
+        event.triggered = true;
+        if (payload != null) {
+            event.vectorPayload.set(payload);
+        }
+        cache.predictionKey = currentKey;
+        if (event.listeners.isEmpty()) {
+            return false;
+        }
+        List.copyOf(event.listeners).forEach(Runnable::run);
+        return true;
+    }
+
+    /**
+     * <b>A client's aim arrives</b> — Unreal's {@code ServerSetReplicatedTargetData_Implementation}
+     * ({@code AbilitySystemComponent_Abilities.cpp:3978–4004}): under the key the client made for it, the
+     * data replaces whatever was there (the last sent wins), is marked confirmed, and whoever waits is told.
+     */
+    public void serverSetReplicatedTargetData(int handle, PredictionKey key, TargetDataHandle data,
+                                              GameplayTag applicationTag, PredictionKey currentKey) {
+        try (ScopedPredictionWindow ignored = ScopedPredictionWindow.server(this, currentKey)) {
+            if (!isRunningUnder(handle, key)) {
+                return;
+            }
+            AbilityReplicatedDataCache cache = findOrAdd(handle, key);
+            cache.targetData = data == null ? TargetDataHandle.EMPTY : data;
+            cache.applicationTag = applicationTag == null ? GameplayTag.NONE : applicationTag;
+            cache.targetConfirmed = true;
+            cache.targetCancelled = false;
+            cache.predictionKey = currentKey;
+            TargetDataHandle sent = cache.targetData;
+            GameplayTag tag = cache.applicationTag;
+            List.copyOf(cache.targetSetListeners).forEach(listener -> listener.accept(sent, tag));
+        }
+    }
+
+    /**
+     * <b>A client cancelled its aim</b> — Unreal's {@code ServerSetReplicatedTargetDataCancelled_Implementation}:
+     * everything sent for the run is dropped, the cancel is marked, and whoever waits is told.
+     */
+    public void serverSetReplicatedTargetDataCancelled(int handle, PredictionKey key, PredictionKey currentKey) {
+        try (ScopedPredictionWindow ignored = ScopedPredictionWindow.server(this, currentKey)) {
+            if (!isRunningUnder(handle, key)) {
+                return;
+            }
+            AbilityReplicatedDataCache cache = findOrAdd(handle, key);
+            cache.reset();
+            cache.targetCancelled = true;
+            cache.predictionKey = currentKey;
+            List.copyOf(cache.targetCancelledListeners).forEach(Runnable::run);
+        }
+    }
+
+    /** Unreal's {@code ServerSetReplicatedEvent_Implementation}: a client's signal, under its key. */
+    public void serverSetReplicatedEvent(GenericReplicatedEvent type, int handle, PredictionKey key,
+                                         PredictionKey currentKey) {
+        serverSetReplicatedEventWithPayload(type, handle, key, currentKey, null);
+    }
+
+    /** Unreal's {@code ServerSetReplicatedEventWithPayload_Implementation}. */
+    public void serverSetReplicatedEventWithPayload(GenericReplicatedEvent type, int handle, PredictionKey key,
+                                                    PredictionKey currentKey, @Nullable org.joml.Vector3f payload) {
+        try (ScopedPredictionWindow ignored = ScopedPredictionWindow.server(this, currentKey)) {
+            if (isRunningUnder(handle, key)) {
+                invokeReplicatedEventWithPayload(type, handle, key, currentKey, payload);
+            }
+        }
+    }
+
+    /** Unreal's {@code ClientSetReplicatedEvent_Implementation}: the server's signal, under this client's key in force. */
+    public void clientSetReplicatedEvent(GenericReplicatedEvent type, int handle, PredictionKey key) {
+        if (isRunningUnder(handle, key)) {
+            invokeReplicatedEvent(type, handle, key, scopedPredictionKey);
+        }
+    }
+
+    /**
+     * Sends this client's aim for the run up — Unreal's {@code CallServerSetReplicatedTargetData}: what
+     * {@code Wait Target Data} does with what the player picked, under the key of the window it opened.
+     */
+    public void sendServerSetReplicatedTargetData(int handle, PredictionKey key, TargetDataHandle data,
+                                                  GameplayTag applicationTag, PredictionKey currentKey) {
+        rpc(SERVER_SET_REPLICATED_TARGET_DATA, handle, key.current(), key.isServerInitiated(),
+                TargetDataTypes.write(data == null ? TargetDataHandle.EMPTY : data),
+                applicationTag == null ? "" : applicationTag.name(), currentKey.current());
+    }
+
+    /** Unreal's {@code ServerSetReplicatedTargetDataCancelled}, sent. */
+    public void sendServerSetReplicatedTargetDataCancelled(int handle, PredictionKey key, PredictionKey currentKey) {
+        rpc(SERVER_SET_REPLICATED_TARGET_DATA_CANCELLED, handle, key.current(), key.isServerInitiated(),
+                currentKey.current());
+    }
+
+    /** Unreal's {@code ServerSetReplicatedEvent}, sent. */
+    public void sendServerSetReplicatedEvent(GenericReplicatedEvent type, int handle, PredictionKey key,
+                                             PredictionKey currentKey) {
+        rpc(SERVER_SET_REPLICATED_EVENT, type.ordinal(), handle, key.current(), key.isServerInitiated(),
+                currentKey.current());
+    }
+
+    /** Unreal's {@code ServerSetReplicatedEventWithPayload}, sent. */
+    public void sendServerSetReplicatedEventWithPayload(GenericReplicatedEvent type, int handle, PredictionKey key,
+                                                        PredictionKey currentKey, org.joml.Vector3f payload) {
+        rpc(SERVER_SET_REPLICATED_EVENT_WITH_PAYLOAD, type.ordinal(), handle, key.current(), key.isServerInitiated(),
+                currentKey.current(), payload);
+    }
+
+    /** Unreal's {@code ClientSetReplicatedEvent}, sent to the owner. */
+    public void sendClientSetReplicatedEvent(GenericReplicatedEvent type, int handle, PredictionKey key) {
+        rpc(CLIENT_SET_REPLICATED_EVENT, type.ordinal(), handle, key.current(), key.isServerInitiated());
+    }
+
+    /** Whether a signal's number off the wire names one — the call is refused otherwise, Unreal's {@code _Validate}. */
+    private static boolean validEvent(Object ordinal) {
+        return GenericReplicatedEvent.byOrdinal((Integer) ordinal) != null;
+    }
+
+    // -- the player's own confirm and cancel, for whatever this body is waiting on --
+
+    private final List<Runnable> genericLocalConfirmCallbacks = new ArrayList<>(0);
+    private final List<Runnable> genericLocalCancelCallbacks = new ArrayList<>(0);
+
+    /**
+     * Hears the player's next confirm — Unreal's {@code GenericLocalConfirmCallbacks}: once, then it is
+     * forgotten ({@link #localInputConfirm} clears the list before telling it).
+     */
+    public Runnable addGenericLocalConfirmCallback(Runnable callback) {
+        genericLocalConfirmCallbacks.add(callback);
+        return () -> genericLocalConfirmCallbacks.remove(callback);
+    }
+
+    /** The cancel half — Unreal's {@code GenericLocalCancelCallbacks}. */
+    public Runnable addGenericLocalCancelCallback(Runnable callback) {
+        genericLocalCancelCallbacks.add(callback);
+        return () -> genericLocalCancelCallbacks.remove(callback);
+    }
+
+    /** Whether anything waits on the player's confirm — Unreal's {@code IsGenericConfirmInputBound} without its input id. */
+    public boolean isGenericConfirmBound() {
+        return !genericLocalConfirmCallbacks.isEmpty();
+    }
+
+    public boolean isGenericCancelBound() {
+        return !genericLocalCancelCallbacks.isEmpty();
+    }
+
+    /**
+     * <b>The player confirmed</b> — Unreal's {@code LocalInputConfirm}: everything waiting is told once and
+     * forgotten. ⚠️ The list is emptied <b>before</b> anybody is told, so what a callback binds anew waits
+     * for the next confirm rather than hearing this one.
+     */
+    public void localInputConfirm() {
+        List<Runnable> waiting = List.copyOf(genericLocalConfirmCallbacks);
+        genericLocalConfirmCallbacks.clear();
+        waiting.forEach(Runnable::run);
+    }
+
+    /** The player cancelled — Unreal's {@code LocalInputCancel}. */
+    public void localInputCancel() {
+        List<Runnable> waiting = List.copyOf(genericLocalCancelCallbacks);
+        genericLocalCancelCallbacks.clear();
+        waiting.forEach(Runnable::run);
+    }
+
+    /** Unreal's {@code InputConfirm}, what a script calls from the key it chose for confirming. */
+    public void inputConfirm() {
+        localInputConfirm();
+    }
+
+    /** Unreal's {@code InputCancel}. */
+    public void inputCancel() {
+        localInputCancel();
+    }
+
     private static PredictionKey key(Object current, Object serverInitiated) {
         return new PredictionKey((Integer) current, 0, (Boolean) serverInitiated);
     }
@@ -2550,7 +2928,45 @@ public class AbilitySystemComponent extends ESComponent
                 .client(CLIENT_END_ABILITY, RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.BOOL),
                         (self, args, call) -> self.remoteEndOrCancelAbility((Integer) args[0], key(args[1], args[2]), false))
                 .client(CLIENT_CANCEL_ABILITY, RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.BOOL),
-                        (self, args, call) -> self.remoteEndOrCancelAbility((Integer) args[0], key(args[1], args[2]), true));
+                        (self, args, call) -> self.remoteEndOrCancelAbility((Integer) args[0], key(args[1], args[2]), true))
+                .server(SERVER_SET_REPLICATED_TARGET_DATA, RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.BOOL,
+                                RpcArgTypes.NBT, RpcArgTypes.STRING, RpcArgTypes.INT),
+                        (self, args, call) -> self.serverSetReplicatedTargetData((Integer) args[0], key(args[1], args[2]),
+                                self.targetDataArg(args[3]), tagArg(args[4]), key(args[5], false)))
+                .server(SERVER_SET_REPLICATED_TARGET_DATA_CANCELLED,
+                        RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.BOOL, RpcArgTypes.INT),
+                        (self, args, call) -> self.serverSetReplicatedTargetDataCancelled((Integer) args[0],
+                                key(args[1], args[2]), key(args[3], false)))
+                .server(SERVER_SET_REPLICATED_EVENT, RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.INT,
+                                RpcArgTypes.BOOL, RpcArgTypes.INT),
+                        (self, args, call) -> self.serverSetReplicatedEvent(GenericReplicatedEvent.byOrdinal((Integer) args[0]),
+                                (Integer) args[1], key(args[2], args[3]), key(args[4], false)),
+                        (self, args, call) -> validEvent(args[0]))
+                .server(SERVER_SET_REPLICATED_EVENT_WITH_PAYLOAD, RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT,
+                                RpcArgTypes.INT, RpcArgTypes.BOOL, RpcArgTypes.INT, RpcArgTypes.VEC3),
+                        (self, args, call) -> self.serverSetReplicatedEventWithPayload(
+                                GenericReplicatedEvent.byOrdinal((Integer) args[0]), (Integer) args[1],
+                                key(args[2], args[3]), key(args[4], false), (org.joml.Vector3f) args[5]),
+                        (self, args, call) -> validEvent(args[0]))
+                .client(CLIENT_SET_REPLICATED_EVENT, RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.INT,
+                                RpcArgTypes.BOOL),
+                        (self, args, call) -> {
+                            if (validEvent(args[0])) {
+                                self.clientSetReplicatedEvent(GenericReplicatedEvent.byOrdinal((Integer) args[0]),
+                                        (Integer) args[1], key(args[2], args[3]));
+                            }
+                        });
+    }
+
+    private TargetDataHandle targetDataArg(Object tag) {
+        net.minecraft.world.level.Level level = level();
+        return level == null ? TargetDataHandle.EMPTY : TargetDataTypes.read((CompoundTag) tag, level);
+    }
+
+    /** ⚠️ A client wrote it: a name that is not a tag is no tag, not a thrown handler. */
+    private static GameplayTag tagArg(Object name) {
+        GameplayTag tag = name instanceof String written && !written.isEmpty() ? GameplayTag.tryOf(written) : null;
+        return tag == null ? GameplayTag.NONE : tag;
     }
 
     // ---- replication: the replicated layer, as one field ----

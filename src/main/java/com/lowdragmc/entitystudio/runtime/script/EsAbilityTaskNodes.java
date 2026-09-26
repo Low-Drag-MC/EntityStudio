@@ -6,6 +6,9 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitCancelTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitConfirmCancelTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitConfirmTask;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
 import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
@@ -524,6 +527,79 @@ public final class EsAbilityTaskNodes {
                 int id = played.instanceId();
                 activation.beginTask(ctx.getNode().getUid(), () -> player.stopInstance(id, -1f));
             }
+        }
+    }
+
+    // ---- the player's confirm and cancel (doc 41 §17.10) ----------------------------------------
+
+    /**
+     * <b>Wait Confirm Cancel</b> — Unreal's {@code WaitConfirmCancel} ({@link WaitConfirmCancelTask}): on
+     * the player's copy it
+     * hears {@code Input Confirm} / {@code Input Cancel} and tells the server; on the server's copy it hears
+     * what the player's copy told it. The first of the two ends it.
+     */
+    @NodeAttribute(name = "es_task_wait_confirm_cancel", group = GROUP, graphTypes = EsAbilityGraph.class)
+    public static class WaitConfirmCancel extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow onConfirm;
+        @ExecOutputPort
+        public ExecutionFlow onCancel;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            if (EsAbilityTasks.resumed(ctx, null)) {
+                return;
+            }
+            var run = EsAbilityTasks.activationOf(ctx);
+            EsAbilityTasks.await(ctx, "Wait Confirm Cancel", resumer -> run == null ? null
+                    : new WaitConfirmCancelTask(run, () -> resumer.fire("onConfirm", null),
+                    () -> resumer.fire("onCancel", null)));
+        }
+    }
+
+    /**
+     * <b>Wait Confirm</b> — Unreal's {@code WaitConfirm} ({@link WaitConfirmTask}): until the server confirms
+     * this predicted run; at once anywhere it is not predicting.
+     */
+    @NodeAttribute(name = "es_task_wait_confirm", group = GROUP, graphTypes = EsAbilityGraph.class)
+    public static class WaitConfirm extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow onConfirm;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            if (EsAbilityTasks.resumed(ctx, null)) {
+                return;
+            }
+            var run = EsAbilityTasks.activationOf(ctx);
+            EsAbilityTasks.await(ctx, "Wait Confirm", resumer -> run == null ? null
+                    : new WaitConfirmTask(run, () -> resumer.fire("onConfirm", null)));
+        }
+    }
+
+    /**
+     * <b>Wait Cancel</b> — Unreal's {@code WaitCancel} ({@link WaitCancelTask}): the cancel half of
+     * {@link WaitConfirmCancel} alone.
+     */
+    @NodeAttribute(name = "es_task_wait_cancel", group = GROUP, graphTypes = EsAbilityGraph.class)
+    public static class WaitCancel extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow onCancel;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            if (EsAbilityTasks.resumed(ctx, null)) {
+                return;
+            }
+            var run = EsAbilityTasks.activationOf(ctx);
+            EsAbilityTasks.await(ctx, "Wait Cancel", resumer -> run == null ? null
+                    : new WaitCancelTask(run, () -> resumer.fire("onCancel", null)));
         }
     }
 }

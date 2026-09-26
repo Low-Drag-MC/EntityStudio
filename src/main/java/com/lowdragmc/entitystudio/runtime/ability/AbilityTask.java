@@ -28,6 +28,16 @@ public interface AbilityTask {
     void cancel();
 
     /**
+     * Starts the wait, once the task is registered with its activation — Unreal's {@code Activate} after
+     * {@code ReadyForActivation}. ⚠️ After, not before: a wait that is answered at once (a confirm that
+     * already arrived) ends itself from in here, and a task not yet registered would be ended before it was
+     * added and then added as if still waiting. A task that did its subscribing when it was made has
+     * nothing to do here.
+     */
+    default void activate() {
+    }
+
+    /**
      * Whether this task is waiting on something the player's client has to send — Unreal's
      * {@code IsWaitingOnRemotePlayerdata} (the {@code WaitingOnUser} bit). An ability whose client run
      * ends while one of its tasks says so is cancelled, because nothing is coming

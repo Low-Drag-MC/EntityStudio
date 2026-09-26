@@ -1896,6 +1896,62 @@ GAMETEST_MUTATIONS = [
      ASC,
      "                PredictionKeyDelegates.dropStale(key, MAX_STALE_KEYS);",
      "                { }"),
+    # ---- C6: the replicated data cache and the confirm / cancel waits (AbilityConfirmGameTest) ----
+    ("C6 cache: an aim for a run that is not running is kept for ever",
+     ASC,
+     "            if (!isRunningUnder(handle, key)) {\n                return;\n            }\n"
+     "            AbilityReplicatedDataCache cache = findOrAdd(handle, key);\n            cache.targetData = data",
+     "            AbilityReplicatedDataCache cache = findOrAdd(handle, key);\n            cache.targetData = data"),
+    ("C6 cache: a signal for a run that is not running is kept for ever",
+     ASC,
+     "            if (isRunningUnder(handle, key)) {\n                invokeReplicatedEventWithPayload",
+     "            if (true) {\n                invokeReplicatedEventWithPayload"),
+    ("C6 cache: the first aim sent wins",
+     ASC,
+     "            cache.targetData = data == null ? TargetDataHandle.EMPTY : data;",
+     "            cache.targetData = cache.targetConfirmed ? cache.targetData : data == null ? TargetDataHandle.EMPTY : data;"),
+    ("C6 cache: a cancel leaves the aim in place",
+     ASC,
+     "            cache.reset();\n            cache.targetCancelled = true;",
+     "            cache.targetCancelled = true;"),
+    ("C6 cache: a listener that came late is not told what already came",
+     ASC,
+     "            if (cache.targetConfirmed) {\n                TargetDataHandle data = cache.targetData;\n"
+     "                GameplayTag tag = cache.applicationTag;\n"
+     "                List.copyOf(cache.targetSetListeners).forEach(listener -> listener.accept(data, tag));\n"
+     "                return true;",
+     "            if (false) {\n                TargetDataHandle data = cache.targetData;\n"
+     "                GameplayTag tag = cache.applicationTag;\n"
+     "                List.copyOf(cache.targetSetListeners).forEach(listener -> listener.accept(data, tag));\n"
+     "                return true;"),
+    ("C6 cache: a signal that already came is never answered",
+     ASC,
+     "        if (cache.event(type).triggered) {",
+     "        if (false) {"),
+    ("C6 cache: what was sent about a run outlives it",
+     ASC,
+     "        abilityTargetDataMap.remove(new CacheKey(activation.spec().handle(), activation.activationKey()));",
+     ""),
+    ("C6 cache: a bound callback hears every confirm",
+     ASC,
+     "        genericLocalConfirmCallbacks.clear();",
+     ""),
+    ("C6 cache: a confirm is heard again by the next wait",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/ability/tasks/WaitConfirmCancelTask.java",
+     "        run.system().consumeGenericReplicatedEvent(type, run.spec().handle(), run.activationKey());",
+     ""),
+    ("C6 cache: a server waiting on the player does not say so",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/ability/tasks/WaitConfirmCancelTask.java",
+     "        waitingOnPlayer = true;\n        run.notifyTaskWaitingOnPlayerData();",
+     "        run.notifyTaskWaitingOnPlayerData();"),
+    ("C6 cache: a wait that has its answer keeps the other button",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/ability/tasks/WaitConfirmCancelTask.java",
+     "        ending.run();\n        cancel();",
+     "        ending.run();"),
+    ("C6 cache: Wait Confirm waits where nothing is predicted",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/ability/tasks/WaitConfirmTask.java",
+     "        if (run.mode() == AbilityActivation.ActivationMode.PREDICTING) {",
+     "        if (true) {"),
 ]
 
 
