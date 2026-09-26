@@ -110,15 +110,22 @@ MUTATIONS = [
     (TAGS,
      "a montage's travel carries no tag of its own",
      CORE + "layered/MontageRootMotionMove.java",
-     "        into.add(MoverTags.ANIM_ROOT_MOTION_MONTAGE);\n",
+     "            GameplayTagContainer.of(MoverTags.ANIM_ROOT_MOTION_MONTAGE).immutable();",
+     "            GameplayTagContainer.EMPTY;"),
+
+    (TAGS,
+     "a kind's own tags are found by asking but missing from the collection",
+     CORE + "layered/LayeredMove.java",
+     "        into.addAll(kindGameplayTags());\n",
      ""),
 
     # ---- the groups ----
     (TAGS,
      "a modifier cancelled exactly is found by a parent",
      CORE + "modifier/MovementModifier.java",
-     "        return exact ? gameplayTags.hasTagExact(tag) : gameplayTags.hasTag(tag);",
-     "        return gameplayTags.hasTag(tag);"),
+     "        return exact ? gameplayTags.hasTagExact(tag) || kind.hasTagExact(tag)\n"
+     "                : gameplayTags.hasTag(tag) || kind.hasTag(tag);",
+     "        return gameplayTags.hasTag(tag) || kind.hasTag(tag);"),
 
     (TAGS,
      "a queued move cancelled by tag still starts",
@@ -154,26 +161,44 @@ MUTATIONS = [
     (TAGS,
      "root motion that overrides everything overrides the fall too",
      LAYERED,
-     "                scratch.mixMode = MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY;",
-     "                scratch.mixMode = scratch.mixMode;"),
+     "            return MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY;",
+     "            return mix;"),
 
     (TAGS,
      "any move that overrides everything keeps the fall, root motion or not",
      LAYERED,
-     "                    && move.hasGameplayTag(MoverTags.ANIM_ROOT_MOTION, false)\n",
+     "                && move.hasGameplayTag(MoverTags.ANIM_ROOT_MOTION, false)\n",
      ""),
 
     (TAGS,
      "root motion keeps the vertical in every mode, asked for or not",
      LAYERED,
-     "                    && env.tags.has(state, MoverTags.SKIP_VERTICAL_ANIM_ROOT_MOTION, false)) {",
-     "                    ) {"),
+     "                && env.tags.has(state, MoverTags.SKIP_VERTICAL_ANIM_ROOT_MOTION, false)) {",
+     "                ) {"),
+
+    (TAGS,
+     "a move that kept the fall zeroes it as it ends",
+     LAYERED,
+     "        MoveMixMode mix = mixedAs(move, move.mixMode, state, env);",
+     "        MoveMixMode mix = move.mixMode;"),
 
     (TAGS,
      "disabled landing lands anyway",
      MODES + "FallingMode.java",
-     "        if (scratch.onGround && env.tags.has(state, MoverTags.DISABLE_LANDING, false)) {",
+     "        if (scratch.onGround && env.tags.heldBySimulation(state, MoverTags.DISABLE_LANDING, false)) {",
      "        if (false) {"),
+
+    (TAGS,
+     "a tag added from outside holds the landing off",
+     MODES + "FallingMode.java",
+     "env.tags.heldBySimulation(state, MoverTags.DISABLE_LANDING, false)",
+     "env.tags.has(state, MoverTags.DISABLE_LANDING, false)"),
+
+    (TAGS,
+     "a body resting with landing held off is not touching the floor",
+     MODES + "FallingMode.java",
+     "            legs.land(1f);\n            if (state.velocity.y < 0f) {",
+     "            legs.grounded = false;\n            if (state.velocity.y < 0f) {"),
 
     # ---- the wire and the save ----
     (WIRE,
@@ -181,6 +206,12 @@ MUTATIONS = [
      "src/main/java/com/lowdragmc/entitystudio/core/tags/TagWire.java",
      "        int index = out.onDisk() ? -1 : tag.netIndex();",
      "        int index = tag.netIndex();"),
+
+    (WIRE,
+     "a move's save is written into the wire buffer, so its tags go by number",
+     LAYERED,
+     "        ESStateBytes buffer = payload;\n        if (out.onDisk()) {",
+     "        ESStateBytes buffer = payload;\n        if (false) {"),
 
     (WIRE,
      "a move's tags are read and dropped",
@@ -211,8 +242,32 @@ MUTATIONS = [
     (API,
      "Has Features does not look at moves",
      MOVER,
-     "        return state.modifiers.hasTag(tag, exact) || state.layered.hasTag(tag, exact);",
-     "        return state.modifiers.hasTag(tag, exact);"),
+     "        return state.modifiers.hasTag(tag, exact) || state.layered.hasTag(tag, exact)\n",
+     "        return state.modifiers.hasTag(tag, exact)\n"),
+
+    (API,
+     "Has Features does not look at scheduled moves",
+     MOVER,
+     "                || scheduled.hasMoveWithTag(tag, exact);",
+     "                ;"),
+
+    (API,
+     "Cancel Features leaves a scheduled move to run",
+     MOVER,
+     "        any |= scheduled.cancelMovesWithTag(tag, exact);\n",
+     ""),
+
+    (API,
+     "a proxy cancels what the server will send back",
+     MOVER,
+     "        if (role == MovementRole.SIMULATED || tag == null || tag.isNone()) {",
+     "        if (tag == null || tag.isNone()) {"),
+
+    (API,
+     "a listener leaving during a round is iterated over",
+     MOVER,
+     "        for (GameplayTagListener listener : List.copyOf(tagListeners)) {",
+     "        for (GameplayTagListener listener : tagListeners) {"),
 
     (API,
      "an outside tag added twice is counted",
@@ -235,14 +290,14 @@ MUTATIONS = [
     (API,
      "a tag going is never announced",
      MOVER,
-     "            if (!collectingTags.hasTagExact(tag) && !externalTags.hasTagExact(tag)) {",
+     "            if (!dispatchedTags.hasTagExact(tag) && !externalTags.hasTagExact(tag)) {",
      "            if (false) {"),
 
     (API,
      "the simulation announces a tag already held from outside",
      MOVER,
-     "            if (!dispatchedTags.hasTagExact(tag) && !externalTags.hasTagExact(tag)) {",
-     "            if (!dispatchedTags.hasTagExact(tag)) {"),
+     "            if (!previous.contains(tag) && !externalTags.hasTagExact(tag)) {",
+     "            if (!previous.contains(tag)) {"),
 
     (API,
      "a correction is not marked",
@@ -253,8 +308,8 @@ MUTATIONS = [
     (API,
      "every round after a correction is marked",
      MOVER,
-     "        dispatchedTags.set(collectingTags);\n        rolledBackSinceDispatch = false;",
-     "        dispatchedTags.set(collectingTags);"),
+     "        boolean rolledBack = rolledBackSinceDispatch;\n        rolledBackSinceDispatch = false;",
+     "        boolean rolledBack = rolledBackSinceDispatch;"),
 
     (API,
      "IsFalling is not the tag",
@@ -294,6 +349,36 @@ GAMETEST_MUTATIONS = [
      "src/main/java/com/lowdragmc/entitystudio/runtime/eventgraph/EsMovementNodes.java",
      "                    && view.hasGameplayTag(tag, Boolean.TRUE.equals(ctx.getInput(\"exact\", Boolean.class, false))));",
      "                    && view.hasGameplayTag(tag, false));"),
+
+    ("an entry with no filter hears nothing",
+     SCRIPT + "ScriptComponent.java",
+     "wantedTag == null ? filter.isEmpty() : event.tag().matches(wantedTag)",
+     "wantedTag == null ? false : event.tag().matches(wantedTag)"),
+
+    ("a script switched off and on again never subscribes again",
+     SCRIPT + "ScriptComponent.java",
+     "        moverTagResolved = false;\n        retireRunner();",
+     "        retireRunner();"),
+
+    ("the subscription is memoised on nothing that moves when another mount arrives",
+     SCRIPT + "ScriptComponent.java",
+     "        if (moverTagResolved && host == moverTagHost && epoch == moverTagListenEpoch",
+     "        if (moverTagResolved"),
+
+    ("Has Features With Tag ignores Exact",
+     SCRIPT + "EsMoverTagNodes.java",
+     "                    && mover.hasFeaturesWithTag(tag, Boolean.TRUE.equals(ctx.getInput(\"exact\", Boolean.class, false))));",
+     "                    && mover.hasFeaturesWithTag(tag, false));"),
+
+    ("Queue Movement Modifier drops its tags pin",
+     SCRIPT + "ModifierKinds.java",
+     "                ((GameplayTagContainer) field.get(modifier)).set(GameplayTagContainer.parse(names));",
+     "                ((GameplayTagContainer) field.get(modifier)).clear();"),
+
+    ("a mover watching somebody else's body never takes its contact",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/movement/SimulatedBackend.java",
+     "            observeContact(mover, entity);\n",
+     ""),
 ]
 
 if __name__ == "__main__":

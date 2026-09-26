@@ -41,8 +41,9 @@ MUTATIONS = [
      "        return false;"),
 
     # (R10) "a blank tag matches a cleanse" went with the string tag: a modifier's tags are a
-    # container now, and GameplayTag.matches never matches NONE, so an untagged modifier cannot be
-    # swept up by a blank cancel whatever the group's own guard says — the mutant is equivalent.
+    # container now, and GameplayTagContainer.hasTag / hasTagExact refuse NONE, so an untagged
+    # modifier cannot be swept up by a blank cancel whatever the group's own guard says — the
+    # mutant is equivalent.
 
     ("*MovementModifierTest*",
      "the tag never leaves the sender, so a kind with an empty payload arrives untagged",
@@ -202,7 +203,7 @@ GAMETEST_MUTATIONS = [
      "                started = queueModifier(victim(ctx), modifier, \"Queue Movement Modifier\");",
      "                started = MovementModifier.NO_HANDLE;"),
 
-    ("cancel by tag clears everything rather than what it named",
+    ("cancel by tag clears a tag it was not given instead of the one it was",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsMoverTagNodes.java",
      "            GameplayTag tag = tag(ctx.getInput(TAG_PIN, String.class, \"\"));\n"
      "            ctx.setOutput(\"cancelled\", mover != null && tag.isValid()",

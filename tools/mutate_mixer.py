@@ -52,8 +52,8 @@ MUTATIONS = [
     (MOVER_TESTS,
      "setting a mixer does nothing",
      MOVER,
-     "        this.movementMixer = java.util.Objects.requireNonNull(mixer, \"mixer\");",
-     "        java.util.Objects.requireNonNull(mixer, \"mixer\");"),
+     "        this.movementMixer = Objects.requireNonNull(mixer, \"mixer\");",
+     "        Objects.requireNonNull(mixer, \"mixer\");"),
 
     (MOVER_TESTS,
      "a prediction mixes and processes with the defaults",
