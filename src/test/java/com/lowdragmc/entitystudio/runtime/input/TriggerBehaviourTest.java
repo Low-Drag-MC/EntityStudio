@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.runtime.input.triggers.HoldTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.PressedTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.PulseTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.ReleasedTrigger;
+import com.lowdragmc.entitystudio.runtime.input.triggers.RepeatedPressTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.RepeatedTapTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.TapTrigger;
 import org.junit.jupiter.api.Test;
@@ -192,6 +193,56 @@ class TriggerBehaviourTest {
     }
 
     /**
+     * ⭐ <b>Minecraft's double tap: the second press fires it, the moment it goes down</b>, and
+     * holding it on afterwards neither fires it again nor takes it back.
+     */
+    @Test
+    void aRepeatedPressFiresOnTheSecondPressWhileItIsHeld() {
+        TriggerState[] states = run(new RepeatedPressTrigger(), new TestContext(),
+                true, false, true, true, true);
+        assertEquals(TriggerState.ONGOING, states[0], "one press is a sequence in progress");
+        assertEquals(TriggerState.ONGOING, states[1], "…and it stays ongoing while it waits");
+        assertEquals(TriggerState.TRIGGERED, states[2], "the second press completes it, still held");
+        assertEquals(TriggerState.NONE, states[3], "holding on is not pressing again");
+        assertEquals(TriggerState.NONE, states[4]);
+
+        RepeatedPressTrigger original = new RepeatedPressTrigger();
+        original.presses = 3;
+        original.repeatSeconds = 0.4f;
+        RepeatedPressTrigger copy = (RepeatedPressTrigger) original.copy();
+        assertEquals(3, copy.presses);
+        assertEquals(0.4f, copy.repeatSeconds, 0f);
+    }
+
+    /** ⚠️ No hold limit — vanilla has none: a first press held past a tap's 0.2 s still counts. */
+    @Test
+    void aRepeatedPressDoesNotCareHowLongAPressIsHeld() {
+        TriggerState[] states = run(new RepeatedPressTrigger(), new TestContext(),
+                true, true, true, true, false, true);
+        assertEquals(TriggerState.TRIGGERED, states[5], "a quarter of a second after the first press");
+    }
+
+    /** Too slow is the first press of a new sequence, as {@link #twoTapsTooFarApartAreTwoSingleTaps}. */
+    @Test
+    void twoPressesTooFarApartStartOver() {
+        RepeatedPressTrigger doublePress = new RepeatedPressTrigger();
+        doublePress.repeatSeconds = 0.12f;   // between the second and the third tick
+        TriggerState[] states = run(doublePress, new TestContext(),
+                true, false, false, false, false, true);
+        assertEquals(TriggerState.NONE, states[4], "the window closes with nothing in it");
+        assertEquals(TriggerState.ONGOING, states[5], "and the late press starts a fresh sequence");
+    }
+
+    /** Two presses the key callback counted inside one evaluation are two presses. */
+    @Test
+    void aRepeatedPressCountsThePressesInsideOneEvaluation() {
+        TriggerGroup group = new TriggerGroup();
+        TestContext context = new TestContext().edges(2, 2);
+        assertEquals(TriggerState.TRIGGERED, group.evaluate(context,
+                List.of(new RepeatedPressTrigger()), InputValue.of(false), TICK));
+    }
+
+    /**
      * ⚠️ The interval is deliberately <b>not</b> a whole number of ticks.
      *
      * <p>0.10 with a 0.05 tick puts every comparison exactly on the boundary, where accumulated
@@ -302,11 +353,12 @@ class TriggerBehaviourTest {
     void everyBuiltInTriggerIsRegistered() {
         for (String id : List.of(DownTrigger.ID, PressedTrigger.ID, ReleasedTrigger.ID,
                 HoldTrigger.ID, HoldAndReleaseTrigger.ID, TapTrigger.ID, RepeatedTapTrigger.ID,
-                PulseTrigger.ID, ChordTrigger.ID, ChordBlockerTrigger.BLOCKER_ID)) {
+                RepeatedPressTrigger.ID, PulseTrigger.ID, ChordTrigger.ID,
+                ChordBlockerTrigger.BLOCKER_ID)) {
             InputTrigger created = InputTriggers.create(id);
             assertNotNull(created, id + " is not in the registry");
             assertEquals(id, created.id(), "and answers with the id it was created from");
         }
-        assertTrue(InputTriggers.ids().size() >= 10);
+        assertTrue(InputTriggers.ids().size() >= 11);
     }
 }

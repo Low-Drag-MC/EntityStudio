@@ -109,8 +109,12 @@ public final class BuiltinInputs {
      * <p>Vanilla's own double tap is switched off for a driven player, so this is where it lives
      * now: a prefab binds it and can fly, a prefab that does not simply has no flight. Declared here
      * rather than left to each author because it is one of the things "the controls" means, and
-     * because the trigger is not obvious — {@code es:repeated_tap} with two taps is what makes it a
-     * double tap rather than a jump.
+     * because the trigger is not obvious — {@code es:repeated_press} with two presses is what makes
+     * it vanilla's double tap rather than a jump.
+     *
+     * <p>⚠️ Not {@code es:repeated_tap}, which it was: Unreal's double tap fires on the second
+     * <i>release</i>, and only for presses let go within 0.2 s, so tapping once and holding the
+     * second press to climb — how flight is taken in Minecraft — did nothing.
      */
     public static final String TOGGLE_FLY = "es_toggle_fly";
 
@@ -186,10 +190,10 @@ public final class BuiltinInputs {
         ACTIONS.put(SNEAK, button());
         ACTIONS.put(SPRINT, button());
         // ⚠️ The one built-in action with a trigger on it. Everything else here fires while its key
-        // is down; this one has to fire once, on the second tap, or "toggle" would mean "flip twenty
-        // times a second while jumping".
+        // is down; this one has to fire once, on the second press, or "toggle" would mean "flip
+        // twenty times a second while jumping".
         ACTIONS.put(TOGGLE_FLY, button().trigger(
-                new com.lowdragmc.entitystudio.runtime.input.triggers.RepeatedTapTrigger()));
+                new com.lowdragmc.entitystudio.runtime.input.triggers.RepeatedPressTrigger()));
 
         CONTEXTS.put(DEFAULT_CONTROLS, defaultControls());
     }
@@ -227,7 +231,7 @@ public final class BuiltinInputs {
         context.bind(new InputBinding(KeySpec.vanilla("key.jump"), new InputMappingDef(JUMP)));
         // ⚠️ The SAME key as JUMP, and that is not a conflict: one key may feed several actions, and
         // these two want different things from it — a level ("space is down") and an edge ("space
-        // was tapped twice"). Vanilla does exactly this too; the double tap and the jump are both on
+        // was pressed twice"). Vanilla does exactly this too; the double tap and the jump are both on
         // it. A body that jumps but must not fly binds only the first.
         context.bind(new InputBinding(KeySpec.vanilla("key.jump"), new InputMappingDef(TOGGLE_FLY)));
         context.bind(new InputBinding(KeySpec.vanilla("key.sneak"), new InputMappingDef(SNEAK)));

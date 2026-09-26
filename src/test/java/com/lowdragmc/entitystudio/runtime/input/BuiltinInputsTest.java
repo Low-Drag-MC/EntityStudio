@@ -87,6 +87,53 @@ class BuiltinInputsTest {
         assertEquals(ActionAccumulation.CUMULATIVE, move.accumulation());
     }
 
+    /**
+     * Space as a person presses it, at sixty frames a second — {@code downs} are {@code [from, to)}
+     * spans in milliseconds — through the built-in action; answers the millisecond of every frame it
+     * fired on.
+     */
+    private static List<Integer> flightTogglesOf(int untilMs, int[]... downs) {
+        ActionRuntime runtime = new ActionRuntime(BuiltinInputs.action(BuiltinInputs.TOGGLE_FLY));
+        TestContext context = new TestContext();
+        float frame = 1f / 60f;
+        List<Integer> fired = new ArrayList<>();
+        for (int i = 0; i * frame * 1000f < untilMs; i++) {
+            int ms = Math.round(i * frame * 1000f);
+            boolean held = false;
+            for (int[] span : downs) {
+                held |= ms >= span[0] && ms < span[1];
+            }
+            runtime.beginEvaluation();
+            runtime.feed(context, List.of(), List.of(), InputValue.of(held), frame);
+            if (runtime.endEvaluation(context, frame).fires(TriggerEvent.TRIGGERED)) {
+                fired.add(ms);
+            }
+            context.advance(frame);
+        }
+        return fired;
+    }
+
+    /**
+     * ⚠️⚠️ <b>The flight toggle is vanilla's double tap</b> — {@code LocalPlayer.aiStep}: the
+     * <b>second press</b> within seven ticks of the first ({@code jumpTriggerTime = 7}, counted down
+     * the tick it is set, so six), however long either is held. It was Unreal's Repeated Tap, which
+     * fires on the second <i>release</i> and only for presses let go within 0.2 s — so the way a
+     * Minecraft player flies up, a double tap with the second press held, did nothing at all.
+     * Reported as <i>"要间隔很长的空格才行，和mc原版完全不一样"</i>.
+     */
+    @Test
+    void theFlightToggleIsVanillasDoubleTap() {
+        assertEquals(List.of(150), flightTogglesOf(800, new int[]{0, 70}, new int[]{140, 800}),
+                "tap, then press and hold to climb: on the second press, while it is held");
+        assertEquals(List.of(133), flightTogglesOf(400, new int[]{0, 70}, new int[]{130, 190}),
+                "a quick double tap: on the press, not on the release");
+        assertEquals(List.of(), flightTogglesOf(800, new int[]{0, 70}, new int[]{400, 470}),
+                "a second press past vanilla's six ticks is the first of a new one");
+        assertEquals(List.of(150, 433), flightTogglesOf(800, new int[]{0, 70}, new int[]{140, 210},
+                        new int[]{280, 350}, new int[]{420, 490}),
+                "the press after a toggle starts over, as jumpTriggerTime = 0 does");
+    }
+
     /** The buttons are buttons. A 2D jump would type the event node's value pin as a vector. */
     @Test
     void theButtonsAreButtons() {

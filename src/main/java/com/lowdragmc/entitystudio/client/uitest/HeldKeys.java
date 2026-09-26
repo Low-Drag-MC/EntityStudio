@@ -141,9 +141,10 @@ public final class HeldKeys {
      * <b>Space, tapped twice</b> — the double tap that toggles creative flight, as steps.
      *
      * <p>A sequence rather than one call, because the gaps are the point: {@code es_toggle_fly} is a
-     * {@code RepeatedTapTrigger} with two taps, so it needs a press, a release and a second press
-     * inside its half-second window, and each of those has to be a separate scenario step or they
-     * all land on the same frame and read as one long hold.
+     * {@code RepeatedPressTrigger} with two presses, so it needs a press, a release and a second press
+     * inside its 0.3 s window, and each of those has to be a separate scenario step or they all land
+     * on the same frame and read as one long hold. It fires on the second press, so the body takes
+     * off with space still down and climbs for the 80 ms it stays there.
      *
      * <p>⚠️ <b>Through the keyboard on purpose.</b> Reaching into the mover and pulsing
      * {@code TOGGLE_FLY} would flip the client's copy and never reach the server:
@@ -160,6 +161,18 @@ public final class HeldKeys {
                 .settleMs(80)
                 .step(label + " :let go again", ctx -> ClientKeys.clearOverrides())
                 .settleMs(200);
+    }
+
+    /**
+     * <b>Space tapped, then pressed and held</b> — how a Minecraft player takes flight and climbs in
+     * one go. Left held: the caller lets go ({@link ClientKeys#clearOverrides}).
+     */
+    public static void tapThenHoldJump(com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder s, String label) {
+        s.step(label + " :tap", ctx -> ClientKeys.hold(JUMP, 1f))
+                .settleMs(70)
+                .step(label + " :let go", ctx -> ClientKeys.clearOverrides())
+                .settleMs(70)
+                .step(label + " :press again and hold", ctx -> ClientKeys.hold(JUMP, 1f));
     }
 
     /** Hands the keyboard back to the person at the machine. Safe when nothing was held. */

@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.client.input.ClientKeys;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
@@ -46,11 +47,10 @@ public class FlightToggleScenario implements UIScenario {
     /**
      * ⚠️ This one keeps the idle after its assertions, unlike the rest of the suite.
      *
-     * <p>The double tap has to fit inside {@code RepeatedTapTrigger}'s window, and that window is
+     * <p>The double tap has to fit inside {@code RepeatedPressTrigger}'s window, and that window is
      * <b>real seconds</b> — {@code ESInputRuntime.advance} is fed the wall clock since the previous
-     * frame, so a press is a tap only if it is released within 0.2 s and the second press lands
-     * within 0.5 s of the first. The runner issues one step per rendered frame, so how long the tap
-     * takes is how long four frames take. Dropping the idle everywhere else in the suite does not
+     * frame, so the second press has to land within 0.3 s of the first. The runner issues one step
+     * per rendered frame, so how long the tap takes is how long four frames take. Dropping the idle everywhere else in the suite does not
      * make this scenario faster; it makes the other three shards busier, the frames longer, and the
      * tap stop being a tap. It passes on its own and went red twice in a four-way sweep, always as
      * "the body fell for fifteen seconds". Eleven assertions are not worth a second of idle.
@@ -134,6 +134,46 @@ public class FlightToggleScenario implements UIScenario {
             });
             g.checkServer("vanilla's flag came off with it", sc ->
                     !sc.player().getAbilities().flying);
+        });
+
+        // ⚠️⚠️ Reported as "要间隔很长的空格才行，和mc原版完全不一样": from the ground, tap and then
+        // press and HOLD, which is how a Minecraft player takes flight and climbs in one go. The
+        // toggle was Unreal's Repeated Tap then, which fires on the second release and only for a
+        // press let go within 0.2 s — so this only ever jumped. The group above taps crisply in
+        // mid-air and could not see it.
+        s.group("from the ground, tap then press and hold: flies on the press and climbs", g -> {
+            g.timeoutMs(15_000).waitUntil("down on the ground, not flying", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                MovementComponent mover = mover(ctx);
+                return player != null && player.onGround() && mover != null
+                        && !MovementModes.FLYING.equals(mover.modeId());
+            });
+            g.step("note the ground", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                ctx.put(HEIGHT, player == null ? Double.NaN : player.getY());
+            });
+            HeldKeys.tapThenHoldJump(g, "tap, then hold");
+            g.timeoutMs(2_000).waitUntil("it takes off with space still down", ctx -> {
+                MovementComponent mover = mover(ctx);
+                return mover != null && MovementModes.FLYING.equals(mover.modeId());
+            });
+            g.settleMs(600).step("keep holding", ctx -> { });
+            g.check("and climbs past anything a jump reaches", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                double rose = (player == null ? 0 : player.getY()) - ctx.<Double>get(HEIGHT);
+                ctx.log("rose " + rose + " blocks");
+                return rose > 2.0;
+            });
+            g.checkServer("the server agrees", sc -> {
+                MovementComponent mover = serverMover(sc);
+                return mover != null && MovementModes.FLYING.equals(mover.modeId());
+            });
+            g.step("let go", ctx -> ClientKeys.clearOverrides());
+            HeldKeys.doubleTapJump(g, "and double-tap it off again");
+            g.timeoutMs(15_000).waitUntil("out of the air again", ctx -> {
+                MovementComponent mover = mover(ctx);
+                return mover != null && !MovementModes.FLYING.equals(mover.modeId());
+            });
         });
 
         s.group("the prefab that does not bind it cannot fly", g -> {

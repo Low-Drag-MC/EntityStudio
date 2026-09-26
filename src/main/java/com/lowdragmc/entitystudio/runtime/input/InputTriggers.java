@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.runtime.input.triggers.HoldAndReleaseTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.HoldTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.PressedTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.PulseTrigger;
+import com.lowdragmc.entitystudio.runtime.input.triggers.RepeatedPressTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.RepeatedTapTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.ReleasedTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.TapTrigger;
@@ -45,6 +46,7 @@ public final class InputTriggers {
         register(HoldAndReleaseTrigger.ID, HoldAndReleaseTrigger::new);
         register(TapTrigger.ID, TapTrigger::new);
         register(RepeatedTapTrigger.ID, RepeatedTapTrigger::new);
+        register(RepeatedPressTrigger.ID, RepeatedPressTrigger::new);
         register(PulseTrigger.ID, PulseTrigger::new);
         register(ChordTrigger.ID, ChordTrigger::new);
         register(ChordBlockerTrigger.BLOCKER_ID, ChordBlockerTrigger::new);
