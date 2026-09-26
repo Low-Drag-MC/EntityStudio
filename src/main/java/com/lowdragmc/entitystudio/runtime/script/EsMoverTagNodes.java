@@ -45,8 +45,7 @@ public final class EsMoverTagNodes {
     }
 
     private static GameplayTag tag(@Nullable String name) {
-        GameplayTag tag = GameplayTag.tryOf(name == null ? "" : name);
-        return tag == null ? GameplayTag.NONE : tag;
+        return EsTagNodes.tag(name);
     }
 
     private static void tagPin(IPortDefinitionContext ctx) {
@@ -137,8 +136,9 @@ public final class EsMoverTagNodes {
      * usually not the thing that applied it, and every slow that wants to be clearable says so by
      * being tagged. Never the mode.
      *
-     * <p>⚠️ The server's, as a modifier is: what it ends lives in the replicated state, so a client's
-     * own cancel would be put back by the next correction. Gate the graph on Has Authority.
+     * <p>On the copy it runs on, as Unreal's: what it ends is in the replicated state, so on a
+     * predicted body it holds when both copies do it — which a script running on both does — and a
+     * proxy refuses. ⚠️ {@code cancelled} is ours; Unreal's returns nothing.
      */
     @NodeAttribute(name = "es_cancel_features_with_tag", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class CancelFeaturesWithTag extends AnnotatedNode {
@@ -161,8 +161,7 @@ public final class EsMoverTagNodes {
 
         @Override
         public void execute(ExecContext ctx) {
-            MovementComponent mover = EsMovementNodes.modifiableMover(EsMovementNodes.victim(ctx),
-                    "Cancel Features With Tag");
+            MovementComponent mover = moverOf(EsMovementNodes.victim(ctx));
             GameplayTag tag = tag(ctx.getInput(TAG_PIN, String.class, ""));
             ctx.setOutput("cancelled", mover != null && tag.isValid()
                     && mover.cancelFeaturesWithTag(tag, Boolean.TRUE.equals(ctx.getInput("exact", Boolean.class, false))));
@@ -174,8 +173,10 @@ public final class EsMoverTagNodes {
      * <b>Gives the body a tag from outside the simulation</b> — Unreal's {@code AddGameplayTag}.
      *
      * <p>⚠️ Unreal's, down to what it does not do: this copy's alone, not replicated, not rolled back,
-     * not counted. A tag the movement reads — {@code mover.disable_landing} — goes on every copy
-     * that simulates the body, or the ones without it are corrected.
+     * not counted. So the landing does not read it — {@code mover.disable_landing} counts only from a
+     * mode, modifier or layered move, which are in the state: queue a modifier carrying it. Two
+     * readers do see it, as in Unreal — the jump ({@code mover.is_on_ground}) and root motion's
+     * vertical — so on a predicted body add those on both copies.
      */
     @NodeAttribute(name = "es_add_mover_tag", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class AddMoverTag extends AnnotatedNode {
@@ -298,8 +299,8 @@ public final class EsMoverTagNodes {
         @OutputPort
         public boolean external;
         /**
-         * A correction came in since the last round, so this may be the server taking back what
-         * this copy predicted rather than anything new.
+         * This copy was rewound and replayed since the last round, so this may be a prediction taken
+         * back rather than anything new — see {@code MovementComponent.MoverEventContext}.
          */
         @OutputPort
         public boolean causedByRollback;
@@ -333,8 +334,10 @@ public final class EsMoverTagNodes {
 
     /**
      * <b>The body started holding a tag</b> — Unreal's {@code OnGameplayTagAdded} on the mover:
-     * landing is {@code mover.is_on_ground} arriving, leaving the ground is it going. Once a tick,
-     * after the tick and any correction, on every copy for what that copy's body holds.
+     * landing is {@code mover.is_on_ground} arriving, leaving the ground is it going. Heard on every
+     * copy that runs the body, after each tick it runs — a correction's replay in a round of its own
+     * — and at once for a tag added from outside; see {@code MovementComponent.GameplayTagListener}.
+     * The mover is the one driving the body the script rides, as the tag nodes aim.
      */
     @NodeAttribute(name = "es_on_mover_tag_added", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class OnMoverTagAdded extends MoverTagEvents {

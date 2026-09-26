@@ -590,7 +590,7 @@ public class EsMovementNodes {
 
     /** The mover a modifier node may reach, saying once why it could not. */
     @Nullable
-    static MovementComponent modifiableMover(@Nullable Entity entity, String node) {
+    private static MovementComponent modifiableMover(@Nullable Entity entity, String node) {
         if (entity == null) {
             return null;
         }
@@ -674,8 +674,10 @@ public class EsMovementNodes {
 
         /**
          * ⚠️ Keyed by field name rather than by position, unlike a drawn move's pins. A kind's
-         * fields come from a compiled class, so they cannot change under a saved script the way an
-         * edited asset's can — which is also why there is nothing to mirror.
+         * fields come from a compiled class, so they change only with the build rather than under an
+         * edited asset — which is why there is nothing to mirror. ⚠️ When the build does rename one, a
+         * saved script's value on the old pin is dropped without a word (R10 turned {@code tag} into
+         * {@code gameplayTags}).
          */
         @Override
         protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {

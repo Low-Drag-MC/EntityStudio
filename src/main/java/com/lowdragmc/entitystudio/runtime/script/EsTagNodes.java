@@ -68,7 +68,7 @@ public final class EsTagNodes {
 
     // ---- helpers ----
 
-    private static GameplayTag tag(String name) {
+    static GameplayTag tag(String name) {
         GameplayTag tag = GameplayTag.tryOf(name);
         return tag == null ? GameplayTag.NONE : tag;
     }
