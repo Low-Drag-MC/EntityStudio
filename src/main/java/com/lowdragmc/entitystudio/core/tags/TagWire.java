@@ -6,7 +6,8 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>How a tag crosses the wire</b>: by index into {@link GameplayTags#netTable()} when it is in
- * it, by name when it is not.
+ * it, by name when it is not — and always by name going to disk ({@link ESStateOut#onDisk}), where
+ * the next load numbers its own table.
  *
  * <p>One varint either way: {@code 0} says "a name follows", {@code n + 1} says "table entry
  * {@code n}". A table of four thousand tags costs two bytes a tag, which is what Unreal's
@@ -58,6 +59,9 @@ public final class TagWire {
     /** A container as a count and its explicit tags. */
     public static void write(ESStateOut out, GameplayTagContainer container) {
         out.varInt(container.size());
+        if (container.isEmpty()) {
+            return;   // most moves and modifiers carry none, and this runs on every publish of them
+        }
         for (GameplayTag tag : container.explicit()) {
             write(out, tag);
         }

@@ -10,13 +10,15 @@ import org.jetbrains.annotations.Nullable;
  * solver, the modes and the component all ask.
  *
  * <p>Unreal's order: the loose tags added from outside, the mode the state names, the running
- * modifiers, the running layered moves. A queued feature holds nothing until it runs, and a
- * cancelled one holds its tags until the flush that ends it — both as there. Then the legs' stance,
- * which Unreal gets from its stance modifier and this project keeps on the legs.
+ * modifiers, the running layered moves. A queued feature holds nothing until it runs, as there. Then
+ * the legs' stance, which Unreal gets from its stance modifier and this project keeps on the legs.
  *
- * <p>⚠️ Unreal's layered moves answer {@code HasGameplayTag} but never add their tags to the
- * collection ({@code LayeredMove.h:112-118}), so a montage's tag is found by asking and missing from
- * {@code GetGameplayTags} and from every tag event. Here the two agree.
+ * <p>⚠️ Two differences, both deliberate. A cancelled feature holds nothing from the moment it is
+ * cancelled — Unreal's keeps its tags until the flush that ends it ({@code MovementModifier.cpp:
+ * 145-152} only zeroes the duration). And a kind's own tags are one list that both questions read
+ * ({@code LayeredMove.kindGameplayTags}): Unreal asks two virtuals that have to agree, and its
+ * montage move overrides only {@code HasGameplayTag} ({@code AnimRootMotionLayeredMove.cpp:126-132}),
+ * so its tag is found by asking and missing from {@code GetGameplayTags} and every tag event.
  */
 public final class StateTags {
 
@@ -48,6 +50,23 @@ public final class StateTags {
         }
         if (exact ? external.hasTagExact(tag) : external.hasTag(tag)) {
             return true;
+        }
+        return heldBySimulation(state, tag, exact);
+    }
+
+    /**
+     * {@link #has} without the tags added from outside — what the <b>simulation</b> gives the body:
+     * ChaosMover's {@code UChaosMoverSimulation::HasGameplayTag} ({@code ChaosMoverSimulation.cpp:
+     * 1431-1463}).
+     *
+     * <p>⚠️ What a rule that changes where the body goes must ask. Every source here is in the state,
+     * so it is replicated and rolled back with it; the outside tags are this copy's alone and are not,
+     * so a replay would re-run the past with today's — and a server that holds one and a client that
+     * does not simulate two different bodies.
+     */
+    public boolean heldBySimulation(MoveState state, @Nullable GameplayTag tag, boolean exact) {
+        if (tag == null || tag.isNone()) {
+            return false;
         }
         MovementMode mode = modes == null ? null : modes.get(state.modeId);
         if (mode != null && mode.hasGameplayTag(tag, exact)) {

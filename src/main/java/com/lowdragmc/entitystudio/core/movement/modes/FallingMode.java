@@ -162,15 +162,17 @@ public class FallingMode implements MovementMode {
             MovementUtils.adoptSweptVelocity(state.velocity, scratch.moved, input.dt);
         }
 
-        if (scratch.onGround && env.tags.has(state, MoverTags.DISABLE_LANDING, false)) {
+        if (scratch.onGround && env.tags.heldBySimulation(state, MoverTags.DISABLE_LANDING, false)) {
             // held off the ground mode — ChaosMover's landing check, which core Mover declares the
-            // tag for and never reads (ChaosCharacterLandingCheck.cpp:57). The floor still stops the
-            // fall; the body just does not land on it.
+            // tag for and never reads (ChaosCharacterLandingCheck.cpp:57), and which asks the
+            // simulation's own tags, never the ones added from outside (see heldBySimulation). Only
+            // the landing is held off: the floor still stops the fall, and the body is touching it,
+            // as a flier resting on a floor is. Left "not grounded", every tick of resting was
+            // reported as a landing and a moving floor never carried it.
+            legs.land(1f);
             if (state.velocity.y < 0f) {
                 state.velocity.y = 0f;
             }
-            legs.grounded = false;
-            legs.groundNormal.zero();
             return;
         }
         if (scratch.onGround) {

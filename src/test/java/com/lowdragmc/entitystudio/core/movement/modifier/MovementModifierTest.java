@@ -382,8 +382,9 @@ class MovementModifierTest {
         state.modifiers.queue(SpeedCapModifier.of(2f, -1f));
         state.modifiers.flush(DT, contextFor(state));
         assertEquals(1, state.modifiers.activeCount());
-        assertFalse(state.modifiers.cancelByTag(GameplayTag.NONE, false),
-                "and no tag matches nothing, so a cleanse cannot sweep up untagged effects");
+        assertFalse(state.modifiers.cancelByTag(GameplayTag.of("debuff"), false),
+                "and a cleanse by any tag leaves an untagged effect alone");
+        assertEquals(1, state.modifiers.activeCount());
     }
 
     /**
@@ -655,26 +656,6 @@ class MovementModifierTest {
                 && scaled.gameplayTags.hasTagExact(GameplayTag.of("mud")) && scaled.elapsed == DT);
         assertTrue(back.modifiers.queuedAt(0) instanceof SpeedCapModifier cap
                 && cap.gameplayTags.hasTagExact(GameplayTag.of("cap")));
-    }
-
-    /** And a save from before names were still loads: it is told apart by its first count. */
-    @Test
-    void aSaveWrittenByNumberStillLoads() {
-        MovementModifiers.bootstrap();
-        MoveState state = new MoveState();
-        state.modifiers.queue(ScaledSpeedModifier.of(0.5f, 5f).tagged(GameplayTag.of("mud")));
-        state.modifiers.flush(DT, contextFor(state));
-        state.modifiers.queue(SpeedCapModifier.of(1.5f, -1f).tagged(GameplayTag.of("cap")));
-
-        ESStateBytes old = new ESStateBytes(128);   // the wire form, which saves used to be
-        state.modifiers.write(old);
-        MovementModifierGroup back = new MovementModifierGroup();
-        back.read(ESStateBytes.reading(old.toByteArray()));
-
-        assertEquals(1, back.activeCount());
-        assertEquals(1, back.queuedCount());
-        assertTrue(back.activeAt(0) instanceof ScaledSpeedModifier);
-        assertTrue(back.queuedAt(0) instanceof SpeedCapModifier);
     }
 
     /** A save's named values, holding only the byte arrays — all a custom field writes. */

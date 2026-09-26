@@ -137,8 +137,8 @@ public interface MovementMode {
 
     /**
      * Whether this mode carries {@code tag} — Unreal's {@code UBaseMovementMode::HasGameplayTag}
-     * ({@code MovementMode.cpp:133-141}). Not exact, a parent is found too: {@code mover} matches a
-     * mode carrying {@code mover.is_falling}.
+     * ({@code MovementMode.cpp:133-141}). Unless {@code exact}, a parent is found too: {@code mover}
+     * matches a mode carrying {@code mover.is_falling}.
      */
     default boolean hasGameplayTag(GameplayTag tag, boolean exact) {
         GameplayTagContainer tags = gameplayTags();

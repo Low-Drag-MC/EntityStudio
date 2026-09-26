@@ -6,7 +6,12 @@ import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.tags.GameplayTags;
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -173,7 +178,7 @@ class LayeredMoveTest {
                 MoveMixMode.OVERRIDE_ALL);
         move.fadeOut = true;
         move.elapsed = 0.15f;
-        move.tagged(com.lowdragmc.entitystudio.core.tags.GameplayTag.of("test.dash"));
+        move.tagged(GameplayTag.of("test.dash"));
         group.add(move);
 
         ESStateBytes bytes = new ESStateBytes(64);
@@ -215,19 +220,34 @@ class LayeredMoveTest {
         assertEquals(6f, ((LinearVelocityMove) decoded.moves().getFirst()).velocity.y, 1e-6f);
     }
 
-    /** And a save from before names were still loads: it is told apart by its count. */
+    /**
+     * ⚠️ A saved move's tags are named, not numbered by this session's table — the next load numbers
+     * its own. The flag that decides it is on the buffer a move writes into, and the group used to
+     * hand every move its one wire buffer, so the save form numbered them anyway.
+     */
     @Test
-    void aSaveWrittenByNumberStillLoads() {
-        LayeredMoveGroup group = new LayeredMoveGroup();
-        group.add(LinearVelocityMove.impulse(0f, 6f, 0f));
+    void aSavedMovesTagsComeBackUnderAnotherSessionsTable() {
+        GameplayTags.resetForTests();
+        try {
+            GameplayTags.define("test.dash");
+            GameplayTags.define("test.other");
+            GameplayTags.buildNetTable();
+            GameplayTag dash = GameplayTag.of("test.dash");
+            LayeredMoveGroup group = new LayeredMoveGroup();
+            group.add(LinearVelocityMove.impulse(0f, 6f, 0f).tagged(dash));
 
-        ESStateBytes bytes = new ESStateBytes(64);   // the wire form, which saves used to be
-        group.write(bytes);
-        LayeredMoveGroup decoded = new LayeredMoveGroup();
-        decoded.read(ESStateBytes.reading(bytes.toByteArray()));
+            ESStateBytes bytes = new ESStateBytes(64).forDisk();
+            group.write(bytes);
+            // the next session's table, where every number this one could have given the dash —
+            // the parent `test` is in the table too — names another tag
+            GameplayTags.applyNetTable(List.of("test.other", "test.other2", "test.other3", "test.dash"));
+            LayeredMoveGroup decoded = new LayeredMoveGroup();
+            decoded.read(ESStateBytes.reading(bytes.toByteArray()));
 
-        assertEquals(1, decoded.size());
-        assertSame(LinearVelocityMove.TYPE, decoded.moves().getFirst().type());
+            assertEquals(GameplayTagContainer.of(dash), decoded.moves().getFirst().gameplayTags);
+        } finally {
+            GameplayTags.resetForTests();
+        }
     }
 
     /**

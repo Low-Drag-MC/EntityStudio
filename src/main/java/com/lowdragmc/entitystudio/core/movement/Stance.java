@@ -12,8 +12,8 @@ package com.lowdragmc.entitystudio.core.movement;
  * <p>Mover 2.0 keeps the same thing as an optional {@code FStanceModifier} pushed onto the
  * character-level mover; the base {@code UMoverComponent} has no stance at all. This is a plain
  * enum rather than a modifier because the value is already derived from replicated state
- * ({@code CharacterMoveBlock.crouching}, the mode's {@code isSwimming}/{@code isGliding}), so there
- * is nothing extra to replicate or roll back.
+ * ({@code CharacterMoveBlock.crouching}, whether the mode carries {@code mover.is_swimming} or
+ * {@code mover.is_gliding}), so there is nothing extra to replicate or roll back.
  */
 public enum Stance {
     STANDING,

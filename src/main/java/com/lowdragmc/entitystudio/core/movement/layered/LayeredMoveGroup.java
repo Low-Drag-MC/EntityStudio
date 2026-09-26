@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -328,14 +329,7 @@ public final class LayeredMoveGroup {
             if (!generated) {
                 continue;
             }
-            // Unreal's: root motion that would override everything leaves the vertical to a body
-            // whose state says keep it — falling does, so gravity goes on working
-            // (MovementModeStateMachine.cpp:326-332)
-            if (scratch.mixMode == MoveMixMode.OVERRIDE_ALL
-                    && move.hasGameplayTag(MoverTags.ANIM_ROOT_MOTION, false)
-                    && env.tags.has(state, MoverTags.SKIP_VERTICAL_ANIM_ROOT_MOTION, false)) {
-                scratch.mixMode = MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY;
-            }
+            scratch.mixMode = mixedAs(move, scratch.mixMode, state, env);
             if (!first) {
                 // ⚠️ A preferred mode is honoured on a move's FIRST slice only — Unreal wipes it
                 // after (LayeredMoveBase.cpp:268-274, MovementModeStateMachine.cpp:321-324). A move
@@ -471,7 +465,7 @@ public final class LayeredMoveGroup {
             // Move->EndMove(MoverComp, SimBlackboard, CurrentSimTimeMs) (LayeredMove.cpp:398-408,
             // 424-434). The hook is presentation and bookkeeping; what the simulation reads is the
             // FinishVelocity, which is why it is collected first and not from inside the hook.
-            gatherFinishVelocity(move);
+            gatherFinishVelocity(move, state, env);
             move.onEnd(context);
             return true;
         });
@@ -493,8 +487,24 @@ public final class LayeredMoveGroup {
      * merely added to it does not get to overrule that. Two overriding moves finishing on the same
      * tick is the one case with no good answer; Unreal logs and takes the last, so we do.
      */
-    private void gatherFinishVelocity(LayeredMove move) {
+    /**
+     * How a move is mixed in {@code state}: as authored, except Unreal's rule — root motion that
+     * would override everything leaves the vertical to a body whose state says keep it; falling
+     * does, so gravity goes on working ({@code MovementModeStateMachine.cpp:326-332}). Asked as a move
+     * mixes and again as it ends, so the velocity it leaves behind keeps what it kept.
+     */
+    private static MoveMixMode mixedAs(LayeredMove move, MoveMixMode mix, MoveState state, MoveEnv env) {
+        if (mix == MoveMixMode.OVERRIDE_ALL
+                && move.hasGameplayTag(MoverTags.ANIM_ROOT_MOTION, false)
+                && env.tags.has(state, MoverTags.SKIP_VERTICAL_ANIM_ROOT_MOTION, false)) {
+            return MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY;
+        }
+        return mix;
+    }
+
+    private void gatherFinishVelocity(LayeredMove move, MoveState state, MoveEnv env) {
         FinishVelocity finish = move.finish;
+        MoveMixMode mix = mixedAs(move, move.mixMode, state, env);
         switch (finish.mode) {
             case MAINTAIN -> {
                 // nothing: the velocity the move was producing is the answer, and the mode inherits it
@@ -503,22 +513,23 @@ public final class LayeredMoveGroup {
                 // ⚠️ A move that left the vertical alone while it ran must leave it alone as it
                 // ends, too. Otherwise a montage that finishes in mid-air zeroes the fall speed
                 // the body had built up, and it starts falling again from nothing — the same
-                // deletion the mix mode exists to prevent, one tick later.
+                // deletion the mix mode exists to prevent, one tick later. ⚠️ Unreal replaces the
+                // whole velocity here (MovementModeStateMachine.cpp:385); this keeps our own rule.
                 // ⚠️ Inside the branches, so the flag always describes the residual actually kept:
                 // written before them, an additive move finishing on the same tick as an
                 // overriding one left the override's velocity in place but took its flag away.
-                if (move.mixMode.overridesVelocity()) {
+                if (mix.overridesVelocity()) {
                     residual.set(finish.velocity);
                     residualOverridden = true;
-                    residualKeepsVertical = move.mixMode.keepsVerticalVelocity();
+                    residualKeepsVertical = mix.keepsVerticalVelocity();
                 } else if (!residualOverridden) {
                     residual.add(finish.velocity);
-                    residualKeepsVertical = move.mixMode.keepsVerticalVelocity();
+                    residualKeepsVertical = mix.keepsVerticalVelocity();
                 }
                 applyResidual = true;
             }
             case CLAMP -> {
-                if (move.mixMode.overridesVelocity()) {
+                if (mix.overridesVelocity()) {
                     residualClamp = finish.clamp;
                     clampOverridden = true;
                 } else if (!clampOverridden) {
@@ -631,8 +642,9 @@ public final class LayeredMoveGroup {
     }
 
     /**
-     * Where a save's moves are named rather than numbered: a count can never be negative, so a
-     * save written before names were can still be told apart and read.
+     * Where a save's moves are named rather than numbered: a count can never be negative, so the
+     * two forms are told apart. ⚠️ A save from before a move carried its tags (R10) does not read —
+     * every move's bytes now end with them — and it is not kept compatible.
      */
     private static final int NAMED = -1;
 
@@ -707,13 +719,30 @@ public final class LayeredMoveGroup {
                         + "being listed there.", index, LayeredMoves.sorted().size());
     }
 
-    /** One move's bytes, length-prefixed, so a receiver that lacks its kind can skip exactly it. */
+    /**
+     * One move's bytes, length-prefixed, so a receiver that lacks its kind can skip exactly it.
+     *
+     * <p>⚠️ Into a buffer bound for wherever {@code out} is: a move writes its tags by this session's
+     * table on the wire and by name on disk, and the flag that says which is on the buffer it is
+     * handed. One shared wire buffer saved every move's tags as numbers the next load reads as
+     * other tags.
+     */
     private void writePayload(LayeredMove move, ESStateOut out) {
-        payload.clear();
-        move.write(payload);
-        byte[] bytes = payload.toByteArray();
+        ESStateBytes buffer = payload;
+        if (out.onDisk()) {
+            if (diskPayload == null) {
+                diskPayload = new ESStateBytes(32).forDisk();
+            }
+            buffer = diskPayload;
+        }
+        buffer.clear();
+        move.write(buffer);
+        byte[] bytes = buffer.toByteArray();
         out.bytes(bytes, 0, bytes.length);
     }
+
+    @Nullable
+    private ESStateBytes diskPayload;
 
     @Override
     public String toString() {

@@ -90,6 +90,16 @@ public final class GameplayTags {
         return INTERNED.computeIfAbsent(canonical, name -> new GameplayTag(name, parent));
     }
 
+    /**
+     * The tag spelled exactly {@code name} if it has been made — {@link #intern}'s own lookup, without
+     * the folding: a name that is not already a tag's spelling is simply not found here.
+     */
+    @Nullable
+    static GameplayTag interned(String name) {
+        String redirected = REDIRECTS.get(name);
+        return INTERNED.get(redirected != null ? redirected : name);
+    }
+
     /** The tag of that name if anything has named it yet; null otherwise. Does not create. */
     @Nullable
     public static GameplayTag lookup(@Nullable String name) {

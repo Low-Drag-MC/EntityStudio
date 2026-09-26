@@ -98,6 +98,12 @@ public final class GameplayTag implements Comparable<GameplayTag> {
         if (name == null) {
             return NONE;
         }
+        // ⭐ Already a tag's own spelling — what a graph pin hands over every frame: one lookup,
+        // not a split and a pattern match per segment
+        GameplayTag known = GameplayTags.interned(name);
+        if (known != null) {
+            return known;
+        }
         String folded = canonical(name);
         if (folded.isEmpty()) {
             return NONE;

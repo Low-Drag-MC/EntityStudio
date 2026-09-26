@@ -112,19 +112,35 @@ public abstract class LayeredMove {
      * ({@code FLayeredMoveBase::HasGameplayTag} is false unless a C++ subclass overrides it,
      * {@code LayeredMove.h:112-118}, and its Blueprint move logic has no tags at all) — so a move a
      * script queues could never be cancelled by one. A kind that always means something adds its own
-     * ({@link #collectGameplayTags}), as a montage's root motion does.
+     * ({@link #kindGameplayTags}), as a montage's root motion does.
      */
     public final GameplayTagContainer gameplayTags = new GameplayTagContainer();
 
     public abstract LayeredMoveType<?> type();
 
-    /** Whether it carries {@code tag} — Unreal's {@code FLayeredMoveBase::HasGameplayTag}. */
-    public boolean hasGameplayTag(GameplayTag tag, boolean exact) {
-        return exact ? gameplayTags.hasTagExact(tag) : gameplayTags.hasTag(tag);
+    /**
+     * The tags every move of this kind carries, whatever it was given. Both questions below read
+     * it, so a kind cannot answer one and not the other: Unreal's are two virtuals that have to
+     * agree, and its montage move overrides only {@code HasGameplayTag}
+     * ({@code AnimRootMotionLayeredMove.cpp:126-132}) — found by asking, missing from every event.
+     */
+    protected GameplayTagContainer kindGameplayTags() {
+        return GameplayTagContainer.EMPTY;
     }
 
-    /** Adds the tags it gives a body to {@code into}; a kind that always carries one adds it here. */
-    public void collectGameplayTags(GameplayTagContainer into) {
+    /**
+     * Whether it carries {@code tag} — Unreal's {@code FLayeredMoveBase::HasGameplayTag};
+     * {@code exact} wants that very tag rather than it or a child of it.
+     */
+    public final boolean hasGameplayTag(GameplayTag tag, boolean exact) {
+        GameplayTagContainer kind = kindGameplayTags();
+        return exact ? gameplayTags.hasTagExact(tag) || kind.hasTagExact(tag)
+                : gameplayTags.hasTag(tag) || kind.hasTag(tag);
+    }
+
+    /** Adds the tags it gives a body to {@code into} — Unreal's {@code GetGameplayTags}. */
+    public final void collectGameplayTags(GameplayTagContainer into) {
+        into.addAll(kindGameplayTags());
         into.addAll(gameplayTags);
     }
 

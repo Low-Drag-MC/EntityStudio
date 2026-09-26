@@ -43,7 +43,9 @@ class TagWireTest {
         TagWire.write(bytes, stunned);
         assertTrue(bytes.toByteArray().length > "state.stunned".length(), "the name is in the bytes");
 
-        GameplayTags.applyNetTable(List.of("state.other", "state.stunned"));   // the next session's numbering
+        // the next session's numbering, where every number this one could have given it — the
+        // parent `state` is in the table too — names another tag
+        GameplayTags.applyNetTable(List.of("state.other", "state.other2", "state.stunned"));
         assertSame(stunned, TagWire.read(ESStateBytes.reading(bytes.toByteArray())));
     }
 

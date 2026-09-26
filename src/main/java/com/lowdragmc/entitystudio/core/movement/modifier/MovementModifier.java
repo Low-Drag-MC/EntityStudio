@@ -85,7 +85,7 @@ public abstract class MovementModifier {
      * <p>⚠️ Authored on each modifier, where Unreal's come from the kind: its
      * {@code FMovementModifierBase::HasGameplayTag} answers false unless a C++ subclass overrides it
      * ({@code MovementModifier.h:195-201}), so a modifier a designer queues can never be cancelled by
-     * a tag. A kind that always means something may still add its own ({@link #collectGameplayTags}).
+     * a tag. A kind that always means something may still add its own ({@link #kindGameplayTags}).
      *
      * <p>⭐ It also decides {@link #matches}, so "two different slows from two different sources both
      * apply, but two copies of the same slow do not stack" is the behaviour a kind gets for free. It
@@ -180,20 +180,32 @@ public abstract class MovementModifier {
     }
 
     /**
-     * Whether it carries {@code tag} — Unreal's {@code FMovementModifierBase::HasGameplayTag}. Not
-     * exact, a parent is found too.
+     * The tags every modifier of this kind carries, whatever it was given — one list both questions
+     * below read, so a kind cannot answer one and not the other (see
+     * {@code LayeredMove.kindGameplayTags}, where Unreal's montage move does exactly that).
+     */
+    protected GameplayTagContainer kindGameplayTags() {
+        return GameplayTagContainer.EMPTY;
+    }
+
+    /**
+     * Whether it carries {@code tag} — Unreal's {@code FMovementModifierBase::HasGameplayTag};
+     * {@code exact} wants that very tag rather than it or a child of it.
      *
      * <p>⚠️ Asked the right way round. Unreal's stance modifier has it backwards
      * ({@code T.MatchesTag(Crouch)} where the rest ask {@code Own.MatchesTag(T)},
      * {@code StanceModifier.cpp:23-38}), so asking it for {@code Mover.Stance} finds nothing and
      * cancelling {@code Mover.Stance} leaves the crouch standing.
      */
-    public boolean hasGameplayTag(GameplayTag tag, boolean exact) {
-        return exact ? gameplayTags.hasTagExact(tag) : gameplayTags.hasTag(tag);
+    public final boolean hasGameplayTag(GameplayTag tag, boolean exact) {
+        GameplayTagContainer kind = kindGameplayTags();
+        return exact ? gameplayTags.hasTagExact(tag) || kind.hasTagExact(tag)
+                : gameplayTags.hasTag(tag) || kind.hasTag(tag);
     }
 
-    /** Adds the tags it gives a body to {@code into} — a kind that always carries one adds it here. */
-    public void collectGameplayTags(GameplayTagContainer into) {
+    /** Adds the tags it gives a body to {@code into} — Unreal's {@code GetGameplayTags}. */
+    public final void collectGameplayTags(GameplayTagContainer into) {
+        into.addAll(kindGameplayTags());
         into.addAll(gameplayTags);
     }
 

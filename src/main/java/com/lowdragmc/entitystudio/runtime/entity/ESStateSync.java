@@ -402,7 +402,15 @@ public final class ESStateSync {
                 continue;
             }
             ESStateSchema<ESComponent> schema = component.stateSchema();
-            schema.load(component, schema.saveMask(), new ESStateNbt(slot));
+            try {
+                schema.load(component, schema.saveMask(), new ESStateNbt(slot));
+            } catch (RuntimeException unreadable) {
+                // Written by a build whose format this one does not read — state formats are not
+                // kept compatible (R10 appended tags to every layered move and modifier). Dropped,
+                // not retried: the next tick would read the same bytes, and this runs from the tick.
+                EntityStudio.LOGGER.warn("[es] the saved state of '{}' could not be read and was dropped: {}",
+                        component.type(), unreadable.toString());
+            }
         }
         for (int i = 0; i < slots.size(); i++) {
             slots.get(i).markStateDirty();

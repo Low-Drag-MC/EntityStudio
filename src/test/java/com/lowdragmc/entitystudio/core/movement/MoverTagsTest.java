@@ -231,7 +231,40 @@ class MoverTagsTest {
                 "and flight does not ask for it, so the same root motion overrides everything there");
     }
 
-    /** Held, landing is not — the floor stops the fall and the body stays in the air mode. */
+    /**
+     * ⚠️ And as it ends: a root motion move that kept the fall while it ran keeps it when it stops,
+     * even told to stop the body — our rule for a move that leaves the vertical alone, which the
+     * downgrade is. Unreal replaces the whole velocity there.
+     */
+    @Test
+    void rootMotionThatKeptTheFallKeepsItAsItEnds() {
+        MoveState tagged = Worlds.in(MovementModes.FALLING);
+        MoveState untagged = Worlds.in(MovementModes.FALLING);
+        for (MoveState state : List.of(tagged, untagged)) {
+            state.velocity.set(0f, -5f, 0f);
+        }
+        LinearVelocityMove taggedMove = LinearVelocityMove.push(new Vector3f(3f, 0f, 0f), DT,
+                MoveMixMode.OVERRIDE_ALL);
+        taggedMove.tagged(MoverTags.ANIM_ROOT_MOTION_MONTAGE).finish.stop();
+        tagged.layered.add(taggedMove);
+        LinearVelocityMove plainMove = LinearVelocityMove.push(new Vector3f(3f, 0f, 0f), DT,
+                MoveMixMode.OVERRIDE_ALL);
+        plainMove.finish.stop();
+        untagged.layered.add(plainMove);
+
+        Worlds.run(tagged, tick(), new MoveEnv(), Worlds.characterTable(), Worlds.NOWHERE, 2);
+        Worlds.run(untagged, tick(), new MoveEnv(), Worlds.characterTable(), Worlds.NOWHERE, 2);
+
+        assertTrue(tagged.layered.isEmpty() && untagged.layered.isEmpty(), "both have ended");
+        assertTrue(tagged.velocity.y < -5f, "the fall is kept through the stop, got " + tagged.velocity.y);
+        assertTrue(untagged.velocity.y > tagged.velocity.y,
+                "while the one that overrode it all along started falling again from the stop");
+    }
+
+    /**
+     * Held by a running feature, landing is not — the floor stops the fall and the body rests on it
+     * in the air mode, touching it.
+     */
     @Test
     void disabledLandingKeepsAFallingBodyFalling() {
         MoveState held = Worlds.in(MovementModes.FALLING);
@@ -239,14 +272,34 @@ class MoverTagsTest {
         for (MoveState state : List.of(held, free)) {
             state.velocity.set(0f, -2f, 0f);
         }
-        MoveEnv holding = new MoveEnv();
-        holding.tags.external(GameplayTagContainer.of(MoverTags.DISABLE_LANDING));
+        held.modifiers.queue(ScaledSpeedModifier.of(1f, -1f).tagged(MoverTags.DISABLE_LANDING));
+        held.modifiers.flush(DT, () -> held);
 
-        Worlds.run(held, tick(), holding, Worlds.characterTable(), Worlds.FLOOR, 1);
-        Worlds.run(free, tick(), new MoveEnv(), Worlds.characterTable(), Worlds.FLOOR, 1);
+        Worlds.run(held, tick(), new MoveEnv(), Worlds.characterTable(), Worlds.FLOOR, 2);
+        Worlds.run(free, tick(), new MoveEnv(), Worlds.characterTable(), Worlds.FLOOR, 2);
 
         assertEquals(MovementModes.WALKING, free.modeId, "free, it lands");
         assertEquals(MovementModes.FALLING, held.modeId, "held, it does not");
         assertEquals(0f, held.velocity.y, 1e-6f, "but the floor still stops it");
+        assertTrue(held.block(CharacterMoveBlock.TYPE).grounded,
+                "and it is touching the floor it rests on, or every tick of resting is a landing");
+    }
+
+    /**
+     * ⚠️ Added from outside, it holds nothing — ChaosMover's landing check asks the simulation's own
+     * tags ({@code ChaosMoverSimulation.cpp:1431-1463}), and an outside tag is not rolled back with the
+     * state, so a replay would land where the tick it replays did not.
+     */
+    @Test
+    void anOutsideDisableLandingIsNotReadByTheSimulation() {
+        MoveState state = Worlds.in(MovementModes.FALLING);
+        state.velocity.set(0f, -2f, 0f);
+        MoveEnv outside = new MoveEnv();
+        outside.tags.external(GameplayTagContainer.of(MoverTags.DISABLE_LANDING));
+
+        Worlds.run(state, tick(), outside, Worlds.characterTable(), Worlds.FLOOR, 1);
+
+        assertEquals(MovementModes.WALKING, state.modeId, "it lands");
+        assertTrue(outside.tags.has(state, MoverTags.DISABLE_LANDING, true), "though the body holds the tag");
     }
 }

@@ -17,7 +17,10 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTags;
  *
  * <p>⚠️ Folded to this project's spelling — lower case, words split by underscores — where Unreal
  * writes {@code Mover.IsOnGround}. {@link #IS_GLIDING} and {@link #IS_CLIMBING} are ours: Unreal has
- * no glide or climb mode to tag.
+ * no glide or climb mode to tag. Two of Unreal's are not declared, because nothing here would carry
+ * or read them yet: {@code Mover.IsNavWalking} (no nav walking mode) and
+ * {@code Mover.SkipAnimRootMotion}, which only its mesh-attribute root motion reads
+ * ({@code RootMotionAttributeLayeredMove.cpp:138}) — they come with that move.
  */
 public final class MoverTags {
 
@@ -54,8 +57,15 @@ public final class MoverTags {
             GameplayTag.of("mover.skip_vertical_anim_root_motion");
     /**
      * Unreal's {@code Mover_DisableLanding}: falling does not hand the body to the ground mode while
-     * it is held. Core Mover declares it and never reads it; ChaosMover's landing check does
+     * it is held — the floor still stops it, and the body rests on it in the air mode. Core Mover
+     * declares it and never reads it; ChaosMover's landing check does
      * ({@code ChaosCharacterLandingCheck.cpp:57}), and so does our falling.
+     *
+     * <p>⚠️ As there, only what the <b>simulation</b> gives the body counts — a mode, a running
+     * modifier or layered move carrying it — never a tag added from outside, which is not rolled back
+     * with the state ({@code StateTags.heldBySimulation}). ⚠️ And it holds hard: walking drops into
+     * falling on any step down, where ChaosMover's walking keeps its footing within a step height, so
+     * a body walking over a slab edge with it held stays in the air mode until it is let go.
      */
     public static final GameplayTag DISABLE_LANDING = GameplayTag.of("mover.disable_landing");
 

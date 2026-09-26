@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.TagWire;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -93,8 +94,9 @@ public final class MovementModifierGroup {
 
     /**
      * Ends every modifier carrying {@code tag}, running or queued — Unreal's
-     * {@code CancelModifiersByTag} ({@code MovementModifier.cpp:145-160}): a running one ends at the
-     * next flush, with its {@code onEnd}; a queued one never starts.
+     * {@code CancelModifiersByTag} ({@code MovementModifier.cpp:145-160}): a running one leaves at
+     * once and is told at the next flush ({@code onEnd}); a queued one never starts. ⚠️ Unreal's
+     * only zeroes the running one's duration, so it runs — and holds its tags — until that flush.
      */
     public boolean cancelByTag(GameplayTag tag, boolean exact) {
         if (tag == null || tag.isNone()) {
@@ -442,7 +444,11 @@ public final class MovementModifierGroup {
         readList(queued, in, in.varInt(), named);
     }
 
-    /** Leads a save whose kinds are named — a count is never negative, so an older save still reads. */
+    /**
+     * Leads a save, whose kinds are named — a count is never negative, so the two forms are told
+     * apart. ⚠️ A save from before a modifier's tags were a set (R10) does not read: it wrote one
+     * string where a set is now, and it is not kept compatible.
+     */
     private static final int NAMED = -1;
 
     private void writeList(List<MovementModifier> list, ESStateOut out) {
@@ -457,12 +463,24 @@ public final class MovementModifierGroup {
             out.f32(modifier.duration);
             out.f32(modifier.elapsed);
             TagWire.write(out, modifier.gameplayTags);
-            payload.clear();
-            modifier.write(payload);
-            byte[] bytes = payload.toByteArray();
+            // bound for wherever `out` is, as a layered move's payload is — see
+            // LayeredMoveGroup.writePayload for what sharing the wire buffer did to a save
+            ESStateBytes buffer = payload;
+            if (out.onDisk()) {
+                if (diskPayload == null) {
+                    diskPayload = new ESStateBytes(32).forDisk();
+                }
+                buffer = diskPayload;
+            }
+            buffer.clear();
+            modifier.write(buffer);
+            byte[] bytes = buffer.toByteArray();
             out.bytes(bytes, 0, bytes.length);
         }
     }
+
+    @Nullable
+    private ESStateBytes diskPayload;
 
     private void readList(List<MovementModifier> list, ESStateIn in, int count, boolean named) {
         list.clear();
