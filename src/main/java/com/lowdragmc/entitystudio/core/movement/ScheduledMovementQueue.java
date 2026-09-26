@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.core.movement;
 
 import com.lowdragmc.entitystudio.core.movement.instant.InstantMoveEffect;
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMove;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -139,6 +140,30 @@ public final class ScheduledMovementQueue {
 
     public boolean isEmpty() {
         return entries.isEmpty();
+    }
+
+    /**
+     * Removes every <b>waiting</b> layered move carrying {@code tag} — Unreal's
+     * {@code CancelFeaturesWithTag} reaches its scheduled moves, which wait in the same
+     * {@code QueuedLayeredMoves} ({@code MovementModeStateMachine.cpp:760-765}). One that has run is
+     * the layered group's to end; its entry stays for the replays.
+     *
+     * @return whether anything waiting carried it
+     */
+    public boolean cancelMovesWithTag(GameplayTag tag, boolean exact) {
+        return entries.removeIf(entry -> entry.ranOn == NOT_YET && entry.move != null
+                && entry.move.hasGameplayTag(tag, exact));
+    }
+
+    /** Whether a waiting layered move carries {@code tag} — Unreal's {@code HasFeaturesWithTag} (:799-806). */
+    public boolean hasMoveWithTag(GameplayTag tag, boolean exact) {
+        for (int i = 0; i < entries.size(); i++) {
+            Entry entry = entries.get(i);
+            if (entry.ranOn == NOT_YET && entry.move != null && entry.move.hasGameplayTag(tag, exact)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

@@ -133,6 +133,7 @@ class MoverGameplayTagsTest {
         mover.addGameplayTag(DASH);   // not counted
         mover.addGameplayTag(MoverTags.IS_ON_GROUND);   // walking already gives it
         mover.removeGameplayTag(DASH);
+        mover.removeGameplayTag(MoverTags.IS_ON_GROUND);   // and still gives it
 
         assertEquals(List.of("+test.dash ext", "-test.dash ext"), heard);
     }
@@ -189,6 +190,107 @@ class MoverGameplayTagsTest {
         mover.dispatchTagChanges();
         assertTrue(heard.contains("-mover.is_in_air"), "landed, heard " + heard);
         assertFalse(heard.contains("-mover.is_falling"), "and the fall is still held, heard " + heard);
+    }
+
+    /**
+     * ⚠️ A listener that takes itself off while being told — a script switching itself off on the
+     * air tag — does not cost the one after it the event.
+     */
+    @Test
+    void aListenerLeavingDuringARoundDoesNotSilenceTheNext() {
+        CharacterMovementComponent mover = standing();
+        List<String> heard = new ArrayList<>();
+        MovementComponent.GameplayTagListener leaving = new MovementComponent.GameplayTagListener() {
+            @Override
+            public void onGameplayTagAdded(MovementComponent m, GameplayTag tag,
+                                           MovementComponent.MoverEventContext context, boolean external) {
+                m.removeGameplayTagListener(this);
+            }
+        };
+        mover.addGameplayTagListener(leaving);
+        mover.addGameplayTagListener(new MovementComponent.GameplayTagListener() {
+            @Override
+            public void onGameplayTagAdded(MovementComponent m, GameplayTag tag,
+                                           MovementComponent.MoverEventContext context, boolean external) {
+                heard.add(tag.name());
+            }
+        });
+
+        mover.queueInstantEffect(JumpImpulseEffect.of(8f));
+        mover.solve(tick(), FLOOR);
+        mover.dispatchTagChanges();
+
+        assertTrue(heard.contains("mover.is_in_air"), "heard " + heard);
+    }
+
+    /**
+     * ⚠️ Unreal's order: the body's new set is in place before anybody is told, so a listener that
+     * puts a tag on from outside as the simulation takes it off — coyote time on leaving the ground —
+     * is announced as putting it on, and later as taking it off.
+     */
+    @Test
+    void aTagPutOnFromOutsideDuringARoundIsJudgedAgainstTheNewSet() {
+        CharacterMovementComponent mover = standing();
+        List<String> heard = listen(mover);
+        mover.addGameplayTagListener(new MovementComponent.GameplayTagListener() {
+            @Override
+            public void onGameplayTagRemoved(MovementComponent m, GameplayTag tag,
+                                             MovementComponent.MoverEventContext context, boolean external) {
+                if (!external && tag == MoverTags.IS_ON_GROUND) {
+                    m.addGameplayTag(MoverTags.IS_ON_GROUND);
+                }
+            }
+        });
+
+        mover.queueInstantEffect(JumpImpulseEffect.of(8f));
+        mover.solve(tick(), FLOOR);
+        mover.dispatchTagChanges();
+        mover.removeGameplayTag(MoverTags.IS_ON_GROUND);
+
+        assertEquals(List.of("-mover.is_on_ground", "+mover.is_on_ground ext", "+mover.is_in_air",
+                "+mover.is_falling", "+mover.skip_vertical_anim_root_motion", "-mover.is_on_ground ext"), heard);
+    }
+
+    /**
+     * A move scheduled for a later frame is a feature too — Unreal's scheduled moves wait in the queue
+     * its {@code CancelFeaturesWithTag} and {@code HasFeaturesWithTag} walk.
+     */
+    @Test
+    void aScheduledMoveIsFoundAndCancelledByTag() {
+        CharacterMovementComponent mover = standing();
+        CharacterMovementComponent control = standing();
+        for (CharacterMovementComponent body : List.of(mover, control)) {
+            assertTrue(body.scheduleLayeredMove(LinearVelocityMove.impulse(0f, 6f, 0f).tagged(DASH)));
+        }
+        assertTrue(mover.hasFeaturesWithTag(DASH, true), "waiting for its frame, it is found");
+
+        assertTrue(mover.cancelFeaturesWithTag(DASH, true));
+        assertFalse(mover.hasFeaturesWithTag(DASH, true));
+        float rose = 0f;
+        float controlRose = 0f;
+        for (int frame = 1; frame <= 12; frame++) {
+            for (CharacterMovementComponent body : List.of(mover, control)) {
+                MoveInput input = tick();
+                input.tick = frame;
+                body.solve(input, FLOOR);
+            }
+            rose = Math.max(rose, mover.state().velocity.y);
+            controlRose = Math.max(controlRose, control.state().velocity.y);
+        }
+        assertTrue(controlRose > 1f, "left alone, it runs on its frame, rising " + controlRose);
+        assertEquals(0f, rose, 1e-6f, "cancelled, it never does");
+    }
+
+    /** ⚠️ Not on a proxy: its state is the server's, and what it cancelled comes back with the next. */
+    @Test
+    void aProxyDoesNotCancel() {
+        CharacterMovementComponent mover = standing();
+        mover.queueModifier(ScaledSpeedModifier.of(0.5f, -1f).tagged(DASH));
+        mover.solve(tick(), FLOOR);
+        mover.setRole(MovementRole.SIMULATED);
+
+        assertFalse(mover.cancelFeaturesWithTag(DASH, true));
+        assertEquals(1, mover.state().modifiers.activeCount());
     }
 
     /** Ending by tag: a layered move and a modifier alike; never the mode. */

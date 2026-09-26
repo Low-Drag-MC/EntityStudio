@@ -29,12 +29,13 @@ public interface CharacterMovementView extends MovementView {
     boolean isFalling();
 
     /**
-     * In a fluid and moving under its own power.
+     * In a fluid and moving under its own power — holding {@code mover.is_swimming}, as Unreal's
+     * {@code IsSwimming} asks.
      *
-     * <p>Its own question rather than {@code modeId().equals("es:swimming")}, for the reason the
-     * mode interface gives: a dragon that replaces the id with its own river-swim, or a mod that
-     * ships a second aquatic mode, still answers yes here and would answer no to the string. Asking
-     * what a mode <i>is</i> keeps working when someone changes what it is <i>called</i>.
+     * <p>Its own question rather than {@code modeId().equals("es:swimming")}: a dragon that replaces
+     * the id with its own river-swim, or a mod that ships a second aquatic mode, still answers yes
+     * here by carrying the tag, and would answer no to the string. Asking what a mode <i>is</i> keeps
+     * working when someone changes what it is <i>called</i>.
      */
     boolean isSwimming();
 
@@ -54,11 +55,14 @@ public interface CharacterMovementView extends MovementView {
     boolean isClimbing();
 
     /**
-     * Crouching — the <b>stance</b>, not the key.
+     * Crouching — the <b>stance</b>, not the key: holding {@code mover.stance.is_crouching}, which the
+     * legs' stance gives the body.
      *
      * <p>Unreal splits the same pair: {@code bWantsToCrouch} is in the compressed input flags and
      * {@code bIsCrouched} is a replicated property on {@code ACharacter}. This is the second one, so
-     * a client watching somebody else can answer it, and so a rollback restores it.
+     * a client watching somebody else can answer it, and so a rollback restores it — unless the tag
+     * comes from somewhere else too: added from outside, it is that copy's alone, and the stance the
+     * body is drawn and boxed in stays the legs'.
      *
      * <p>⚠️ It stays true underwater, exactly as {@code isShiftKeyDown()} does in vanilla. Ranking
      * swimming above crouching is the consumer's job, which is what {@code Player.updatePlayerPose}
