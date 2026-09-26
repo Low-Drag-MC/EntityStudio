@@ -54,6 +54,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
  * @param costEffect             the effect applied to the caster on commit, or empty
  * @param cooldownEffect         the effect whose duration is the cooldown, or empty
  * @param additionalCosts        further effects paid alongside the cost — see the field note
+ * @param net                    where it runs and what a client may ask of it — {@link AbilityNetSettings}
  */
 public record AbilitySettings(GameplayTagContainer assetTags,
                               GameplayTagRequirements activationRequirements,
@@ -63,11 +64,21 @@ public record AbilitySettings(GameplayTagContainer assetTags,
                               String costEffect,
                               String cooldownEffect,
                               java.util.List<String> additionalCosts,
-                              java.util.List<AbilityTrigger> triggers) {
+                              java.util.List<AbilityTrigger> triggers,
+                              AbilityNetSettings net) {
 
     /** No gates at all — what an ability has until an author says otherwise. */
     public static final AbilitySettings NONE = new AbilitySettings(
             null, null, null, null, null, "", "", null, null);
+
+    /** Everything but the network half, which is then Unreal's default. */
+    public AbilitySettings(GameplayTagContainer assetTags, GameplayTagRequirements activationRequirements,
+                           GameplayTagContainer activationOwnedTags, GameplayTagContainer cancelAbilitiesWithTag,
+                           GameplayTagContainer blockAbilitiesWithTag, String costEffect, String cooldownEffect,
+                           java.util.List<String> additionalCosts, java.util.List<AbilityTrigger> triggers) {
+        this(assetTags, activationRequirements, activationOwnedTags, cancelAbilitiesWithTag, blockAbilitiesWithTag,
+                costEffect, cooldownEffect, additionalCosts, triggers, AbilityNetSettings.DEFAULT);
+    }
 
     /** The six-argument form, for an ability with one cost and no extras. */
     public static AbilitySettings of(GameplayTagContainer assetTags,
@@ -90,7 +101,14 @@ public record AbilitySettings(GameplayTagContainer assetTags,
     public AbilitySettings withTriggers(java.util.List<AbilityTrigger> replacement) {
         return new AbilitySettings(assetTags, activationRequirements, activationOwnedTags,
                 cancelAbilitiesWithTag, blockAbilitiesWithTag, costEffect, cooldownEffect,
-                additionalCosts, replacement);
+                additionalCosts, replacement, net);
+    }
+
+    /** This settings with {@code replacement} as its network half. */
+    public AbilitySettings withNet(AbilityNetSettings replacement) {
+        return new AbilitySettings(assetTags, activationRequirements, activationOwnedTags,
+                cancelAbilitiesWithTag, blockAbilitiesWithTag, costEffect, cooldownEffect,
+                additionalCosts, triggers, replacement);
     }
 
     /**
@@ -128,6 +146,7 @@ public record AbilitySettings(GameplayTagContainer assetTags,
         costEffect = costEffect == null ? "" : costEffect;
         cooldownEffect = cooldownEffect == null ? "" : cooldownEffect;
         additionalCosts = additionalCosts == null ? java.util.List.of() : java.util.List.copyOf(additionalCosts);
+        net = net == null ? AbilityNetSettings.DEFAULT : net;
         // ⚠️ Unset rows are dropped here rather than defended against everywhere downstream: an
         // editor list starts a new row empty, and a trigger that names no tag is a row an author has
         // not filled in yet, not an ability that answers to nothing.
@@ -161,6 +180,7 @@ public record AbilitySettings(GameplayTagContainer assetTags,
     public boolean isEmpty() {
         return assetTags.isEmpty() && activationRequirements.isEmpty() && activationOwnedTags.isEmpty()
                 && cancelAbilitiesWithTag.isEmpty() && blockAbilitiesWithTag.isEmpty()
-                && !hasCost() && !hasCooldown() && additionalCosts.isEmpty() && triggers.isEmpty();
+                && !hasCost() && !hasCooldown() && additionalCosts.isEmpty() && triggers.isEmpty()
+                && net.isDefault();
     }
 }

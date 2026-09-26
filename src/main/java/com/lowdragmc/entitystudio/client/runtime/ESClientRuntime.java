@@ -49,6 +49,14 @@ public final class ESClientRuntime {
             // its bindings, so the first key pressed in the next world would still be bound to an
             // action from the previous one
             com.lowdragmc.entitystudio.client.input.ESClientInput.reset();
+            // and what a predicting ability queued to search a level that is going away
+            com.lowdragmc.entitystudio.runtime.targeting.Targeting.forgetClient();
+        }
+
+        /** The client's own targeting queue — a predicting ability's async requests (see {@code Targeting}). */
+        @SubscribeEvent
+        public static void onClientTick(net.neoforged.neoforge.client.event.ClientTickEvent.Post event) {
+            com.lowdragmc.entitystudio.runtime.targeting.Targeting.tickClient();
         }
     }
 

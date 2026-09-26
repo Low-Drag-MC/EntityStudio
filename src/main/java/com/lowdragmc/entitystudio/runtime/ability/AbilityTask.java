@@ -26,4 +26,14 @@ public interface AbilityTask {
      * ends, and a task that ended itself a moment earlier is still in nobody's way.
      */
     void cancel();
+
+    /**
+     * Whether this task is waiting on something the player's client has to send — Unreal's
+     * {@code IsWaitingOnRemotePlayerdata} (the {@code WaitingOnUser} bit). An ability whose client run
+     * ends while one of its tasks says so is cancelled, because nothing is coming
+     * ({@link AbilityActivation#setRemoteInstanceHasEnded}).
+     */
+    default boolean isWaitingOnRemotePlayerData() {
+        return false;
+    }
 }

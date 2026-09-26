@@ -71,11 +71,12 @@ public final class EsAbilityNodes {
     }
 
     /**
-     * <b>Activate Ability</b> — runs a granted ability, if it may run.
+     * <b>Activate Ability</b> — runs a granted ability, if it may run: Unreal's {@code TryActivateAbility}.
      *
-     * <p>Refused when the body has not been granted it, and when it is already running. The gates
-     * that need the rest of the layer — cost, cooldown, the tag sets — arrive with M4 and are
-     * checks inside {@code tryActivateAbility}, not here.
+     * <p>Refused when the body has not been granted it, when it is already running, and by the gates
+     * ({@code AbilitySystemComponent.canActivateAbility}). ⚠️ Where it runs is the ability's execution
+     * policy: asked on the server for a player's body, a locally predicted ability is handed to that
+     * player's client — which is what {@code allowRemoteActivation} (on by default, as Unreal's) permits.
      */
     @NodeAttribute(name = "es_activate_ability", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class ActivateAbility extends AnnotatedNode {
@@ -95,7 +96,10 @@ public final class EsAbilityNodes {
                 com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext ctx) {
             defineAbilityPin(ctx);
         }
-        /** Whether it started. False when it is not granted, or already running. */
+        /** Whether an ability that runs on the other side may be sent there — Unreal's {@code bAllowRemoteActivation}. */
+        @InputPort
+        public boolean allowRemoteActivation = true;
+        /** Whether it started, or was sent to where it runs. False when it is not granted, or refused. */
         @OutputPort
         public boolean activated;
 
@@ -105,7 +109,8 @@ public final class EsAbilityNodes {
                     ctx, EsScriptEnv.contextOf(ctx), "Activate Ability");
             String id = ctx.getInput(ABILITY_PIN, String.class, "");
             AbilitySpec spec = find(system, id, "Activate Ability");
-            boolean activated = spec != null && system.tryActivateAbility(spec.handle());
+            Boolean remote = ctx.getInput("allowRemoteActivation", Boolean.class, true);
+            boolean activated = spec != null && system.tryActivateAbility(spec.handle(), remote == null || remote);
             ctx.setOutput("activated", activated);
             ctx.flow("next");
         }

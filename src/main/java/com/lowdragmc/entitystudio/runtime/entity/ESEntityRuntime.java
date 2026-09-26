@@ -331,6 +331,44 @@ public final class ESEntityRuntime {
         return null;
     }
 
+    /**
+     * <b>The player steering this entity</b>: the player it is, or the one driving it — Unreal's
+     * {@code FGameplayAbilityActorInfo::InitFromActor} walk, which stops at the first pawn and takes
+     * its controller ({@code GameplayAbilityTypes.cpp:23–55}).
+     *
+     * <p>⚠️ Narrower than {@link #owningPlayer} on purpose. A tamed wolf is <i>owned</i> by a player
+     * (so the player may make its server calls), but it is steered by its AI, which is on the server
+     * — Unreal's pawn with an AI controller, which has no player controller at all.
+     */
+    @Nullable
+    public static Player controllingPlayer(Entity entity) {
+        if (entity instanceof Player player) {
+            return player;
+        }
+        return entity.getControllingPassenger() instanceof Player driver ? driver : null;
+    }
+
+    /**
+     * <b>Whether this copy of the entity is the one being steered</b> — Unreal's
+     * {@code FGameplayAbilityActorInfo::IsLocallyControlled} ({@code GameplayAbilityTypes.cpp:107–127}):
+     * a player's body is local where that player is, and a body no player steers is local where its
+     * AI runs, which is the server.
+     *
+     * <p>⚠️⚠️ <b>A single-player world is a dedicated server with one local connection.</b> Unreal's
+     * listen server has one copy of the host's body and it is local there; Minecraft's integrated
+     * server has its own copy <i>and</i> the client has another, and the one the player is looking
+     * through is the client's. Calling the server's copy local as well would make both of them run
+     * what only the steering copy may — the ability that aims, the camera, the input — which is why
+     * the movement layer already treats the integrated server as remote.
+     */
+    public static boolean isLocallyControlled(Entity entity) {
+        Player controller = controllingPlayer(entity);
+        if (controller != null) {
+            return controller.isLocalPlayer();
+        }
+        return !entity.level().isClientSide();
+    }
+
     /** One hop up {@link #owningPlayer}'s chain. */
     @Nullable
     private static Entity ownerOf(Entity entity) {

@@ -3,7 +3,10 @@ package com.lowdragmc.entitystudio.gui.editor.example;
 import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
+import com.lowdragmc.entitystudio.core.ability.AbilityNetSettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
+import com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy;
+import com.lowdragmc.entitystudio.core.ability.NetSecurityPolicy;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
@@ -276,13 +279,25 @@ public final class GasExample {
                 costRef, "");
     }
 
-    /** The poison's: it holds {@value #CASTING_TAG} for as long as it is winding up. */
+    /**
+     * The poison's: it holds {@value #CASTING_TAG} for as long as it is winding up.
+     *
+     * <p>⚠️⚠️ <b>And the server's run is not ended by the client's.</b> The ability is predicted — the
+     * player's client runs it too, and a client's {@code End Ability} is sent up and ends the server's
+     * run ({@code bServerRespectsRemoteAbilityCancellation}, on by default, as Unreal's). Both runs wait
+     * the same cast time from their own start, so the client's end reaches the server in the very tick
+     * the server's own wait runs out — and when it is handled first, the server's run ends before it
+     * lands the poison. Unreal's answer for an ability whose payoff is the server's is this switch: the
+     * client's run ends when its wait does, the server's when it has applied the effect.
+     */
     private static AbilitySettings poisonGates() {
         return AbilitySettings.of(
                 GameplayTagContainer.parse(POISON_ABILITY_TAG),
                 new GameplayTagRequirements(),
                 GameplayTagContainer.parse(CASTING_TAG),
-                new GameplayTagContainer(), new GameplayTagContainer(), "", "");
+                new GameplayTagContainer(), new GameplayTagContainer(), "", "")
+                .withNet(new AbilityNetSettings(NetExecutionPolicy.LOCAL_PREDICTED, NetSecurityPolicy.CLIENT_OR_SERVER,
+                        false, false));
     }
 
     /**

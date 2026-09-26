@@ -1,10 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
@@ -158,27 +158,17 @@ public final class ScriptContext {
     }
 
     /**
-     * Unreal's {@code IsLocallyControlled()}: the thing steering this entity is on this machine.
+     * Unreal's {@code IsLocallyControlled()}: the thing steering this entity is on this machine —
+     * {@link ESEntityRuntime#isLocallyControlled}, the one answer the ability system gives too.
      *
-     * <p>On a client that is the local player and whatever it rides
-     * ({@code Entity.isControlledByLocalInstance()}). On a server it is everything except a
-     * player whose controller is somewhere else — every mob, and on an integrated server the host's
-     * own player; a remote player's entity is controlled from their client, as in Unreal, where a
-     * remote {@code PlayerController} is not a local controller.
+     * <p>On a client that is the local player and whatever it drives. On a server it is every body
+     * no player steers; a player's body, and whatever a player drives, is steered from that player's
+     * client — including the host's in a single-player world, whose integrated server is a copy the
+     * player is not looking through (see {@code ESEntityRuntime.isLocallyControlled}).
      */
     public boolean isLocallyControlled() {
         Entity host = hostEntity();
-        if (host == null) {
-            return false;
-        }
-        if (host.level().isClientSide()) {
-            return host.isControlledByLocalInstance();
-        }
-        if (host instanceof ServerPlayer player) {
-            MinecraftServer server = player.getServer();
-            return server != null && server.isSingleplayerOwner(player.getGameProfile());
-        }
-        return true;
+        return host != null && ESEntityRuntime.isLocallyControlled(host);
     }
 
     // ---- the run itself ----

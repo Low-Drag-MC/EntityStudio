@@ -18,7 +18,8 @@ import java.util.function.Consumer;
 /**
  * <b>Finding targets</b> — Unreal's {@code UTargetingSubsystem} ({@code TargetingSubsystem.cpp}), the
  * Targeting System plugin's runner (doc 41 §10.6): a {@link TargetingPreset}'s tasks run in order over one
- * {@link TargetingRequest}, either <b>now</b> or <b>spread over server ticks</b>.
+ * {@link TargetingRequest}, either <b>now</b> or <b>spread over ticks</b> — the server's, or a predicting
+ * client's own for a request that searches the client's level.
  *
  * <h2>Immediate and async</h2>
  *
@@ -61,9 +62,21 @@ public final class Targeting {
     public static final String TRACE_TAG = "es:targeting";
 
     private static final AtomicInteger NEXT_HANDLE = new AtomicInteger();
-    private static final List<TargetingRequest> QUEUE = new ArrayList<>();
-    private static final List<TargetingRequest> PENDING = new ArrayList<>();
-    private static boolean ticking;
+
+    /**
+     * One side's queue. ⚠️ Unreal's subsystem is one per world, and a single-player game here is two
+     * worlds in one process: an ability's predicted run on the client queues its requests beside the
+     * server's, and with one shared list they were ticked by the server — never, on a remote client, and
+     * on the server's thread against the client's level in single player. Each side ticks its own.
+     */
+    private static final class Side {
+        final List<TargetingRequest> queue = new ArrayList<>();
+        final List<TargetingRequest> pending = new ArrayList<>();
+        boolean ticking;
+    }
+
+    private static final Side SERVER = new Side();
+    private static final Side CLIENT = new Side();
 
     private Targeting() {
     }
@@ -104,8 +117,15 @@ public final class Targeting {
         request.async = true;
         // ⚠️ Unreal defers a start made during its own tick to after it, so the queue is not edited while
         // it is being walked; the same here.
-        (ticking ? PENDING : QUEUE).add(request);
+        Side side = sideOf(request);
+        (side.ticking ? side.pending : side.queue).add(request);
         return request;
+    }
+
+    /** The side whose tick runs {@code request}: the client's when it searches a client's level. */
+    private static Side sideOf(TargetingRequest request) {
+        net.minecraft.world.level.Level level = request.context().level();
+        return level != null && level.isClientSide() ? CLIENT : SERVER;
     }
 
     /**
@@ -119,15 +139,16 @@ public final class Targeting {
             return false;
         }
         request.removed = true;
-        if (ticking) {
+        Side side = sideOf(request);
+        if (side.ticking) {
             return true;   // the tick drops it
         }
-        return QUEUE.remove(request) | PENDING.remove(request);
+        return side.queue.remove(request) | side.pending.remove(request);
     }
 
-    /** How many requests are queued — for a test, and for the leak check. */
+    /** How many requests are queued, on both sides — for a test, and for the leak check. */
     public static int queued() {
-        return QUEUE.size() + PENDING.size();
+        return SERVER.queue.size() + SERVER.pending.size() + CLIENT.queue.size() + CLIENT.pending.size();
     }
 
     private static TargetingRequest make(@Nullable TargetingPreset preset, TargetingSourceContext context,
@@ -185,21 +206,37 @@ public final class Targeting {
 
     @SubscribeEvent
     public static void onServerStopped(ServerStoppedEvent event) {
-        QUEUE.clear();
-        PENDING.clear();
+        SERVER.queue.clear();
+        SERVER.pending.clear();
     }
 
-    /** One tick of async work — public for a test that drives it without a server. */
+    /** One tick of the server's async work — public for a test that drives it without a server. */
     public static void tick() {
-        if (QUEUE.isEmpty() && PENDING.isEmpty()) {
+        tick(SERVER);
+    }
+
+    /** One tick of the client's — called by the client's tick, which common code cannot subscribe to. */
+    public static void tickClient() {
+        tick(CLIENT);
+    }
+
+    /** Forgets the client's requests — the world they search is gone. */
+    public static void forgetClient() {
+        CLIENT.queue.clear();
+        CLIENT.pending.clear();
+    }
+
+    private static void tick(Side side) {
+        List<TargetingRequest> queue = side.queue;
+        if (queue.isEmpty() && side.pending.isEmpty()) {
             return;
         }
-        ticking = true;
+        side.ticking = true;
         long budget = maxAsyncTickNanos;
         List<TargetingRequest> requeued = new ArrayList<>(0);
         try {
-            for (int i = 0; i < QUEUE.size(); i++) {
-                TargetingRequest request = QUEUE.get(i);
+            for (int i = 0; i < queue.size(); i++) {
+                TargetingRequest request = queue.get(i);
                 if (request.removed) {
                     continue;
                 }
@@ -213,9 +250,9 @@ public final class Targeting {
                 }
             }
         } finally {
-            ticking = false;
+            side.ticking = false;
         }
-        QUEUE.removeIf(request -> {
+        queue.removeIf(request -> {
             if (request.removed) {
                 return true;
             }
@@ -230,9 +267,9 @@ public final class Targeting {
             }
             return true;
         });
-        QUEUE.addAll(requeued);
-        QUEUE.addAll(PENDING);
-        PENDING.clear();
+        queue.addAll(requeued);
+        queue.addAll(side.pending);
+        side.pending.clear();
     }
 
     /** Runs a request's tasks from where it got to, within {@code budget}; at least one task a tick. */

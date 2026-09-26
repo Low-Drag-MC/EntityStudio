@@ -357,9 +357,10 @@ public final class EsCombatNodes {
                     // vanilla's own direction: from the attacker to the victim, flattened
                     living.knockback(knockback, blame.getX() - victim.getX(), blame.getZ() - victim.getZ());
                 }
-            } else if (victim != null) {
+            } else if (victim != null && !com.lowdragmc.entitystudio.runtime.ability.AbilityActivation.isClientRun(context)) {
                 // ⚠️ Said once, not swallowed: a graph that looks like it deals damage and does not
-                // is the hardest kind of nothing to debug. See the class note on why it may not.
+                // is the hardest kind of nothing to debug. See the class note on why it may not. Not
+                // for an ability's client run, whose server run deals it.
                 WarnOnce.warn("apply-damage-client", "[es] Apply Damage ran on a client and did "
                         + "nothing: health is the server's. Gate the graph on Has Authority, or on "
                         + "the hit's own authority pin.");
@@ -417,6 +418,9 @@ public final class EsCombatNodes {
                 blame = context.hostEntity();
             }
             float actual = 0f;
+            if (com.lowdragmc.entitystudio.runtime.ability.AbilityActivation.isClientRun(context)) {
+                victim = null;   // an ability's client run: its server run deals it
+            }
             if (victim != null && hit != null) {
                 Vector3f from = ctx.getInput("hitFromDirection", Vector3f.class, null);
                 Float amount = ctx.getInput("amount", Float.class, 1f);
@@ -524,7 +528,9 @@ public final class EsCombatNodes {
             Entity causer = orSelf(ctx, "causer");
             Level level = causer != null ? causer.level() : null;
             List<Entity> victims = List.of();
-            if (at != null && level != null) {
+            // an ability's client run leaves it to its server run, without the "on a client" warning
+            if (at != null && level != null
+                    && !com.lowdragmc.entitystudio.runtime.ability.AbilityActivation.isClientRun(EsScriptEnv.contextOf(ctx))) {
                 Float base = ctx.getInput("baseDamage", Float.class, 5f);
                 Float radius = ctx.getInput("damageRadius", Float.class, 4f);
                 victims = EsDamage.applyRadial(level, base == null ? 0f : base, at, radius == null ? 0f : radius,
@@ -583,7 +589,8 @@ public final class EsCombatNodes {
             Entity causer = orSelf(ctx, "causer");
             Level level = causer != null ? causer.level() : null;
             List<Entity> victims = List.of();
-            if (at != null && level != null) {
+            if (at != null && level != null
+                    && !com.lowdragmc.entitystudio.runtime.ability.AbilityActivation.isClientRun(EsScriptEnv.contextOf(ctx))) {
                 victims = EsDamage.applyRadialWithFalloff(level, number(ctx, "baseDamage", 5f),
                         number(ctx, "minimumDamage", 0f), at, number(ctx, "damageInnerRadius", 1f),
                         number(ctx, "damageOuterRadius", 4f), number(ctx, "damageFalloff", 1f),

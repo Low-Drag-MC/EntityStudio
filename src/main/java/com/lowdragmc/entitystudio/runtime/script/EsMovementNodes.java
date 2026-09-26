@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.movement.graph.GraphLayeredMove;
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMove;
 import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -128,6 +129,16 @@ public class EsMovementNodes {
     @Nullable
     static ControllerComponent controllerFor(EvalContext ctx, String node) {
         return EsControllerNodes.controllerFor(victim(ctx), node);
+    }
+
+    /**
+     * {@code entity}, or nothing for an ability's client run — whose server run of the same graph does
+     * what these nodes do, so the client's is neither an action nor a mistake to warn about
+     * ({@code AbilityActivation.isClientRun}).
+     */
+    @Nullable
+    private static Entity unlessClientRun(ExecContext ctx, @Nullable Entity entity) {
+        return AbilityActivation.isClientRun(EsScriptEnv.contextOf(ctx)) ? null : entity;
     }
 
     /**
@@ -299,7 +310,7 @@ public class EsMovementNodes {
                 Entity body = victim(ctx);
                 LayeredMove move = builtIn.create(new PinArguments(
                         EsLatentNodes.readParameterInputs(ctx, builtIn.parameters()), body));
-                ctx.setOutput("queued", queue(body, move, "Queue Layered Move"));
+                ctx.setOutput("queued", queue(unlessClientRun(ctx, body), move, "Queue Layered Move"));
                 ctx.flow("next");
                 return;
             }
@@ -318,7 +329,7 @@ public class EsMovementNodes {
             for (int i = 0; i < declared.size(); i++) {
                 apply(move, declared.get(i), ctx.getInputRaw(EventParams.portId(i)), ref);
             }
-            ctx.setOutput("queued", queue(victim(ctx), move, "Queue Layered Move"));
+            ctx.setOutput("queued", queue(unlessClientRun(ctx, victim(ctx)), move, "Queue Layered Move"));
             ctx.flow("next");
         }
 
@@ -710,7 +721,7 @@ public class EsMovementNodes {
                 for (EventParams.Param param : ModifierKinds.parameters(kind)) {
                     ModifierKinds.set(modifier, param.name(), ctx.getInputRaw(param.name()));
                 }
-                started = queueModifier(victim(ctx), modifier, "Queue Movement Modifier");
+                started = queueModifier(unlessClientRun(ctx, victim(ctx)), modifier, "Queue Movement Modifier");
             }
             ctx.setOutput("handle", started);
             ctx.flow("next");
@@ -747,7 +758,7 @@ public class EsMovementNodes {
 
         @Override
         public void execute(ExecContext ctx) {
-            MovementComponent mover = modifiableMover(victim(ctx), "Cancel Movement Modifier");
+            MovementComponent mover = modifiableMover(unlessClientRun(ctx, victim(ctx)), "Cancel Movement Modifier");
             ctx.setOutput("cancelled", mover != null
                     && mover.cancelModifier(ctx.getInput("handle", Integer.class,
                     MovementModifier.NO_HANDLE)));

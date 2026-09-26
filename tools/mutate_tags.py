@@ -229,8 +229,10 @@ GAMETEST_MUTATIONS = [
      "        if (false) {\n            tagRegistration = system.addTagListener("),
     ("Add Loose Tag with Replicated on puts the tag in the local layer",
      NODES,
-     "                if (ctx.getInput(\"replicated\", Boolean.class, false)) {\n                    done = system.addReplicatedTag(tag, times);",
-     "                if (false) {\n                    done = system.addReplicatedTag(tag, times);"),
+     "                if (ctx.getInput(\"replicated\", Boolean.class, false)) {\n"
+     "                    // an ability's client run leaves it to the server's run, which sends it here",
+     "                if (false) {\n"
+     "                    // an ability's client run leaves it to the server's run, which sends it here"),
     ("Get Tag Count answers the exact count, not the hierarchical one",
      NODES,
      "            ctx.setOutput(\"count\", system == null ? 0 : system.tagCount(tagInput(ctx, TAG_PIN)));",

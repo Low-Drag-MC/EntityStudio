@@ -1,8 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
+import com.lowdragmc.entitystudio.core.ability.PredictionKeyDelegates;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
+import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
@@ -43,6 +45,9 @@ import org.jetbrains.annotations.Nullable;
 public final class EsMontageNodes {
 
     public static final String GROUP = "es_montage";
+
+    /** How fast a play the server refused fades — Unreal's {@code MONTAGE_PREDICTION_REJECT_FADETIME}. */
+    public static final float PREDICTION_REJECT_FADE_SECONDS = 0.25f;
 
     private EsMontageNodes() {
     }
@@ -417,6 +422,12 @@ public final class EsMontageNodes {
             Float start = ctx.getInput("startAt", Float.class, 0f);
             Boolean stopAll = ctx.getInput("stopAllMontages", Boolean.class, true);
             String section = ctx.getInput("startingSection", String.class, "");
+            AbilityActivation run = context != null && context.latent() instanceof AbilityActivation a ? a : null;
+            if (key == 0 && run != null) {
+                // ⚠️ An ability runs on both copies, so both file the play under the key they share —
+                // the window's, or the run's own (AbilityActivation.montagePredictionKey)
+                key = run.montagePredictionKey();
+            }
             if (key == 0 && context != null && context.isClient() && context.isLocallyControlled()) {
                 // a predicted play: the authority's record confirms it by this rather than
                 // arriving as a second play of the same montage
@@ -434,6 +445,19 @@ public final class EsMontageNodes {
             }
             id = player.play(montage, ref, rate == null ? 1f : rate, from, stopAll == null || stopAll, key);
             length = montage.length();
+            if (id > 0 && run != null && !run.system().isAuthority()
+                    && run.system().predictionKeyForNewAction().isValidKey()) {
+                // Unreal's OnPredictiveMontageRejected (AbilitySystemComponent_Abilities.cpp:3129–3134):
+                // what this client predicted is taken back if the server says no
+                int played = id;
+                PredictionKeyDelegates.newRejectedDelegate(run.system().predictionKeyForNewAction().current(),
+                        () -> {
+                            MontageInstance instance = player.instance(played);
+                            if (instance != null && instance.isPlaying()) {
+                                player.stopInstance(played, PREDICTION_REJECT_FADE_SECONDS);
+                            }
+                        });
+            }
             if (id > 0 && sectionNamed && sectionIndex < 0) {
                 ESRpc.warnOnce("play-montage-section:" + ref + ":" + section,
                         "Play Montage '{}' names a starting section it has no section for: '{}'", ref, section);

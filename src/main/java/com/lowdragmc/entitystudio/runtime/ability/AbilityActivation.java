@@ -82,6 +82,34 @@ public final class AbilityActivation implements LatentHost {
     /** ⚠️ True only while the end entries are running — see {@link #end}. */
     private boolean ending;
 
+    /**
+     * How this run stands with the other side — Unreal's {@code EGameplayAbilityActivationMode}
+     * ({@code GameplayAbilitySpec.h:113–161}).
+     */
+    public enum ActivationMode {
+        /** The server's run, or one no server will ever hear of. */
+        AUTHORITY,
+        /** A client's run the server started (or never will). */
+        NON_AUTHORITY,
+        /** A client's run the server has not answered yet. */
+        PREDICTING,
+        /** A client's run the server said yes to. */
+        CONFIRMED,
+        /** A client's run the server said no to — it is being undone. */
+        REJECTED
+    }
+
+    private ActivationMode mode = ActivationMode.AUTHORITY;
+    /** The key this run was started under — what the other side's messages about it name. */
+    private com.lowdragmc.entitystudio.core.ability.PredictionKey activationKey =
+            com.lowdragmc.entitystudio.core.ability.PredictionKey.NONE;
+    /** Whether the other side's run ending may end this one — Unreal's {@code bCanBeEndedByOtherInstance}. */
+    private boolean canBeEndedByOtherInstance;
+    /** Whether the other side's run has ended — Unreal's {@code RemoteInstanceEnded}. */
+    private boolean remoteInstanceEnded;
+    /** Told once when the server confirms a predicted run — Unreal's {@code OnConfirmDelegate}, what {@code Wait Confirm} waits on. */
+    private final List<Runnable> confirmListeners = new ArrayList<>(0);
+
     private AbilityActivation(AbilitySystemComponent system, AbilitySpec spec, AbilityBody body) {
         this.system = system;
         this.spec = spec;
@@ -151,6 +179,150 @@ public final class AbilityActivation implements LatentHost {
         return ended;
     }
 
+    // ---- how this run stands with the other side (doc 41 §17.10) ----
+
+    public ActivationMode mode() {
+        return mode;
+    }
+
+    public com.lowdragmc.entitystudio.core.ability.PredictionKey activationKey() {
+        return activationKey;
+    }
+
+    public boolean canBeEndedByOtherInstance() {
+        return canBeEndedByOtherInstance;
+    }
+
+    /** The server's run, or a client's that nobody will answer — started with {@code key}. */
+    void setActivated(ActivationMode mode, com.lowdragmc.entitystudio.core.ability.PredictionKey key,
+                      boolean endableByOtherInstance) {
+        this.mode = mode;
+        this.activationKey = key;
+        this.canBeEndedByOtherInstance = endableByOtherInstance;
+    }
+
+    /** A client's run under {@code key}, not answered yet — Unreal's {@code SetPredicting}, which also makes it endable. */
+    void setPredicting(com.lowdragmc.entitystudio.core.ability.PredictionKey key) {
+        setActivated(ActivationMode.PREDICTING, key, true);
+    }
+
+    /**
+     * The server said yes — Unreal's {@code ConfirmActivateSucceed} ({@code GameplayAbility.cpp:1026–1037}):
+     * confirmed, and whoever waits on the confirmation is told, once.
+     */
+    void confirmActivateSucceed() {
+        mode = ActivationMode.CONFIRMED;
+        canBeEndedByOtherInstance = true;
+        List<Runnable> listeners = List.copyOf(confirmListeners);
+        confirmListeners.clear();
+        listeners.forEach(Runnable::run);
+    }
+
+    /** The server said no. */
+    void setActivationRejected() {
+        mode = ActivationMode.REJECTED;
+    }
+
+    /** Hears the server confirm this predicted run; nothing if it is not predicting. */
+    public Runnable onConfirm(Runnable listener) {
+        confirmListeners.add(listener);
+        return () -> confirmListeners.remove(listener);
+    }
+
+    /**
+     * Whether this is a client's run of an ability that also runs on the server — Unreal's
+     * {@code IsPredictingClient} ({@code GameplayAbility.cpp:1943–1959}), which is true for a
+     * server-initiated run on the client as well: both may open prediction windows of their own.
+     */
+    public boolean isPredictingClient() {
+        var policy = spec.def().settings().net().executionPolicy();
+        return !system.isAuthority() && system.isLocallyControlled()
+                && (policy == com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy.LOCAL_PREDICTED
+                || policy == com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy.SERVER_INITIATED);
+    }
+
+    /**
+     * <b>The key a montage this run plays is filed under</b> — the same number on both copies, which is
+     * what lets the owner's client recognise the server's record of a play as the one it already made
+     * ({@code MontageReplication}) and the server match the travel the client sends for it.
+     *
+     * <p>The window's key when one is open (Unreal's {@code GetPredictionKeyForNewAction}, which is
+     * what its {@code PlayMontage} files a predicted play under), and otherwise the run's own
+     * activation key when a client made it. ⚠️ The second half is ours: Unreal's owning client never
+     * applies the server's montage state at all ({@code OnRep_ReplicatedAnimMontage} returns for a
+     * locally controlled body), so it has no need for the two plays to share a number outside a
+     * window; our montage records are applied to every copy, and a play filed under nothing on one side
+     * would be played a second time on the other.
+     *
+     * <p>⚠️ A run the server started and the owner mirrors ({@code ServerInitiated}) is under a key the
+     * <b>server</b> made, whose number can equal one this client made for something else — so it is
+     * filed under the <b>negated</b> number, which no client key ever is. A server-only run has no mirror,
+     * and is filed under nothing, so that the owner plays it from the record like any other copy.
+     *
+     * @return 0 when there is no mirrored run to agree with
+     */
+    public int montagePredictionKey() {
+        com.lowdragmc.entitystudio.core.ability.PredictionKey scoped = system.scopedPredictionKey();
+        if (scoped.isLocalClientKey()) {
+            return scoped.current();
+        }
+        if (activationKey.isLocalClientKey()) {
+            return activationKey.current();
+        }
+        boolean mirrored = spec.def().settings().net().executionPolicy()
+                == com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy.SERVER_INITIATED;
+        return mirrored && activationKey.isServerInitiated() ? -activationKey.current() : 0;
+    }
+
+    /**
+     * <b>Whether {@code context} is a client's run of an ability</b> — the copy that predicts, or mirrors
+     * a server-started run, while the server runs the same graph.
+     *
+     * <p>⚠️ What a node the server alone may carry out (an effect, damage, a replicated tag) asks before
+     * it warns "this ran on a client and did nothing — gate it on Has Authority": inside an ability that
+     * advice is wrong. Unreal's graph runs on both copies and its server-only calls simply do nothing on
+     * the client; the server's run does them.
+     */
+    public static boolean isClientRun(@Nullable ScriptContext context) {
+        return context != null && context.latent() instanceof AbilityActivation run && !run.system().isAuthority();
+    }
+
+    public boolean hasRemoteInstanceEnded() {
+        return remoteInstanceEnded;
+    }
+
+    /** Whether this is the server's run — Unreal's {@code K2_HasAuthority}, which reads the activation mode. */
+    public boolean hasAuthority() {
+        return mode == ActivationMode.AUTHORITY;
+    }
+
+    /**
+     * A task of this run has just started waiting on something the player's client will send —
+     * Unreal's {@code NotifyAbilityTaskWaitingOnPlayerData} ({@code GameplayAbility.cpp:2291–2301}):
+     * if that client's run has already ended, nothing is coming, and the run is cancelled rather than
+     * left waiting for ever.
+     */
+    public void notifyTaskWaitingOnPlayerData() {
+        if (remoteInstanceEnded && !ended) {
+            system.forceCancelAbilityDueToReplication(this);
+        }
+    }
+
+    /**
+     * The other side's run has ended — Unreal's {@code SetRemoteInstanceHasEnded}
+     * ({@code GameplayAbility.cpp:2241–2268}): a task still waiting on that side's data will never
+     * get it, so the run is cancelled.
+     */
+    void setRemoteInstanceHasEnded() {
+        remoteInstanceEnded = true;
+        for (AbilityTask task : List.copyOf(tasks.values())) {
+            if (task.isWaitingOnRemotePlayerData()) {
+                system.forceCancelAbilityDueToReplication(this);
+                break;
+            }
+        }
+    }
+
     /** Whether something took it away rather than it finishing — what {@code On End} reads. */
     public boolean wasCancelled() {
         return cancelled;
@@ -204,8 +376,24 @@ public final class AbilityActivation implements LatentHost {
      * @return false when it had already ended
      */
     public boolean end(boolean cancelled) {
+        return end(cancelled, true);
+    }
+
+    /**
+     * The same, saying whether the other side is told — false for an end that came <i>from</i> the
+     * other side, as Unreal's {@code bReplicateEndAbility} / {@code bReplicateCancelAbility}.
+     *
+     * <p>⚠️ A cancel is told <b>first</b> and an end <b>last</b>, Unreal's two orders:
+     * {@code CancelAbility} replicates before it does anything else ({@code GameplayAbility.cpp:741–769}),
+     * {@code EndAbility} only once the tasks are gone ({@code :880–884}). The other side gets a cancel
+     * before anything this side's teardown sends it, and an end after.
+     */
+    public boolean end(boolean cancelled, boolean replicate) {
         if (ended) {
             return false;
+        }
+        if (cancelled && replicate) {
+            system.replicateEndOrCancelAbility(this, true);
         }
         ended = true;
         this.cancelled = cancelled;
@@ -233,6 +421,9 @@ public final class AbilityActivation implements LatentHost {
             body.onEnd(this, cancelled);
         } finally {
             ending = false;
+        }
+        if (!cancelled && replicate) {
+            system.replicateEndOrCancelAbility(this, false);
         }
         // ⚠️ Last, not first: the grant is only ready again once the end entries have run, or an
         // On End that presses the same key would re-activate into the middle of its own teardown.

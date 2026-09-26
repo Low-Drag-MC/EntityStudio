@@ -1,7 +1,10 @@
 package com.lowdragmc.entitystudio.gui.editor.ability;
 
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
+import com.lowdragmc.entitystudio.core.ability.AbilityNetSettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
+import com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy;
+import com.lowdragmc.entitystudio.core.ability.NetSecurityPolicy;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator;
@@ -15,7 +18,9 @@ import com.lowdragmc.lowdraglib2.Platform;
 import org.joml.Vector2f;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import net.minecraft.nbt.CompoundTag;
 
 import java.util.ArrayList;
@@ -73,6 +78,11 @@ public class AbilityDocument implements IConfigurable {
      * shipped it once (doc 33 §17.1).
      */
     private final List<com.lowdragmc.entitystudio.core.ability.AbilityTrigger> triggers = new ArrayList<>();
+    /** Where it runs and what a client may ask of it — {@code AbilityNetSettings}, Unreal's Advanced category. */
+    private NetExecutionPolicy netExecutionPolicy = NetExecutionPolicy.LOCAL_PREDICTED;
+    private NetSecurityPolicy netSecurityPolicy = NetSecurityPolicy.CLIENT_OR_SERVER;
+    private boolean serverRespectsRemoteAbilityCancellation = true;
+    private boolean retriggerInstancedAbility;
 
     /**
      * Told whenever a Details row is edited, so the document's one Save button lights up.
@@ -158,6 +168,10 @@ public class AbilityDocument implements IConfigurable {
         additionalCosts.addAll(settings.additionalCosts());
         triggers.clear();
         triggers.addAll(settings.triggers());
+        netExecutionPolicy = settings.net().executionPolicy();
+        netSecurityPolicy = settings.net().securityPolicy();
+        serverRespectsRemoteAbilityCancellation = settings.net().serverRespectsRemoteAbilityCancellation();
+        retriggerInstancedAbility = settings.net().retriggerInstancedAbility();
     }
 
     public AbilitySettings toSettings() {
@@ -170,7 +184,9 @@ public class AbilityDocument implements IConfigurable {
                 GameplayTagContainer.of(ownedTags.explicit()),
                 GameplayTagContainer.of(cancelTags.explicit()),
                 GameplayTagContainer.of(blockTags.explicit()),
-                costEffect, cooldownEffect, List.copyOf(additionalCosts), List.copyOf(triggers));
+                costEffect, cooldownEffect, List.copyOf(additionalCosts), List.copyOf(triggers),
+                new AbilityNetSettings(netExecutionPolicy, netSecurityPolicy,
+                        serverRespectsRemoteAbilityCancellation, retriggerInstancedAbility));
     }
 
     /** The live graph — what the editor loads and what {@link #toPayload} serialises. */
@@ -238,5 +254,27 @@ public class AbilityDocument implements IConfigurable {
         extra.setCanRemove(true);
         costs.addConfigurators(extra);
         father.addConfigurators(costs);
+
+        // Unreal files these under Advanced, collapsed: most abilities keep the defaults
+        ConfiguratorGroup advanced = new ConfiguratorGroup("es.ability.group.advanced", true);
+        advanced.setTips("es.ability.group.advanced.tips");
+        advanced.addConfigurators(
+                new SelectorConfigurator<>("es.ability.net_execution_policy", () -> netExecutionPolicy,
+                        changed(value -> netExecutionPolicy = value), NetExecutionPolicy.LOCAL_PREDICTED, true,
+                        List.of(NetExecutionPolicy.values()), NetExecutionPolicy::name)
+                        .setTips("es.ability.net_execution_policy.tips"),
+                new SelectorConfigurator<>("es.ability.net_security_policy", () -> netSecurityPolicy,
+                        changed(value -> netSecurityPolicy = value), NetSecurityPolicy.CLIENT_OR_SERVER, true,
+                        List.of(NetSecurityPolicy.values()), NetSecurityPolicy::name)
+                        .setTips("es.ability.net_security_policy.tips"),
+                new BooleanConfigurator("es.ability.server_respects_remote_cancellation",
+                        () -> serverRespectsRemoteAbilityCancellation,
+                        changed(value -> serverRespectsRemoteAbilityCancellation = value), true, true)
+                        .setTips("es.ability.server_respects_remote_cancellation.tips"),
+                new BooleanConfigurator("es.ability.retrigger_instanced_ability",
+                        () -> retriggerInstancedAbility, changed(value -> retriggerInstancedAbility = value),
+                        false, true)
+                        .setTips("es.ability.retrigger_instanced_ability.tips"));
+        father.addConfigurators(advanced);
     }
 }

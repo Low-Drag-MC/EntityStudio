@@ -388,6 +388,50 @@ public final class EsAbilityGraphNodes {
     }
 
     /**
+     * <b>End Ability Locally</b> — Unreal's {@code K2_EndAbilityLocally}: this copy's run ends and the
+     * other side is <b>not</b> told, so the server's run (or the client's) goes on until it ends itself.
+     * What an ability that ends on the client the moment it has sent what the server needs is made of.
+     */
+    @NodeAttribute(name = "es_ability_end_locally", group = GROUP, graphTypes = EsAbilityGraph.class)
+    public static class EndLocally extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            AbilityActivation activation = activationOf(ctx);
+            if (activation != null) {
+                activation.end(false, false);
+            }
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * <b>Invalidate Client Prediction Key</b> — Unreal's {@code InvalidateClientPredictionKey}: the key
+     * in force is dropped, so nothing done from here on in this window is filed as predicted. For the
+     * server doing something only it can, and then something a client would otherwise have predicted.
+     */
+    @NodeAttribute(name = "es_ability_invalidate_prediction_key", group = GROUP, graphTypes = EsAbilityGraph.class)
+    public static class InvalidateClientPredictionKey extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            AbilityActivation activation = activationOf(ctx);
+            if (activation != null) {
+                activation.system().invalidateClientPredictionKey();
+            }
+            ctx.flow("next");
+        }
+    }
+
+    /**
      * <b>Get Ability Level</b> — Unreal's {@code GetAbilityLevel}. Pure, so a magnitude or a branch
      * can read it without an exec wire.
      *

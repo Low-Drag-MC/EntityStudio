@@ -222,10 +222,13 @@ public final class EsEffectNodes {
                     ESRpc.warnOnce("apply-effect-missing:" + ref,
                             "Apply Effect names '{}', which is not an effect in the library", ref);
                 } else if (!system.isAuthority()) {
-                    // ⚠️ Said once, not swallowed — see the class note
-                    ESRpc.warnOnce("apply-effect-client:" + ref,
-                            "Apply Effect ran on a client and did nothing: attributes are the "
-                                    + "server's. Gate the graph on Has Authority.");
+                    // ⚠️ Said once, not swallowed — see the class note. Not for an ability's client
+                    // run, where the server's run of the same graph applies it (AbilityActivation.isClientRun)
+                    if (!com.lowdragmc.entitystudio.runtime.ability.AbilityActivation.isClientRun(EsScriptEnv.contextOf(ctx))) {
+                        ESRpc.warnOnce("apply-effect-client:" + ref,
+                                "Apply Effect ran on a client and did nothing: attributes are the "
+                                        + "server's. Gate the graph on Has Authority.");
+                    }
                 } else {
                     ScriptContext context = EsScriptEnv.contextOf(ctx);
                     AbilitySystemComponent from = source != null ? source : system;
@@ -330,9 +333,11 @@ public final class EsEffectNodes {
             boolean removed = false;
             if (system != null && handle > 0) {
                 if (!system.isAuthority()) {
-                    ESRpc.warnOnce("remove-effect-client",
-                            "Remove Effect ran on a client and did nothing: the effect list is the "
-                                    + "server's. Gate the graph on Has Authority.");
+                    if (!com.lowdragmc.entitystudio.runtime.ability.AbilityActivation.isClientRun(EsScriptEnv.contextOf(ctx))) {
+                        ESRpc.warnOnce("remove-effect-client",
+                                "Remove Effect ran on a client and did nothing: the effect list is the "
+                                        + "server's. Gate the graph on Has Authority.");
+                    }
                 } else {
                     removed = system.removeEffect(handle);
                 }
@@ -377,9 +382,11 @@ public final class EsEffectNodes {
             int removed = 0;
             if (system != null && query != null) {
                 if (!system.isAuthority()) {
-                    ESRpc.warnOnce("remove-effects-client",
-                            "Remove Effects Matching ran on a client and did nothing: the effect "
-                                    + "list is the server's. Gate the graph on Has Authority.");
+                    if (!com.lowdragmc.entitystudio.runtime.ability.AbilityActivation.isClientRun(EsScriptEnv.contextOf(ctx))) {
+                        ESRpc.warnOnce("remove-effects-client",
+                                "Remove Effects Matching ran on a client and did nothing: the effect "
+                                        + "list is the server's. Gate the graph on Has Authority.");
+                    }
                 } else {
                     removed = system.effects().removeMatching(query);
                 }
@@ -532,7 +539,12 @@ public final class EsEffectNodes {
      * {@code SendGameplayEventToActor} (doc 33 §27).
      *
      * <p>Abilities triggered by the tag start, then whoever was waiting on it is told — Unreal's
-     * order. ⚠️ Authority only. Why it is worth having at all is in the lang keys.
+     * order. ⚠️ On whichever copy it is sent on, as Unreal's ({@code AbilitySystemBlueprintLibrary.cpp:82–99}
+     * checks no authority): which of the abilities it triggers may start <i>there</i> is the ability
+     * system's rule ({@code hasNetworkAuthorityToActivateTriggeredAbility}) — a player's predicted ability
+     * on their own client, a server-run one on the server — and a {@code Wait Gameplay Event} hears it on
+     * the copy it was sent to. It used to refuse every client, which left a predicting client's waits
+     * deaf and its event-triggered abilities unstartable anywhere.
      */
     @NodeAttribute(name = "es_send_gameplay_event", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class SendGameplayEvent extends AnnotatedNode {
@@ -578,7 +590,7 @@ public final class EsEffectNodes {
                 tag = payload.tag();
             }
             int answered = 0;
-            if (system != null && system.isAuthority() && !tag.isNone()) {
+            if (system != null && !tag.isNone()) {
                 var context = EsScriptEnv.contextOf(ctx);
                 net.minecraft.world.entity.Entity sender =
                         context == null ? null : bodyOf(AbilitySystems.of(context.owner()));

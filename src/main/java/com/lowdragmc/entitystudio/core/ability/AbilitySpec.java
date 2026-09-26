@@ -22,7 +22,7 @@ public final class AbilitySpec {
 
     private final int handle;
     private final AbilityDef def;
-    private final int level;
+    private int level;
     private boolean active;
 
     public AbilitySpec(int handle, AbilityDef def, int level) {
@@ -46,6 +46,11 @@ public final class AbilitySpec {
      */
     public int level() {
         return level;
+    }
+
+    /** What the owner's client is told when the server's grant changes level — Unreal's spec {@code Level}. */
+    public void setLevel(int level) {
+        this.level = Math.max(1, level);
     }
 
     /** Whether it is running right now — between activation and the body ending it. */

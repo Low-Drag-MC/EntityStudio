@@ -1,10 +1,14 @@
 package com.lowdragmc.entitystudio.runtime.ability;
 
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
+import com.lowdragmc.entitystudio.core.ability.AbilityNetSettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
 import com.lowdragmc.entitystudio.core.ability.AbilityTrigger;
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
+import com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy;
+import com.lowdragmc.entitystudio.core.ability.PredictionKey;
+import com.lowdragmc.entitystudio.core.ability.PredictionKeyDelegates;
 import com.lowdragmc.entitystudio.core.ability.VanillaRule;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
@@ -20,6 +24,9 @@ import com.lowdragmc.entitystudio.core.effects.EffectComponent;
 import com.lowdragmc.entitystudio.core.effects.EffectContext;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectSpec;
+import com.lowdragmc.entitystudio.core.rpc.ESRpcSchema;
+import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
+import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
@@ -31,6 +38,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.core.tags.TagWire;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
@@ -42,6 +50,7 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigList;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import com.lowdragmc.entitystudio.runtime.combat.EsDamage;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -474,6 +483,9 @@ public class AbilitySystemComponent extends ESComponent
             return;
         }
         for (AbilitySpec spec : abilities.toArray(new AbilitySpec[0])) {
+            if (!hasNetworkAuthorityToActivateTriggeredAbility(spec)) {
+                continue;
+            }
             for (AbilityTrigger trigger : spec.def().settings().triggers()) {
                 if (trigger.source() == AbilityTrigger.Source.GAMEPLAY_EVENT
                         || !trigger.tag().equals(tag)) {
@@ -481,8 +493,9 @@ public class AbilitySystemComponent extends ESComponent
                 }
                 if (newCount > 0) {
                     // the count as the magnitude, and the body as both ends — Unreal's
-                    // `EventData.EventMagnitude = NewCount` (AbilitySystemComponent_Abilities.cpp:2679)
-                    tryActivateAbility(spec.handle(), GameplayEventData.of(
+                    // `EventData.EventMagnitude = NewCount` (AbilitySystemComponent_Abilities.cpp:2679),
+                    // with no key: Unreal passes FPredictionKey() here, not the scoped one
+                    internalTryActivateAbility(spec.handle(), PredictionKey.NONE, GameplayEventData.of(
                             tag, hostEntity(), hostEntity(), newCount));
                 } else if (trigger.source() == AbilityTrigger.Source.OWNED_TAG_PRESENT
                         && spec.isActive()) {
@@ -519,7 +532,10 @@ public class AbilitySystemComponent extends ESComponent
         // itself never looks an asset up, so that all of it stays testable without a library
         effects.setResolver(this::resolveEffect);
 
-        for (String ref : abilityRefs()) {
+        // ⚠️ The server grants and its owner's client is told (the owner-only "abilities" field) —
+        // Unreal's GiveAbility refuses on a client, and a client granting its own copy would hand
+        // out handles the server never made, which every request below names its grant by.
+        for (String ref : isAuthority() ? abilityRefs() : List.<String>of()) {
             AbilityDef ability = resolveAbility(ref);
             if (ability == null) {
                 com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-ref-" + ref,
@@ -761,19 +777,35 @@ public class AbilitySystemComponent extends ESComponent
      * same reason a modifier is removed by source rather than by value.
      */
     public int grantAbility(AbilityDef ability, int level) {
+        if (!isAuthority()) {
+            // Unreal's GiveAbility: "called on ability %s on the client, not allowed!"
+            // (AbilitySystemComponent_Abilities.cpp:301-306) — the grant is the server's, and its
+            // owner's client is told
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-grant-client-" + ability.id(),
+                    "a client asked to grant '{}'; only the server grants abilities — its owner is told", ability.id());
+            return 0;
+        }
         AbilitySpec spec = new AbilitySpec(nextHandle++, ability, level);
         abilities.add(spec);
-        // ⚠️⚠️⚠️ Unreal's OnGiveAbility registering its monitored tags, and it is load-bearing: the
-        // tag hooks are installed lazily, by whoever first asks to listen. An ability triggered by a
-        // tag is not a listener, so without this it depended on SOMETHING ELSE on the same body
-        // happening to want tag events — and answered nothing at all on a body where nothing did.
-        for (AbilityTrigger trigger : ability.settings().triggers()) {
+        onGiveAbility(spec);
+        markStateDirty();
+        return spec.handle();
+    }
+
+    /**
+     * ⚠️⚠️⚠️ Unreal's OnGiveAbility registering its monitored tags, and it is load-bearing: the tag
+     * hooks are installed lazily, by whoever first asks to listen. An ability triggered by a tag is
+     * not a listener, so without this it depended on SOMETHING ELSE on the same body happening to
+     * want tag events — and answered nothing at all on a body where nothing did. Run for a grant the
+     * owner's client was told about too, as Unreal's {@code PostReplicatedAdd} does.
+     */
+    private void onGiveAbility(AbilitySpec spec) {
+        for (AbilityTrigger trigger : spec.def().settings().triggers()) {
             if (trigger.source() != AbilityTrigger.Source.GAMEPLAY_EVENT) {
                 ensureHooks();
                 break;
             }
         }
-        return spec.handle();
     }
 
     // ---- gameplay events (doc 33 §27): the ability system's own message bus -------------------
@@ -870,14 +902,21 @@ public class AbilitySystemComponent extends ESComponent
         return answered;
     }
 
-    /** The abilities whose triggers name this event, started. */
+    /**
+     * The abilities whose triggers name this event, started — Unreal's
+     * {@code TriggerAbilityFromGameplayEvent} ({@code AbilitySystemComponent_Abilities.cpp:2496–2528}):
+     * only on the copy that has the network authority to run it, and under whatever key is in force.
+     */
     private int triggerAbilities(GameplayEventData event) {
         int started = 0;
         for (AbilitySpec spec : new ArrayList<>(abilities)) {
+            if (!hasNetworkAuthorityToActivateTriggeredAbility(spec)) {
+                continue;   // "the server or client will handle activating the trigger"
+            }
             for (AbilityTrigger trigger : spec.def().settings().triggers()) {
                 if (trigger.source() == AbilityTrigger.Source.GAMEPLAY_EVENT
                         && event.tag().matches(trigger.tag())
-                        && tryActivateAbility(spec.handle(), event)) {
+                        && internalTryActivateAbility(spec.handle(), scopedPredictionKey, event)) {
                     started++;
                     break;   // one activation per ability, however many of its triggers match
                 }
@@ -886,12 +925,36 @@ public class AbilitySystemComponent extends ESComponent
         return started;
     }
 
+    /**
+     * <b>Whether a trigger may start this ability here</b> — Unreal's
+     * {@code HasNetworkAuthorityToActivateTriggeredAbility} ({@code AbilitySystemComponent_Abilities.cpp:2699–2714}):
+     * a locally run one where the body is steered, a server-run one on the server.
+     *
+     * <p>⚠️⚠️ So an ability left at the default ({@code LocalPredicted}) on a <b>player's</b> body is not
+     * started by an event the server alone sees — a hit, a server script's {@code Send Gameplay Event} —
+     * and that is Unreal's answer, not an oversight: such an ability is marked {@code ServerInitiated}
+     * or {@code ServerOnly}, or the event is sent where the player is too.
+     */
+    public boolean hasNetworkAuthorityToActivateTriggeredAbility(AbilitySpec spec) {
+        return switch (spec.def().settings().net().executionPolicy()) {
+            case LOCAL_ONLY, LOCAL_PREDICTED -> isLocallyControlled();
+            case SERVER_ONLY, SERVER_INITIATED -> isAuthority();
+        };
+    }
+
     /** @return true if a grant with that handle was there to take away */
     public boolean revokeAbility(int handle) {
         AbilitySpec spec = ability(handle);
         if (spec == null) {
             return false;
         }
+        if (!isAuthority()) {
+            // Unreal's ClearAbility: "Attempted to call ClearAbility() on the client"
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-revoke-client-" + spec.def().id(),
+                    "a client asked to revoke '{}'; only the server takes abilities away", spec.def().id());
+            return false;
+        }
+        markStateDirty();
         // ⚠️ Ended first, and as a CANCEL: an ability revoked while running was taken away rather
         // than finished, and its On End has to be able to tell — it is the same distinction a
         // dispelled buff makes. Without this it would also leave whatever it had claimed held by a
@@ -966,13 +1029,14 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Runs a granted ability: makes an {@link AbilityActivation} and enters its graph at
-     * {@code Activate Ability}.
+     * <b>Runs a granted ability, wherever it is meant to run</b> — Unreal's {@code TryActivateAbility}
+     * with remote activation allowed, which is what its Blueprint node passes.
      *
-     * <p>M4's gates so far are the two that need nothing else to exist: the handle has to name a
-     * grant, and the ability must not already be running. Unreal's others — cooldown, cost, the tag
-     * sets, input blocking, the author's own override — are each a check in this method when the
-     * thing it checks exists.
+     * <p>⚠️⚠️ <b>Where it runs is the ability's {@link AbilityNetSettings#executionPolicy()}, not the
+     * caller's side.</b> Asked on the server for a player's body, a {@code LocalPredicted} ability
+     * (the default) is handed to that player's client, which runs it and asks the server to run it
+     * too; asked on the client for a {@code ServerInitiated} one, it goes up as a request. Either way
+     * the answer here is "it was sent", which is Unreal's {@code true}.
      *
      * <p>⚠️ Refusing a re-activation is Unreal's default too ({@code bRetriggerInstancedAbility} is
      * off): an ability that restarts itself on every press is a specific thing a designer asks for,
@@ -982,21 +1046,101 @@ public class AbilitySystemComponent extends ESComponent
      * Unreal's must — an ability that ended when its flow returned could not wait for anything, and
      * waiting is what most of them do.
      *
-     * @return true if it started
+     * @return true if it started here or was sent to where it runs
      */
     public boolean tryActivateAbility(int handle) {
-        return tryActivateAbility(handle, null);
+        return tryActivateAbility(handle, true);
     }
 
     /**
-     * The same, carrying the event that triggered it — Unreal's {@code TriggerEventData}, which it
-     * stores on the ability as {@code CurrentEventData} ({@code GameplayAbility.cpp:980}) for the
-     * graph to read. Ours is {@code Get Triggering Event}.
+     * Unreal's {@code TryActivateAbility} ({@code AbilitySystemComponent_Abilities.cpp:1604–1683}).
+     *
+     * @param allowRemoteActivation whether an ability that runs on the other side may be sent there;
+     *                              without it such an ability is simply refused here
      */
-    public boolean tryActivateAbility(int handle, @Nullable GameplayEventData event) {
+    public boolean tryActivateAbility(int handle, boolean allowRemoteActivation) {
         AbilitySpec spec = ability(handle);
-        if (spec == null || spec.isActive() || !canActivateAbility(handle)) {
+        if (spec == null) {
             return false;
+        }
+        // "This should only come from button presses/local instigation (AI, etc)"
+        if (isSimulatedProxy()) {
+            return false;
+        }
+        NetExecutionPolicy policy = spec.def().settings().net().executionPolicy();
+        if (!isLocallyControlled() && (policy == NetExecutionPolicy.LOCAL_ONLY
+                || policy == NetExecutionPolicy.LOCAL_PREDICTED)) {
+            if (allowRemoteActivation) {
+                rpc(CLIENT_TRY_ACTIVATE, handle);
+                return true;
+            }
+            return false;
+        }
+        if (!isAuthority() && (policy == NetExecutionPolicy.SERVER_ONLY
+                || policy == NetExecutionPolicy.SERVER_INITIATED)) {
+            if (allowRemoteActivation && canActivateAbility(handle)) {
+                // no key: the server makes its own for what nobody predicted
+                rpc(SERVER_TRY_ACTIVATE, handle, false, 0, new CompoundTag());
+                return true;
+            }
+            return false;
+        }
+        return internalTryActivateAbility(handle, PredictionKey.NONE, null);
+    }
+
+    /**
+     * <b>The activation itself</b> — Unreal's {@code InternalTryActivateAbility}
+     * ({@code AbilitySystemComponent_Abilities.cpp:1704–1987}), in its order: the network checks, the
+     * gates, the running-already rule, and then one of two branches.
+     *
+     * <ul>
+     *   <li><b>The server, or an ability that only ever runs locally</b> — a key is settled (the
+     *       client's, or a fresh server key when nobody predicted), a window is opened under it, the
+     *       owner's client is <b>told first</b> that it succeeded (so a commit that fails a moment
+     *       later reaches it as an end, not as a refusal), and then the ability runs.</li>
+     *   <li><b>A client predicting</b> — a new key is made, the run is marked as predicting under it,
+     *       the request goes up <b>before</b> the ability runs here (so an ability started from inside
+     *       this one reaches the server after it, in the order they began), and then it runs.</li>
+     * </ul>
+     *
+     * @param key   what the client predicted it under, when the server is answering one; none otherwise
+     * @param event what triggered it, or null — Unreal's {@code TriggerEventData}, stored on the run as
+     *              {@code CurrentEventData} ({@code GameplayAbility.cpp:980}) for {@code Get Triggering Event}
+     */
+    public boolean internalTryActivateAbility(int handle, PredictionKey key, @Nullable GameplayEventData event) {
+        AbilitySpec spec = ability(handle);
+        if (spec == null) {
+            return false;
+        }
+        if (isSimulatedProxy()) {
+            return false;
+        }
+        boolean local = isLocallyControlled();
+        AbilityNetSettings net = spec.def().settings().net();
+        NetExecutionPolicy policy = net.executionPolicy();
+        if (!local && (policy == NetExecutionPolicy.LOCAL_ONLY
+                || (policy == NetExecutionPolicy.LOCAL_PREDICTED && !key.isValidKey()))) {
+            // "If we have a valid prediction key, the ability was started on the local client so it's okay"
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-not-local-" + spec.def().id(),
+                    "'{}' is {} and cannot be started on a copy nobody here is steering — its "
+                            + "player's client starts it (use Try Activate Ability, which sends it there)",
+                    spec.def().id(), policy);
+            return false;
+        }
+        if (!isAuthority() && (policy == NetExecutionPolicy.SERVER_ONLY
+                || policy == NetExecutionPolicy.SERVER_INITIATED)) {
+            return false;
+        }
+        if (!canActivateAbility(handle)) {
+            return false;
+        }
+        if (spec.isActive()) {
+            AbilityActivation running = activations.get(handle);
+            if (!net.retriggerInstancedAbility() || running == null) {
+                return false;
+            }
+            // Unreal's "Ending %s prematurely to retrigger": replicated, not cancelled
+            running.end(false, true);
         }
         AbilityActivation activation = AbilityActivation.of(this, spec);
         if (activation == null || !activation.hasEntry()) {
@@ -1004,10 +1148,62 @@ public class AbilitySystemComponent extends ESComponent
             // that reports success and does nothing is the hardest failure in this layer to find:
             // it looks exactly like a working ability whose effect did not apply.
             com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-no-entry-" + spec.def().id(),
-                    "[es] the ability '%s' has no Activate Ability entry in its graph, so there is "
+                    "the ability '{}' has no Activate Ability entry in its graph, so there is "
                             + "nothing to run — open the asset and add one", spec.def().id());
             return false;
         }
+        if (policy == NetExecutionPolicy.LOCAL_ONLY || isAuthority()) {
+            boolean serverKey = isAuthority() && (!key.isValidKey()
+                    || policy == NetExecutionPolicy.SERVER_INITIATED || policy == NetExecutionPolicy.SERVER_ONLY);
+            PredictionKey activationKey = serverKey ? PredictionKey.createNewServerInitiatedKey(true) : key;
+            activation.setActivated(isAuthority() ? AbilityActivation.ActivationMode.AUTHORITY
+                    : AbilityActivation.ActivationMode.NON_AUTHORITY, activationKey, false);
+            try (ScopedPredictionWindow ignored = ScopedPredictionWindow.server(this, activationKey)) {
+                if (!local && policy != NetExecutionPolicy.SERVER_ONLY) {
+                    rpc(CLIENT_ACTIVATE_SUCCEED, handle, activationKey.current(), activationKey.isServerInitiated(),
+                            GameplayEventWire.writeOptional(event, level()));
+                    // "This will get copied into the instanced abilities"
+                    activation.setActivated(activation.mode(), activationKey, net.serverRespectsRemoteAbilityCancellation());
+                }
+                callActivateAbility(spec, activation, event);
+            }
+            return true;
+        }
+        // a client predicting a LocalPredicted ability
+        try (ScopedPredictionWindow ignored = ScopedPredictionWindow.client(this, true)) {
+            PredictionKey predicted = scopedPredictionKey;
+            activation.setPredicting(predicted);
+            // "This must be called immediately after GeneratePredictionKey to prevent problems with
+            // recursively activating abilities"
+            rpc(SERVER_TRY_ACTIVATE, handle, false, predicted.current(),
+                    GameplayEventWire.writeOptional(event, level()));
+            // "When this prediction key is caught up, we better know if the ability was confirmed or rejected"
+            PredictionKeyDelegates.newCaughtUpDelegate(predicted.current(),
+                    () -> onClientActivateAbilityCaughtUp(handle, predicted.current()));
+            callActivateAbility(spec, activation, event);
+        }
+        return true;
+    }
+
+    /**
+     * Unreal's {@code OnClientActivateAbilityCaughtUp}: by the time the server has acknowledged the key,
+     * its answer about the activation has arrived — a run still predicting means it did not.
+     */
+    private void onClientActivateAbilityCaughtUp(int handle, int key) {
+        AbilityActivation run = activations.get(handle);
+        if (run != null && run.activationKey().current() == key
+                && run.mode() == AbilityActivation.ActivationMode.PREDICTING) {
+            com.lowdragmc.entitystudio.EntityStudio.LOGGER.debug(
+                    "[es] {} caught up to prediction key {} but is still predicting", run, key);
+        }
+    }
+
+    /**
+     * <b>Starts the run</b> — Unreal's {@code CallActivateAbility}: {@code PreActivate} (running, the
+     * owned tags, the cancel and block sets) and then the body.
+     */
+    private void callActivateAbility(AbilitySpec spec, AbilityActivation activation, @Nullable GameplayEventData event) {
+        int handle = spec.handle();
         activation.setEvent(event);
         AbilitySettings settings = spec.def().settings();
         // ⚠️⚠️ <b>Running first, then the owned tags, then the cancel and block sets</b> — Unreal's
@@ -1047,10 +1243,14 @@ public class AbilitySystemComponent extends ESComponent
             // end" has already finished by the time start() returns, and saying it is still running
             // would block the next press forever.
             if (!started || activation.hasEnded()) {
-                finish(handle);
+                // ⚠️ Only this run's: one that ended itself may already have been followed by a new
+                // one under the same grant, and finishing by handle would end that one too
+                AbilityActivation current = activations.get(handle);
+                if (current == null || current == activation) {
+                    finish(handle);
+                }
             }
         }
-        return true;
     }
 
     /**
@@ -1089,6 +1289,14 @@ public class AbilitySystemComponent extends ESComponent
             return "not granted";
         }
         AbilitySettings settings = spec.def().settings();
+        // Unreal's ShouldActivateAbility, asked first (GameplayAbility.cpp:444–448, 461–465): a
+        // watcher's copy never runs anything, and a client does not run what only the server may
+        if (isSimulatedProxy()) {
+            return "not this copy's to run";
+        }
+        if (!isAuthority() && settings.net().securityPolicy().refusesClientExecution()) {
+            return "only the server runs it";
+        }
         if (isOnCooldown(settings)) {
             return "on cooldown";
         }
@@ -1983,6 +2191,368 @@ public class AbilitySystemComponent extends ESComponent
         return applied;
     }
 
+    // ---- the network half (doc 41 §17.10): which copy runs an ability, and how the two agree ----
+
+    static final String SERVER_TRY_ACTIVATE = "server_try_activate";
+    static final String CLIENT_TRY_ACTIVATE = "client_try_activate";
+    static final String CLIENT_ACTIVATE_SUCCEED = "client_activate_succeed";
+    static final String CLIENT_ACTIVATE_FAILED = "client_activate_failed";
+    static final String SERVER_END_ABILITY = "server_end_ability";
+    static final String SERVER_CANCEL_ABILITY = "server_cancel_ability";
+    static final String CLIENT_END_ABILITY = "client_end_ability";
+    static final String CLIENT_CANCEL_ABILITY = "client_cancel_ability";
+
+    /** How many acknowledgements the owner's client is shown at once — Unreal's {@code KeyRingBufferSize}. */
+    public static final int KEY_RING = 32;
+    /**
+     * How far behind the key just acknowledged a pending one may be before it is given up on —
+     * Unreal's {@code AbilitySystem.PredictionKey.MaxStaleKeysBeforeAck}: the ring times four local
+     * players ({@code GameplayPrediction.cpp:21–22}).
+     */
+    public static final int MAX_STALE_KEYS = KEY_RING * 4;
+
+    /** What everything done right now is filed under — Unreal's {@code ScopedPredictionKey}. */
+    private PredictionKey scopedPredictionKey = PredictionKey.NONE;
+    /**
+     * The owner-only acknowledgement ring — Unreal's {@code ReplicatedPredictionKeyMap}: on the server
+     * the last key acknowledged in each slot, on the owner's client the last one read there.
+     */
+    private final int[] acknowledgedKeys = new int[KEY_RING];
+
+    /**
+     * An activation the server told this client about before the grant it names arrived — Unreal's
+     * {@code FPendingAbilityInfo}.
+     *
+     * @param partiallyActivated whether it was a confirmation ({@code ClientActivateAbilitySucceed}) rather
+     *                           than a request to start it ({@code ClientTryActivateAbility})
+     */
+    private record PendingActivation(int handle, PredictionKey key, @Nullable GameplayEventData event,
+                                     boolean partiallyActivated) {
+    }
+
+    private final List<PendingActivation> pendingServerActivatedAbilities = new ArrayList<>(0);
+
+    public PredictionKey scopedPredictionKey() {
+        return scopedPredictionKey;
+    }
+
+    /** ⚠️ {@link ScopedPredictionWindow}'s alone — a key set by hand is a key nobody puts back. */
+    void setScopedPredictionKey(PredictionKey key) {
+        scopedPredictionKey = key == null ? PredictionKey.NONE : key;
+    }
+
+    /**
+     * Unreal's {@code InvalidateClientPredictionKey} ({@code GameplayAbility.cpp:1170–1179}): the key in force is
+     * dropped. ⚠️ Not put back when the window closes — the window restores what was there before it
+     * opened, which is what Unreal's does too.
+     */
+    public void invalidateClientPredictionKey() {
+        scopedPredictionKey = PredictionKey.NONE;
+    }
+
+    /** Unreal's {@code CanPredict}: a key is in force that more may be predicted under. */
+    public boolean canPredict() {
+        return scopedPredictionKey.isValidForMorePrediction();
+    }
+
+    /** Unreal's {@code GetPredictionKeyForNewAction}: the key in force, if more may be predicted under it. */
+    public PredictionKey predictionKeyForNewAction() {
+        return canPredict() ? scopedPredictionKey : PredictionKey.NONE;
+    }
+
+    /** Unreal's {@code HasAuthorityOrPredictionKey}: the server's run, or a client inside a window. */
+    public boolean hasAuthorityOrPredictionKey(AbilityActivation run) {
+        return run.hasAuthority() || canPredict();
+    }
+
+    /**
+     * Whether this copy is the one being steered — {@link ESEntityRuntime#isLocallyControlled}, and a
+     * tree with no entity (the editor, a fixture) is its own authority and its own controller.
+     */
+    public boolean isLocallyControlled() {
+        Entity host = hostEntity();
+        return host == null || ESEntityRuntime.isLocallyControlled(host);
+    }
+
+    /** A client's copy nobody here steers — Unreal's {@code ROLE_SimulatedProxy}, which never runs an ability. */
+    private boolean isSimulatedProxy() {
+        return !isAuthority() && !isLocallyControlled();
+    }
+
+    /** The server's window closed on a client's key: put it in the ring the owner reads. */
+    void acknowledgePredictionKey(PredictionKey key) {
+        acknowledgedKeys[Math.floorMod(key.current(), KEY_RING)] = key.current();
+        markStateDirty();
+    }
+
+    /** Whether {@code key} is in the ring the owner's client is shown — the reading an acknowledgement has. */
+    public boolean isAcknowledged(int key) {
+        return key > 0 && acknowledgedKeys[Math.floorMod(key, KEY_RING)] == key;
+    }
+
+    /** How many activations are waiting for their grant to arrive — the reading the pending queue has. */
+    public int pendingActivationCount() {
+        return pendingServerActivatedAbilities.size();
+    }
+
+    // -- the requests: a client asking the server, the server telling a client --
+
+    /**
+     * <b>A client asks the server to run an ability</b> — Unreal's {@code InternalServerTryActivateAbility}
+     * ({@code AbilitySystemComponent_Abilities.cpp:2054–2125}).
+     *
+     * <p>⚠️ Refused <b>before</b> any window for a grant the server does not have and for an ability the
+     * client may not start, so those two are never acknowledged; anything refused after that is — the
+     * window is already open, as in Unreal.
+     */
+    public void serverTryActivateAbility(int handle, boolean inputPressed, PredictionKey key,
+                                         @Nullable GameplayEventData event) {
+        AbilitySpec spec = ability(handle);
+        if (spec == null) {
+            // "Can potentially happen in race conditions where client tries to activate ability that is
+            // removed server side before it is received"
+            rpc(CLIENT_ACTIVATE_FAILED, handle, key.current());
+            return;
+        }
+        if (spec.def().settings().net().securityPolicy().refusesClientExecution()) {
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-security-execution-" + spec.def().id(),
+                    "a client asked to start '{}', whose security policy lets only the server start it; refused",
+                    spec.def().id());
+            rpc(CLIENT_ACTIVATE_FAILED, handle, key.current());
+            return;
+        }
+        try (ScopedPredictionWindow ignored = ScopedPredictionWindow.server(this, key)) {
+            if (!internalTryActivateAbility(handle, key, event)) {
+                rpc(CLIENT_ACTIVATE_FAILED, handle, key.current());
+            }
+        }
+    }
+
+    /**
+     * <b>The server hands this client an ability to start</b> — Unreal's {@code ClientTryActivateAbility}:
+     * a locally run ability asked for on the server. Held until the grant arrives when it has not yet.
+     */
+    public void clientTryActivateAbility(int handle) {
+        if (ability(handle) == null) {
+            // "Can happen if the client gets told to activate an ability the same frame that abilities
+            // are added on the server"
+            addPending(new PendingActivation(handle, PredictionKey.NONE, null, false));
+            return;
+        }
+        internalTryActivateAbility(handle, PredictionKey.NONE, null);
+    }
+
+    /**
+     * <b>The server ran it</b> — Unreal's {@code ClientActivateAbilitySucceedWithEventData}
+     * ({@code AbilitySystemComponent_Abilities.cpp:2367–2470}). A run this client predicted is confirmed;
+     * one it has not started (a {@code ServerInitiated} ability) starts now — ⚠️ without asking the gates
+     * again, as in Unreal: the server has already decided.
+     */
+    public void clientActivateAbilitySucceed(int handle, PredictionKey key, @Nullable GameplayEventData event) {
+        AbilitySpec spec = ability(handle);
+        if (spec == null) {
+            addPending(new PendingActivation(handle, key, event, true));
+            return;
+        }
+        if (spec.def().settings().net().executionPolicy() == NetExecutionPolicy.LOCAL_PREDICTED) {
+            AbilityActivation run = activations.get(handle);
+            if (run != null && run.activationKey().equals(key)) {
+                run.confirmActivateSucceed();
+            }
+            // otherwise it "was confirmed by server but no longer exists on client" — nothing to do
+            return;
+        }
+        AbilityActivation activation = AbilityActivation.of(this, spec);
+        if (activation == null || !activation.hasEntry()) {
+            return;
+        }
+        AbilityActivation running = activations.get(handle);
+        if (running != null) {
+            // ⚠️ Unreal starts its one instance again on top of itself here. It cannot normally
+            // happen — the server's end of the last run arrives first — and when it does, the stale
+            // run is let go here rather than having two runs share one grant.
+            running.end(false, false);
+        }
+        activation.setActivated(AbilityActivation.ActivationMode.CONFIRMED,
+                key.isServerInitiated() ? key : PredictionKey.NONE, true);
+        callActivateAbility(spec, activation, event);
+    }
+
+    /**
+     * <b>The server refused what this client predicted</b> — Unreal's {@code ClientActivateAbilityFailed}
+     * ({@code AbilitySystemComponent_Abilities.cpp:2279–2330}): everything filed under the key is told
+     * (a montage stops), and the run is marked rejected and ended — which sends the end up, as Unreal's
+     * {@code K2_EndAbility} does, and the server ignores it.
+     */
+    public void clientActivateAbilityFailed(int handle, int key) {
+        if (key > 0) {
+            PredictionKeyDelegates.broadcastRejectedDelegate(key);
+        }
+        AbilitySpec spec = ability(handle);
+        if (spec == null) {
+            return;
+        }
+        AbilityActivation run = activations.get(handle);
+        if (run != null && run.activationKey().current() == key) {
+            run.setActivationRejected();
+            run.end(false, true);
+        }
+    }
+
+    private void addPending(PendingActivation pending) {
+        if (!pendingServerActivatedAbilities.contains(pending)) {
+            pendingServerActivatedAbilities.add(pending);
+        }
+    }
+
+    /**
+     * Runs what was waiting for its grant, once — Unreal's {@code OnRep_ActivateAbilities}: "try to run any
+     * pending activations that couldn't run before. If they don't work now, kill them".
+     */
+    private void handlePendingActivations() {
+        if (pendingServerActivatedAbilities.isEmpty()) {
+            return;
+        }
+        List<PendingActivation> pending = List.copyOf(pendingServerActivatedAbilities);
+        pendingServerActivatedAbilities.clear();
+        for (PendingActivation info : pending) {
+            if (info.partiallyActivated()) {
+                clientActivateAbilitySucceed(info.handle(), info.key(), info.event());
+            } else {
+                clientTryActivateAbility(info.handle());
+            }
+            if (!pendingServerActivatedAbilities.isEmpty()) {
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-pending-dropped-" + info.handle(),
+                        "the server started ability #{} on this client, and its grant still had not arrived "
+                                + "when the next ones did; the activation is dropped", info.handle());
+                pendingServerActivatedAbilities.clear();
+            }
+        }
+    }
+
+    // -- ending: the other side is told, and a run ended by the other side --
+
+    /**
+     * <b>Tells the other side a run ended</b> — Unreal's {@code ReplicateEndOrCancelAbility}
+     * ({@code AbilitySystemComponent_Abilities.cpp:2127–2160}): only for the two policies that run on
+     * both sides; the server tells the owner's client (never itself), a client tells the server unless the
+     * ability's security policy keeps ending it to the server.
+     */
+    void replicateEndOrCancelAbility(AbilityActivation run, boolean cancelled) {
+        AbilityNetSettings net = run.spec().def().settings().net();
+        if (!net.replicatesEnd()) {
+            return;
+        }
+        int handle = run.spec().handle();
+        PredictionKey key = run.activationKey();
+        if (isAuthority()) {
+            if (!isLocallyControlled()) {
+                rpc(cancelled ? CLIENT_CANCEL_ABILITY : CLIENT_END_ABILITY, handle, key.current(), key.isServerInitiated());
+            }
+        } else if (!net.securityPolicy().refusesClientTermination()) {
+            if (cancelled) {
+                rpc(SERVER_CANCEL_ABILITY, handle, key.current(), key.isServerInitiated());
+            } else {
+                // "This passes up the current prediction key if we have one"
+                rpc(SERVER_END_ABILITY, handle, key.current(), key.isServerInitiated(), scopedPredictionKey.current());
+            }
+        }
+    }
+
+    /**
+     * <b>The other side's run ended</b> — Unreal's {@code RemoteEndOrCancelAbility}
+     * ({@code AbilitySystemComponent_Abilities.cpp:2163–2209}): the run started under the same key is
+     * told its other half has gone, and is ended too if it may be — without telling anybody back.
+     */
+    public void remoteEndOrCancelAbility(int handle, PredictionKey key, boolean cancelled) {
+        AbilitySpec spec = ability(handle);
+        if (spec == null || !spec.isActive()) {
+            return;
+        }
+        AbilityActivation run = activations.get(handle);
+        if (run == null || !run.activationKey().equals(key)) {
+            return;
+        }
+        // "Let the ability know that the remote instance has ended, even if we aren't about to end it here"
+        run.setRemoteInstanceHasEnded();
+        if (run.hasEnded() || !run.canBeEndedByOtherInstance()) {
+            return;
+        }
+        if (cancelled) {
+            forceCancelAbilityDueToReplication(run);
+        } else {
+            run.end(false, false);
+        }
+    }
+
+    /**
+     * Unreal's {@code ForceCancelAbilityDueToReplication}: "we do not support 'server says ability was
+     * cancelled but client disagrees that it can be'" — cancelled, not told back.
+     */
+    void forceCancelAbilityDueToReplication(AbilityActivation run) {
+        run.end(true, false);
+    }
+
+    /** Unreal's {@code ServerEndAbility}: under the client's key, unless only the server may end it. */
+    public void serverEndAbility(int handle, PredictionKey activationKey, PredictionKey predictionKey) {
+        AbilitySpec spec = ability(handle);
+        if (spec == null || spec.def().settings().net().securityPolicy().refusesClientTermination()) {
+            return;
+        }
+        try (ScopedPredictionWindow ignored = ScopedPredictionWindow.server(this, predictionKey)) {
+            remoteEndOrCancelAbility(handle, activationKey, false);
+        }
+    }
+
+    /** Unreal's {@code ServerCancelAbility} — no window, as in Unreal. */
+    public void serverCancelAbility(int handle, PredictionKey activationKey) {
+        AbilitySpec spec = ability(handle);
+        if (spec == null || spec.def().settings().net().securityPolicy().refusesClientTermination()) {
+            return;
+        }
+        remoteEndOrCancelAbility(handle, activationKey, true);
+    }
+
+    private static PredictionKey key(Object current, Object serverInitiated) {
+        return new PredictionKey((Integer) current, 0, (Boolean) serverInitiated);
+    }
+
+    @Nullable
+    private GameplayEventData eventArg(Object tag) {
+        net.minecraft.world.level.Level level = level();
+        return level == null ? null : GameplayEventWire.readOptional((CompoundTag) tag, level);
+    }
+
+    /**
+     * ⚠️ A key travels as its number and whether the server made it — never its base, which is this
+     * process's bookkeeping. The activation key needs the second half: a server key and a client key
+     * can carry the same number, and a remote end must not stop the wrong run.
+     */
+    @Override
+    protected void defineRpcs(ESRpcSchema.Builder<ESComponent> builder) {
+        super.defineRpcs(builder);
+        builder.as(AbilitySystemComponent.class)
+                .server(SERVER_TRY_ACTIVATE, RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.BOOL, RpcArgTypes.INT, RpcArgTypes.NBT),
+                        (self, args, call) -> self.serverTryActivateAbility((Integer) args[0], (Boolean) args[1],
+                                key(args[2], false), self.eventArg(args[3])))
+                .client(CLIENT_TRY_ACTIVATE, RpcArgs.of(RpcArgTypes.INT),
+                        (self, args, call) -> self.clientTryActivateAbility((Integer) args[0]))
+                .client(CLIENT_ACTIVATE_SUCCEED, RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.BOOL, RpcArgTypes.NBT),
+                        (self, args, call) -> self.clientActivateAbilitySucceed((Integer) args[0],
+                                key(args[1], args[2]), self.eventArg(args[3])))
+                .client(CLIENT_ACTIVATE_FAILED, RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT),
+                        (self, args, call) -> self.clientActivateAbilityFailed((Integer) args[0], (Integer) args[1]))
+                .server(SERVER_END_ABILITY, RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.BOOL, RpcArgTypes.INT),
+                        (self, args, call) -> self.serverEndAbility((Integer) args[0], key(args[1], args[2]),
+                                key(args[3], false)))
+                .server(SERVER_CANCEL_ABILITY, RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.BOOL),
+                        (self, args, call) -> self.serverCancelAbility((Integer) args[0], key(args[1], args[2])))
+                .client(CLIENT_END_ABILITY, RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.BOOL),
+                        (self, args, call) -> self.remoteEndOrCancelAbility((Integer) args[0], key(args[1], args[2]), false))
+                .client(CLIENT_CANCEL_ABILITY, RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.BOOL),
+                        (self, args, call) -> self.remoteEndOrCancelAbility((Integer) args[0], key(args[1], args[2]), true));
+    }
+
     // ---- replication: the replicated layer, as one field ----
 
     /**
@@ -1997,7 +2567,102 @@ public class AbilitySystemComponent extends ESComponent
                 .custom("tags", ESStateField.NET, AbilitySystemComponent::writeTags,
                         AbilitySystemComponent::readTags)
                 .custom("attributes", ESStateField.NET, AbilitySystemComponent::writeAttributes,
-                        AbilitySystemComponent::readAttributes);
+                        AbilitySystemComponent::readAttributes)
+                // Unreal's ActivatableAbilities, COND_ReplayOrOwner (AbilitySystemComponent.cpp:1861)
+                .custom("abilities", ESStateField.OWNER, AbilitySystemComponent::writeAbilities,
+                        AbilitySystemComponent::readAbilities)
+                // ⚠️⚠️ LAST, as Unreal's ReplicatedPredictionKeyMap is ("must come last so that other
+                // replicated state is applied before the key is caught up"): an acknowledgement read
+                // before the state it covers would drop a prediction a tick before the answer to it
+                .custom("predictionKeys", ESStateField.OWNER, AbilitySystemComponent::writeAcknowledgedKeys,
+                        AbilitySystemComponent::readAcknowledgedKeys);
+    }
+
+    /**
+     * The grants, for the owner's client: handle, ability and level. The handle is the server's, and it
+     * is what every request above names a grant by.
+     */
+    private void writeAbilities(ESStateOut out) {
+        out.varInt(abilities.size());
+        for (AbilitySpec spec : abilities) {
+            out.varInt(spec.handle());
+            out.utf(spec.def().id());
+            out.varInt(spec.level());
+        }
+    }
+
+    /**
+     * Takes the server's grants — Unreal's {@code PostReplicatedAdd} / {@code PreReplicatedRemove} /
+     * {@code OnRep_ActivateAbilities}: a grant that went away is ended first ({@code OnRemoveAbility}), a
+     * new one is given its trigger hooks, and then whatever the server started before its grant arrived
+     * gets its second chance.
+     *
+     * <p>⚠️ Ended as a <b>cancellation</b>, as {@link #revokeAbility} ends the server's run of it — the two
+     * copies of one run must tell their {@code On End} the same thing. (Unreal's {@code OnRemoveAbility}
+     * ends it as not cancelled on both; ours cancels, which is {@code revokeAbility}'s own choice.)
+     *
+     * <p>⚠️ An ability this client cannot find is left out and said once: the two sides disagree about
+     * the library, and inventing an empty grant would answer "yes, I have that" to a request it cannot run.
+     */
+    private void readAbilities(ESStateIn in) {
+        int count = in.varInt();
+        List<AbilitySpec> next = new ArrayList<>(count);
+        List<AbilitySpec> added = new ArrayList<>(0);
+        for (int i = 0; i < count; i++) {
+            int handle = in.varInt();
+            String id = in.utf();
+            int level = in.varInt();
+            AbilitySpec existing = ability(handle);
+            if (existing != null && existing.def().id().equals(id)) {
+                existing.setLevel(level);
+                next.add(existing);
+                continue;
+            }
+            AbilityDef def = resolveAbility(id);
+            if (def == null) {
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-client-missing-" + id,
+                        "the server granted '{}', which this client has no ability called — it cannot run here", id);
+                continue;
+            }
+            AbilitySpec spec = new AbilitySpec(handle, def, level);
+            next.add(spec);
+            added.add(spec);
+        }
+        for (AbilitySpec old : List.copyOf(abilities)) {
+            if (!next.contains(old) && old.isActive()) {
+                endAbility(old.handle(), true);
+            }
+        }
+        abilities.clear();
+        abilities.addAll(next);
+        added.forEach(this::onGiveAbility);
+        handlePendingActivations();
+    }
+
+    private void writeAcknowledgedKeys(ESStateOut out) {
+        for (int key : acknowledgedKeys) {
+            out.varInt(key);
+        }
+    }
+
+    /**
+     * Unreal's {@code FReplicatedPredictionKeyItem::OnRep} ({@code GameplayPrediction.cpp:594–683}) for
+     * every slot that changed: the key is caught up — what was predicted under it and under every key
+     * it depends on is let go — and anything pending further back than {@link #MAX_STALE_KEYS} is
+     * dropped, Unreal's default for a key that was made and never sent.
+     */
+    private void readAcknowledgedKeys(ESStateIn in) {
+        for (int slot = 0; slot < KEY_RING; slot++) {
+            int key = in.varInt();
+            if (key == acknowledgedKeys[slot]) {
+                continue;
+            }
+            acknowledgedKeys[slot] = key;
+            if (key > 0) {
+                PredictionKeyDelegates.catchUpTo(key);
+                PredictionKeyDelegates.dropStale(key, MAX_STALE_KEYS);
+            }
+        }
     }
 
     /**

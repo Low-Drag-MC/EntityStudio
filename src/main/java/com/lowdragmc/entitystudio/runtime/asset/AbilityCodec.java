@@ -82,6 +82,15 @@ public final class AbilityCodec {
             }
             tag.put("triggers", list);
         }
+        if (!settings.net().isDefault()) {
+            CompoundTag net = new CompoundTag();
+            // by name, for the reason the triggers are
+            net.putString("execution", settings.net().executionPolicy().name());
+            net.putString("security", settings.net().securityPolicy().name());
+            net.putBoolean("respectsRemoteCancellation", settings.net().serverRespectsRemoteAbilityCancellation());
+            net.putBoolean("retrigger", settings.net().retriggerInstancedAbility());
+            tag.put("net", net);
+        }
         return tag;
     }
 
@@ -95,7 +104,30 @@ public final class AbilityCodec {
                 tag.getString("cost"),
                 tag.getString("cooldown"),
                 readStrings(tag, "additionalCosts"),
-                readTriggers(tag));
+                readTriggers(tag),
+                readNet(tag));
+    }
+
+    private static com.lowdragmc.entitystudio.core.ability.AbilityNetSettings readNet(CompoundTag tag) {
+        if (!tag.contains("net", net.minecraft.nbt.Tag.TAG_COMPOUND)) {
+            return com.lowdragmc.entitystudio.core.ability.AbilityNetSettings.DEFAULT;
+        }
+        CompoundTag net = tag.getCompound("net");
+        return new com.lowdragmc.entitystudio.core.ability.AbilityNetSettings(
+                named(com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy.values(), net.getString("execution"),
+                        com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy.LOCAL_PREDICTED),
+                named(com.lowdragmc.entitystudio.core.ability.NetSecurityPolicy.values(), net.getString("security"),
+                        com.lowdragmc.entitystudio.core.ability.NetSecurityPolicy.CLIENT_OR_SERVER),
+                net.getBoolean("respectsRemoteCancellation"), net.getBoolean("retrigger"));
+    }
+
+    private static <E extends Enum<E>> E named(E[] values, String name, E fallback) {
+        for (E value : values) {
+            if (value.name().equals(name)) {
+                return value;
+            }
+        }
+        return fallback;
     }
 
     private static java.util.List<com.lowdragmc.entitystudio.core.ability.AbilityTrigger> readTriggers(

@@ -200,7 +200,7 @@ GAMETEST_MUTATIONS = [
 
     ("the node lends a mover to a body that has none, so a modifier runs with no mode under it",
      NODES,
-     "                started = queueModifier(victim(ctx), modifier, \"Queue Movement Modifier\");",
+     "                started = queueModifier(unlessClientRun(ctx, victim(ctx)), modifier, \"Queue Movement Modifier\");",
      "                started = MovementModifier.NO_HANDLE;"),
 
     ("cancel by tag clears a tag it was not given instead of the one it was",

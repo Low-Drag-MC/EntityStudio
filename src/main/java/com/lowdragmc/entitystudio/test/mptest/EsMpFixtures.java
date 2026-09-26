@@ -83,6 +83,27 @@ public final class EsMpFixtures {
         writeSuggestFlight();
         writeTags();
         writeNested();
+        writeAbilityNet();
+    }
+
+    // ---- an ability system whose abilities run on both sides (doc 41 §17.10) ----
+
+    /**
+     * A body whose ability system is granted {@link MpAbilityNetScenario}'s Java abilities — one per
+     * execution policy that runs on the client, and one a gate can refuse on the server alone.
+     */
+    public static final ResourceLocation ABILITY_NET = PrefabLoader.defaultId("mp_ability_net");
+
+    private static void writeAbilityNet() {
+        ESObject root = new ESObject("AbilityNet");
+        root.addComponent(new CharacterMovementComponent());
+        root.addComponent(new PlayerInputComponent());
+        var system = new com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent();
+        system.setAbilityRefs(MpAbilityNetScenario.ABILITIES);
+        root.addComponent(system);
+        if (!PrefabLoader.write(ABILITY_NET, root)) {
+            throw new IllegalStateException("could not write the fixture prefab " + ABILITY_NET);
+        }
     }
 
     // ---- a client asking to be put in a mode ----

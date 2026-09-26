@@ -408,7 +408,8 @@ public final class EsTagNodes {
             boolean done = false;
             if (system != null && !tag.isNone()) {
                 if (ctx.getInput("replicated", Boolean.class, false)) {
-                    done = system.addReplicatedTag(tag, times);
+                    // an ability's client run leaves it to the server's run, which sends it here
+                    done = !clientRunOfServerOnlyWork(ctx, system) && system.addReplicatedTag(tag, times);
                 } else {
                     system.addLooseTag(tag, times);
                     done = true;
@@ -448,7 +449,7 @@ public final class EsTagNodes {
             boolean done = false;
             if (system != null && !tag.isNone()) {
                 if (ctx.getInput("replicated", Boolean.class, false)) {
-                    done = system.removeReplicatedTag(tag, times);
+                    done = !clientRunOfServerOnlyWork(ctx, system) && system.removeReplicatedTag(tag, times);
                 } else {
                     system.removeLooseTag(tag, times);
                     done = true;
@@ -457,6 +458,16 @@ public final class EsTagNodes {
             ctx.setOutput("ok", done);
             ctx.flow("next");
         }
+    }
+
+    /**
+     * Whether this is an ability's client run asked to do what only the server may — a replicated tag
+     * — which it then leaves alone without the "a client asked" warning: the server's run of the same
+     * graph does it ({@code AbilityActivation.isClientRun}).
+     */
+    private static boolean clientRunOfServerOnlyWork(ExecContext ctx, AbilitySystemComponent system) {
+        return !system.isAuthority()
+                && com.lowdragmc.entitystudio.runtime.ability.AbilityActivation.isClientRun(EsScriptEnv.contextOf(ctx));
     }
 
     // ---- the event ----

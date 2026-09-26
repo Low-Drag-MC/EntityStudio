@@ -53,6 +53,21 @@ public final class GameplayEventWire {
         return out;
     }
 
+    /**
+     * An event that may not be there — what an activation request carries, Unreal's two RPCs
+     * ({@code ServerTryActivateAbility} and {@code …WithEventData}) folded into one: an empty compound
+     * is "no event".
+     */
+    public static CompoundTag writeOptional(@Nullable GameplayEventData event, @Nullable Level level) {
+        return event == null ? new CompoundTag() : write(event, level);
+    }
+
+    /** The other half of {@link #writeOptional}: null for the empty compound. */
+    @Nullable
+    public static GameplayEventData readOptional(CompoundTag in, Level level) {
+        return in.isEmpty() ? null : read(in, level);
+    }
+
     public static GameplayEventData read(CompoundTag in, Level level) {
         return new GameplayEventData(GameplayTag.of(in.getString("tag")), entity(in, "instigator", level),
                 entity(in, "target", level), in.getFloat("magnitude"), tags(in.getList("instigatorTags", Tag.TAG_STRING)),
