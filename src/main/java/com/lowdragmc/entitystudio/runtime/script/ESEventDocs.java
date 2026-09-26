@@ -6,11 +6,15 @@ import com.lowdragmc.kilagraph.graph.util.NodeDescriptionUI;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
 import com.lowdragmc.lowdraglib2.gui.ui.data.ScrollerMode;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.utils.LocalizationUtils;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -42,28 +46,20 @@ public final class ESEventDocs {
     // ---- the picker ----
 
     /**
-     * The event list: searchable by name, category or id, each entry filed under its category, and beside it a
-     * {@code ?} that opens the picked event's description.
+     * The event list: searchable by name, category or id, and at the end of its row the row's own help icon,
+     * which opens the picked event's description.
      */
     public static Configurator picker(Supplier<String> current, Consumer<String> set) {
         SearchComponentConfigurator<String> search = new SearchComponentConfigurator<>("es.node.option.event",
                 current, set, "", true, ESEventDocs::search, ESEventDocs::resultText, ESEventDocs::candidate);
-        Button help = new Button();
-        help.setText("?");
-        help.setId("es_event_help");
-        help.layout(layout -> {
-            layout.width(12);
-            layout.height(12);
-            layout.flexShrink(0);
-        });
-        help.style(style -> style.tooltips("es.node.option.event.help"));
-        help.setOnClick(event -> {
+        search.setTips("es.node.option.event.help");
+        search.tip.setId("es_event_help");
+        search.tip.addEventListener(UIEvents.MOUSE_DOWN, event -> {
             ESEvent<?, ?> picked = ESEvents.byId(current.get());
-            if (picked != null) {
-                show(picked, help);
+            if (event.button == 0 && picked != null) {
+                show(picked, search.tip);
             }
         });
-        search.addInlineChild(help);
         return search;
     }
 
@@ -94,20 +90,29 @@ public final class ESEventDocs {
         return event == null ? (id.isEmpty() ? text("es.node.option.event.none") : id) : text(event.label());
     }
 
-    /** One row of the list: the name, its category after it, and its one-line summary on hover. */
+    /**
+     * One row of the list, and the picked one on the node: the name, kept inside the box and rolled on hover as
+     * every list's is; its category and one-line summary in the tooltip.
+     */
     private static UIElement candidate(String id) {
         ESEvent<?, ?> event = ESEvents.byId(id);
         Label row = new Label();
+        row.textStyle(style -> style.textWrap(TextWrap.HOVER_ROLL)
+                .textAlignHorizontal(Horizontal.LEFT)
+                .textAlignVertical(Vertical.CENTER));
+        row.setOverflowVisible(false);
         if (event == null) {
             row.setText(Component.translatable(id.isEmpty() ? "es.node.option.event.none" : id));
             return row;
         }
-        row.setText(Component.translatable(event.label()).append(Component.literal("  "))
-                .append(Component.translatable(event.category()).withStyle(ChatFormatting.DARK_GRAY)));
-        String tooltip = event.docs() + ".tooltip";
-        if (!event.docs().isEmpty() && LocalizationUtils.exist(tooltip)) {
-            row.style(style -> style.tooltips(Component.translatable(tooltip)));
+        row.setText(Component.translatable(event.label()));
+        List<Component> tooltip = new ArrayList<>(2);
+        tooltip.add(Component.translatable(event.category()).withStyle(ChatFormatting.GRAY));
+        String summary = event.docs() + ".tooltip";
+        if (!event.docs().isEmpty() && LocalizationUtils.exist(summary)) {
+            tooltip.add(Component.translatable(summary));
         }
+        row.style(style -> style.tooltips(tooltip.toArray(Component[]::new)));
         return row;
     }
 

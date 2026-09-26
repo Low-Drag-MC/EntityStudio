@@ -4,7 +4,6 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
-import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventBinding;
 import com.lowdragmc.entitystudio.runtime.script.EsDelegateNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
@@ -15,17 +14,20 @@ import com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EventParams;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
-import com.lowdragmc.entitystudio.runtime.script.ScriptDelegate;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode;
+import com.lowdragmc.kilagraph.graph.core.PortIds;
 import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.animal.Pig;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -52,11 +54,10 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.setOpti
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.wire;
 
 /**
- * <b>Binding a declared event at run time, and hearing one from Java</b> — {@code Bind Event}'s red pin, the
- * {@code Custom Script Event} that takes the bound event's signature through it (Unreal's
- * {@code UK2Node_CustomEvent::ReconstructNode}), {@code Unbind Event}, {@code Create Event}, a filter pin that is
- * read when the firing arrives, and {@code ESEvent.bind} — all on the ability system's {@code On Tag Changed},
- * which a test can raise by hand.
+ * <b>Binding a declared event at run time, and hearing one from Java</b> — {@code Bind Event} going on at its own
+ * {@code On Fired} with the event's values on its pins, {@code Unbind Event} by the binding it handed back, a filter
+ * pin that is read when the firing arrives, and {@code ESEvent.bind} — all on the ability system's
+ * {@code On Tag Changed}, which a test can raise by hand.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class EventBindingGameTest {
@@ -67,17 +68,20 @@ public final class EventBindingGameTest {
     private static final String BATCH = "event_binding";
     private static final String SCRIPT_REF = "estest:event_binding";
     private static final GameplayTag BOUND = GameplayTag.of("test.bound");
-    private static final GameplayTag NAMED = GameplayTag.of("test.named");
+    private static final GameplayTag ONCE = GameplayTag.of("test.once");
+    private static final GameplayTag AGAIN = GameplayTag.of("test.again");
     private static final GameplayTag WANTED = GameplayTag.of("test.wanted");
     private static final GameplayTag OTHER = GameplayTag.of("test.other");
 
     /**
      * <pre>
-     * Begin Play → Bind Event(On Tag Changed, tag = test.bound, Event ← onTag.Delegate) → bound = Bound
-     *            → Bind Event(On Tag Changed, tag = test.named, Event ← Create Event("byName")) → named = Bound
-     * onTag   → heardTag = p0 (tag) → heardCount = p1 (count)
-     * stop    → Unbind Event(On Tag Changed, Event ← onTag.Delegate)
-     * byName  → byName = the Create Event's own name, as a string
+     * arm(label) → Bind Event(On Tag Changed, tag = test.bound) → bound = Bound
+     *                On Fired → fired = fired + 1 → heardTag = tag → heardCount = count → armedLabel = arm.label
+     * stop       → Unbind Event(Binding ← that Bind Event's)
+     * Begin Play → Bind Event(On Tag Changed, tag = test.once)
+     *                On Fired → onceTag = tag → Unbind Event(Binding ← its own)
+     * again      → Bind Event(On Tag Changed, tag = test.again)
+     *                On Fired → againTag = tag → that same Bind Event
      * Event(On Tag Changed, tag ← wanted) → entryTag = tag
      * </pre>
      */
@@ -85,59 +89,68 @@ public final class EventBindingGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
 
-        NodeModel onTag = addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 400));
-        setOption(onTag, "name", "onTag");
+        NodeModel arm = addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 0));
+        setOption(arm, "name", "arm");
+        setOption(arm, EventParams.OPTION, EventParams.write(List.of(new EventParams.Param("label", TypeHandles.STRING))));
+        NodeModel bind = bindTagChanged(model, BOUND, 300, 0);
+        wire(model, arm, "next", bind, "trigger");
+        wire(model, bind, "next", setFrom(model, "bound", bind, "bound", 600, 0), "trigger");
 
-        NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
-        NodeModel bind = addNode(model, EsDelegateNodes.BindEvent.class, new Vector2f(300, 0));
-        setOption(bind, EsDelegateNodes.EVENT_OPTION, AbilitySystemComponent.ON_TAG_CHANGED.id());
-        setFilter(bind, "tag", BOUND.name());
-        wire(model, begin, "next", bind, "trigger");
-        // ⭐ the red wire — which is what gives onTag the event's pins, declared nowhere else
-        wire(model, onTag, EsLatentNodes.CustomScriptEvent.DELEGATE_PORT, bind, EsDelegateNodes.DELEGATE_PIN);
-        NodeModel bound = setFrom(model, "bound", bind, "bound", 600, 0);
-        wire(model, bind, "next", bound, "trigger");
-
-        // after the wire: the pins it took from the bound event are there to be wired
-        NodeModel heardTag = setFrom(model, "heardTag", onTag, EventParams.portId(0), 300, 400);
-        wire(model, onTag, "next", heardTag, "trigger");
-        NodeModel heardCount = setFrom(model, "heardCount", onTag, EventParams.portId(1), 600, 400);
+        // fired = fired + 1: how many times On Fired ran, whatever the firings said
+        var fired = (VariableDeclarationModelBase) model.createVariable("fired", float.class, 0f, VariableKind.LOCAL);
+        var readFired = model.createVariableNode(fired, new Vector2f(450, 250), null, null);
+        NodeModel add = addNode(model, AddNode.class, new Vector2f(550, 250));
+        model.createWire(GraphAuthoring.port(add, PortIds.in(1), true), readFired.getOutputPort());
+        setInputConstant(add, PortIds.in(2), 1f);
+        NodeModel count = setFrom(model, "fired", add, "out", 600, 150);
+        wire(model, bind, EsDelegateNodes.ON_FIRED, count, "trigger");
+        NodeModel heardTag = setFrom(model, "heardTag", bind, "tag", 800, 150);
+        wire(model, count, "next", heardTag, "trigger");
+        NodeModel heardCount = setFrom(model, "heardCount", bind, "count", 1000, 150);
         wire(model, heardTag, "next", heardCount, "trigger");
+        // what ran before the node, read in a later run: the arm that bound it published this, not the firing
+        wire(model, heardCount, "next", setFrom(model, "armedLabel", arm, EventParams.portId(0), 1200, 150), "trigger");
 
-        NodeModel byNameMaker = addNode(model, EsLatentNodes.CreateEvent.class, new Vector2f(600, 150));
-        setInputConstant(byNameMaker, EsLatentNodes.CreateEvent.EVENT_PIN, "byName");
-        NodeModel bindNamed = addNode(model, EsDelegateNodes.BindEvent.class, new Vector2f(900, 0));
-        setOption(bindNamed, EsDelegateNodes.EVENT_OPTION, AbilitySystemComponent.ON_TAG_CHANGED.id());
-        setFilter(bindNamed, "tag", NAMED.name());
-        wire(model, bound, "next", bindNamed, "trigger");
-        wire(model, byNameMaker, "delegate", bindNamed, EsDelegateNodes.DELEGATE_PIN);
-        wire(model, bindNamed, "next", setFrom(model, "named", bindNamed, "bound", 1200, 0), "trigger");
-
-        NodeModel byName = addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 700));
-        setOption(byName, "name", "byName");
-        // Set Var's value pin carries no constant of its own: the text arrives on a wire, from a Trim holding it
-        NodeModel ran = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.string.TrimNode.class,
-                new Vector2f(150, 800));
-        setInputConstant(ran, "in", "ran");
-        NodeModel sawName = setFrom(model, "byName", ran, "out", 300, 700);
-        wire(model, byName, "next", sawName, "trigger");
-
-        NodeModel stop = addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 900));
+        NodeModel stop = addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 400));
         setOption(stop, "name", "stop");
-        NodeModel unbind = addNode(model, EsDelegateNodes.UnbindEvent.class, new Vector2f(300, 900));
-        setOption(unbind, EsDelegateNodes.EVENT_OPTION, AbilitySystemComponent.ON_TAG_CHANGED.id());
+        NodeModel unbind = addNode(model, EsDelegateNodes.UnbindEvent.class, new Vector2f(300, 400));
         wire(model, stop, "next", unbind, "trigger");
-        wire(model, onTag, EsLatentNodes.CustomScriptEvent.DELEGATE_PORT, unbind, EsDelegateNodes.DELEGATE_PIN);
+        wire(model, bind, EsDelegateNodes.BINDING_PIN, unbind, EsDelegateNodes.BINDING_PIN);
+
+        NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 600));
+        NodeModel once = bindTagChanged(model, ONCE, 300, 600);
+        wire(model, begin, "next", once, "trigger");
+        NodeModel onceTag = setFrom(model, "onceTag", once, "tag", 600, 700);
+        wire(model, once, EsDelegateNodes.ON_FIRED, onceTag, "trigger");
+        NodeModel unbindSelf = addNode(model, EsDelegateNodes.UnbindEvent.class, new Vector2f(800, 700));
+        wire(model, onceTag, "next", unbindSelf, "trigger");
+        wire(model, once, EsDelegateNodes.BINDING_PIN, unbindSelf, EsDelegateNodes.BINDING_PIN);
+
+        NodeModel again = addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 850));
+        setOption(again, "name", "again");
+        NodeModel rebind = bindTagChanged(model, AGAIN, 300, 850);
+        wire(model, again, "next", rebind, "trigger");
+        NodeModel againTag = setFrom(model, "againTag", rebind, "tag", 600, 900);
+        wire(model, rebind, EsDelegateNodes.ON_FIRED, againTag, "trigger");
+        // back into its own node, as binding whatever a firing found would be
+        wire(model, againTag, "next", rebind, "trigger");
 
         // an entry whose filter is a variable, read when the firing arrives
         var wanted = (VariableDeclarationModelBase) model.createVariable("wanted", String.class, "", VariableKind.LOCAL);
         wanted.setDataTypeHandle(EsTagTypeHandles.TAG);
-        NodeModel entry = GraphAuthoring.addEvent(model, AbilitySystemComponent.ON_TAG_CHANGED, new Vector2f(0, 1100));
-        var read = model.createVariableNode(wanted, new Vector2f(-300, 1200), null, null);
+        NodeModel entry = GraphAuthoring.addEvent(model, AbilitySystemComponent.ON_TAG_CHANGED, new Vector2f(0, 1000));
+        var read = model.createVariableNode(wanted, new Vector2f(-300, 1100), null, null);
         model.createWire(GraphAuthoring.port(entry, EsDelegateNodes.filterPin("tag"), true), read.getOutputPort());
-        NodeModel entryTag = setFrom(model, "entryTag", entry, "tag", 300, 1100);
+        NodeModel entryTag = setFrom(model, "entryTag", entry, "tag", 300, 1000);
         wire(model, entry, "next", entryTag, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    private static NodeModel bindTagChanged(CustomGraphModelImpl model, GameplayTag tag, float x, float y) {
+        NodeModel bind = addNode(model, EsDelegateNodes.BindEvent.class, new Vector2f(x, y));
+        setOption(bind, EsDelegateNodes.EVENT_OPTION, AbilitySystemComponent.ON_TAG_CHANGED.id());
+        setFilter(bind, "tag", tag.name());
+        return bind;
     }
 
     private record Fixture(Pig pig, ScriptComponent script, AbilitySystemComponent system) {
@@ -168,59 +181,98 @@ public final class EventBindingGameTest {
         return new Fixture(pig, script, system);
     }
 
-    /**
-     * ⭐⭐⭐ <b>Wiring a custom script event into Bind Event gives it the bound event's pins</b> — as Unreal
-     * rewrites a custom event's signature to the delegate's it is linked to. Checked on the graph as built,
-     * before anything runs.
-     */
+    private static float floatOf(Object value) {
+        return value instanceof Number number ? number.floatValue() : 0f;
+    }
+
+    /** ⭐⭐ <b>Bind Event's pins are its event's</b>: the filters in, the values out, after its own. */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
-    public static void aBoundCustomScriptEventTakesTheEventsPins(GameTestHelper helper) {
+    public static void bindEventCarriesItsEventsPins(GameTestHelper helper) {
         EsScriptGraph graph = new EsScriptGraph();
-        graph.graphModel.deserializeNBT(Platform.getFrozenRegistry(), script());
-        EsLatentNodes.CustomScriptEvent onTag = null;
-        for (NodeModel node : graph.entriesOf(EsLatentNodes.CustomScriptEvent.class)) {
-            if (((ICustomNodeModel) node).getNode() instanceof EsLatentNodes.CustomScriptEvent event
-                    && "onTag".equals(event.eventName())) {
-                onTag = event;
-            }
+        NodeModel bind = bindTagChanged(graph.graphModel, BOUND, 0, 0);
+        List<String> outputs = new ArrayList<>();
+        for (PortModel port : bind.getOutputsByDisplayOrder()) {
+            outputs.add(port.getUniqueName());
         }
-        assertTrue(helper, "the graph has its onTag", onTag != null);
-        List<EventParams.Param> expected = new ArrayList<>();
-        for (ESEvent.Param<?> param : AbilitySystemComponent.ON_TAG_CHANGED.params()) {
-            expected.add(new EventParams.Param(param.name(), param.type()));
-        }
-        assertEq(helper, "its parameters are On Tag Changed's, by name and type", expected, onTag.params());
+        assertEq(helper, "its own outputs, then On Tag Changed's values",
+                List.of("next", EsDelegateNodes.ON_FIRED, EsDelegateNodes.BINDING_PIN, "bound", "tag", "count", "held"),
+                outputs);
+        assertTrue(helper, "and the event's filter as a pin",
+                bind.getInputsById().containsKey(EsDelegateNodes.filterPin("tag")));
+        // picked after the node was made, which is when the model took its name
+        assertEq(helper, "titled with the event, as Unreal's Bind Event to is",
+                Component.translatable("es.node.bind_event.title",
+                        Component.translatable(AbilitySystemComponent.ON_TAG_CHANGED.label())),
+                bind.getTitle());
         helper.succeed();
     }
 
     /**
-     * ⭐⭐⭐ <b>A firing runs the bound event with the event's values by name</b>, only the firings its filter
-     * pin lets through, until Unbind Event takes it off; and a Create Event binds by name as well.
+     * ⭐⭐⭐ <b>A firing goes on at On Fired with the event's values</b>, only for the firings the filter pin lets
+     * through, once per firing however often the node ran, reading what ran before the node — until Unbind Event
+     * takes the binding off.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
-    public static void bindEventRunsTheWiredEventUntilUnbound(GameTestHelper helper) {
+    public static void onFiredRunsForEveryFiringUntilUnbound(GameTestHelper helper) {
         Fixture f = fixture(helper);
         EsScriptRunner runner = f.runner();
+        assertTrue(helper, "arm is declared", f.script.callCustomScriptEvent("arm", "first"));
+        f.script.callCustomScriptEvent("arm", "second");
         assertEq(helper, "Bind Event bound", true, runner.variable("bound"));
-        assertEq(helper, "and so did the one given a Create Event", true, runner.variable("named"));
 
         f.system.addLooseTag(OTHER);
         assertTrue(helper, "a tag the filter does not name ran nothing", runner.variable("heardTag") == null);
 
         f.system.addLooseTag(BOUND);
-        assertEq(helper, "the bound event ran with the tag, by name", BOUND.name(), runner.variable("heardTag"));
+        assertEq(helper, "On Fired ran once, though the node ran twice", 1f, floatOf(runner.variable("fired")));
+        assertEq(helper, "with the tag on the node's pin", BOUND.name(), runner.variable("heardTag"));
         assertEq(helper, "and its count", 1, runner.variable("heardCount"));
-
-        f.system.addLooseTag(NAMED);
-        assertEq(helper, "the event Create Event named ran", "ran", runner.variable("byName"));
+        assertEq(helper, "reading what the latest arm published", "second", runner.variable("armedLabel"));
 
         assertTrue(helper, "stop is declared", f.script.callCustomScriptEvent("stop", Map.of()));
-        runner.clearVariable("heardTag");
         f.system.addLooseTag(BOUND);
-        assertTrue(helper, "after Unbind Event nothing runs it: " + runner.variable("heardTag"),
-                runner.variable("heardTag") == null);
+        assertEq(helper, "after Unbind Event nothing runs it", 1f, floatOf(runner.variable("fired")));
+        f.pig.discard();
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>On Fired can unbind its own binding</b> — "the first time only": the Binding its node handed back in
+     * an earlier run is still there to read. With nothing bound any more, what the graph kept for it is let go.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void onFiredCanUnbindItsOwnBinding(GameTestHelper helper) {
+        Fixture f = fixture(helper);
+        EsScriptRunner runner = f.runner();
+        f.system.addLooseTag(ONCE);
+        assertEq(helper, "the first firing ran it", ONCE.name(), runner.variable("onceTag"));
+        runner.clearVariable("onceTag");
+        f.system.addLooseTag(ONCE);
+        assertTrue(helper, "the second did not: " + runner.variable("onceTag"), runner.variable("onceTag") == null);
+        assertEq(helper, "and nothing is kept for a resume any more", 0, runner.retainedExecOutputs());
+        f.pig.discard();
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>A wire from On Fired back into its own node binds again</b> — a no-op on the same source — and goes on at
+     * Then, rather than taking the firing a second time and running On Fired for ever.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void onFiredLeadingBackIntoItsNodeBindsAgain(GameTestHelper helper) {
+        Fixture f = fixture(helper);
+        EsScriptRunner runner = f.runner();
+        assertTrue(helper, "again is declared", f.script.callCustomScriptEvent("again", Map.of()));
+        f.system.addLooseTag(AGAIN);
+        assertEq(helper, "the firing ran On Fired", AGAIN.name(), runner.variable("againTag"));
+        assertTrue(helper, "and the run came to an end", !runner.hasFailed());
+        runner.clearVariable("againTag");
+        f.system.addLooseTag(AGAIN);
+        assertEq(helper, "still bound for the next firing", AGAIN.name(), runner.variable("againTag"));
         f.pig.discard();
         helper.succeed();
     }
@@ -245,13 +297,10 @@ public final class EventBindingGameTest {
         helper.succeed();
     }
 
-    /**
-     * ⭐⭐ <b>Java hears an event where a script on the object would</b> ({@code ESEvent.bind}), with its filter,
-     * until the binding is closed — and calls a custom script event through a delegate.
-     */
+    /** ⭐⭐ <b>Java hears an event where a script on the object would</b> ({@code ESEvent.bind}), with its filter, until the binding is closed. */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
-    public static void javaBindsAnEventAndCallsADelegate(GameTestHelper helper) {
+    public static void javaBindsAnEvent(GameTestHelper helper) {
         Fixture f = fixture(helper);
         List<AbilitySystemComponent.TagCountChanged> heard = new ArrayList<>();
         ESEventBinding<AbilitySystemComponent.TagCountChanged> binding = AbilitySystemComponent.ON_TAG_CHANGED
@@ -267,14 +316,6 @@ public final class EventBindingGameTest {
         binding.close();
         f.system.addLooseTag(WANTED);
         assertEq(helper, "nothing after it was closed", 1, heard.size());
-
-        ScriptDelegate delegate = ScriptDelegate.of(f.script, "onTag");
-        assertTrue(helper, "a delegate to a declared event runs it",
-                delegate.execute(AbilitySystemComponent.ON_TAG_CHANGED.arguments(
-                        new AbilitySystemComponent.TagCountChanged(NAMED, 3, 2))));
-        assertEq(helper, "with the firing's values, by name", NAMED.name(), f.runner().variable("heardTag"));
-        assertEq(helper, "every one of them", 3, f.runner().variable("heardCount"));
-        assertTrue(helper, "one to nothing says so", !ScriptDelegate.of(f.script, "nobody").execute(Map.of()));
         f.pig.discard();
         helper.succeed();
     }

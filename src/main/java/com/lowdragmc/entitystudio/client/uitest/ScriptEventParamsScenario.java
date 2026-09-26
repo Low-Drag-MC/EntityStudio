@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
+import com.lowdragmc.entitystudio.runtime.script.EsDelegateNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
@@ -12,6 +13,7 @@ import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.SearchComponent;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.GraphEditorView;
@@ -27,6 +29,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
@@ -467,15 +470,46 @@ public class ScriptEventParamsScenario implements UIScenario {
                         !typeSearch(ctx, "level").contains(
                                 com.lowdragmc.kilagraph.graph.type.KGTypeHandles.LEVEL)));
 
-        // What an author reads about an event: the ? beside the list opens it — who raises the event, on which
+        // ⚠️ Reported: the event's name ran past the node, and the ? sat on a line of its own under the list. The
+        // help is the row's own icon now, and the name is clipped to the list as every list's entries are.
+        s.group("the event's row keeps to itself", g -> g
+                .check("its help icon is on the row, after the list", ctx -> {
+                    UIElement tip = eventHelp(ctx);
+                    SearchComponent<?> list = eventList(ctx);
+                    float tipY = tip.getPositionY() + tip.getSizeHeight() / 2;
+                    float listY = list.getPositionY() + list.getSizeHeight() / 2;
+                    ctx.log("icon at " + tip.getPositionX() + "," + tipY + ", list ends at "
+                            + (list.getPositionX() + list.getSizeWidth()) + " centred on " + listY);
+                    return Math.abs(tipY - listY) < 1.5f && tip.getPositionX() >= list.getPositionX() + list.getSizeWidth() - 0.5f;
+                })
+                .check("and the picked name is drawn inside the list, not past it", ctx -> {
+                    SearchComponent<?> list = eventList(ctx);
+                    UIElement name = list.preview.getChildren().getFirst();
+                    ctx.log("name " + name.getPositionX() + "+" + name.getSizeWidth() + " in list "
+                            + list.getPositionX() + "+" + list.getSizeWidth());
+                    return !name.getStyle().overflowVisible()
+                            && name.getPositionX() + name.getSizeWidth() <= list.getPositionX() + list.getSizeWidth() + 0.5f;
+                })
+                // Unreal titles a component-bound event with the event, and the model took the node's name before
+                // any event was picked
+                .check("the node is titled with the picked event", ctx -> {
+                    NodeModel node = notifyModel(ctx);
+                    var entry = (EsDelegateNodes.OnEvent) ((ICustomNodeModel) node).getNode();
+                    String title = node.getTitle().getString();
+                    ctx.log("title " + title);
+                    return entry.event() != null && Component.translatable(entry.event().label()).getString().equals(title);
+                })
+                .screenshot("79_event_row"));
+
+        // What an author reads about an event: the row's help icon opens it — who raises the event, on which
         // machines, every pin and filter — generated from the declaration.
-        s.group("the ? beside the event list opens the picked event's description", g -> {
+        s.group("the event row's help icon opens the picked event's description", g -> {
             g.step("select the notify entry", ctx -> {
                 GraphView view = scriptView(ctx).getCurrentView();
                 view.clearAllSelected();
                 view.addSelected(notifyModel(ctx));
             }).settleMs(300);
-            clickControl(g, "press its ?", "#es_event_help", ScriptEventParamsScenario::notifyModel);
+            clickControl(g, "press its help icon", "#es_event_help", ScriptEventParamsScenario::notifyModel);
             g.waitUntil("a dialog holds the description", ctx -> ctx.count("#es_event_description") > 0)
                     .check("which says what raises the event", ctx -> {
                         String raisedBy = net.minecraft.network.chat.Component
@@ -734,6 +768,19 @@ public class ScriptEventParamsScenario implements UIScenario {
     }
 
     /** The index, among every match of {@code selector}, of the first one on a node's body. */
+    /** The event row's help icon on the event entry's body. */
+    private static UIElement eventHelp(TestContext ctx) {
+        return ctx.query("#es_event_help").nth(bodyIndex(ctx, "#es_event_help")).one().element();
+    }
+
+    /** The event list on the same row as {@link #eventHelp}. */
+    private static SearchComponent<?> eventList(TestContext ctx) {
+        List<SearchComponent<?>> lists = new ArrayList<>();
+        collect(eventHelp(ctx).getParent(), SearchComponent.class, lists);
+        ctx.require("the row holds the event list", lists.size() == 1);
+        return lists.get(0);
+    }
+
     private static int bodyIndex(TestContext ctx, String selector) {
         for (int i = 0, n = ctx.count(selector); i < n; i++) {
             if (!inInspector(ctx, ctx.query(selector).nth(i).one().element())) {

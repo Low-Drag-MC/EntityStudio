@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -25,8 +26,8 @@ import java.util.function.Function;
  * <p>Declared once, as a {@code static final} on the class that raises it, and registered in {@link ESEvents}.
  * From then on it needs no code anywhere else: a script's {@code Event} node lists it, its values become
  * the node's pins, its filters the node's filter pins, and {@code Bind Event} can hear it on any object —
- * Unreal's component-bound event ({@code UK2Node_ComponentBoundEvent}) and {@code Bind Event to}
- * ({@code UK2Node_AddDelegate}) over one declaration. Java hears it with {@link #listen}.
+ * Unreal's component-bound event ({@code UK2Node_ComponentBoundEvent}) and a run-time binding over one
+ * declaration. Java hears it with {@link #listen}.
  *
  * <p>The payload is one object per firing — usually a record — and the pins are read off it by the
  * {@link Param params}; a Java listener takes the object itself.
@@ -161,6 +162,9 @@ public final class ESEvent<S, P> {
      */
     public record Replay<S, P>(Function<S, List<P>> open, BiPredicate<S, P> stillOpen) {
     }
+
+    /** The outputs the {@code Event} and {@code Bind Event} nodes have beside the event's values. */
+    private static final Set<String> NODE_OUTPUTS = Set.of("next", "onFired", "binding", "bound");
 
     private final String id;
     private final String label;
@@ -345,9 +349,8 @@ public final class ESEvent<S, P> {
     }
 
     /**
-     * What a firing hands over, by parameter name — the values its pins read, and what a bound
-     * {@code Custom Script Event} is called with. A payload that is not this event's reads every
-     * parameter's default.
+     * What a firing hands over, by parameter name — the values its pins read. A payload that is not
+     * this event's reads every parameter's default.
      */
     public Map<String, Object> arguments(@Nullable Object payload) {
         Map<String, Object> args = new LinkedHashMap<>();
@@ -451,6 +454,11 @@ public final class ESEvent<S, P> {
 
         /** The same, as a pin of a named type — a gameplay tag is a string to Java and a tag to a graph. */
         public Builder<S, P> param(String name, TypeHandle type, String label, Function<? super P, ?> value) {
+            // a second pin of the same id is not refused by the node — it corrupts it
+            if (NODE_OUTPUTS.contains(name)) {
+                throw new IllegalArgumentException(id + ": a param cannot be called '" + name
+                        + "', the Event and Bind Event nodes have an output of that name");
+            }
             params.add(new Param<>(name, type, label, value));
             return this;
         }

@@ -104,26 +104,20 @@ public final class EsLatentNodes {
     /**
      * An entry the script itself names — Unreal's {@code Custom Event}, called {@code Custom Script
      * Event} here so it is not taken for the {@code Event} node, whose events a class declares
-     * ({@code ESEvent}). Entered by {@code Call Custom Script Event}, by a timer set by event, by
-     * whatever its {@code delegate} pin was bound to, or from Java through
-     * {@code ScriptComponent.callCustomScriptEvent}. {@code args} is whatever the caller sent.
+     * ({@code ESEvent}). Entered by {@code Call Custom Script Event}, by a timer set by event, or
+     * from Java through {@code ScriptComponent.callCustomScriptEvent}. {@code args} is whatever the
+     * caller sent.
      *
-     * <p>Its {@code delegate} output is Unreal's red pin in the node's corner: wired into
-     * {@code Bind Event}, the event is what a firing runs, and — as in Unreal — its parameters are
-     * then the bound event's ({@link ScriptDelegates#syncSignatures}), not editable while the wire is there.
+     * <p>⚠️ Only ever called by name: it has no delegate pin to bind, as Unreal's has — a declared
+     * event is heard by {@code Bind Event} itself, at its own {@code On Fired} pin.
      */
     @NodeAttribute(name = "es_custom_script_event", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class CustomScriptEvent extends AnnotatedNode implements CustomScriptEventEntry {
-
-        public static final String DELEGATE_PORT = "delegate";
 
         @Option
         public String name = "";
         @ExecOutputPort
         public ExecutionFlow next;
-        /** This event, as something to bind — Unreal's delegate output pin on a custom event. */
-        @OutputPort
-        public ScriptDelegate delegate;
 
         @Override
         public String eventName() {
@@ -139,31 +133,18 @@ public final class EsLatentNodes {
          * The parameter list, Unreal's Inputs in the event's Details: a row per parameter, its
          * name and type. Every edit goes through {@link EventParams#redeclare}, which re-defines
          * this node and every caller naming this event, carrying the wires with the parameters.
-         *
-         * <p>While the {@code delegate} pin is bound the list is the bound event's and is shown, not
-         * edited — Unreal's {@code UK2Node_CustomEvent::IsEditable} is false while that pin is linked.
          */
         @Override
         protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
             ctx.addOption(EventParams.OPTION, TypeHandles.STRING)
                     .withDisplayName(Component.empty())
                     .withDefaultValue("")
-                    .withConfigurable((value, type) -> IConfigurable.create(group -> {
-                        NodeModel self = getNodeModel() instanceof NodeModel model ? model : null;
-                        Component boundTo = ScriptDelegates.signatureSourceOf(graphOf(this), self);
-                        if (boundTo != null) {
-                            group.addConfigurator(ScriptDelegates.boundParameters(boundTo, this::params));
-                            return;
-                        }
-                        group.addConfigurator(EventParams.rows(this::params,
-                                after -> {
-                                    // a row list built before the wire went in must not write over the bound signature
-                                    if (ScriptDelegates.signatureSourceOf(graphOf(this), self) == null) {
-                                        EventParams.redeclare(graphOf(this), self, eventName(), params(), after);
-                                    }
-                                },
-                                this::parameterTypes));
-                    }))
+                    .withConfigurable((value, type) -> IConfigurable.create(group -> group.addConfigurator(
+                            EventParams.rows(this::params,
+                                    after -> EventParams.redeclare(graphOf(this),
+                                            getNodeModel() instanceof NodeModel self ? self : null,
+                                            eventName(), params(), after),
+                                    this::parameterTypes))))
                     .build();
         }
 
@@ -184,12 +165,6 @@ public final class EsLatentNodes {
             return graphOf(this) instanceof CustomGraphModelImpl model ? model.getVariableSupportTypes() : List.of();
         }
 
-        /** Pulled by a {@code Bind Event} before this event ever ran: the delegate is all it can answer. */
-        @Override
-        public void evaluate(EvalContext ctx) {
-            ctx.setOutput(DELEGATE_PORT, delegateOf(EsScriptEnv.contextOf(ctx)));
-        }
-
         @Override
         public void execute(ExecContext ctx) {
             ScriptContext context = EsScriptEnv.contextOf(ctx);
@@ -199,15 +174,7 @@ public final class EsLatentNodes {
             for (int i = 0; i < params.size(); i++) {
                 ctx.setOutput(EventParams.portId(i), EventParams.valueFor(params.get(i), args));
             }
-            ctx.setOutput(DELEGATE_PORT, delegateOf(context));
             ctx.flow("next");
-        }
-
-        /** This event on whoever runs the graph — a script component, an ability's run — or none off any. */
-        private ScriptDelegate delegateOf(@Nullable ScriptContext context) {
-            LatentHost host = context == null ? null : context.latent();
-            String name = eventName();
-            return host == null || name.isEmpty() ? ScriptDelegate.NONE : new ScriptDelegate(host, name);
         }
     }
 
@@ -279,57 +246,6 @@ public final class EsLatentNodes {
         }
     }
 
-    /**
-     * <b>Create Event</b> — Unreal's {@code Create Event} ({@code UK2Node_CreateDelegate}): a custom script
-     * event by name, on the target's script (unwired: this one), as a delegate for {@code Bind Event} — the
-     * other way to fill its red pin than a wire from the event itself. Answers no delegate when the target has
-     * no script declaring the event.
-     */
-    @NodeAttribute(name = "es_create_event", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class CreateEvent extends AnnotatedNode {
-
-        public static final String EVENT_PIN = "event";
-
-        /** Whose event: an object — the first of its scripts that declares it — or one exact script. Unwired, this one. */
-        @InputPort
-        public ESTarget target;
-        @OutputPort
-        public ScriptDelegate delegate;
-
-        /**
-         * The event's name, as a pin: nothing here depends on which it is before it runs — ⚠️ where Unreal's
-         * picks the function when the blueprint compiles. Unwired, it is edited as the list of this graph's events,
-         * a text box while there are none, since a target's script may declare one this graph does not.
-         */
-        @Override
-        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
-            ctx.addInputPort(EVENT_PIN, TypeHandles.STRING)
-                    .withDisplayName(Component.translatable("es.node.option.event"))
-                    .withConfigurable((value, type) -> IConfigurable.create(group ->
-                            group.addConfigurator(eventNameField("", value, graphOf(this)))))
-                    .build();
-        }
-
-        @Override
-        public void evaluate(EvalContext ctx) {
-            ScriptContext context = EsScriptEnv.contextOf(ctx);
-            Object picked = ctx.getInputRaw(EVENT_PIN);
-            String name = picked == null ? "" : picked.toString();
-            ESTarget target = ctx.getInput("target", ESTarget.class, null);
-            LatentHost self = context == null ? null : context.latent();
-            ScriptDelegate made;
-            if (name.isEmpty()) {
-                made = ScriptDelegate.NONE;
-            } else if (target == null) {
-                // unwired is this graph's own — the script, or the ability run it is the graph of
-                made = self == null ? ScriptDelegate.NONE : new ScriptDelegate(self, name);
-            } else {
-                made = ScriptDelegate.on(target, name);
-            }
-            ctx.setOutput("delegate", made);
-        }
-    }
-
     // ---- what the callers share: the event option and the mirrored parameter pins ----
 
     @Nullable
@@ -385,11 +301,6 @@ public final class EsLatentNodes {
             names.add(current.get());
         }
         return new SelectorConfigurator<>(label, current, value::setValue, "", false, names, Function.identity());
-    }
-
-    /** The same for a pin: the events this graph declares. */
-    private static Configurator eventNameField(String label, IFieldValueConfigurable value, @Nullable GraphModel graph) {
-        return eventNameField(label, value, EventParams.declaredIn(graph).keySet());
     }
 
     /**

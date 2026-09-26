@@ -44,11 +44,11 @@ public interface LatentHost {
 
     /**
      * Runs the graph's {@code Custom Script Event} entries named {@code name} with {@code args} — the
-     * arguments by parameter name — on their pins; what a timer set by event and a bound delegate
-     * fire. False when the graph declares no such event.
+     * arguments by parameter name — on their pins; what a timer set by event fires. False when the
+     * graph declares no such event.
      */
     boolean callCustomScriptEvent(String name, java.util.Map<String, Object> args);
 
-    /** What the graph bound with {@code Bind Event} — let go with the graph. */
+    /** What the graph bound with {@code Bind Event}, whose firings come back through {@link #resume} — let go with the graph. */
     BoundEvents boundEvents();
 }

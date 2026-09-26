@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.ability;
 
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
+import com.lowdragmc.entitystudio.runtime.script.BoundEvents;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
@@ -551,12 +552,11 @@ public final class AbilityActivation implements LatentHost {
         return body.onCustomScriptEvent(this, name, args == null ? Map.of() : args);
     }
 
-    private final com.lowdragmc.entitystudio.runtime.script.BoundEvents boundEvents =
-            new com.lowdragmc.entitystudio.runtime.script.BoundEvents();
+    private final BoundEvents boundEvents = new BoundEvents();
 
     /** What this run's graph bound with {@code Bind Event} — let go when the run ends. */
     @Override
-    public com.lowdragmc.entitystudio.runtime.script.BoundEvents boundEvents() {
+    public BoundEvents boundEvents() {
         return boundEvents;
     }
 
@@ -565,7 +565,7 @@ public final class AbilityActivation implements LatentHost {
      * <b>this</b> as the latent host — which is how every node in the graph reaches the activation.
      */
     ScriptContext context(@Nullable Object extra) {
-        return ScriptContext.of(system.owner(), system, 0f, extra, this);
+        return ScriptContext.of(system.owner(), system, ScriptContext.timeOf(extra), extra, this);
     }
 
     /**

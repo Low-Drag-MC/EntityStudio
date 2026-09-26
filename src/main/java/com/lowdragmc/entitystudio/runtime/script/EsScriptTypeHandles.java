@@ -80,11 +80,8 @@ public final class EsScriptTypeHandles {
     public static final TypeHandle EFFECT_CONTEXT = TypeHandleHelpers.fromType(
             com.lowdragmc.entitystudio.core.effects.EffectContext.class, "Effect Context");
 
-    /**
-     * A custom script event to bind — Unreal's delegate pin: what a {@code Custom Script Event}'s corner pin and
-     * {@code Create Event} hand over, and what {@code Bind Event} takes.
-     */
-    public static final TypeHandle SCRIPT_DELEGATE = TypeHandleHelpers.fromType(ScriptDelegate.class, "Event Delegate");
+    /** What one {@code Bind Event} bound — what it returns and {@code Unbind Event} takes, as a timer's handle is. */
+    public static final TypeHandle EVENT_BINDING = TypeHandleHelpers.fromType(BoundEvents.Handle.class, "Event Binding");
 
     /**
      * A kind of component, by its type id — Unreal's {@code TSubclassOf<UActorComponent>} pin on
@@ -129,8 +126,7 @@ public final class EsScriptTypeHandles {
         TypeHandleHelpers.setCustomColor(TARGETING_LOCATION, 0xFFD1B06F);
         TypeHandleHelpers.setCustomColor(GAMEPLAY_EVENT_DATA, 0xFFB98FE0);
         TypeHandleHelpers.setCustomColor(EFFECT_CONTEXT, 0xFF8F9FE0);
-        // Unreal's delegate red, so a binding reads as one across the canvas
-        TypeHandleHelpers.setCustomColor(SCRIPT_DELEGATE, 0xFFE04B4B);
+        TypeHandleHelpers.setCustomColor(EVENT_BINDING, 0xFFD98F8F);
         // Unlabelled, as every inline editor here is: the pin draws its own name beside it
         TypeHandleHelpers.setCustomColor(COMPONENT_TYPE, 0xFF8FD18F);
         TypeHandleHelpers.setCustomDefaultValue(COMPONENT_TYPE, () -> "");

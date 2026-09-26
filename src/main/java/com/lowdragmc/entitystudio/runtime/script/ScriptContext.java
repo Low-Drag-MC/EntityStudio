@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventCall;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -183,16 +184,35 @@ public final class ScriptContext {
     }
 
     /**
-     * What the starting host lets nodes reach, as the type a node wants, or null. A run started by an event
-     * answers with the event's payload too, so a node reading a hit reads it the same way whichever entry
-     * the run came in by.
+     * What the starting host lets nodes reach, as the type a node wants, or null. A run started by an event —
+     * at an entry, or back at the {@code Bind Event} that bound it — answers with the firing and its payload
+     * too, so a node reading a hit reads it the same way whichever way the run came in.
      */
     @Nullable
     public <T> T extra(Class<T> type) {
         if (type.isInstance(extra)) {
             return type.cast(extra);
         }
-        return extra instanceof ESEventCall call && type.isInstance(call.payload()) ? type.cast(call.payload()) : null;
+        ESEventCall call = firingOf(extra);
+        if (call == null) {
+            return null;
+        }
+        if (type.isInstance(call)) {
+            return type.cast(call);
+        }
+        return type.isInstance(call.payload()) ? type.cast(call.payload()) : null;
+    }
+
+    /** The time a firing carries — an input frame's, a root-motion tick's — owed to the run it starts; 0 for any other. */
+    public static float timeOf(@Nullable Object extra) {
+        ESEventCall call = firingOf(extra);
+        return call != null && call.payload() instanceof ESEvent.Timed timed ? timed.deltaSeconds() : 0f;
+    }
+
+    @Nullable
+    private static ESEventCall firingOf(@Nullable Object extra) {
+        return extra instanceof ESEventCall call ? call
+                : extra instanceof EsDelegateNodes.BoundEventFired fired ? fired.call() : null;
     }
 
     /**

@@ -10,7 +10,6 @@ import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
 import com.lowdragmc.entitystudio.core.rpc.RpcInvocation;
 import com.lowdragmc.entitystudio.core.rpc.RpcKind;
-import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventCall;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import net.minecraft.world.entity.Entity;
@@ -153,8 +152,7 @@ public class ScriptComponent extends ESComponent implements LatentHost {
             if (active == null || !isActive() || !runsHere()) {
                 return;
             }
-            float dt = call.payload() instanceof ESEvent.Timed timed ? timed.deltaSeconds() : 0f;
-            active.execute(context(dt, call), entries);
+            active.execute(context(ScriptContext.timeOf(call), call), entries);
         }
     });
 
@@ -757,15 +755,15 @@ public class ScriptComponent extends ESComponent implements LatentHost {
 
     /**
      * Back into the graph at {@code node} with {@code extra} — the road the montage callbacks
-     * take too. Nothing when the component has stopped running scripts: a timer that fires after
-     * the graph was retired was cleared with it, and one that fires on a disabled component is
-     * dropped rather than run on a graph that was told it stopped.
+     * and a bound event's firings take too. Nothing when the component has stopped running scripts:
+     * a timer that fires after the graph was retired was cleared with it, and one that fires on a
+     * disabled component is dropped rather than run on a graph that was told it stopped.
      */
     @Override
     public void resume(NodeModel node, Object extra) {
         EsScriptRunner active = runner;
         if (active != null && isActive() && runsHere()) {
-            active.execute(context(0f, extra), List.of(node));
+            active.execute(context(ScriptContext.timeOf(extra), extra), List.of(node));
         }
     }
 
@@ -786,9 +784,9 @@ public class ScriptComponent extends ESComponent implements LatentHost {
 
     /**
      * Runs the script's {@code Custom Script Event} entries named {@code name} with {@code args} by
-     * parameter name — Unreal's custom event called from Java, from {@code Call Custom Script Event},
-     * from a timer set by event or from a bound delegate. A parameter not in {@code args} reads its
-     * type's default. Queued when a run is under way, dropped while the component is switched off.
+     * parameter name — Unreal's custom event called from Java, from {@code Call Custom Script Event}
+     * or from a timer set by event. A parameter not in {@code args} reads its type's default. Queued
+     * when a run is under way, dropped while the component is switched off.
      *
      * @return whether the script declares such an event, whatever became of the run
      */
@@ -1030,8 +1028,9 @@ public class ScriptComponent extends ESComponent implements LatentHost {
             runnerEpoch++;
             index(runner);
             if (runner != null) {
-                // the chains a Delay or a montage pin will resume read their entry's outputs
-                runner.retainExecOutputsWhile(() -> !latentTimers.isEmpty() || !latentPlays.isEmpty());
+                // the chains a Delay, a montage pin or a bound event will resume read their entry's outputs
+                runner.retainExecOutputsWhile(() -> !latentTimers.isEmpty() || !latentPlays.isEmpty()
+                        || !boundEvents.isEmpty());
                 applyOverrides(runner);
                 if (!pendingVariables.isEmpty()) {
                     Map<String, Object> pending = new LinkedHashMap<>(pendingVariables);

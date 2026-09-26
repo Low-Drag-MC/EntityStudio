@@ -15,7 +15,6 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.wire.WireModel;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
@@ -167,30 +166,10 @@ public class EsScriptGraph extends BlueprintGraph {
                 return super.serializeNBT(provider);
             }
 
-            /** While a saved graph is read back — whose bound events already agree with what they are bound to. */
-            private boolean loading;
-
             @Override
             public void deserializeNBT(HolderLookup.Provider provider, CompoundTag tag) {
                 warnAboutRetiredPins(tag);
-                loading = true;
-                try {
-                    super.deserializeNBT(provider, tag);
-                } finally {
-                    loading = false;
-                }
-            }
-
-            /**
-             * A wire made — by an author, a paste, code building a graph: a custom script event whose delegate pin
-             * it binds takes the bound event's parameters, as Unreal's does ({@link ScriptDelegates}).
-             */
-            @Override
-            protected void addWire(WireModel wireModel) {
-                super.addWire(wireModel);
-                if (!loading) {
-                    ScriptDelegates.syncSignatures(this);
-                }
+                super.deserializeNBT(provider, tag);
             }
         };
     }
