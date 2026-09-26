@@ -288,6 +288,23 @@ class BlendAxisFilterTest {
     }
 
     /**
+     * A frame longer than the whole window leaves only the newest input in it, and Ease In/Out gives
+     * the newest input no weight. Unreal's answer there is 0 ({@code CalculateFilteredOutput} with
+     * nothing weighed); a Direction snapping to 0 — straight ahead — on a hitch is a pop, so this
+     * answers the newest input instead.
+     *
+     * <p>⚠️ The first-frame test above cannot reach this: a fresh filter takes its input before any
+     * window is averaged. The mutation sweep found that out.
+     */
+    @Test
+    void aWindowLeftWithNothingOfWeightAnswersItsNewestInput() {
+        BlendAxisFilter filter = new BlendAxisFilter();
+        BlendSpace.Axis a = speedAxis(BlendSpace.Smoothing.of(0.2f, BlendSpace.SmoothingType.EASE_IN_OUT));
+        run(filter, a, 50f, 20);
+        assertEquals(80f, filter.update(80f, a, 0.5f), 0f);
+    }
+
+    /**
      * A window longer than ten inputs: the ring grows the way Unreal's does, and every input still
      * in the window is still counted.
      */
