@@ -479,15 +479,6 @@ public final class LayeredMoveGroup {
     }
 
     /**
-     * Collects one finished move's {@link FinishVelocity} — <b>Unreal's
-     * {@code GatherResidualVelocitySettings}, transcribed</b>.
-     *
-     * <p>The combination rules mirror the mixing ones, and for the same reason: a move that
-     * <i>overrode</i> the velocity while it ran gets to say what is left when it stops, and one that
-     * merely added to it does not get to overrule that. Two overriding moves finishing on the same
-     * tick is the one case with no good answer; Unreal logs and takes the last, so we do.
-     */
-    /**
      * How a move is mixed in {@code state}: as authored, except Unreal's rule — root motion that
      * would override everything leaves the vertical to a body whose state says keep it; falling
      * does, so gravity goes on working ({@code MovementModeStateMachine.cpp:326-332}). Asked as a move
@@ -502,6 +493,15 @@ public final class LayeredMoveGroup {
         return mix;
     }
 
+    /**
+     * Collects one finished move's {@link FinishVelocity} — <b>Unreal's
+     * {@code GatherResidualVelocitySettings}, transcribed</b>.
+     *
+     * <p>The combination rules mirror the mixing ones, and for the same reason: a move that
+     * <i>overrode</i> the velocity while it ran gets to say what is left when it stops, and one that
+     * merely added to it does not get to overrule that. Two overriding moves finishing on the same
+     * tick is the one case with no good answer; Unreal logs and takes the last, so we do.
+     */
     private void gatherFinishVelocity(LayeredMove move, MoveState state, MoveEnv env) {
         FinishVelocity finish = move.finish;
         MoveMixMode mix = mixedAs(move, move.mixMode, state, env);

@@ -89,9 +89,10 @@ public class MovementMixer {
         if (mode == MoveMixMode.ADDITIVE_VELOCITY) {
             // ⚠️⚠️⚠️ ONLY the two full overrides block an additive layer, which is Unreal's gate
             // verbatim: `MixMode != OverrideVelocity && MixMode != OverrideAll`. Asking
-            // `overridesVelocity()` instead swept in OVERRIDE_EXCEPT_VERTICAL_VELOCITY — the mix mode
-            // every MontageRootMotionMove uses — so a character playing an attack with root motion
-            // silently absorbed every knockback, wind volume and conveyor pushing it.
+            // `overridesVelocity()` instead swept in OVERRIDE_EXCEPT_VERTICAL_VELOCITY too — the mix
+            // mode a montage's root motion is handed down to in a fall and while it blends out — and
+            // a knockback, wind or conveyor landed on nothing there either. Under a montage's own
+            // OVERRIDE_ALL it is blocked, as in Unreal.
             if (cumulative.mixMode == MoveMixMode.OVERRIDE_VELOCITY
                     || cumulative.mixMode == MoveMixMode.OVERRIDE_ALL) {
                 return;   // skipped, not layered on top — see above

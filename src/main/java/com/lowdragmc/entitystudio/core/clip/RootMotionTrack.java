@@ -57,6 +57,17 @@ public final class RootMotionTrack {
         return startHeight;
     }
 
+    /**
+     * How far the curve has risen since its first key at clip time {@code t} — the height a pose that
+     * shows the root as authored has to have put back ({@link ClipBinding#addRootRise}); zero all the
+     * way for a source that leaves the height in the pose.
+     */
+    public float riseAt(float t) {
+        float[] out = new float[4];
+        position.sample(t, -1, out);
+        return out[1] - startHeight;
+    }
+
     public Track position() {
         return position;
     }

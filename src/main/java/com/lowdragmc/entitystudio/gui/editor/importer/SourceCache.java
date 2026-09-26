@@ -101,11 +101,11 @@ public final class SourceCache {
      *
      * <p>⚠️⚠️ <b>A stamp, not a hash.</b> {@link #ensureParsed} decides by content, which means
      * reading every byte of every model — tens to hundreds of megabytes across a real library, on
-     * the thread that is drawing the editor. Here the file's length and timestamp are compared
-     * against what the cache recorded when it was built, and only a source whose stamp moved is
-     * opened at all. A cache written before the stamp existed has none, and is read once to gain
-     * one. Editing a file without moving either is the case this misses, and the source panel's own
-     * double-click is still there for it.
+     * the thread that is drawing the editor. Here the file's length and timestamp, and the settings
+     * it was imported with, are compared against what the cache recorded when it was built, and only
+     * a source whose stamp moved is opened at all. A cache written before the stamp existed has none,
+     * and is read once to gain one. Editing a file without moving either is the case this misses, and
+     * the source panel's own double-click is still there for it.
      *
      * @return how many sources were checked
      */
@@ -122,13 +122,19 @@ public final class SourceCache {
     }
 
     /**
-     * Whether the source file is the same length and age the cache was built from — the cheap half
-     * of {@link #ensureParsed}'s question, answered without opening the model.
+     * Whether the source file is the same length and age the cache was built from, and the cache was
+     * built with the same settings by the same importer — the cheap half of {@link #ensureParsed}'s
+     * question, answered without opening the model.
+     *
+     * <p>⚠️ The settings too, and they cost nothing to ask: without them a changed default (the
+     * height a source lifts), or a fix to the importer, reached no library until somebody
+     * double-clicked each source — the settings said one thing and every clip was the other.
      */
     private static boolean stampMatches(SourceModel source) {
         init();
         File file = new File(sourcesDir(), source.fileName());
-        if (!file.isFile()) {
+        ModelImporter importer = ModelImporter.forFile(file);
+        if (!file.isFile() || importer == null) {
             return false;
         }
         try {
@@ -136,10 +142,16 @@ public final class SourceCache {
             return manifest != null
                     && manifest.contains("fileLength")
                     && manifest.getLong("fileLength") == file.length()
-                    && manifest.getLong("fileModified") == file.lastModified();
+                    && manifest.getLong("fileModified") == file.lastModified()
+                    && manifest.getInt("settingsHash") == settingsHash(source, importer);
         } catch (Exception e) {
             return false;
         }
+    }
+
+    /** What a cache is stamped with besides its file: the settings, and which importer wrote it. */
+    private static int settingsHash(SourceModel source, ModelImporter importer) {
+        return source.settings().hashCode() * 31 + importer.formatVersion();
     }
 
     /**
@@ -167,7 +179,7 @@ public final class SourceCache {
                     "Nothing can import " + file.getName() + "."));
             return issues;
         }
-        int settingsHash = source.settings().hashCode() * 31 + importer.formatVersion();
+        int settingsHash = settingsHash(source, importer);
         if (!isValid(dir, sourceHash, settingsHash)) {
             deleteRecursively(dir);
             issues.addAll(parse(importer, source, file, dir, sourceHash, settingsHash));

@@ -352,7 +352,7 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
         if (motion == null || !instance.rootMotionMode().drivesOwner()) {
             return;
         }
-        // the lifted curve is already in model space, and holds horizontal travel only
+        // the lifted curve is already in model space, height included when the source lifted it
         Vector3f delta = motion.deltaBetween(prev, raw, loop, new Vector3f());
         instance.accumulateRootMotion(weight, delta.x, delta.y, delta.z,
                 motion.deltaYawBetween(prev, raw, loop));
@@ -376,8 +376,9 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
             additive.sample(sampleTime(instance, clip, s.raw), out, s.cursors);
             return;
         }
-        clip.sample(sampleTime(instance, clip, s.raw), clipBinding, out, s.cursors);
-        restoreRootMotionToPose(instance, clip, clipBinding, out, s.raw);
+        float time = sampleTime(instance, clip, s.raw);
+        clip.sample(time, clipBinding, out, s.cursors);
+        restoreRootMotionToPose(instance, clip, clipBinding, out, time);
     }
 
     /**
@@ -385,15 +386,19 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
      * character then travels inside the component exactly as the animator authored it, which is
      * what Unreal does for any animation the current mode does not extract from (so, with the
      * default {@code Root Motion from Montages Only} and no montages, all of them).
+     *
+     * <p>⚠️ At the time the pose was sampled at, which is the node's loop mode's and not the clip's:
+     * a looping clip held at its end by a Once player samples its last frame, and the clip's own
+     * wrap put the travel back from its first — the root jumped back to where the clip began.
      */
     private void restoreRootMotionToPose(AnimGraphInstance instance, Clip clip, ClipBinding binding,
-                                         LocalPose out, float raw) {
+                                         LocalPose out, float time) {
         RootMotionTrack motion = clip.rootMotion();
         if (motion == null || !instance.rootMotionMode().keepsInPose()) {
             return;
         }
         RootMotionSupport.applyTravelToPose(binding, out,
-                RootMotionSupport.travelInPose(motion, clip.normalizeTime(raw), new Vector3f()));
+                RootMotionSupport.travelInPose(motion, time, new Vector3f()));
     }
 
     boolean effectiveLoop(@org.jetbrains.annotations.Nullable AnimGraphInstance instance, Clip clip) {

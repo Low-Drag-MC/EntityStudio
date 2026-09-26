@@ -29,10 +29,8 @@ public enum MoveMixMode {
 
     /**
      * Replaces the whole proposal — velocity, turn, everything. What animation root motion needs,
-     * because a montage that moves a body is also the thing that turns it.
-     *
-     * <p>No shipped move uses it — montage root motion takes the mode below — so it comes from an
-     * author: a movement graph's Mix Mode, or a {@link LinearVelocityMove} given it.
+     * because a montage that moves a body is also the thing that turns it — a montage's root motion
+     * move is this, as Unreal's is ({@code AnimRootMotionLayeredMove.cpp:37}).
      *
      * <p>The fourth mode below is Unreal's answer to one interaction this one has: root motion
      * playing while the falling mode wants to keep applying gravity.
@@ -50,11 +48,9 @@ public enum MoveMixMode {
      * which a root-motion move switches to while it blends out
      * ({@code AnimRootMotionLayeredMove.cpp:411}).
      *
-     * <p>⚠️ A montage's root motion uses it <b>unconditionally</b>, where Unreal asks whether the
-     * body is falling — and that is not a shortcut. The importer leaves an animation's vertical
-     * motion in the pose and lifts only the horizontal travel
-     * ({@code GltfImporter.extractRootMotion}), so such a move's vertical contribution is always
-     * zero: overriding with it could never add anything, only delete what the mode computed.
+     * <p>A montage's root motion is {@link #OVERRIDE_ALL} and is handed down to this the same two
+     * ways: in a mode that carries {@code Mover.SkipVerticalAnimRootMotion} (falling), and while the
+     * montage blends itself out.
      */
     OVERRIDE_EXCEPT_VERTICAL_VELOCITY;
 

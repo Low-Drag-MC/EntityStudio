@@ -58,6 +58,20 @@ public interface MoveExecutor {
         return floorBelow(maxDistance);
     }
 
+    /**
+     * <b>Puts the body down onto the floor {@link #floorBelow} found</b>, {@code distance} down —
+     * Unreal's {@code TryMoveToAdjustHeightAboveFloor}: a correction of where the move left it and not
+     * a move of its own, so the motion the move reported for the tick stands.
+     */
+    default void putDown(float distance, SweepResult out) {
+        sweep(new Vector3f(0f, -distance, 0f), out);
+    }
+
+    /** The same, down a body's own up. */
+    default void putDown(float distance, org.joml.Vector3fc up, SweepResult out) {
+        putDown(distance, out);
+    }
+
     /** What a {@link #sweep} did — the world's answer, not the request. */
     final class SweepResult {
         /** What actually moved. Differs from the request when something was in the way. */

@@ -90,7 +90,9 @@ public final class AdditiveSampler {
             if (mode.needsFrame()) {
                 Clip from = mode.needsBaseClip() ? baseClip : clip;
                 ClipBinding with = mode.needsBaseClip() ? baseBinding : binding;
-                from.sample(frameTime(from, settings.baseFrame()), with, constant, new SampleCursors(from));
+                float at = frameTime(from, settings.baseFrame());
+                from.sample(at, with, constant, new SampleCursors(from));
+                withRootRise(from, with, constant, at);
             }
             if (settings.type().isMeshSpaceRotation()) {
                 constant.toMeshRotation(rig);
@@ -160,6 +162,7 @@ public final class AdditiveSampler {
     public void sample(float time, LocalPose dest, SampleCursors cursors) {
         rig.copyBindPoseTo(dest);
         clip.sample(time, binding, dest, cursors);
+        withRootRise(clip, binding, dest, clip.normalizeTime(time));
         if (settings.type().isMeshSpaceRotation()) {
             dest.toMeshRotation(rig);
         }
@@ -197,9 +200,22 @@ public final class AdditiveSampler {
                 ? Math.min(1f, Math.max(0f, clip.normalizeTime(time) / clip.duration())) : 0f;
         baseClip.sample(baseClip.duration() * fraction, baseBinding, base,
                 cursors.additiveBaseCursors(baseClip));
+        withRootRise(baseClip, baseBinding, base, baseClip.duration() * fraction);
         if (settings.type().isMeshSpaceRotation()) {
             base.toMeshRotation(rig);
         }
         return base;
+    }
+
+    /**
+     * ⚠️ <b>The root's height as authored</b>, on both sides of the subtraction: a source that lifts
+     * its height pins the root at its first key, and a hit reaction's dip of the hips would otherwise
+     * come out of the delta as nothing at all. The travel stays lifted — added to a delta, it would
+     * move the base pose's root a second time.
+     */
+    private static void withRootRise(Clip from, @Nullable ClipBinding with, LocalPose pose, float time) {
+        if (with != null && from.rootMotion() != null) {
+            with.addRootRise(pose, from.rootMotion().riseAt(time));
+        }
     }
 }

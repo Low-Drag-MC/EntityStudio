@@ -77,6 +77,11 @@ public final class ChangeModeEffect extends InstantMoveEffect {
             // for a client to stop its own body being simulated at all.
             return false;
         }
+        // asked for rather than arrived at — see MoveState.modeRequested — and so even where the
+        // body already is: flight a rule let it into is flight the game now means it to keep. A
+        // client's suggestion rides this effect too, and its caller takes this back
+        // (MovementComponent)
+        state.modeRequested = true;
         boolean same = modeId.equals(state.modeId);
         if (same && !reenter) {
             return false;   // nothing changed, and saying so spares the caller a mode re-read
@@ -88,9 +93,6 @@ public final class ChangeModeEffect extends InstantMoveEffect {
             context.reenterMode();
         }
         state.modeId = modeId;
-        // asked for rather than arrived at — see MoveState.modeRequested. A client's suggestion
-        // rides this effect too, and its caller takes this back (MovementComponent)
-        state.modeRequested = true;
         return true;
     }
 

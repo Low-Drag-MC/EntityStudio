@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.ClipBinding;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
@@ -61,6 +62,9 @@ public class AnimationComponent extends PoseSourceComponent {
     /** Track index -> skeleton joint index, -1 for a track this skeleton has no joint for. */
     private int[] trackJoints = new int[0];
     private int[] trackCursors = new int[0];
+    /** Where the clip's lifted root is on this skeleton, to put its height back — see {@link #applyPose}. */
+    @Nullable
+    private ClipBinding rootBinding;
     private final float[] scratch = new float[4];
     private final AssetRetry retry = new AssetRetry();
 
@@ -468,6 +472,13 @@ public class AnimationComponent extends PoseSourceComponent {
                 case SCALE -> local.setScale(joint, scratch[0], scratch[1], scratch[2]);
             }
         }
+        // ⚠️ The height the import lifted goes back on; the travel stays where it is, as it always
+        // has here — this player never moves its owner. Without it every imported model's own
+        // animation lost its jumps and its walk's bob the day lifting the height became the default.
+        ClipBinding root = rootBinding;
+        if (root != null && clip.rootMotion() != null) {
+            root.addRootRise(local, clip.rootMotion().riseAt(t));
+        }
         model.computeFrom(bones, local);
         poseVersion++;
     }
@@ -527,6 +538,7 @@ public class AnimationComponent extends PoseSourceComponent {
             modelPose = null;
             trackJoints = new int[0];
             trackCursors = new int[0];
+            rootBinding = null;
             return;
         }
         // The buffers and the bone links are properties of the SKELETON, and a live clip re-resolves
@@ -546,6 +558,7 @@ public class AnimationComponent extends PoseSourceComponent {
         for (int i = 0; i < trackJoints.length; i++) {
             trackJoints[i] = nextSkeleton.indexOf(nextClip.track(i).jointName());
         }
+        rootBinding = nextClip.rootMotion() == null ? null : ClipBinding.bind(nextClip, nextSkeleton);
         applyPose();
     }
 

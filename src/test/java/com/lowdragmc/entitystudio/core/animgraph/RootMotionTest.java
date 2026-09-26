@@ -205,6 +205,24 @@ public class RootMotionTest {
         assertEquals(1f, poseZ(instance), EPS);
     }
 
+    /**
+     * ⚠️ A looping clip played Once and held at its end keeps its <b>last</b> frame's travel in the
+     * pose — the frame the pose itself is sampled at. Put back at the clip's own wrap, the end read as
+     * its first frame and the root jumped back to where the clip began: every Once jump and landing
+     * state dropped its hips back to the start the moment it finished.
+     */
+    @Test
+    void aLoopingClipHeldAtItsEndByAOncePlayerKeepsItsLastFramesTravel() {
+        GB g = new GB(IRGraph.ANIMGRAPH);
+        IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
+        IRNode player = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "walk", "loop", "Once"));
+        g.wire(player, "pose", out, "result");
+        AnimGraphInstance instance = instance(g.build(), RootMotionMode.NO_ROOT_MOTION_EXTRACTION,
+                walker("walk", 2f, true));
+        step(instance, 1.5f);   // past the end: a Once player holds there
+        assertEquals(2f, poseZ(instance), 2e-3f, "the root stays where the clip ended");
+    }
+
     private static float poseZ(AnimGraphInstance instance) {
         LocalPose pose = new LocalPose(3);
         instance.evaluate(pose);

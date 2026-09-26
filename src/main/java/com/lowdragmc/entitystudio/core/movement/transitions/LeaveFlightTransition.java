@@ -31,8 +31,8 @@ import java.util.List;
  * a mode with no way out of its own, and what a montage that rises is played in (Unreal's answer to
  * root motion's height, since walking puts a body back on its floor and falling leaves the height
  * to gravity). The permission here was only ever meant for the <i>suggestion</i>, and a suggestion
- * cannot pass for a request: requests are never on the wire, and {@code MoveSolver.wouldLeave} asks
- * this as a body that entered by suggestion would.
+ * cannot pass for a request: a client never sends one (the flag goes out with the server's state,
+ * never in), and {@code MoveSolver.wouldLeave} asks this as a body that entered by suggestion would.
  */
 public class LeaveFlightTransition extends MoveTransition {
 

@@ -268,6 +268,19 @@ class InstantMoveEffectTest {
         pushed.modeId = "es:walking";
         roundTrip(ApplyVelocityEffect.of(0f, 9f, 0f)).apply(pushed, new Recording());
         assertFalse(pushed.modeRequested, "a push alone asks for no mode");
+
+        // ⚠️ and asking for the mode the body is already in asks for it all the same: flight a
+        // rule let it into is flight the game now means it to keep
+        MoveState already = new MoveState();
+        already.modeId = "es:flying";
+        assertFalse(roundTrip(ChangeModeEffect.to("es:flying")).apply(already, new Recording()),
+                "nothing changed");
+        assertTrue(already.modeRequested, "but it is there by request now");
+
+        MoveState forcedAgain = new MoveState();
+        forcedAgain.modeId = "es:flying";
+        roundTrip(ApplyVelocityEffect.of(0f, 9f, 0f).forcing("es:flying")).apply(forcedAgain, new Recording());
+        assertTrue(forcedAgain.modeRequested, "forced where it already was");
     }
 
     /**
@@ -283,6 +296,13 @@ class InstantMoveEffectTest {
 
         assertFalse(ChangeModeEffect.to("mymod:no_such_mode").apply(state, new Recording()));
         assertEquals("es:walking", state.modeId, "still walking, not in no mode at all");
+
+        MoveState pushed = new MoveState();
+        pushed.modeId = "es:walking";
+        roundTrip(ApplyVelocityEffect.of(0f, 9f, 0f).forcing("mymod:no_such_mode")).apply(pushed, new Recording());
+        assertEquals("es:walking", pushed.modeId, "nor by a velocity that forces it");
+        assertFalse(pushed.modeRequested);
+        assertEquals(9f, pushed.velocity.y, 1e-4f, "which still pushes");
     }
 
     /**

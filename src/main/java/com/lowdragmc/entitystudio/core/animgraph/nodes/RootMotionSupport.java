@@ -9,9 +9,9 @@ import org.joml.Vector3f;
  * The two halves of root motion every pose player needs, shared so a Sequence Player and a Blend
  * Space cannot disagree about them (design doc 05 §4).
  *
- * <p>Import lifts a clip's horizontal travel off the root joint into a {@link RootMotionTrack}, so
- * the clip itself always plays in place. What a player then does with that curve depends on the
- * blueprint's {@code RootMotionMode}: either <b>contribute</b> the frame's delta to the instance so
+ * <p>Import lifts a clip's travel — horizontal, and the height unless the source leaves it in the
+ * pose — off the root joint into a {@link RootMotionTrack}, so the clip itself always plays in place.
+ * What a player then does with that curve depends on the blueprint's {@code RootMotionMode}: either <b>contribute</b> the frame's delta to the instance so
  * the host moves the owner, or <b>restore</b> the accumulated travel back onto the root joint so the
  * character moves inside the component exactly as authored. A player that implements neither looks
  * fine in isolation and then silently refuses to move the moment the mode says it should.

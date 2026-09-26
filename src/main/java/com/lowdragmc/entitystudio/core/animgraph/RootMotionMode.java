@@ -6,7 +6,8 @@ import java.util.Locale;
  * How a blueprint treats the root motion its clips carry — Unreal's {@code ERootMotionMode} on the
  * Animation Blueprint's class defaults, same four options and same default.
  *
- * <p>The importer always lifts the root joint's horizontal travel and yaw out of a clip into a
+ * <p>The importer always lifts the root joint's horizontal travel and yaw — and its height, unless
+ * the source leaves that in the pose — out of a clip into a
  * {@link com.lowdragmc.entitystudio.core.clip.RootMotionTrack} (design doc 05 §4). This setting
  * decides what happens to it afterwards — and the two questions are independent, which is the part
  * that reads as surprising:

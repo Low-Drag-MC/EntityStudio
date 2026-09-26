@@ -202,7 +202,8 @@ public final class KnockUpExample {
         GraphAuthoring.wire(model, together, "out", proposal, "velocity");
         // ---- into the air as it starts, as Unreal's JumpTo does (BasicLayeredMoves.cpp:299):
         // walking puts a body that rose less than its floor sweep back on the floor after every
-        // move, so an arc that begins on the ground would never leave it ----
+        // move, so an arc that begins on the ground would never leave it. Unreal's asks for the
+        // mover's configured air mode; a graph names one, and falling is the stock air mode ----
         GraphAuthoring.setOption(proposal, "mode", MovementModes.FALLING);
 
         // ---- and nothing at all when the height is zero ----

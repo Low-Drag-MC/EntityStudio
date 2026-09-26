@@ -311,10 +311,15 @@ public class WalkingMode implements MovementMode {
         if (below > character.floorSweepDistance) {
             return;
         }
-        MoveExecutor.SweepResult down = new MoveExecutor.SweepResult();
-        executor.sweep(new org.joml.Vector3f(0f, -below - 1e-4f, 0f), down);
+        MoveExecutor.SweepResult down = PUT_DOWN.get();
+        down.reset();
+        executor.putDown(below + 1e-4f, down);
         scratch.moved.add(down.moved);
         scratch.onGround = down.onGround;
         scratch.verticalCollision |= down.verticalCollision;
     }
+
+    /** Reused: the floor check runs every tick of a montage played on the ground. */
+    private static final ThreadLocal<MoveExecutor.SweepResult> PUT_DOWN =
+            ThreadLocal.withInitial(MoveExecutor.SweepResult::new);
 }

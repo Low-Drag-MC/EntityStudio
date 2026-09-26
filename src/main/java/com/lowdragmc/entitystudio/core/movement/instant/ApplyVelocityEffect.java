@@ -66,7 +66,9 @@ public final class ApplyVelocityEffect extends InstantMoveEffect {
 
     @Override
     public boolean apply(MoveState state, Context context) {
-        if (!forceMode.isEmpty() && !forceMode.equals(state.modeId)) {
+        // ⚠️ Only a mode the body has, as JumpImpulseEffect: Unreal's state machine refuses one it
+        // does not (MovementModeStateMachine.cpp:841), and written blind it froze the body
+        if (!forceMode.isEmpty() && (context == null || context.hasMode(forceMode))) {
             // ⚠️ Written straight onto the state rather than asked for as a transition: a
             // transition is evaluated by rules that are about to disagree — the body is still
             // standing on the ground this tick — and the impulse would be applied in the mode the

@@ -41,9 +41,10 @@ import java.util.List;
  *
  * <p>⚠️ <b>A volume switched off is not drawn</b>, as Unreal's Show Collision draws a shape only while
  * its collision is enabled ({@code SphereComponent.cpp:177}) — so a blade an attack window borrows is
- * there for its swing and gone after it. One switched on but <b>out of the world</b> is drawn faded: a
- * bone-mounted collider is out whenever its joint is not being posed, and "why did my arrow go through
- * the sword" has exactly that answer most of the time.
+ * there for its swing and gone after it. One switched on but <b>out of the world</b> is drawn faded
+ * where it is (its body switched off, a machine with no collision backend) — or not at all, when
+ * there is nowhere honest to put it: a bone-mounted collider whose joint is not being posed has no
+ * place this frame either.
  *
  * <p>⚠️⚠️ <b>Drawn where it is this frame, or not at all.</b> A volume out of the world keeps the place
  * its last placement gave it, and drawing that froze every blade's outline in the air where its swing

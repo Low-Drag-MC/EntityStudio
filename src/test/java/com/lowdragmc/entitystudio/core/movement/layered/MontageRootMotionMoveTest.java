@@ -275,7 +275,7 @@ class MontageRootMotionMoveTest {
         generate(group, 0.05f);
         assertEquals(4f * (0.05f / 0.05f), out.velocity.x, EPS, "up to the boundary, all of it");
         // past the boundary: the mesh has parked, so the body does too
-        assertEquals(MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY, generate(group, 0.05f),
+        assertEquals(MoveMixMode.OVERRIDE_ALL, generate(group, 0.05f),
                 "still overriding — a tick with no move is a tick the keys drive the body");
         assertEquals(0f, out.velocity.x, EPS, "and contributing nothing from the section it is not in");
         generate(group, 0.05f);
@@ -560,11 +560,12 @@ class MontageRootMotionMoveTest {
     }
 
     /**
-     * ⚠️ The mix mode through the <b>real solver with the real move</b>. {@code MoveSolverTest}
-     * proves {@code OVERRIDE_EXCEPT_VERTICAL_VELOCITY} with a hand-built {@code LinearVelocityMove}
-     * and everything else in this file proves this move's arithmetic with no solver anywhere — so
-     * nothing joined the two, and a montage move that overrode the vertical after all would pass
-     * in both files.
+     * ⚠️ Falling's downgrade through the <b>real solver with the real move</b>: the move is
+     * {@code OVERRIDE_ALL}, and the falling mode's {@code Mover.SkipVerticalAnimRootMotion} is what
+     * hands the vertical back. {@code MoveSolverTest} proves the downgraded mode with a hand-built
+     * {@code LinearVelocityMove} and everything else in this file proves this move's arithmetic
+     * with no solver anywhere — so nothing joined the two, and a montage move that overrode a fall
+     * would pass in both files.
      *
      * <p>Measured against a control body with no layered move rather than against a threshold:
      * {@code y < -1} would hold just as well for a fall that had been damaged as for one that had
@@ -826,11 +827,13 @@ class MontageRootMotionMoveTest {
         FloorAtStart walkerFloor = new FloorAtStart(true);
         FloorAtStart controlFloor = new FloorAtStart(false);
         boolean walkerLeft = false;
+        boolean controlLeft = false;
         for (int tick = 0; tick < 10; tick++) {
             MoveSolver.step(flier, new MoveInput(), env, settings, modes, new OpenAir(), a);
             MoveSolver.step(walker, new MoveInput(), env, settings, modes, walkerFloor, b);
             MoveSolver.step(control, new MoveInput(), env, settings, modes, controlFloor, c);
             walkerLeft |= !MovementModes.WALKING.equals(walker.modeId) || walkerFloor.height > 1e-4f;
+            controlLeft |= !MovementModes.WALKING.equals(control.modeId) || controlFloor.height > 1e-4f;
         }
 
         assertEquals(MovementModes.FLYING, flier.modeId, "the flier is still flying");
@@ -838,9 +841,7 @@ class MontageRootMotionMoveTest {
         assertFalse(walkerLeft, "the walker ended every tick walking, on the floor it started on");
         assertTrue(walkerFloor.peak > 0.05f,
                 "having taken the height and been put back, not ignored it: " + walkerFloor.peak);
-        assertFalse(MovementModes.WALKING.equals(control.modeId) && controlFloor.height <= 1e-4f,
-                "the control, whose floor cannot be looked for, left it: " + control.modeId
-                        + " at " + controlFloor.height);
+        assertTrue(controlLeft, "the control, whose floor cannot be looked for, left it");
     }
 
     /** Asked to face {@code yaw}, and pushing forward so the mode has something to do. */

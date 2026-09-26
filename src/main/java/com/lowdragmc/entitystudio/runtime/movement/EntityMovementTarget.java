@@ -197,11 +197,9 @@ public final class EntityMovementTarget implements IMovementTarget {
         if (entity.noPhysics || maxDistance <= 0f) {
             return Float.POSITIVE_INFINITY;
         }
-        var frame = com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToGravity(up,
-                new org.joml.Quaternionf());
-        var box = new com.lowdragmc.entitystudio.core.movement.sweep.OrientedBox().standing(0, 0, 0, frame,
-                entity.getBbWidth() * 0.5, entity.getBbHeight() * 0.5);
-        Vector3f down = new Vector3f(up).mul(-maxDistance);
+        var frame = com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToGravity(up, FLOOR_FRAME.get());
+        var box = FLOOR_BOX.get().standing(0, 0, 0, frame, entity.getBbWidth() * 0.5, entity.getBbHeight() * 0.5);
+        Vector3f down = FLOOR_DOWN.get().set(up).mul(-maxDistance);
         collectObstacles(box, down, 0.0, entity.getX(), entity.getY(), entity.getZ());
         var result = RESULT.get();
         com.lowdragmc.entitystudio.core.movement.sweep.OrientedMover.move(box, OBSTACLES.get(),
@@ -210,6 +208,31 @@ public final class EntityMovementTarget implements IMovementTarget {
             return Float.POSITIVE_INFINITY;
         }
         return (float) -(result.mx * up.x() + result.my * up.y() + result.mz * up.z());
+    }
+
+    @Override
+    public void putDown(float distance, SweepResult out) {
+        putDown(distance, com.lowdragmc.entitystudio.core.movement.MovementUtils.WORLD_UP, out);
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>⚠️ The body's motion is put back afterwards, less what the floor stopped along its up: a sweep
+     * writes {@code deltaMovement}, and this one would otherwise leave the tick's motion as the few
+     * hundredths straight down it took to reach the floor — which the landing then zeroes. Every tick
+     * of a montage played on the ground ended with the body standing still as far as anything
+     * reading its motion knew: a watcher's copy, the view's bob.
+     */
+    @Override
+    public void putDown(float distance, org.joml.Vector3fc up, SweepResult out) {
+        Vec3 motion = entity.getDeltaMovement();
+        sweep(FLOOR_DOWN.get().set(up).mul(-distance), up, out);
+        Vec3 landed = entity.getDeltaMovement();
+        double along = motion.x * up.x() + motion.y * up.y() + motion.z * up.z();
+        double now = landed.x * up.x() + landed.y * up.y() + landed.z * up.z();
+        entity.setDeltaMovement(motion.x + (now - along) * up.x(), motion.y + (now - along) * up.y(),
+                motion.z + (now - along) * up.z());
     }
 
     /**
@@ -458,6 +481,12 @@ public final class EntityMovementTarget implements IMovementTarget {
             ThreadLocal.withInitial(com.lowdragmc.entitystudio.core.movement.sweep.OrientedBox::new);
     private static final ThreadLocal<com.lowdragmc.entitystudio.core.movement.sweep.SweepHit> PROBE =
             ThreadLocal.withInitial(com.lowdragmc.entitystudio.core.movement.sweep.SweepHit::new);
+    /** The floor check's box, frame and direction — see {@link #floorBelow}: asked every tick of a montage on the ground. */
+    private static final ThreadLocal<com.lowdragmc.entitystudio.core.movement.sweep.OrientedBox> FLOOR_BOX =
+            ThreadLocal.withInitial(com.lowdragmc.entitystudio.core.movement.sweep.OrientedBox::new);
+    private static final ThreadLocal<org.joml.Quaternionf> FLOOR_FRAME =
+            ThreadLocal.withInitial(org.joml.Quaternionf::new);
+    private static final ThreadLocal<Vector3f> FLOOR_DOWN = ThreadLocal.withInitial(Vector3f::new);
 
     @Override
     public double x() {

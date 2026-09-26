@@ -21,8 +21,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Import-time root motion extraction (design doc 05 §4) on a hand-built glTF whose ROOT walks two
- * units along +Z while bobbing and turning, so all three halves of the split are visible: the travel
- * that must end up in the {@link RootMotionTrack}, and the height and rotation that must not.
+ * units along +Z while climbing and turning, so every part of the split is visible: the travel that
+ * ends up in the {@link RootMotionTrack}, the height that goes with it by default or stays in the
+ * pose when the source says so, and the lean that always stays.
  */
 class RootMotionImportTest {
     private static final float EPS = 1e-4f;
@@ -42,6 +43,11 @@ class RootMotionImportTest {
      * away.
      */
     private Path writeWalkingGltf(float restYaw) throws IOException {
+        return writeWalkingGltf(restYaw, 0f);
+    }
+
+    /** The same walk, starting {@code startHeight} above the model's zero and climbing one from there. */
+    private Path writeWalkingGltf(float restYaw, float startHeight) throws IOException {
         ByteBuffer buffer = ByteBuffer.allocate(296).order(ByteOrder.LITTLE_ENDIAN);
         // positions @0
         buffer.putFloat(0).putFloat(0).putFloat(0);
@@ -66,9 +72,9 @@ class RootMotionImportTest {
         buffer.putFloat(0).putFloat(-1).putFloat(0).putFloat(1);
         // times @232
         buffer.putFloat(0).putFloat(1);
-        // root translation @240: the walk — plus a vertical bob that must NOT be extracted
-        buffer.putFloat(0).putFloat(0).putFloat(0);
-        buffer.putFloat(0).putFloat(1).putFloat(2);
+        // root translation @240: the walk, climbing one unit on the way
+        buffer.putFloat(0).putFloat(startHeight).putFloat(0);
+        buffer.putFloat(0).putFloat(startHeight + 1f).putFloat(2);
         // root rotation @264: restYaw -> restYaw + 90°
         float from = restYaw * 0.5f, to = (restYaw + (float) Math.PI / 2f) * 0.5f;
         buffer.putFloat(0).putFloat((float) Math.sin(from)).putFloat(0).putFloat((float) Math.cos(from));
@@ -151,7 +157,12 @@ class RootMotionImportTest {
     }
 
     private ImportResult importWith(ImportSettings settings, float restYaw) throws IOException {
-        ImportResult result = new GltfImporter().importModel(writeWalkingGltf(restYaw).toFile(), settings);
+        return importWith(settings, restYaw, 0f);
+    }
+
+    private ImportResult importWith(ImportSettings settings, float restYaw, float startHeight) throws IOException {
+        ImportResult result = new GltfImporter().importModel(writeWalkingGltf(restYaw, startHeight).toFile(),
+                settings);
         assertTrue(result.success(), "issues: " + result.issues());
         return result;
     }
@@ -186,25 +197,40 @@ class RootMotionImportTest {
      * animation a montage is not moving the body with gets — the default mode's walk cycles, the
      * preview — so a source imported with its height must not lose a walk's bob, and one imported
      * without must not gain anything.
+     *
+     * <p>⚠️ From a root that starts <b>above</b> the model's zero, which is where a real hips is: at
+     * zero, putting back the curve's height and putting back its rise are the same number, and a
+     * write-back that forgot the first key's height would pass.
+     *
+     * <p>The same for the height alone ({@link ClipBinding#addRootRise}), which is what a player that
+     * never moves its owner and an additive's delta put back.
      */
     @Test
     void putBackInThePoseEitherSplitIsTheOriginal() throws IOException {
-        ImportResult untouched = importWith(false);
-        ImportResult level = importWith(true);
-        ImportResult lifted = lifted();
+        float start = 0.5f;
+        ImportResult untouched = importWith(new ImportSettings(1f, false, true, false, false, 0f), 0f, start);
+        ImportResult level = importWith(new ImportSettings(1f, false, true, false, true, 0f)
+                .withVerticalRootMotion(false), 0f, start);
+        ImportResult lifted = importWith(new ImportSettings(1f, false, true, false, true, 0f), 0f, start);
         int root = untouched.skeleton().indexOf("Root");
 
         for (float t = 0f; t <= 1f; t += 0.25f) {
             LocalPose original = poseAt(untouched, untouched.clips().get(0), t);
             for (ImportResult split : java.util.List.of(level, lifted)) {
                 Clip clip = split.clips().get(0);
+                ClipBinding binding = ClipBinding.bind(clip, split.skeleton());
                 LocalPose pose = poseAt(split, clip, t);
-                RootMotionSupport.applyTravelToPose(ClipBinding.bind(clip, split.skeleton()), pose,
+                RootMotionSupport.applyTravelToPose(binding, pose,
                         RootMotionSupport.travelInPose(clip.rootMotion(), t, new Vector3f()));
                 String which = (split == level ? "level" : "lifted") + " at t=" + t;
                 assertEquals(original.tx(root), pose.tx(root), EPS, which);
                 assertEquals(original.ty(root), pose.ty(root), EPS, "the height, " + which);
                 assertEquals(original.tz(root), pose.tz(root), EPS, which);
+
+                LocalPose heightOnly = poseAt(split, clip, t);
+                binding.addRootRise(heightOnly, clip.rootMotion().riseAt(t));
+                assertEquals(original.ty(root), heightOnly.ty(root), EPS, "the height alone, " + which);
+                assertEquals(0f, heightOnly.tz(root), EPS, "with the travel left where it was, " + which);
             }
         }
     }

@@ -51,12 +51,15 @@ import java.util.Map;
  * correction and then silently never happened. Unreal's Mover 2.0 removed {@code AddImpulse} for
  * the same reason and has no replacement for it either.
  *
- * <h2>⚠️ Server side</h2>
+ * <h2>⚠️ Server side, for a layered move</h2>
  *
- * <p>These say so once and do nothing on a client, like {@code Apply Damage}. A move started only on
- * a predicting client is a guess the server never made, and the next correction is right to remove
- * it. Gate the graph on {@code Has Authority}, or run it from a hit, which already arrives on the
- * side that owns the fight.
+ * <p>The layered move nodes say so once and do nothing on a client, like {@code Apply Damage}. A move
+ * started only on a predicting client is a guess the server never made, and the next correction is
+ * right to remove it. Gate the graph on {@code Has Authority}, or run it from a hit, which already
+ * arrives on the side that owns the fight.
+ *
+ * <p>The <b>instant effect</b> nodes (Teleport Body, Jump Impulse, Apply Velocity, Queue Next Mode)
+ * run on whichever end runs them, as Unreal's do — see {@code queueInstant}.
  *
  * <h2>⚠️⚠️⚠️ One node, not one per kind</h2>
  *
@@ -771,12 +774,22 @@ public class EsMovementNodes {
      * A graph both ends run — a montage's events — queues it on both, and the two agree without a
      * correction; one only the server runs reaches the owner as one.
      *
+     * <p>⚠️ <b>Except in answer to a hit this end does not decide</b> ({@link Hit#authority()}): a
+     * client sweeps too and hears its own copy of every hit, on a different tick from the server's,
+     * so a knockback written as {@code On Take Hit → Apply Velocity} would be applied twice. Hits are
+     * the server's, as the ability system and a hit's own actions already treat them.
+     *
      * @return whether it was queued
      */
-    private static boolean queueInstant(@Nullable Entity entity,
+    private static boolean queueInstant(ExecContext ctx, @Nullable Entity entity,
                                         com.lowdragmc.entitystudio.core.movement.instant.InstantMoveEffect effect,
                                         String node) {
         if (entity == null) {
+            return false;
+        }
+        ScriptContext context = EsScriptEnv.contextOf(ctx);
+        Hit hit = context == null ? null : context.extra(Hit.class);
+        if (hit != null && !hit.authority()) {
             return false;
         }
         MovementComponent mover = DrivenEntities.drivingMover(entity);
@@ -833,7 +846,7 @@ public class EsMovementNodes {
                 if (!ctx.getInput("keepFacing", Boolean.class, true)) {
                     effect.facing(ctx.getInput("yaw", Float.class, 0f));
                 }
-                done = queueInstant(victim(ctx), effect, "Teleport Body");
+                done = queueInstant(ctx, victim(ctx), effect, "Teleport Body");
             }
             ctx.setOutput("queued", done);
             ctx.flow("next");
@@ -870,7 +883,7 @@ public class EsMovementNodes {
         public void execute(ExecContext ctx) {
             var effect = com.lowdragmc.entitystudio.core.movement.instant.JumpImpulseEffect
                     .of(ctx.getInput("upwardsSpeed", Float.class, 8f));
-            ctx.setOutput("queued", queueInstant(victim(ctx), effect, "Jump Impulse"));
+            ctx.setOutput("queued", queueInstant(ctx, victim(ctx), effect, "Jump Impulse"));
             ctx.flow("next");
         }
     }
@@ -923,7 +936,7 @@ public class EsMovementNodes {
                         .of(v.x, v.y, v.z)
                         .additive(ctx.getInput("additive", Boolean.class, false))
                         .forcing(ctx.getInput("forceMode", String.class, ""));
-                done = queueInstant(victim(ctx), effect, "Apply Velocity");
+                done = queueInstant(ctx, victim(ctx), effect, "Apply Velocity");
             }
             ctx.setOutput("queued", done);
             ctx.flow("next");
@@ -973,7 +986,7 @@ public class EsMovementNodes {
             if (mode != null && !mode.isEmpty()) {
                 var effect = com.lowdragmc.entitystudio.core.movement.instant.ChangeModeEffect.to(mode)
                         .reentering(ctx.getInput("reenter", Boolean.class, false));
-                done = queueInstant(victim(ctx), effect, "Queue Next Mode");
+                done = queueInstant(ctx, victim(ctx), effect, "Queue Next Mode");
             }
             ctx.setOutput("queued", done);
             ctx.flow("next");

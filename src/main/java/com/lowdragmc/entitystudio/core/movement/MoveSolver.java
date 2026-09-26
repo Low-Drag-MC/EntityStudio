@@ -599,6 +599,12 @@ public final class MoveSolver {
         public float floorBelow(float maxDistance) {
             return inner.floorBelow(maxDistance, up);
         }
+
+        @Override
+        public void putDown(float distance, SweepResult out) {
+            inner.putDown(distance, up, out);
+            MovementUtils.worldToLocal(up, out.moved);
+        }
     }
 
     /**

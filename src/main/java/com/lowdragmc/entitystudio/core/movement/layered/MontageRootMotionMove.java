@@ -402,8 +402,10 @@ public final class MontageRootMotionMove extends LayeredMove {
         // The mix mode, as Unreal's GenerateMove writes it into the proposal
         // (AnimRootMotionLayeredMove.cpp:325) — and once the montage is blending itself out, the
         // height goes back to the mode, so gravity and the floor have the tail (:409-412). Only
-        // that blend-out: Unreal sets it from the position and the duration alone, so the fade a
-        // cut starts leaves the height with the move.
+        // that blend-out: a cut's fade leaves the height with the move, as a cut never reaches
+        // Unreal's simulation at all. Its DurationMs backstop (:386-407) is not mirrored — it
+        // only fires on its own where auto blend-out is off, and there ours keeps the height, see
+        // blendingOut.
         out.mixMode = mixMode == MoveMixMode.OVERRIDE_ALL && blendingOut(to)
                 ? MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY : mixMode;
         return true;
@@ -565,17 +567,24 @@ public final class MontageRootMotionMove extends LayeredMove {
      * <b>Whether the montage has started blending itself out</b> by the end of this step — Unreal's
      * {@code FLayeredMove_AnimRootMotion_SimDriven} (the variant this move is: it is the montage's
      * clock), which works it out from the asset rather than asking the mesh: the position has
-     * reached the end less the blend-out time ({@code AnimRootMotionLayeredMove.cpp:345-384}).
+     * reached the end less the blend-out time, and only when there is a blend-out to have
+     * ({@code BlendOutTimeSeconds > 0}, {@code AnimRootMotionLayeredMove.cpp:346-384}) — an instant
+     * one keeps the height to the last tick.
      *
      * <p>The end is the anchored section's, where the montage parks and blends out, when nothing is
-     * linked from it in the asset — {@code MontageInstance}'s own auto blend-out, trigger time and
-     * all. Unreal's reads the whole asset's length, having no sections to stop at. ⚠️ A link a
-     * script sets at runtime ({@code Set Next Section}) is not in the asset, so a section it
-     * continues from releases the height for its last blend-out's worth; the section after it gets
-     * a fresh move.
+     * linked from it in the asset. Unreal's reads the whole asset's length, having no sections to
+     * stop at. ⚠️ A link a script sets at runtime ({@code Set Next Section}) is not in the asset, so
+     * a section it continues from releases the height for its last blend-out's worth; the section
+     * after it gets a fresh move.
+     *
+     * <p>⚠️ Two departures, both so the height goes back on the tick {@code MontageInstance}'s auto
+     * blend-out starts the fade: an asset with auto blend-out off never hands it back (Unreal's
+     * simulation guesses the flag from the last section's link and stops the mesh itself), and a
+     * custom Blend Out Trigger Time is honoured (Unreal's simulation reads the blend time alone).
      */
     private boolean blendingOut(float to) {
-        if (!blendsOutAtSectionEnd || montage == null || Math.abs(playRate) <= 1e-6f) {
+        if (!blendsOutAtSectionEnd || montage == null || Math.abs(playRate) <= 1e-6f
+                || montage.blendOut().time() <= 0f) {
             return false;
         }
         float trigger = montage.blendOutTriggerTime() >= 0f ? montage.blendOutTriggerTime()

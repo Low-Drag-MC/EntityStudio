@@ -18,12 +18,14 @@ public final class ClipBinding {
     private final int[] trackToJoint;
     private final int rootJoint;
     private final Matrix4f rootBasis;
+    private final Matrix4f rootBasisInverse;
     private final List<String> unresolved;
 
     private ClipBinding(int[] trackToJoint, int rootJoint, Matrix4f rootBasis, List<String> unresolved) {
         this.trackToJoint = trackToJoint;
         this.rootJoint = rootJoint;
         this.rootBasis = rootBasis;
+        this.rootBasisInverse = new Matrix4f(rootBasis).invert();
         this.unresolved = List.copyOf(unresolved);
     }
 
@@ -76,7 +78,23 @@ public final class ClipBinding {
 
     /** The way back, for writing a model-space root position onto the joint. */
     public Vector3f rootToLocal(Vector3f model, Vector3f dest) {
-        return new Matrix4f(rootBasis).invert().transformPosition(dest.set(model));
+        return rootBasisInverse.transformPosition(dest.set(model));
+    }
+
+    /**
+     * Raises the root joint of {@code pose} by {@code rise} along the model's up — the height a lifted
+     * curve took ({@link RootMotionTrack#riseAt}) put back where the travel stays: a player that
+     * never moves its owner, an additive's delta. Nothing to do for a clip whose root is not here.
+     */
+    public void addRootRise(LocalPose pose, float rise) {
+        if (rootJoint < 0 || rise == 0f) {
+            return;
+        }
+        Vector3f model = rootToModel(new Vector3f(pose.tx(rootJoint), pose.ty(rootJoint), pose.tz(rootJoint)),
+                new Vector3f());
+        model.y += rise;
+        rootToLocal(model, model);
+        pose.setTranslation(rootJoint, model.x, model.y, model.z);
     }
 
     /**

@@ -199,8 +199,8 @@ public final class MoveState {
                         (state, value) -> state.roll = value)
                 .utf("mode", ESStateField.NET, state -> state.modeId,
                         (state, value) -> state.modeId = value)
-                // no NET and no SAVE: see modeRequested — it travels in a correction and a snapshot
-                .bool("modeRequested", 0, state -> state.modeRequested,
+                // NET and not SAVE: see modeRequested
+                .bool("modeRequested", ESStateField.NET, state -> state.modeRequested,
                         (state, value) -> state.modeRequested = value)
                 // A list of instances, so it cannot be fields — this is what custom() is for.
                 // NET because a watcher blending a hit reaction has to know the body was shoved
@@ -376,12 +376,15 @@ public final class MoveState {
      * world — walking's floor, swimming's water — and hold whoever entered. Flying's is a
      * permission and nothing else, and a body the game put in flight for an ability or a montage
      * has none of the creative kind; this is what lets that rule tell it from a client asking. A
-     * request is never on the wire — each end queues its own instant effects — so a client cannot
-     * make one.
+     * request is never on the wire from a client — each end queues its own instant effects, and the
+     * server's own decide the server's state — so a client cannot make one for the server.
      *
-     * <p>Rolled back and corrected with the rest, but neither broadcast nor saved: a watcher runs no
-     * rules, and a body reloaded mid-montage has no montage, so it comes back not requested and
-     * leaves by its rules.
+     * <p>⚠️ <b>Broadcast</b>, and rolled back and corrected with the rest: a watcher forward-predicts
+     * a body carried by a layered move through the whole solver, rules included
+     * ({@code ForwardPredictBackend}), and without the flag every watcher took a montage's flight away
+     * on the first tick it predicted — the body rose for its owner and stayed down for everybody else.
+     * Not saved: a body reloaded mid-montage has no montage, so it comes back not requested and leaves
+     * by its rules.
      */
     public boolean modeRequested;
 

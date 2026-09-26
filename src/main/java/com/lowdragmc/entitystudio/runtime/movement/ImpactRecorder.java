@@ -148,6 +148,25 @@ public final class ImpactRecorder implements MoveExecutor {
         return delegate == null ? Float.POSITIVE_INFINITY : delegate.floorBelow(maxDistance, up);
     }
 
+    /** Onto a floor it was already over: not an impact. */
+    @Override
+    public void putDown(float distance, SweepResult out) {
+        if (delegate == null) {
+            out.reset();
+            return;
+        }
+        delegate.putDown(distance, out);
+    }
+
+    @Override
+    public void putDown(float distance, org.joml.Vector3fc up, SweepResult out) {
+        if (delegate == null) {
+            out.reset();
+            return;
+        }
+        delegate.putDown(distance, up, out);
+    }
+
     /** @return whether this sweep is the tick's worst impact so far, and was kept */
     private boolean record(Vector3f delta, Vector3f moved, SweepResult out) {
         if (!out.horizontalCollision && !out.verticalCollision) {

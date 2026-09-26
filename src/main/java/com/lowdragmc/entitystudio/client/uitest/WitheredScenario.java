@@ -1289,7 +1289,6 @@ public class WitheredScenario implements UIScenario {
                 ctx.put(RISE_PEAK, 0.0);
                 ctx.put(RISE_FLEW, false);
                 ctx.put(RISE_CORRECTIONS, new double[]{mover.correctionsApplied(), mover.correctionDistance()});
-                logBothCopies(ctx);
             });
             tap(g, "right click on its own", WitheredInputExample.HEAVY_KEY);
             g.timeoutMs(10_000).waitUntil("a heavy is playing", ctx -> heavyInstance(ctx) != null);
@@ -1315,7 +1314,6 @@ public class WitheredScenario implements UIScenario {
                 return ctx.<Double>get(RISE_PEAK) > RISE_MIN;
             });
             g.check("flying while it did", ctx -> ctx.<Boolean>get(RISE_FLEW));
-            g.step("where both copies are as it ends", ctx -> logBothCopies(ctx));
             g.timeoutMs(5_000).waitUntil("and it lands and walks again", ctx -> {
                 LocalPlayer player = ctx.mc().player;
                 var mover = EsUiTest.playerMover(ctx);
@@ -1526,8 +1524,8 @@ public class WitheredScenario implements UIScenario {
         // while HasAnimRootMotion() (CharacterMovementComponent.cpp, the
         // `!HasAnimRootMotion() && !CurrentRootMotion.HasOverrideVelocity()` guard), so input cannot
         // become velocity while a root-motion montage plays. Ours is supposed to come out the same
-        // way, through MontageRootMotionMove's OVERRIDE_EXCEPT_VERTICAL_VELOCITY replacing the
-        // horizontal velocity in MovementMixer.mixProposedMoves.
+        // way, through MontageRootMotionMove's OVERRIDE_ALL replacing the whole proposal in
+        // MovementMixer.mixProposedMoves.
         //
         // An A/B rather than a threshold: the same attack is run twice and the two travels compared,
         // so the number this asserts on is the attack's OWN lunge, whatever that happens to be, and
@@ -2388,22 +2386,6 @@ public class WitheredScenario implements UIScenario {
             }
         }
         return here;
-    }
-
-    /** The owner's copy and the server's: mode, whether it was asked for, and height. */
-    private static void logBothCopies(TestContext ctx) {
-        LocalPlayer local = ctx.mc().player;
-        var server = ctx.mc().getSingleplayerServer();
-        var serverPlayer = server == null || local == null ? null
-                : server.getPlayerList().getPlayer(local.getUUID());
-        for (var entity : new net.minecraft.world.entity.Entity[]{local, serverPlayer}) {
-            var mover = entity == null ? null
-                    : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(entity);
-            ctx.log((entity == local ? "owner" : "server") + ": "
-                    + (mover == null ? "no mover" : mover.modeId() + " requested=" + mover.state().modeRequested)
-                    + " y=" + (entity == null ? "?" : entity.getY())
-                    + " ground noted " + ctx.<Double>get(RISE_GROUND));
-        }
     }
 
     private static void release(TestContext ctx) {

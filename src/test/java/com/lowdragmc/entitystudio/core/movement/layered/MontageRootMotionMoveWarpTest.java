@@ -97,10 +97,9 @@ class MontageRootMotionMoveWarpTest {
         LayeredMoveGroup group = lunge(SkewWarpModifier.builder().warpTargetName("target").warpRotation(false).build());
         env.warpTargets.addOrUpdate(WarpTarget.at("target", 8f, 0f, 3f));
         for (int i = 0; i < 20; i++) {
-            // the last tick reaches the montage's end, where it blends itself out and hands the
-            // height back to the mode
-            assertEquals(i < 19 ? MoveMixMode.OVERRIDE_ALL : MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY,
-                    tick(group, 0.05f), "tick " + i);
+            // an instant blend-out has no tail to hand the height back for: Unreal's
+            // `BlendOutTimeSeconds > 0.f` guard, so the last tick is the move's too
+            assertEquals(MoveMixMode.OVERRIDE_ALL, tick(group, 0.05f), "tick " + i);
         }
         assertEquals(8f, env.position.x, EPS);
         assertEquals(3f, env.position.z, EPS);

@@ -1635,13 +1635,13 @@ public abstract class MovementComponent extends ESComponent
             // The same effect a queueNextMode call rides, so the same rules: a mode this body does
             // not have is ignored.
             String before = state.modeId;
+            boolean wasRequested = state.modeRequested;
             suggestedMode.modeId = input.suggestedMovementMode;
-            if (suggestedMode.apply(state, context)) {
-                // ⚠️ A client's, not a request: the effect it rides marks what it enters as
-                // requested, and that is the one thing a suggestion must never be — see
-                // MoveState.modeRequested, which is what keeps it out of flight
-                state.modeRequested = false;
-            }
+            // ⚠️ A client's, not a request: the effect it rides marks the mode as requested, and
+            // that is the one thing a suggestion must never make it — see MoveState.modeRequested,
+            // which is what keeps it out of flight. One it entered is not requested; one it only
+            // repeated stays as the body had it.
+            state.modeRequested = suggestedMode.apply(state, context) ? false : wasRequested;
             MoveSolver.enterModeAfterWrite(state, modes(), before, false, env, input.tick);
         }
         // ⚠️ Remembered so the hooks can be fired below: an effect changes the mode by WRITING
