@@ -713,6 +713,7 @@ GAMETEST_MUTATIONS = [
      "        EsScriptRunner active = runner();\n"
      "        listenForMontages();\n"
      "        listenForTags();\n"
+     "        listenForMoverTags();\n"
      "        listenForBody();\n"
      "        if (active != null) {\n"
      "            followTreeChanges(active);\n"
@@ -720,6 +721,7 @@ GAMETEST_MUTATIONS = [
      "        beginIfDue();\n",
      "        EsScriptRunner active = runner();\n"
      "        listenForTags();\n"
+     "        listenForMoverTags();\n"
      "        listenForBody();\n"
      "        if (active != null) {\n"
      "            followTreeChanges(active);\n"

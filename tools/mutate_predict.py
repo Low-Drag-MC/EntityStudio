@@ -110,7 +110,7 @@ GAMETEST_MUTATIONS = [
 
     ("every mode counts as grounded, so 'will it have landed' is always yes",
      MOVER,
-     "        return mode != null && mode.isGrounded();",
+     "        return mode != null && mode.hasGameplayTag(MoverTags.IS_ON_GROUND, true);",
      "        return mode != null;"),
 
     ("the trajectory is sized to what was asked and never grown, so a bigger ask is silently truncated",

@@ -620,8 +620,8 @@ GAMETEST_MUTATIONS = [
     # ---- C2: script entries are subscriptions ----
     ("C2: a script's event entries never subscribe",
      SCRIPT_COMPONENT,
-     "        listenForTags();\n        listenForBody();\n",
-     "        listenForTags();\n"),
+     "        listenForMoverTags();\n        listenForBody();\n",
+     "        listenForMoverTags();\n"),
     ("C2: a script re-subscribing keeps what it subscribed before, so a save doubles every event",
      SCRIPT_COMPONENT,
      "        stopListeningForBody();\n        bodyListenEpoch = runnerEpoch;",

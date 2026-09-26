@@ -37,31 +37,29 @@ MUTATIONS = [
     ("*MovementModifierTest*",
      "two of a kind stack because the tag stopped telling them apart",
      BASE,
-     "        return other != null && other.type() == type() && other.tag.equals(tag);",
+     "        return other != null && other.type() == type() && other.gameplayTags.equals(gameplayTags);",
      "        return false;"),
 
-    ("*MovementModifierTest*",
-     "a blank tag matches a cleanse, so an untagged effect is swept up by anything",
-     BASE,
-     "        return !this.tag.isEmpty() && this.tag.equals(tag);",
-     "        return this.tag.equals(tag);"),
+    # (R10) "a blank tag matches a cleanse" went with the string tag: a modifier's tags are a
+    # container now, and GameplayTag.matches never matches NONE, so an untagged modifier cannot be
+    # swept up by a blank cancel whatever the group's own guard says — the mutant is equivalent.
 
     ("*MovementModifierTest*",
      "the tag never leaves the sender, so a kind with an empty payload arrives untagged",
      GROUP,
-     "            out.utf(modifier.tag);",
-     "            out.utf(\"\");"),
+     "            TagWire.write(out, modifier.gameplayTags);",
+     "            TagWire.write(out, GameplayTagContainer.EMPTY);"),
 
     ("*MovementModifierTest*",
      "a replay that differs only by tag is reported as matching",
      GROUP,
-     "                    || !a.tag.equals(b.tag)) {",
+     "                    || !a.gameplayTags.equals(b.gameplayTags)) {",
      "                    || false) {"),
 
     ("*MovementModifierTest*",
      "a copy drops the tag, so a rollback restores an uncancellable modifier",
      BASE,
-     "        copy.tag = tag;\n        copy.assignHandle(handle);",
+     "        copy.gameplayTags.set(gameplayTags);\n        copy.assignHandle(handle);",
      "        copy.assignHandle(handle);"),
 
     # ---- the two new kinds ----
@@ -205,9 +203,11 @@ GAMETEST_MUTATIONS = [
      "                started = MovementModifier.NO_HANDLE;"),
 
     ("cancel by tag clears everything rather than what it named",
-     NODES,
-     "                    && mover.cancelModifiersByTag(ctx.getInput(\"tag\", String.class, \"\")));",
-     "                    && mover.cancelModifiersByTag(\"stun\"));"),
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsMoverTagNodes.java",
+     "            GameplayTag tag = tag(ctx.getInput(TAG_PIN, String.class, \"\"));\n"
+     "            ctx.setOutput(\"cancelled\", mover != null && tag.isValid()",
+     "            GameplayTag tag = GameplayTag.of(\"stun\");\n"
+     "            ctx.setOutput(\"cancelled\", mover != null && tag.isValid()"),
 
     ("the duration pin defaults to zero, so a buff nobody timed lasts one tick",
      NODES,
