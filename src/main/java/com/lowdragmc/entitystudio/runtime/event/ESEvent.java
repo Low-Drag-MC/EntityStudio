@@ -1,12 +1,16 @@
 package com.lowdragmc.entitystudio.runtime.event;
 
+import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
+import com.lowdragmc.kilagraph.graph.util.NodeDescriptionUI;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
+import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiPredicate;
@@ -15,31 +19,58 @@ import java.util.function.Function;
 
 /**
  * <b>An event a class declares</b> — Unreal's {@code BlueprintAssignable} multicast delegate property, and
- * the reflection that lets a Blueprint find it: what it is called, what it hands over, and how a listener is
- * added to one object that has it.
+ * the reflection that lets a Blueprint find it: what it is called, what it hands over, how a listener is
+ * added to one object that has it, and what an author reads to know what it is for.
  *
  * <p>Declared once, as a {@code static final} on the class that raises it, and registered in {@link ESEvents}.
  * From then on it needs no code anywhere else: a script's {@code Event} node lists it, its values become
- * the node's pins, and {@code Bind Event} can hear it on any object — Unreal's component-bound event
- * ({@code UK2Node_ComponentBoundEvent}) and {@code Bind Event to} ({@code UK2Node_AddDelegate}) over one
- * declaration.
+ * the node's pins, its filters the node's filter pins, and {@code Bind Event} can hear it on any object —
+ * Unreal's component-bound event ({@code UK2Node_ComponentBoundEvent}) and {@code Bind Event to}
+ * ({@code UK2Node_AddDelegate}) over one declaration. Java hears it with {@link #listen}.
  *
  * <p>The payload is one object per firing — usually a record — and the pins are read off it by the
  * {@link Param params}; a Java listener takes the object itself.
+ *
+ * <pre>{@code
+ * // a component of another mod, raising an event of its own
+ * public class ChargeComponent extends ESComponent {
+ *     public record Charged(float level) {}
+ *
+ *     private final transient MulticastDelegate<Charged> charged = new MulticastDelegate<>();
+ *
+ *     public static final ESEvent<ChargeComponent, Charged> ON_CHARGED = ESEvent
+ *             .builder("mymod:charge/charged", "mymod.event.charged", ChargeComponent.class, Charged.class)
+ *             .docs("mymod.event.charged")           // .tooltip, .desc.N, .out.level
+ *             .category("mymod.event.category.charge")
+ *             .providedBy("mymod.event.provider.charge")
+ *             .side(ESEvent.Side.SERVER)
+ *             .delegate(charge -> charge.charged)
+ *             .locator(ESEventLocators.onObject(ChargeComponent.class))
+ *             .param("level", Float.class, "mymod.event.param.level", Charged::level)
+ *             .description(ui -> ui.note(Component.translatable("mymod.event.charged.note")))
+ *             .build();
+ *
+ *     void charge(float level) {
+ *         charged.broadcast(new Charged(level));   // every Event node and Bind Event on it hears this
+ *     }
+ * }
+ *
+ * // from the mod's setup
+ * ESEvents.register(ChargeComponent.ON_CHARGED);
+ *
+ * // and heard from Java, where a script on the object would hear it
+ * ESEventBinding<Charged> binding = ChargeComponent.ON_CHARGED.bind(object, charged -> ...);
+ * }</pre>
  *
  * @param <S> what raises it: a component, an entity, a montage player
  * @param <P> what one firing hands over
  */
 public final class ESEvent<S, P> {
 
-    /**
-     * How a listener is added to one source — most wrap the source's own delegate. {@code options} are the
-     * values a script's node gave the event's {@link Filter#narrowsSubscription() narrowing} filters, for a
-     * source that can answer them itself (an input component asked for one action).
-     */
+    /** How a listener is added to one source — most wrap the source's own delegate ({@link Builder#delegate}). */
     @FunctionalInterface
     public interface Subscriber<S, P> {
-        Subscription subscribe(S source, Map<String, String> options, Consumer<? super P> listener);
+        Subscription subscribe(S source, Consumer<? super P> listener);
     }
 
     /**
@@ -63,6 +94,11 @@ public final class ESEvent<S, P> {
         default boolean takesObjectName() {
             return false;
         }
+
+        /** Where it looks, for the event's documentation — "on this script's own object". */
+        default Component describe() {
+            return Component.translatable("es.event.locator.custom");
+        }
     }
 
     /** One value a firing hands over — one output pin, of {@code type}. */
@@ -70,17 +106,16 @@ public final class ESEvent<S, P> {
     }
 
     /**
-     * An option on the node that narrows which firings run it — an overlap's volume, a hit's window, a tag.
-     * Blank accepts everything.
+     * A pin on the node that narrows which firings run it — an overlap's volume, a hit's window, a tag. Read
+     * when the firing arrives, so it can be wired like any other input; blank accepts everything.
      *
-     * @param narrowsSubscription whether the {@link Subscriber} takes the value itself, so the source only
-     *                            raises what was asked for; the check is still made afterwards
+     * @param type the pin's type — any whose value is a string: text, a gameplay tag, an asset reference, a
+     *             montage filter; it says which editor the unwired pin gets
      */
-    public record Filter<P>(String name, String label, FilterKind kind, BiPredicate<String, ? super P> accepts,
-                            boolean narrowsSubscription) {
+    public record Filter<P>(String name, String label, TypeHandle type, BiPredicate<String, ? super P> accepts) {
 
-        public boolean test(@Nullable String option, P payload) {
-            return option == null || option.isEmpty() || accepts.test(option, payload);
+        public boolean test(@Nullable String value, P payload) {
+            return value == null || value.isEmpty() || accepts.test(value, payload);
         }
     }
 
@@ -92,12 +127,28 @@ public final class ESEvent<S, P> {
         float deltaSeconds();
     }
 
-    /** What editor a filter's option gets. */
-    public enum FilterKind {
-        TEXT,
-        GAMEPLAY_TAG,
-        MONTAGE,
-        INPUT_ACTION
+    /** Which machines raise it — what an author has to know before counting on it in a script. */
+    public enum Side {
+        /** Every copy of the entity raises it — the server's and every client's. */
+        BOTH("es.event.side.both"),
+        /** Only the server does — damage, the ability system's decisions. */
+        SERVER("es.event.side.server"),
+        /** The machines that simulate the body — the server, and the client of the player steering it. */
+        SIMULATING("es.event.side.simulating"),
+        /** Only clients do — what is drawn. */
+        CLIENT("es.event.side.client"),
+        /** Only the client of the player who controls the entity — input, a reticle. */
+        LOCAL("es.event.side.local");
+
+        private final String key;
+
+        Side(String key) {
+            this.key = key;
+        }
+
+        public String translationKey() {
+            return key;
+        }
     }
 
     /**
@@ -113,6 +164,13 @@ public final class ESEvent<S, P> {
 
     private final String id;
     private final String label;
+    private final String docs;
+    private final String category;
+    @Nullable
+    private final String providedBy;
+    private final Side side;
+    @Nullable
+    private final Consumer<NodeDescriptionUI> description;
     private final Class<S> sourceType;
     private final Class<P> payloadType;
     private final Subscriber<S, P> subscriber;
@@ -123,12 +181,15 @@ public final class ESEvent<S, P> {
     private final Replay<S, P> replay;
     @Nullable
     private final ESEvent<?, ?> closes;
-    private final String docs;
 
     private ESEvent(Builder<S, P> builder) {
         this.id = builder.id;
         this.label = builder.label;
         this.docs = builder.docs;
+        this.category = builder.category;
+        this.providedBy = builder.providedBy;
+        this.side = builder.side;
+        this.description = builder.description;
         this.sourceType = builder.sourceType;
         this.payloadType = builder.payloadType;
         this.subscriber = builder.subscriber;
@@ -158,11 +219,32 @@ public final class ESEvent<S, P> {
     }
 
     /**
-     * Where its documentation lives: {@code <docs>.tooltip}, {@code <docs>.desc.N} and {@code <docs>.out.<param>},
-     * as a node's panel reads them. Empty for an event with none.
+     * Where its documentation lives: {@code <docs>.tooltip}, {@code <docs>.desc.N}, {@code <docs>.out.<param>}
+     * and {@code <docs>.filter.<filter>}, as a node's panel reads them. Empty for an event with none.
      */
     public String docs() {
         return docs;
+    }
+
+    /** The translation key of the group the event list files it under — "Collision", "Montage". */
+    public String category() {
+        return category;
+    }
+
+    /** The translation key naming what raises it — "A Collider component"; null to say the source type. */
+    @Nullable
+    public String providedBy() {
+        return providedBy;
+    }
+
+    public Side side() {
+        return side;
+    }
+
+    /** The long description its declaration writes into the panel, after the generated parts; null for none. */
+    @Nullable
+    public Consumer<NodeDescriptionUI> description() {
+        return description;
     }
 
     public Class<S> sourceType() {
@@ -196,24 +278,47 @@ public final class ESEvent<S, P> {
         return closes;
     }
 
-    /** Hears every firing on {@code source}. */
+    // ---- listening, from Java ----
+
+    /** Hears every firing on {@code source}. Close the subscription to stop. */
     public Subscription listen(S source, Consumer<? super P> listener) {
-        return subscriber.subscribe(source, Map.of(), listener);
+        return subscriber.subscribe(source, listener);
     }
 
-    /** Hears the firings on {@code source} the given filter options ask for. */
-    public Subscription listen(S source, Map<String, String> options, Consumer<? super P> listener) {
-        return subscriber.subscribe(source, options, filtered(options, listener));
+    /**
+     * Hears the firings on {@code source} the filters let through, with {@code filterValues} by filter name
+     * — what a node's filter pins say. A filter with no value lets everything through.
+     */
+    public Subscription listen(S source, Map<String, String> filterValues, Consumer<? super P> listener) {
+        return subscriber.subscribe(source, filtered(filterValues, listener));
     }
 
-    /** Whether every filter lets {@code payload} through, with the options a node gave them. */
-    public boolean accepts(Map<String, String> options, Object payload) {
+    /**
+     * Hears the event on whatever a script on {@code listener} would — the object's own component, the named
+     * object's, the tree's, the entity it rides — and keeps hearing it as the tree changes: what an
+     * {@code Event} node on that object is subscribed to, for Java. Close the binding to stop.
+     *
+     * @param objectName the object to hear it on, by name, for an event whose locator takes one; blank for the
+     *                   listener's own
+     */
+    public ESEventBinding<P> bind(ESObject listener, String objectName, Map<String, String> filterValues,
+                                  Consumer<? super P> handler) {
+        return new ESEventBinding<>(this, listener, objectName, filterValues, handler);
+    }
+
+    /** The same, on the listener's own sources, every firing. */
+    public ESEventBinding<P> bind(ESObject listener, Consumer<? super P> handler) {
+        return bind(listener, "", Map.of(), handler);
+    }
+
+    /** Whether every filter lets {@code payload} through, with the values a node gave them. */
+    public boolean accepts(Map<String, String> filterValues, Object payload) {
         if (!payloadType.isInstance(payload)) {
             return false;
         }
         P typed = payloadType.cast(payload);
         for (Filter<P> filter : filters) {
-            if (!filter.test(options.get(filter.name()), typed)) {
+            if (!filter.test(filterValues.get(filter.name()), typed)) {
                 return false;
             }
         }
@@ -222,24 +327,43 @@ public final class ESEvent<S, P> {
 
     /** Typed for a caller that holds the source as an {@code Object}. */
     @SuppressWarnings("unchecked")
-    public Subscription listenUnchecked(Object source, Map<String, String> options, Consumer<Object> listener) {
-        return listen((S) source, options, (Consumer<? super P>) listener);
+    public Subscription listenUnchecked(Object source, Map<String, String> filterValues, Consumer<Object> listener) {
+        return listen((S) source, filterValues, (Consumer<? super P>) listener);
     }
 
-    /** The sources a script on {@code listener} hears, as objects. */
-    @SuppressWarnings("unchecked")
-    public List<Object> locateUnchecked(ESObject listener, String objectName) {
+    /** The sources a script on {@code listener} hears. */
+    public List<S> locate(ESObject listener, String objectName) {
         List<S> found = new ArrayList<>(2);
         locator.locate(listener, objectName, found);
-        return (List<Object>) (List<?>) found;
+        return found;
     }
 
-    private Consumer<? super P> filtered(Map<String, String> options, Consumer<? super P> listener) {
-        if (filters.isEmpty() || options.isEmpty()) {
+    /** The same, as objects. */
+    @SuppressWarnings("unchecked")
+    public List<Object> locateUnchecked(ESObject listener, String objectName) {
+        return (List<Object>) (List<?>) locate(listener, objectName);
+    }
+
+    /**
+     * What a firing hands over, by parameter name — the values its pins read, and what a bound
+     * {@code Custom Script Event} is called with. A payload that is not this event's reads every
+     * parameter's default.
+     */
+    public Map<String, Object> arguments(@Nullable Object payload) {
+        Map<String, Object> args = new LinkedHashMap<>();
+        boolean ours = payload != null && payloadType.isInstance(payload);
+        for (Param<P> param : params) {
+            args.put(param.name(), ours ? param.value().apply(payloadType.cast(payload)) : param.type().getDefaultValue());
+        }
+        return args;
+    }
+
+    private Consumer<? super P> filtered(Map<String, String> filterValues, Consumer<? super P> listener) {
+        if (filters.isEmpty() || filterValues.isEmpty()) {
             return listener;
         }
         return payload -> {
-            if (accepts(options, payload)) {
+            if (accepts(filterValues, payload)) {
                 listener.accept(payload);
             }
         };
@@ -250,6 +374,16 @@ public final class ESEvent<S, P> {
         for (Param<P> param : params) {
             if (param.name().equals(name)) {
                 return param;
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    public Filter<P> filter(String name) {
+        for (Filter<P> filter : filters) {
+            if (filter.name().equals(name)) {
+                return filter;
             }
         }
         return null;
@@ -274,6 +408,12 @@ public final class ESEvent<S, P> {
         @Nullable
         private ESEvent<?, ?> closes;
         private String docs = "";
+        private String category = "es.event.category.other";
+        @Nullable
+        private String providedBy;
+        private Side side = Side.BOTH;
+        @Nullable
+        private Consumer<NodeDescriptionUI> description;
 
         private Builder(String id, String label, Class<S> sourceType, Class<P> payloadType) {
             this.id = id;
@@ -289,8 +429,8 @@ public final class ESEvent<S, P> {
         }
 
         /** The common case: the source holds a delegate for it. */
-        public Builder<S, P> delegate(Function<? super S, com.lowdragmc.entitystudio.core.util.MulticastDelegate<P>> delegate) {
-            this.subscriber = (source, options, listener) -> delegate.apply(source).add(listener);
+        public Builder<S, P> delegate(Function<? super S, MulticastDelegate<P>> delegate) {
+            this.subscriber = (source, listener) -> delegate.apply(source).add(listener);
             return this;
         }
 
@@ -315,16 +455,13 @@ public final class ESEvent<S, P> {
             return this;
         }
 
-        /** An option that narrows which firings a node hears — see {@link Filter}. */
-        public Builder<S, P> filter(String name, String label, FilterKind kind, BiPredicate<String, ? super P> accepts) {
-            filters.add(new Filter<>(name, label, kind, accepts, false));
-            return this;
-        }
-
-        /** The same, handed to the {@link Subscriber} too, for a source that raises only what was asked for. */
-        public Builder<S, P> narrowingFilter(String name, String label, FilterKind kind,
-                                             BiPredicate<String, ? super P> accepts) {
-            filters.add(new Filter<>(name, label, kind, accepts, true));
+        /**
+         * A pin that narrows which firings a node hears — see {@link Filter}.
+         *
+         * @param type what the pin is edited as: {@code TypeHandles.STRING}, a tag, an asset handle
+         */
+        public Builder<S, P> filter(String name, String label, TypeHandle type, BiPredicate<String, ? super P> accepts) {
+            filters.add(new Filter<>(name, label, type, accepts));
             return this;
         }
 
@@ -342,6 +479,33 @@ public final class ESEvent<S, P> {
         /** Where its documentation lives — see {@link ESEvent#docs()}. */
         public Builder<S, P> docs(String prefix) {
             this.docs = prefix;
+            return this;
+        }
+
+        /** The group the event list files it under — a translation key. */
+        public Builder<S, P> category(String key) {
+            this.category = key;
+            return this;
+        }
+
+        /** What raises it, for an author — a translation key: "A Collider component". */
+        public Builder<S, P> providedBy(String key) {
+            this.providedBy = key;
+            return this;
+        }
+
+        /** Which machines raise it; every copy of the entity when not said. */
+        public Builder<S, P> side(Side side) {
+            this.side = side;
+            return this;
+        }
+
+        /**
+         * The long description — anything a node's description panel can hold, written into the event's
+         * panel after what is generated from the declaration (who raises it, where, its pins and filters).
+         */
+        public Builder<S, P> description(Consumer<NodeDescriptionUI> writer) {
+            this.description = writer;
             return this;
         }
 

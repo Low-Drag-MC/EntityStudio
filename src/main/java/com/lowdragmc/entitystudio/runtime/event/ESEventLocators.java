@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.event;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
@@ -60,6 +61,11 @@ public final class ESEventLocators {
             public boolean takesObjectName() {
                 return true;
             }
+
+            @Override
+            public Component describe() {
+                return Component.translatable("es.event.locator.on_object");
+            }
         };
     }
 
@@ -88,6 +94,11 @@ public final class ESEventLocators {
             public boolean takesObjectName() {
                 return true;
             }
+
+            @Override
+            public Component describe() {
+                return Component.translatable("es.event.locator.in_tree");
+            }
         };
     }
 
@@ -99,11 +110,16 @@ public final class ESEventLocators {
         return single(listener -> {
             PrefabInstance tree = listener.tree();
             return tree == null ? null : tree.host();
-        });
+        }, "es.event.locator.host_entity");
     }
 
-    /** One source, found by {@code find} — null for none — and looked for again when the tree or its entity changes. */
-    public static <S> ESEvent.Locator<S> single(Function<ESObject, S> find) {
+    /**
+     * One source, found by {@code find} — null for none — and looked for again when the tree or its entity
+     * changes.
+     *
+     * @param describeKey where it looks, for the event's documentation — a translation key
+     */
+    public static <S> ESEvent.Locator<S> single(Function<ESObject, S> find, String describeKey) {
         return new ESEvent.Locator<>() {
             @Override
             public void locate(ESObject listener, String objectName, List<S> into) {
@@ -116,6 +132,11 @@ public final class ESEventLocators {
             @Override
             public Object memo(ESObject listener) {
                 return treeMemo(listener);
+            }
+
+            @Override
+            public Component describe() {
+                return Component.translatable(describeKey);
             }
         };
     }

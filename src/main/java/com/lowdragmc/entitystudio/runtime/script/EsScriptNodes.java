@@ -299,25 +299,17 @@ public final class EsScriptNodes {
         }
     }
 
-    /** The component-type option the component nodes share: a list of the ids the Add Component menu offers. */
-    static void defineComponentTypeOption(IOptionDefinitionContext ctx) {
-        ctx.addOption(TYPE_OPTION, TypeHandles.STRING)
-                .withDisplayName(Component.empty())
-                .withDefaultValue("")
-                .withConfigurable((value, type) -> IConfigurable.create(group -> {
-                    List<String> ids = new ArrayList<>();
-                    for (ESComponentType candidate : ESComponents.all()) {
-                        ids.add(candidate.id());
-                    }
-                    Collections.sort(ids);
-                    group.addConfigurator(new SelectorConfigurator<>("es.node.option.component_type",
-                            () -> value.getValue() instanceof String id ? id : "",
-                            value::setValue, "", false, ids, Function.identity()));
-                }))
+    /**
+     * The component-type pin the component nodes share — Unreal's {@code Component Class} pin on
+     * {@code Get Component By Class}: a list of the ids the Add Component menu offers, or a wire. Empty: any.
+     */
+    static void defineComponentTypePin(IPortDefinitionContext ctx) {
+        ctx.addInputPort(TYPE_PIN, EsScriptTypeHandles.COMPONENT_TYPE)
+                .withDisplayName(Component.translatable("es.node.option.component_type"))
                 .build();
     }
 
-    public static final String TYPE_OPTION = "type";
+    public static final String TYPE_PIN = "type";
 
     /** The object's own components of that type, in the order they sit on it — empty type: all of them. */
     /**
@@ -350,9 +342,6 @@ public final class EsScriptNodes {
     @NodeAttribute(name = "es_get_component", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class GetComponent extends AnnotatedNode {
 
-        /** Kept for the graphs and tests that name it here. */
-        public static final String TYPE_OPTION = EsScriptNodes.TYPE_OPTION;
-
         /** What to ask: an object, or a component of one; unwired, the script's owner. */
         @InputPort
         public ESTarget target;
@@ -365,15 +354,15 @@ public final class EsScriptNodes {
         public boolean ok;
 
         @Override
-        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
-            defineComponentTypeOption(ctx);
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            defineComponentTypePin(ctx);
         }
 
         @Override
         public void evaluate(EvalContext ctx) {
             ScriptContext context = EsScriptEnv.contextOf(ctx);
             ESObject object = ScriptTargets.of(ctx, context, "Get ESComponent");
-            String id = ctx.getOption(TYPE_OPTION, String.class, "");
+            String id = ctx.getInput(TYPE_PIN, String.class, "");
             Integer index = ctx.getInput("index", Integer.class, 0);
             int at = index == null ? 0 : index;
             // an empty type means any kind, as it does on Get ESComponents: the object's Nth component
@@ -400,15 +389,15 @@ public final class EsScriptNodes {
         public int count;
 
         @Override
-        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
-            defineComponentTypeOption(ctx);
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            defineComponentTypePin(ctx);
         }
 
         @Override
         public void evaluate(EvalContext ctx) {
             ScriptContext context = EsScriptEnv.contextOf(ctx);
             ESObject object = ScriptTargets.of(ctx, context, "Get ESComponents");
-            List<ESComponent> found = componentsOf(object, ctx.getOption(TYPE_OPTION, String.class, ""));
+            List<ESComponent> found = componentsOf(object, ctx.getInput(TYPE_PIN, String.class, ""));
             ctx.setOutput("components", found);
             ctx.setOutput("count", found.size());
         }

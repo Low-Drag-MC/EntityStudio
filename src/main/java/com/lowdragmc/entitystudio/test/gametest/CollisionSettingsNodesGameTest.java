@@ -64,7 +64,7 @@ public final class CollisionSettingsNodesGameTest {
     private record Fixture(Pig host, Pig victim, ScriptComponent script, ColliderComponent trigger) {
 
         void call(String event, Object... args) {
-            script.callEvent(event, args);
+            script.callCustomScriptEvent(event, args);
         }
 
         Object read(String variable) {
@@ -232,7 +232,7 @@ public final class CollisionSettingsNodesGameTest {
 
     /** A custom event, with one Entity parameter when {@code withActor}. */
     private static NodeModel event(CustomGraphModelImpl model, String name, boolean withActor, float y) {
-        NodeModel event = GraphAuthoring.addNode(model, EsLatentNodes.CustomEvent.class, new Vector2f(0, y));
+        NodeModel event = GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, y));
         GraphAuthoring.setOption(event, "name", name);
         if (withActor) {
             GraphAuthoring.setOption(event, EventParams.OPTION, EventParams.write(List.of(
@@ -243,7 +243,7 @@ public final class CollisionSettingsNodesGameTest {
 
     /** A custom event with one ESComponent parameter. */
     private static NodeModel componentEvent(CustomGraphModelImpl model, String name, float y) {
-        NodeModel event = GraphAuthoring.addNode(model, EsLatentNodes.CustomEvent.class, new Vector2f(0, y));
+        NodeModel event = GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, y));
         GraphAuthoring.setOption(event, "name", name);
         GraphAuthoring.setOption(event, EventParams.OPTION, EventParams.write(List.of(
                 new EventParams.Param("component", TypeHandleHelpers.fromType(

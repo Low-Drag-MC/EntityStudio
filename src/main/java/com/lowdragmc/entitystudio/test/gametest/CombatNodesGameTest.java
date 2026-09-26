@@ -90,7 +90,7 @@ public final class CombatNodesGameTest {
      *   On Hit("Slash") ─► Apply Damage(amount = Set By Caller "damage", bypassCooldown) ─► Set damaged
      *                                                                                      Set part
      *   On Hit()        ─► Set window                       // every window, filtered by nothing
-     *   Custom Event("smash") ─► Attack Overlap(window = "Smash") ─► Set smashHits
+     *   Custom Script Event("smash") ─► Attack Overlap(window = "Smash") ─► Set smashHits
      * </pre>
      *
      * ⚠️ The damage is <b>not</b> a constant here: it is read back out of the notify's Set By Caller
@@ -102,7 +102,7 @@ public final class CombatNodesGameTest {
         CustomGraphModelImpl model = graph.graphModel;
 
         NodeModel hit = GraphAuthoring.addEvent(model, Body.ON_HIT, new Vector2f(0, 0));
-        GraphAuthoring.setOption(hit, "window", WINDOW);
+        GraphAuthoring.setFilter(hit, "window", WINDOW);
         NodeModel carried = GraphAuthoring.addNode(model, EsCombatNodes.GetHitSetByCaller.class, new Vector2f(0, 200));
         GraphAuthoring.setInputConstant(carried, "tag", DAMAGE_TAG.name());
         GraphAuthoring.setInputConstant(carried, "fallback", 1f);
@@ -129,7 +129,7 @@ public final class CombatNodesGameTest {
         // below it, which is where the es:attack collider is — then Set Collision Enabled turns it off
         // while the borrow is open, which is what a disarm, a broken weapon or a parried swing is. The
         // attack in between must find nobody, and Return Collision hands the borrow back.
-        NodeModel disarmEvent = GraphAuthoring.addNode(model, EsLatentNodes.CustomEvent.class,
+        NodeModel disarmEvent = GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class,
                 new Vector2f(0, 1300));
         GraphAuthoring.setOption(disarmEvent, "name", "disarmedSmash");
         NodeModel borrow = GraphAuthoring.addNode(model,
@@ -154,7 +154,7 @@ public final class CombatNodesGameTest {
         GraphAuthoring.wire(model, bluntHits, "next", giveBack, "trigger");
         GraphAuthoring.wire(model, borrow, "lease", giveBack, "lease");
 
-        NodeModel event = GraphAuthoring.addNode(model, EsLatentNodes.CustomEvent.class, new Vector2f(0, 700));
+        NodeModel event = GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 700));
         GraphAuthoring.setOption(event, "name", "smash");
         NodeModel smash = GraphAuthoring.addNode(model, EsCombatNodes.AttackOverlap.class, new Vector2f(300, 700));
         GraphAuthoring.setInputConstant(smash, "window", SMASH);
@@ -168,7 +168,7 @@ public final class CombatNodesGameTest {
         // what a thrust or a dash is. The ends are baked as absolute world coordinates because a
         // constant pin cannot ask where the scene ended up — the same reason CollisionNodesGameTest
         // builds its graph per test.
-        NodeModel lungeEvent = GraphAuthoring.addNode(model, EsLatentNodes.CustomEvent.class, new Vector2f(0, 1000));
+        NodeModel lungeEvent = GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 1000));
         GraphAuthoring.setOption(lungeEvent, "name", "lunge");
         NodeModel lunge = GraphAuthoring.addNode(model, EsCombatNodes.AttackSweep.class, new Vector2f(300, 1000));
         GraphAuthoring.setInputConstant(lunge, "from", new org.joml.Vector3f(lungeFrom));
@@ -402,7 +402,7 @@ public final class CombatNodesGameTest {
         var struckVolume = new java.util.ArrayList<String>();
         var onShield = shield.onTakeHit(h -> struckVolume.add(h.targetPartName() + (h.blocked() ? ":blocked" : ":open")));
         try {
-            assertTrue(helper, "the sweep runs", fight.script().callEvent("lunge"));
+            assertTrue(helper, "the sweep runs", fight.script().callCustomScriptEvent("lunge"));
             for (int i = 0; i < 3; i++) {
                 frameThenTick(fight.attacker());
                 frameThenTick(fight.victim());
@@ -470,7 +470,7 @@ public final class CombatNodesGameTest {
                 shield.onTakeHit(h -> order.add("defender volume")));
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(bus);
         try {
-            assertTrue(helper, "the sweep runs", fight.script().callEvent("lunge"));
+            assertTrue(helper, "the sweep runs", fight.script().callCustomScriptEvent("lunge"));
         } finally {
             net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(bus);
             subscriptions.forEach(com.lowdragmc.entitystudio.core.util.Subscription::close);
@@ -516,7 +516,7 @@ public final class CombatNodesGameTest {
         java.util.List<com.lowdragmc.entitystudio.runtime.combat.DamageEvents.Info> taken = new java.util.ArrayList<>();
         var told = com.lowdragmc.entitystudio.runtime.collision.Body.of(fight.attacker()).onAnyDamage(taken::add);
         try {
-            assertTrue(helper, "the sweep runs", fight.script().callEvent("lunge"));
+            assertTrue(helper, "the sweep runs", fight.script().callCustomScriptEvent("lunge"));
         } finally {
             told.close();
         }
@@ -615,21 +615,21 @@ public final class CombatNodesGameTest {
         ColliderComponent blade = fight.blueprint().owner().getComponent(ColliderComponent.class);
         assertTrue(helper, "the blade is on the attacker's root", blade != null);
 
-        assertTrue(helper, "the overlap runs", fight.script().callEvent("smash"));
+        assertTrue(helper, "the overlap runs", fight.script().callCustomScriptEvent("smash"));
         for (int i = 0; i < 2; i++) {
             frameThenTick(fight.attacker());
         }
         assertEq(helper, "and lands, which is what makes the reading below mean something",
                 1, runner.variable("smashHits"));
 
-        assertTrue(helper, "the disarmed swing runs", fight.script().callEvent("disarmedSmash"));
+        assertTrue(helper, "the disarmed swing runs", fight.script().callCustomScriptEvent("disarmedSmash"));
         frameThenTick(fight.attacker());
         assertEq(helper, "the node found a volume to switch", true, runner.variable("disarmFound"));
         assertEq(helper, "⚠️ and the swing inside the borrow reached nobody", 0, runner.variable("disarmedHits"));
         assertEq(helper, "Return Collision gave the borrow back", 0, blade.leaseCount());
         assertTrue(helper, "and the blade is dark", !blade.isCollisionEnabled());
 
-        assertTrue(helper, "a fresh window runs", fight.script().callEvent("smash"));
+        assertTrue(helper, "a fresh window runs", fight.script().callCustomScriptEvent("smash"));
         for (int i = 0; i < 2; i++) {
             frameThenTick(fight.attacker());
         }
@@ -647,7 +647,7 @@ public final class CombatNodesGameTest {
         Fight fight = fight(helper);
         EsScriptRunner runner = fight.script().runner();
 
-        assertTrue(helper, "the overlap runs", fight.script().callEvent("smash"));
+        assertTrue(helper, "the overlap runs", fight.script().callCustomScriptEvent("smash"));
         for (int i = 0; i < 2; i++) {
             frameThenTick(fight.attacker());
         }
@@ -659,7 +659,7 @@ public final class CombatNodesGameTest {
         assertEq(helper, "the far pig is beyond the volume, so it is untouched",
                 fight.farHealthBefore(), fight.far().getHealth(), 0.001f);
 
-        assertTrue(helper, "the sweep runs", fight.script().callEvent("lunge"));
+        assertTrue(helper, "the sweep runs", fight.script().callCustomScriptEvent("lunge"));
         for (int i = 0; i < 2; i++) {
             frameThenTick(fight.attacker());
         }
@@ -890,7 +890,7 @@ public final class CombatNodesGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>The pipeline with no notify anywhere</b>: a {@code Custom Event} runs
+     * ⭐⭐⭐ <b>The pipeline with no notify anywhere</b>: a {@code Custom Script Event} runs
      * {@code Attack Overlap}, which produces real hits through the same {@code On Hit} — what "I do
      * not want to author a notify for this" means. No montage is played in this test at all.
      */
@@ -905,7 +905,7 @@ public final class CombatNodesGameTest {
         EsScriptRunner runner = fight.script().runner();
         assertTrue(helper, "nothing has been hit yet", runner.variable("window") == null);
 
-        assertTrue(helper, "the custom event reached the script", fight.script().callEvent("smash"));
+        assertTrue(helper, "the custom event reached the script", fight.script().callCustomScriptEvent("smash"));
         for (int i = 0; i < 2; i++) {
             frameThenTick(fight.attacker());
             tick(fight.victim());

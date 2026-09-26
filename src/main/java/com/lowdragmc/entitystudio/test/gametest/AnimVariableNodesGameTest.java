@@ -84,7 +84,7 @@ public final class AnimVariableNodesGameTest {
     private static NodeModel setter(CustomGraphModelImpl model, String var, EsAnimVariableNodes.VarKind kind,
                                     Object value, float x, float y) {
         NodeModel node = GraphAuthoring.addNode(model, EsAnimVariableNodes.SetAnimVariable.class, new Vector2f(x, y));
-        GraphAuthoring.setOption(node, EsAnimVariableNodes.VAR_OPTION, var);
+        GraphAuthoring.setInputConstant(node, EsAnimVariableNodes.VAR_PIN, var);
         GraphAuthoring.setOption(node, EsAnimVariableNodes.TYPE_OPTION, kind);
         GraphAuthoring.setInputConstant(node, "value", value);
         return node;
@@ -93,7 +93,7 @@ public final class AnimVariableNodesGameTest {
     private static NodeModel getter(CustomGraphModelImpl model, String var, EsAnimVariableNodes.VarKind kind,
                                     float x, float y) {
         NodeModel node = GraphAuthoring.addNode(model, EsAnimVariableNodes.GetAnimVariable.class, new Vector2f(x, y));
-        GraphAuthoring.setOption(node, EsAnimVariableNodes.VAR_OPTION, var);
+        GraphAuthoring.setInputConstant(node, EsAnimVariableNodes.VAR_PIN, var);
         GraphAuthoring.setOption(node, EsAnimVariableNodes.TYPE_OPTION, kind);
         return node;
     }

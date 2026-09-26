@@ -1,8 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
@@ -16,8 +14,10 @@ import com.lowdragmc.kilagraph.graph.exec.ExecContext;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.IFieldValueConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
@@ -71,14 +71,14 @@ public final class EsLatentNodes {
     }
 
     /**
-     * The run's extra when a {@code Custom Event} entry is entered: which event, with what — the
-     * arguments by parameter name ({@link EventParams}).
+     * The run's extra when a {@code Custom Script Event} entry is entered: which event, with what —
+     * the arguments by parameter name ({@link EventParams}).
      */
-    public record EventCall(String name, Map<String, Object> args) {
+    public record CustomScriptEventCall(String name, Map<String, Object> args) {
     }
 
-    /** What every {@code Custom Event} entry node answers, so a component can index them by name and mirror their pins. */
-    public interface CustomEventEntry {
+    /** What every {@code Custom Script Event} entry node answers, so a component can index them by name and mirror their pins. */
+    public interface CustomScriptEventEntry {
         String eventName();
 
         /** The parameters it declares, in pin order. */
@@ -86,10 +86,10 @@ public final class EsLatentNodes {
     }
 
     /**
-     * What every node that names an event to call answers — so a changed declaration can find its
-     * callers, and so they can write down what they mirror ({@link EventParams#mirrorCallers}).
+     * What every node that names a custom script event to call answers — so a changed declaration
+     * can find its callers, and so they can write down what they mirror ({@link EventParams#mirrorCallers}).
      */
-    public interface CustomEventCaller {
+    public interface CustomScriptEventCaller {
         String eventName();
 
         /** The script asset the event is looked up in; empty for this graph's own. */
@@ -99,20 +99,31 @@ public final class EsLatentNodes {
         String mirror();
     }
 
-    // ---- custom events (Unreal's Custom Event / Call Function on a script) ----
+    // ---- custom script events (Unreal's Custom Event / Call Function on a script) ----
 
     /**
-     * An entry the script itself names — Unreal's {@code Custom Event}: entered by {@code Call
-     * Custom Event}, by a timer set by event, or from Java through
-     * {@code ScriptComponent.callEvent}. {@code args} is whatever the caller sent.
+     * An entry the script itself names — Unreal's {@code Custom Event}, called {@code Custom Script
+     * Event} here so it is not taken for the {@code Event} node, whose events a class declares
+     * ({@code ESEvent}). Entered by {@code Call Custom Script Event}, by a timer set by event, by
+     * whatever its {@code delegate} pin was bound to, or from Java through
+     * {@code ScriptComponent.callCustomScriptEvent}. {@code args} is whatever the caller sent.
+     *
+     * <p>Its {@code delegate} output is Unreal's red pin in the node's corner: wired into
+     * {@code Bind Event}, the event is what a firing runs, and — as in Unreal — its parameters are
+     * then the bound event's ({@link ScriptDelegates#syncSignatures}), not editable while the wire is there.
      */
-    @NodeAttribute(name = "es_custom_event", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class CustomEvent extends AnnotatedNode implements CustomEventEntry {
+    @NodeAttribute(name = "es_custom_script_event", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class CustomScriptEvent extends AnnotatedNode implements CustomScriptEventEntry {
+
+        public static final String DELEGATE_PORT = "delegate";
 
         @Option
         public String name = "";
         @ExecOutputPort
         public ExecutionFlow next;
+        /** This event, as something to bind — Unreal's delegate output pin on a custom event. */
+        @OutputPort
+        public ScriptDelegate delegate;
 
         @Override
         public String eventName() {
@@ -128,18 +139,31 @@ public final class EsLatentNodes {
          * The parameter list, Unreal's Inputs in the event's Details: a row per parameter, its
          * name and type. Every edit goes through {@link EventParams#redeclare}, which re-defines
          * this node and every caller naming this event, carrying the wires with the parameters.
+         *
+         * <p>While the {@code delegate} pin is bound the list is the bound event's and is shown, not
+         * edited — Unreal's {@code UK2Node_CustomEvent::IsEditable} is false while that pin is linked.
          */
         @Override
         protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
             ctx.addOption(EventParams.OPTION, TypeHandles.STRING)
                     .withDisplayName(Component.empty())
                     .withDefaultValue("")
-                    .withConfigurable((value, type) -> IConfigurable.create(group -> group.addConfigurator(
-                            EventParams.rows(this::params,
-                                    after -> EventParams.redeclare(graphOf(this),
-                                            getNodeModel() instanceof NodeModel self ? self : null,
-                                            eventName(), params(), after),
-                                    this::parameterTypes))))
+                    .withConfigurable((value, type) -> IConfigurable.create(group -> {
+                        NodeModel self = getNodeModel() instanceof NodeModel model ? model : null;
+                        Component boundTo = ScriptDelegates.signatureSourceOf(graphOf(this), self);
+                        if (boundTo != null) {
+                            group.addConfigurator(ScriptDelegates.boundParameters(boundTo, this::params));
+                            return;
+                        }
+                        group.addConfigurator(EventParams.rows(this::params,
+                                after -> {
+                                    // a row list built before the wire went in must not write over the bound signature
+                                    if (ScriptDelegates.signatureSourceOf(graphOf(this), self) == null) {
+                                        EventParams.redeclare(graphOf(this), self, eventName(), params(), after);
+                                    }
+                                },
+                                this::parameterTypes));
+                    }))
                     .build();
         }
 
@@ -160,26 +184,40 @@ public final class EsLatentNodes {
             return graphOf(this) instanceof CustomGraphModelImpl model ? model.getVariableSupportTypes() : List.of();
         }
 
+        /** Pulled by a {@code Bind Event} before this event ever ran: the delegate is all it can answer. */
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ctx.setOutput(DELEGATE_PORT, delegateOf(EsScriptEnv.contextOf(ctx)));
+        }
+
         @Override
         public void execute(ExecContext ctx) {
             ScriptContext context = EsScriptEnv.contextOf(ctx);
-            EventCall call = context == null ? null : context.extra(EventCall.class);
+            CustomScriptEventCall call = context == null ? null : context.extra(CustomScriptEventCall.class);
             Map<String, Object> args = call == null ? null : call.args();
             List<EventParams.Param> params = params();
             for (int i = 0; i < params.size(); i++) {
                 ctx.setOutput(EventParams.portId(i), EventParams.valueFor(params.get(i), args));
             }
+            ctx.setOutput(DELEGATE_PORT, delegateOf(context));
             ctx.flow("next");
+        }
+
+        /** This event on whoever runs the graph — a script component, an ability's run — or none off any. */
+        private ScriptDelegate delegateOf(@Nullable ScriptContext context) {
+            LatentHost host = context == null ? null : context.latent();
+            String name = eventName();
+            return host == null || name.isEmpty() ? ScriptDelegate.NONE : new ScriptDelegate(host, name);
         }
     }
 
     /**
-     * Runs the {@code Custom Event} named {@code event} on the scripts of the target object
+     * Runs the {@code Custom Script Event} named {@code event} on the scripts of the target object
      * (unwired: this script's own owner) — Unreal's call of a custom event on an actor
      * reference. The event runs now, or is queued when this is inside a run of the same script.
      */
-    @NodeAttribute(name = "es_call_custom_event", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class CallCustomEvent extends AnnotatedNode implements CustomEventCaller {
+    @NodeAttribute(name = "es_call_custom_script_event", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class CallCustomScriptEvent extends AnnotatedNode implements CustomScriptEventCaller {
 
         /**
          * The script asset whose event this calls — what the event dropdown lists and what the
@@ -232,31 +270,63 @@ public final class EsLatentNodes {
         @Override
         public void execute(ExecContext ctx) {
             ScriptContext context = EsScriptEnv.contextOf(ctx);
-            ESTarget aimed = ScriptTargets.aimedAt(ctx, context, "Call Custom Event");
+            ESTarget aimed = ScriptTargets.aimedAt(ctx, context, "Call Custom Script Event");
             String name = ctx.getOption(EVENT_OPTION, String.class, "");
             Map<String, Object> args = readParameterInputs(ctx, paramsFor(ctx.getOption(SCRIPT_OPTION, String.class, ""),
                     graphOf(this), name, ctx.getOption(MIRROR_OPTION, String.class, "")));
-            boolean any = false;
-            if (aimed instanceof ScriptComponent one) {
-                // aimed at one exact script: only that one, which is what naming it means. The pin
-                // could not carry a component before ESTarget, so an object with three scripts was
-                // the finest aim an author had.
-                any = !name.isEmpty() && one.callEvent(name, args);
-            } else {
-                // ⚠️ The object's OWN scripts, not the subtree's: a component an object may have
-                // several of is not the same question as "the one blueprint under here", and fanning
-                // an event down into a child prefab's scripts is not what naming the parent means.
-                ESObject object = aimed == null ? null : aimed.targetObject();
-                if (object != null && !name.isEmpty()) {
-                    for (ESComponent component : object.components()) {
-                        if (component instanceof ScriptComponent script) {
-                            any |= script.callEvent(name, args);
-                        }
-                    }
-                }
-            }
-            ctx.setOutput("ok", any);
+            ctx.setOutput("ok", !name.isEmpty() && ScriptComponent.callCustomScriptEvent(aimed, name, args));
             ctx.flow("next");
+        }
+    }
+
+    /**
+     * <b>Create Event</b> — Unreal's {@code Create Event} ({@code UK2Node_CreateDelegate}): a custom script
+     * event by name, on the target's script (unwired: this one), as a delegate for {@code Bind Event} — the
+     * other way to fill its red pin than a wire from the event itself. Answers no delegate when the target has
+     * no script declaring the event.
+     */
+    @NodeAttribute(name = "es_create_event", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class CreateEvent extends AnnotatedNode {
+
+        public static final String EVENT_PIN = "event";
+
+        /** Whose event: an object — the first of its scripts that declares it — or one exact script. Unwired, this one. */
+        @InputPort
+        public ESTarget target;
+        @OutputPort
+        public ScriptDelegate delegate;
+
+        /**
+         * The event's name, as a pin: nothing here depends on which it is before it runs — ⚠️ where Unreal's
+         * picks the function when the blueprint compiles. Unwired, it is edited as the list of this graph's events,
+         * a text box while there are none, since a target's script may declare one this graph does not.
+         */
+        @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            ctx.addInputPort(EVENT_PIN, TypeHandles.STRING)
+                    .withDisplayName(Component.translatable("es.node.option.event"))
+                    .withConfigurable((value, type) -> IConfigurable.create(group ->
+                            group.addConfigurator(eventNameField("", value, graphOf(this)))))
+                    .build();
+        }
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
+            Object picked = ctx.getInputRaw(EVENT_PIN);
+            String name = picked == null ? "" : picked.toString();
+            ESTarget target = ctx.getInput("target", ESTarget.class, null);
+            LatentHost self = context == null ? null : context.latent();
+            ScriptDelegate made;
+            if (name.isEmpty()) {
+                made = ScriptDelegate.NONE;
+            } else if (target == null) {
+                // unwired is this graph's own — the script, or the ability run it is the graph of
+                made = self == null ? ScriptDelegate.NONE : new ScriptDelegate(self, name);
+            } else {
+                made = ScriptDelegate.on(target, name);
+            }
+            ctx.setOutput("delegate", made);
         }
     }
 
@@ -276,7 +346,7 @@ public final class EsLatentNodes {
     static void defineEventOptions(IOptionDefinitionContext ctx, @Nullable Supplier<String> scriptRef,
                                    Supplier<GraphModel> graph) {
         if (scriptRef != null) {
-            ctx.addOption(CallCustomEvent.SCRIPT_OPTION, TypeHandles.STRING)
+            ctx.addOption(CallCustomScriptEvent.SCRIPT_OPTION, TypeHandles.STRING)
                     .withDisplayName(Component.empty())
                     .withDefaultValue("")
                     .withConfigurable((value, type) -> IConfigurable.create(group ->
@@ -286,26 +356,15 @@ public final class EsLatentNodes {
                                     value::setValue))))
                     .build();
         }
-        ctx.addOption(CallCustomEvent.EVENT_OPTION, TypeHandles.STRING)
+        ctx.addOption(CallCustomScriptEvent.EVENT_OPTION, TypeHandles.STRING)
                 .withDisplayName(Component.empty())
                 .withDefaultValue("")
-                .withConfigurable((value, type) -> IConfigurable.create(group -> {
-                    List<String> names = new ArrayList<>(
-                            declaredEvents(scriptRef == null ? "" : scriptRef.get(), graph.get()).keySet());
-                    Supplier<String> current = () -> value.getValue() instanceof String s ? s : "";
-                    if (names.isEmpty()) {
-                        group.addConfigurator(new StringConfigurator("es.node.option.event", current, value::setValue, "", false));
-                    } else {
-                        if (!current.get().isEmpty() && !names.contains(current.get())) {
-                            names.add(current.get());
-                        }
-                        group.addConfigurator(new SelectorConfigurator<>("es.node.option.event", current, value::setValue,
-                                "", false, names, Function.identity()));
-                    }
-                }))
+                .withConfigurable((value, type) -> IConfigurable.create(group -> group.addConfigurator(
+                        eventNameField("es.node.option.event", value,
+                                declaredEvents(scriptRef == null ? "" : scriptRef.get(), graph.get()).keySet()))))
                 .build();
         // storage only, never shown: what the caller mirrors, for a load that cannot yet find the event
-        ctx.addOption(CallCustomEvent.MIRROR_OPTION, TypeHandles.STRING)
+        ctx.addOption(CallCustomScriptEvent.MIRROR_OPTION, TypeHandles.STRING)
                 .withDisplayName(Component.empty())
                 .withDefaultValue("")
                 .withoutConfigurator()
@@ -313,9 +372,30 @@ public final class EsLatentNodes {
     }
 
     /**
+     * A custom script event's name, edited: a dropdown of the events declared, a text box while there are none.
+     * A name the declaration no longer has stays visible rather than being switched out from under the author.
+     */
+    static Configurator eventNameField(String label, IFieldValueConfigurable value, Collection<String> declared) {
+        List<String> names = new ArrayList<>(declared);
+        Supplier<String> current = () -> value.getValue() instanceof String s ? s : "";
+        if (names.isEmpty()) {
+            return new StringConfigurator(label, current, value::setValue, "", false);
+        }
+        if (!current.get().isEmpty() && !names.contains(current.get())) {
+            names.add(current.get());
+        }
+        return new SelectorConfigurator<>(label, current, value::setValue, "", false, names, Function.identity());
+    }
+
+    /** The same for a pin: the events this graph declares. */
+    private static Configurator eventNameField(String label, IFieldValueConfigurable value, @Nullable GraphModel graph) {
+        return eventNameField(label, value, EventParams.declaredIn(graph).keySet());
+    }
+
+    /**
      * The parameters a caller's pins mirror: the event's declaration where it can be found — in
      * this graph, or in the named script — and otherwise what the caller last wrote down
-     * ({@link CustomEventCaller#mirror}), so a graph loading in an order that builds the caller
+     * ({@link CustomScriptEventCaller#mirror}), so a graph loading in an order that builds the caller
      * first, or a script that cannot be read yet, costs no pins and nothing wired to them.
      */
     static List<EventParams.Param> paramsFor(String scriptRef, @Nullable GraphModel graph, String event, String mirror) {
@@ -325,7 +405,7 @@ public final class EsLatentNodes {
 
     /** The events a caller may name, with their parameters: the named script's, or — no script — this graph's own. */
     static Map<String, List<EventParams.Param>> declaredEvents(String scriptRef, @Nullable GraphModel graph) {
-        return scriptRef.isEmpty() ? EventParams.declaredIn(graph) : ScriptAssets.customEvents(scriptRef);
+        return scriptRef.isEmpty() ? EventParams.declaredIn(graph) : ScriptAssets.customScriptEvents(scriptRef);
     }
 
     /** One input per parameter, by position, labelled with its name — the mirror of the event's outputs. */
@@ -356,12 +436,16 @@ public final class EsLatentNodes {
     // ---- timers by handle (Unreal's Set Timer by Event and the handle nodes) ----
 
     /**
-     * Sets a timer on the tree that runs the script's {@code Custom Event} named {@code event}
+     * Sets a timer on the tree that runs the script's {@code Custom Script Event} named {@code event}
      * when it fires — Unreal's {@code Set Timer by Event}. {@code handle} is what the other timer
      * nodes take; a time that is not above zero sets nothing and answers no handle.
+     *
+     * <p>⚠️ The event is picked, not wired as Unreal's red pin is: the parameter pins here are the picked
+     * event's, captured when the timer is set, and pins cannot follow a wire. Unreal's timer delegate
+     * takes no parameters at all.
      */
     @NodeAttribute(name = "es_set_timer_by_event", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class SetTimerByEvent extends AnnotatedNode implements CustomEventCaller {
+    public static class SetTimerByEvent extends AnnotatedNode implements CustomScriptEventCaller {
 
         @ExecInputPort
         public ExecutionFlow trigger;
@@ -378,7 +462,7 @@ public final class EsLatentNodes {
 
         @Override
         public String eventName() {
-            return optionValue(CallCustomEvent.EVENT_OPTION, String.class, "");
+            return optionValue(CallCustomScriptEvent.EVENT_OPTION, String.class, "");
         }
 
         /** Always this script's own. */
@@ -389,7 +473,7 @@ public final class EsLatentNodes {
 
         @Override
         public String mirror() {
-            return optionValue(CallCustomEvent.MIRROR_OPTION, String.class, "");
+            return optionValue(CallCustomScriptEvent.MIRROR_OPTION, String.class, "");
         }
 
         /** This script's events only — Unreal's takes a delegate of the blueprint it is in. */
@@ -409,16 +493,16 @@ public final class EsLatentNodes {
             LatentHost host = context == null ? null : context.latent();
             ESTimers timers = host == null ? null : host.timers();
             ESTimers.Handle set = ESTimers.Handle.NONE;
-            String name = ctx.getOption(CallCustomEvent.EVENT_OPTION, String.class, "");
+            String name = ctx.getOption(CallCustomScriptEvent.EVENT_OPTION, String.class, "");
             if (timers == null) {
                 WarnOnce.warn("latent-no-host:Set Timer by Event:" + (context == null ? "?" : context.owner()),
                         "Set Timer by Event needs a script component to run on; it does nothing here");
             } else if (!name.isEmpty()) {
                 // read now, handed over on every firing: what the pins said when the timer was set
                 Map<String, Object> captured = readParameterInputs(ctx,
-                        paramsFor("", graphOf(this), name, ctx.getOption(CallCustomEvent.MIRROR_OPTION, String.class, "")));
+                        paramsFor("", graphOf(this), name, ctx.getOption(CallCustomScriptEvent.MIRROR_OPTION, String.class, "")));
                 set = timers.set(host.timerOwner(), ctx.getFloat("time", 1f), ctx.getBool("looping", false),
-                        ctx.getFloat("firstDelay", -1f), () -> host.callEvent(name, captured));
+                        ctx.getFloat("firstDelay", -1f), () -> host.callCustomScriptEvent(name, captured));
             }
             ctx.setOutput("handle", set);
             ctx.flow("next");

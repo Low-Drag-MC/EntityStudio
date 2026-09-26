@@ -192,7 +192,7 @@ public final class CurveValueGameTest {
         var event = blueprint.eventGraph().graphModel;
         NodeModel entry = blueprint.eventGraph().entryNode();
         NodeModel read = addNode(event, EsEventNodes.GetCurveValue.class, new Vector2f(-600, 0));
-        setOption(read, "curve", curveName);
+        setInputConstant(read, "curve", curveName);
         NodeModel set = addNode(event, EsEventNodes.SetVariable.class, new Vector2f(-200, 0));
         setOption(set, "var", "Speed");
         wire(event, read, "out", set, "value");

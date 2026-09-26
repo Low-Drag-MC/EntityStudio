@@ -246,7 +246,7 @@ public final class InputExample {
         NodeModel proneEvent = event(model, prone, 720);
         NodeModel setProne = GraphAuthoring.addNode(model, EsInputNodes.SetCustomFlag.class,
                 new Vector2f(320, 720));
-        GraphAuthoring.setOption(setProne, "flag", MoveFlags.PRONE_ID);
+        GraphAuthoring.setInputConstant(setProne, "flag", MoveFlags.PRONE_ID);
         GraphAuthoring.wire(model, proneEvent, "triggered", setProne, "trigger");
 
         // The camera, wired exactly like everything above it — same kind of entry node, same
@@ -432,7 +432,7 @@ public final class InputExample {
     static NodeModel flagNode(CustomGraphModelImpl model, String flag, float x, float y) {
         NodeModel node = GraphAuthoring.addNode(model, EsInputNodes.SetFlag.class,
                 new Vector2f(x, y));
-        GraphAuthoring.setOption(node, "flag", flag);
+        GraphAuthoring.setInputConstant(node, "flag", flag);
         return node;
     }
 

@@ -575,7 +575,7 @@ public class EffectNodesGameTest {
     }
 
     /**
-     * <b>Two bodies</b>: {@code Custom Event("strike", victim) → Apply Effect(by_attack_power) at
+     * <b>Two bodies</b>: {@code Custom Script Event("strike", victim) → Apply Effect(by_attack_power) at
      * the entity the event was handed}.
      *
      * <p>The one graph shape that can tell the two roles apart, and therefore the only one that can
@@ -590,7 +590,7 @@ public class EffectNodesGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
 
-        NodeModel event = addNode(model, EsLatentNodes.CustomEvent.class, new Vector2f(0, 0));
+        NodeModel event = addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 0));
         setOption(event, "name", STRIKE_EVENT);
         // ⚠️ The declaration, not just the name: the event's output pins ARE its parameters, so an
         // event declared with none has nothing to wire the victim out of.
@@ -823,7 +823,7 @@ public class EffectNodesGameTest {
         victim.system.attributes().setBase(AttributeSets.ATTACK_POWER, 1f);
         ticks(attacker.pig, 2);
 
-        assertTrue(helper, "the strike went through", attacker.script.callEvent(STRIKE_EVENT, victim.pig));
+        assertTrue(helper, "the strike went through", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
         assertTrue(helper, "and the node says it applied",
                 Boolean.TRUE.equals(attacker.script.runner().variable("applied")));
         assertEq(helper, "the victim lost the ATTACKER's attack power", 13f,
@@ -862,7 +862,7 @@ public class EffectNodesGameTest {
         // and no stray suffocation has touched this body first.
         float before = ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth();
 
-        assertTrue(helper, "the strike went through", attacker.script.callEvent(STRIKE_EVENT, victim.pig));
+        assertTrue(helper, "the strike went through", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
         float victimHealth = ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth();
         assertEq(helper, "the pig really lost power minus its own armour", 3f, before - victimHealth, EPS);
         assertEq(helper, "and our reading mirrors it", victimHealth,
@@ -889,7 +889,7 @@ public class EffectNodesGameTest {
         ticks(attacker.pig, 2);
         float before = ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth();
 
-        assertTrue(helper, "the strike went through", attacker.script.callEvent(STRIKE_EVENT, victim.pig));
+        assertTrue(helper, "the strike went through", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
         assertEq(helper, "the pig is no better and no worse", before,
                 ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth(), EPS);
         helper.succeed();
@@ -909,7 +909,7 @@ public class EffectNodesGameTest {
         ticks(attacker.pig, 2);
         float before = ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth();
 
-        assertTrue(helper, "the strike went through", attacker.script.callEvent(STRIKE_EVENT, victim.pig));
+        assertTrue(helper, "the strike went through", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
         assertEq(helper, "the hit landed on the pig itself", 5f,
                 before - ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth(), EPS);
         assertTrue(helper, "and it set them alight",
@@ -932,7 +932,7 @@ public class EffectNodesGameTest {
         victim.system.attributes().setBase(AttributeSets.ARMOR, 9f);
         ticks(attacker.pig, 2);
 
-        assertTrue(helper, "the strike went through", attacker.script.callEvent(STRIKE_EVENT, victim.pig));
+        assertTrue(helper, "the strike went through", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
         assertEq(helper, "nothing landed", 20f, victim.system.attribute(AttributeSets.HEALTH), EPS);
         assertTrue(helper, "so nothing caught fire",
                 !victim.system.ownedTags().hasTag(
@@ -954,7 +954,7 @@ public class EffectNodesGameTest {
         ticks(attacker.pig, 2);
         float before = ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth();
 
-        assertTrue(helper, "the strike went through", attacker.script.callEvent(STRIKE_EVENT, victim.pig));
+        assertTrue(helper, "the strike went through", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
         assertEq(helper, "the hit landed on the pig itself", 5f,
                 before - ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth(), EPS);
         assertEq(helper, "and the scratchpad is empty", 0f,
@@ -982,8 +982,8 @@ public class EffectNodesGameTest {
         ticks(attacker.pig, 2);
         float before = ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth();
 
-        assertTrue(helper, "the first strike went through", attacker.script.callEvent(STRIKE_EVENT, victim.pig));
-        assertTrue(helper, "and so did the second", attacker.script.callEvent(STRIKE_EVENT, victim.pig));
+        assertTrue(helper, "the first strike went through", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
+        assertTrue(helper, "and so did the second", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
         assertEq(helper, "both of them took three", 6f,
                 before - ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth(), EPS);
         helper.succeed();
@@ -1003,7 +1003,7 @@ public class EffectNodesGameTest {
         attacker.system.attributes().setBase(AttributeSets.ATTACK_POWER, 3f);
         ticks(attacker.pig, 2);
 
-        assertTrue(helper, "the strike went through", attacker.script.callEvent(STRIKE_EVENT, victim.pig));
+        assertTrue(helper, "the strike went through", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
         var source = ((net.minecraft.world.entity.LivingEntity) victim.pig).getLastDamageSource();
         assertTrue(helper, "the damage carried a source", source != null);
         assertTrue(helper, "and the attacker is the one on it",
@@ -1027,7 +1027,7 @@ public class EffectNodesGameTest {
         victim.system.attributes().setBase(AttributeSets.MAX_HEALTH, 99f);
         ticks(attacker.pig, 2);
 
-        assertTrue(helper, "the strike went through", attacker.script.callEvent(STRIKE_EVENT, victim.pig));
+        assertTrue(helper, "the strike went through", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
         assertEq(helper, "the ceiling is still the one we set", 99f,
                 victim.system.attribute(AttributeSets.MAX_HEALTH), EPS);
         helper.succeed();
@@ -1050,7 +1050,7 @@ public class EffectNodesGameTest {
         body.setHealth(4f);
         ticks(attacker.pig, 2);
 
-        assertTrue(helper, "the mend went through", attacker.script.callEvent(STRIKE_EVENT, victim.pig));
+        assertTrue(helper, "the mend went through", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
         assertEq(helper, "the pig really got the health back", 8f, body.getHealth(), EPS);
         assertEq(helper, "and our reading mirrors it", 8f,
                 victim.system.attribute(AttributeSets.HEALTH), EPS);

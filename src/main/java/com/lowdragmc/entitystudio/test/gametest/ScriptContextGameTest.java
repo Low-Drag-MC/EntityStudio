@@ -558,13 +558,13 @@ public final class ScriptContextGameTest {
         ScriptComponent root = scriptOf(helper, entity);
         EsScriptRunner runner = root.runner();
 
-        root.callEvent("ping", ESGameTestHelpers.argsOf(1));   // publishes its arguments and arms the 0.3 s delay
+        root.callCustomScriptEvent("ping", ESGameTestHelpers.argsOf(1));   // publishes its arguments and arms the 0.3 s delay
         assertTrue(helper, "nothing came back in the same run", runner.variable("seen") == null);
         assertTrue(helper, "and the entry's publication is being kept for the wait", runner.retainedExecOutputs() > 0);
         ESLevelRuntime.tick(entity);
         ESLevelRuntime.tick(entity);
-        root.callEvent("ping", ESGameTestHelpers.argsOf(2));   // the delay is pending so the trigger is ignored, but the entry published again
-        root.callEvent("peek");
+        root.callCustomScriptEvent("ping", ESGameTestHelpers.argsOf(2));   // the delay is pending so the trigger is ignored, but the entry published again
+        root.callCustomScriptEvent("peek");
         assertEq(helper, "while the delay is pending, another chain reads the entry's latest arguments",
                 2, ESGameTestHelpers.argN(runner.variable("peeked")));
         runner.clearVariable("peeked");
@@ -575,7 +575,7 @@ public final class ScriptContextGameTest {
                 2, ESGameTestHelpers.argN(runner.variable("seen")));
         assertEq(helper, "with nothing pending any more the publication was released at once, not at the next run",
                 0, runner.retainedExecOutputs());
-        root.callEvent("peek");
+        root.callCustomScriptEvent("peek");
         assertEq(helper, "so the same pin reads nothing now: " + runner.variable("peeked"),
                 -1, ESGameTestHelpers.argN(runner.variable("peeked")));
         helper.succeed();
@@ -586,7 +586,7 @@ public final class ScriptContextGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel ping = GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomEvent.class, new Vector2f(0, 0));
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 0));
         GraphAuthoring.setOption(ping, "name", "ping");
         ESGameTestHelpers.declareIntParam(ping);
         NodeModel delay = GraphAuthoring.addNode(model,
@@ -596,7 +596,7 @@ public final class ScriptContextGameTest {
         GraphAuthoring.wire(model, delay, "completed", setFrom(model, "seen", ping, "p0", 400, 0), "trigger");
 
         NodeModel peek = GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomEvent.class, new Vector2f(0, 300));
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 300));
         GraphAuthoring.setOption(peek, "name", "peek");
         GraphAuthoring.wire(model, peek, "next", setFrom(model, "peeked", ping, "p0", 200, 300), "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
@@ -627,24 +627,24 @@ public final class ScriptContextGameTest {
         assertEq(helper, "label included", "t", runner.variable("lbl"));
 
         // the Java side: by name, in declaration order, and with nothing
-        root.callEvent("hit", java.util.Map.of("damage", 5f, "label", "j"));
+        root.callCustomScriptEvent("hit", java.util.Map.of("damage", 5f, "label", "j"));
         assertEq(helper, "called from Java by name", 5f, floatOf(runner.variable("dmg")), EPS);
         assertEq(helper, "with its label", "j", runner.variable("lbl"));
-        root.callEvent("hit", 9f, "k");
+        root.callCustomScriptEvent("hit", 9f, "k");
         assertEq(helper, "called from Java in declaration order", 9f, floatOf(runner.variable("dmg")), EPS);
         assertEq(helper, "with its label", "k", runner.variable("lbl"));
-        root.callEvent("hit");
+        root.callCustomScriptEvent("hit");
         assertEq(helper, "a parameter nobody passed reads its type's default", 0f, floatOf(runner.variable("dmg")), EPS);
         assertTrue(helper, "the label too: " + runner.variable("lbl"), !"k".equals(runner.variable("lbl")));
 
         // the declaration, as Java and a caller's dropdown read it
-        List<EventParams.Param> params = root.customEventParams("hit");
+        List<EventParams.Param> params = root.customScriptEventParams("hit");
         assertEq(helper, "two parameters declared", 2, params.size());
         assertEq(helper, "the first is damage", "damage", params.get(0).name());
         assertTrue(helper, "a float: " + params.get(0).type(), TypeHandles.FLOAT.equals(params.get(0).type()));
         assertEq(helper, "the second is label", "label", params.get(1).name());
         assertTrue(helper, "a string: " + params.get(1).type(), TypeHandles.STRING.equals(params.get(1).type()));
-        assertTrue(helper, "an undeclared event has none", root.customEventParams("nobody").isEmpty());
+        assertTrue(helper, "an undeclared event has none", root.customScriptEventParams("nobody").isEmpty());
         var declared = EventParams.declaredIn(runner.graph().graphModel);
         assertTrue(helper, "the graph's declarations list hit with its two parameters: " + declared,
                 declared.containsKey("hit") && declared.get("hit").size() == 2);
@@ -664,7 +664,7 @@ public final class ScriptContextGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel hit = GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomEvent.class, new Vector2f(0, 300));
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 300));
         GraphAuthoring.setOption(hit, "name", "hit");
         GraphAuthoring.setOption(hit, EventParams.OPTION, EventParams.write(List.of(
                 new EventParams.Param("damage", TypeHandles.FLOAT), new EventParams.Param("label", TypeHandles.STRING))));
@@ -674,14 +674,14 @@ public final class ScriptContextGameTest {
 
         NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
         NodeModel call = GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.class, new Vector2f(200, 0));
-        GraphAuthoring.setOption(call, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.EVENT_OPTION, "hit");
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomScriptEvent.class, new Vector2f(200, 0));
+        GraphAuthoring.setOption(call, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomScriptEvent.EVENT_OPTION, "hit");
         GraphAuthoring.setInputConstant(call, "p0", 3f);
         GraphAuthoring.setInputConstant(call, "p1", "x");
         GraphAuthoring.wire(model, begin, "next", call, "trigger");
         NodeModel timer = GraphAuthoring.addNode(model,
                 com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.SetTimerByEvent.class, new Vector2f(400, 0));
-        GraphAuthoring.setOption(timer, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.EVENT_OPTION, "hit");
+        GraphAuthoring.setOption(timer, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomScriptEvent.EVENT_OPTION, "hit");
         GraphAuthoring.setInputConstant(timer, "time", 0.1f);
         GraphAuthoring.setInputConstant(timer, "p0", 7f);
         GraphAuthoring.setInputConstant(timer, "p1", "t");
@@ -701,13 +701,13 @@ public final class ScriptContextGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel hit = GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomEvent.class, new Vector2f(0, 0));
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 0));
         GraphAuthoring.setOption(hit, "name", "hit");
         GraphAuthoring.setOption(hit, EventParams.OPTION, EventParams.write(List.of(new EventParams.Param("damage", TypeHandles.FLOAT))));
         NodeModel reader = setFrom(model, "dmg", hit, "p0", 200, 0);
         NodeModel call = GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.class, new Vector2f(0, 300));
-        GraphAuthoring.setOption(call, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.EVENT_OPTION, "hit");
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomScriptEvent.class, new Vector2f(0, 300));
+        GraphAuthoring.setOption(call, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomScriptEvent.EVENT_OPTION, "hit");
         NodeModel source = GraphAuthoring.addNode(model, AddNode.class, new Vector2f(-200, 300));
         GraphAuthoring.wire(model, source, "out", call, "p0");
         int wires = model.getWireModels().size();
@@ -750,15 +750,15 @@ public final class ScriptContextGameTest {
         EventParams.Param b = new EventParams.Param("b", TypeHandles.STRING);
         EventParams.Param c = new EventParams.Param("c", TypeHandles.FLOAT);
         NodeModel hit = GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomEvent.class, new Vector2f(0, 0));
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 0));
         GraphAuthoring.setOption(hit, "name", "hit");
         GraphAuthoring.setOption(hit, EventParams.OPTION, EventParams.write(List.of(a, b, c)));
         NodeModel readA = setFrom(model, "a", hit, "p0", 200, 0);
         NodeModel readB = setFrom(model, "b", hit, "p1", 200, 100);
         NodeModel readC = setFrom(model, "c", hit, "p2", 200, 200);
         NodeModel call = GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.class, new Vector2f(0, 400));
-        GraphAuthoring.setOption(call, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.EVENT_OPTION, "hit");
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomScriptEvent.class, new Vector2f(0, 400));
+        GraphAuthoring.setOption(call, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomScriptEvent.EVENT_OPTION, "hit");
         NodeModel srcA = GraphAuthoring.addNode(model, AddNode.class, new Vector2f(-200, 400));
         GraphAuthoring.wire(model, srcA, "out", call, "p0");
         GraphAuthoring.setInputConstant(call, "p1", "x");
@@ -873,22 +873,22 @@ public final class ScriptContextGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel hit = GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomEvent.class, new Vector2f(0, 0));
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 0));
         GraphAuthoring.setOption(hit, "name", "hit");
         GraphAuthoring.setOption(hit, EventParams.OPTION, EventParams.write(List.of(new EventParams.Param("x", TypeHandles.FLOAT))));
         NodeModel call = GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.class, new Vector2f(0, 300));
-        GraphAuthoring.setOption(call, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.SCRIPT_OPTION, SCRIPT_REF);
-        GraphAuthoring.setOption(call, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.EVENT_OPTION, "hit");
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomScriptEvent.class, new Vector2f(0, 300));
+        GraphAuthoring.setOption(call, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomScriptEvent.SCRIPT_OPTION, SCRIPT_REF);
+        GraphAuthoring.setOption(call, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomScriptEvent.EVENT_OPTION, "hit");
         CompoundTag saved = model.serializeNBT(Platform.getFrozenRegistry());
         installServer(new Library(saved));
 
-        var declared = com.lowdragmc.entitystudio.runtime.script.ScriptAssets.customEvents(SCRIPT_REF);
+        var declared = com.lowdragmc.entitystudio.runtime.script.ScriptAssets.customScriptEvents(SCRIPT_REF);
         assertTrue(helper, "the script's declarations are read, once: " + declared,
                 declared.containsKey("hit") && declared.get("hit").size() == 1);
         EsScriptRunner runner = EsScriptRunner.of(saved);
         assertTrue(helper, "and the script loads for a runner", runner != null);
-        NodeModel loadedCall = runner.graph().entriesOf(com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.class).get(0);
+        NodeModel loadedCall = runner.graph().entriesOf(com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomScriptEvent.class).get(0);
         assertTrue(helper, "with the caller's pin mirrored from its own script: " + loadedCall.getInputsById().keySet(),
                 loadedCall.getInputsById().containsKey("p0"));
         assertTrue(helper, "and saving it again is still fine", !model.serializeNBT(Platform.getFrozenRegistry()).isEmpty());
@@ -908,12 +908,12 @@ public final class ScriptContextGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel hit = GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomEvent.class, new Vector2f(0, 0));
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 0));
         GraphAuthoring.setOption(hit, "name", "hit");
         GraphAuthoring.setOption(hit, EventParams.OPTION, EventParams.write(List.of(new EventParams.Param("damage", TypeHandles.FLOAT))));
         NodeModel call = GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.class, new Vector2f(0, 300));
-        GraphAuthoring.setOption(call, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.EVENT_OPTION, "hit");
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomScriptEvent.class, new Vector2f(0, 300));
+        GraphAuthoring.setOption(call, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomScriptEvent.EVENT_OPTION, "hit");
         model.serializeNBT(Platform.getFrozenRegistry());   // the callers write down what they mirror
         assertTrue(helper, "the caller mirrored the parameter", call.getInputsById().containsKey("p0"));
 
@@ -942,16 +942,16 @@ public final class ScriptContextGameTest {
         CustomGraphModelImpl model = graph.graphModel;
         // the caller first, then the timer, then the event they name
         NodeModel call = GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.class, new Vector2f(0, 0));
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomScriptEvent.class, new Vector2f(0, 0));
         NodeModel timer = GraphAuthoring.addNode(model,
                 com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.SetTimerByEvent.class, new Vector2f(0, 200));
         NodeModel hit = GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomEvent.class, new Vector2f(0, 400));
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 400));
         GraphAuthoring.setOption(hit, "name", "hit");
         GraphAuthoring.setOption(hit, EventParams.OPTION, EventParams.write(List.of(
                 new EventParams.Param("damage", TypeHandles.FLOAT), new EventParams.Param("label", TypeHandles.STRING))));
-        GraphAuthoring.setOption(call, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.EVENT_OPTION, "hit");
-        GraphAuthoring.setOption(timer, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.EVENT_OPTION, "hit");
+        GraphAuthoring.setOption(call, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomScriptEvent.EVENT_OPTION, "hit");
+        GraphAuthoring.setOption(timer, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomScriptEvent.EVENT_OPTION, "hit");
         NodeModel source = GraphAuthoring.addNode(model, AddNode.class, new Vector2f(-200, 0));
         GraphAuthoring.wire(model, source, "out", call, "p0");
         GraphAuthoring.setInputConstant(call, "p1", "x");
@@ -966,7 +966,7 @@ public final class ScriptContextGameTest {
         NodeModel timerAgain = null;
         for (var node : loaded.graphModel.getNodeModels()) {
             if (node instanceof ICustomNodeModel custom && node instanceof NodeModel nodeModel) {
-                if (custom.getNode() instanceof com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent) {
+                if (custom.getNode() instanceof com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomScriptEvent) {
                     callAgain = nodeModel;
                 } else if (custom.getNode() instanceof com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.SetTimerByEvent) {
                     timerAgain = nodeModel;
@@ -1000,7 +1000,7 @@ public final class ScriptContextGameTest {
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
         CompoundTag brainTag = brainScript();
         installServer(new Library(new CompoundTag(), null, null, brainTag));
-        var declared = com.lowdragmc.entitystudio.runtime.script.ScriptAssets.customEvents(Library.BRAIN_REF);
+        var declared = com.lowdragmc.entitystudio.runtime.script.ScriptAssets.customScriptEvents(Library.BRAIN_REF);
         assertTrue(helper, "the brain's script declares poke(x): " + declared,
                 declared.containsKey("poke") && declared.get("poke").size() == 1 && "x".equals(declared.get("poke").get(0).name()));
 
@@ -1011,9 +1011,9 @@ public final class ScriptContextGameTest {
         NodeModel brain = GraphAuthoring.addNode(model, EsScriptNodes.GetObject.class, new Vector2f(0, 150));
         GraphAuthoring.setInputConstant(brain, "path", "brain");
         NodeModel call = GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.class, new Vector2f(200, 0));
-        GraphAuthoring.setOption(call, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.SCRIPT_OPTION, Library.BRAIN_REF);
-        GraphAuthoring.setOption(call, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.EVENT_OPTION, "poke");
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomScriptEvent.class, new Vector2f(200, 0));
+        GraphAuthoring.setOption(call, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomScriptEvent.SCRIPT_OPTION, Library.BRAIN_REF);
+        GraphAuthoring.setOption(call, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomScriptEvent.EVENT_OPTION, "poke");
         assertTrue(helper, "the caller mirrored the other script's parameter", call.getInputsById().containsKey("p0"));
         assertTrue(helper, "with its type: " + call.getInputsById().get("p0").getDataTypeHandle(),
                 TypeHandles.FLOAT.equals(call.getInputsById().get("p0").getDataTypeHandle()));
@@ -1251,10 +1251,10 @@ public final class ScriptContextGameTest {
         GraphAuthoring.setInputConstant(named, "mount", MOUNT);
         NodeModel prefab = GraphAuthoring.addNode(model, EsPrefabNodes.GetPrefab.class, new Vector2f(0, 550));
         NodeModel find = GraphAuthoring.addNode(model, EsPrefabNodes.FindComponentOnEntity.class, new Vector2f(0, 650));
-        GraphAuthoring.setOption(find, EsScriptNodes.TYPE_OPTION, ScriptComponent.TYPE);
+        GraphAuthoring.setInputConstant(find, EsScriptNodes.TYPE_PIN, ScriptComponent.TYPE);
         NodeModel findAll = GraphAuthoring.addNode(model, EsPrefabNodes.FindComponentsOnEntity.class,
                 new Vector2f(0, 750));
-        GraphAuthoring.setOption(findAll, EsScriptNodes.TYPE_OPTION, ScriptComponent.TYPE);
+        GraphAuthoring.setInputConstant(findAll, EsScriptNodes.TYPE_PIN, ScriptComponent.TYPE);
 
         NodeModel a = setFrom(model, "mountCount", all, "count", 400, 0);
         GraphAuthoring.wire(model, tick, "next", a, "trigger");
@@ -1358,7 +1358,7 @@ public final class ScriptContextGameTest {
         assertEq(helper, "calling an event no script declares says so", false, runner.variable("unknownOk"));
         assertTrue(helper, "the timer's handle is a real one: " + runner.variable("handle"),
                 runner.variable("handle") instanceof com.lowdragmc.entitystudio.runtime.prefab.ESTimers.Handle h && h.isSet());
-        assertTrue(helper, "the script declares the two events", root.customEventNames().containsAll(java.util.Set.of("pulse", "greet")));
+        assertTrue(helper, "the script declares the two events", root.customScriptEventNames().containsAll(java.util.Set.of("pulse", "greet")));
         for (int i = 2; i <= 20; i++) {
             ESLevelRuntime.tick(entity);
         }
@@ -1419,19 +1419,19 @@ public final class ScriptContextGameTest {
         NodeModel keepHandle = setFrom(model, "handle", setTimer, "handle", 400, 0);
         GraphAuthoring.wire(model, setTimer, "next", keepHandle, "trigger");
         NodeModel greet = GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.class, new Vector2f(600, 0));
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomScriptEvent.class, new Vector2f(600, 0));
         GraphAuthoring.setOption(greet, "event", "greet");
         GraphAuthoring.wire(model, keepHandle, "next", greet, "trigger");
         NodeModel greetOk = setFrom(model, "greetOk", greet, "ok", 800, 0);
         GraphAuthoring.wire(model, greet, "next", greetOk, "trigger");
         NodeModel nobody = GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.class, new Vector2f(1000, 0));
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomScriptEvent.class, new Vector2f(1000, 0));
         GraphAuthoring.setOption(nobody, "event", "nobody");
         GraphAuthoring.wire(model, greetOk, "next", nobody, "trigger");
         GraphAuthoring.wire(model, nobody, "next", setFrom(model, "unknownOk", nobody, "ok", 1200, 0), "trigger");
 
         NodeModel pulse = GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomEvent.class, new Vector2f(0, 300));
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 300));
         GraphAuthoring.setOption(pulse, "name", "pulse");
         var readPulses = model.createVariableNode(pulses, new Vector2f(100, 400), null, null);
         NodeModel addPulse = GraphAuthoring.addNode(model, AddNode.class, new Vector2f(200, 400));
@@ -1440,7 +1440,7 @@ public final class ScriptContextGameTest {
         GraphAuthoring.wire(model, pulse, "next", setFrom(model, "pulses", addPulse, "out", 300, 300), "trigger");
 
         NodeModel greetEntry = GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomEvent.class, new Vector2f(0, 500));
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 500));
         GraphAuthoring.setOption(greetEntry, "name", "greet");
         GraphAuthoring.wire(model, greetEntry, "next", setConstant(model, "greeted", "yes", 200, 500), "trigger");
 
@@ -1529,23 +1529,23 @@ public final class ScriptContextGameTest {
         // one script and one mover, so this is the reading that says the type is a filter at all.
         // Without it, a componentsOf that ignored its type argument would answer every check here.
         NodeModel typedSecond = GraphAuthoring.addNode(model, EsScriptNodes.GetComponent.class, new Vector2f(300, 500));
-        GraphAuthoring.setOption(typedSecond, EsScriptNodes.TYPE_OPTION, ScriptComponent.TYPE);
+        GraphAuthoring.setInputConstant(typedSecond, EsScriptNodes.TYPE_PIN, ScriptComponent.TYPE);
         GraphAuthoring.setInputConstant(typedSecond, "index", 1);
         NodeModel brain = GraphAuthoring.addNode(model, EsScriptNodes.GetObject.class, new Vector2f(0, 550));
         GraphAuthoring.setInputConstant(brain, "path", "brain");
         NodeModel second = GraphAuthoring.addNode(model, EsScriptNodes.GetComponent.class, new Vector2f(300, 550));
-        GraphAuthoring.setOption(second, EsScriptNodes.TYPE_OPTION, ScriptComponent.TYPE);
+        GraphAuthoring.setInputConstant(second, EsScriptNodes.TYPE_PIN, ScriptComponent.TYPE);
         GraphAuthoring.setInputConstant(second, "index", 1);
         GraphAuthoring.wire(model, brain, "object", second, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
         NodeModel third = GraphAuthoring.addNode(model, EsScriptNodes.GetComponent.class, new Vector2f(300, 650));
-        GraphAuthoring.setOption(third, EsScriptNodes.TYPE_OPTION, ScriptComponent.TYPE);
+        GraphAuthoring.setInputConstant(third, EsScriptNodes.TYPE_PIN, ScriptComponent.TYPE);
         GraphAuthoring.setInputConstant(third, "index", 2);
         GraphAuthoring.wire(model, brain, "object", third, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
         NodeModel first = GraphAuthoring.addNode(model, EsScriptNodes.GetComponent.class, new Vector2f(300, 750));
-        GraphAuthoring.setOption(first, EsScriptNodes.TYPE_OPTION, ScriptComponent.TYPE);
+        GraphAuthoring.setInputConstant(first, EsScriptNodes.TYPE_PIN, ScriptComponent.TYPE);
         GraphAuthoring.wire(model, brain, "object", first, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
         NodeModel scripts = GraphAuthoring.addNode(model, EsScriptNodes.GetComponents.class, new Vector2f(300, 850));
-        GraphAuthoring.setOption(scripts, EsScriptNodes.TYPE_OPTION, ScriptComponent.TYPE);
+        GraphAuthoring.setInputConstant(scripts, EsScriptNodes.TYPE_PIN, ScriptComponent.TYPE);
         GraphAuthoring.wire(model, brain, "object", scripts, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
         NodeModel firstEnabled = GraphAuthoring.addNode(model, EsScriptNodes.IsComponentEnabled.class, new Vector2f(600, 750));
         GraphAuthoring.wire(model, first, "component", firstEnabled, "component");
@@ -1645,7 +1645,7 @@ public final class ScriptContextGameTest {
         model.createWire(GraphAuthoring.port(branch, "cond", true), readSwitch.getOutputPort());
         GraphAuthoring.wire(model, setPeek, "next", branch, "in");
         NodeModel getScript = GraphAuthoring.addNode(model, EsScriptNodes.GetComponent.class, new Vector2f(1500, 350));
-        GraphAuthoring.setOption(getScript, EsScriptNodes.GetComponent.TYPE_OPTION, ScriptComponent.TYPE);
+        GraphAuthoring.setInputConstant(getScript, EsScriptNodes.TYPE_PIN, ScriptComponent.TYPE);
         GraphAuthoring.wire(model, brain, "object", getScript, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
         NodeModel off = GraphAuthoring.addNode(model, EsScriptNodes.SetComponentEnabled.class, new Vector2f(1800, 0));
         GraphAuthoring.setInputConstant(off, "enabled", false);
@@ -1686,7 +1686,7 @@ public final class ScriptContextGameTest {
         GraphAuthoring.wire(model, setHiddenSeen, "next", setTicks, "trigger");
         // poke(x: float) → poked = x, for the caller aimed at this script from another object
         NodeModel poke = GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomEvent.class, new Vector2f(0, 600));
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 600));
         GraphAuthoring.setOption(poke, "name", "poke");
         GraphAuthoring.setOption(poke, EventParams.OPTION, EventParams.write(List.of(new EventParams.Param("x", TypeHandles.FLOAT))));
         GraphAuthoring.wire(model, poke, "next", setFrom(model, "poked", poke, "p0", 200, 600), "trigger");

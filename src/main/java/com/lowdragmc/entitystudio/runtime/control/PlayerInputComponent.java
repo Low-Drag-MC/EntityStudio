@@ -16,7 +16,9 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.input.ActionSource;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.input.ScriptInputHost;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
+import com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
@@ -141,9 +143,13 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
     public static final ESEvent<PlayerInputComponent, PlayerInputComponent> ON_INPUT_ACTION = ESEvent
             .builder("entitystudio:player_input/input_action", "es.event.player_input.input_action",
                     PlayerInputComponent.class, PlayerInputComponent.class)
+            .category("es.event.category.input")
+            .providedBy("es.event.provider.player_input")
+            .side(ESEvent.Side.LOCAL)
             .delegate(input -> input.steeredFrame)
             .locator(ESEventLocators.inTree(PlayerInputComponent.class))
-            .filter(EsInputNodes.ACTION_OPTION, "es.node.option.action", ESEvent.FilterKind.INPUT_ACTION,
+            .filter(EsInputNodes.ACTION_OPTION, "es.node.option.action",
+                    EsAssetTypeHandles.of(ESAssetKinds.INPUT_ACTION),
                     (action, input) -> input.action(action).event() != TriggerEvent.NONE)
             .build();
 

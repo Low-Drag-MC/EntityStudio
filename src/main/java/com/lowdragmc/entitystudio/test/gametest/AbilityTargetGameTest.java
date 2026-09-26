@@ -253,7 +253,7 @@ public class AbilityTargetGameTest {
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
         NodeModel wait = addNode(model, EsAbilityTaskNodes.WaitGameplayEvent.class, new Vector2f(200, 0));
-        setOption(wait, EsAbilityTaskNodes.WaitGameplayEvent.TAG_OPTION, HIT_EVENT);
+        setInputConstant(wait, EsAbilityTaskNodes.WaitGameplayEvent.TAG_PIN, HIT_EVENT);
         wire(model, activate, "next", wait, "trigger");
         NodeModel payload = addNode(model, EsTargetDataNodes.BreakEventData.class, new Vector2f(200, 200));
         wire(model, wait, "payload", payload, "payload");
@@ -307,7 +307,7 @@ public class AbilityTargetGameTest {
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
         NodeModel wait = addNode(model, EsAbilityTaskNodes.WaitGameplayEvent.class, new Vector2f(200, 0));
-        setOption(wait, EsAbilityTaskNodes.WaitGameplayEvent.TAG_OPTION, HIT_EVENT);
+        setInputConstant(wait, EsAbilityTaskNodes.WaitGameplayEvent.TAG_PIN, HIT_EVENT);
         wire(model, activate, "next", wait, "trigger");
         NodeModel payload = addNode(model, EsTargetDataNodes.BreakEventData.class, new Vector2f(200, 200));
         wire(model, wait, "payload", payload, "payload");
@@ -362,7 +362,7 @@ public class AbilityTargetGameTest {
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
         NodeModel wait = addNode(model, EsAbilityTaskNodes.WaitGameplayEvent.class, new Vector2f(200, 0));
-        setOption(wait, EsAbilityTaskNodes.WaitGameplayEvent.TAG_OPTION, PING);
+        setInputConstant(wait, EsAbilityTaskNodes.WaitGameplayEvent.TAG_PIN, PING);
         setInputConstant(wait, "onlyTriggerOnce", once);
         setInputConstant(wait, "onlyMatchExact", exact);
         wire(model, activate, "next", wait, "trigger");
@@ -592,7 +592,7 @@ public class AbilityTargetGameTest {
         setInputConstant(where, "literalPosition", new Vector3f((float) centre.x, (float) centre.y, (float) centre.z));
         wire(model, where, "location", aim, "startLocation");
         NodeModel later = addNode(model, EsAbilityTaskNodes.WaitGameplayEvent.class, new Vector2f(400, 0));
-        setOption(later, EsAbilityTaskNodes.WaitGameplayEvent.TAG_OPTION, PING);
+        setInputConstant(later, EsAbilityTaskNodes.WaitGameplayEvent.TAG_PIN, PING);
         wire(model, aim, "validData", later, "trigger");
         NodeModel mark = addNode(model, EsAbilityGraphNodes.ApplyEffectToTarget.class, new Vector2f(600, 0));
         setInputConstant(mark, EsEffectNodes.EFFECT_PIN, MARK);

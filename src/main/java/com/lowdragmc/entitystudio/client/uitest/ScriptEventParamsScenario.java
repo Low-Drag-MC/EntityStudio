@@ -34,7 +34,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>A Custom Event's parameter list, pressed and typed into on the node</b> — Unreal's Inputs in
+ * <b>A Custom Script Event's parameter list, pressed and typed into on the node</b> — Unreal's Inputs in
  * the event's Details (design doc 24 §14.6).
  *
  * <p>The game tests prove what a declaration does to the pins, the wires and the calls; not one of
@@ -467,6 +467,47 @@ public class ScriptEventParamsScenario implements UIScenario {
                         !typeSearch(ctx, "level").contains(
                                 com.lowdragmc.kilagraph.graph.type.KGTypeHandles.LEVEL)));
 
+        // What an author reads about an event: the ? beside the list opens it — who raises the event, on which
+        // machines, every pin and filter — generated from the declaration.
+        s.group("the ? beside the event list opens the picked event's description", g -> {
+            g.step("select the notify entry", ctx -> {
+                GraphView view = scriptView(ctx).getCurrentView();
+                view.clearAllSelected();
+                view.addSelected(notifyModel(ctx));
+            }).settleMs(300);
+            clickControl(g, "press its ?", "#es_event_help", ScriptEventParamsScenario::notifyModel);
+            g.waitUntil("a dialog holds the description", ctx -> ctx.count("#es_event_description") > 0)
+                    .check("which says what raises the event", ctx -> {
+                        String raisedBy = net.minecraft.network.chat.Component
+                                .translatable("es.event.doc.raised_by").getString();
+                        List<com.lowdragmc.lowdraglib2.gui.ui.elements.Label> lines = new ArrayList<>();
+                        collect(ctx.query("#es_event_description").one().element(),
+                                com.lowdragmc.lowdraglib2.gui.ui.elements.Label.class, lines);
+                        ctx.log(lines.size() + " lines in the description");
+                        return lines.stream().anyMatch(line -> raisedBy.equals(line.getText().getString()));
+                    })
+                    .screenshot("80_event_description")
+                    .step("close it", ctx -> dialogs(ctx).forEach(com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog::close))
+                    .waitUntil("it closed", ctx -> dialogs(ctx).isEmpty());
+        });
+
+        // ⚠️ The floating Inspector is built when a node is selected, and it used to keep the options the node had
+        // then: picking an event that brings an Object option left it out until the node was selected again.
+        s.group("the Inspector follows the options a newly picked event brings", g -> g
+                .step("pick an event heard on a named object, with the entry still selected", ctx ->
+                        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(notifyModel(ctx),
+                                com.lowdragmc.entitystudio.runtime.script.EsDelegateNodes.EVENT_OPTION,
+                                com.lowdragmc.entitystudio.runtime.movement.MovementComponent.ON_MOVEMENT_IMPACT.id()))
+                .settleMs(400)
+                .check("its Object option is in the Inspector, without selecting the node again", ctx -> {
+                    String object = net.minecraft.network.chat.Component
+                            .translatable("es.node.option.event_object").getString();
+                    List<com.lowdragmc.lowdraglib2.configurator.ui.Configurator> rows = new ArrayList<>();
+                    collect(scriptView(ctx).getCurrentView().inspector,
+                            com.lowdragmc.lowdraglib2.configurator.ui.Configurator.class, rows);
+                    return rows.stream().anyMatch(row -> object.equals(row.getLabel().getString()));
+                }));
+
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
         s.teardown("take the script this scenario wrote back out of the library", ctx -> {
             var provider = EsUiTest.fileProvider(ScriptResource.INSTANCE);
@@ -487,14 +528,14 @@ public class ScriptEventParamsScenario implements UIScenario {
 
     // ---- the fixture ----
 
-    /** {@code hit} with no parameters yet, and a {@code Call Custom Event} naming it, wired after it. */
+    /** {@code hit} with no parameters yet, and a {@code Call Custom Script Event} naming it, wired after it. */
     private static CompoundTag fixture() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        NodeModel event = ESGameTestHelpers.addNode(model, EsLatentNodes.CustomEvent.class);
+        NodeModel event = ESGameTestHelpers.addNode(model, EsLatentNodes.CustomScriptEvent.class);
         ESGameTestHelpers.setOption(event, "name", EVENT);
-        NodeModel call = ESGameTestHelpers.addNode(model, EsLatentNodes.CallCustomEvent.class);
-        ESGameTestHelpers.setOption(call, EsLatentNodes.CallCustomEvent.EVENT_OPTION, EVENT);
+        NodeModel call = ESGameTestHelpers.addNode(model, EsLatentNodes.CallCustomScriptEvent.class);
+        ESGameTestHelpers.setOption(call, EsLatentNodes.CallCustomScriptEvent.EVENT_OPTION, EVENT);
         ESGameTestHelpers.wire(model, event, "next", call, "trigger");
         call.setPosition(new Vector2f(700, 0));
         // a Play Montage, for the montage pin's control — see the group that selects it
@@ -573,11 +614,16 @@ public class ScriptEventParamsScenario implements UIScenario {
     }
 
     private static NodeModel eventModel(TestContext ctx) {
-        return nodeOf(ctx, EsLatentNodes.CustomEvent.class);
+        return nodeOf(ctx, EsLatentNodes.CustomScriptEvent.class);
     }
 
     private static NodeModel callModel(TestContext ctx) {
-        return nodeOf(ctx, EsLatentNodes.CallCustomEvent.class);
+        return nodeOf(ctx, EsLatentNodes.CallCustomScriptEvent.class);
+    }
+
+    /** The fixture's one {@code Event} entry — the notify one, until a group picks another event on it. */
+    private static NodeModel notifyModel(TestContext ctx) {
+        return nodeOf(ctx, com.lowdragmc.entitystudio.runtime.script.EsDelegateNodes.OnEvent.class);
     }
 
     private static NodeModel rpcEntryModel(TestContext ctx) {
@@ -594,10 +640,10 @@ public class ScriptEventParamsScenario implements UIScenario {
         return ((EsScriptNodes.RpcEntry) ((ICustomNodeModel) model).getNode()).rpcParams();
     }
 
-    private static EsLatentNodes.CustomEvent event(TestContext ctx) {
+    private static EsLatentNodes.CustomScriptEvent event(TestContext ctx) {
         NodeModel model = eventModel(ctx);
         ctx.require("the event node is still there", model != null);
-        return (EsLatentNodes.CustomEvent) ((ICustomNodeModel) model).getNode();
+        return (EsLatentNodes.CustomScriptEvent) ((ICustomNodeModel) model).getNode();
     }
 
     /** What the caller's event dropdown offers — the selector whose candidates are event names. */

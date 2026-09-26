@@ -109,6 +109,16 @@ public final class EsMotionWarpingNodes {
         public float deltaSeconds() {
             return dt;
         }
+
+        /**
+         * The answer — this tick's travel and turn, replaced: what {@code Set Root Motion} says, and what a Java
+         * listener on {@code WarpEvents.ON_ROOT_MOTION} calls. The last answer stands.
+         */
+        public void answer(Vector3f travel, float yawDeg) {
+            result.set(travel);
+            resultYawDeg = yawDeg;
+            answered = true;
+        }
     }
 
     /** {@code BP_Check}'s call — {@code WarpEvents.ON_WARP_CONDITION}. */
@@ -121,6 +131,12 @@ public final class EsMotionWarpingNodes {
         public ConditionCall(String event, ConditionContext ctx) {
             this.event = event;
             this.ctx = ctx;
+        }
+
+        /** The answer — whether the condition holds: what {@code Set Warp Condition} says, and what Java calls. */
+        public void answer(boolean holds) {
+            this.holds = holds;
+            answered = true;
         }
     }
 
@@ -526,9 +542,7 @@ public final class EsMotionWarpingNodes {
                 ESRpc.warnOnce("set-root-motion-outside:" + ctx.getNode().hashCode(),
                         "Set Root Motion ran outside an On Root Motion entry; there is no travel to set");
             } else {
-                call.result.set(vec(ctx, "delta"));
-                call.resultYawDeg = ctx.getInput("yaw", Float.class, 0f);
-                call.answered = true;
+                call.answer(vec(ctx, "delta"), ctx.getInput("yaw", Float.class, 0f));
             }
             ctx.flow("next");
         }
@@ -552,8 +566,7 @@ public final class EsMotionWarpingNodes {
                 ESRpc.warnOnce("set-warp-condition-outside:" + ctx.getNode().hashCode(),
                         "Set Warp Condition ran outside an On Warp Condition entry; there is nothing to answer");
             } else {
-                call.holds = ctx.getInput("holds", Boolean.class, true);
-                call.answered = true;
+                call.answer(ctx.getInput("holds", Boolean.class, true));
             }
             ctx.flow("next");
         }

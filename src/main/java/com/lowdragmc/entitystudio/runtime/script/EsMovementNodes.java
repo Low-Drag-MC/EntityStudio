@@ -228,7 +228,7 @@ public class EsMovementNodes {
          *
          * <p>⚠️⚠️ Without it the pins exist only while the asset resolves, so a saved script opened
          * on a machine whose library has not loaded — or a dedicated server — comes back with its
-         * parameter pins <b>gone and the wires with them</b>. {@code CallCustomEvent} carries one
+         * parameter pins <b>gone and the wires with them</b>. {@code CallCustomScriptEvent} carries one
          * for exactly this and the note there says what it cost to learn.
          */
         public static final String MIRROR_OPTION = "mirror";

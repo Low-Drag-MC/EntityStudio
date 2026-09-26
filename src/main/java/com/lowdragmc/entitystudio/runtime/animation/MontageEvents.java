@@ -10,6 +10,8 @@ import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.script.MontageFilter;
+import com.lowdragmc.entitystudio.runtime.script.MontageFilterPin;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.function.BiFunction;
@@ -144,12 +146,14 @@ public final class MontageEvents {
                                                              BiFunction<MontagePlayer, java.util.function.Consumer<? super Fired>, MontageListener> adapter) {
         return ESEvent.builder(id, label, MontagePlayer.class, Fired.class)
                 .docs(docs)
-                .subscriber((player, options, listener) -> {
+                .category("es.event.category.montage")
+                .providedBy("es.event.provider.montage_player")
+                .subscriber((player, listener) -> {
                     MontageListener adapted = adapter.apply(player, listener);
                     player.addListener(adapted);
                     return () -> player.removeListener(adapted);
                 })
-                .locator(ESEventLocators.single(MontageEvents::playerOn))
+                .locator(ESEventLocators.single(MontageEvents::playerOn, "es.event.locator.montage_player"))
                 .param("montage", String.class, "es.event.param.montage", Fired::montageName)
                 .param("montageRef", String.class, "es.event.param.montage_ref", Fired::assetRef)
                 .param("instanceId", Integer.class, "es.event.param.instance_id", Fired::instanceId);
@@ -159,20 +163,17 @@ public final class MontageEvents {
     private static ESEvent.Builder<MontagePlayer, Fired> lifecycle(String id, String label, String docs,
                                                                   java.util.function.Function<java.util.function.Consumer<? super Fired>, MontageListener> adapter) {
         return base(id, label, docs, (player, listener) -> adapter.apply(listener))
-                .filter("filter", "es.node.option.montage_filter", ESEvent.FilterKind.MONTAGE,
+                .filter("filter", "es.node.option.montage_filter", MontageFilterPin.TYPE,
                         (filter, fired) -> MontageFilter.accepts(filter, fired.montage(), fired.assetRef()));
     }
 
-    /**
-     * The two notify events: filtered by the notify's <b>name</b> — the option keeps the id {@code filter},
-     * which every graph on disk holds it under — and by which montage it is on.
-     */
+    /** The two notify events: filtered by the notify's <b>name</b> and by which montage it is on. */
     private static ESEvent<MontagePlayer, Fired> notify(String id, String label, String docs,
                                                        BiFunction<MontagePlayer, java.util.function.Consumer<? super Fired>, MontageListener> adapter) {
         return base(id, label, docs, adapter)
-                .filter("filter", "es.node.option.notify_name", ESEvent.FilterKind.TEXT,
+                .filter("notify", "es.node.option.notify_name", TypeHandles.STRING,
                         (name, fired) -> name.equals(fired.notifyName()))
-                .filter("montage", "es.node.option.montage_filter", ESEvent.FilterKind.MONTAGE,
+                .filter("montage", "es.node.option.montage_filter", MontageFilterPin.TYPE,
                         (filter, fired) -> MontageFilter.accepts(filter, fired.montage(), fired.assetRef()))
                 .param("name", String.class, "es.event.param.notify_name", Fired::notifyName)
                 .build();

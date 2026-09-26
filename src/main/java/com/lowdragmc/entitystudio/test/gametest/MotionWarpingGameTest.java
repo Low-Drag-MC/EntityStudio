@@ -149,18 +149,18 @@ public class MotionWarpingGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel begin = GraphAuthoring.addEvent(model, WarpEvents.ON_WARP_BEGIN, new Vector2f(0, 0));
-        setOption(begin, EsMotionWarpingNodes.NAME_PIN, TARGET);
+        GraphAuthoring.setFilter(begin, "target", TARGET);
         wire(model, begin, "next", setFrom(model, "begunOn", begin, "target", 300, 0), "trigger");
 
         NodeModel update = GraphAuthoring.addEvent(model, WarpEvents.ON_WARP_UPDATE, new Vector2f(0, 240));
         wire(model, update, "next", setFrom(model, "updatedFrom", update, "source", 300, 240), "trigger");
 
         NodeModel end = GraphAuthoring.addEvent(model, WarpEvents.ON_WARP_END, new Vector2f(0, 480));
-        setOption(end, EsMotionWarpingNodes.NAME_PIN, TARGET);
+        GraphAuthoring.setFilter(end, "target", TARGET);
         wire(model, end, "next", setFrom(model, "endedOn", end, "target", 300, 480), "trigger");
 
         NodeModel elsewhere = GraphAuthoring.addEvent(model, WarpEvents.ON_WARP_BEGIN, new Vector2f(0, 720));
-        setOption(elsewhere, EsMotionWarpingNodes.NAME_PIN, "somebody_else");
+        GraphAuthoring.setFilter(elsewhere, "target", "somebody_else");
         wire(model, elsewhere, "next", setFrom(model, "wrong", elsewhere, "target", 300, 720), "trigger");
 
         // ⚠️ So that "no warp event arrived" and "this graph never ran at all" are different

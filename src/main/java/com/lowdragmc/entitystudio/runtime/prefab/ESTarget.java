@@ -23,7 +23,7 @@ import org.jetbrains.annotations.Nullable;
  * kind is itself). Calling {@link #targetObject()} directly is for the handful of places that are
  * <i>not</i> resolving a target pin and say so: a {@code from} pin that names a subtree to search
  * ({@code EsScriptNodes.fromOf}), the script list of one exact object rather than its subtree
- * ({@code EsScriptNodes.scriptExposing}, {@code EsLatentNodes.CallCustomEvent}). A new caller
+ * ({@code EsScriptNodes.scriptExposing}, {@code ScriptComponent.callCustomScriptEvent}). A new caller
  * without such a reason is almost certainly a rule being re-implemented.
  *
  * <p>⚠️ It costs nothing to be an interface here: neither implementor gains a field, and the one

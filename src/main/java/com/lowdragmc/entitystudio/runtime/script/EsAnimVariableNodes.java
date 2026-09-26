@@ -41,7 +41,9 @@ public final class EsAnimVariableNodes {
 
     /** With the other script nodes: it is the script's way of reaching its animation. */
     public static final String GROUP = "es_script";
-    public static final String VAR_OPTION = "var";
+    /** The variable's name — a pin: which variable is a value like any other, read when the node runs. */
+    public static final String VAR_PIN = "var";
+    /** The variable's type — an option: it decides the value pin's type. */
     public static final String TYPE_OPTION = "type";
 
     private EsAnimVariableNodes() {
@@ -88,7 +90,7 @@ public final class EsAnimVariableNodes {
      */
     @NodeAttribute(name = "es_set_anim_variable", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class SetAnimVariable extends AnnotatedNode {
-        @Option
+        @InputPort
         public String var = "";
         @Option
         public VarKind type = VarKind.BOOL;
@@ -114,7 +116,7 @@ public final class EsAnimVariableNodes {
         @Override
         public void execute(ExecContext ctx) {
             ScriptContext context = EsScriptEnv.contextOf(ctx);
-            String name = ctx.getOption(VAR_OPTION, String.class, "");
+            String name = ctx.getInput(VAR_PIN, String.class, "");
             VarKind kind = ctx.getOption(TYPE_OPTION, VarKind.class, VarKind.BOOL);
             AnimContext vars = name == null || name.isEmpty() ? null
                     : contextOf(ScriptTargets.component(ctx, context, "Set Anim Variable",
@@ -146,7 +148,7 @@ public final class EsAnimVariableNodes {
      */
     @NodeAttribute(name = "es_get_anim_variable", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class GetAnimVariable extends AnnotatedNode {
-        @Option
+        @InputPort
         public String var = "";
         @Option
         public VarKind type = VarKind.BOOL;
@@ -167,7 +169,7 @@ public final class EsAnimVariableNodes {
         @Override
         public void evaluate(EvalContext ctx) {
             ScriptContext context = EsScriptEnv.contextOf(ctx);
-            String name = ctx.getOption(VAR_OPTION, String.class, "");
+            String name = ctx.getInput(VAR_PIN, String.class, "");
             VarKind kind = ctx.getOption(TYPE_OPTION, VarKind.class, VarKind.BOOL);
             if (kind == null) {
                 kind = VarKind.BOOL;

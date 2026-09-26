@@ -87,11 +87,11 @@ public class CalculationGraphGameTest {
 
         NodeModel entry = addNode(model, EsCalculationNodes.OnCalculate.class, new Vector2f(0, 0));
         NodeModel power = addNode(model, EsCalculationNodes.Capture.class, new Vector2f(0, 220));
-        setOption(power, "attribute", AttributeSets.ATTACK_POWER);
-        setOption(power, "side", AttributeCapture.Side.SOURCE.name());
+        setInputConstant(power, "attribute", AttributeSets.ATTACK_POWER);
+        setInputConstant(power, "side", AttributeCapture.Side.SOURCE);
         NodeModel armour = addNode(model, EsCalculationNodes.Capture.class, new Vector2f(0, 360));
-        setOption(armour, "attribute", AttributeSets.ARMOR);
-        setOption(armour, "side", AttributeCapture.Side.TARGET.name());
+        setInputConstant(armour, "attribute", AttributeSets.ARMOR);
+        setInputConstant(armour, "side", AttributeCapture.Side.TARGET);
 
         NodeModel minus = addNode(model,
                 com.lowdragmc.kilagraph.blueprint.nodes.math.SubtractNode.class, new Vector2f(300, 280));
@@ -99,8 +99,8 @@ public class CalculationGraphGameTest {
         wire(model, armour, "value", minus, "b");
 
         NodeModel out = addNode(model, EsCalculationNodes.AddOutput.class, new Vector2f(600, 0));
-        setOption(out, "attribute", AttributeSets.DAMAGE);
-        setOption(out, "op", ModOp.ADD_BASE.name());
+        setInputConstant(out, "attribute", AttributeSets.DAMAGE);
+        setInputConstant(out, "op", ModOp.ADD_BASE);
         wire(model, entry, "next", out, "trigger");
         wire(model, minus, "out", out, "magnitude");
         return model.serializeNBT(Platform.getFrozenRegistry());
@@ -124,15 +124,15 @@ public class CalculationGraphGameTest {
 
         NodeModel entry = addNode(model, EsCalculationNodes.OnCalculate.class, new Vector2f(0, 0));
         NodeModel has = addNode(model, EsCalculationNodes.HasTag.class, new Vector2f(0, 220));
-        setOption(has, "tag", PASSED_TAG);
-        setOption(has, "side", "PASSED_IN");
+        setInputConstant(has, EsCalculationNodes.HasTag.TAG_PIN, PASSED_TAG);
+        setInputConstant(has, "side", EsCalculationNodes.TagSet.PASSED_IN);
         NodeModel branch = addNode(model,
                 com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(300, 0));
         wire(model, entry, "next", branch, "in");
         wire(model, has, "has", branch, "cond");
         NodeModel out = addNode(model, EsCalculationNodes.AddOutput.class, new Vector2f(600, 0));
-        setOption(out, "attribute", AttributeSets.DAMAGE);
-        setOption(out, "op", ModOp.ADD_BASE.name());
+        setInputConstant(out, "attribute", AttributeSets.DAMAGE);
+        setInputConstant(out, "op", ModOp.ADD_BASE);
         setInputConstant(out, "magnitude", 5f);
         wire(model, branch, "trueExec", out, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
@@ -153,12 +153,12 @@ public class CalculationGraphGameTest {
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
-    /** {@code Custom Event("strike", victim) → Apply Effect} — the only shape that has two bodies. */
+    /** {@code Custom Script Event("strike", victim) → Apply Effect} — the only shape that has two bodies. */
     private static CompoundTag strikeScript(String effectRef) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
 
-        NodeModel event = addNode(model, EsLatentNodes.CustomEvent.class, new Vector2f(0, 0));
+        NodeModel event = addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 0));
         setOption(event, "name", STRIKE_EVENT);
         setOption(event, EventParams.OPTION, EventParams.write(List.of(new EventParams.Param("victim",
                 com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers
@@ -275,7 +275,7 @@ public class CalculationGraphGameTest {
         ticks(attacker.pig, 2);
         float before = ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth();
 
-        assertTrue(helper, "the strike went through", attacker.script.callEvent(STRIKE_EVENT, victim.pig));
+        assertTrue(helper, "the strike went through", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
 
         assertEq(helper, "the undeclared capture read nothing, so nothing was dealt", 0f,
                 before - ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth(), EPS);
@@ -297,7 +297,7 @@ public class CalculationGraphGameTest {
         Fixture victim = victim(helper);
         ticks(asking.pig, 2);
         float before = ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth();
-        assertTrue(helper, "the strike went through", asking.script.callEvent(STRIKE_EVENT, victim.pig));
+        assertTrue(helper, "the strike went through", asking.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
         assertEq(helper, "the formula that asked saw the row's tag", 5f,
                 before - ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth(), EPS);
 
@@ -306,7 +306,7 @@ public class CalculationGraphGameTest {
         ticks(mute.pig, 2);
         float was = ((net.minecraft.world.entity.LivingEntity) second.pig).getHealth();
         assertTrue(helper, "and the second strike went through",
-                mute.script.callEvent(STRIKE_EVENT, second.pig));
+                mute.script.callCustomScriptEvent(STRIKE_EVENT, second.pig));
         assertEq(helper, "the one that did not ask saw nothing, on the very same row", 0f,
                 was - ((net.minecraft.world.entity.LivingEntity) second.pig).getHealth(), EPS);
         helper.succeed();
@@ -329,7 +329,7 @@ public class CalculationGraphGameTest {
         ticks(attacker.pig, 2);
         float before = ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth();
 
-        assertTrue(helper, "the strike went through", attacker.script.callEvent(STRIKE_EVENT, victim.pig));
+        assertTrue(helper, "the strike went through", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
 
         assertEq(helper, "the graph's own subtraction reached the health bar", 5f,
                 before - ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth(), EPS);
@@ -355,7 +355,7 @@ public class CalculationGraphGameTest {
         ticks(attacker.pig, 2);
         float before = ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth();
 
-        assertTrue(helper, "the strike went through", attacker.script.callEvent(STRIKE_EVENT, victim.pig));
+        assertTrue(helper, "the strike went through", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
 
         assertEq(helper, "power minus the VICTIM's armour", 3f,
                 before - ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth(), EPS);
@@ -375,7 +375,7 @@ public class CalculationGraphGameTest {
         ticks(attacker.pig, 2);
         float before = ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth();
 
-        assertTrue(helper, "the strike went through", attacker.script.callEvent(STRIKE_EVENT, victim.pig));
+        assertTrue(helper, "the strike went through", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
 
         assertEq(helper, "nothing landed", before,
                 ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth(), EPS);
@@ -396,7 +396,7 @@ public class CalculationGraphGameTest {
         attacker.system.attributes().setBase(AttributeSets.ATTACK_POWER, 5f);
         ticks(attacker.pig, 2);
 
-        assertTrue(helper, "the strike went through", attacker.script.callEvent(STRIKE_EVENT, victim.pig));
+        assertTrue(helper, "the strike went through", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
 
         assertTrue(helper, "and it set them alight",
                 victim.system.ownedTags().hasTag(GameplayTag.of(BURNING_TAG)));
@@ -423,7 +423,7 @@ public class CalculationGraphGameTest {
         ticks(attacker.pig, 2);
         float before = ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth();
 
-        assertTrue(helper, "the strike went through", attacker.script.callEvent(STRIKE_EVENT, victim.pig));
+        assertTrue(helper, "the strike went through", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
 
         assertEq(helper, "the shipped formula ran, not the impostor", 4f,
                 before - ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth(), EPS);
@@ -444,7 +444,7 @@ public class CalculationGraphGameTest {
         ticks(attacker.pig, 2);
         float before = ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth();
 
-        assertTrue(helper, "the strike went through", attacker.script.callEvent(STRIKE_EVENT, victim.pig));
+        assertTrue(helper, "the strike went through", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
 
         assertEq(helper, "nothing landed", before,
                 ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth(), EPS);

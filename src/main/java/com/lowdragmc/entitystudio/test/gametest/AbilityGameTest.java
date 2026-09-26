@@ -189,7 +189,7 @@ public class AbilityGameTest {
         // ⚠️ The ability's OWN custom event — the thing that makes "its variables are its own" more
         // than a slogan. Read back by anEndedGraphRefusesItsOwnEvents; harmless to every other test
         // here, because nothing calls it.
-        NodeModel event = addNode(model, EsLatentNodes.CustomEvent.class, new Vector2f(0, 800));
+        NodeModel event = addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 800));
         setOption(event, "name", EVENT_NAME);
         NodeModel eventMark = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(300, 800));
         setInputConstant(eventMark, EsEffectNodes.EFFECT_PIN, EVENT_MARK_REF);
@@ -362,16 +362,16 @@ public class AbilityGameTest {
         var run = f.system.activation(handle);
         assertTrue(helper, "and is still running", run != null && !run.hasEnded());
 
-        assertTrue(helper, "the graph owns the event", run.callEvent(EVENT_NAME, null));
+        assertTrue(helper, "the graph owns the event", run.callCustomScriptEvent(EVENT_NAME, null));
         assertEq(helper, "and ran it", 1f, f.system.attribute(MARK_EVENTS), EPS);
 
         run.end(true);
 
-        assertTrue(helper, "it still says it owns the event", run.callEvent(EVENT_NAME, null));
+        assertTrue(helper, "it still says it owns the event", run.callCustomScriptEvent(EVENT_NAME, null));
         assertEq(helper, "but did not run it a second time", 1f,
                 f.system.attribute(MARK_EVENTS), EPS);
         assertTrue(helper, "and an event it never had is still no",
-                !run.callEvent("NoSuchEvent", null));
+                !run.callCustomScriptEvent("NoSuchEvent", null));
         helper.succeed();
     }
 
@@ -414,7 +414,7 @@ public class AbilityGameTest {
         var runner = com.lowdragmc.entitystudio.runtime.script.EsScriptRunner.of(saved, EsAbilityGraph::new);
         assertTrue(helper, "it loaded", runner != null);
         // OnActivate, Commit, Branch, Delay, ApplyEffect, EndSelf,
-        // CustomEvent, ApplyEffect,
+        // CustomScriptEvent, ApplyEffect,
         // OnEnd, ApplyEffect, Branch, ApplyEffect
         assertEq(helper, "with every node it was authored with", 12,
                 runner.graph().graphModel.getNodeModels().size());
@@ -1306,7 +1306,7 @@ public class AbilityGameTest {
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
         NodeModel wait = addNode(model, EsAbilityTaskNodes.WaitGameplayEvent.class, new Vector2f(200, 0));
-        setOption(wait, "tag", EVENT_TAG);
+        setInputConstant(wait, "tag", EVENT_TAG);
         wire(model, activate, "next", wait, "trigger");
         NodeModel mark = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(400, 0));
         setInputConstant(mark, EsEffectNodes.EFFECT_PIN, EVENT_MARK_REF);
@@ -1595,7 +1595,7 @@ public class AbilityGameTest {
         NodeModel wait = added
                 ? addNode(model, EsAbilityTaskNodes.WaitTagAdded.class, new Vector2f(200, 0))
                 : addNode(model, EsAbilityTaskNodes.WaitTagRemoved.class, new Vector2f(200, 0));
-        setOption(wait, "tag", WAITED_TAG);
+        setInputConstant(wait, "tag", WAITED_TAG);
         wire(model, activate, "next", wait, "trigger");
         NodeModel mark = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(400, 0));
         setInputConstant(mark, EsEffectNodes.EFFECT_PIN, EVENT_MARK_REF);

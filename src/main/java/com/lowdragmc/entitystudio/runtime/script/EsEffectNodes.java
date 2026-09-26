@@ -548,7 +548,7 @@ public final class EsEffectNodes {
      */
     @NodeAttribute(name = "es_send_gameplay_event", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class SendGameplayEvent extends AnnotatedNode {
-        public static final String TAG_OPTION = "tag";
+        public static final String TAG_PIN = "tag";
 
         @ExecInputPort
         public TypeHandles.ExecutionFlow trigger;
@@ -571,16 +571,19 @@ public final class EsEffectNodes {
         @OutputPort
         public int answered;
 
+        /** Unreal's {@code EventTag} argument. */
         @Override
-        protected void onDefineExtraOptions(
-                com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext ctx) {
-            ctx.addOption(TAG_OPTION, EsTagTypeHandles.TAG).withDefaultValue("").build();
+        protected void onDefineDynamicPorts(
+                com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext ctx) {
+            ctx.addInputPort(TAG_PIN, EsTagTypeHandles.TAG)
+                    .withDisplayName(net.minecraft.network.chat.Component.translatable("es.event.param.tag"))
+                    .build();
         }
 
         @Override
         public void execute(ExecContext ctx) {
             AbilitySystemComponent system = systemOf(ctx, "Send Gameplay Event");
-            String written = optionValue(TAG_OPTION, String.class, "");
+            String written = ctx.getInput(TAG_PIN, String.class, "");
             com.lowdragmc.entitystudio.core.tags.GameplayTag tag =
                     written == null || written.isEmpty()
                             ? com.lowdragmc.entitystudio.core.tags.GameplayTag.NONE

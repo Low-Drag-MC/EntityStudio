@@ -5,10 +5,8 @@ import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventCall;
 import com.lowdragmc.entitystudio.runtime.event.ESEvents;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
-import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
@@ -16,8 +14,9 @@ import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
 import com.lowdragmc.kilagraph.graph.core.InputPort;
 import com.lowdragmc.kilagraph.graph.core.OutputPort;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
+import com.lowdragmc.kilagraph.graph.util.NodeDescriptionUI;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
-import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
@@ -40,10 +39,15 @@ import java.util.Map;
  *   <tr><th>node</th><th>Unreal</th></tr>
  *   <tr><td>{@code Event}</td><td>a component-bound event ({@code UK2Node_ComponentBoundEvent}) and an
  *       overridden actor event: pick the event, the pins are what it hands over</td></tr>
- *   <tr><td>{@code Bind Event}</td><td>{@code Bind Event to …} ({@code UK2Node_AddDelegate})</td></tr>
+ *   <tr><td>{@code Bind Event}</td><td>{@code Bind Event to …} ({@code UK2Node_AddDelegate}): its red pin takes
+ *       the {@code Custom Script Event} that a firing runs</td></tr>
  *   <tr><td>{@code Unbind Event}</td><td>{@code Unbind Event from …} ({@code UK2Node_RemoveDelegate})</td></tr>
  *   <tr><td>{@code Unbind All Events}</td><td>{@code Unbind all Events from …} ({@code UK2Node_ClearDelegate})</td></tr>
  * </table>
+ *
+ * <p>What stays an option here is what has to be known before anything runs — which event (it decides the
+ * pins) and, for an entry, which object it is subscribed on. Everything else is a pin: an event's filters
+ * are read when the firing arrives, so they can be wired.
  *
  * <p>Nothing about any one event is written here, nor in {@code ScriptComponent}: a class that declares an
  * event and registers it is heard.
@@ -53,8 +57,10 @@ public final class EsDelegateNodes {
     public static final String GROUP = "es_event";
     public static final String EVENT_OPTION = "event";
     public static final String OBJECT_OPTION = "object";
-    /** The {@code Custom Event} a binding runs — Unreal's red delegate wire, by name. */
-    public static final String HANDLER_OPTION = "handler";
+    /** Bind Event's red pin — the custom script event a firing runs; Unreal labels it {@code Event}. */
+    public static final String DELEGATE_PIN = "delegate";
+    /** Unbind All Events' event, as a pin. */
+    public static final String EVENT_PIN = "event";
 
     private EsDelegateNodes() {
     }
@@ -65,91 +71,50 @@ public final class EsDelegateNodes {
 
     // ---- what the nodes share ----
 
-    /** Reads an option off whichever kind of node or context asks. */
-    @FunctionalInterface
-    interface AnnotatedNodeOptions {
-        String option(String id);
+    /**
+     * The pin of a filter — prefixed, because a filter may be called anything its event likes, and an
+     * {@code event} filter would otherwise be the node's own {@code event} option.
+     */
+    public static String filterPin(String filterName) {
+        return "filter_" + filterName;
     }
 
-    /** The event list, None first. */
+    /** The event list: searchable, filed by category, with a button that opens the picked event's description. */
     static void defineEventOption(IOptionDefinitionContext ctx) {
         ctx.addOption(EVENT_OPTION, TypeHandles.STRING)
                 .withDisplayName(Component.empty())
                 .withDefaultValue("")
-                .withConfigurable((value, type) -> IConfigurable.create(group -> {
-                    List<String> ids = new ArrayList<>();
-                    ids.add("");
-                    for (ESEvent<?, ?> event : ESEvents.all()) {
-                        ids.add(event.id());
-                    }
-                    group.addConfigurator(new SelectorConfigurator<>("es.node.option.event",
-                            () -> value.getValue() instanceof String id ? id : "",
-                            value::setValue, "", true, ids, EsDelegateNodes::labelOf));
-                }))
+                .withConfigurable((value, type) -> IConfigurable.create(group -> group.addConfigurator(
+                        ESEventDocs.picker(() -> value.getValue() instanceof String id ? id : "", value::setValue))))
                 .build();
     }
 
-    private static String labelOf(String id) {
-        ESEvent<?, ?> event = ESEvents.byId(id);
-        return event == null ? (id.isEmpty() ? "es.node.option.event.none" : id) : event.label();
-    }
-
-    /** One option per filter of the event, each with the editor its kind wants. */
-    static void defineFilterOptions(IOptionDefinitionContext ctx, AnnotatedNode node, @Nullable ESEvent<?, ?> event) {
+    /** One pin per filter of the event, edited as its type says; blank hears every firing. */
+    static void defineFilterPins(IPortDefinitionContext ctx, @Nullable ESEvent<?, ?> event) {
         if (event == null) {
             return;
         }
         for (ESEvent.Filter<?> filter : event.filters()) {
-            switch (filter.kind()) {
-                case TEXT -> ctx.addOption(filter.name(), TypeHandles.STRING)
-                        .withDisplayName(Component.translatable(filter.label()))
-                        .withDefaultValue("")
-                        .build();
-                case GAMEPLAY_TAG -> ctx.addOption(filter.name(), EsTagTypeHandles.TAG)
-                        .withDisplayName(Component.translatable(filter.label()))
-                        .withDefaultValue("")
-                        .build();
-                case MONTAGE -> MontageFilterOption.define(ctx, node, filter.name(), filter.label());
-                case INPUT_ACTION -> ctx.addOption(filter.name(), TypeHandles.STRING)
-                        .withDisplayName(Component.empty())
-                        .withDefaultValue("")
-                        .withConfigurable((value, type) -> IConfigurable.create(group ->
-                                group.addConfigurator(InspectorFields.assetRef(filter.label(),
-                                        ESAssetKinds.INPUT_ACTION,
-                                        () -> value.getValue() instanceof String ref ? ref : "",
-                                        value::setValue))))
-                        .build();
-            }
+            ctx.addInputPort(filterPin(filter.name()), filter.type())
+                    .withDisplayName(Component.translatable(filter.label()))
+                    .build();
         }
     }
 
-    static Map<String, String> filterOptionsOf(@Nullable ESEvent<?, ?> event, AnnotatedNodeOptions node) {
-        if (event == null || event.filters().isEmpty()) {
+    /** What the filter pins say now, by filter name — blank ones left out, as they let everything through. */
+    static Map<String, String> readFilters(ExecContext ctx, ESEvent<?, ?> event) {
+        if (event.filters().isEmpty()) {
             return Map.of();
         }
-        Map<String, String> options = new LinkedHashMap<>();
+        Map<String, String> values = new LinkedHashMap<>();
         for (ESEvent.Filter<?> filter : event.filters()) {
-            String value = node.option(filter.name());
-            if (!value.isEmpty()) {
-                options.put(filter.name(), value);
+            Object value = ctx.getInputRaw(filterPin(filter.name()));
+            String text = value == null ? "" : value.toString();
+            if (!text.isEmpty()) {
+                values.put(filter.name(), text);
             }
         }
-        return options;
-    }
-
-    /** What a firing hands over, by parameter name — a {@code Custom Event}'s arguments. */
-    static Map<String, Object> argumentsOf(ESEvent<?, ?> event, Object payload) {
-        Map<String, Object> args = new LinkedHashMap<>();
-        publish(event, payload, args::put);
-        return args;
-    }
-
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    private static void publish(ESEvent<?, ?> event, @Nullable Object payload, java.util.function.BiConsumer<String, Object> sink) {
-        boolean ours = payload != null && event.payloadType().isInstance(payload);
-        for (ESEvent.Param param : event.params()) {
-            sink.accept(param.name(), ours ? param.value().apply(payload) : param.type().getDefaultValue());
-        }
+        return values;
     }
 
     // ---- the entry ----
@@ -157,7 +122,7 @@ public final class EsDelegateNodes {
     /**
      * <b>Event</b> — the entry for any declared event: pick it, and the node's pins are what it hands over.
      * Subscribed on whatever the event's locator finds for this script — its own object's component, or the
-     * named object's; the tree's; the entity the tree rides — and run for every firing its filters let
+     * named object's; the tree's; the entity the tree rides — and run for every firing its filter pins let
      * through.
      */
     @NodeAttribute(name = "es_on_event", group = GROUP, graphTypes = EsScriptGraph.class)
@@ -181,9 +146,10 @@ public final class EsDelegateNodes {
             return option(OBJECT_OPTION);
         }
 
+        /** None: the filters are pins, read when the firing arrives. */
         @Override
         public Map<String, String> filterOptions() {
-            return filterOptionsOf(event(), this::option);
+            return Map.of();
         }
 
         @Override
@@ -196,7 +162,6 @@ public final class EsDelegateNodes {
                         .withDefaultValue("")
                         .build();
             }
-            defineFilterOptions(ctx, this, event);
         }
 
         @Override
@@ -205,6 +170,7 @@ public final class EsDelegateNodes {
             if (event == null) {
                 return;
             }
+            defineFilterPins(ctx, event);
             for (ESEvent.Param<?> param : event.params()) {
                 ctx.addOutputPort(param.name(), param.type())
                         .withDisplayName(Component.translatable(param.label()))
@@ -212,38 +178,17 @@ public final class EsDelegateNodes {
             }
         }
 
-        /**
-         * The picked event's documentation — what it is and what each pin hands over — where a node's panel reads
-         * its own: the event says where its keys are ({@link ESEvent#docs()}).
-         */
+        /** The picked event's own description, under this node's header — what the library panel shows. */
         @Override
         @Nullable
-        public com.lowdragmc.lowdraglib2.gui.ui.UIElement createDescriptionUI() {
+        public UIElement createDescriptionUI() {
             ESEvent<?, ?> event = event();
-            if (event == null || event.docs().isEmpty()) {
+            if (event == null) {
                 return super.createDescriptionUI();
             }
-            String base = event.docs();
-            var ui = com.lowdragmc.kilagraph.graph.util.NodeDescriptionUI.create().header(this, GROUP);
-            ui.paragraphKey(base + ".tooltip");
-            ui.paragraphSeries(base + ".desc");
-            if (getNodeModel() instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.InputOutputPortsNodeModel model) {
-                boolean titled = false;
-                for (var port : model.getOutputsByDisplayOrder()) {
-                    String key = base + ".out." + port.getName();
-                    if (!com.lowdragmc.lowdraglib2.utils.LocalizationUtils.exist(key)) {
-                        continue;
-                    }
-                    if (!titled) {
-                        ui.section("kg.desc.section.ports");
-                        titled = true;
-                    }
-                    var type = port.getDataTypeHandle();
-                    ui.entry(port.getDisplayName(), TypeHandles.EXECUTION_FLOW.equals(type) ? null : type,
-                            Component.translatable(key));
-                }
-            }
-            return ui.hasContent() ? ui.build() : null;
+            NodeDescriptionUI ui = NodeDescriptionUI.create().header(this, GROUP);
+            ESEventDocs.write(event, ui);
+            return ui.build();
         }
 
         /** The event's own name — "On Component Begin Overlap" — and the object it is bound to, when named. */
@@ -263,10 +208,17 @@ public final class EsDelegateNodes {
             ScriptContext context = EsScriptEnv.contextOf(ctx);
             ESEventCall call = context == null ? null : context.extra(ESEventCall.class);
             ESEvent<?, ?> event = ESEvents.byId(ctx.getOption(EVENT_OPTION, String.class, ""));
-            if (event != null) {
-                // null is normal: the editor pulls the pins to draw them before anything fired
-                publish(event, call != null && call.event() == event ? call.payload() : null, ctx::setOutput);
+            if (event == null) {
+                ctx.flow("next");
+                return;
             }
+            Object payload = call != null && call.event() == event ? call.payload() : null;
+            // the filter pins, read now — a wired one may say something different on every firing
+            if (payload != null && !event.accepts(readFilters(ctx, event), payload)) {
+                return;
+            }
+            // null is normal: the editor pulls the pins to draw them before anything fired
+            event.arguments(payload).forEach(ctx::setOutput);
             ctx.flow("next");
         }
     }
@@ -317,13 +269,47 @@ public final class EsDelegateNodes {
         return host == null ? null : host.boundEvents();
     }
 
+    /** The delegate on the red pin, or none — said once, since a binding to nothing is a wire the author forgot. */
+    private static ScriptDelegate delegateOf(ExecContext ctx, String node) {
+        ScriptDelegate delegate = ctx.getInput(DELEGATE_PIN, ScriptDelegate.class, null);
+        if (delegate == null || !delegate.isBound()) {
+            WarnOnce.warn("event-node-delegate:" + node, "{} has nothing on its Event pin — wire a Custom Script "
+                    + "Event's delegate pin, or a Create Event, into it", node);
+            return ScriptDelegate.NONE;
+        }
+        return delegate;
+    }
+
+    /**
+     * What the bound event's parameters follow while its delegate pin is wired into one of these — the picked
+     * event's pins, by name and type.
+     */
+    @Nullable
+    private static List<EventParams.Param> signatureOf(@Nullable ESEvent<?, ?> event) {
+        if (event == null) {
+            return null;
+        }
+        List<EventParams.Param> signature = new ArrayList<>(event.params().size());
+        for (ESEvent.Param<?> param : event.params()) {
+            signature.add(new EventParams.Param(param.name(), param.type()));
+        }
+        return List.copyOf(signature);
+    }
+
+    /** The name the bound event's read-only parameters say they follow. */
+    private static Component signatureNameOf(String node, @Nullable ESEvent<?, ?> event) {
+        return Component.translatable(node).append(": ")
+                .append(event == null ? Component.literal("?") : Component.translatable(event.label()));
+    }
+
     /**
      * <b>Bind Event</b> — Unreal's {@code Bind Event to}: from now on, every firing of the event on the target
-     * runs this graph's {@code Custom Event} named in {@code handler}, with the event's values as its
-     * arguments by name. Bound once however often this runs; let go with the graph.
+     * runs the {@code Custom Script Event} wired into the red {@code Event} pin, with the event's values as its
+     * arguments by name. That event's parameters become the picked event's while the wire stands, as in
+     * Unreal. Bound once however often this runs; let go with the graph.
      */
     @NodeAttribute(name = "es_bind_event", group = GROUP, graphTypes = {EsScriptGraph.class, EsAbilityGraph.class})
-    public static class BindEvent extends AnnotatedNode {
+    public static class BindEvent extends AnnotatedNode implements ScriptDelegates.SignatureSource {
         @ExecInputPort
         public ExecutionFlow trigger;
         @ExecOutputPort
@@ -338,34 +324,69 @@ public final class EsDelegateNodes {
         @OutputPort
         public boolean bound;
 
-        private String option(String id) {
-            return optionValue(id, String.class, "");
+        @Nullable
+        private ESEvent<?, ?> event() {
+            return ESEvents.byId(optionValue(EVENT_OPTION, String.class, ""));
         }
 
         @Override
         protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
             defineEventOption(ctx);
-            ctx.addOption(HANDLER_OPTION, TypeHandles.STRING)
-                    .withDisplayName(Component.translatable("es.node.option.event_handler"))
-                    .withDefaultValue("")
+        }
+
+        @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            ctx.addInputPort(DELEGATE_PIN, EsScriptTypeHandles.SCRIPT_DELEGATE)
+                    .withDisplayName(Component.translatable("es.node.pin.delegate"))
                     .build();
-            defineFilterOptions(ctx, this, ESEvents.byId(option(EVENT_OPTION)));
+            defineFilterPins(ctx, event());
+            // a changed event is a changed signature for whatever is bound here — Unreal reconstructs it too
+            ScriptDelegates.syncSignatures(EsLatentNodes.graphOf(this));
+        }
+
+        @Override
+        public String delegatePort() {
+            return DELEGATE_PIN;
+        }
+
+        @Override
+        @Nullable
+        public List<EventParams.Param> delegateSignature() {
+            return signatureOf(event());
+        }
+
+        @Override
+        public Component signatureName() {
+            return signatureNameOf("kg.node.es_bind_event", event());
+        }
+
+        @Override
+        @Nullable
+        public UIElement createDescriptionUI() {
+            ESEvent<?, ?> event = event();
+            UIElement own = super.createDescriptionUI();
+            if (event == null) {
+                return own;
+            }
+            NodeDescriptionUI ui = NodeDescriptionUI.create().header(this, GROUP);
+            ui.paragraphKey("kg.node.es_bind_event.tooltip");
+            ui.section("es.event.doc.bound");
+            ESEventDocs.write(event, ui);
+            return ui.build();
         }
 
         @Override
         public void execute(ExecContext ctx) {
             boolean any = false;
             ESEvent<?, ?> event = pickedEvent(ctx, "Bind Event");
-            String handler = ctx.getOption(HANDLER_OPTION, String.class, "");
             BoundEvents bound = boundEventsOf(ctx, "Bind Event");
-            ScriptContext context = EsScriptEnv.contextOf(ctx);
-            LatentHost host = context == null ? null : context.latent();
-            if (event != null && bound != null && host != null && !handler.isEmpty()) {
-                Map<String, String> options = filterOptionsOf(event, this::option);
+            ScriptDelegate delegate = delegateOf(ctx, "Bind Event");
+            if (event != null && bound != null && delegate.isBound()) {
+                Map<String, String> filters = readFilters(ctx, event);
                 for (Object source : sourcesOf(ctx, event, "Bind Event")) {
-                    Subscription subscription = event.listenUnchecked(source, options,
-                            payload -> host.callEvent(handler, argumentsOf(event, payload)));
-                    bound.bind(event, source, handler, subscription);
+                    Subscription subscription = event.listenUnchecked(source, filters,
+                            payload -> delegate.execute(event.arguments(payload)));
+                    bound.bind(event, source, delegate, subscription);
                     any = true;
                 }
             }
@@ -374,9 +395,9 @@ public final class EsDelegateNodes {
         }
     }
 
-    /** <b>Unbind Event</b> — Unreal's {@code Unbind Event from}: that handler off the event on the target. */
+    /** <b>Unbind Event</b> — Unreal's {@code Unbind Event from}: the event on the red pin off the event on the target. */
     @NodeAttribute(name = "es_unbind_event", group = GROUP, graphTypes = {EsScriptGraph.class, EsAbilityGraph.class})
-    public static class UnbindEvent extends AnnotatedNode {
+    public static class UnbindEvent extends AnnotatedNode implements ScriptDelegates.SignatureSource {
         @ExecInputPort
         public ExecutionFlow trigger;
         @ExecOutputPort
@@ -386,30 +407,59 @@ public final class EsDelegateNodes {
         @InputPort
         public Entity entity;
 
+        @Nullable
+        private ESEvent<?, ?> event() {
+            return ESEvents.byId(optionValue(EVENT_OPTION, String.class, ""));
+        }
+
         @Override
         protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
             defineEventOption(ctx);
-            ctx.addOption(HANDLER_OPTION, TypeHandles.STRING)
-                    .withDisplayName(Component.translatable("es.node.option.event_handler"))
-                    .withDefaultValue("")
+        }
+
+        @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            ctx.addInputPort(DELEGATE_PIN, EsScriptTypeHandles.SCRIPT_DELEGATE)
+                    .withDisplayName(Component.translatable("es.node.pin.delegate"))
                     .build();
+            ScriptDelegates.syncSignatures(EsLatentNodes.graphOf(this));
+        }
+
+        @Override
+        public String delegatePort() {
+            return DELEGATE_PIN;
+        }
+
+        @Override
+        @Nullable
+        public List<EventParams.Param> delegateSignature() {
+            return signatureOf(event());
+        }
+
+        @Override
+        public Component signatureName() {
+            return signatureNameOf("kg.node.es_unbind_event", event());
         }
 
         @Override
         public void execute(ExecContext ctx) {
             ESEvent<?, ?> event = pickedEvent(ctx, "Unbind Event");
-            String handler = ctx.getOption(HANDLER_OPTION, String.class, "");
             BoundEvents bound = boundEventsOf(ctx, "Unbind Event");
-            if (event != null && bound != null) {
+            ScriptDelegate delegate = delegateOf(ctx, "Unbind Event");
+            if (event != null && bound != null && delegate.isBound()) {
                 for (Object source : sourcesOf(ctx, event, "Unbind Event")) {
-                    bound.unbind(event, source, handler);
+                    bound.unbind(event, source, delegate);
                 }
             }
             ctx.flow("next");
         }
     }
 
-    /** <b>Unbind All Events</b> — Unreal's {@code Unbind all Events from}: every handler this graph bound to the event on the target. */
+    /**
+     * <b>Unbind All Events</b> — Unreal's {@code Unbind all Events from}: every event this graph bound to the event on
+     * the target. The event is a pin: nothing here depends on which it is before it runs — ⚠️ where Unreal's node is
+     * made for one dispatcher.
+     */
     @NodeAttribute(name = "es_unbind_all_events", group = GROUP, graphTypes = {EsScriptGraph.class, EsAbilityGraph.class})
     public static class UnbindAllEvents extends AnnotatedNode {
         @ExecInputPort
@@ -422,13 +472,20 @@ public final class EsDelegateNodes {
         public Entity entity;
 
         @Override
-        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
-            defineEventOption(ctx);
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            ctx.addInputPort(EVENT_PIN, EsScriptTypeHandles.EVENT)
+                    .withDisplayName(Component.translatable("es.node.option.event"))
+                    .build();
         }
 
         @Override
         public void execute(ExecContext ctx) {
-            ESEvent<?, ?> event = pickedEvent(ctx, "Unbind All Events");
+            Object id = ctx.getInputRaw(EVENT_PIN);
+            ESEvent<?, ?> event = ESEvents.byId(id == null ? "" : id.toString());
+            if (event == null) {
+                WarnOnce.warn("event-node-none:Unbind All Events:" + id,
+                        "Unbind All Events names no registered event ('{}')", id);
+            }
             BoundEvents bound = boundEventsOf(ctx, "Unbind All Events");
             if (event != null && bound != null) {
                 for (Object source : sourcesOf(ctx, event, "Unbind All Events")) {

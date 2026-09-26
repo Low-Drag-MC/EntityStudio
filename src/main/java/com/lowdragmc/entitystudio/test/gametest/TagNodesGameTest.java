@@ -103,7 +103,7 @@ public final class TagNodesGameTest {
 
         // On Tag Changed(state) -> changedTag, changedCount, changedHeld
         NodeModel changed = addEvent(model, com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.ON_TAG_CHANGED, new Vector2f(0, 700));
-        setOption(changed, "tag", "state");
+        setFilter(changed, "tag", "state");
         NodeModel setTag = setFrom(model, "changedTag", changed, EsTagNodes.TAG_PIN, 300, 700);
         wire(model, changed, "next", setTag, "trigger");
         NodeModel setChangedCount = setFrom(model, "changedCount", changed, "count", 500, 700);
@@ -112,7 +112,7 @@ public final class TagNodesGameTest {
         wire(model, setChangedCount, "next", setHeld, "trigger");
         // and one on a tag that never moves
         NodeModel quiet = addEvent(model, com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.ON_TAG_CHANGED, new Vector2f(0, 900));
-        setOption(quiet, "tag", "somebody.else");
+        setFilter(quiet, "tag", "somebody.else");
         wire(model, quiet, "next", setFrom(model, "wrong", quiet, "count", 300, 900), "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }

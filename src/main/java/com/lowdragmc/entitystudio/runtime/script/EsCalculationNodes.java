@@ -10,7 +10,6 @@ import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
 import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
 import com.lowdragmc.kilagraph.graph.core.InputPort;
-import com.lowdragmc.kilagraph.graph.core.Option;
 import com.lowdragmc.kilagraph.graph.core.OutputPort;
 import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
@@ -124,15 +123,15 @@ public final class EsCalculationNodes {
     @NodeAttribute(name = "es_capture_attribute", group = GROUP, graphTypes = EsCalculationGraph.class)
     public static class Capture extends AnnotatedNode {
         /** {@code es:armor} style. */
-        @Option
+        @InputPort
         public String attribute = "";
         /** {@code SOURCE} (the attacker) or {@code TARGET} (whoever is being hit). */
-        @Option
-        public String side = AttributeCapture.Side.TARGET.name();
+        @InputPort
+        public AttributeCapture.Side side = AttributeCapture.Side.TARGET;
         /** {@code MAGNITUDE} (current), {@code BASE_VALUE}, or {@code BONUS_MAGNITUDE} (the buffs alone). */
-        @Option
-        public String calculation = AttributeCapture.Calculation.MAGNITUDE.name();
-        @Option
+        @InputPort
+        public AttributeCapture.Calculation calculation = AttributeCapture.Calculation.MAGNITUDE;
+        @InputPort
         public boolean snapshot = true;
         @OutputPort
         public float value;
@@ -140,17 +139,19 @@ public final class EsCalculationNodes {
         @Override
         public void evaluate(EvalContext ctx) {
             Run run = runOf(ctx);
-            String id = ctx.getOption("attribute", String.class, "");
-            if (run == null || id.isEmpty()) {
+            String id = ctx.getInput("attribute", String.class, "");
+            if (run == null || id == null || id.isEmpty()) {
                 ctx.setOutput("value", 0f);
                 return;
             }
+            AttributeCapture.Side side = ctx.getInput("side", AttributeCapture.Side.class, AttributeCapture.Side.TARGET);
+            AttributeCapture.Calculation calculation = ctx.getInput("calculation", AttributeCapture.Calculation.class,
+                    AttributeCapture.Calculation.MAGNITUDE);
             ctx.setOutput("value", run.context().capture(new AttributeCapture(
                     AttributeRef.of(id),
-                    AttributeCapture.Side.byName(ctx.getOption("side", String.class, "TARGET")),
-                    AttributeCapture.Calculation.byName(
-                            ctx.getOption("calculation", String.class, "MAGNITUDE")),
-                    Boolean.TRUE.equals(ctx.getOption("snapshot", Boolean.class, true)))));
+                    side == null ? AttributeCapture.Side.TARGET : side,
+                    calculation == null ? AttributeCapture.Calculation.MAGNITUDE : calculation,
+                    Boolean.TRUE.equals(ctx.getInput("snapshot", Boolean.class, true)))));
         }
     }
 
@@ -163,7 +164,7 @@ public final class EsCalculationNodes {
      */
     @NodeAttribute(name = "es_execution_set_by_caller", group = GROUP, graphTypes = EsCalculationGraph.class)
     public static class SetByCaller extends AnnotatedNode {
-        @Option
+        @InputPort
         public String name = "";
         @InputPort
         public float fallback;
@@ -174,7 +175,7 @@ public final class EsCalculationNodes {
         public void evaluate(EvalContext ctx) {
             Run run = runOf(ctx);
             float fallback = ctx.getInput("fallback", Float.class, 0f);
-            String key = ctx.getOption("name", String.class, "");
+            String key = ctx.getInput("name", String.class, "");
             ctx.setOutput("value", run == null ? fallback : run.context().setByCaller(key, fallback));
         }
     }
@@ -187,7 +188,7 @@ public final class EsCalculationNodes {
      */
     @NodeAttribute(name = "es_execution_scoped_value", group = GROUP, graphTypes = EsCalculationGraph.class)
     public static class ScopedValue extends AnnotatedNode {
-        @Option
+        @InputPort
         public String name = "";
         @InputPort
         public float fallback;
@@ -201,7 +202,7 @@ public final class EsCalculationNodes {
         public void evaluate(EvalContext ctx) {
             Run run = runOf(ctx);
             float fallback = ctx.getInput("fallback", Float.class, 0f);
-            String key = ctx.getOption("name", String.class, "");
+            String key = ctx.getInput("name", String.class, "");
             ctx.setOutput("value", run == null ? fallback : run.context().transientValue(key, fallback));
             ctx.setOutput("present", run != null && run.context().hasTransient(key));
         }
@@ -216,31 +217,48 @@ public final class EsCalculationNodes {
      */
     @NodeAttribute(name = "es_execution_has_tag", group = GROUP, graphTypes = EsCalculationGraph.class)
     public static class HasTag extends AnnotatedNode {
-        @Option
-        public String tag = "";
+        public static final String TAG_PIN = "tag";
+
         /** {@code SOURCE}, {@code TARGET}, or {@code PASSED_IN} for the tags the effect's row carries. */
-        @Option
-        public String side = AttributeCapture.Side.TARGET.name();
+        @InputPort
+        public TagSet side = TagSet.TARGET;
         @OutputPort
         public boolean has;
 
         @Override
+        protected void onDefineDynamicPorts(com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext ctx) {
+            ctx.addInputPort(TAG_PIN, EsTagTypeHandles.TAG)
+                    .withDisplayName(net.minecraft.network.chat.Component.translatable("es.event.param.tag"))
+                    .build();
+        }
+
+        @Override
         public void evaluate(EvalContext ctx) {
             Run run = runOf(ctx);
-            String name = ctx.getOption("tag", String.class, "");
-            if (run == null || name.isEmpty()) {
+            String name = ctx.getInput(TAG_PIN, String.class, "");
+            if (run == null || name == null || name.isEmpty()) {
                 ctx.setOutput("has", false);
                 return;
             }
             GameplayTag wanted = GameplayTag.of(name);
-            String where = ctx.getOption("side", String.class, "TARGET");
-            var tags = switch (where.toUpperCase(java.util.Locale.ROOT)) {
-                case "SOURCE" -> run.context().sourceTags();
-                case "PASSED_IN" -> run.context().passedInTags();
-                default -> run.context().targetTags();
+            TagSet where = ctx.getInput("side", TagSet.class, TagSet.TARGET);
+            var tags = switch (where == null ? TagSet.TARGET : where) {
+                case SOURCE -> run.context().sourceTags();
+                case PASSED_IN -> run.context().passedInTags();
+                case TARGET -> run.context().targetTags();
             };
             ctx.setOutput("has", tags.hasTag(wanted));
         }
+    }
+
+    /** Which of a calculation's three tag sets {@code Has Tag} asks. */
+    public enum TagSet {
+        /** The attacker's — what the engine captured off the source. */
+        SOURCE,
+        /** Whoever is being hit. */
+        TARGET,
+        /** The tags the effect's row carries. */
+        PASSED_IN
     }
 
     /**
@@ -261,21 +279,21 @@ public final class EsCalculationNodes {
         @ExecOutputPort
         public ExecutionFlow next;
         /** {@code es:damage} style. */
-        @Option
+        @InputPort
         public String attribute = "";
         /** How it combines: {@code ADD_BASE} and the rest of the six. */
-        @Option
-        public String op = ModOp.ADD_BASE.name();
+        @InputPort
+        public ModOp op = ModOp.ADD_BASE;
         @InputPort
         public float magnitude;
 
         @Override
         public void execute(ExecContext ctx) {
             Run run = runOf(ctx);
-            String id = ctx.getOption("attribute", String.class, "");
-            if (run != null && !id.isEmpty()) {
-                run.output().addOutputModifier(id,
-                        ModOp.byName(ctx.getOption("op", String.class, ModOp.ADD_BASE.name())),
+            String id = ctx.getInput("attribute", String.class, "");
+            if (run != null && id != null && !id.isEmpty()) {
+                ModOp op = ctx.getInput("op", ModOp.class, ModOp.ADD_BASE);
+                run.output().addOutputModifier(id, op == null ? ModOp.ADD_BASE : op,
                         ctx.getInput("magnitude", Float.class, 0f));
             }
             ctx.flow("next");

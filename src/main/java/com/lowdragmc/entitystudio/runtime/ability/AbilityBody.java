@@ -16,7 +16,7 @@ import java.util.Map;
  * <h2>⚠️⚠️⚠️ Why this interface exists — it is a correction</h2>
  *
  * <p>The first cut put both routes in {@code AbilityActivation} as two nullable fields and
- * <b>four {@code if (java != null)} branches</b> ({@code start}, {@code end}, {@code callEvent},
+ * <b>four {@code if (java != null)} branches</b> ({@code start}, {@code end}, {@code callCustomScriptEvent},
  * {@code hasEntry}). Its own class note claimed "nothing about the runtime knows which kind it is
  * running", which those four branches made false the moment they were written — and every future
  * route (an ability from a script asset, from a datapack, from another mod) would have added a
@@ -25,10 +25,10 @@ import java.util.Map;
  * <p>A body is built <b>per activation</b>, like Unreal's {@code InstancedPerActor} default, so it
  * may hold per-cast state.
  *
- * <h2>⚠️ The asymmetry in {@link #onEvent} is real, not an accident of this split</h2>
+ * <h2>⚠️ The asymmetry in {@link #onCustomScriptEvent} is real, not an accident of this split</h2>
  *
- * <p>A graph knows its custom events up front — they are entry nodes — so it can answer "there is
- * no such event" without running anything. A Java ability cannot: {@code onEvent} <i>is</i> the
+ * <p>A graph knows its custom script events up front — they are entry nodes — so it can answer "there is
+ * no such event" without running anything. A Java ability cannot: {@code onCustomScriptEvent} <i>is</i> the
  * lookup. That is why the contract below is "deliver it if you can, and say whether this body owns
  * such an event", rather than a separate {@code handles(name)} that one of the two could not honour.
  */
@@ -78,13 +78,13 @@ public interface AbilityBody {
     }
 
     /**
-     * Delivers a named event to this ability's own handler.
+     * Delivers a custom script event, called by name, to this ability's own handler.
      *
      * @return whether this body owns such an event — <b>whether or not it ran</b>. An activation
      *         that has ended refuses to run one, and the caller still wants to know the difference
      *         between "refused" and "no such event".
      */
-    boolean onEvent(AbilityActivation run, String name, Map<String, Object> args);
+    boolean onCustomScriptEvent(AbilityActivation run, String name, Map<String, Object> args);
 
     /**
      * Continues a chain that was parked on a latent node. No-op for a body that has no nodes.

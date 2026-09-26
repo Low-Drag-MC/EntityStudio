@@ -30,6 +30,7 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ToggleSelectorConfigurator;
 import com.lowdragmc.lowdraglib2.gui.texture.TextTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.Entity;
@@ -837,15 +838,17 @@ public class ColliderComponent extends ESComponent {
             String id, String label, String docs, BiFunction<Body, Consumer<Overlap>, Subscription> subscribe) {
         return ESEvent.builder(id, label, PrefabInstance.class, Overlap.class)
                 .docs(docs)
-                .subscriber((tree, options, listener) -> tree.host() == null ? Subscription.NONE
+                .category("es.event.category.collision")
+                .providedBy("es.event.provider.collider")
+                .subscriber((tree, listener) -> tree.host() == null ? Subscription.NONE
                         : subscribe.apply(Body.of(tree.host()), overlap -> {
                             // the volume's tree, not its object's: a window's Shape is on this tree and on no object
                             if (overlap.volume() != null && overlap.volume().tree() == tree) {
                                 listener.accept(overlap);
                             }
                         }))
-                .locator(ESEventLocators.single(ESObject::tree))
-                .filter("volume", "es.event.filter.volume", ESEvent.FilterKind.TEXT,
+                .locator(ESEventLocators.single(ESObject::tree, "es.event.locator.own_tree"))
+                .filter("volume", "es.event.filter.volume", TypeHandles.STRING,
                         (name, overlap) -> name.equals(nameOf(overlap.volume())))
                 .param("other", Entity.class, "es.event.param.other", Overlap::other)
                 .param("name", String.class, "es.event.param.volume_name", overlap -> nameOf(overlap.volume()))

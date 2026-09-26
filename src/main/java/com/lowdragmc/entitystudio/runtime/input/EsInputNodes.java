@@ -19,6 +19,7 @@ import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
+import com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptEnv;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
@@ -26,7 +27,6 @@ import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
 import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
 import com.lowdragmc.kilagraph.graph.core.InputPort;
-import com.lowdragmc.kilagraph.graph.core.Option;
 import com.lowdragmc.kilagraph.graph.core.OutputPort;
 import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
@@ -492,15 +492,19 @@ public final class EsInputNodes {
         @OutputPort
         public float triggered;
 
+        /** Which action — a pin, since no pin here depends on it, unlike the value readers whose pin is typed by it. */
         @Override
-        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
-            defineActionOption(ctx);
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            ctx.addInputPort(ACTION_OPTION, EsAssetTypeHandles.of(ESAssetKinds.INPUT_ACTION))
+                    .withDisplayName(net.minecraft.network.chat.Component.translatable("es.node.option.action"))
+                    .build();
         }
 
         @Override
         public void evaluate(EvalContext ctx) {
             Aim aim = aimOf(ctx, "Action Time");
-            String id = ctx.getOption(ACTION_OPTION, String.class, "");
+            Object picked = ctx.getInputRaw(ACTION_OPTION);
+            String id = picked == null ? "" : picked.toString();
             ActionInstance instance = aim == null ? ActionSource.SILENT : aim.host().action(id);
             ctx.setOutput("elapsed", instance.elapsedSeconds());
             ctx.setOutput("triggered", instance.triggeredSeconds());
@@ -938,7 +942,7 @@ public final class EsInputNodes {
          * a double tap); a key held down would set it every tick and the mover would flip once — the
          * edge is detected in {@code CharacterMoveBlock} — but the intent would be a lie.
          */
-        @Option
+        @InputPort
         public String flag = "JUMP";
 
         @ExecInputPort
@@ -962,7 +966,7 @@ public final class EsInputNodes {
         public void execute(ExecContext ctx) {
             MoveIntentBuilder intent = intentOf(ctx, "Set Flag");
             if (intent != null) {
-                int bit = builtInFlag(ctx.getOption("flag", String.class, ""));
+                int bit = builtInFlag(ctx.getInput("flag", String.class, ""));
                 if (bit != 0) {
                     intent.flag(bit, ctx.getInput("value", Boolean.class, true));
                 }
@@ -990,7 +994,7 @@ public final class EsInputNodes {
     @NodeAttribute(name = "es_set_custom_flag", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class SetCustomFlag extends AnnotatedNode {
 
-        @Option
+        @InputPort
         public String flag = "";
 
         @ExecInputPort
@@ -1012,7 +1016,7 @@ public final class EsInputNodes {
             if (intent != null) {
                 // the name is the target's declaration, not this script's: the bit is claimed by
                 // whoever registered it, and the host answering is the one being written
-                int bit = aim.host().customFlagBit(ctx.getOption("flag", String.class, ""));
+                int bit = aim.host().customFlagBit(ctx.getInput("flag", String.class, ""));
                 if (bit != 0) {
                     intent.flag(bit, ctx.getInput("value", Boolean.class, true));
                 }

@@ -222,13 +222,13 @@ public final class PlayerScriptGameTest {
         NodeModel jumpEvent = event(model, JUMP, 200);
         NodeModel setJump = GraphAuthoring.addNode(model, EsInputNodes.SetFlag.class,
                 new Vector2f(320, 200));
-        GraphAuthoring.setOption(setJump, "flag", "JUMP");
+        GraphAuthoring.setInputConstant(setJump, "flag", "JUMP");
         GraphAuthoring.wire(model, jumpEvent, "triggered", setJump, "trigger");
 
         NodeModel proneEvent = event(model, PRONE, 400);
         NodeModel setProne = GraphAuthoring.addNode(model, EsInputNodes.SetCustomFlag.class,
                 new Vector2f(320, 400));
-        GraphAuthoring.setOption(setProne, "flag", MoveFlags.PRONE_ID);
+        GraphAuthoring.setInputConstant(setProne, "flag", MoveFlags.PRONE_ID);
         GraphAuthoring.wire(model, proneEvent, "triggered", setProne, "trigger");
 
         return model.serializeNBT(Platform.getFrozenRegistry());
@@ -283,7 +283,7 @@ public final class PlayerScriptGameTest {
         GraphAuthoring.wire(model, byEvent, "firstPerson", byReader, "trigger");
         NodeModel setJump = GraphAuthoring.addNode(model, EsInputNodes.SetFlag.class,
                 new Vector2f(640, 400));
-        GraphAuthoring.setOption(setJump, "flag", "JUMP");
+        GraphAuthoring.setInputConstant(setJump, "flag", "JUMP");
         GraphAuthoring.wire(model, byReader, "firstPerson", setJump, "trigger");
 
         return model.serializeNBT(Platform.getFrozenRegistry());
@@ -1106,7 +1106,7 @@ public final class PlayerScriptGameTest {
             NodeModel from, String pin, String flag, float y) {
         NodeModel set = GraphAuthoring.addNode(model, EsInputNodes.SetFlag.class,
                 new Vector2f(320, y));
-        GraphAuthoring.setOption(set, "flag", flag);
+        GraphAuthoring.setInputConstant(set, "flag", flag);
         GraphAuthoring.wire(model, from, pin, set, "trigger");
     }
 
@@ -1279,11 +1279,11 @@ public final class PlayerScriptGameTest {
                 new Vector2f(0, 200));
         GraphAuthoring.setInputConstant(controls, "path", "controls");
         NodeModel jump = GraphAuthoring.addNode(model, EsInputNodes.SetFlag.class, new Vector2f(320, 0));
-        GraphAuthoring.setOption(jump, "flag", "JUMP");
+        GraphAuthoring.setInputConstant(jump, "flag", "JUMP");
         GraphAuthoring.wire(model, controls, "object", jump, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
         GraphAuthoring.wire(model, tick, "next", jump, "trigger");
         NodeModel sprint = GraphAuthoring.addNode(model, EsInputNodes.SetFlag.class, new Vector2f(640, 0));
-        GraphAuthoring.setOption(sprint, "flag", "SPRINT");
+        GraphAuthoring.setInputConstant(sprint, "flag", "SPRINT");
         GraphAuthoring.wire(model, jump, "next", sprint, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -1305,7 +1305,7 @@ public final class PlayerScriptGameTest {
         var model = graph.graphModel;
         NodeModel jumpEvent = event(model, JUMP, 0);
         NodeModel setJump = GraphAuthoring.addNode(model, EsInputNodes.SetFlag.class, new Vector2f(320, 0));
-        GraphAuthoring.setOption(setJump, "flag", "JUMP");
+        GraphAuthoring.setInputConstant(setJump, "flag", "JUMP");
         GraphAuthoring.wire(model, jumpEvent, "triggered", setJump, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }

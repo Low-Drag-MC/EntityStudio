@@ -542,13 +542,13 @@ public final class AbilityActivation implements LatentHost {
     }
 
     /**
-     * Runs this <b>ability's</b> custom events — not the character's. An ability that factors a
+     * Runs this <b>ability's</b> custom script events — not the character's. An ability that factors a
      * chain out into a named event keeps it to itself, which is the other half of "its variables are
-     * its own".
+     * its own". A Java ability hears it in {@link GameplayAbility#onCustomScriptEvent}.
      */
     @Override
-    public boolean callEvent(String name, @Nullable Map<String, Object> args) {
-        return body.onEvent(this, name, args == null ? Map.of() : args);
+    public boolean callCustomScriptEvent(String name, @Nullable Map<String, Object> args) {
+        return body.onCustomScriptEvent(this, name, args == null ? Map.of() : args);
     }
 
     private final com.lowdragmc.entitystudio.runtime.script.BoundEvents boundEvents =

@@ -200,7 +200,7 @@ public final class GuardExample {
         // the blade in hand between the two montages, rather than at the waist: the sword character's
         // blueprint stands in its sheathed set until told otherwise
         NodeModel armed = addNode(model, EsAnimVariableNodes.SetAnimVariable.class, new Vector2f(520, 0));
-        setOption(armed, EsAnimVariableNodes.VAR_OPTION, SwordCharacterExample.ARMED);
+        setInputConstant(armed, EsAnimVariableNodes.VAR_PIN, SwordCharacterExample.ARMED);
         setOption(armed, EsAnimVariableNodes.TYPE_OPTION, EsAnimVariableNodes.VarKind.BOOL);
         setInputConstant(armed, "value", true);
         wire(model, server, "authority", armed, "trigger");

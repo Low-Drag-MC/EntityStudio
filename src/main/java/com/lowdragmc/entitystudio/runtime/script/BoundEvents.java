@@ -13,19 +13,19 @@ import java.util.List;
  */
 public final class BoundEvents {
 
-    private record Binding(ESEvent<?, ?> event, Object source, String handler, Subscription subscription) {
+    private record Binding(ESEvent<?, ?> event, Object source, ScriptDelegate handler, Subscription subscription) {
     }
 
     private final List<Binding> bindings = new ArrayList<>(0);
 
     /**
-     * Keeps a binding — or, when the same handler is already bound to the same event on the same source,
+     * Keeps a binding — or, when the same delegate is already bound to the same event on the same source,
      * lets the new one go: Unreal's {@code Bind Event} adds a function to a delegate once, however often it
-     * runs.
+     * runs ({@code AddUnique}).
      *
      * @return whether it was new
      */
-    public boolean bind(ESEvent<?, ?> event, Object source, String handler, Subscription subscription) {
+    public boolean bind(ESEvent<?, ?> event, Object source, ScriptDelegate handler, Subscription subscription) {
         for (Binding binding : bindings) {
             if (binding.event() == event && binding.source() == source && binding.handler().equals(handler)) {
                 subscription.close();
@@ -36,8 +36,8 @@ public final class BoundEvents {
         return true;
     }
 
-    /** Unreal's {@code Unbind Event}: that handler off that event on that source. */
-    public boolean unbind(ESEvent<?, ?> event, Object source, String handler) {
+    /** Unreal's {@code Unbind Event}: that delegate off that event on that source. */
+    public boolean unbind(ESEvent<?, ?> event, Object source, ScriptDelegate handler) {
         for (int i = 0; i < bindings.size(); i++) {
             Binding binding = bindings.get(i);
             if (binding.event() == event && binding.source() == source && binding.handler().equals(handler)) {
@@ -48,7 +48,7 @@ public final class BoundEvents {
         return false;
     }
 
-    /** Unreal's {@code Unbind All Events}: every handler this graph bound to that event on that source. */
+    /** Unreal's {@code Unbind All Events}: every delegate this graph bound to that event on that source. */
     public int unbindAll(ESEvent<?, ?> event, Object source) {
         int removed = 0;
         for (int i = bindings.size() - 1; i >= 0; i--) {
@@ -59,6 +59,16 @@ public final class BoundEvents {
             }
         }
         return removed;
+    }
+
+    /** Whether {@code handler} is bound to the event on the source — Unreal's {@code IsAlreadyBound}. */
+    public boolean isBound(ESEvent<?, ?> event, Object source, ScriptDelegate handler) {
+        for (Binding binding : bindings) {
+            if (binding.event() == event && binding.source() == source && binding.handler().equals(handler)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public boolean isEmpty() {

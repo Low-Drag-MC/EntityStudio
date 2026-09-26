@@ -22,6 +22,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
+import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
@@ -61,7 +62,7 @@ import java.util.List;
  *   <tr><td>{@code Begin Play}</td><td>the component starts running</td><td>both sides</td></tr>
  *   <tr><td>{@code End Play}</td><td>it stops</td><td>both sides</td></tr>
  *   <tr><td>{@code Tick}</td><td>every simulation tick</td><td>both sides</td></tr>
- *   <tr><td>{@code Custom Event}, the rpc entries</td><td>called by name</td><td>where called</td></tr>
+ *   <tr><td>{@code Custom Script Event}, the rpc entries</td><td>called by name</td><td>where called</td></tr>
  *   <tr><td>every other entry</td><td>the event it names fires</td><td>where it fires</td></tr>
  * </table>
  *
@@ -132,8 +133,8 @@ public class ScriptComponent extends ESComponent implements LatentHost {
     private List<NodeModel> beginPlay = List.of();
     private List<NodeModel> endPlay = List.of();
     private List<NodeModel> tick = List.of();
-    /** The script's {@code Custom Event} entries by name — what {@link #callEvent} and a timer set by event run. */
-    private Map<String, List<NodeModel>> customEvents = Map.of();
+    /** The script's {@code Custom Script Event} entries by name — what {@link #callCustomScriptEvent} and a timer set by event run. */
+    private Map<String, List<NodeModel>> customScriptEvents = Map.of();
 
     /**
      * <b>Every event entry of the graph, subscribed</b> — whatever class declared the event ({@code ESEvent}).
@@ -784,51 +785,86 @@ public class ScriptComponent extends ESComponent implements LatentHost {
     }
 
     /**
-     * Runs the script's {@code Custom Event} entries named {@code name} with {@code args} by
-     * parameter name — Unreal's custom event called from Java, from {@code Call Custom Event}, or
-     * from a timer set by event. A parameter not in {@code args} reads its type's default. Queued
-     * when a run is under way, dropped while the component is switched off.
+     * Runs the script's {@code Custom Script Event} entries named {@code name} with {@code args} by
+     * parameter name — Unreal's custom event called from Java, from {@code Call Custom Script Event},
+     * from a timer set by event or from a bound delegate. A parameter not in {@code args} reads its
+     * type's default. Queued when a run is under way, dropped while the component is switched off.
      *
      * @return whether the script declares such an event, whatever became of the run
      */
     @Override
-    public boolean callEvent(String name, @Nullable Map<String, Object> args) {
-        List<NodeModel> entries = customEvents.get(name);
+    public boolean callCustomScriptEvent(String name, @Nullable Map<String, Object> args) {
+        List<NodeModel> entries = customScriptEvents.get(name);
         if (entries == null || entries.isEmpty()) {
             return false;
         }
         EsScriptRunner active = runner;
         if (active != null && isActive() && runsHere()) {
-            active.execute(context(0f, new EsLatentNodes.EventCall(name, args == null ? Map.of() : args)), entries);
+            active.execute(context(0f, new EsLatentNodes.CustomScriptEventCall(name, args == null ? Map.of() : args)),
+                    entries);
         }
         return true;
     }
 
     /**
-     * {@link #callEvent(String, Map)} with the values in the order the event declares its
-     * parameters — {@code callEvent("hit", 3f, attacker)}; none for an event without any.
+     * {@link #callCustomScriptEvent(String, Map)} with the values in the order the event declares its
+     * parameters — {@code callCustomScriptEvent("hit", 3f, attacker)}; none for an event without any.
      */
-    public boolean callEvent(String name, Object... values) {
-        return callEvent(name, EventParams.byPosition(customEventParams(name), values));
-    }
-
-    /** The names of the script's {@code Custom Event} entries — what a caller may ask for. */
-    public Set<String> customEventNames() {
-        return Collections.unmodifiableSet(customEvents.keySet());
+    public boolean callCustomScriptEvent(String name, Object... values) {
+        return callCustomScriptEvent(name, EventParams.byPosition(customScriptEventParams(name), values));
     }
 
     /**
-     * The parameters the script's {@code Custom Event} {@code name} declares, in pin order —
-     * what {@link #callEvent(String, Object...)} matches values to. Empty for an event the script
-     * does not declare, or declares without parameters.
+     * Runs the custom script event {@code name} on a target — that exact script, or every script of an object
+     * (unwired, the caller's own owner is what the node passes) — what {@code Call Custom Script Event} does.
+     *
+     * <p>⚠️ An object's OWN scripts, not its subtree's: a component an object may have several of is not the same
+     * question as "the one blueprint under here", and fanning an event down into a child prefab's scripts is not
+     * what naming the parent means.
+     *
+     * @return whether any of them declares it
      */
-    public List<EventParams.Param> customEventParams(String name) {
-        List<NodeModel> entries = customEvents.get(name);
+    public static boolean callCustomScriptEvent(@Nullable ESTarget target, String name, @Nullable Map<String, Object> args) {
+        if (target instanceof ScriptComponent one) {
+            return one.callCustomScriptEvent(name, args);
+        }
+        ESObject object = target == null ? null : target.targetObject();
+        boolean any = false;
+        if (object != null) {
+            for (ESComponent component : object.components()) {
+                if (component instanceof ScriptComponent script) {
+                    any |= script.callCustomScriptEvent(name, args);
+                }
+            }
+        }
+        return any;
+    }
+
+    /** The names of the script's {@code Custom Script Event} entries — what a caller may ask for. */
+    public Set<String> customScriptEventNames() {
+        runner();
+        return Collections.unmodifiableSet(customScriptEvents.keySet());
+    }
+
+    /** Whether the script declares a {@code Custom Script Event} of that name. */
+    public boolean declaresCustomScriptEvent(String name) {
+        runner();
+        return customScriptEvents.containsKey(name);
+    }
+
+    /**
+     * The parameters the script's {@code Custom Script Event} {@code name} declares, in pin order —
+     * what {@link #callCustomScriptEvent(String, Object...)} matches values to. Empty for an event the
+     * script does not declare, or declares without parameters.
+     */
+    public List<EventParams.Param> customScriptEventParams(String name) {
+        runner();
+        List<NodeModel> entries = customScriptEvents.get(name);
         if (entries == null || entries.isEmpty()) {
             return List.of();
         }
         return entries.get(0) instanceof ICustomNodeModel custom
-                && custom.getNode() instanceof EsLatentNodes.CustomEventEntry event ? event.params() : List.of();
+                && custom.getNode() instanceof EsLatentNodes.CustomScriptEventEntry event ? event.params() : List.of();
     }
 
     @Override
@@ -1022,7 +1058,7 @@ public class ScriptComponent extends ESComponent implements LatentHost {
             beginPlay = List.of();
             endPlay = List.of();
             tick = List.of();
-            customEvents = Map.of();
+            customScriptEvents = Map.of();
             events.index(null);
             rpcSchema = ESRpcSchema.empty();
             noteRpcTableChanged(hadRpcs);
@@ -1035,14 +1071,14 @@ public class ScriptComponent extends ESComponent implements LatentHost {
         endPlay = graph.entriesOf(EsScriptNodes.EndPlay.class);
         tick = graph.entriesOf(EsScriptNodes.Tick.class);
         Map<String, List<NodeModel>> named = new HashMap<>();
-        for (NodeModel node : graph.entriesOf(EsLatentNodes.CustomEvent.class)) {
+        for (NodeModel node : graph.entriesOf(EsLatentNodes.CustomScriptEvent.class)) {
             if (node instanceof ICustomNodeModel custom
-                    && custom.getNode() instanceof EsLatentNodes.CustomEvent event
+                    && custom.getNode() instanceof EsLatentNodes.CustomScriptEvent event
                     && !event.eventName().isEmpty()) {
                 named.computeIfAbsent(event.eventName(), k -> new ArrayList<>()).add(node);
             }
         }
-        customEvents = named.isEmpty() ? Map.of() : named;
+        customScriptEvents = named.isEmpty() ? Map.of() : named;
         // ⚠️ Indexing lets go of what the previous graph subscribed to — re-indexing is not a shape change,
         // and a graph whose last entry of an event was just deleted must not stay subscribed to it
         events.index(graph);

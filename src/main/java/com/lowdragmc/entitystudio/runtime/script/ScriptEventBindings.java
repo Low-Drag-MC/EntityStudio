@@ -17,11 +17,12 @@ import java.util.Objects;
 /**
  * <b>A script's event entries, subscribed</b> — Unreal's {@code BindDynamicDelegates} for one Blueprint:
  * every {@link BoundEventEntry} of the graph is added to the event it names, on whatever the event's locator finds
- * for the script, and a firing runs the entries whose filters let it through.
+ * for the script, and a firing runs the entries whose fixed filters let it through — a filter that is a pin is
+ * the entry's own to read when it runs.
  *
- * <p>The entries are grouped by what they subscribe to — event, object, and the filter values the source
- * narrows by itself — so ten entries on one volume are one subscription. The sources are looked for again
- * when the locator's memo moves (the tree changed shape, the entity got another mount) and not otherwise.
+ * <p>The entries are grouped by what they subscribe to — event and object — so ten entries on one volume are
+ * one subscription. The sources are looked for again when the locator's memo moves (the tree changed shape,
+ * the entity got another mount) and not otherwise.
  *
  * <p>⚠️ A run is started through the {@link Host}, which owns every gate — a switched-off script, a copy that
  * does not run scripts, a graph being replaced — so nothing here decides whether a script may run.
@@ -43,7 +44,7 @@ final class ScriptEventBindings {
     }
 
     /** What a group subscribes to — the same key in a re-indexed graph is the same subscription. */
-    private record Key(ESEvent<?, ?> event, String objectName, Map<String, String> narrowing) {
+    private record Key(ESEvent<?, ?> event, String objectName) {
     }
 
     private record Group(Key key, List<Entry> entries) {
@@ -90,18 +91,9 @@ final class ScriptEventBindings {
             if (event == null) {
                 continue;   // an entry with no event picked yet is unfinished, not wrong
             }
-            Map<String, String> options = entry.filterOptions();
-            Map<String, String> narrowing = new LinkedHashMap<>();
-            for (var filter : event.filters()) {
-                String value = options.get(filter.name());
-                if (filter.narrowsSubscription() && value != null && !value.isEmpty()) {
-                    narrowing.put(filter.name(), value);
-                }
-            }
             String objectName = event.locator().takesObjectName() ? entry.objectName() : "";
-            Group group = byKey.computeIfAbsent(new Key(event, objectName, Map.copyOf(narrowing)),
-                    key -> new Group(key, new ArrayList<>(2)));
-            group.entries().add(new Entry(node, Map.copyOf(options)));
+            Group group = byKey.computeIfAbsent(new Key(event, objectName), key -> new Group(key, new ArrayList<>(2)));
+            group.entries().add(new Entry(node, Map.copyOf(entry.filterOptions())));
         }
         groups = byKey.isEmpty() ? List.of() : List.copyOf(byKey.values());
     }
@@ -147,7 +139,7 @@ final class ScriptEventBindings {
                     kept.add(had);
                     continue;
                 }
-                kept.add(new Bound(group, source, group.event().listenUnchecked(source, group.key().narrowing(),
+                kept.add(new Bound(group, source, group.event().listenUnchecked(source, Map.of(),
                         payload -> dispatch(group, source, payload))));
                 collectOwed(group, source, nowOwed);
             }

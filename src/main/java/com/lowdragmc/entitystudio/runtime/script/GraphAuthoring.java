@@ -55,7 +55,7 @@ public final class GraphAuthoring {
 
     /**
      * An {@code Event} entry for {@code event} — placed the way the editor places one: the node, then its
-     * event, which is what gives it its pins and its filter options.
+     * event, which is what gives it its pins and its filter pins.
      */
     public static NodeModel addEvent(CustomGraphModelImpl model, ESEvent<?, ?> event) {
         return addEvent(model, event, new Vector2f());
@@ -65,6 +65,14 @@ public final class GraphAuthoring {
         NodeModel node = addNode(model, EsDelegateNodes.OnEvent.class, position);
         setOption(node, EsDelegateNodes.EVENT_OPTION, event.id());
         return node;
+    }
+
+    /**
+     * What an event node's filter pin says while nothing is wired into it — by the filter's own name, as the
+     * event declares it ({@code "volume"}, {@code "tag"}): an {@code Event}'s or a {@code Bind Event}'s.
+     */
+    public static void setFilter(NodeModel eventNode, String filterName, String value) {
+        setInputConstant(eventNode, EsDelegateNodes.filterPin(filterName), value);
     }
 
     /** The first {@code Event} entry in {@code model} for {@code event}, or null. */

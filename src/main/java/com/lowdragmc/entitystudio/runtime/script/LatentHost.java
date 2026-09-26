@@ -43,11 +43,11 @@ public interface LatentHost {
     void rememberLatent(UUID node, ESTimers.Handle handle);
 
     /**
-     * Runs the script's {@code Custom Event} entries named {@code name} with {@code args} — the
-     * arguments by parameter name — on their pins; what a timer set by event fires. False when the
-     * script declares no such event.
+     * Runs the graph's {@code Custom Script Event} entries named {@code name} with {@code args} — the
+     * arguments by parameter name — on their pins; what a timer set by event and a bound delegate
+     * fire. False when the graph declares no such event.
      */
-    boolean callEvent(String name, java.util.Map<String, Object> args);
+    boolean callCustomScriptEvent(String name, java.util.Map<String, Object> args);
 
     /** What the graph bound with {@code Bind Event} — let go with the graph. */
     BoundEvents boundEvents();

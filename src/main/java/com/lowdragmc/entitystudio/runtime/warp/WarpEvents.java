@@ -13,11 +13,11 @@ import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
-import com.lowdragmc.entitystudio.runtime.script.EsMotionWarpingNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsMotionWarpingNodes.ConditionCall;
 import com.lowdragmc.entitystudio.runtime.script.EsMotionWarpingNodes.RootMotionCall;
 import com.lowdragmc.entitystudio.runtime.script.EsMotionWarpingNodes.WarpEvent;
 import com.lowdragmc.entitystudio.runtime.script.EsMotionWarpingNodes.WarpEventKind;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import net.minecraft.world.entity.Entity;
 import org.joml.Vector3f;
 
@@ -152,6 +152,11 @@ public final class WarpEvents implements MotionWarping.Listener, RootMotionProce
         public Object memo(ESObject listener) {
             return ESEventLocators.treeMemo(listener);
         }
+
+        @Override
+        public net.minecraft.network.chat.Component describe() {
+            return net.minecraft.network.chat.Component.translatable("es.event.locator.entity_movers");
+        }
     };
 
     /** {@code OnWarpBegin}: a window the playhead entered started affecting the body's travel. */
@@ -170,9 +175,12 @@ public final class WarpEvents implements MotionWarping.Listener, RootMotionProce
                                                              java.util.function.Function<WarpEvents, MulticastDelegate<WarpEvent>> delegate) {
         return ESEvent.builder(id, label, WarpEvents.class, WarpEvent.class)
                 .docs(docs)
+                .category("es.event.category.motion_warping")
+                .providedBy("es.event.provider.motion_warping")
+                .side(ESEvent.Side.SIMULATING)
                 .delegate(delegate)
                 .locator(ENTITY_MOVERS)
-                .filter(EsMotionWarpingNodes.NAME_PIN, "es.event.filter.warp_target", ESEvent.FilterKind.TEXT,
+                .filter("target", "es.event.filter.warp_target", TypeHandles.STRING,
                         (name, event) -> name.equals(event.targetName()))
                 .param("target", String.class, "es.event.param.warp_target", WarpEvent::targetName)
                 .param("source", String.class, "es.event.param.warp_source", event -> event.window().source())
@@ -190,9 +198,12 @@ public final class WarpEvents implements MotionWarping.Listener, RootMotionProce
     public static final ESEvent<WarpEvents, RootMotionCall> ON_ROOT_MOTION = ESEvent
             .builder("entitystudio:warp/root_motion", "es.event.warp.root_motion", WarpEvents.class, RootMotionCall.class)
             .docs("kg.node.es_on_root_motion")
+            .category("es.event.category.motion_warping")
+            .providedBy("es.event.provider.motion_warping")
+            .side(ESEvent.Side.SIMULATING)
             .delegate(events -> events.rootMotion)
             .locator(ENTITY_MOVERS)
-            .filter("event", "es.event.filter.warp_event", ESEvent.FilterKind.TEXT, (name, call) -> name.equals(call.event))
+            .filter("event", "es.event.filter.warp_event", TypeHandles.STRING, (name, call) -> name.equals(call.event))
             .param("delta", Vector3f.class, "es.event.param.delta", call -> new Vector3f(call.delta))
             .param("yaw", Float.class, "es.event.param.yaw", call -> call.yawDeltaDeg)
             .param("dt", Float.class, "es.event.param.dt", call -> call.dt)
@@ -208,9 +219,12 @@ public final class WarpEvents implements MotionWarping.Listener, RootMotionProce
     public static final ESEvent<WarpEvents, ConditionCall> ON_WARP_CONDITION = ESEvent
             .builder("entitystudio:warp/condition", "es.event.warp.condition", WarpEvents.class, ConditionCall.class)
             .docs("kg.node.es_on_warp_condition")
+            .category("es.event.category.motion_warping")
+            .providedBy("es.event.provider.motion_warping")
+            .side(ESEvent.Side.SIMULATING)
             .delegate(events -> events.condition)
             .locator(ENTITY_MOVERS)
-            .filter("event", "es.event.filter.warp_event", ESEvent.FilterKind.TEXT, (name, call) -> name.equals(call.event))
+            .filter("event", "es.event.filter.warp_event", TypeHandles.STRING, (name, call) -> name.equals(call.event))
             .param("owner", Vector3f.class, "es.event.param.owner", call -> vector(call.ctx.owner()))
             .param("ownerYaw", Float.class, "es.event.param.owner_yaw", call -> call.ctx.ownerYaw())
             .param("location", Vector3f.class, "es.event.param.location", call -> vector(call.ctx.location()))

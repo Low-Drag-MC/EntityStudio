@@ -99,7 +99,7 @@ public final class MorphNodesGameTest {
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
         NodeModel set = GraphAuthoring.addNode(model, EsMorphNodes.SetMorphWeight.class, new Vector2f(300, 0));
-        GraphAuthoring.setOption(set, "morph", SHAPE);
+        GraphAuthoring.setInputConstant(set, "morph", SHAPE);
         GraphAuthoring.setInputConstant(set, "weight", 0.25f);
         GraphAuthoring.wire(model, begin, "next", set, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());

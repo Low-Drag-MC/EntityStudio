@@ -76,15 +76,16 @@ public interface GameplayAbility {
     }
 
     /**
-     * Something the ability was waiting on came back — a montage callback, a gameplay event.
+     * A custom script event called on this run by name — {@code run.callCustomScriptEvent(name, args)}, a
+     * {@code Call Custom Script Event} or a delegate bound to one — which a graph ability answers with its
+     * {@code Custom Script Event} entry of that name. The arguments are by parameter name.
      *
-     * <p>⚠️ The graph's equivalent is a latent node resuming. A Java ability that parks a timer with
-     * {@code run.timers()} gets its callback directly and does not need this; this is for the
-     * named events {@code AbilitySystemComponent} routes in.
+     * <p>⚠️ A Java ability that parks a timer with {@code run.timers()}, or listens to an event with
+     * {@code ESEvent.listen}, gets its callback directly and does not need this.
      *
      * @return whether it was handled, so that "nobody listened" can be told from "it did nothing"
      */
-    default boolean onEvent(AbilityActivation run, String name, java.util.Map<String, Object> args) {
+    default boolean onCustomScriptEvent(AbilityActivation run, String name, java.util.Map<String, Object> args) {
         return false;
     }
 }

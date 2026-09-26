@@ -87,7 +87,7 @@ public final class EsAbilityTaskNodes {
      */
     @NodeAttribute(name = "es_task_wait_tag_added", group = GROUP, graphTypes = EsAbilityGraph.class)
     public static class WaitTagAdded extends AnnotatedNode {
-        public static final String TAG_OPTION = "tag";
+        public static final String TAG_PIN = "tag";
 
         @ExecInputPort
         public ExecutionFlow trigger;
@@ -95,15 +95,22 @@ public final class EsAbilityTaskNodes {
         public ExecutionFlow added;
 
         @Override
-        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
-            ctx.addOption(TAG_OPTION, EsTagTypeHandles.TAG).withDefaultValue("").build();
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            defineTagPin(ctx, TAG_PIN);
         }
 
         @Override
         public void execute(ExecContext ctx) {
-            awaitTag(ctx, optionValue(TAG_OPTION, String.class, ""), "added", true,
+            awaitTag(ctx, ctx.getInput(TAG_PIN, String.class, ""), "added", true,
                     "Wait Gameplay Tag Added");
         }
+    }
+
+    /** The tag a task waits on — Unreal's {@code Tag} / {@code EventTag} pin. */
+    static void defineTagPin(IPortDefinitionContext ctx, String id) {
+        ctx.addInputPort(id, EsTagTypeHandles.TAG)
+                .withDisplayName(net.minecraft.network.chat.Component.translatable("es.event.param.tag"))
+                .build();
     }
 
     /**
@@ -113,7 +120,7 @@ public final class EsAbilityTaskNodes {
      */
     @NodeAttribute(name = "es_task_wait_tag_removed", group = GROUP, graphTypes = EsAbilityGraph.class)
     public static class WaitTagRemoved extends AnnotatedNode {
-        public static final String TAG_OPTION = "tag";
+        public static final String TAG_PIN = "tag";
 
         @ExecInputPort
         public ExecutionFlow trigger;
@@ -121,13 +128,13 @@ public final class EsAbilityTaskNodes {
         public ExecutionFlow removed;
 
         @Override
-        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
-            ctx.addOption(TAG_OPTION, EsTagTypeHandles.TAG).withDefaultValue("").build();
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            defineTagPin(ctx, TAG_PIN);
         }
 
         @Override
         public void execute(ExecContext ctx) {
-            awaitTag(ctx, optionValue(TAG_OPTION, String.class, ""), "removed", false,
+            awaitTag(ctx, ctx.getInput(TAG_PIN, String.class, ""), "removed", false,
                     "Wait Gameplay Tag Removed");
         }
     }
@@ -244,7 +251,7 @@ public final class EsAbilityTaskNodes {
      */
     @NodeAttribute(name = "es_task_wait_gameplay_event", group = GROUP, graphTypes = EsAbilityGraph.class)
     public static class WaitGameplayEvent extends AnnotatedNode {
-        public static final String TAG_OPTION = "tag";
+        public static final String TAG_PIN = "tag";
 
         @ExecInputPort
         public ExecutionFlow trigger;
@@ -262,8 +269,8 @@ public final class EsAbilityTaskNodes {
         public com.lowdragmc.entitystudio.core.ability.GameplayEventData payload;
 
         @Override
-        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
-            ctx.addOption(TAG_OPTION, EsTagTypeHandles.TAG).withDefaultValue("").build();
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            defineTagPin(ctx, TAG_PIN);
         }
 
         @Override
@@ -276,7 +283,7 @@ public final class EsAbilityTaskNodes {
             if (external != null) {
                 system = com.lowdragmc.entitystudio.runtime.ability.AbilitySystems.of(external);
             }
-            String written = optionValue(TAG_OPTION, String.class, "");
+            String written = ctx.getInput(TAG_PIN, String.class, "");
             GameplayTag tag = written == null || written.isEmpty()
                     ? GameplayTag.NONE : GameplayTag.of(written);
             if (system == null || tag.isNone()) {

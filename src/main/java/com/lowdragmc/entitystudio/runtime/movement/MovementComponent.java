@@ -4378,6 +4378,11 @@ public abstract class MovementComponent extends ESComponent
             return Arrays.asList(ESEventLocators.treeMemo(listener), host != null && host.isPassenger(), mover,
                     mover != null && mover.isActive());
         }
+
+        @Override
+        public net.minecraft.network.chat.Component describe() {
+            return net.minecraft.network.chat.Component.translatable("es.event.locator.driving_mover");
+        }
     };
 
     @Nullable
@@ -4402,7 +4407,9 @@ public abstract class MovementComponent extends ESComponent
     private static ESEvent<MovementComponent, GameplayTagChange> tagEvent(String id, String label, boolean added) {
         return ESEvent.builder(id, label, MovementComponent.class, GameplayTagChange.class)
                 .docs(added ? "kg.node.es_on_mover_tag_added" : "kg.node.es_on_mover_tag_removed")
-                .subscriber((mover, options, listener) -> {
+                .category("es.event.category.movement")
+                .providedBy("es.event.provider.mover")
+                .subscriber((mover, listener) -> {
                     GameplayTagListener adapted = new GameplayTagListener() {
                         @Override
                         public void onGameplayTagAdded(MovementComponent m, GameplayTag tag, MoverEventContext context,
@@ -4424,7 +4431,7 @@ public abstract class MovementComponent extends ESComponent
                     return () -> mover.removeGameplayTagListener(adapted);
                 })
                 .locator(DRIVING_MOVER)
-                .filter("filter", "es.node.option.tag_filter", ESEvent.FilterKind.GAMEPLAY_TAG, (filter, change) -> {
+                .filter("tag", "es.node.option.tag_filter", EsTagTypeHandles.TAG, (filter, change) -> {
                     GameplayTag wanted = GameplayTag.tryOf(filter);
                     return wanted != null && change.tag().matches(wanted);
                 })
@@ -4452,6 +4459,9 @@ public abstract class MovementComponent extends ESComponent
             .builder("entitystudio:mover/movement_impact", "es.event.mover.movement_impact",
                     MovementComponent.class, MovementImpact.class)
             .docs("kg.node.es_on_movement_impact")
+            .category("es.event.category.movement")
+            .providedBy("es.event.provider.mover")
+            .side(ESEvent.Side.SIMULATING)
             .delegate(mover -> mover.impactDelegate)
             .locator(ESEventLocators.inTree(MovementComponent.class))
             .param("self", Entity.class, "es.event.param.self", MovementImpact::entity)

@@ -17,7 +17,6 @@ import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
 import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
 import com.lowdragmc.kilagraph.graph.core.InputPort;
-import com.lowdragmc.kilagraph.graph.core.Option;
 import com.lowdragmc.kilagraph.graph.core.OutputPort;
 import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
@@ -590,7 +589,7 @@ public final class EsMontageNodes {
     public static class MontageInWindow extends AnnotatedNode {
 
         /** The notify's name, as {@code On Montage Notify Begin}'s filter spells it. */
-        @Option
+        @InputPort
         public String window = "";
 
         /**
@@ -607,8 +606,8 @@ public final class EsMontageNodes {
         public void evaluate(EvalContext ctx) {
             ScriptContext context = EsScriptEnv.contextOf(ctx);
             MontagePlayer player = playerOn(ScriptTargets.of(ctx, context, "Montage In Window"));
-            ctx.setOutput("open", player != null
-                    && player.isWindowOpen(ctx.getOption("window", String.class, "")));
+            String window = ctx.getInput("window", String.class, "");
+            ctx.setOutput("open", player != null && window != null && player.isWindowOpen(window));
         }
     }
 

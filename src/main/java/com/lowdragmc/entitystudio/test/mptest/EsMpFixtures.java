@@ -153,7 +153,7 @@ public final class EsMpFixtures {
                 com.lowdragmc.entitystudio.runtime.input.BuiltinInputs.JUMP);
         var flag = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
                 com.lowdragmc.entitystudio.runtime.input.EsInputNodes.SetFlag.class, new org.joml.Vector2f(320, 0));
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(flag, "flag", "JUMP");
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(flag, "flag", "JUMP");
         var suggest = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
                 com.lowdragmc.entitystudio.runtime.input.EsInputNodes.SuggestMovementMode.class, new org.joml.Vector2f(560, 0));
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(suggest, "mode",

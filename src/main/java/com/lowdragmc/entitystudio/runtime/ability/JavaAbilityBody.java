@@ -33,11 +33,6 @@ public final class JavaAbilityBody implements AbilityBody {
         ability.onEnd(run, cancelled);
     }
 
-    /**
-     * ⚠️ Unlike the graph, this cannot answer "no such event" without calling — {@code onEvent}
-     * <i>is</i> the lookup — so an activation that has ended reports "not handled" rather than
-     * asking and discarding the answer. {@link AbilityBody#onEvent} says why that asymmetry stays.
-     */
     @Override
     public void onCommitExecute(AbilityActivation run) {
         ability.onCommitExecute(run);
@@ -53,9 +48,14 @@ public final class JavaAbilityBody implements AbilityBody {
         ability.onWaitingForConfirmInputEnd(run);
     }
 
+    /**
+     * ⚠️ Unlike the graph, this cannot answer "no such event" without calling — {@code onCustomScriptEvent}
+     * <i>is</i> the lookup — so an activation that has ended reports "not handled" rather than
+     * asking and discarding the answer. {@link AbilityBody#onCustomScriptEvent} says why that asymmetry stays.
+     */
     @Override
-    public boolean onEvent(AbilityActivation run, String name, Map<String, Object> args) {
-        return run.isRunnable() && ability.onEvent(run, name, args);
+    public boolean onCustomScriptEvent(AbilityActivation run, String name, Map<String, Object> args) {
+        return run.isRunnable() && ability.onCustomScriptEvent(run, name, args);
     }
 
     @Override

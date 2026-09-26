@@ -52,7 +52,7 @@ public final class MoveGraphAssets {
      * <p>⚠️⚠️ Falls back to {@code mirror} — the packed copy a caller saved — when nothing can
      * resolve the reference. Without that a script opened before its library loaded, or on a
      * dedicated server, would define <b>no parameter pins</b>, and a pin that does not exist takes
-     * its wire with it: the graph would come back quietly rewired. {@code CallCustomEvent} carries
+     * its wire with it: the graph would come back quietly rewired. {@code CallCustomScriptEvent} carries
      * the same fallback for the same reason.
      *
      * @param mirror {@link EventParams#write packed} parameters, or empty

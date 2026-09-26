@@ -50,6 +50,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.addEven
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.addNode;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.setFilter;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.setFrom;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.setInputConstant;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.setOption;
@@ -150,24 +151,24 @@ public final class MoverTagNodesGameTest {
 
         // On Mover Tag Added(mover.is_in_air) -> airTag = tag -> airExternal = external
         NodeModel air = addEvent(model, MovementComponent.ON_GAMEPLAY_TAG_ADDED, new Vector2f(0, 0));
-        setOption(air, "filter", MoverTags.IS_IN_AIR.name());
+        setFilter(air, "tag",MoverTags.IS_IN_AIR.name());
         NodeModel setAir = setFrom(model, "airTag", air, "tag", 300, 0);
         wire(model, air, "next", setAir, "trigger");
         wire(model, setAir, "next", setFrom(model, "airExternal", air, "external", 500, 0), "trigger");
 
         // On Mover Tag Removed(mover.is_in_air) -> landedTag = tag
         NodeModel landed = addEvent(model, MovementComponent.ON_GAMEPLAY_TAG_REMOVED, new Vector2f(0, 200));
-        setOption(landed, "filter", MoverTags.IS_IN_AIR.name());
+        setFilter(landed, "tag", MoverTags.IS_IN_AIR.name());
         wire(model, landed, "next", setFrom(model, "landedTag", landed, "tag", 300, 200), "trigger");
 
         // On Mover Tag Added(mover) -> parentHeard = tag: a parent hears its children
         NodeModel parent = addEvent(model, MovementComponent.ON_GAMEPLAY_TAG_ADDED, new Vector2f(0, 400));
-        setOption(parent, "filter", MoverTags.MOVER.name());
+        setFilter(parent, "tag", MoverTags.MOVER.name());
         wire(model, parent, "next", setFrom(model, "parentHeard", parent, "tag", 300, 400), "trigger");
 
         // On Mover Tag Added(somebody.else) -> wrong = tag
         NodeModel quiet = addEvent(model, MovementComponent.ON_GAMEPLAY_TAG_ADDED, new Vector2f(0, 600));
-        setOption(quiet, "filter", "somebody.else");
+        setFilter(quiet, "tag", "somebody.else");
         wire(model, quiet, "next", setFrom(model, "wrong", quiet, "tag", 300, 600), "trigger");
 
         // On Mover Tag Removed() -> anyGone = tag: the entry as an author drops it, with no filter
@@ -176,7 +177,7 @@ public final class MoverTagNodesGameTest {
 
         // On Mover Tag Added(test) -> markerTag = tag -> markerExternal = external
         NodeModel marker = addEvent(model, MovementComponent.ON_GAMEPLAY_TAG_ADDED, new Vector2f(0, 800));
-        setOption(marker, "filter", "test");
+        setFilter(marker, "tag", "test");
         NodeModel setMarker = setFrom(model, "markerTag", marker, "tag", 300, 800);
         wire(model, marker, "next", setMarker, "trigger");
         wire(model, setMarker, "next", setFrom(model, "markerExternal", marker, "external", 500, 800), "trigger");

@@ -77,6 +77,7 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addBlock;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addEvent;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.port;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setFilter;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
@@ -855,7 +856,7 @@ public final class SwordInputExample {
         // On Tag Changed fires on the open AND the close (with `held` telling them apart), and on
         // every copy: the gate on the driving copy is inside spendBuffer.
         NodeModel opened = addEvent(model, AbilitySystemComponent.ON_TAG_CHANGED, new Vector2f(0, y));
-        setOption(opened, "tag", COMBO_WINDOW.name());
+        setFilter(opened, "tag", COMBO_WINDOW.name());
         NodeModel isOpen = branch(model, opened, "next", opened, "held", 320, y);
         spendBuffer(model, montages, light, buffer, isOpen, "trueExec", y - 500);
 
@@ -869,7 +870,7 @@ public final class SwordInputExample {
         // window. Same shape as spendBuffer, one step shorter: this starts the chain rather than
         // advancing it.
         NodeModel cancelChanged = addEvent(model, AbilitySystemComponent.ON_TAG_CHANGED, new Vector2f(-320, y + 1200));
-        setOption(cancelChanged, "tag", SwordCharacterExample.CANCEL_WINDOW.name());
+        setFilter(cancelChanged, "tag", SwordCharacterExample.CANCEL_WINDOW.name());
         NodeModel cancelOpened = branch(model, cancelChanged, "next", cancelChanged, "held", 0, y + 1200);
         // only on the driving copy: a notify fires on every copy, and the server replays what the
         // request below asks for — see spendBuffer's note
@@ -931,7 +932,7 @@ public final class SwordInputExample {
         // ⚠️ Behind an authority branch. A layered move a client started on its own is one the next
         // correction removes, so the victim would twitch and drop.
         NodeModel hit = addEvent(model, com.lowdragmc.entitystudio.runtime.collision.Body.ON_HIT, new Vector2f(0, y + 800));
-        setOption(hit, "window", DAMAGE_WINDOW);
+        setFilter(hit, "window", DAMAGE_WINDOW);
         NodeModel side = addNode(model, EsScriptNodes.SwitchHasAuthority.class, new Vector2f(320, y + 800));
         wire(model, hit, "next", side, "trigger");
         NodeModel throwUp = addNode(model, EsMovementNodes.QueueLayeredMove.class,
@@ -1018,7 +1019,7 @@ public final class SwordInputExample {
     /** {@code Get Anim Variable(Armed)} — a bool, read from the owner's blueprint. */
     private static NodeModel animVar(CustomGraphModelImpl model, float x, float y) {
         NodeModel node = addNode(model, EsAnimVariableNodes.GetAnimVariable.class, new Vector2f(x, y));
-        setOption(node, EsAnimVariableNodes.VAR_OPTION, ARMED);
+        setInputConstant(node, EsAnimVariableNodes.VAR_PIN, ARMED);
         setOption(node, EsAnimVariableNodes.TYPE_OPTION, EsAnimVariableNodes.VarKind.BOOL);
         return node;
     }
@@ -1027,7 +1028,7 @@ public final class SwordInputExample {
     private static NodeModel setArmed(CustomGraphModelImpl model, NodeModel from, String port, boolean value,
                                       float x, float y) {
         NodeModel node = addNode(model, EsAnimVariableNodes.SetAnimVariable.class, new Vector2f(x, y));
-        setOption(node, EsAnimVariableNodes.VAR_OPTION, ARMED);
+        setInputConstant(node, EsAnimVariableNodes.VAR_PIN, ARMED);
         setOption(node, EsAnimVariableNodes.TYPE_OPTION, EsAnimVariableNodes.VarKind.BOOL);
         setInputConstant(node, "value", value);
         wire(model, from, port, node, "trigger");

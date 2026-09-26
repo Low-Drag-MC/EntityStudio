@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
@@ -401,9 +402,11 @@ public final class Body {
                                                  boolean withTarget) {
         var builder = ESEvent.builder(id, label, Entity.class, Hit.class)
                 .docs(docs)
-                .subscriber((entity, options, listener) -> subscribe.apply(entity, listener))
+                .category("es.event.category.combat")
+                .providedBy("es.event.provider.entity")
+                .subscriber(subscribe::apply)
                 .locator(ESEventLocators.hostEntity())
-                .filter("window", "es.event.filter.window", ESEvent.FilterKind.TEXT,
+                .filter("window", "es.event.filter.window", TypeHandles.STRING,
                         (window, hit) -> window.equals(hit.window()));
         if (withTarget) {
             builder.param("target", Entity.class, "es.event.param.target", Hit::target);
@@ -430,7 +433,9 @@ public final class Body {
     public static final ESEvent<Entity, Overlap> ON_ACTOR_BEGIN_OVERLAP = ESEvent
             .builder("entitystudio:body/actor_begin_overlap", "es.event.body.actor_begin_overlap", Entity.class, Overlap.class)
             .docs("kg.node.es_on_actor_begin_overlap")
-            .subscriber((entity, options, listener) -> Body.of(entity).onBeginOverlap(listener::accept))
+            .category("es.event.category.collision")
+            .providedBy("es.event.provider.entity")
+            .subscriber((entity, listener) -> Body.of(entity).onBeginOverlap(listener::accept))
             .locator(ESEventLocators.hostEntity())
             .param("other", Entity.class, "es.event.param.other", Overlap::other)
             .replay(entity -> {
@@ -446,7 +451,9 @@ public final class Body {
     public static final ESEvent<Entity, Overlap> ON_ACTOR_END_OVERLAP = ESEvent
             .builder("entitystudio:body/actor_end_overlap", "es.event.body.actor_end_overlap", Entity.class, Overlap.class)
             .docs("kg.node.es_on_actor_end_overlap")
-            .subscriber((entity, options, listener) -> Body.of(entity).onEndOverlap(listener::accept))
+            .category("es.event.category.collision")
+            .providedBy("es.event.provider.entity")
+            .subscriber((entity, listener) -> Body.of(entity).onEndOverlap(listener::accept))
             .locator(ESEventLocators.hostEntity())
             .param("other", Entity.class, "es.event.param.other", Overlap::other)
             .closes(ON_ACTOR_BEGIN_OVERLAP)
@@ -460,7 +467,10 @@ public final class Body {
             .builder("entitystudio:body/damage_incoming", "es.event.body.damage_incoming", Entity.class,
                     DamageEvents.Incoming.class)
             .docs("kg.node.es_on_damage_incoming")
-            .subscriber((entity, options, listener) -> Body.of(entity).onDamageIncoming(listener::accept))
+            .category("es.event.category.damage")
+            .providedBy("es.event.provider.entity")
+            .side(ESEvent.Side.SERVER)
+            .subscriber((entity, listener) -> Body.of(entity).onDamageIncoming(listener::accept))
             .locator(ESEventLocators.hostEntity())
             // what arrives now, with every Set Damage so far
             .param("amount", Float.class, "es.event.param.amount", DamageEvents.Incoming::amount),
@@ -505,7 +515,10 @@ public final class Body {
             .builder("entitystudio:body/instigated_any_damage", "es.event.body.instigated_any_damage", Entity.class,
                     DamageEvents.Info.class)
             .docs("kg.node.es_on_instigated_any_damage")
-            .subscriber((entity, options, listener) -> Body.of(entity).onInstigatedAnyDamage(listener::accept))
+            .category("es.event.category.damage")
+            .providedBy("es.event.provider.entity")
+            .side(ESEvent.Side.SERVER)
+            .subscriber((entity, listener) -> Body.of(entity).onInstigatedAnyDamage(listener::accept))
             .locator(ESEventLocators.hostEntity())
             .param("amount", Float.class, "es.event.param.amount", DamageEvents.Info::amount)
             .param("victim", Entity.class, "es.event.param.victim", DamageEvents.Info::victim),
@@ -517,7 +530,10 @@ public final class Body {
             java.util.function.BiFunction<Body, Consumer<DamageEvents.Info>, Subscription> subscribe) {
         return damageParams(ESEvent.builder(id, label, Entity.class, DamageEvents.Info.class)
                 .docs(docs)
-                .subscriber((entity, options, listener) -> subscribe.apply(Body.of(entity), listener::accept))
+                .category("es.event.category.damage")
+                .providedBy("es.event.provider.entity")
+                .side(ESEvent.Side.SERVER)
+                .subscriber((entity, listener) -> subscribe.apply(Body.of(entity), listener::accept))
                 .locator(ESEventLocators.hostEntity())
                 .param("amount", Float.class, "es.event.param.amount", DamageEvents.Info::amount), info -> info, true);
     }

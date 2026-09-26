@@ -70,7 +70,7 @@ public final class AbilityConfirmGameTest {
         }
 
         @Override
-        public boolean onEvent(AbilityActivation run, String name, Map<String, Object> args) {
+        public boolean onCustomScriptEvent(AbilityActivation run, String name, Map<String, Object> args) {
             run.beginTask(UUID.randomUUID(), new WaitConfirmCancelTask(run,
                     () -> {
                         CONFIRMS.incrementAndGet();
@@ -116,7 +116,7 @@ public final class AbilityConfirmGameTest {
         }
 
         @Override
-        public boolean onEvent(AbilityActivation run, String name, Map<String, Object> args) {
+        public boolean onCustomScriptEvent(AbilityActivation run, String name, Map<String, Object> args) {
             run.beginTask(UUID.randomUUID(), new WaitConfirmCancelTask(run, CONFIRMS::incrementAndGet,
                     CANCELS::incrementAndGet));
             return true;
@@ -214,7 +214,7 @@ public final class AbilityConfirmGameTest {
                     clientKey(1_101));
             assertTrue(helper, "it is kept for the run", f.system().replicatedData(handle, clientKey(1_100))
                     .event(GenericReplicatedEvent.GENERIC_CONFIRM).triggered());
-            f.system().activation(handle).callEvent("wait", null);
+            f.system().activation(handle).callCustomScriptEvent("wait", null);
             assertEq(helper, "the wait heard it at once", 1, CONFIRMS.get());
             assertTrue(helper, "and the run went on to end", !f.running(CONFIRMER));
             assertTrue(helper, "and the confirm's own key was acknowledged", f.system().isAcknowledged(1_101));
@@ -236,7 +236,7 @@ public final class AbilityConfirmGameTest {
         try {
             int handle = f.handle(CONFIRMER);
             f.system().serverTryActivateAbility(handle, false, clientKey(1_200), null);
-            f.system().activation(handle).callEvent("wait", null);
+            f.system().activation(handle).callCustomScriptEvent("wait", null);
             assertEq(helper, "nothing yet", 0, CONFIRMS.get() + CANCELS.get());
             assertTrue(helper, "and nothing the player's own buttons do here counts",
                     !f.system().isGenericConfirmBound());
@@ -245,7 +245,7 @@ public final class AbilityConfirmGameTest {
             assertEq(helper, "the confirm is heard", 1, CONFIRMS.get());
 
             f.system().serverTryActivateAbility(handle, false, clientKey(1_210), null);
-            f.system().activation(handle).callEvent("wait", null);
+            f.system().activation(handle).callCustomScriptEvent("wait", null);
             f.system().serverSetReplicatedEvent(GenericReplicatedEvent.GENERIC_CANCEL, handle, clientKey(1_210),
                     clientKey(1_211));
             assertEq(helper, "and a cancel as a cancel", 1, CANCELS.get());
@@ -268,7 +268,7 @@ public final class AbilityConfirmGameTest {
         try {
             int handle = f.handle(CONFIRMER);
             f.system().serverTryActivateAbility(handle, false, clientKey(1_300), null);
-            f.system().activation(handle).callEvent("wait", null);
+            f.system().activation(handle).callCustomScriptEvent("wait", null);
             f.system().serverEndAbility(handle, clientKey(1_300), PredictionKey.NONE);
             assertTrue(helper, "it stopped", !f.running(CONFIRMER));
             assertEq(helper, "cancelled, neither confirmed nor ended plainly", 1, CANCELLED_ENDS.get());
@@ -292,7 +292,7 @@ public final class AbilityConfirmGameTest {
         try {
             int handle = f.handle(CONFIRMER);
             assertTrue(helper, "it starts", f.system().tryActivateAbility(handle));
-            f.system().activation(handle).callEvent("wait", null);
+            f.system().activation(handle).callCustomScriptEvent("wait", null);
             assertTrue(helper, "the player's confirm is listened for", f.system().isGenericConfirmBound());
             assertEq(helper, "and the ability was told", 1, WAITING_BEGUN.get());
             f.system().inputConfirm();
@@ -328,7 +328,7 @@ public final class AbilityConfirmGameTest {
         try {
             int handle = f.handle(REWAITER);
             assertTrue(helper, "it starts", f.system().tryActivateAbility(handle));
-            f.system().activation(handle).callEvent("wait", null);
+            f.system().activation(handle).callCustomScriptEvent("wait", null);
             f.system().inputConfirm();
             assertEq(helper, "the confirm is heard", 1, CONFIRMS.get());
             assertTrue(helper, "the run goes on", f.running(REWAITER));
@@ -353,11 +353,11 @@ public final class AbilityConfirmGameTest {
         try {
             int handle = f.handle(REWAITER);
             f.system().serverTryActivateAbility(handle, false, clientKey(1_600), null);
-            f.system().activation(handle).callEvent("wait", null);
+            f.system().activation(handle).callCustomScriptEvent("wait", null);
             f.system().serverSetReplicatedEvent(GenericReplicatedEvent.GENERIC_CONFIRM, handle, clientKey(1_600),
                     clientKey(1_601));
             assertEq(helper, "the first wait heard it", 1, CONFIRMS.get());
-            f.system().activation(handle).callEvent("wait", null);
+            f.system().activation(handle).callCustomScriptEvent("wait", null);
             assertEq(helper, "the second does not hear it again", 1, CONFIRMS.get());
             assertTrue(helper, "it waits on the player instead", f.system().activation(handle) != null
                     && f.running(REWAITER));

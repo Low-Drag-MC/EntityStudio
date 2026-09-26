@@ -179,13 +179,13 @@ public final class EventEntriesGameTest {
                 new Vector2f(0, 0));
         NodeModel timer = GraphAuthoring.addNode(model,
                 com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.SetTimerByEvent.class, new Vector2f(300, 0));
-        GraphAuthoring.setOption(timer, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.EVENT_OPTION, "pulse");
+        GraphAuthoring.setOption(timer, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomScriptEvent.EVENT_OPTION, "pulse");
         GraphAuthoring.setInputConstant(timer, "time", 1f);
         GraphAuthoring.setInputConstant(timer, "looping", true);
         GraphAuthoring.wire(model, begin, "next", timer, "trigger");
 
         NodeModel pulse = GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomEvent.class, new Vector2f(0, 300));
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 300));
         GraphAuthoring.setOption(pulse, "name", "pulse");
         NodeModel inside = GraphAuthoring.addNode(model, EsCollisionNodes.GetOverlapping.class, new Vector2f(0, 500));
         NodeModel each = GraphAuthoring.addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.ForEachNode.class,
@@ -433,11 +433,26 @@ public final class EventEntriesGameTest {
         List<String> missing = new ArrayList<>();
         for (var event : com.lowdragmc.entitystudio.runtime.event.ESEvents.all()) {
             need(keys, event.label(), missing);
+            need(keys, event.category(), missing);
+            need(keys, event.side().translationKey(), missing);
+            if (event.providedBy() == null) {
+                missing.add(event.id() + " says nothing of what raises it");
+            } else {
+                need(keys, event.providedBy(), missing);
+            }
+            // what an author reads about where the script finds it
+            if (event.locator().describe().getContents()
+                    instanceof net.minecraft.network.chat.contents.TranslatableContents where) {
+                need(keys, where.getKey(), missing);
+            }
+            // the ? beside the event list opens every pin's and every filter's own line
             for (var filter : event.filters()) {
                 need(keys, filter.label(), missing);
+                need(keys, event.docs() + ".filter." + filter.name(), missing);
             }
             for (var param : event.params()) {
                 need(keys, param.label(), missing);
+                need(keys, event.docs() + ".out." + param.name(), missing);
             }
             need(keys, event.docs() + ".tooltip", missing);
         }

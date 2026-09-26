@@ -1,14 +1,21 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.HeaderConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
 import net.minecraft.network.chat.Component;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
 /**
  * The reference types a script graph passes around: an object of a prefab tree, one of its
@@ -73,6 +80,22 @@ public final class EsScriptTypeHandles {
     public static final TypeHandle EFFECT_CONTEXT = TypeHandleHelpers.fromType(
             com.lowdragmc.entitystudio.core.effects.EffectContext.class, "Effect Context");
 
+    /**
+     * A custom script event to bind — Unreal's delegate pin: what a {@code Custom Script Event}'s corner pin and
+     * {@code Create Event} hand over, and what {@code Bind Event} takes.
+     */
+    public static final TypeHandle SCRIPT_DELEGATE = TypeHandleHelpers.fromType(ScriptDelegate.class, "Event Delegate");
+
+    /**
+     * A kind of component, by its type id — Unreal's {@code TSubclassOf<UActorComponent>} pin on
+     * {@code Get Component By Class}. Edited as the list the Add Component menu offers; empty is any kind.
+     */
+    public static final TypeHandle COMPONENT_TYPE = TypeHandleHelpers.customType(String.class, "ES_COMPONENT_TYPE",
+            "Component Type");
+
+    /** A declared event, by its id — what {@code Unbind All Events} takes; edited as the event list. */
+    public static final TypeHandle EVENT = TypeHandleHelpers.customType(String.class, "ES_EVENT", "Event");
+
     /** A World UI's tick mode — the pin of {@code Set Tick Mode}, Unreal's {@code ETickMode}. */
     public static final TypeHandle WORLD_UI_TICK_MODE = TypeHandleHelpers.fromType(
             com.lowdragmc.entitystudio.runtime.prefab.WorldUITickMode.class, "World UI Tick Mode");
@@ -106,6 +129,27 @@ public final class EsScriptTypeHandles {
         TypeHandleHelpers.setCustomColor(TARGETING_LOCATION, 0xFFD1B06F);
         TypeHandleHelpers.setCustomColor(GAMEPLAY_EVENT_DATA, 0xFFB98FE0);
         TypeHandleHelpers.setCustomColor(EFFECT_CONTEXT, 0xFF8F9FE0);
+        // Unreal's delegate red, so a binding reads as one across the canvas
+        TypeHandleHelpers.setCustomColor(SCRIPT_DELEGATE, 0xFFE04B4B);
+        // Unlabelled, as every inline editor here is: the pin draws its own name beside it
+        TypeHandleHelpers.setCustomColor(COMPONENT_TYPE, 0xFF8FD18F);
+        TypeHandleHelpers.setCustomDefaultValue(COMPONENT_TYPE, () -> "");
+        TypeHandleHelpers.setCustomConfigurable(COMPONENT_TYPE, (value, type) -> IConfigurable.create(group -> {
+            List<String> ids = new ArrayList<>();
+            for (ESComponentType candidate : ESComponents.all()) {
+                ids.add(candidate.id());
+            }
+            Collections.sort(ids);
+            ids.addFirst("");
+            group.addConfigurator(new SelectorConfigurator<>("",
+                    () -> value.getValue() instanceof String id ? id : "", value::setValue, "", false, ids,
+                    id -> id.isEmpty() ? "es.node.option.component_type.any" : id));
+        }));
+        TypeHandleHelpers.setCustomColor(EVENT, 0xFFE0A0A0);
+        TypeHandleHelpers.setCustomDefaultValue(EVENT, () -> "");
+        TypeHandleHelpers.setCustomConfigurable(EVENT, (value, type) -> IConfigurable.create(group ->
+                group.addConfigurator(ESEventDocs.picker(() -> value.getValue() instanceof String id ? id : "",
+                        value::setValue))));
     }
 
     /** Forces the class to load, so the colours are set before the first graph is drawn — and the asset handles with it. */

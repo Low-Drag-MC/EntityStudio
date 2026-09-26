@@ -482,7 +482,7 @@ public final class WitheredGasExample {
         NodeModel aimFrom = addNode(model, EsScriptNodes.GetObject.class, new Vector2f(260, 300));
         setInputConstant(aimFrom, "path", AIM_ORIGIN);
         NodeModel start = addNode(model, EsTargetDataNodes.MakeTargetingLocation.class, new Vector2f(520, 300));
-        setOption(start, "locationType", TargetingLocation.Kind.OBJECT);
+        setInputConstant(start, "locationType", TargetingLocation.Kind.OBJECT);
         wire(model, aimFrom, "object", start, "sourceObject");
 
         NodeModel aim = addNode(model, EsAbilityTaskNodes.WaitTargetData.class, new Vector2f(780, 0));
@@ -516,7 +516,7 @@ public final class WitheredGasExample {
         wire(model, landed, "endPoint", centre, "literalPosition");
         // everyone but the one casting it — Unreal's radius counts its caster unless told not to
         NodeModel notSelf = addNode(model, EsTargetDataNodes.MakeFilter.class, new Vector2f(2140, 480));
-        setOption(notSelf, "selfFilter", TargetDataFilter.Self.NO_SELF);
+        setInputConstant(notSelf, "selfFilter", TargetDataFilter.Self.NO_SELF);
         NodeModel around = addNode(model, EsAbilityTaskNodes.WaitTargetData.class, new Vector2f(2400, -200));
         setOption(around, SpawnClassPins.CLASS_OPTION, TargetActorClasses.RADIUS.toString());
         setInputConstant(around, "confirmationType", WaitTargetDataTask.ConfirmationType.INSTANT);

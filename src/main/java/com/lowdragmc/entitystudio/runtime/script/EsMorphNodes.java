@@ -7,7 +7,6 @@ import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
 import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
 import com.lowdragmc.kilagraph.graph.core.InputPort;
-import com.lowdragmc.kilagraph.graph.core.Option;
 import com.lowdragmc.kilagraph.graph.core.OutputPort;
 import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
@@ -53,7 +52,8 @@ public final class EsMorphNodes {
     /** {@code SetMorphTarget}: how far this character is deformed towards a named shape. */
     @NodeAttribute(name = "es_set_morph_weight", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class SetMorphWeight extends AnnotatedNode {
-        @Option
+        /** Unreal's {@code MorphTargetName} pin. */
+        @InputPort
         public String morph = "";
         @ExecInputPort
         public ExecutionFlow trigger;
@@ -73,9 +73,9 @@ public final class EsMorphNodes {
 
         @Override
         public void execute(ExecContext ctx) {
-            String name = ctx.getOption("morph", String.class, "");
+            String name = ctx.getInput("morph", String.class, "");
             boolean set = false;
-            if (!name.isEmpty()) {
+            if (name != null && !name.isEmpty()) {
                 ScriptContext context = EsScriptEnv.contextOf(ctx);
                 Float value = ctx.getInput("weight", Float.class, 0f);
                 for (MeshRendererBase renderer : renderersOf(ctx, context, "Set Morph Weight")) {
@@ -91,7 +91,7 @@ public final class EsMorphNodes {
     /** What a named shape's weight is right now — the curve's while one is driving it. */
     @NodeAttribute(name = "es_get_morph_weight", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class GetMorphWeight extends AnnotatedNode {
-        @Option
+        @InputPort
         public String morph = "";
         /** What to ask about: an object of the tree, or one of its renderers; unwired, the script's owner. */
         @InputPort
@@ -101,9 +101,9 @@ public final class EsMorphNodes {
 
         @Override
         public void evaluate(EvalContext ctx) {
-            String name = ctx.getOption("morph", String.class, "");
+            String name = ctx.getInput("morph", String.class, "");
             float weight = 0f;
-            if (!name.isEmpty()) {
+            if (name != null && !name.isEmpty()) {
                 ScriptContext context = EsScriptEnv.contextOf(ctx);
                 for (MeshRendererBase renderer : renderersOf(ctx, context, "Get Morph Weight")) {
                     // the first renderer that has anything to say about this name

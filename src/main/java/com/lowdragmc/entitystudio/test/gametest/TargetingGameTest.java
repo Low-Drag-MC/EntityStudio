@@ -406,7 +406,7 @@ public class TargetingGameTest {
         CustomGraphModelImpl model = graph.graphModel;
         int row = 0;
         for (boolean async : new boolean[]{false, true}) {
-            NodeModel event = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomEvent.class,
+            NodeModel event = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class,
                     new Vector2f(0, row));
             setOption(event, "name", async ? "search_async" : "search");
             NodeModel search = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsTargetDataNodes.PerformTargeting.class,
@@ -420,12 +420,12 @@ public class TargetingGameTest {
             wire(model, search, "targets", strike, "targets");
             row += 300;
         }
-        NodeModel send = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomEvent.class,
+        NodeModel send = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class,
                 new Vector2f(0, row));
         setOption(send, "name", "send");
         NodeModel payload = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsTargetDataNodes.MakeEventData.class,
                 new Vector2f(200, row + 100));
-        setOption(payload, com.lowdragmc.entitystudio.runtime.script.EsTargetDataNodes.MakeEventData.TAG_OPTION, PING);
+        setInputConstant(payload, com.lowdragmc.entitystudio.runtime.script.EsTargetDataNodes.MakeEventData.TAG_PIN, PING);
         setInputConstant(payload, "eventMagnitude", 3f);
         NodeModel tell = addNode(model, EsEffectNodes.SendGameplayEvent.class, new Vector2f(400, row));
         wire(model, send, "next", tell, "trigger");
@@ -462,17 +462,17 @@ public class TargetingGameTest {
         AbilitySystemComponent struck = withSystem(helper, foe, null);
         frameThenTick(caster);
 
-        assertTrue(helper, "the search ran", script.callEvent("search"));
+        assertTrue(helper, "the search ran", script.callCustomScriptEvent("search"));
         assertEq(helper, "⭐ now: the foe took it before the call returned", 1f, struck.attribute(MARKS), EPS);
 
-        assertTrue(helper, "the async search started", script.callEvent("search_async"));
+        assertTrue(helper, "the async search started", script.callCustomScriptEvent("search_async"));
         assertEq(helper, "async: nothing yet", 1f, struck.attribute(MARKS), EPS);
         Targeting.tick();
         assertEq(helper, "⭐ and the tick that finished it resumed the script", 2f, struck.attribute(MARKS), EPS);
 
         List<com.lowdragmc.entitystudio.core.ability.GameplayEventData> heard = new ArrayList<>();
         var listening = own.addEventListener(com.lowdragmc.entitystudio.core.tags.GameplayTag.of(PING), true, heard::add);
-        assertTrue(helper, "the send ran", script.callEvent("send"));
+        assertTrue(helper, "the send ran", script.callCustomScriptEvent("send"));
         own.removeEventListener(listening);
         assertEq(helper, "⭐ the payload arrived under its own tag", 1, heard.size());
         assertEq(helper, "carrying its magnitude", 3f, heard.getFirst().magnitude(), EPS);

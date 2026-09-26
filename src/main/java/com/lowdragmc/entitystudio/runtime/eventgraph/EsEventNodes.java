@@ -453,7 +453,8 @@ public final class EsEventNodes {
     @NodeAttribute(name = "es_get_curve_value", group = GROUP, graphTypes = EsEventGraph.class)
     public static class GetCurveValue extends AnnotatedNode {
 
-        @Option
+        /** Unreal's {@code CurveName} pin — the name is kept with the slot it resolved to, so a wired one may change. */
+        @InputPort
         public String curve = "";
 
         @OutputPort
@@ -461,9 +462,9 @@ public final class EsEventNodes {
 
         @Override
         public void evaluate(EvalContext ctx) {
-            String name = ctx.getOption("curve", String.class, "");
+            String name = ctx.getInput("curve", String.class, "");
             AnimGraphInstance instance = instanceOf(ctx);
-            if (instance == null || name.isEmpty()) {
+            if (instance == null || name == null || name.isEmpty()) {
                 ctx.setOutput("out", 0f);
                 return;
             }

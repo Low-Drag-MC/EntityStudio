@@ -25,12 +25,12 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * <b>The parameters a {@code Custom Event} declares — Unreal's user-defined pins on a
+ * <b>The parameters a {@code Custom Script Event} declares — Unreal's user-defined pins on a
  * {@code UK2Node_CustomEvent}</b> (design doc 24 §14.6).
  *
  * <p>A declaration is a list of (name, type). It lives in one option on the event node, packed
  * as {@code name=typeId;name=typeId}, so a saved script carries it and a caller can read it from
- * the script it names ({@link ScriptAssets#customEvents}). The event publishes one output per
+ * the script it names ({@link ScriptAssets#customScriptEvents}). The event publishes one output per
  * parameter and a caller offers one input per parameter, <b>addressed by position</b>
  * ({@link #portId}: {@code p0, p1, …}) with the name as the pin's label. Renaming a parameter
  * therefore changes what its pin says, not which pin it is, and the wires into it stay — Unreal
@@ -38,7 +38,7 @@ import java.util.function.Supplier;
  * matching. Removing or reordering parameters moves pins, as it does there.
  *
  * <p>Values travel by name, as a {@code Map<String, Object>}: what Java hands to
- * {@code ScriptComponent.callEvent}, what {@code Call Custom Event} builds from its pins, what a
+ * {@code ScriptComponent.callCustomScriptEvent}, what {@code Call Custom Script Event} builds from its pins, what a
  * timer set by event captured. A parameter the caller did not name reads its type's default.
  */
 public final class EventParams {
@@ -83,7 +83,7 @@ public final class EventParams {
         }
     }
 
-    /** The option the declaration is stored in, on a {@code Custom Event} node. */
+    /** The option the declaration is stored in, on a {@code Custom Script Event} node. */
     public static final String OPTION = "params";
     /** What a freshly added parameter is called until the author renames it. */
     public static final String NEW_PARAM = "param";
@@ -127,7 +127,7 @@ public final class EventParams {
     }
 
     /**
-     * Every {@code Custom Event} a graph declares, by name, in graph order — what a caller's
+     * Every {@code Custom Script Event} a graph declares, by name, in graph order — what a caller's
      * dropdown offers and what its pins mirror. A name declared twice keeps its first
      * declaration's parameters; Unreal refuses the second, we run both and mirror the first.
      */
@@ -138,7 +138,7 @@ public final class EventParams {
         Map<String, List<Param>> events = new LinkedHashMap<>();
         for (var node : model.getNodeModels()) {
             if (node instanceof ICustomNodeModel custom
-                    && custom.getNode() instanceof EsLatentNodes.CustomEventEntry event) {
+                    && custom.getNode() instanceof EsLatentNodes.CustomScriptEventEntry event) {
                 String name = event.eventName();
                 if (!name.isEmpty()) {
                     events.putIfAbsent(name, event.params());
@@ -159,7 +159,7 @@ public final class EventParams {
 
     /**
      * Arguments by name from values in declaration order — the Java caller's positional form,
-     * {@code callEvent("hit", 3f, target)}. Values past the declaration are ignored; parameters
+     * {@code callCustomScriptEvent("hit", 3f, target)}. Values past the declaration are ignored; parameters
      * past the values read their defaults.
      */
     public static Map<String, Object> byPosition(List<Param> params, Object... values) {
@@ -201,7 +201,7 @@ public final class EventParams {
         // was, and the first undo snapshot after deleting a node serialises the graph through here
         for (var node : new ArrayList<>(model.getNodeModels())) {
             if (node instanceof ICustomNodeModel custom
-                    && custom.getNode() instanceof EsLatentNodes.CustomEventCaller caller
+                    && custom.getNode() instanceof EsLatentNodes.CustomScriptEventCaller caller
                     && node instanceof NodeModel nodeModel) {
                 List<Param> declared = EsLatentNodes.declaredEvents(caller.scriptRef(), model).get(caller.eventName());
                 if (declared == null) {
@@ -209,7 +209,7 @@ public final class EventParams {
                 }
                 String packed = write(declared);
                 if (!packed.equals(caller.mirror())) {
-                    GraphAuthoring.setOption(nodeModel, EsLatentNodes.CallCustomEvent.MIRROR_OPTION, packed);
+                    GraphAuthoring.setOption(nodeModel, EsLatentNodes.CallCustomScriptEvent.MIRROR_OPTION, packed);
                 }
             }
         }
@@ -343,7 +343,7 @@ public final class EventParams {
         }
         for (var node : model.getNodeModels()) {
             if (node instanceof ICustomNodeModel custom
-                    && custom.getNode() instanceof EsLatentNodes.CustomEventCaller caller
+                    && custom.getNode() instanceof EsLatentNodes.CustomScriptEventCaller caller
                     && eventName.equals(caller.eventName())
                     && node instanceof NodeModel nodeModel) {
                 callers.add(nodeModel);

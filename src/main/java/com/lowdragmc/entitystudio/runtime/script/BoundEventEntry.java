@@ -22,6 +22,10 @@ public interface BoundEventEntry {
     /** Which object's source it hears, by name; blank for the event's own default. */
     String objectName();
 
-    /** The node's values for the event's filters, by filter name; a filter with no value lets everything through. */
+    /**
+     * The event's filters the node fixes as options, by filter name — an input action's action, which decides
+     * the node's pins. A filter with no value here lets everything through; one the node offers as a pin is
+     * the node's own to check when it runs.
+     */
     Map<String, String> filterOptions();
 }

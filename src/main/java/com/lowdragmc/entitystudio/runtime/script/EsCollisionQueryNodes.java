@@ -20,10 +20,13 @@ import com.lowdragmc.kilagraph.graph.core.Option;
 import com.lowdragmc.kilagraph.graph.core.OutputPort;
 import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
+import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigColor;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
@@ -31,6 +34,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -63,18 +67,72 @@ public final class EsCollisionQueryNodes {
      * node's fields are read before its superclass's.
      *
      * <p>⚠️ Unreal's overlap nodes have none of these; ours draw too — see {@code CollisionDebug}.
+     *
+     * <p>⚠️ Declared as pins here, after the node's own pins that are not fields ({@link #defineQueryPins}) —
+     * a {@code filter} whose type its {@code by} decides — rather than as annotated fields, which KilaGraph
+     * places before every dynamic pin: the four would no longer close the node.
      */
     public abstract static class QueryNode extends AnnotatedNode {
-        @InputPort
+        private static final List<String> DEBUG_PINS = List.of("drawDebugType", "traceColor", "traceHitColor", "drawTime");
+
         public DrawDebugTrace drawDebugType = DrawDebugTrace.NONE;
-        @InputPort
         @ConfigColor
         public int traceColor = DebugDraw.RED;
-        @InputPort
         @ConfigColor
         public int traceHitColor = DebugDraw.GREEN;
-        @InputPort
         public float drawTime = CollisionQuery.DEFAULT_DRAW_TIME;
+
+        /** The node's pins that are not fields, placed above the four debug pins. */
+        protected void defineQueryPins(IPortDefinitionContext ctx) {
+        }
+
+        @Override
+        protected final void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            defineQueryPins(ctx);
+            // the way an annotated field becomes a pin — its type, its value as the default, its annotations
+            // (the colour pickers) through the field context
+            for (String id : DEBUG_PINS) {
+                try {
+                    Field field = QueryNode.class.getField(id);
+                    ctx.addInputPort(id, KGTypeHandles.handleFor(field.getGenericType()))
+                            .withDefaultValue(field.get(this))
+                            .withFieldContext(field, this)
+                            .build();
+                } catch (ReflectiveOperationException e) {
+                    throw new IllegalStateException("query node debug pin " + id, e);
+                }
+            }
+        }
+    }
+
+    /**
+     * <b>A query that asks as a channel, object types or a profile</b> — Unreal's three families of every trace
+     * and overlap ({@code …ByChannel}, {@code …ForObjects}, {@code …ByProfile}), one node here. {@code by} decides
+     * which, and so what the {@code filter} pin is ({@link CollisionFilterPins}): a list of channels, a tick per
+     * object type, a list of profiles — which is why it stays an option rather than a pin.
+     */
+    public abstract static class FilteredQueryNode extends QueryNode {
+        @Option
+        public QueryBy by = QueryBy.CHANNEL;
+
+        /** The channel asked while nothing is picked — Visibility for a trace, Attack for an overlap. */
+        protected abstract String defaultChannel();
+
+        protected QueryBy by() {
+            QueryBy picked = optionValue("by", QueryBy.class, QueryBy.CHANNEL);
+            return picked == null ? QueryBy.CHANNEL : picked;
+        }
+
+        @Override
+        protected void defineQueryPins(IPortDefinitionContext ctx) {
+            QueryBy by = by();
+            var filter = ctx.addInputPort("filter", CollisionFilterPins.typeFor(by))
+                    .withDisplayName(Component.translatable("es.node.pin.query_filter"));
+            if (by == QueryBy.CHANNEL) {
+                filter.withDefaultValue(defaultChannel());
+            }
+            filter.build();
+        }
     }
 
     /** How a query node filters — Unreal's three families. */
@@ -229,9 +287,7 @@ public final class EsCollisionQueryNodes {
 
     /** <b>A line between two points</b> — Unreal's {@code LineTraceSingle / Multi}. */
     @NodeAttribute(name = "es_line_trace", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class LineTrace extends QueryNode {
-        @Option
-        public QueryBy by = QueryBy.CHANNEL;
+    public static class LineTrace extends FilteredQueryNode {
         @ExecInputPort
         public ExecutionFlow trigger;
         @ExecOutputPort
@@ -240,9 +296,6 @@ public final class EsCollisionQueryNodes {
         public Vector3f from;
         @InputPort
         public Vector3f to;
-        /** A channel, a preset, or object types separated by commas — see {@link QueryBy}. */
-        @InputPort
-        public String filter = CollisionChannels.VISIBILITY_ID;
         @InputPort
         public boolean ignoreSelf = true;
         @OutputPort
@@ -253,16 +306,19 @@ public final class EsCollisionQueryNodes {
         public boolean hit;
 
         @Override
+        protected String defaultChannel() {
+            return CollisionChannels.VISIBILITY_ID;
+        }
+
+        @Override
         public void execute(ExecContext ctx) {
-            traceOut(ctx, "es_line_trace", null, new Quaternionf(), optionValue("by", QueryBy.class, QueryBy.CHANNEL));
+            traceOut(ctx, "es_line_trace", null, new Quaternionf(), by());
         }
     }
 
     /** <b>A sphere travelling between two points</b> — Unreal's {@code SphereTraceSingle / Multi}. */
     @NodeAttribute(name = "es_sphere_trace", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class SphereTrace extends QueryNode {
-        @Option
-        public QueryBy by = QueryBy.CHANNEL;
+    public static class SphereTrace extends FilteredQueryNode {
         @ExecInputPort
         public ExecutionFlow trigger;
         @ExecOutputPort
@@ -274,8 +330,6 @@ public final class EsCollisionQueryNodes {
         @InputPort
         public float radius = 0.5f;
         @InputPort
-        public String filter = CollisionChannels.VISIBILITY_ID;
-        @InputPort
         public boolean ignoreSelf = true;
         @OutputPort
         public List<HitResult> hits;
@@ -285,17 +339,19 @@ public final class EsCollisionQueryNodes {
         public boolean hit;
 
         @Override
+        protected String defaultChannel() {
+            return CollisionChannels.VISIBILITY_ID;
+        }
+
+        @Override
         public void execute(ExecContext ctx) {
-            traceOut(ctx, "es_sphere_trace", EsShape.sphere(number(ctx, "radius", 0.5f)), new Quaternionf(),
-                    optionValue("by", QueryBy.class, QueryBy.CHANNEL));
+            traceOut(ctx, "es_sphere_trace", EsShape.sphere(number(ctx, "radius", 0.5f)), new Quaternionf(), by());
         }
     }
 
     /** <b>A box travelling between two points</b> — Unreal's {@code BoxTraceSingle / Multi}. */
     @NodeAttribute(name = "es_box_trace", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class BoxTrace extends QueryNode {
-        @Option
-        public QueryBy by = QueryBy.CHANNEL;
+    public static class BoxTrace extends FilteredQueryNode {
         @ExecInputPort
         public ExecutionFlow trigger;
         @ExecOutputPort
@@ -311,8 +367,6 @@ public final class EsCollisionQueryNodes {
         @InputPort
         public Vector3f rotation;
         @InputPort
-        public String filter = CollisionChannels.VISIBILITY_ID;
-        @InputPort
         public boolean ignoreSelf = true;
         @OutputPort
         public List<HitResult> hits;
@@ -322,17 +376,19 @@ public final class EsCollisionQueryNodes {
         public boolean hit;
 
         @Override
+        protected String defaultChannel() {
+            return CollisionChannels.VISIBILITY_ID;
+        }
+
+        @Override
         public void execute(ExecContext ctx) {
-            traceOut(ctx, "es_box_trace", box(ctx, 0.5f), turn(ctx, "rotation"),
-                    optionValue("by", QueryBy.class, QueryBy.CHANNEL));
+            traceOut(ctx, "es_box_trace", box(ctx, 0.5f), turn(ctx, "rotation"), by());
         }
     }
 
     /** <b>A capsule travelling between two points</b> — Unreal's {@code CapsuleTraceSingle / Multi}. */
     @NodeAttribute(name = "es_capsule_trace", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class CapsuleTrace extends QueryNode {
-        @Option
-        public QueryBy by = QueryBy.CHANNEL;
+    public static class CapsuleTrace extends FilteredQueryNode {
         @ExecInputPort
         public ExecutionFlow trigger;
         @ExecOutputPort
@@ -350,8 +406,6 @@ public final class EsCollisionQueryNodes {
         @InputPort
         public Vector3f rotation;
         @InputPort
-        public String filter = CollisionChannels.VISIBILITY_ID;
-        @InputPort
         public boolean ignoreSelf = true;
         @OutputPort
         public List<HitResult> hits;
@@ -361,9 +415,14 @@ public final class EsCollisionQueryNodes {
         public boolean hit;
 
         @Override
+        protected String defaultChannel() {
+            return CollisionChannels.VISIBILITY_ID;
+        }
+
+        @Override
         public void execute(ExecContext ctx) {
             traceOut(ctx, "es_capsule_trace", EsShape.capsule(number(ctx, "radius", 0.3f),
-                    number(ctx, "halfHeight", 0.5f)), turn(ctx, "rotation"), optionValue("by", QueryBy.class, QueryBy.CHANNEL));
+                    number(ctx, "halfHeight", 0.5f)), turn(ctx, "rotation"), by());
         }
     }
 
@@ -371,9 +430,7 @@ public final class EsCollisionQueryNodes {
 
     /** <b>Everything in a sphere</b> — Unreal's {@code SphereOverlapActors}. */
     @NodeAttribute(name = "es_sphere_overlap_actors", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class SphereOverlapActors extends QueryNode {
-        @Option
-        public QueryBy by = QueryBy.CHANNEL;
+    public static class SphereOverlapActors extends FilteredQueryNode {
         @ExecInputPort
         public ExecutionFlow trigger;
         @ExecOutputPort
@@ -387,8 +444,6 @@ public final class EsCollisionQueryNodes {
         @InputPort
         public float radius = 3f;
         @InputPort
-        public String filter = CollisionChannels.ATTACK_ID;
-        @InputPort
         public boolean ignoreSelf = true;
         @OutputPort
         public List<Entity> actors;
@@ -398,18 +453,21 @@ public final class EsCollisionQueryNodes {
         public boolean any;
 
         @Override
+        protected String defaultChannel() {
+            return CollisionChannels.ATTACK_ID;
+        }
+
+        @Override
         public void execute(ExecContext ctx) {
             float radius = Math.max(0.01f, number(ctx, "radius", 3f));
             overlapShape(ctx, "Sphere Overlap Actors", "es_sphere_overlap_actors", EsShape.sphere(radius),
-                    new Quaternionf(), optionValue("by", QueryBy.class, QueryBy.CHANNEL));
+                    new Quaternionf(), by());
         }
     }
 
     /** <b>Everything in a box</b> — Unreal's {@code BoxOverlapActorsWithOrientation}. */
     @NodeAttribute(name = "es_box_overlap_actors", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class BoxOverlapActors extends QueryNode {
-        @Option
-        public QueryBy by = QueryBy.CHANNEL;
+    public static class BoxOverlapActors extends FilteredQueryNode {
         @ExecInputPort
         public ExecutionFlow trigger;
         @ExecOutputPort
@@ -424,8 +482,6 @@ public final class EsCollisionQueryNodes {
         @InputPort
         public Vector3f rotation;
         @InputPort
-        public String filter = CollisionChannels.ATTACK_ID;
-        @InputPort
         public boolean ignoreSelf = true;
         @OutputPort
         public List<Entity> actors;
@@ -435,17 +491,19 @@ public final class EsCollisionQueryNodes {
         public boolean any;
 
         @Override
+        protected String defaultChannel() {
+            return CollisionChannels.ATTACK_ID;
+        }
+
+        @Override
         public void execute(ExecContext ctx) {
-            overlapShape(ctx, "Box Overlap Actors", "es_box_overlap_actors", box(ctx, 1f), turn(ctx, "rotation"),
-                    optionValue("by", QueryBy.class, QueryBy.CHANNEL));
+            overlapShape(ctx, "Box Overlap Actors", "es_box_overlap_actors", box(ctx, 1f), turn(ctx, "rotation"), by());
         }
     }
 
     /** <b>Everything in a capsule</b> — Unreal's {@code CapsuleOverlapActorsWithOrientation}. */
     @NodeAttribute(name = "es_capsule_overlap_actors", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class CapsuleOverlapActors extends QueryNode {
-        @Option
-        public QueryBy by = QueryBy.CHANNEL;
+    public static class CapsuleOverlapActors extends FilteredQueryNode {
         @ExecInputPort
         public ExecutionFlow trigger;
         @ExecOutputPort
@@ -461,8 +519,6 @@ public final class EsCollisionQueryNodes {
         @InputPort
         public Vector3f rotation;
         @InputPort
-        public String filter = CollisionChannels.ATTACK_ID;
-        @InputPort
         public boolean ignoreSelf = true;
         @OutputPort
         public List<Entity> actors;
@@ -472,10 +528,15 @@ public final class EsCollisionQueryNodes {
         public boolean any;
 
         @Override
+        protected String defaultChannel() {
+            return CollisionChannels.ATTACK_ID;
+        }
+
+        @Override
         public void execute(ExecContext ctx) {
             overlapShape(ctx, "Capsule Overlap Actors", "es_capsule_overlap_actors",
                     EsShape.capsule(number(ctx, "radius", 0.5f), number(ctx, "halfHeight", 1f)),
-                    turn(ctx, "rotation"), optionValue("by", QueryBy.class, QueryBy.CHANNEL));
+                    turn(ctx, "rotation"), by());
         }
     }
 
@@ -498,9 +559,6 @@ public final class EsCollisionQueryNodes {
         /** A collider, or an object to find one at or below; unwired, the script's owner. */
         @InputPort
         public ESTarget target;
-        /** Object types separated by commas; empty asks as the volume itself. */
-        @InputPort
-        public String objectTypes = "";
         @InputPort
         public boolean ignoreSelf = true;
         @OutputPort
@@ -509,6 +567,14 @@ public final class EsCollisionQueryNodes {
         public List<OverlapResult> results;
         @OutputPort
         public boolean any;
+
+        /** Object types separated by commas, edited as a tick per type; none asks as the volume itself. */
+        @Override
+        protected void defineQueryPins(IPortDefinitionContext ctx) {
+            ctx.addInputPort("objectTypes", CollisionFilterPins.OBJECT_TYPES)
+                    .withDisplayName(Component.translatable("es.node.pin.object_types"))
+                    .build();
+        }
 
         @Override
         public void execute(ExecContext ctx) {

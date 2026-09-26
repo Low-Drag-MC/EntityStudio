@@ -132,6 +132,11 @@ public final class ESGameTestHelpers {
         GraphAuthoring.setInputConstant(node, portId, value);
     }
 
+    /** Set an event node's filter pin, by the filter's own name — see {@link GraphAuthoring#setFilter}. */
+    public static void setFilter(NodeModel eventNode, String filterName, String value) {
+        GraphAuthoring.setFilter(eventNode, filterName, value);
+    }
+
     public static PortModel port(NodeModel node, String portId, boolean input) {
         return GraphAuthoring.port(node, portId, input);
     }

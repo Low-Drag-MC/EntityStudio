@@ -61,6 +61,7 @@ import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.wri
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addEvent;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.port;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setFilter;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
@@ -445,7 +446,7 @@ public final class WitheredInputExample {
         // to be cut out of (WitheredExample.writeDodgeMontage); this says what does the cutting.
         NodeModel cancelable = addNode(model, EsMontageNodes.MontageInWindow.class,
                 new Vector2f(320, 260));
-        setOption(cancelable, "window", CharacterExample.CANCEL_WINDOW);
+        setInputConstant(cancelable, "window", CharacterExample.CANCEL_WINDOW);
         NodeModel recovering = addNode(model, BranchNode.class, new Vector2f(560, 0));
         wire(model, move, "triggered", recovering, "in");
         wire(model, cancelable, "open", recovering, "cond");
@@ -897,11 +898,11 @@ public final class WitheredInputExample {
                                          VariableDeclarationModelBase heavySection,
                                          VariableDeclarationModelBase pending, float y) {
         NodeModel handedOver = addEvent(model, MontageEvents.SECTION_CHANGED, new Vector2f(0, y));
-        setOption(handedOver, "filter", wiring.lightMontage());
+        setFilter(handedOver, "filter", wiring.lightMontage());
         fireQueuedHeavy(model, wiring, heavySection, pending, handedOver, "next", y);
 
         NodeModel ranOut = addEvent(model, MontageEvents.BLENDING_OUT, new Vector2f(0, y + 800));
-        setOption(ranOut, "filter", wiring.lightMontage());
+        setFilter(ranOut, "filter", wiring.lightMontage());
         fireQueuedHeavy(model, wiring, heavySection, pending, ranOut, "next", y + 800);
     }
 
@@ -1030,7 +1031,7 @@ public final class WitheredInputExample {
                                     int stages, VariableDeclarationModelBase window,
                                     VariableDeclarationModelBase buffer, float y) {
         NodeModel opened = addEvent(model, MontageEvents.NOTIFY_BEGIN, new Vector2f(0, y));
-        setOption(opened, "filter", WitheredExample.COMBO_WINDOW);
+        setFilter(opened, "notify", WitheredExample.COMBO_WINDOW);
         NodeModel isOpen = setWindow(model, opened, "next", true, 320, y);
 
         // ⚠️⚠️ <b>The window opening spends a press that was too early.</b> A player does not watch
@@ -1055,16 +1056,16 @@ public final class WitheredInputExample {
         advanceChain(model, lightMontage, chain, spent, "next", 2200, by);
 
         NodeModel closed = addEvent(model, MontageEvents.NOTIFY_END, new Vector2f(0, y + 200));
-        setOption(closed, "filter", WitheredExample.COMBO_WINDOW);
+        setFilter(closed, "notify", WitheredExample.COMBO_WINDOW);
         setWindow(model, closed, "next", false, 320, y + 200);
 
         NodeModel changed = addEvent(model, MontageEvents.SECTION_CHANGED, new Vector2f(0, y + 400));
         // the montage's asset REFERENCE, which is what tells two montages of the same name apart
-        setOption(changed, "filter", lightMontage);
+        setFilter(changed, "filter", lightMontage);
         setWindow(model, changed, "next", false, 320, y + 400);
 
         NodeModel ended = addEvent(model, MontageEvents.ENDED, new Vector2f(0, y + 600));
-        setOption(ended, "filter", lightMontage);
+        setFilter(ended, "filter", lightMontage);
         NodeModel shut = setWindow(model, ended, "next", false, 320, y + 600);
         // ⚠️⚠️ <b>And the buffer with it.</b> A press made in the last stage — which has no window to
         // spend it — was remembered for {@value #ATTACK_BUFFER_SECONDS}s and then spent by the FIRST
@@ -1087,7 +1088,7 @@ public final class WitheredInputExample {
      */
     private static NodeModel blockedGate(CustomGraphModelImpl model, float x, float y) {
         NodeModel cancelable = addNode(model, EsMontageNodes.MontageInWindow.class, new Vector2f(x, y + 200));
-        setOption(cancelable, "window", CharacterExample.CANCEL_WINDOW);
+        setInputConstant(cancelable, "window", CharacterExample.CANCEL_WINDOW);
         NodeModel free = addNode(model, NotNode.class, new Vector2f(x + 160, y + 200));
         wire(model, cancelable, "open", free, "in");
         NodeModel anyPlaying = InputExample.montageNode(model, EsMontageNodes.MontageIsPlaying.class,

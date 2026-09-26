@@ -20,11 +20,9 @@ import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.kilagraph.graph.core.InputPort;
-import com.lowdragmc.kilagraph.graph.core.Option;
 import com.lowdragmc.kilagraph.graph.core.OutputPort;
 import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -158,7 +156,7 @@ public final class EsTargetDataNodes {
     @NodeAttribute(name = "es_make_targeting_location", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class MakeTargetingLocation extends AnnotatedNode {
         /** Unreal's {@code LocationType}. */
-        @Option
+        @InputPort
         public TargetingLocation.Kind locationType = TargetingLocation.Kind.LITERAL;
         @InputPort
         public Vector3f literalPosition = new Vector3f();
@@ -176,8 +174,11 @@ public final class EsTargetDataNodes {
 
         @Override
         public void evaluate(EvalContext ctx) {
-            TargetingLocation.Kind kind = optionValue("locationType", TargetingLocation.Kind.class,
+            TargetingLocation.Kind kind = ctx.getInput("locationType", TargetingLocation.Kind.class,
                     TargetingLocation.Kind.LITERAL);
+            if (kind == null) {
+                kind = TargetingLocation.Kind.LITERAL;
+            }
             Vector3f at = ctx.getInput("literalPosition", Vector3f.class, null);
             Vector3f turn = ctx.getInput("literalRotation", Vector3f.class, null);
             ctx.setOutput("location", new TargetingLocation(kind,
@@ -232,7 +233,7 @@ public final class EsTargetDataNodes {
     @NodeAttribute(name = "es_make_target_data_filter", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class MakeFilter extends AnnotatedNode {
         /** Unreal's {@code SelfFilter}. */
-        @Option
+        @InputPort
         public TargetDataFilter.Self selfFilter = TargetDataFilter.Self.ANY;
         /** Who "self" is. Unwired is this script's own body. */
         @InputPort
@@ -254,8 +255,10 @@ public final class EsTargetDataNodes {
                 self = context == null ? null : context.hostEntity();
             }
             Boolean reverse = ctx.getInput("reverseFilter", Boolean.class, false);
+            TargetDataFilter.Self selfFilter = ctx.getInput("selfFilter", TargetDataFilter.Self.class,
+                    TargetDataFilter.Self.ANY);
             ctx.setOutput("filter", new TargetDataFilter(self,
-                    optionValue("selfFilter", TargetDataFilter.Self.class, TargetDataFilter.Self.ANY),
+                    selfFilter == null ? TargetDataFilter.Self.ANY : selfFilter,
                     ctx.getInput("requiredActorType", EntityType.class, null), null, reverse != null && reverse));
         }
     }
@@ -419,7 +422,7 @@ public final class EsTargetDataNodes {
      */
     @NodeAttribute(name = "es_make_gameplay_event_data", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class MakeEventData extends AnnotatedNode {
-        public static final String TAG_OPTION = "eventTag";
+        public static final String TAG_PIN = "eventTag";
 
         @InputPort
         public Entity instigator;
@@ -439,12 +442,8 @@ public final class EsTargetDataNodes {
         public GameplayEventData payload;
 
         @Override
-        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
-            ctx.addOption(TAG_OPTION, EsTagTypeHandles.TAG).withDefaultValue("").build();
-        }
-
-        @Override
         protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            ctx.addInputPort(TAG_PIN, EsTagTypeHandles.TAG).withDefaultValue("").build();
             ctx.addInputPort(BreakEventData.INSTIGATOR_TAGS, EsTagTypeHandles.TAG_CONTAINER)
                     .withDefaultValue("").build();
             ctx.addInputPort(BreakEventData.TARGET_TAGS, EsTagTypeHandles.TAG_CONTAINER)
@@ -453,7 +452,7 @@ public final class EsTargetDataNodes {
 
         @Override
         public void evaluate(EvalContext ctx) {
-            String written = optionValue(TAG_OPTION, String.class, "");
+            String written = ctx.getInput(TAG_PIN, String.class, "");
             Float magnitude = ctx.getInput("eventMagnitude", Float.class, 0f);
             ctx.setOutput("payload", new GameplayEventData(
                     written == null || written.isEmpty() ? GameplayTag.NONE : GameplayTag.of(written),

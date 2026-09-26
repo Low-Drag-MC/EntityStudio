@@ -129,13 +129,15 @@ public class AbilitySystemComponent extends ESComponent
             .builder("entitystudio:ability_system/tag_changed", "es.event.ability_system.tag_changed",
                     AbilitySystemComponent.class, TagCountChanged.class)
             .docs("kg.node.es_on_tag_changed")
-            .subscriber((system, options, listener) -> {
+            .category("es.event.category.ability")
+            .providedBy("es.event.provider.ability_system")
+            .subscriber((system, listener) -> {
                 TagRegistration registration = system.addTagListener(EventType.ANY_COUNT_CHANGE,
                         (tag, count, previous) -> listener.accept(new TagCountChanged(tag, count, previous)));
                 return () -> system.removeTagListener(registration);
             })
-            .locator(ESEventLocators.single(AbilitySystems::of))
-            .filter("tag", "es.node.option.tag_filter", ESEvent.FilterKind.GAMEPLAY_TAG,
+            .locator(ESEventLocators.single(AbilitySystems::of, "es.event.locator.ability_system"))
+            .filter("tag", "es.node.option.tag_filter", EsTagTypeHandles.TAG,
                     (filter, change) -> change.tag() == GameplayTag.tryOf(filter))
             .param("tag", EsTagTypeHandles.TAG, "es.event.param.tag", change -> change.tag().name())
             .param("count", Integer.class, "es.event.param.count", TagCountChanged::count)

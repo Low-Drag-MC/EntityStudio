@@ -138,7 +138,7 @@ public class JavaAbilityGameTest {
         }
 
         @Override
-        public boolean onEvent(AbilityActivation run, String name, java.util.Map<String, Object> args) {
+        public boolean onCustomScriptEvent(AbilityActivation run, String name, java.util.Map<String, Object> args) {
             EVENTS.incrementAndGet();
             return true;
         }
@@ -449,12 +449,12 @@ public class JavaAbilityGameTest {
         assertTrue(helper, "it activated", f.system.tryActivateAbility(handle));
         var run = f.system.activation(handle);
         assertTrue(helper, "and it is still running", run != null && !run.hasEnded());
-        assertTrue(helper, "an event reaches it while it runs", run.callEvent("ping", null));
+        assertTrue(helper, "an event reaches it while it runs", run.callCustomScriptEvent("ping", null));
         assertEq(helper, "and was delivered", 1f, EVENTS.get(), EPS);
 
         run.end(true);
 
-        assertTrue(helper, "after it ends the event is refused", !run.callEvent("ping", null));
+        assertTrue(helper, "after it ends the event is refused", !run.callCustomScriptEvent("ping", null));
         assertEq(helper, "and nothing else was delivered", 1f, EVENTS.get(), EPS);
         helper.succeed();
     }

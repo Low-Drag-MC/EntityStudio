@@ -25,7 +25,7 @@ public final class GraphAbilityBody implements AbilityBody {
     private final List<NodeModel> activateEntries;
     private final List<NodeModel> endEntries;
     private final List<NodeModel> commitEntries;
-    private final Map<String, List<NodeModel>> customEvents;
+    private final Map<String, List<NodeModel>> customScriptEvents;
 
     public GraphAbilityBody(EsScriptRunner runner) {
         this.runner = runner;
@@ -34,14 +34,14 @@ public final class GraphAbilityBody implements AbilityBody {
         endEntries = graph.entriesOf(EsAbilityGraphNodes.OnEnd.class);
         commitEntries = graph.entriesOf(EsAbilityGraphNodes.OnCommitExecute.class);
         Map<String, List<NodeModel>> events = new HashMap<>();
-        for (NodeModel node : graph.entriesOf(EsLatentNodes.CustomEvent.class)) {
+        for (NodeModel node : graph.entriesOf(EsLatentNodes.CustomScriptEvent.class)) {
             if (node instanceof ICustomNodeModel custom
-                    && custom.getNode() instanceof EsLatentNodes.CustomEvent event
+                    && custom.getNode() instanceof EsLatentNodes.CustomScriptEvent event
                     && !event.eventName().isEmpty()) {
                 events.computeIfAbsent(event.eventName(), key -> new ArrayList<>()).add(node);
             }
         }
-        customEvents = events.isEmpty() ? Map.of() : events;
+        customScriptEvents = events.isEmpty() ? Map.of() : events;
     }
 
     /**
@@ -83,15 +83,15 @@ public final class GraphAbilityBody implements AbilityBody {
     }
 
     @Override
-    public boolean onEvent(AbilityActivation run, String name, Map<String, Object> args) {
-        List<NodeModel> entries = customEvents.get(name);
+    public boolean onCustomScriptEvent(AbilityActivation run, String name, Map<String, Object> args) {
+        List<NodeModel> entries = customScriptEvents.get(name);
         if (entries == null || entries.isEmpty()) {
             return false;
         }
         // ⚠️ True even when it was refused: the caller asked "is there such an event", and a graph
         // that owns one but has ended is a different answer from a graph that never had one.
         if (run.isRunnable()) {
-            runner.execute(run.context(new EsLatentNodes.EventCall(name, args)), entries);
+            runner.execute(run.context(new EsLatentNodes.CustomScriptEventCall(name, args)), entries);
         }
         return true;
     }

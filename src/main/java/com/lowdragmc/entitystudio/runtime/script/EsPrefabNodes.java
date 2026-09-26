@@ -15,7 +15,7 @@ import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import net.minecraft.world.entity.Entity;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -197,14 +197,14 @@ public final class EsPrefabNodes {
         public boolean ok;
 
         @Override
-        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
-            EsScriptNodes.defineComponentTypeOption(ctx);
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            EsScriptNodes.defineComponentTypePin(ctx);
         }
 
         @Override
         public void evaluate(EvalContext ctx) {
             ESObject from = ScriptTargets.of(ctx, EsScriptEnv.contextOf(ctx), "Get ESComponent In Parent");
-            String id = ctx.getOption(EsScriptNodes.TYPE_OPTION, String.class, "");
+            String id = ctx.getInput(EsScriptNodes.TYPE_PIN, String.class, "");
             ESComponent found = from == null ? null
                     : from.getComponentInParent(ESComponent.class,
                             candidate -> EsScriptNodes.matchesType(candidate, id));
@@ -659,14 +659,14 @@ public final class EsPrefabNodes {
         public boolean ok;
 
         @Override
-        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
-            EsScriptNodes.defineComponentTypeOption(ctx);
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            EsScriptNodes.defineComponentTypePin(ctx);
         }
 
         @Override
         public void evaluate(EvalContext ctx) {
             ESEntityRuntime runtime = runtimeOf(ctx, "Find ESComponent On Entity");
-            String id = ctx.getOption(EsScriptNodes.TYPE_OPTION, String.class, "");
+            String id = ctx.getInput(EsScriptNodes.TYPE_PIN, String.class, "");
             // ⚠️ find, not findAll: the ranking this node's whole point is ("a driving mount first")
             // lives in find. Walking findAll and taking the first took mount order instead, so an
             // observing prefab attached before the driving one answered for the entity.
@@ -688,14 +688,14 @@ public final class EsPrefabNodes {
         public int count;
 
         @Override
-        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
-            EsScriptNodes.defineComponentTypeOption(ctx);
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            EsScriptNodes.defineComponentTypePin(ctx);
         }
 
         @Override
         public void evaluate(EvalContext ctx) {
             ESEntityRuntime runtime = runtimeOf(ctx, "Find ESComponents On Entity");
-            String id = ctx.getOption(EsScriptNodes.TYPE_OPTION, String.class, "");
+            String id = ctx.getInput(EsScriptNodes.TYPE_PIN, String.class, "");
             List<ESComponent> found = new ArrayList<>();
             if (runtime != null) {
                 for (ESComponent candidate : runtime.findAll(ESComponent.class, new ArrayList<>())) {

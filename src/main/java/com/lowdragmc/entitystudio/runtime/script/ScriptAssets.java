@@ -86,13 +86,13 @@ public final class ScriptAssets {
     }
 
     /**
-     * The script's {@code Custom Event}s with their parameters, by name in graph order — what a
-     * {@code Call Custom Event} aimed at that script lists and mirrors ({@link EventParams}).
+     * The script's {@code Custom Script Event}s with their parameters, by name in graph order — what a
+     * {@code Call Custom Script Event} aimed at that script lists and mirrors ({@link EventParams}).
      * Empty when no side can resolve the reference or the graph cannot be read. Read by loading
      * the graph, since a declaration is a node option rather than a blackboard entry; cached by
      * the tag's identity like the variables, so an edit is seen on the next ask.
      */
-    public static Map<String, List<EventParams.Param>> customEvents(@Nullable String ref) {
+    public static Map<String, List<EventParams.Param>> customScriptEvents(@Nullable String ref) {
         CompoundTag tag = resolve(ref);
         if (tag == null) {
             return Map.of();
@@ -101,7 +101,7 @@ public final class ScriptAssets {
         if (cached != null && cached.tag == tag) {
             return cached.events;
         }
-        // ⚠️⚠️ Re-entrancy. Loading the graph defines its nodes, and a Call Custom Event in it whose
+        // ⚠️⚠️ Re-entrancy. Loading the graph defines its nodes, and a Call Custom Script Event in it whose
         // script option names THIS script — or another that names this one back — asks here again
         // for the very read that is under way, before the cache has anything: a real session
         // overflowed the stack on the first save after an author pointed a call at its own script.
@@ -116,7 +116,7 @@ public final class ScriptAssets {
             graph.graphModel.deserializeNBT(Platform.getFrozenRegistry(), tag);
             events = EventParams.declaredIn(graph.graphModel);
         } catch (Exception e) {
-            EntityStudio.LOGGER.warn("[es] the script {} could not be read for its custom events", ref, e);
+            EntityStudio.LOGGER.warn("[es] the script {} could not be read for its custom script events", ref, e);
             events = Map.of();
         } finally {
             reading.remove(ref);
@@ -125,7 +125,7 @@ public final class ScriptAssets {
         return events;
     }
 
-    /** The references being read on this thread — see the note in {@link #customEvents}. */
+    /** The references being read on this thread — see the note in {@link #customScriptEvents}. */
     private static final ThreadLocal<Set<String>> READING = ThreadLocal.withInitial(HashSet::new);
 
     /** The saved script, from whichever side has it — the client first. */

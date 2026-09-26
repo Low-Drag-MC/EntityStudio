@@ -101,7 +101,7 @@ public final class TargetActorGameTest {
         }
 
         @Override
-        public boolean onEvent(AbilityActivation run, String name, Map<String, Object> args) {
+        public boolean onCustomScriptEvent(AbilityActivation run, String name, Map<String, Object> args) {
             task = given != null
                     ? WaitTargetDataTask.usingActor(run, confirmation, given, VALID::add, CANCELLED::add)
                     : WaitTargetDataTask.waitTargetData(run, confirmation, targetClass, values, VALID::add,
@@ -292,7 +292,7 @@ public final class TargetActorGameTest {
             PredictionKey key = clientKey(2_100);
             f.system().serverTryActivateAbility(f.handle(), false, key, null);
             int live = placed(helper);
-            f.run().callEvent("aim", null);
+            f.run().callCustomScriptEvent("aim", null);
             assertTrue(helper, "nothing is put up on the server", f.system().spawnedTargetActors().isEmpty()
                     && placed(helper) == live && task.targetActor() == null);
             assertTrue(helper, "it waits on the player", task.isWaitingOnRemotePlayerData());
@@ -326,7 +326,7 @@ public final class TargetActorGameTest {
             f.system().serverTryActivateAbility(f.handle(), false, key, null);
             TargetDataHandle data = TargetDataHandle.fromActors(List.of(f.body()), false);
             f.system().serverSetReplicatedTargetData(f.handle(), key, data, GameplayTag.NONE, clientKey(2_201));
-            f.run().callEvent("aim", null);
+            f.run().callCustomScriptEvent("aim", null);
             assertEq(helper, "the wait heard it at once", List.of(data), VALID);
             assertTrue(helper, "and waits on nobody", !task.isWaitingOnRemotePlayerData() && !f.run().hasTask(TASK_ID));
         } finally {
@@ -348,7 +348,7 @@ public final class TargetActorGameTest {
         try {
             confirmation = ConfirmationType.USER_CONFIRMED;
             f.system().serverTryActivateAbility(f.handle(), false, clientKey(2_300), null);
-            f.run().callEvent("aim", null);
+            f.run().callCustomScriptEvent("aim", null);
             f.system().serverSetReplicatedTargetDataCancelled(f.handle(), clientKey(2_300), clientKey(2_301));
             assertEq(helper, "a cancel", 1, CANCELLED.size());
             assertTrue(helper, "handing back nothing", CANCELLED.get(0).isEmpty() && VALID.isEmpty());
@@ -356,7 +356,7 @@ public final class TargetActorGameTest {
             f.system().endAbility(f.handle(), false);
 
             f.system().serverTryActivateAbility(f.handle(), false, clientKey(2_310), null);
-            f.run().callEvent("aim", null);
+            f.run().callCustomScriptEvent("aim", null);
             f.system().serverEndAbility(f.handle(), clientKey(2_310), PredictionKey.NONE);
             assertTrue(helper, "the player's run ended, so the server's stopped", !f.running());
             assertEq(helper, "cancelled, as Unreal's SetRemoteInstanceHasEnded does", 1, CANCELLED_ENDS.get());
@@ -384,7 +384,7 @@ public final class TargetActorGameTest {
             PredictionKey key = clientKey(2_400);
             f.system().serverTryActivateAbility(f.handle(), false, key, null);
             int live = placed(helper);
-            f.run().callEvent("aim", null);
+            f.run().callCustomScriptEvent("aim", null);
             assertEq(helper, "put up on the server", 1, f.system().spawnedTargetActors().size());
             assertEq(helper, "standing in the level", live + 1, placed(helper));
             assertTrue(helper, "listening for the player's confirm, not this machine's buttons",
@@ -429,7 +429,7 @@ public final class TargetActorGameTest {
             f.system().serverTryActivateAbility(f.handle(), false, key, null);
             TargetDataHandle data = TargetDataHandle.fromActors(List.of(f.body()), false);
             f.system().serverSetReplicatedTargetData(f.handle(), key, data, GameplayTag.NONE, clientKey(2_501));
-            f.run().callEvent("aim", null);
+            f.run().callCustomScriptEvent("aim", null);
             assertEq(helper, "the refused aim is a cancel", List.of(data), CANCELLED);
             assertTrue(helper, "not an answer", VALID.isEmpty());
             assertTrue(helper, "and the actor was taken down", refuser.isDestroyed()
@@ -457,7 +457,7 @@ public final class TargetActorGameTest {
             targetClass = TargetActorClasses.RADIUS;
             values = Map.of("radius", 3f, "startLocation", TargetingLocation.of(f.body()));
             assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
-            f.run().callEvent("aim", null);
+            f.run().callCustomScriptEvent("aim", null);
             assertEq(helper, "answered at once", 1, VALID.size());
             List<Entity> found = VALID.get(0).allActors();
             assertTrue(helper, "the sheep inside: " + found, found.contains(inside) && !found.contains(outside));
@@ -486,7 +486,7 @@ public final class TargetActorGameTest {
             targetClass = SERVER_GROUND_TRACE;
             values = Map.of("startLocation", TargetingLocation.literal(eye), "maxRange", 20f);
             assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
-            f.run().callEvent("aim", null);
+            f.run().callCustomScriptEvent("aim", null);
             assertEq(helper, "⭐ confirmed at once", 1, VALID.size());
             HitResult hit = VALID.get(0).hitResult(0);
             assertTrue(helper, "as a hit", hit != null);
@@ -522,7 +522,7 @@ public final class TargetActorGameTest {
                     "collisionRadius", 0.25f);
             confirmation = ConfirmationType.CUSTOM;
             assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
-            f.run().callEvent("aim", null);
+            f.run().callCustomScriptEvent("aim", null);
             GroundTraceTargetActor actor = (GroundTraceTargetActor) task.targetActor();
             actor.tick(0.05f);
             assertTrue(helper, "⭐ a spot fits: " + actor.position(), actor.lastTraceWasGood()
@@ -566,7 +566,7 @@ public final class TargetActorGameTest {
                     "collisionRadius", 0.25f);
             confirmation = ConfirmationType.CUSTOM;
             assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
-            f.run().callEvent("aim", null);
+            f.run().callCustomScriptEvent("aim", null);
             GroundTraceTargetActor actor = (GroundTraceTargetActor) task.targetActor();
             long started = System.nanoTime();
             actor.tick(0.05f);
@@ -616,7 +616,7 @@ public final class TargetActorGameTest {
             look(f.body(), 0f, 45f);
             confirmation = ConfirmationType.CUSTOM;
             assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
-            f.run().callEvent("aim", null);
+            f.run().callCustomScriptEvent("aim", null);
             Probe probe = (Probe) task.targetActor();
             double floor = helper.absolutePos(new BlockPos(0, 2, 0)).getY();
             Vec3 sheepAt = inTheWay.position();
@@ -648,7 +648,7 @@ public final class TargetActorGameTest {
             targetClass = GATE;
             confirmation = ConfirmationType.USER_CONFIRMED;
             assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
-            f.run().callEvent("aim", null);
+            f.run().callCustomScriptEvent("aim", null);
             Gate gate = (Gate) task.targetActor();
             assertTrue(helper, "it listens for the confirm", f.system().isGenericConfirmBound());
             f.system().inputConfirm();
@@ -678,7 +678,7 @@ public final class TargetActorGameTest {
             sheepAround(f.body(), 3f);
             confirmation = ConfirmationType.CUSTOM_MULTI;
             assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
-            f.run().callEvent("aim", null);
+            f.run().callCustomScriptEvent("aim", null);
             task.externalConfirm(false);
             task.externalConfirm(false);
             assertEq(helper, "two confirms, two answers", 2, VALID.size());
@@ -712,14 +712,14 @@ public final class TargetActorGameTest {
             sheepAround(f.body(), 3f);
             confirmation = ConfirmationType.CUSTOM;
             assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
-            f.run().callEvent("aim", null);
+            f.run().callCustomScriptEvent("aim", null);
             assertTrue(helper, "not bound to the player's buttons", !f.system().isGenericConfirmBound());
             f.system().targetConfirm();
             assertEq(helper, "Target Confirm confirms it", 1, VALID.size());
             assertTrue(helper, "with who was inside", VALID.get(0).allActors().contains(inside));
             assertTrue(helper, "and it went away", f.system().spawnedTargetActors().isEmpty());
 
-            f.run().callEvent("aim", null);
+            f.run().callCustomScriptEvent("aim", null);
             f.system().targetCancel();
             assertEq(helper, "Target Cancel cancels it", 1, CANCELLED.size());
             assertTrue(helper, "and it went away", f.system().spawnedTargetActors().isEmpty());
@@ -740,7 +740,7 @@ public final class TargetActorGameTest {
             confirmation = ConfirmationType.USER_CONFIRMED;
             assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
             int live = placed(helper);
-            f.run().callEvent("aim", null);
+            f.run().callCustomScriptEvent("aim", null);
             assertTrue(helper, "up and listening", placed(helper) == live + 1 && f.system().isGenericConfirmBound());
             GameplayAbilityTargetActor actor = task.targetActor();
             f.system().endAbility(f.handle(), true);
@@ -771,7 +771,7 @@ public final class TargetActorGameTest {
             targetClass = RADIUS_THREE;
             values = Map.of("startLocation", TargetingLocation.of(f.body()));
             assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
-            f.run().callEvent("aim", null);
+            f.run().callCustomScriptEvent("aim", null);
             assertEq(helper, "answered", 1, VALID.size());
             assertTrue(helper, "⭐ three blocks, as the class says: " + VALID.get(0).allActors(),
                     VALID.get(0).allActors().contains(beside));
@@ -779,7 +779,7 @@ public final class TargetActorGameTest {
 
             values = Map.of("startLocation", TargetingLocation.of(f.body()), "radius", 0.5f);
             assertTrue(helper, "it starts again", f.system().tryActivateAbility(f.handle()));
-            f.run().callEvent("aim", null);
+            f.run().callCustomScriptEvent("aim", null);
             assertEq(helper, "answered again", 2, VALID.size());
             assertTrue(helper, "⭐ half a block, as the spawn said: " + VALID.get(1).allActors(),
                     !VALID.get(1).allActors().contains(beside));

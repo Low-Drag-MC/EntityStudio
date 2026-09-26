@@ -72,7 +72,7 @@ public final class MontageScriptGameTest {
         NodeModel section = addEvent(model, MontageEvents.SECTION_CHANGED, new Vector2f(0, 600));
         wire(model, section, "next", setFrom(model, "section", section, "section", 300, 600), "trigger");
         NodeModel windowBegin = addEvent(model, MontageEvents.NOTIFY_BEGIN, new Vector2f(0, 750));
-        setOption(windowBegin, "filter", "DamageWindow");
+        setFilter(windowBegin, "notify", "DamageWindow");
         wire(model, windowBegin, "next", setFrom(model, "window", windowBegin, "name", 300, 750), "trigger");
         NodeModel windowEnd = addEvent(model, MontageEvents.NOTIFY_END, new Vector2f(0, 900));
         wire(model, windowEnd, "next", setFrom(model, "windowEnd", windowEnd, "instanceId", 300, 900), "trigger");
@@ -82,7 +82,7 @@ public final class MontageScriptGameTest {
         wire(model, ended, "next", setFrom(model, "ended", ended, "interrupted", 300, 1200), "trigger");
         // an entry filtered to a montage that never plays
         NodeModel other = addEvent(model, MontageEvents.STARTED, new Vector2f(0, 1350));
-        setOption(other, "filter", "somebody_else");
+        setFilter(other, "filter", "somebody_else");
         wire(model, other, "next", setFrom(model, "wrong", other, "montage", 300, 1350), "trigger");
 
         // Tick -> playing = Montage Is Playing, position = Get Montage Position
@@ -100,11 +100,11 @@ public final class MontageScriptGameTest {
         // what an interruptible recovery is read with. Both a name that exists and one that does not,
         // because a node that answered yes to everything would satisfy the first on its own.
         NodeModel inWindow = addNode(model, EsMontageNodes.MontageInWindow.class, new Vector2f(1000, 1650));
-        setOption(inWindow, "window", "DamageWindow");
+        setInputConstant(inWindow, "window", "DamageWindow");
         NodeModel setInWindow = setFrom(model, "inWindow", inWindow, "open", 1000, 1500);
         wire(model, setCurrent, "next", setInWindow, "trigger");
         NodeModel inNothing = addNode(model, EsMontageNodes.MontageInWindow.class, new Vector2f(1200, 1650));
-        setOption(inNothing, "window", "NotAWindow");
+        setInputConstant(inNothing, "window", "NotAWindow");
         NodeModel setNothing = setFrom(model, "inNothing", inNothing, "open", 1200, 1500);
         wire(model, setInWindow, "next", setNothing, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
@@ -510,14 +510,14 @@ public final class MontageScriptGameTest {
         entryWriting(model, "byName", "twin", 400);
         // a notify entry: the name of the window, AND the one montage it is allowed to be on
         NodeModel window = addEvent(model, MontageEvents.NOTIFY_BEGIN, new Vector2f(0, 600));
-        setOption(window, "filter", "DamageWindow");
-        setOption(window, "montage", MONTAGE_REF);
+        setFilter(window, "notify", "DamageWindow");
+        setFilter(window, "montage", MONTAGE_REF);
         wire(model, window, "next", setFrom(model, "window", window, "name", 300, 600), "trigger");
         // the same window's END, restricted by TAG — so it can only run if the delivery still knows
         // which montage it came from. Writes the ref pin, which is the other half of that.
         NodeModel closed = addEvent(model, MontageEvents.NOTIFY_END, new Vector2f(0, 800));
-        setOption(closed, "filter", "DamageWindow");
-        setOption(closed, "montage",
+        setFilter(closed, "notify", "DamageWindow");
+        setFilter(closed, "montage",
                 com.lowdragmc.entitystudio.runtime.script.MontageFilter.forTag("attack"));
         wire(model, closed, "next", setFrom(model, "closed", closed, "montageRef", 300, 800), "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
@@ -595,7 +595,7 @@ public final class MontageScriptGameTest {
 
     private static void entryWriting(CustomGraphModelImpl model, String variable, String filter, int y) {
         NodeModel started = addEvent(model, MontageEvents.STARTED, new Vector2f(0, y));
-        setOption(started, "filter", filter);
+        setFilter(started, "filter", filter);
         wire(model, started, "next", setFrom(model, variable, started, "montageRef", 300, y), "trigger");
     }
 
@@ -612,7 +612,7 @@ public final class MontageScriptGameTest {
         setInputConstant(weapon, "path", "weapon");
         wire(model, owner, "object", weapon, "from");
         NodeModel weaponBlueprint = addNode(model, EsScriptNodes.GetComponent.class, new Vector2f(300, 150));
-        setOption(weaponBlueprint, EsScriptNodes.GetComponent.TYPE_OPTION, "animation_blueprint");
+        setInputConstant(weaponBlueprint, EsScriptNodes.TYPE_PIN, "animation_blueprint");
         wire(model, weapon, "object", weaponBlueprint, ScriptTargets.PORT);
         NodeModel play = addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(600, 0));
         setInputConstant(play, "montage", MONTAGE_REF);
@@ -622,7 +622,7 @@ public final class MontageScriptGameTest {
         wire(model, play, "next", setVia, "trigger");
         // the owner's own script component: not a blueprint, so the object it is on answers
         NodeModel ownScript = addNode(model, EsScriptNodes.GetComponent.class, new Vector2f(900, 150));
-        setOption(ownScript, EsScriptNodes.GetComponent.TYPE_OPTION, ScriptComponent.TYPE);
+        setInputConstant(ownScript, EsScriptNodes.TYPE_PIN, ScriptComponent.TYPE);
         NodeModel viaScript = addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(1200, 0));
         setInputConstant(viaScript, "montage", MONTAGE_REF);
         wire(model, ownScript, "component", viaScript, ScriptTargets.PORT);
@@ -733,7 +733,7 @@ public final class MontageScriptGameTest {
         NodeModel setOwnPlaying = setFrom(model, "ownPlaying", ownPlaying, "playing", 600, 600);
         wire(model, setWeaponPlaying, "next", setOwnPlaying, "trigger");
         NodeModel weaponBlueprint = addNode(model, EsScriptNodes.GetComponent.class, new Vector2f(800, 750));
-        setOption(weaponBlueprint, EsScriptNodes.GetComponent.TYPE_OPTION, "animation_blueprint");
+        setInputConstant(weaponBlueprint, EsScriptNodes.TYPE_PIN, "animation_blueprint");
         wire(model, weapon, "object", weaponBlueprint, ScriptTargets.PORT);
         NodeModel setHas = setFrom(model, "weaponHasBlueprint", weaponBlueprint, "ok", 900, 600);
         wire(model, setOwnPlaying, "next", setHas, "trigger");
@@ -801,7 +801,7 @@ public final class MontageScriptGameTest {
         assertTrue(helper, "nothing else fired yet", runner.variable("blendOut") == null
                 && runner.variable("completed") == null && runner.variable("interrupted") == null);
         // while the play is pending, what an entry publishes is kept for the pins' chains (doc 24 §14.4)
-        scripted.callEvent("tag", argsOf(7));
+        scripted.callCustomScriptEvent("tag", argsOf(7));
         assertTrue(helper, "a pending play keeps the entry's publication", runner.retainedExecOutputs() > 0);
         until(helper, pig, "and closed", () -> "DamageWindow".equals(runner.variable("notifyEnd")), 8);
         until(helper, pig, "On Blend Out fired when the montage reached its blend-out",
@@ -809,7 +809,7 @@ public final class MontageScriptGameTest {
         assertEq(helper, "for this play", played, runner.variable("blendOut"));
         until(helper, pig, "and On Completed once it was over", () -> runner.variable("completed") != null, 40);
         assertEq(helper, "for this play too", played, runner.variable("completed"));
-        assertEq(helper, "and its chain read the arguments the Custom Event published while the play was pending",
+        assertEq(helper, "and its chain read the arguments the Custom Script Event published while the play was pending",
                 7, argN(runner.variable("completedArgs")));
         assertEq(helper, "which were released once the play was over", 0, runner.retainedExecOutputs());
         assertTrue(helper, "On Interrupted never fired for a montage that played through",
@@ -1014,7 +1014,7 @@ public final class MontageScriptGameTest {
     }
 
     /**
-     * Begin Play → Play Montage → played; each callback pin into its own variable; Custom Event
+     * Begin Play → Play Montage → played; each callback pin into its own variable; Custom Script Event
      * {@code tag}(n) → nothing, and On Completed → completedArgs = tag.n.
      */
     private static CompoundTag callbackScript() {
@@ -1033,8 +1033,8 @@ public final class MontageScriptGameTest {
         NodeModel completed = setFrom(model, "completed", play, "instanceId", 600, 600);
         wire(model, play, "onCompleted", completed, "trigger");
         wire(model, play, "onInterrupted", setFrom(model, "interrupted", play, "instanceId", 600, 750), "trigger");
-        // a Custom Event that only publishes its arguments; On Completed reads them long after
-        NodeModel tag = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomEvent.class,
+        // a Custom Script Event that only publishes its arguments; On Completed reads them long after
+        NodeModel tag = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class,
                 new Vector2f(0, 900));
         setOption(tag, "name", "tag");
         declareIntParam(tag);
