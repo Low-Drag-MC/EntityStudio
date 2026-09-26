@@ -62,12 +62,6 @@ public final class EsScriptTypeHandles {
     /** A point, a body or an object to aim from — Unreal's {@code FGameplayAbilityTargetingLocationInfo}. */
     public static final TypeHandle TARGETING_LOCATION = TypeHandleHelpers.fromType(
             com.lowdragmc.entitystudio.runtime.ability.TargetingLocation.class, "Targeting Location");
-    /**
-     * What an ability aims with — Unreal's {@code AGameplayAbilityTargetActor}: what {@code Spawn Target Actor}
-     * makes and {@code Wait Target Data Using Actor} takes.
-     */
-    public static final TypeHandle TARGET_ACTOR = TypeHandleHelpers.fromType(
-            com.lowdragmc.entitystudio.runtime.ability.target.GameplayAbilityTargetActor.class, "Target Actor");
     /** How a target actor is confirmed — Unreal's {@code EGameplayTargetingConfirmation}. */
     public static final TypeHandle TARGETING_CONFIRMATION = TypeHandleHelpers.fromType(
             com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask.ConfirmationType.class,
@@ -110,7 +104,6 @@ public final class EsScriptTypeHandles {
         TypeHandleHelpers.setCustomColor(TARGET_DATA, 0xFFE07A6B);
         TypeHandleHelpers.setCustomColor(TARGET_DATA_FILTER, 0xFFD9906B);
         TypeHandleHelpers.setCustomColor(TARGETING_LOCATION, 0xFFD1B06F);
-        TypeHandleHelpers.setCustomColor(TARGET_ACTOR, 0xFFE0906B);
         TypeHandleHelpers.setCustomColor(GAMEPLAY_EVENT_DATA, 0xFFB98FE0);
         TypeHandleHelpers.setCustomColor(EFFECT_CONTEXT, 0xFF8F9FE0);
     }

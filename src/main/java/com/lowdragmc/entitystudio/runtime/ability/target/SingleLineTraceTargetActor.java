@@ -21,8 +21,15 @@ import net.minecraft.world.phys.Vec3;
  */
 public class SingleLineTraceTargetActor extends TraceTargetActor {
 
+    public static final String TYPE = "single_line_trace_target_actor";
+
     /** Unreal's 100 cm debug sphere at the end of the line, in blocks. */
     private static final float DEBUG_END_RADIUS = 1f;
+
+    @Override
+    public String type() {
+        return TYPE;
+    }
 
     /** Unreal's {@code PerformTrace} ({@code GameplayAbilityTargetActor_SingleLineTrace.cpp:17–62}). */
     @Override

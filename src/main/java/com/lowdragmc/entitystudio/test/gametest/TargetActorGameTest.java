@@ -14,13 +14,20 @@ import com.lowdragmc.entitystudio.runtime.ability.TargetingLocation;
 import com.lowdragmc.entitystudio.runtime.ability.target.GameplayAbilityTargetActor;
 import com.lowdragmc.entitystudio.runtime.ability.target.GroundTraceTargetActor;
 import com.lowdragmc.entitystudio.runtime.ability.target.RadiusTargetActor;
-import com.lowdragmc.entitystudio.runtime.ability.target.TargetActors;
+import com.lowdragmc.entitystudio.runtime.ability.target.TargetActorClasses;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitConfirmCancelTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask.ConfirmationType;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
+import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.prefab.SpawnParameters;
 import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
@@ -32,13 +39,13 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Supplier;
 
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
@@ -62,8 +69,19 @@ public final class TargetActorGameTest {
     private static final String AIMER = "estest:target_aimer";
     private static final UUID TASK_ID = UUID.fromString("5f0c9a52-4f7e-4a1d-9e84-7a43c50e9b11");
 
+    // the test's own classes, each a Blueprint subclass of a shipped one as far as the wait can tell
+    private static final ResourceLocation GATE = ResourceLocation.fromNamespaceAndPath("estest", "gate_target_actor");
+    private static final ResourceLocation REFUSER = ResourceLocation.fromNamespaceAndPath("estest", "refuser_target_actor");
+    private static final ResourceLocation PROBE = ResourceLocation.fromNamespaceAndPath("estest", "probe_target_actor");
+    /** A ground trace that does its work on the server — a class default, as Unreal's flag is. */
+    private static final ResourceLocation SERVER_GROUND_TRACE =
+            ResourceLocation.fromNamespaceAndPath("estest", "server_ground_trace");
+    /** A radius whose class says three blocks. */
+    private static final ResourceLocation RADIUS_THREE = ResourceLocation.fromNamespaceAndPath("estest", "radius_three");
+
     // what the next wait is made of, set by each test before it asks
-    private static Supplier<? extends GameplayAbilityTargetActor> make = () -> null;
+    private static ResourceLocation targetClass = TargetActorClasses.GROUND_TRACE;
+    private static Map<String, Object> values = Map.of();
     @Nullable
     private static GameplayAbilityTargetActor given;
     private static ConfirmationType confirmation = ConfirmationType.INSTANT;
@@ -86,7 +104,8 @@ public final class TargetActorGameTest {
         public boolean onEvent(AbilityActivation run, String name, Map<String, Object> args) {
             task = given != null
                     ? WaitTargetDataTask.usingActor(run, confirmation, given, VALID::add, CANCELLED::add)
-                    : WaitTargetDataTask.waitTargetData(run, confirmation, make, VALID::add, CANCELLED::add);
+                    : WaitTargetDataTask.waitTargetData(run, confirmation, targetClass, values, VALID::add,
+                    CANCELLED::add);
             run.beginTask(TASK_ID, task);
             return true;
         }
@@ -101,10 +120,16 @@ public final class TargetActorGameTest {
 
     /** Confirmable only while {@link #allowed} — what a ground trace aimed nowhere good is, without the ground. */
     private static final class Gate extends GameplayAbilityTargetActor {
+        static final String TYPE = "estest_gate_target_actor";
         boolean allowed;
 
         Gate() {
             shouldProduceTargetDataOnServer = true;
+        }
+
+        @Override
+        public String type() {
+            return TYPE;
         }
 
         @Override
@@ -115,6 +140,13 @@ public final class TargetActorGameTest {
 
     /** Refuses whatever a client sends — Unreal's {@code OnReplicatedTargetDataReceived} returning false. */
     private static final class Refuser extends GameplayAbilityTargetActor {
+        static final String TYPE = "estest_refuser_target_actor";
+
+        @Override
+        public String type() {
+            return TYPE;
+        }
+
         @Override
         public boolean onReplicatedTargetDataReceived(TargetDataHandle data) {
             return false;
@@ -123,7 +155,8 @@ public final class TargetActorGameTest {
 
     private static void register() {
         GameplayAbilities.resetForTests();
-        make = () -> null;
+        targetClass = TargetActorClasses.GROUND_TRACE;
+        values = Map.of();
         given = null;
         confirmation = ConfirmationType.INSTANT;
         task = null;
@@ -131,6 +164,39 @@ public final class TargetActorGameTest {
         CANCELLED.clear();
         CANCELLED_ENDS.set(0);
         GameplayAbilities.define(AIMER, Aimer::new);
+        // ⚠️ Registered types: a built-in prefab is copied through its components' saved form, and a type nothing
+        // registered does not survive the copy. Registering an id twice keeps the first, so every test may ask.
+        ESComponents.register(Gate.TYPE, Gate::new);
+        ESComponents.register(Refuser.TYPE, Refuser::new);
+        ESComponents.register(Probe.TYPE, Probe::new);
+        BuiltInPrefabs.register(GATE, () -> classOf(new Gate()));
+        BuiltInPrefabs.register(REFUSER, () -> classOf(new Refuser()));
+        BuiltInPrefabs.register(PROBE, () -> {
+            Probe probe = new Probe();
+            probe.setShouldProduceTargetDataOnServer(true);
+            return classOf(probe);
+        });
+        BuiltInPrefabs.register(SERVER_GROUND_TRACE, () -> {
+            GroundTraceTargetActor actor = new GroundTraceTargetActor();
+            actor.setShouldProduceTargetDataOnServer(true);
+            return classOf(actor);
+        });
+        BuiltInPrefabs.register(RADIUS_THREE, () -> {
+            RadiusTargetActor actor = new RadiusTargetActor();
+            actor.setRadius(3f);
+            return classOf(actor);
+        });
+    }
+
+    private static ESObject classOf(GameplayAbilityTargetActor actor) {
+        ESObject root = new ESObject("Target Actor");
+        root.addComponent(actor);
+        return root;
+    }
+
+    /** How many prefabs stand in the test's level by themselves — the leak reading, compared within one tick. */
+    private static int placed(GameTestHelper helper) {
+        return LocalPrefabs.in(helper.getLevel()).size();
     }
 
     private record Fixture(Entity body, AbilitySystemComponent system, @Nullable ServerPlayer driver) {
@@ -201,15 +267,11 @@ public final class TargetActorGameTest {
         return helper.spawnWithNoFreeWill(EntityType.SHEEP, at);
     }
 
-    /** A radius of {@code radius} around {@code body}, keeping sheep only. */
-    private static Supplier<RadiusTargetActor> sheepAround(Entity body, float radius) {
-        return () -> {
-            RadiusTargetActor actor = new RadiusTargetActor();
-            actor.setRadius(radius);
-            actor.setStartLocation(TargetingLocation.of(body));
-            actor.setFilter(new TargetDataFilter(null, TargetDataFilter.Self.ANY, null, Sheep.class, false));
-            return actor;
-        };
+    /** The shipped radius, given {@code radius} around {@code body} and keeping sheep only. */
+    private static void sheepAround(Entity body, float radius) {
+        targetClass = TargetActorClasses.RADIUS;
+        values = Map.of("radius", radius, "startLocation", TargetingLocation.of(body),
+                "filter", new TargetDataFilter(null, TargetDataFilter.Self.ANY, null, Sheep.class, false));
     }
 
     // ---- the server's copy of a player's run ----------------------------------------------------
@@ -226,14 +288,13 @@ public final class TargetActorGameTest {
         register();
         Fixture f = driven(helper);
         try {
-            make = GroundTraceTargetActor::new;
             confirmation = ConfirmationType.USER_CONFIRMED;
             PredictionKey key = clientKey(2_100);
             f.system().serverTryActivateAbility(f.handle(), false, key, null);
-            int live = TargetActors.live();
+            int live = placed(helper);
             f.run().callEvent("aim", null);
             assertTrue(helper, "nothing is put up on the server", f.system().spawnedTargetActors().isEmpty()
-                    && TargetActors.live() == live && task.targetActor() == null);
+                    && placed(helper) == live && task.targetActor() == null);
             assertTrue(helper, "it waits on the player", task.isWaitingOnRemotePlayerData());
 
             TargetDataHandle data = TargetDataHandle.fromActors(List.of(f.body()), false);
@@ -260,7 +321,6 @@ public final class TargetActorGameTest {
         register();
         Fixture f = driven(helper);
         try {
-            make = GroundTraceTargetActor::new;
             confirmation = ConfirmationType.USER_CONFIRMED;
             PredictionKey key = clientKey(2_200);
             f.system().serverTryActivateAbility(f.handle(), false, key, null);
@@ -286,7 +346,6 @@ public final class TargetActorGameTest {
         register();
         Fixture f = driven(helper);
         try {
-            make = GroundTraceTargetActor::new;
             confirmation = ConfirmationType.USER_CONFIRMED;
             f.system().serverTryActivateAbility(f.handle(), false, clientKey(2_300), null);
             f.run().callEvent("aim", null);
@@ -320,14 +379,14 @@ public final class TargetActorGameTest {
         Sheep inside = sheep(helper, new BlockPos(3, 2, 2));
         Sheep outside = sheep(helper, new BlockPos(7, 2, 6));
         try {
-            make = sheepAround(f.body(), 3f);
+            sheepAround(f.body(), 3f);
             confirmation = ConfirmationType.USER_CONFIRMED;
             PredictionKey key = clientKey(2_400);
             f.system().serverTryActivateAbility(f.handle(), false, key, null);
-            int live = TargetActors.live();
+            int live = placed(helper);
             f.run().callEvent("aim", null);
             assertEq(helper, "put up on the server", 1, f.system().spawnedTargetActors().size());
-            assertEq(helper, "and ticking", live + 1, TargetActors.live());
+            assertEq(helper, "standing in the level", live + 1, placed(helper));
             assertTrue(helper, "listening for the player's confirm, not this machine's buttons",
                     !f.system().isGenericConfirmBound());
             assertTrue(helper, "nothing yet", VALID.isEmpty());
@@ -341,7 +400,7 @@ public final class TargetActorGameTest {
             assertTrue(helper, "and only what the filter keeps — not the player riding inside it: " + found,
                     found.stream().allMatch(Sheep.class::isInstance));
             assertTrue(helper, "and it went away", f.system().spawnedTargetActors().isEmpty()
-                    && TargetActors.live() == live);
+                    && placed(helper) == live);
         } finally {
             cleanUp(helper, f, inside, outside);
         }
@@ -360,7 +419,10 @@ public final class TargetActorGameTest {
         register();
         Fixture f = driven(helper);
         try {
-            Refuser refuser = new Refuser();
+            // spawned beforehand, as Unreal's Spawn Actor from Class would
+            PrefabInstance spawned = LocalPrefabs.spawn(helper.getLevel(), REFUSER, f.body().position(),
+                    new Quaternionf(), null);
+            Refuser refuser = spawned.root().getComponent(Refuser.class);
             given = refuser;
             confirmation = ConfirmationType.USER_CONFIRMED;
             PredictionKey key = clientKey(2_500);
@@ -392,12 +454,8 @@ public final class TargetActorGameTest {
         Sheep inside = sheep(helper, new BlockPos(2, 2, 2));
         Sheep outside = sheep(helper, new BlockPos(7, 2, 6));
         try {
-            make = () -> {
-                RadiusTargetActor actor = new RadiusTargetActor();
-                actor.setRadius(3f);
-                actor.setStartLocation(TargetingLocation.of(f.body()));
-                return actor;
-            };
+            targetClass = TargetActorClasses.RADIUS;
+            values = Map.of("radius", 3f, "startLocation", TargetingLocation.of(f.body()));
             assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
             f.run().callEvent("aim", null);
             assertEq(helper, "answered at once", 1, VALID.size());
@@ -425,13 +483,8 @@ public final class TargetActorGameTest {
             Entity pig = f.body();
             look(pig, 0f, 45f);
             Vec3 eye = pig.getEyePosition();
-            make = () -> {
-                GroundTraceTargetActor actor = new GroundTraceTargetActor();
-                actor.setShouldProduceTargetDataOnServer(true);
-                actor.setStartLocation(TargetingLocation.literal(eye));
-                actor.setMaxRange(20f);
-                return actor;
-            };
+            targetClass = SERVER_GROUND_TRACE;
+            values = Map.of("startLocation", TargetingLocation.literal(eye), "maxRange", 20f);
             assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
             f.run().callEvent("aim", null);
             assertEq(helper, "⭐ confirmed at once", 1, VALID.size());
@@ -464,14 +517,9 @@ public final class TargetActorGameTest {
             Entity pig = f.body();
             look(pig, 0f, 45f);
             Vec3 eye = pig.getEyePosition();
-            make = () -> {
-                GroundTraceTargetActor actor = new GroundTraceTargetActor();
-                actor.setShouldProduceTargetDataOnServer(true);
-                actor.setStartLocation(TargetingLocation.literal(eye));
-                actor.setMaxRange(20f);
-                actor.setCollisionRadius(0.25f);
-                return actor;
-            };
+            targetClass = SERVER_GROUND_TRACE;
+            values = Map.of("startLocation", TargetingLocation.literal(eye), "maxRange", 20f,
+                    "collisionRadius", 0.25f);
             confirmation = ConfirmationType.CUSTOM;
             assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
             f.run().callEvent("aim", null);
@@ -513,13 +561,9 @@ public final class TargetActorGameTest {
         Fixture f = mob(helper);
         try {
             look(f.body(), 0f, -5f);   // a little above level, over the flat world
-            make = () -> {
-                GroundTraceTargetActor actor = new GroundTraceTargetActor();
-                actor.setShouldProduceTargetDataOnServer(true);
-                actor.setStartLocation(TargetingLocation.literal(f.body().getEyePosition()));
-                actor.setCollisionRadius(0.25f);
-                return actor;
-            };
+            targetClass = SERVER_GROUND_TRACE;
+            values = Map.of("startLocation", TargetingLocation.literal(f.body().getEyePosition()),
+                    "collisionRadius", 0.25f);
             confirmation = ConfirmationType.CUSTOM;
             assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
             f.run().callEvent("aim", null);
@@ -537,6 +581,13 @@ public final class TargetActorGameTest {
 
     /** A ground trace whose search for a spot the test asks directly. */
     private static final class Probe extends GroundTraceTargetActor {
+        static final String TYPE = "estest_probe_target_actor";
+
+        @Override
+        public String type() {
+            return TYPE;
+        }
+
         @Nullable
         HitResult spotBetween(net.minecraft.world.level.Level level, Vec3 from, Vec3 to, Entity source) {
             return adjustCollisionResultForShape(level, from, to, source);
@@ -559,16 +610,14 @@ public final class TargetActorGameTest {
         Fixture f = mob(helper);
         Sheep inTheWay = sheep(helper, new BlockPos(1, 2, 4));
         try {
-            Probe probe = new Probe();
-            probe.setShouldProduceTargetDataOnServer(true);
-            probe.setCollisionRadius(0.25f);
-            // it ticks with the server's target actors while the test runs: aimed at the floor, not the horizon
-            probe.setMaxRange(10f);
+            // it ticks with the level while the test runs: aimed at the floor, not the horizon
+            targetClass = PROBE;
+            values = Map.of("collisionRadius", 0.25f, "maxRange", 10f);
             look(f.body(), 0f, 45f);
-            make = () -> probe;
             confirmation = ConfirmationType.CUSTOM;
             assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
             f.run().callEvent("aim", null);
+            Probe probe = (Probe) task.targetActor();
             double floor = helper.absolutePos(new BlockPos(0, 2, 0)).getY();
             Vec3 sheepAt = inTheWay.position();
             // three blocks up, from well short of the sheep to just past its middle
@@ -596,11 +645,11 @@ public final class TargetActorGameTest {
         register();
         Fixture f = mob(helper);
         try {
-            Gate gate = new Gate();
-            make = () -> gate;
+            targetClass = GATE;
             confirmation = ConfirmationType.USER_CONFIRMED;
             assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
             f.run().callEvent("aim", null);
+            Gate gate = (Gate) task.targetActor();
             assertTrue(helper, "it listens for the confirm", f.system().isGenericConfirmBound());
             f.system().inputConfirm();
             assertTrue(helper, "refused: nothing handed back", VALID.isEmpty() && !gate.isDestroyed());
@@ -626,7 +675,7 @@ public final class TargetActorGameTest {
         register();
         Fixture f = mob(helper);
         try {
-            make = sheepAround(f.body(), 3f);
+            sheepAround(f.body(), 3f);
             confirmation = ConfirmationType.CUSTOM_MULTI;
             assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
             f.run().callEvent("aim", null);
@@ -660,7 +709,7 @@ public final class TargetActorGameTest {
         Fixture f = mob(helper);
         Sheep inside = sheep(helper, new BlockPos(2, 2, 2));
         try {
-            make = sheepAround(f.body(), 3f);
+            sheepAround(f.body(), 3f);
             confirmation = ConfirmationType.CUSTOM;
             assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
             f.run().callEvent("aim", null);
@@ -687,21 +736,75 @@ public final class TargetActorGameTest {
         register();
         Fixture f = mob(helper);
         try {
-            make = sheepAround(f.body(), 3f);
+            sheepAround(f.body(), 3f);
             confirmation = ConfirmationType.USER_CONFIRMED;
             assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
-            int live = TargetActors.live();
+            int live = placed(helper);
             f.run().callEvent("aim", null);
-            assertTrue(helper, "up and listening", TargetActors.live() == live + 1 && f.system().isGenericConfirmBound());
+            assertTrue(helper, "up and listening", placed(helper) == live + 1 && f.system().isGenericConfirmBound());
             GameplayAbilityTargetActor actor = task.targetActor();
             f.system().endAbility(f.handle(), true);
-            assertTrue(helper, "taken down", actor.isDestroyed() && TargetActors.live() == live
+            assertTrue(helper, "taken down", actor.isDestroyed() && placed(helper) == live
                     && f.system().spawnedTargetActors().isEmpty());
             assertTrue(helper, "and deaf", !f.system().isGenericConfirmBound() && !f.system().isGenericCancelBound());
             assertTrue(helper, "having handed back nothing", VALID.isEmpty() && CANCELLED.isEmpty());
         } finally {
             cleanUp(helper, f);
         }
+        helper.succeed();
+    }
+
+    // ---- a class is a prefab ----------------------------------------------------------------------
+
+    /**
+     * ⭐⭐ <b>What the class holds is what a spawn given nothing uses, and what a spawn is given wins</b> — Unreal's
+     * CDO and its {@code ExposeOnSpawn} pins: a radius whose class says three blocks takes the sheep beside it; the
+     * same class spawned with half a block does not.
+     */
+    @GameTest(template = "empty", batch = NET)
+    @PrefixGameTestTemplate(false)
+    public static void theClassValueIsTheDefaultAndASpawnValueWins(GameTestHelper helper) {
+        register();
+        Fixture f = mob(helper);
+        Sheep beside = sheep(helper, new BlockPos(3, 2, 1));
+        try {
+            targetClass = RADIUS_THREE;
+            values = Map.of("startLocation", TargetingLocation.of(f.body()));
+            assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
+            f.run().callEvent("aim", null);
+            assertEq(helper, "answered", 1, VALID.size());
+            assertTrue(helper, "⭐ three blocks, as the class says: " + VALID.get(0).allActors(),
+                    VALID.get(0).allActors().contains(beside));
+            f.system().endAbility(f.handle(), false);
+
+            values = Map.of("startLocation", TargetingLocation.of(f.body()), "radius", 0.5f);
+            assertTrue(helper, "it starts again", f.system().tryActivateAbility(f.handle()));
+            f.run().callEvent("aim", null);
+            assertEq(helper, "answered again", 2, VALID.size());
+            assertTrue(helper, "⭐ half a block, as the spawn said: " + VALID.get(1).allActors(),
+                    !VALID.get(1).allActors().contains(beside));
+        } finally {
+            cleanUp(helper, f, beside);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>A class's spawn parameters are its root's {@code ExposeOnSpawn} fields, with the class's values</b> —
+     * Unreal's {@code CreatePinsForClass}: the base class's first, and nothing that is only a class default
+     * ({@code ShouldProduceTargetDataOnServer} is {@code EditAnywhere} without it, as Unreal's is).
+     */
+    @GameTest(template = "empty", batch = NET)
+    @PrefixGameTestTemplate(false)
+    public static void aClassSpawnParametersAreItsExposedFields(GameTestHelper helper) {
+        register();
+        var parameters = SpawnParameters.of(RADIUS_THREE, ESAssets.server());
+        List<String> names = parameters.stream().map(SpawnParameters.Parameter::name).toList();
+        assertEq(helper, "the base's, then the radius's own",
+                List.of("startLocation", "reticleClass", "reticleAoeScale", "filter", "debug", "radius"), names);
+        assertEq(helper, "⭐ with the class's value on the pin", 3f,
+                parameters.get(names.indexOf("radius")).classDefault());
+        assertTrue(helper, "a class default is not a pin", !names.contains("shouldProduceTargetDataOnServer"));
         helper.succeed();
     }
 

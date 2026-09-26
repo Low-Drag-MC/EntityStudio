@@ -18,7 +18,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.TargetDataFilter;
 import com.lowdragmc.entitystudio.runtime.ability.TargetingLocation;
-import com.lowdragmc.entitystudio.runtime.ability.target.TargetActorTypes;
+import com.lowdragmc.entitystudio.runtime.ability.target.TargetActorClasses;
 import com.lowdragmc.entitystudio.runtime.ability.target.WorldReticleComponent;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask;
 import com.lowdragmc.entitystudio.runtime.asset.AbilityCodec;
@@ -50,6 +50,7 @@ import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsTargetDataNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsWorldUINodes;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.script.SpawnClassPins;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.string.MatchesNode;
 import com.lowdragmc.lowdraglib2.Platform;
@@ -478,7 +479,7 @@ public final class WitheredGasExample {
         wire(model, aimFrom, "object", start, "sourceObject");
 
         NodeModel aim = addNode(model, EsAbilityTaskNodes.WaitTargetData.class, new Vector2f(780, 0));
-        setOption(aim, EsAbilityTaskNodes.CLASS_OPTION, TargetActorTypes.GROUND_TRACE);
+        setOption(aim, SpawnClassPins.CLASS_OPTION, TargetActorClasses.GROUND_TRACE.toString());
         setInputConstant(aim, "confirmationType", WaitTargetDataTask.ConfirmationType.USER_CONFIRMED);
         setInputConstant(aim, "maxRange", BLAST_RANGE);
         setInputConstant(aim, "collisionRadius", BLAST_FOOTPRINT);
@@ -511,7 +512,7 @@ public final class WitheredGasExample {
         NodeModel notSelf = addNode(model, EsTargetDataNodes.MakeFilter.class, new Vector2f(2140, 480));
         setOption(notSelf, "selfFilter", TargetDataFilter.Self.NO_SELF);
         NodeModel around = addNode(model, EsAbilityTaskNodes.WaitTargetData.class, new Vector2f(2400, -200));
-        setOption(around, EsAbilityTaskNodes.CLASS_OPTION, TargetActorTypes.RADIUS);
+        setOption(around, SpawnClassPins.CLASS_OPTION, TargetActorClasses.RADIUS.toString());
         setInputConstant(around, "confirmationType", WaitTargetDataTask.ConfirmationType.INSTANT);
         setInputConstant(around, "radius", BLAST_RADIUS);
         wire(model, play, "onBlendedIn", around, "trigger");

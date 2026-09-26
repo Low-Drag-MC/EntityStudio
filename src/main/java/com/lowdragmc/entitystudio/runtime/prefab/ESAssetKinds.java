@@ -75,6 +75,8 @@ public final class ESAssetKinds {
     public static final String ATTRIBUTE_SET_ID = "attribute_set";
     public static final String CALCULATION_ID = "calculation";
     public static final String TARGETING_PRESET_ID = "targeting_preset";
+    /** A prefab, by its id — {@link #PREFAB}, which no library lists. */
+    public static final String PREFAB_ID = "prefab";
 
     /** The segments of a blueprint asset the runtime reads, besides {@link ExposedVariables#SEGMENT}. */
     public static final String BLUEPRINT_IR_SEGMENT = "ir";
@@ -154,7 +156,7 @@ public final class ESAssetKinds {
      * A prefab's shared template, by its id's full string ({@code ns:path}). Callers copy it; they
      * never mutate it.
      */
-    public static final ESAssetKind<ESObject> PREFAB = ESAssetKind.builder("prefab", ESObject.class).build();
+    public static final ESAssetKind<ESObject> PREFAB = ESAssetKind.builder(PREFAB_ID, ESObject.class).build();
 
     /** A blueprint's compiled pose graph. A server does not run one (doc 16 §4.1). */
     public static final ESAssetKind<CompoundTag> BLUEPRINT_IR = ESAssetKind.builder("blueprint_ir", CompoundTag.class)
@@ -204,10 +206,13 @@ public final class ESAssetKinds {
         return kind;
     }
 
-    /** The kind registered under the id, or null — an annotation naming a kind nobody registered. */
+    /**
+     * The kind registered under the id, or null — an annotation naming a kind nobody registered. {@link #PREFAB}
+     * answers too, though no library lists it: a field may still point at a prefab ({@code @ESAssetRef}).
+     */
     @Nullable
     public static synchronized ESAssetKind<?> byId(@Nullable String id) {
-        return id == null ? null : KINDS.get(id);
+        return id == null ? null : PREFAB_ID.equals(id) ? PREFAB : KINDS.get(id);
     }
 
     /** Every registered kind, in registration order. */

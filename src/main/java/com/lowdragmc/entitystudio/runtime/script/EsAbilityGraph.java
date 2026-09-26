@@ -77,6 +77,13 @@ public class EsAbilityGraph extends EsScriptGraph {
     @Nullable
     private volatile List<Class<? extends Node>> supportNodes;
 
+    /** A plain declaration: nothing spawns an ability, so an {@code Expose on Spawn} tick here would do nothing. */
+    @Override
+    protected Class<? extends com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModel>
+            variableDeclarationType() {
+        return com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModel.class;
+    }
+
     /**
      * ⚠️⚠️ <b>Every entry only a {@code ScriptComponent} can run is hidden here.</b>
      *

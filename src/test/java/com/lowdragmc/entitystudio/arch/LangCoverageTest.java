@@ -63,6 +63,7 @@ class LangCoverageTest {
     private static final List<Pattern> ALWAYS_A_KEY = List.of(
             Pattern.compile("@NodeAttribute\\(\\s*name\\s*=\\s*\"([^\"]+)\""),
             Pattern.compile("@Configurable\\([^)]*name\\s*=\\s*\"([^\"]+)\""),
+            Pattern.compile("@ExposeOnSpawn\\(\\s*name\\s*=\\s*\"([^\"]+)\""),
             Pattern.compile("tips\\s*=\\s*\"([^\"]+)\""));
 
     /**

@@ -238,6 +238,20 @@ public final class ESCommonComponents {
                         com.lowdragmc.entitystudio.runtime.ability.target.WorldReticleComponent.TYPE,
                         com.lowdragmc.entitystudio.runtime.ability.target.WorldReticleComponent::new)
                 .category(ESComponentType.GAMEPLAY));
+        // What makes a prefab a target actor class — Unreal's three native ones. Both sides: a class that does its
+        // work on the server is spawned there too.
+        shipped(ESComponentType.of(
+                        com.lowdragmc.entitystudio.runtime.ability.target.SingleLineTraceTargetActor.TYPE,
+                        com.lowdragmc.entitystudio.runtime.ability.target.SingleLineTraceTargetActor::new)
+                .category(ESComponentType.GAMEPLAY));
+        shipped(ESComponentType.of(
+                        com.lowdragmc.entitystudio.runtime.ability.target.GroundTraceTargetActor.TYPE,
+                        com.lowdragmc.entitystudio.runtime.ability.target.GroundTraceTargetActor::new)
+                .category(ESComponentType.GAMEPLAY));
+        shipped(ESComponentType.of(
+                        com.lowdragmc.entitystudio.runtime.ability.target.RadiusTargetActor.TYPE,
+                        com.lowdragmc.entitystudio.runtime.ability.target.RadiusTargetActor::new)
+                .category(ESComponentType.GAMEPLAY));
         // The warp targets a body carries and the conditions on them (doc 34): the server's are
         // replicated, a client's own are its prediction. Read by the mover before every solve.
         shipped(ESComponentType.of(

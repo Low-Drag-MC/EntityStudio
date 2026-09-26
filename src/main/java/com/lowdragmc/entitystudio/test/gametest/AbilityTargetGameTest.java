@@ -582,8 +582,8 @@ public class AbilityTargetGameTest {
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
         NodeModel aim = addNode(model, EsAbilityTaskNodes.WaitTargetData.class, new Vector2f(200, 0));
-        setOption(aim, EsAbilityTaskNodes.CLASS_OPTION,
-                com.lowdragmc.entitystudio.runtime.ability.target.TargetActorTypes.RADIUS);
+        setOption(aim, com.lowdragmc.entitystudio.runtime.script.SpawnClassPins.CLASS_OPTION,
+                com.lowdragmc.entitystudio.runtime.ability.target.TargetActorClasses.RADIUS.toString());
         setInputConstant(aim, "confirmationType",
                 com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask.ConfirmationType.CUSTOM);
         setInputConstant(aim, "radius", 3f);
@@ -610,8 +610,8 @@ public class AbilityTargetGameTest {
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
         NodeModel wait = addNode(model, EsAbilityTaskNodes.WaitTargetData.class, new Vector2f(200, 0));
-        setOption(wait, EsAbilityTaskNodes.CLASS_OPTION,
-                com.lowdragmc.entitystudio.runtime.ability.target.TargetActorTypes.RADIUS);
+        setOption(wait, com.lowdragmc.entitystudio.runtime.script.SpawnClassPins.CLASS_OPTION,
+                com.lowdragmc.entitystudio.runtime.ability.target.TargetActorClasses.RADIUS.toString());
         setInputConstant(wait, "confirmationType",
                 net.minecraft.util.StringRepresentable.fromEnum(
                         com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask.ConfirmationType::values)

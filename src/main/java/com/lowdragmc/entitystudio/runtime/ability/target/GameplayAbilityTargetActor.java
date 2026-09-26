@@ -6,6 +6,14 @@ import com.lowdragmc.entitystudio.runtime.ability.GenericReplicatedEvent;
 import com.lowdragmc.entitystudio.runtime.ability.TargetDataFilter;
 import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
 import com.lowdragmc.entitystudio.runtime.ability.TargetingLocation;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ExposeOnSpawn;
+import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -20,31 +28,54 @@ import java.util.function.Consumer;
 
 /**
  * <b>What an ability aims with</b> — Unreal's {@code AGameplayAbilityTargetActor}
- * ({@code GameplayAbilityTargetActor.cpp}): started by {@code Wait Target Data}, it follows the player's aim
- * (or does its work on the server), and when it is confirmed it hands back target data; cancelled, it hands
- * back nothing.
+ * ({@code GameplayAbilityTargetActor.cpp}): put up by {@code Wait Target Data}, it follows the player's aim (or
+ * does its work on the server), and when it is confirmed it hands back target data; cancelled, it hands back
+ * nothing.
  *
- * <p>⚠️ <b>A Java object, not an entity</b> (doc 41 §10.5, §17.10.2). Unreal spawns an actor for it because
- * an actor is what Unreal has; ours has no body, no id and nothing to replicate, and its reticle is a prefab
- * on the aiming player's client ({@link WorldReticle}). Subclass it the way a project subclasses Unreal's.
+ * <p><b>A component on a prefab standing in the world by itself</b> ({@link LocalPrefabs}), as Unreal's is an
+ * actor spawned into it: the prefab is the class. The built-in ones ({@link TargetActorClasses}) are Unreal's
+ * native classes; a prefab of your own with one of these at its root is a Blueprint subclass — its defaults in
+ * the Details panel, its look beside it, a script on it for {@code Begin Play} and {@code Tick}. What
+ * {@code Wait Target Data} may set when it spawns one is marked {@link ExposeOnSpawn}, Unreal's pins.
  *
- * <p>The settings a task hands over before it starts ({@code ExposeOnSpawn}) are the setters: where the aim
- * starts ({@link #setStartLocation} — ⚠️ the world's origin until something says otherwise, as Unreal's), which
- * reticle to show and how large, which bodies count, whether to draw its workings.
+ * <p>⚠️ Nothing on another machine sees it: Unreal's replicates only when the class says so, which none of the
+ * shipped ones does, and ours never does.
  */
-public abstract class GameplayAbilityTargetActor {
+public abstract class GameplayAbilityTargetActor extends ESComponent {
 
-    /** Unreal's {@code ShouldProduceTargetDataOnServer}: the server does the targeting, the client only confirms. */
+    /**
+     * The server does the targeting, the aiming player only confirms — Unreal's
+     * {@code ShouldProduceTargetDataOnServer}: a class default, read off the class before one is spawned.
+     */
+    @Configurable(name = "es.target_actor.should_produce_target_data_on_server",
+            tips = "es.target_actor.should_produce_target_data_on_server.tips")
     protected boolean shouldProduceTargetDataOnServer;
+
+    /** Where the aim starts — Unreal's {@code StartLocation}. ⚠️ The world's origin until it is given one, as Unreal's. */
+    @ExposeOnSpawn(name = "es.target_actor.start_location")
     protected TargetingLocation startLocation = TargetingLocation.literal(Vec3.ZERO);
-    @Nullable
-    protected ResourceLocation reticleClass;
-    /** Unreal's {@code FWorldReticleParameters::AOEScale}. */
+
+    /** What to put up where the aim lands — Unreal's {@code ReticleClass}: a prefab with a World Reticle at its root. */
+    @Configurable(name = "es.target_actor.reticle_class", tips = "es.target_actor.reticle_class.tips")
+    @ESAssetRef(ESAssetKinds.PREFAB_ID)
+    @ExposeOnSpawn
+    protected AssetRef reticleClass = AssetRef.EMPTY;
+
+    /** How large the area the reticle marks is — Unreal's {@code ReticleParams.AOEScale}. */
+    @ExposeOnSpawn(name = "es.target_actor.reticle_aoe_scale")
     protected final Vector3f reticleAoeScale = new Vector3f();
-    /** Unreal's {@code Filter}; null keeps every body, as Unreal's empty handle does. */
+
+    /** Which bodies count — Unreal's {@code Filter}; none keeps every one, as Unreal's empty handle does. */
+    @ExposeOnSpawn(name = "es.target_actor.filter")
     @Nullable
     protected TargetDataFilter filter;
+
+    /** Draws its workings — Unreal's {@code bDebug}. */
+    @Configurable(name = "es.target_actor.debug", tips = "es.target_actor.debug.tips")
+    @ExposeOnSpawn
     protected boolean debug;
+
+    /** Unreal's {@code bDestroyOnConfirmation}: set by code, not by a class. */
     protected boolean destroyOnConfirmation = true;
 
     @Nullable
@@ -54,10 +85,6 @@ public abstract class GameplayAbilityTargetActor {
     /** Unreal's {@code PrimaryPC}: the player steering the ability's body, or null for a body nobody steers. */
     @Nullable
     protected Player primaryPC;
-    @Nullable
-    protected Level level;
-    /** Where it stands — Unreal's actor location, which a trace moves to where it aims. */
-    protected Vec3 position = Vec3.ZERO;
 
     private final List<Consumer<TargetDataHandle>> targetDataReady = new ArrayList<>(1);
     private final List<Consumer<TargetDataHandle>> canceled = new ArrayList<>(1);
@@ -70,7 +97,7 @@ public abstract class GameplayAbilityTargetActor {
     private boolean boundRemotely;
     private boolean destroyed;
 
-    // ---- what a task hands over before it starts (Unreal's ExposeOnSpawn) ----
+    // ---- what a spawner may set (ExposeOnSpawn), from Java ----
 
     public void setStartLocation(TargetingLocation location) {
         this.startLocation = location == null ? TargetingLocation.literal(Vec3.ZERO) : location;
@@ -82,8 +109,13 @@ public abstract class GameplayAbilityTargetActor {
 
     /** The prefab to show where it aims, and its area scale — Unreal's {@code ReticleClass} / {@code ReticleParams}. */
     public void setReticle(@Nullable ResourceLocation prefab, Vector3f aoeScale) {
-        this.reticleClass = prefab;
+        this.reticleClass = prefab == null ? AssetRef.EMPTY : AssetRef.of(prefab.toString());
         this.reticleAoeScale.set(aoeScale == null ? new Vector3f() : aoeScale);
+    }
+
+    @Nullable
+    public ResourceLocation reticleClass() {
+        return reticleClass.ref().isEmpty() ? null : ResourceLocation.tryParse(reticleClass.ref());
     }
 
     public void setFilter(@Nullable TargetDataFilter filter) {
@@ -127,19 +159,23 @@ public abstract class GameplayAbilityTargetActor {
         return primaryPC;
     }
 
+    /** Where it stands — its prefab's place, which a trace moves to where it aims. */
     public Vec3 position() {
-        return position;
+        PrefabInstance tree = tree();
+        return tree == null ? Vec3.ZERO : tree.placedPosition();
+    }
+
+    protected void setPosition(Vec3 at) {
+        PrefabInstance tree = tree();
+        if (tree != null) {
+            tree.place(at, tree.placedRotation());
+        }
     }
 
     @Nullable
     public Level level() {
-        return level;
-    }
-
-    /** Where it is put before it starts — Unreal's {@code FinishSpawning} at the ability system's owner. */
-    public void place(Level level, Vec3 at) {
-        this.level = level;
-        this.position = at;
+        PrefabInstance tree = tree();
+        return tree == null ? null : tree.level();
     }
 
     /** Unreal's {@code InitializeTargetActor}: whose player aims it. */
@@ -267,8 +303,26 @@ public abstract class GameplayAbilityTargetActor {
         return true;
     }
 
-    /** Per frame on the aiming client, per tick on the server — Unreal's actor {@code Tick}. */
+    /**
+     * Unreal's actor {@code Tick}: every frame on a client, where the aim is followed (a tick is a twentieth of
+     * a second too slow for a reticle), every tick on the server.
+     */
     public void tick(float deltaSeconds) {
+    }
+
+    @Override
+    public void updateTick(float deltaSeconds) {
+        Level level = level();
+        if (level != null && !level.isClientSide() && !destroyed) {
+            tick(deltaSeconds);
+        }
+    }
+
+    @Override
+    public void updateFrame(float deltaSeconds) {
+        if (!destroyed) {
+            tick(deltaSeconds);
+        }
     }
 
     /** Hears the data this actor produces — Unreal's {@code TargetDataReadyDelegate}. */
@@ -289,12 +343,28 @@ public abstract class GameplayAbilityTargetActor {
         }
     }
 
-    /**
-     * <b>Goes away</b> — Unreal's {@code Destroy} and {@code EndPlay}: the player's buttons and the server's
-     * waits are let go (while bound they would take a confirm meant for anything else), it leaves the ability
-     * system's list of spawned actors, and whatever it showed is taken down. Safe to call twice.
-     */
+    /** <b>Goes away</b> — Unreal's {@code Destroy}: its prefab is taken out of the world. Safe to call twice. */
     public void destroy() {
+        PrefabInstance tree = tree();
+        if (tree != null && tree.isPlaced()) {
+            LocalPrefabs.destroy(tree);
+        } else {
+            endPlay();
+        }
+    }
+
+    /** Unreal's {@code EndPlay}, whichever way the prefab went — destroyed, or taken down with its level. */
+    @Override
+    public void onDestroy() {
+        endPlay();
+    }
+
+    /**
+     * The player's buttons and the server's waits are let go (while bound they would take a confirm meant for
+     * anything else), it leaves the ability system's list of spawned actors, and whatever it showed is taken
+     * down.
+     */
+    private void endPlay() {
         if (destroyed) {
             return;
         }
@@ -312,12 +382,11 @@ public abstract class GameplayAbilityTargetActor {
         if (owningAbility != null) {
             owningAbility.system().forgetSpawnedTargetActor(this);
         }
-        TargetActors.remove(this);
-        onDestroyed();
+        onEndPlay();
     }
 
     /** What a subclass takes down with it — a reticle. */
-    protected void onDestroyed() {
+    protected void onEndPlay() {
     }
 
     public boolean isDestroyed() {

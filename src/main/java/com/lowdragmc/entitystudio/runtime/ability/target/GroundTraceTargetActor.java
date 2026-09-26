@@ -5,6 +5,8 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.debug.DebugDraw;
+import com.lowdragmc.entitystudio.runtime.prefab.ExposeOnSpawn;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -28,6 +30,8 @@ import org.jetbrains.annotations.Nullable;
  */
 public class GroundTraceTargetActor extends TraceTargetActor {
 
+    public static final String TYPE = "ground_trace_target_actor";
+
     /** Unreal's 99999 cm straight down, in blocks. */
     private static final double DOWN = 999.99;
     /** Unreal's one-centimetre pull back off a wall, in blocks. */
@@ -36,8 +40,12 @@ public class GroundTraceTargetActor extends TraceTargetActor {
     private static final int DEBUG_YELLOW = 0xFFFFFF00;
 
     /** How wide the thing to be placed is — Unreal's {@code CollisionRadius}; zero is a point. */
+    @Configurable(name = "es.target_actor.collision_radius", tips = "es.target_actor.collision_radius.tips")
+    @ExposeOnSpawn
     protected float collisionRadius;
     /** How tall — Unreal's {@code CollisionHeight}; a capsule when more than twice the radius. */
+    @Configurable(name = "es.target_actor.collision_height", tips = "es.target_actor.collision_height.tips")
+    @ExposeOnSpawn
     protected float collisionHeight;
 
     @Nullable
@@ -46,7 +54,9 @@ public class GroundTraceTargetActor extends TraceTargetActor {
     private boolean lastTraceWasGood;
     private boolean traced;
 
-    public GroundTraceTargetActor() {
+    @Override
+    public String type() {
+        return TYPE;
     }
 
     public void setCollisionRadius(float radius) {

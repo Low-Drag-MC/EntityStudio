@@ -1,22 +1,29 @@
 package com.lowdragmc.entitystudio.gui.editor.configurator;
 
+import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.runtime.prefab.SpawnParameters;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
  * <b>A prefab, picked from every prefab installed</b> — the row a prefab reference draws (a target actor's
- * reticle class, doc 41 §17.10), where Unreal draws a class picker.
+ * reticle class, a spawning node's class, doc 41 §17.10), where Unreal draws a class picker: the built-ins,
+ * which are the native classes, then the library's.
  *
  * <p>A prefab is an id rather than a library resource (doc 17 §3.1), so there is no resource dialog to open;
  * this searches the installed ids instead, as the preview's chooser does ({@code PreviewRows.prefabRow}) without
@@ -31,9 +38,28 @@ public final class PrefabRefRow {
     }
 
     public static Configurator row(String name, Supplier<String> getter, Consumer<String> setter) {
-        List<String> candidates = new ArrayList<>();
+        return classRow(name, null, getter, setter);
+    }
+
+    /**
+     * Only the prefabs whose template {@code accepts} — Unreal's {@code TSubclassOf}: a target actor class
+     * lists what has a target actor at its root.
+     */
+    public static Configurator classRow(String name, @Nullable Predicate<ESObject> accepts,
+                                        Supplier<String> getter, Consumer<String> setter) {
+        List<ResourceLocation> ids = new ArrayList<>(BuiltInPrefabs.ids());
         for (ResourceLocation id : PrefabLoader.list()) {
-            candidates.add(id.toString());
+            if (!ids.contains(id)) {
+                ids.add(id);
+            }
+        }
+        List<String> candidates = new ArrayList<>();
+        ESAssets assets = ESAssets.installed(true);
+        for (ResourceLocation id : ids) {
+            ESObject template = accepts == null ? null : SpawnParameters.classTemplate(id, assets);
+            if (accepts == null || (template != null && accepts.test(template))) {
+                candidates.add(id.toString());
+            }
         }
         String now = getter.get();
         if (now != null && !now.isEmpty() && !candidates.contains(now)) {

@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.ability.target;
 
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.core.collision.ProfileName;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
@@ -9,8 +10,11 @@ import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.debug.DebugDraw;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.prefab.ExposeOnSpawn;
 import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
@@ -39,14 +43,20 @@ public abstract class TraceTargetActor extends GameplayAbilityTargetActor {
     private static final float DEBUG_END_RADIUS = 0.16f;
 
     /** How far the aim reaches from where it starts — Unreal's {@code MaxRange}. */
+    @Configurable(name = "es.target_actor.max_range", tips = "es.target_actor.max_range.tips")
+    @ExposeOnSpawn
     protected float maxRange = DEFAULT_MAX_RANGE;
     /**
      * What the traces are asked as — Unreal's {@code TraceProfile}. ⚠️ Unreal's default is no profile at
      * all, which makes its trace channel undefined ({@code GetCollisionProfileChannelAndResponseParams}
      * leaves it unset); ours is {@link CollisionProfiles#BLOCK_ALL}: stopped by everything.
      */
-    protected String traceProfile = CollisionProfiles.BLOCK_ALL;
+    @Configurable(name = "es.target_actor.trace_profile", tips = "es.target_actor.trace_profile.tips")
+    @ExposeOnSpawn
+    protected ProfileName traceProfile = ProfileName.of(CollisionProfiles.BLOCK_ALL);
     /** Whether what the camera found may tilt the aim — Unreal's {@code bTraceAffectsAimPitch}. */
+    @Configurable(name = "es.target_actor.trace_affects_aim_pitch", tips = "es.target_actor.trace_affects_aim_pitch.tips")
+    @ExposeOnSpawn
     protected boolean traceAffectsAimPitch = true;
     @Nullable
     protected WorldReticleComponent reticleActor;
@@ -56,7 +66,12 @@ public abstract class TraceTargetActor extends GameplayAbilityTargetActor {
     }
 
     public void setTraceProfile(String profile) {
-        this.traceProfile = profile == null || profile.isEmpty() ? CollisionProfiles.BLOCK_ALL : profile;
+        this.traceProfile = ProfileName.of(profile == null || profile.isEmpty() ? CollisionProfiles.BLOCK_ALL : profile);
+    }
+
+    /** The profile the traces are asked as — none given is {@link CollisionProfiles#BLOCK_ALL}. */
+    protected String traceProfile() {
+        return traceProfile.id().isEmpty() ? CollisionProfiles.BLOCK_ALL : traceProfile.id();
     }
 
     public void setTraceAffectsAimPitch(boolean affects) {
@@ -76,7 +91,7 @@ public abstract class TraceTargetActor extends GameplayAbilityTargetActor {
      * dropped body that blocks still ends the trace, as Unreal's does. Nothing met reads as a miss at the end.
      */
     protected HitResult lineTraceWithFilter(Level level, Vec3 start, Vec3 end, @Nullable Entity ignored) {
-        var query = Collision.trace(level, start, end).byProfile(traceProfile);
+        var query = Collision.trace(level, start, end).byProfile(traceProfile());
         if (ignored != null) {
             query.ignore(ignored);
         }
@@ -85,7 +100,7 @@ public abstract class TraceTargetActor extends GameplayAbilityTargetActor {
 
     /** Unreal's {@code SweepWithFilter}: the same with a shape, whose hits include what it starts inside. */
     protected HitResult sweepWithFilter(Level level, Vec3 start, Vec3 end, EsShape shape, @Nullable Entity ignored) {
-        var query = Collision.sweep(level, shape, Collision.NO_TURN, start, end).byProfile(traceProfile)
+        var query = Collision.sweep(level, shape, Collision.NO_TURN, start, end).byProfile(traceProfile())
                 .findInitialOverlaps(true);
         if (ignored != null) {
             query.ignore(ignored);
@@ -200,12 +215,14 @@ public abstract class TraceTargetActor extends GameplayAbilityTargetActor {
     public void startTargeting(AbilityActivation ability) {
         super.startTargeting(ability);
         sourceActor = ability.system().hostEntity();
-        if (reticleClass != null && level != null && level.isClientSide()) {
-            PrefabInstance spawned = LocalPrefabs.spawn(level, reticleClass, position, new Quaternionf(), null);
-            reticleActor = spawned == null ? null : spawned.root().getComponentInChildren(WorldReticleComponent.class);
+        ResourceLocation reticle = reticleClass();
+        Level level = level();
+        if (reticle != null && level != null && level.isClientSide()) {
+            PrefabInstance spawned = LocalPrefabs.spawn(level, reticle, position(), new Quaternionf(), null);
+            reticleActor = spawned == null ? null : spawned.root().getComponent(WorldReticleComponent.class);
             if (spawned != null && reticleActor == null) {
-                WarnOnce.warn("reticle-class-not-a-reticle:" + reticleClass,
-                        "Reticle class '{}' has no World Reticle component, so it is not a reticle", reticleClass);
+                WarnOnce.warn("reticle-class-not-a-reticle:" + reticle,
+                        "Reticle class '{}' has no World Reticle at its root, so it is not a reticle", reticle);
                 LocalPrefabs.destroy(spawned);
             }
             if (reticleActor != null) {
@@ -223,10 +240,11 @@ public abstract class TraceTargetActor extends GameplayAbilityTargetActor {
         Entity source = sourceActor;
         if (source != null && !isSimulated(source)) {
             HitResult hit = performTrace(source);
-            position = hit.entity() != null || hit.blockPos() != null ? hit.impactPoint() : hit.traceEnd();
+            Vec3 at = hit.entity() != null || hit.blockPos() != null ? hit.impactPoint() : hit.traceEnd();
+            setPosition(at);
             if (debug) {
-                DebugDraw.line(source.level(), source.getBoundingBox().getCenter(), position, DebugDraw.GREEN, false, 0f);
-                DebugDraw.shape(source.level(), EsShape.sphere(DEBUG_END_RADIUS), Collision.NO_TURN, position,
+                DebugDraw.line(source.level(), source.getBoundingBox().getCenter(), at, DebugDraw.GREEN, false, 0f);
+                DebugDraw.shape(source.level(), EsShape.sphere(DEBUG_END_RADIUS), Collision.NO_TURN, at,
                         DebugDraw.GREEN, false, 0f);
             }
         }
@@ -253,7 +271,7 @@ public abstract class TraceTargetActor extends GameplayAbilityTargetActor {
 
     /** Unreal's {@code EndPlay}: the reticle goes with it. */
     @Override
-    protected void onDestroyed() {
+    protected void onEndPlay() {
         if (reticleActor != null) {
             reticleActor.destroy();
             reticleActor = null;

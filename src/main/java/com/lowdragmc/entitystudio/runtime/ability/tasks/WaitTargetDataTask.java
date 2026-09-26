@@ -7,18 +7,25 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilityTask;
 import com.lowdragmc.entitystudio.runtime.ability.GenericReplicatedEvent;
 import com.lowdragmc.entitystudio.runtime.ability.ScopedPredictionWindow;
 import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.target.GameplayAbilityTargetActor;
-import com.lowdragmc.entitystudio.runtime.ability.target.TargetActors;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
+import com.lowdragmc.entitystudio.runtime.prefab.SpawnParameters;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.util.StringRepresentable;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
 
 /**
  * <b>Waits for the player to pick a target</b> — Unreal's {@code UAbilityTask_WaitTargetData}
@@ -65,9 +72,11 @@ public final class WaitTargetDataTask implements AbilityTask {
 
     private final AbilityActivation run;
     private final ConfirmationType confirmationType;
-    /** How to make the actor for {@code Wait Target Data}; null for {@code Wait Target Data Using Actor}. */
+    /** The class {@code Wait Target Data} spawns; null for {@code Wait Target Data Using Actor}. */
     @Nullable
-    private final Supplier<? extends GameplayAbilityTargetActor> targetClass;
+    private final ResourceLocation targetClass;
+    /** What the spawn sets on it — the {@code ExposeOnSpawn} pins ({@link SpawnParameters}). */
+    private final Map<String, ?> spawnValues;
     @Nullable
     private GameplayAbilityTargetActor targetActor;
     private final Consumer<TargetDataHandle> validData;
@@ -78,34 +87,35 @@ public final class WaitTargetDataTask implements AbilityTask {
     private boolean ended;
 
     private WaitTargetDataTask(AbilityActivation run, ConfirmationType confirmationType,
-                               @Nullable Supplier<? extends GameplayAbilityTargetActor> targetClass,
+                               @Nullable ResourceLocation targetClass, Map<String, ?> spawnValues,
                                @Nullable GameplayAbilityTargetActor actor,
                                Consumer<TargetDataHandle> validData, Consumer<TargetDataHandle> cancelled) {
         this.run = run;
         this.confirmationType = confirmationType == null ? ConfirmationType.INSTANT : confirmationType;
         this.targetClass = targetClass;
+        this.spawnValues = spawnValues == null ? Map.of() : spawnValues;
         this.targetActor = actor;
         this.validData = validData;
         this.cancelled = cancelled;
     }
 
     /**
-     * Unreal's {@code WaitTargetData}: makes a target actor of the given kind — {@code targetClass} returns it
-     * with its settings already given (the {@code ExposeOnSpawn} pins) — on every copy that should have one.
+     * Unreal's {@code WaitTargetData}: spawns a target actor of {@code targetClass} — a prefab with one at its
+     * root — on every copy that should have one, with {@code spawnValues} set on it before it is in play.
      */
     public static WaitTargetDataTask waitTargetData(AbilityActivation run, ConfirmationType confirmationType,
-                                                    Supplier<? extends GameplayAbilityTargetActor> targetClass,
+                                                    ResourceLocation targetClass, Map<String, ?> spawnValues,
                                                     Consumer<TargetDataHandle> validData,
                                                     Consumer<TargetDataHandle> cancelled) {
-        return new WaitTargetDataTask(run, confirmationType, targetClass, null, validData, cancelled);
+        return new WaitTargetDataTask(run, confirmationType, targetClass, spawnValues, null, validData, cancelled);
     }
 
-    /** Unreal's {@code WaitTargetDataUsingActor}: an actor already made — taken away again where it should not be up. */
+    /** Unreal's {@code WaitTargetDataUsingActor}: an actor already spawned — taken away again where it should not be up. */
     public static WaitTargetDataTask usingActor(AbilityActivation run, ConfirmationType confirmationType,
                                                 GameplayAbilityTargetActor actor,
                                                 Consumer<TargetDataHandle> validData,
                                                 Consumer<TargetDataHandle> cancelled) {
-        return new WaitTargetDataTask(run, confirmationType, null, actor, validData, cancelled);
+        return new WaitTargetDataTask(run, confirmationType, null, Map.of(), actor, validData, cancelled);
     }
 
     @Nullable
@@ -116,22 +126,25 @@ public final class WaitTargetDataTask implements AbilityTask {
     @Override
     public void activate() {
         if (targetClass != null) {
-            // Unreal's BeginSpawningActor → (the pins) → FinishSpawningActor, in one: the supplier is the pins
-            GameplayAbilityTargetActor made = targetClass.get();
-            if (made == null) {
+            // Unreal's BeginSpawningActor → (the pins) → FinishSpawningActor. Whether to spawn, and whether to wait
+            // on the player, are the class's to say — Unreal reads its CDO — so they are asked before any is made.
+            GameplayAbilityTargetActor classDefaults = classDefaults(targetClass);
+            if (classDefaults == null) {
+                WarnOnce.warn("wait-target-data-class:" + targetClass,
+                        "[es] Wait Target Data's class '{}' is no target actor class here — no prefab of that id "
+                                + "with a target actor at its root — so it waits on nothing", targetClass);
                 endTask();
                 return;
             }
-            boolean spawn = shouldSpawnTargetActor(made);
-            if (spawn) {
-                targetActor = made;
-                initializeTargetActor(made);
+            if (shouldSpawnTargetActor(classDefaults)) {
+                beginSpawningActor(targetClass);
             }
-            registerTargetDataCallbacks(made);
-            if (ended || !spawn) {
+            registerTargetDataCallbacks(classDefaults);
+            GameplayAbilityTargetActor spawned = targetActor;
+            if (ended || spawned == null) {
                 return;
             }
-            finishSpawning(made);
+            finalizeTargetActor(spawned);
             return;
         }
         GameplayAbilityTargetActor given = targetActor;
@@ -145,17 +158,41 @@ public final class WaitTargetDataTask implements AbilityTask {
         }
         if (shouldSpawnTargetActor(given)) {
             initializeTargetActor(given);
-            if (given.level() == null) {
-                // made in Java and never placed: ours has no world until it is put somewhere
-                finishSpawning(given);
-            } else {
-                finalizeTargetActor(given);
-            }
+            finalizeTargetActor(given);
         } else {
             // "We may need a better solution here. We don't know the target actor isn't needed till after it's already been spawned."
             targetActor = null;
             given.destroy();
         }
+    }
+
+    /** The class's own target actor — Unreal's CDO: the prefab's template, never spawned. */
+    @Nullable
+    private GameplayAbilityTargetActor classDefaults(ResourceLocation prefabClass) {
+        Entity avatar = run.system().hostEntity();
+        ESObject template = avatar == null ? null
+                : SpawnParameters.classTemplate(prefabClass, ESAssets.installed(avatar.level().isClientSide()));
+        return template == null ? null : template.getComponent(GameplayAbilityTargetActor.class);
+    }
+
+    /**
+     * Unreal's {@code BeginSpawningActor} and {@code FinishSpawning}: the prefab put up at the ability system's
+     * owner, its spawn values set and {@link #initializeTargetActor} done before it is in play.
+     */
+    private void beginSpawningActor(ResourceLocation prefabClass) {
+        Entity avatar = run.system().hostEntity();
+        if (avatar == null) {
+            return;
+        }
+        Quaternionf facing = new Quaternionf().rotationY(-avatar.getYRot() * Mth.DEG_TO_RAD);
+        LocalPrefabs.spawn(avatar.level(), prefabClass, avatar.position(), facing, tree -> {
+            SpawnParameters.apply(tree, spawnValues);
+            GameplayAbilityTargetActor actor = tree.root().getComponent(GameplayAbilityTargetActor.class);
+            if (actor != null) {
+                targetActor = actor;
+                initializeTargetActor(actor);
+            }
+        });
     }
 
     /**
@@ -174,15 +211,6 @@ public final class WaitTargetDataTask implements AbilityTask {
         unbind.add(actor.onCanceled(this::onTargetDataCancelledCallback));
     }
 
-    /** Unreal's {@code FinishSpawningActor}: placed at the ability system's owner, then {@code FinalizeTargetActor}. */
-    private void finishSpawning(GameplayAbilityTargetActor actor) {
-        Entity avatar = run.system().hostEntity();
-        if (avatar != null) {
-            actor.place(avatar.level(), avatar.position());
-        }
-        finalizeTargetActor(actor);
-    }
-
     /**
      * Unreal's {@code FinalizeTargetActor}: listed on the ability system, started, and — where it produces
      * data — confirmed at once ({@code Instant}) or bound to the player's confirm and cancel ({@code UserConfirmed}).
@@ -191,9 +219,6 @@ public final class WaitTargetDataTask implements AbilityTask {
         AbilitySystemComponent system = run.system();
         system.addSpawnedTargetActor(actor);
         actor.startTargeting(run);
-        if (actor.level() != null) {
-            TargetActors.add(actor);
-        }
         if (actor.shouldProduceTargetData()) {
             if (confirmationType == ConfirmationType.INSTANT) {
                 actor.confirmTargeting();

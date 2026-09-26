@@ -106,6 +106,7 @@ public class EsScriptGraph extends BlueprintGraph {
         EsMotionWarpingNodes.init();
         EsReticleNodes.init();
         EsDelegateNodes.init();
+        EsSpawnNodes.init();
         EsScriptTypeHandles.init();
         EsTagTypeHandles.init();
     }
@@ -143,6 +144,12 @@ public class EsScriptGraph extends BlueprintGraph {
                 }
             }
 
+            @Override
+            public Class<? extends com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModel>
+                    getVariableDeclarationModelType() {
+                return variableDeclarationType();
+            }
+
             /**
              * Before the graph is written out, every node whose pins mirror a declaration on
              * <b>another</b> node writes that declaration down — a caller of a {@code Custom Event}
@@ -156,6 +163,7 @@ public class EsScriptGraph extends BlueprintGraph {
                 EventParams.mirrorCallers(this);
                 EsScriptNodes.mirrorRpcCallers(this);
                 EsMovementNodes.mirrorMoveGraphCallers(this);
+                SpawnClassPins.mirror(this);
                 return super.serializeNBT(provider);
             }
 
@@ -165,6 +173,15 @@ public class EsScriptGraph extends BlueprintGraph {
                 super.deserializeNBT(provider, tag);
             }
         };
+    }
+
+    /**
+     * What a variable of this graph is: the script's own declaration, which carries the {@code Expose on Spawn}
+     * tick — a script's prefab is what gets spawned.
+     */
+    protected Class<? extends com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModel>
+            variableDeclarationType() {
+        return EsScriptVariableDeclarationModel.class;
     }
 
     /**

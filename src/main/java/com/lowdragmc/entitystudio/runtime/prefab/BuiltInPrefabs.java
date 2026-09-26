@@ -4,6 +4,7 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
@@ -50,6 +51,8 @@ public final class BuiltInPrefabs {
         // tree for the mount and a client that had never loaded the class would end up with a mount
         // the server has and it does not.
         HealthBarPrefab.register();
+        // Unreal's native target actor classes (doc 41 §17.10.9): Wait Target Data spawns them on either side
+        com.lowdragmc.entitystudio.runtime.ability.target.TargetActorClasses.register();
     }
 
     /**
@@ -76,5 +79,10 @@ public final class BuiltInPrefabs {
 
     public static synchronized boolean has(@Nullable ResourceLocation id) {
         return id != null && BY_ID.containsKey(id);
+    }
+
+    /** Every built-in, in registration order — what a class picker offers beside the library's prefabs. */
+    public static synchronized List<ResourceLocation> ids() {
+        return List.copyOf(BY_ID.keySet());
     }
 }

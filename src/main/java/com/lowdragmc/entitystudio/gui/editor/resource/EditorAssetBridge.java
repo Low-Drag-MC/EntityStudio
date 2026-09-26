@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerCo
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagQueryConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.MoveGraphRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ObjectRefConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.configurator.PrefabRefRow;
 import com.lowdragmc.entitystudio.gui.editor.configurator.UIRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
@@ -36,6 +37,7 @@ import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
@@ -127,6 +129,12 @@ public final class EditorAssetBridge {
         public Configurator tagQuery(String name, Supplier<String> getter, Consumer<String> setter) {
             return new GameplayTagQueryConfigurator(name, getter, setter, false);
         }
+
+        @Override
+        public Configurator prefabClass(String name, Predicate<ESObject> accepts, Supplier<String> getter,
+                                        Consumer<String> setter) {
+            return PrefabRefRow.classRow(name, accepts, getter, setter);
+        }
     }
 
     /**
@@ -171,8 +179,7 @@ public final class EditorAssetBridge {
                 (ref, document) -> document.toDef(ref), ref -> Icons.FILE);
         AssetPickers.register(ESAssetKinds.CALCULATION, CalculationResource.INSTANCE, ref -> Icons.NODE);
         // a prefab is an id, not a library resource: its row searches the installed ones — see PrefabRefRow
-        AssetPickers.registerRow(ESAssetKinds.PREFAB,
-                com.lowdragmc.entitystudio.gui.editor.configurator.PrefabRefRow::row);
+        AssetPickers.registerRow(ESAssetKinds.PREFAB, PrefabRefRow::row);
     }
 
     private static IGuiTexture materialPreview(String materialName) {

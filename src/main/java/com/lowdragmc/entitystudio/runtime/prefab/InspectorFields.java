@@ -4,6 +4,7 @@ import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
@@ -53,6 +54,15 @@ public final class InspectorFields {
         /** A tag query in its text form, validated as it is typed. */
         default Configurator tagQuery(String name, Supplier<String> getter, Consumer<String> setter) {
             return PLAIN.tagQuery(name, getter, setter);
+        }
+
+        /**
+         * A prefab picked as a <b>class</b> — what a spawning node spawns, Unreal's class pin: the built-ins and the
+         * library's prefabs, those whose template {@code accepts} (Unreal's {@code TSubclassOf}).
+         */
+        default Configurator prefabClass(String name, Predicate<ESObject> accepts, Supplier<String> getter,
+                                         Consumer<String> setter) {
+            return assetRef(name, ESAssetKinds.PREFAB, getter, setter);
         }
     }
 
@@ -145,5 +155,10 @@ public final class InspectorFields {
 
     public static Configurator tagQuery(String name, Supplier<String> getter, Consumer<String> setter) {
         return factory.tagQuery(name, getter, setter);
+    }
+
+    public static Configurator prefabClass(String name, Predicate<ESObject> accepts, Supplier<String> getter,
+                                           Consumer<String> setter) {
+        return factory.prefabClass(name, accepts, getter, setter);
     }
 }

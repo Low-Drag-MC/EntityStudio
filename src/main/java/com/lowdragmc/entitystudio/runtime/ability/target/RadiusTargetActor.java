@@ -7,6 +7,8 @@ import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.OverlapResult;
 import com.lowdragmc.entitystudio.runtime.debug.DebugDraw;
+import com.lowdragmc.entitystudio.runtime.prefab.ExposeOnSpawn;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
@@ -26,13 +28,22 @@ import java.util.List;
  */
 public class RadiusTargetActor extends GameplayAbilityTargetActor {
 
+    public static final String TYPE = "radius_target_actor";
+
     private static final float DEBUG_SECONDS = 2f;
 
     /** Unreal's {@code Radius}, in blocks. */
+    @Configurable(name = "es.target_actor.radius", tips = "es.target_actor.radius.tips")
+    @ExposeOnSpawn
     protected float radius;
 
     public RadiusTargetActor() {
         shouldProduceTargetDataOnServer = true;
+    }
+
+    @Override
+    public String type() {
+        return TYPE;
     }
 
     public void setRadius(float radius) {
@@ -68,7 +79,7 @@ public class RadiusTargetActor extends GameplayAbilityTargetActor {
      * leftovers kept in the order they were found.
      */
     protected List<Entity> performOverlap(Vec3 origin) {
-        Level level = sourceActor == null ? this.level : sourceActor.level();
+        Level level = sourceActor == null ? level() : sourceActor.level();
         List<Entity> hitActors = new ArrayList<>();
         if (level == null || radius <= 0f) {
             return hitActors;
