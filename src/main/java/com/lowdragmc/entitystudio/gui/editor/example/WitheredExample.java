@@ -287,7 +287,8 @@ public final class WitheredExample {
 
     /**
      * <b>The source, importing the root's height as travel</b>
-     * ({@code ImportSettings.extractVerticalRootMotion}) — corrected if it was imported without.
+     * ({@code ImportSettings.extractVerticalRootMotion}, on by default) — corrected if someone
+     * switched it off.
      *
      * <p>Withered's rig has a real {@code Root} above its hips, and five of the blows it plays rise:
      * measured in the file's units, the heavies {@code attacka1}, {@code skills1} and {@code skills3}

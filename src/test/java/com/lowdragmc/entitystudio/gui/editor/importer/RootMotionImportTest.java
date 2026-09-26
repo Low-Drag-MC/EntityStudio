@@ -135,10 +135,19 @@ class RootMotionImportTest {
         return importWith(extract, 0f);
     }
 
+    /** The horizontal split — the height left in the pose — which is what most of this file is about. */
     private ImportResult importWith(boolean extract, float restYaw) throws IOException {
         // no bake (keeps the math readable) and no loop: a looping clip sampled at exactly
         // its duration wraps back to key 0, which would silently read as "no travel"
-        return importWith(new ImportSettings(1f, false, true, false, extract, 0f), restYaw);
+        return importWith(new ImportSettings(1f, false, true, false, extract, 0f)
+                .withVerticalRootMotion(false), restYaw);
+    }
+
+    /** The default split: the height lifted as well. */
+    private ImportResult lifted() throws IOException {
+        ImportSettings settings = new ImportSettings(1f, false, true, false, true, 0f);
+        assertTrue(settings.extractVerticalRootMotion(), "the height is lifted unless a source says not");
+        return importWith(settings, 0f);
     }
 
     private ImportResult importWith(ImportSettings settings, float restYaw) throws IOException {
@@ -148,18 +157,16 @@ class RootMotionImportTest {
     }
 
     /**
-     * ⭐ <b>With the height lifted as well</b> ({@code extractVerticalRootMotion}): the curve climbs
-     * with the root and the pose stays at the height it started from — Unreal's split, the one a body
-     * that is to rise with its animation needs.
+     * ⭐ <b>By default the height is lifted as well</b> ({@code extractVerticalRootMotion}): the curve
+     * climbs with the root and the pose stays at the height it started from — the root bone an
+     * Unreal rig stands on, made at import, which a body that is to rise with its animation needs.
      */
     @Test
     void liftingTheHeightMovesTheClimbFromThePoseToTheCurve() throws IOException {
-        ImportResult result = importWith(new ImportSettings(1f, false, true, false, true, 0f)
-                .withVerticalRootMotion(true), 0f);
+        ImportResult result = lifted();
         Clip clip = result.clips().get(0);
         RootMotionTrack motion = clip.rootMotion();
         assertNotNull(motion);
-        assertTrue(motion.carriesVertical(), "a curve that climbs says so");
         int root = result.skeleton().indexOf("Root");
 
         for (float t = 0f; t <= 1f; t += 0.25f) {
@@ -169,8 +176,9 @@ class RootMotionImportTest {
             assertEquals(0f, poseAt(result, clip, t).ty(root), EPS,
                     "and the pose stays at the height it started from at t=" + t);
         }
-        assertFalse(importWith(true).clips().get(0).rootMotion().carriesVertical(),
-                "the same file lifted horizontally only has a level curve");
+        RootMotionTrack level = importWith(true).clips().get(0).rootMotion();
+        assertEquals(level.startHeight(), level.samplePosition(1f, new Vector3f()).y, EPS,
+                "asked not to, the same file's curve stays level");
     }
 
     /**
@@ -183,8 +191,7 @@ class RootMotionImportTest {
     void putBackInThePoseEitherSplitIsTheOriginal() throws IOException {
         ImportResult untouched = importWith(false);
         ImportResult level = importWith(true);
-        ImportResult lifted = importWith(new ImportSettings(1f, false, true, false, true, 0f)
-                .withVerticalRootMotion(true), 0f);
+        ImportResult lifted = lifted();
         int root = untouched.skeleton().indexOf("Root");
 
         for (float t = 0f; t <= 1f; t += 0.25f) {
@@ -200,22 +207,6 @@ class RootMotionImportTest {
                 assertEquals(original.tz(root), pose.tz(root), EPS, which);
             }
         }
-    }
-
-    /**
-     * ⚠️ Every source imported before the option existed has a cache stamped with its settings' hash
-     * — the six-field record's. Those must still match, or the first run after the update re-imports
-     * every model in the library.
-     */
-    @Test
-    void theOldSettingsHashAsTheyDidBeforeTheHeightOption() {
-        record Before(float scale, boolean rotateY180, boolean importAnimations, boolean defaultLoop,
-                      boolean extractRootMotion, float fitHeight) {
-        }
-        ImportSettings settings = new ImportSettings(0.5f, true, true, false, true, 1.8f);
-        assertEquals(new Before(0.5f, true, true, false, true, 1.8f).hashCode(), settings.hashCode());
-        assertNotEquals(settings.hashCode(), settings.withVerticalRootMotion(true).hashCode(),
-                "and turning it on is a different import");
     }
 
     /** The root joint's pose at clip time {@code t}, as the animation would drive it. */

@@ -751,7 +751,7 @@
   "es.import.extract_root_motion": "Extract Root Motion",
   "es.import.extract_root_motion.tips": "Lift the root joint's horizontal travel and yaw out of each clip into a root motion curve. What happens to it afterwards is the blueprint's Root Motion Mode.",
   "es.import.extract_vertical_root_motion": "Extract Vertical Root Motion",
-  "es.import.extract_vertical_root_motion.tips": "Lift the root's height as well, so a clip that rises carries the body up rather than only the mesh, as Unreal's root motion does. Turn it on for a rig with a dedicated root bone above the hips; leave it off for one whose root motion joint is the hips, where the height is the walk's bob. Whether a body follows the height is its movement mode's call: flying follows it, walking and falling leave it to the floor and to gravity.",
+  "es.import.extract_vertical_root_motion.tips": "Lift the root's height as well, so a clip that rises carries the body up rather than only the mesh, as Unreal's root motion does. On by default. Turn it off to leave the height in the pose: a montage played on the ground then keeps its crouches and hops in the mesh, and one that rises leaves the body behind. Whether a body follows the height is its movement mode's call: flying follows it, walking puts the body back on its floor, falling leaves it to gravity.",
   "es.player_input.maintain_last_orientation": "Finish Turns",
   "es.player_input.maintain_last_orientation.tips": "Releasing the stick mid-turn lets the body finish turning instead of stopping at whatever angle it had reached. Unreal's bMaintainLastInputOrientation (off by default there).",
   "entitystudio.prefab.bad_name": "That name cannot be a prefab",
@@ -790,6 +790,8 @@
   "es.movement.handle_jump.tips": "Jump when the jump goes down and the body stands on something. Off for a body whose jump something else decides.",
   "es.movement.air_jumps": "Air Jumps",
   "es.movement.air_jumps.tips": "Jumps in the air before the body stands again. 0 is vanilla's none; 1 is a double jump.",
+  "es.movement.floor_sweep_distance": "Floor Sweep Distance",
+  "es.movement.floor_sweep_distance.tips": "How far below a walking body its floor is looked for after every move, in blocks (Unreal's Floor Sweep Distance). A floor within it is where the body is put back, which is what keeps an animation's root motion height from lifting a walking body; none within it, and the body is in the air.",
   "es.movement.stop_threshold": "Stop Threshold",
   "es.movement.stop_threshold.tips": "Speed below which the body is snapped to a stop. Without it, braking approaches zero and never arrives, and a millimetre of drift is what a locomotion blend reads as walking.",
   "es.movement.turn.heading_rate": "Heading Rate",
@@ -3498,7 +3500,7 @@
   "kg.node.es_teleport_body.in.destination": "Where to, in world space.",
   "kg.node.es_teleport_body.in.yaw": "Which way to face afterwards, in degrees. Only used when Keep Facing is off.",
   "kg.node.es_teleport_body.in.keepFacing": "On: leave the body facing where it was. Off: turn it to Yaw.",
-  "kg.node.es_teleport_body.out.queued": "Whether it was queued. False on a client, or on a body with no mover.",
+  "kg.node.es_teleport_body.out.queued": "Whether it was queued. False on a copy of the body that does not simulate it (another player's, on this client), or on a body with no mover.",
 
   "es_set_allow_turn_during_root_motion": "Set Allow Turn During Root Motion",
   "kg.node.es_set_allow_turn_during_root_motion.tooltip": "Whether this body may keep being turned while an animation carries it - Unreal's bAllowPhysicsRotationDuringAnimRootMotion, which is BlueprintReadWrite there and is set from a graph exactly like this.",
@@ -3530,7 +3532,7 @@
   "kg.node.es_jump_impulse.desc.3": "WARNING: on its own this does nothing to a body standing on the ground. It sets the vertical speed and does not change the movement mode, and a walking mode zeroes that speed on the same tick. Use it on a body that is already airborne - a double jump, an updraft, a bounce. To launch one off the ground, use Apply Velocity with Force Mode naming the falling mode.",
   "kg.node.es_jump_impulse.in.target": "Whose. Unwired: the target of the hit this run is answering, or - outside a hit - this script's own body.",
   "kg.node.es_jump_impulse.in.upwardsSpeed": "Blocks per second, up.",
-  "kg.node.es_jump_impulse.out.queued": "Whether it was queued. False on a client, or on a body with no mover.",
+  "kg.node.es_jump_impulse.out.queued": "Whether it was queued. False on a copy of the body that does not simulate it (another player's, on this client), or on a body with no mover.",
 
   "es_apply_velocity": "Apply Velocity",
   "kg.node.es_apply_velocity.tooltip": "An impulse, optionally after forcing a movement mode. An instant movement effect - Unreal's FApplyVelocityEffect, and the answer to 'where is Add Impulse'.",
@@ -3540,7 +3542,7 @@
   "kg.node.es_apply_velocity.in.velocity": "Blocks per second, world space.",
   "kg.node.es_apply_velocity.in.additive": "On: add to what the body already has. Off: replace it.",
   "kg.node.es_apply_velocity.in.forceMode": "A movement mode id to switch to before applying, or blank to leave the mode alone. Usually the falling mode, for a launch.",
-  "kg.node.es_apply_velocity.out.queued": "Whether it was queued. False on a client, or on a body with no mover.",
+  "kg.node.es_apply_velocity.out.queued": "Whether it was queued. False on a copy of the body that does not simulate it (another player's, on this client), or on a body with no mover.",
 
   "es_queue_next_mode": "Queue Next Mode",
   "kg.node.es_queue_next_mode.tooltip": "Puts a body in a movement mode on its next tick - Unreal's QueueNextMode.",
@@ -3550,7 +3552,7 @@
   "kg.node.es_queue_next_mode.in.target": "Whose. Unwired: the target of the hit this run is answering, or - outside a hit - this script's own body.",
   "kg.node.es_queue_next_mode.in.mode": "The movement mode id - falling, flying, or any other mode the body has. Blank does nothing.",
   "kg.node.es_queue_next_mode.in.reenter": "On: enter it again even if the body is already in it, running the mode's enter again.",
-  "kg.node.es_queue_next_mode.out.queued": "Whether it was queued. False on a client, on a body with no mover, or with no mode named.",
+  "kg.node.es_queue_next_mode.out.queued": "Whether it was queued. False on a copy of the body that does not simulate it (another player's, on this client), on a body with no mover, or with no mode named.",
 
   "es_cancel_movement_effects": "Cancel Movement Effects",
   "kg.node.es_cancel_movement_effects.tooltip": "Ends every layered move a body is under: a parry that cancels a knock-up, a cleanse, a landing that cuts a dash short.",

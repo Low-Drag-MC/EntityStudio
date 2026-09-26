@@ -122,21 +122,12 @@ public class WalkingMode implements MovementMode {
     }
 
     /**
-     * Unreal's walking carries {@code Mover.IsOnGround} ({@code WalkingMode.cpp:24}) — and here
-     * {@link MoverTags#SKIP_VERTICAL_ANIM_ROOT_MOTION} too, which Unreal's does not.
-     *
-     * <p>⚠️ <b>The same result, reached from the other side.</b> Unreal's walking takes a montage's
-     * height and then puts the body back on the floor after every move — the floor check pulls it
-     * down from anywhere within {@code FloorSweepDistance} ({@code WalkingMode.cpp:267-271}) — so
-     * on the ground root motion's height does nothing and a body that is to rise is put in flying.
-     * This walking stays on the floor by proposing a small fall every tick and reading the sweep's
-     * ground contact (see {@code generateMove}); a montage overriding the height with its own
-     * would take that away, and the body would drop into falling and land again every tick. The
-     * tag says "leave the height to the mode", which is what Unreal's floor check amounts to.
+     * Unreal's walking carries {@code Mover.IsOnGround} ({@code WalkingMode.cpp:24}). It takes a
+     * root motion montage's height and puts the body back on its floor after the move
+     * ({@link #putBackOnTheFloor}), so a body that is to rise with its animation is put in flying.
      */
     @Configurable(name = "es.movement.mode.gameplay_tags", tips = "es.movement.mode.gameplay_tags.tips")
-    public GameplayTagContainer gameplayTags = new GameplayTagContainer(List.of(
-            MoverTags.IS_ON_GROUND, MoverTags.SKIP_VERTICAL_ANIM_ROOT_MOTION));
+    public GameplayTagContainer gameplayTags = new GameplayTagContainer(List.of(MoverTags.IS_ON_GROUND));
 
     @Override
     public GameplayTagContainer gameplayTags() {
@@ -271,6 +262,9 @@ public class WalkingMode implements MovementMode {
         }
         MovementUtils.stopAtCeiling(state.velocity, scratch.verticalCollision);
 
+        if (!scratch.onGround) {
+            putBackOnTheFloor(settings, executor, scratch);
+        }
         if (scratch.onGround) {
             legs.land(1f);
             state.velocity.y = 0f;
@@ -293,5 +287,34 @@ public class WalkingMode implements MovementMode {
             state.velocity.add(MovementUtils.worldToLocal(env.up, new org.joml.Vector3f(env.baseVelocity)));
         }
         proposed.requestMode(settings.airMode(), 0f);
+    }
+
+    /**
+     * <b>A move that did not end on the floor looks for it</b>, and a floor within
+     * {@code floorSweepDistance} is where the body is put back — Unreal's walking after every move:
+     * {@code FindFloor}, then {@code TryMoveToAdjustHeightAboveFloor} when it found a walkable one
+     * ({@code WalkingMode.cpp:265-272}), and the air mode when it did not.
+     *
+     * <p>The move itself presses down a little every tick ({@link #generateMove}), so on a floor it
+     * ends standing and this is not asked. It is asked when something else wrote the height — a
+     * root motion montage, which overrides the whole velocity and rises or holds level with its
+     * animation, is what keeps a walking body on the ground there — and at a step down no deeper than
+     * the sweep distance, which the body is put down onto rather than falling.
+     */
+    private static void putBackOnTheFloor(SharedSettings settings, MoveExecutor executor,
+                                          MoveExecutor.SweepResult scratch) {
+        CharacterMovementSettings character = settings.characterMovement();
+        if (character == null || character.floorSweepDistance <= 0f) {
+            return;
+        }
+        float below = executor.floorBelow(character.floorSweepDistance);
+        if (below > character.floorSweepDistance) {
+            return;
+        }
+        MoveExecutor.SweepResult down = new MoveExecutor.SweepResult();
+        executor.sweep(new org.joml.Vector3f(0f, -below - 1e-4f, 0f), down);
+        scratch.moved.add(down.moved);
+        scratch.onGround = down.onGround;
+        scratch.verticalCollision |= down.verticalCollision;
     }
 }

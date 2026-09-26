@@ -38,16 +38,12 @@ class MoverTagsTest {
         return tags;
     }
 
-    /**
-     * Unreal's modes carry these from their constructors; the two we add carry ours. ⚠️ Walking
-     * skips root motion's height as well, which Unreal's does not: its floor sweep puts the body back
-     * on the floor after every move, ours holds it there with a push down that the height would undo.
-     */
+    /** Unreal's modes carry these from their constructors; the two we add carry ours. */
     @Test
     void eachShippedModeCarriesUnrealsTags() {
         ModeTable table = Worlds.characterTable();
-        assertEquals(GameplayTagContainer.of(MoverTags.IS_ON_GROUND, MoverTags.SKIP_VERTICAL_ANIM_ROOT_MOTION),
-                table.get(MovementModes.WALKING).gameplayTags(), "WalkingMode.cpp:24, and the skip");
+        assertEquals(GameplayTagContainer.of(MoverTags.IS_ON_GROUND),
+                table.get(MovementModes.WALKING).gameplayTags(), "WalkingMode.cpp:24");
         assertEquals(GameplayTagContainer.of(MoverTags.IS_IN_AIR, MoverTags.IS_FALLING,
                         MoverTags.SKIP_VERTICAL_ANIM_ROOT_MOTION),
                 table.get(MovementModes.FALLING).gameplayTags(), "FallingMode.cpp:30-32");

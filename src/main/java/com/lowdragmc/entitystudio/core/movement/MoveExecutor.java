@@ -40,6 +40,24 @@ public interface MoveExecutor {
         sweep(delta, out);
     }
 
+    /**
+     * <b>How far below the body its floor is</b>, looking no further than {@code maxDistance} —
+     * Unreal's {@code UFloorQueryUtils::FindFloor}: a question, which moves nothing.
+     *
+     * @return the distance down to what the body would stand on, or
+     *         {@link Float#POSITIVE_INFINITY} when there is nothing within reach — which is also the
+     *         answer of an executor that cannot look, so a body it moves leaves its floor as it
+     *         always did
+     */
+    default float floorBelow(float maxDistance) {
+        return Float.POSITIVE_INFINITY;
+    }
+
+    /** The same, down a body's own up — see {@link #sweep(Vector3f, org.joml.Vector3fc, SweepResult)}. */
+    default float floorBelow(float maxDistance, org.joml.Vector3fc up) {
+        return floorBelow(maxDistance);
+    }
+
     /** What a {@link #sweep} did — the world's answer, not the request. */
     final class SweepResult {
         /** What actually moved. Differs from the request when something was in the way. */

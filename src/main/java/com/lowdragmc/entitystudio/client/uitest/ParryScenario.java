@@ -231,7 +231,15 @@ public class ParryScenario implements UIScenario {
             g.timeoutMs(15_000).waitUntilServer("and the counter lands on the withered", sc -> {
                 List<String> heard = sc.get(HEARD);
                 float before = sc.get(HEALTH);
-                sc.log("heard " + heard + "; health " + sc.player().getHealth() + " from " + before);
+                Entity guard = entity(sc, GUARD);
+                var guardMover = guard == null ? null
+                        : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(guard);
+                var playerMover = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(sc.player());
+                sc.log("heard " + heard + "; health " + sc.player().getHealth() + " from " + before
+                        + "; guard " + (guard == null ? "?" : String.format("%.2f away, y %.2f, mode %s",
+                        guard.distanceTo(sc.player()), guard.getY(), guardMover == null ? "none" : guardMover.modeId()))
+                        + "; withered y " + String.format("%.2f", sc.player().getY()) + " mode "
+                        + (playerMover == null ? "none" : playerMover.modeId()));
                 return heard.stream().anyMatch(line -> line.startsWith("withered took " + GuardExample.COUNTER))
                         && sc.player().getHealth() < before - 0.01f;
             });

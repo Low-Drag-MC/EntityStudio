@@ -118,8 +118,11 @@ public class SourceModelResource extends Resource<SourceModel> {
                             settings.contains("fitHeight")
                                     ? settings.getFloat("fitHeight")
                                     : ImportSettings.DEFAULT.fitHeight(),
-                            // absent is off, which is what every source saved before it did
-                            settings.getBoolean("extractVerticalRootMotion")));
+                            // absent is the default, on: a source saved before the option is
+                            // re-imported with its height lifted, as a new one would be
+                            !settings.contains("extractVerticalRootMotion")
+                                    ? ImportSettings.DEFAULT.extractVerticalRootMotion()
+                                    : settings.getBoolean("extractVerticalRootMotion")));
         }
         return SourceModel.create("missing.glb");
     }

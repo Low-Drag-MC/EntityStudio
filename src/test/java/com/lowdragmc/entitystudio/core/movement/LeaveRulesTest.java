@@ -68,6 +68,50 @@ class LeaveRulesTest {
                 pressingForward(), new MoveEnv(), Worlds.NOWHERE, "a walker with nothing under it");
     }
 
+    /** A floor {@code below} blocks under the body, which it can sink to and be asked about. */
+    private static final class Ledge implements MoveExecutor {
+        float below;
+
+        Ledge(float below) {
+            this.below = below;
+        }
+
+        @Override
+        public void sweep(org.joml.Vector3f delta, SweepResult out) {
+            out.reset();
+            float dy = Math.max(delta.y, -below);
+            out.moved.set(delta.x, dy, delta.z);
+            below += dy;
+            out.verticalCollision = dy > delta.y;
+            out.onGround = out.verticalCollision && delta.y < 0f;
+        }
+
+        @Override
+        public float floorBelow(float maxDistance) {
+            return below <= maxDistance ? below : Float.POSITIVE_INFINITY;
+        }
+    }
+
+    /**
+     * ⭐ <b>Walking off a step no deeper than the floor sweep distance walks down it</b> — Unreal's
+     * walking puts the body on the floor its check finds within {@code FloorSweepDistance}
+     * ({@code WalkingMode.cpp:265-283}); a deeper one is a fall.
+     */
+    @Test
+    void aStepWithinTheFloorSweepIsWalkedDownAndADeeperOneFallen() {
+        float sweep = SharedSettings.defaults().characterMovement().floorSweepDistance;
+        MoveState shallow = Worlds.in(MovementModes.WALKING);
+        Ledge step = new Ledge(sweep * 0.5f);
+        Worlds.run(shallow, pressingForward(), new MoveEnv(), Worlds.characterTable(), step, 1);
+        assertEquals(MovementModes.WALKING, shallow.modeId, "down a step of half the sweep distance");
+        assertEquals(0f, step.below, 1e-3f, "and standing on it");
+
+        MoveState deep = Worlds.in(MovementModes.WALKING);
+        Ledge drop = new Ledge(sweep * 2f);
+        Worlds.run(deep, pressingForward(), new MoveEnv(), Worlds.characterTable(), drop, 1);
+        assertEquals(MovementModes.FALLING, deep.modeId, "off one twice as deep");
+    }
+
     /** Flight is the game mode's to give: without it, holding space is not a climb. */
     @Test
     void flyingWithoutLeaveToFlyFalls() {

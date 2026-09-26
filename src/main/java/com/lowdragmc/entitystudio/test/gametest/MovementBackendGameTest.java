@@ -97,6 +97,33 @@ public final class MovementBackendGameTest {
     }
 
     /**
+     * ⭐ <b>The floor check asks the world and moves nothing</b> — Unreal's {@code FindFloor}, which
+     * walking puts a body back on its floor with. Standing, the floor is right there; lifted a little,
+     * it is that far down; lifted past the reach, there is none.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theFloorCheckFindsTheFloorWithoutMovingTheBody(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
+        for (int i = 0; i < 6; i++) {
+            ESGameTestHelpers.tick(entity);
+        }
+        EntityMovementTarget target = new EntityMovementTarget(entity);
+        double standing = entity.getY();
+        assertEq(helper, "standing, the floor is under its feet", 0f, target.floorBelow(0.4f), 1e-3f);
+
+        entity.setPos(entity.getX(), standing + 0.25, entity.getZ());
+        assertEq(helper, "a quarter of a block up, it is that far down", 0.25f, target.floorBelow(0.4f), 1e-3f);
+        assertEq(helper, "and asking did not move the body", standing + 0.25, entity.getY(), 1e-9);
+
+        entity.setPos(entity.getX(), standing + 0.6, entity.getZ());
+        assertTrue(helper, "out of reach, there is none",
+                target.floorBelow(0.4f) == Float.POSITIVE_INFINITY);
+        entity.discard();
+        helper.succeed();
+    }
+
+    /**
      * The intent for tick {@code i} of a run.
      *
      * <p>Deliberately not constant. A replay of "hold W for twenty ticks" reproduces itself even if

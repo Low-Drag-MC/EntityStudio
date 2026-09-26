@@ -137,6 +137,17 @@ public final class ImpactRecorder implements MoveExecutor {
         }
     }
 
+    /** A question, not a move: nothing to record. */
+    @Override
+    public float floorBelow(float maxDistance) {
+        return delegate == null ? Float.POSITIVE_INFINITY : delegate.floorBelow(maxDistance);
+    }
+
+    @Override
+    public float floorBelow(float maxDistance, org.joml.Vector3fc up) {
+        return delegate == null ? Float.POSITIVE_INFINITY : delegate.floorBelow(maxDistance, up);
+    }
+
     /** @return whether this sweep is the tick's worst impact so far, and was kept */
     private boolean record(Vector3f delta, Vector3f moved, SweepResult out) {
         if (!out.horizontalCollision && !out.verticalCollision) {

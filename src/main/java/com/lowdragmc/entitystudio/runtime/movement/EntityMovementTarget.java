@@ -181,6 +181,37 @@ public final class EntityMovementTarget implements IMovementTarget {
         return com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(up, local);
     }
 
+    @Override
+    public float floorBelow(float maxDistance) {
+        return floorBelow(maxDistance, com.lowdragmc.entitystudio.core.movement.MovementUtils.WORLD_UP);
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>The body's box swept down its up against what {@link #sweep} collides with, and not moved:
+     * the same obstacles and the same mover, asked for the answer only.
+     */
+    @Override
+    public float floorBelow(float maxDistance, org.joml.Vector3fc up) {
+        if (entity.noPhysics || maxDistance <= 0f) {
+            return Float.POSITIVE_INFINITY;
+        }
+        var frame = com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToGravity(up,
+                new org.joml.Quaternionf());
+        var box = new com.lowdragmc.entitystudio.core.movement.sweep.OrientedBox().standing(0, 0, 0, frame,
+                entity.getBbWidth() * 0.5, entity.getBbHeight() * 0.5);
+        Vector3f down = new Vector3f(up).mul(-maxDistance);
+        collectObstacles(box, down, 0.0, entity.getX(), entity.getY(), entity.getZ());
+        var result = RESULT.get();
+        com.lowdragmc.entitystudio.core.movement.sweep.OrientedMover.move(box, OBSTACLES.get(),
+                down.x, down.y, down.z, 0.0, false, result);
+        if (!result.onGround) {
+            return Float.POSITIVE_INFINITY;
+        }
+        return (float) -(result.mx * up.x() + result.my * up.y() + result.mz * up.z());
+    }
+
     /**
      * Whether nothing is under the feet, moved {@code (x, z)} across, for {@code distance} down the
      * body's down — {@code Player.canFallAtLeast}, with the body's footprint and its down.

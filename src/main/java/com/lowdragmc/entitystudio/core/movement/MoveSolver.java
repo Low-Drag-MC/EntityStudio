@@ -594,6 +594,11 @@ public final class MoveSolver {
             inner.sweep(MovementUtils.localToWorld(up, world.set(delta)), up, out);
             MovementUtils.worldToLocal(up, out.moved);
         }
+
+        @Override
+        public float floorBelow(float maxDistance) {
+            return inner.floorBelow(maxDistance, up);
+        }
     }
 
     /**

@@ -993,7 +993,11 @@ public class SwordCharacterScenario implements UIScenario {
                 return heavy != null && SwordCharacterExample.FINISHER_SECTION.equals(heavy.currentSection());
             });
             g.timeoutMs(10_000).waitUntil("the finisher's damage window opened on the server", ctx -> {
-                ctx.log("server windows " + serverWindows);
+                Integer pigId = ctx.get(LAUNCH_PIG);
+                var pigNow = pigId == null || ctx.level() == null ? null : ctx.level().getEntity(pigId);
+                ctx.log("server windows " + serverWindows + "; pig " + (pigNow == null || ctx.mc().player == null ? "?"
+                        : String.format("%.2f away, health %.1f", pigNow.distanceTo(ctx.mc().player),
+                        ((net.minecraft.world.entity.LivingEntity) pigNow).getHealth())));
                 return serverWindows.contains(CharacterExample.DAMAGE_WINDOW + "@"
                         + SwordCharacterExample.FINISHER_SECTION);
             });
@@ -1010,7 +1014,15 @@ public class SwordCharacterScenario implements UIScenario {
                     return false;
                 }
                 double up = pig.getY() - ctx.<Double>get(LAUNCH_PIG_Y);
-                ctx.log("the pig is " + up + " above where it stood");
+                var server = ctx.mc().getSingleplayerServer();
+                var serverPig = server == null ? null : server.overworld().getEntity(id);
+                ctx.log("the pig is " + up + " above where it stood; health "
+                        + (pig instanceof net.minecraft.world.entity.LivingEntity living ? living.getHealth() : -1)
+                        + ", lent " + (serverPig != null
+                        && com.lowdragmc.entitystudio.runtime.movement.TemporaryMovers.isLent(serverPig))
+                        + ", server mode " + (serverPig == null ? "?" : String.valueOf(
+                        com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(serverPig) == null ? "none"
+                                : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(serverPig).modeId())));
                 return up > 1.0;
             });
             g.server("read what is carrying it", sc -> {

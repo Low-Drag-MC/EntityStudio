@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ExprEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.GetVariableEditorNodes;
@@ -199,6 +200,10 @@ public final class KnockUpExample {
 
         NodeModel proposal = GraphAuthoring.require(model, MoveResultEditorNodes.Proposed.class);
         GraphAuthoring.wire(model, together, "out", proposal, "velocity");
+        // ---- into the air as it starts, as Unreal's JumpTo does (BasicLayeredMoves.cpp:299):
+        // walking puts a body that rose less than its floor sweep back on the floor after every
+        // move, so an arc that begins on the ground would never leave it ----
+        GraphAuthoring.setOption(proposal, "mode", MovementModes.FALLING);
 
         // ---- and nothing at all when the height is zero ----
         //

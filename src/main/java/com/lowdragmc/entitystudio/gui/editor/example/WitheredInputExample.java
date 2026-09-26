@@ -491,19 +491,22 @@ public final class WitheredInputExample {
      * to gravity, so a body that is to go up with its animation is put in flying for it.
      *
      * <pre>
-     * On Montage Started(Heavy)  ─► Switch Has Authority ─► Queue Next Mode(flying)
-     * On Montage Ended(Heavy)    ─► Switch Has Authority ─► Branch(Heavy or Skills still playing?)
-     *                                                          no ─► Queue Next Mode(falling)
+     * On Montage Started(Heavy)  ─► Queue Next Mode(flying)
+     * On Montage Ended(Heavy)    ─► Branch(Heavy or Skills still playing?)
+     *                                  no ─► Queue Next Mode(falling)
      * (and the same pair for Skills)
      * </pre>
      *
-     * <p>The height itself is in the clips because {@code WitheredExample.liftingHeight} imports the
-     * source with vertical root motion; a blow among them that stays level stays level in flight.
-     * Played by the ability layer ({@code WitheredGasExample}) they fly as well: these hear the
-     * montage player, not whoever asked it to play.
+     * <p>The height itself is in the clips because the source is imported with vertical root motion
+     * ({@code WitheredExample.liftingHeight}); a blow among them that stays level stays level in
+     * flight. Played by the ability layer ({@code WitheredGasExample}) they fly as well: these hear
+     * the montage player, not whoever asked it to play.
      *
-     * <p>⚠️ <b>The server's alone</b>, like the recoil above: a mode change is an instant effect,
-     * which each end queues for itself and the server's is the one the others are corrected to.
+     * <p>⭐ <b>On both ends</b>, as Unreal's {@code QueueNextMode} is called: the owner plays the
+     * montage it predicts and the server the one it was told to, each hears its own start and end,
+     * and each queues the mode change for its own simulation — so the owner flies on the tick it
+     * attacks rather than when the server's correction arrives. Anybody else's copy is refused by
+     * its mover and follows the server.
      *
      * <p>⚠️⚠️ <b>Ended asks whether another flying montage is playing before it lands the body.</b> A
      * skill cutting a heavy starts before the heavy ends — the heavy blends out first — so the heavy's
@@ -516,26 +519,21 @@ public final class WitheredInputExample {
         for (String montage : List.of(heavyMontage, skillsMontage)) {
             NodeModel started = addNode(model, EsMontageNodes.OnMontageStarted.class, new Vector2f(0, row));
             setOption(started, "filter", montage);
-            NodeModel side = addNode(model, EsScriptNodes.SwitchHasAuthority.class, new Vector2f(300, row));
-            wire(model, started, "next", side, "trigger");
-            NodeModel fly = addNode(model, EsMovementNodes.QueueNextMode.class, new Vector2f(560, row));
+            NodeModel fly = addNode(model, EsMovementNodes.QueueNextMode.class, new Vector2f(300, row));
             setInputConstant(fly, "mode", MovementModes.FLYING);
-            wire(model, side, "authority", fly, "trigger");
+            wire(model, started, "next", fly, "trigger");
 
             NodeModel ended = addNode(model, EsMontageNodes.OnMontageEnded.class, new Vector2f(0, row + 200));
             setOption(ended, "filter", montage);
-            NodeModel endSide = addNode(model, EsScriptNodes.SwitchHasAuthority.class,
-                    new Vector2f(300, row + 200));
-            wire(model, ended, "next", endSide, "trigger");
             NodeModel heavyPlaying = InputExample.montageNode(model, EsMontageNodes.MontageIsPlaying.class,
-                    heavyMontage, 300, row + 360);
+                    heavyMontage, 0, row + 360);
             NodeModel skillsPlaying = InputExample.montageNode(model, EsMontageNodes.MontageIsPlaying.class,
-                    skillsMontage, 300, row + 460);
-            NodeModel either = addNode(model, OrNode.class, new Vector2f(560, row + 400));
+                    skillsMontage, 0, row + 460);
+            NodeModel either = addNode(model, OrNode.class, new Vector2f(300, row + 400));
             wire(model, heavyPlaying, "playing", either, "in1");
             wire(model, skillsPlaying, "playing", either, "in2");
-            NodeModel stillFlying = branch(model, endSide, "authority", either, "out", 820, row + 200);
-            NodeModel land = addNode(model, EsMovementNodes.QueueNextMode.class, new Vector2f(1080, row + 200));
+            NodeModel stillFlying = branch(model, ended, "next", either, "out", 560, row + 200);
+            NodeModel land = addNode(model, EsMovementNodes.QueueNextMode.class, new Vector2f(820, row + 200));
             setInputConstant(land, "mode", MovementModes.FALLING);
             wire(model, stillFlying, "falseExec", land, "trigger");
             row += 700;

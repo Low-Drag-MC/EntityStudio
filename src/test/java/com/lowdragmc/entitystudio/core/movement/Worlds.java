@@ -90,9 +90,17 @@ final class Worlds {
                         MoveExecutor world, int ticks) {
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
         Vector3f travelled = new Vector3f();
-        MoveExecutor recording = (delta, out) -> {
-            world.sweep(delta, out);
-            travelled.add(out.moved);
+        MoveExecutor recording = new MoveExecutor() {
+            @Override
+            public void sweep(Vector3f delta, SweepResult out) {
+                world.sweep(delta, out);
+                travelled.add(out.moved);
+            }
+
+            @Override
+            public float floorBelow(float maxDistance) {
+                return world.floorBelow(maxDistance);
+            }
         };
         for (int i = 0; i < ticks; i++) {
             MoveSolver.step(state, input, env, SharedSettings.defaults(), modes, recording, scratch);

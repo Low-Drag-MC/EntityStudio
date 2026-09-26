@@ -764,20 +764,19 @@ public class EsMovementNodes {
      *
      * <p>For "shove a pig", the layered move channel is the right one and already does it.
      *
+     * <p>⭐ <b>On whichever end runs it</b>, as Unreal's {@code QueueInstantMovementEffect} and
+     * {@code QueueNextMode} are ({@code MoverComponent.h:390-414}, neither asks for authority): on the
+     * server it is the server's, on the owner that predicts the body it is that owner's prediction,
+     * and on anybody else's copy the mover answers no ({@link MovementComponent#queueInstantEffect}).
+     * A graph both ends run — a montage's events — queues it on both, and the two agree without a
+     * correction; one only the server runs reaches the owner as one.
+     *
      * @return whether it was queued
      */
     private static boolean queueInstant(@Nullable Entity entity,
                                         com.lowdragmc.entitystudio.core.movement.instant.InstantMoveEffect effect,
                                         String node) {
         if (entity == null) {
-            return false;
-        }
-        if (entity.level().isClientSide()) {
-            WarnOnce.warn("movement-node-client:" + node,
-                    "[es] {} ran on a client and did nothing: an instant effect is the server's to "
-                            + "queue, and one a client invented would be undone by the next "
-                            + "correction. Gate the graph on Has Authority.",
-                    node);
             return false;
         }
         MovementComponent mover = DrivenEntities.drivingMover(entity);

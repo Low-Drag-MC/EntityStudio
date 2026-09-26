@@ -51,9 +51,8 @@ public final class MoverTags {
     /**
      * Unreal's {@code Mover_SkipVerticalAnimRootMotion}, which falling carries: a root motion move
      * that overrides everything keeps the mode's vertical instead, so gravity goes on working
-     * ({@code MovementModeStateMachine.cpp:326-332}). Walking and gliding carry it here as well —
-     * walking because its floor is held by the mode's own small fall, which Unreal's floor check
-     * does instead (see {@code WalkingMode.gameplayTags}); flying does not, which is what a montage
+     * ({@code MovementModeStateMachine.cpp:324-330}). Gliding, ours, carries it too; walking takes
+     * the height and puts the body back on its floor, and flying keeps it, which is what a montage
      * that rises is played in.
      */
     public static final GameplayTag SKIP_VERTICAL_ANIM_ROOT_MOTION =

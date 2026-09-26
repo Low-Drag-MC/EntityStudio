@@ -108,9 +108,8 @@ import java.util.List;
  * of those are written down as things that shipped and were reported. <b>The turn fades with it</b>,
  * for the same reason and on the same curve.
  *
- * <p>{@link MoveMixMode#OVERRIDE_ALL}, Unreal's, when a clip carries height, and
- * {@link MoveMixMode#OVERRIDE_EXCEPT_VERTICAL_VELOCITY} — the mode Unreal downgrades <i>to</i> when
- * a movement mode owns gravity — when none does; see the constructor.
+ * <p>{@link MoveMixMode#OVERRIDE_ALL}, Unreal's, handing the height back to the mode once the
+ * montage blends itself out ({@link #blendingOut}); see the constructor.
  *
  * <h2>⚠️⚠️⚠️ Who owns the turning, and the bug that came of answering it twice</h2>
  *
@@ -220,28 +219,16 @@ public final class MontageRootMotionMove extends LayeredMove {
     };
 
     public MontageRootMotionMove() {
-        // ⚠️ Except the vertical — until bind() has seen the clips. Unreal defaults its
-        // FLayeredMove_AnimRootMotion to OverrideAll, because its root motion is the whole
-        // translation, and downgrades to this mode at runtime when the body's mode owns its
-        // height (MovementModeStateMachine.cpp:326-332, gated on Mover_SkipVerticalAnimRootMotion).
-        // Our importer lifts the height only for a source that asks
-        // (ImportSettings.extractVerticalRootMotion), so bind() picks per montage: OverrideAll when
-        // a clip carries height — Unreal's, downgrade and all — and this when none does. For those
-        // the move's dy is always zero, and overriding with it would delete the mode's gravity for
-        // nothing: a character who rolls off a ledge would float until the montage ended.
+        // Unreal's FLayeredMove_AnimRootMotion (AnimRootMotionLayeredMove.cpp:37): the travel is the
+        // whole translation, height included, and a mode that owns its height has it handed back
+        // by the state machine (MovementModeStateMachine.cpp:324-330, Mover.SkipVerticalAnimRootMotion
+        // — falling's). Walking takes it and puts the body back on its floor; flying keeps it.
         //
-        // ⚠️ Which keeps one of Unreal's consequences away from a flat montage, and that is ours:
-        // OverrideAll also blocks every additive move (MovementMixer's gate), so under Unreal a
-        // knockback does not land on a body mid-attack. Here it still does for a montage that
-        // carries no height, as it always has.
-        //
-        // ⚠️⚠️ And in that downgraded mode Unreal still takes the ANGULAR velocity from the
-        // animation — the mixer assigns the whole proposal and then repairs only the linear
-        // vertical component. So "the clip owns the turning" is part of this choice, and for a
-        // long time we took the mix mode without taking that: generateMove computed the animation's
-        // yaw and discarded it, leaving an override that erased the mode's turn and proposed
-        // nothing in its place.
-        mixMode = MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY;
+        // ⚠️ With everything OverrideAll brings: it blocks every additive move while it is not
+        // downgraded (MovementMixer.cpp), so a knockback does not land on a body mid-attack on the
+        // ground, as in Unreal. And the angular velocity is the clip's, downgraded or not — the
+        // mixer takes the whole proposal and repairs only the vertical.
+        mixMode = MoveMixMode.OVERRIDE_ALL;
         finish.stop();
     }
 
@@ -413,17 +400,12 @@ public final class MontageRootMotionMove extends LayeredMove {
         out.angularIsRootMotion = true;
 
         // The mix mode, as Unreal's GenerateMove writes it into the proposal
-        // (AnimRootMotionLayeredMove.cpp:105) — and it has to be written here: the group copied the
-        // move's mode into the proposal before asking, and bind() may have only just decided it.
-        out.mixMode = mixMode;
-        // ⚠️ And on the way out the height goes back to the mode — Unreal's blend-out
-        // (AnimRootMotionLayeredMove.cpp:409-412), so gravity and the floor have the tail. This move
-        // knows it is blending out when something cut it (fadeFrom). ⚠️ Not the tail of a montage
-        // that ends by itself: the move reads its section and cannot know whether the next one is
-        // linked, so it cannot tell that tail from the middle of a chain.
-        if (fadeFrom >= 0f && out.mixMode == MoveMixMode.OVERRIDE_ALL) {
-            out.mixMode = MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY;
-        }
+        // (AnimRootMotionLayeredMove.cpp:325) — and once the montage is blending itself out, the
+        // height goes back to the mode, so gravity and the floor have the tail (:409-412). Only
+        // that blend-out: Unreal sets it from the position and the duration alone, so the fade a
+        // cut starts leaves the height with the move.
+        out.mixMode = mixMode == MoveMixMode.OVERRIDE_ALL && blendingOut(to)
+                ? MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY : mixMode;
         return true;
     }
 
@@ -458,6 +440,8 @@ public final class MontageRootMotionMove extends LayeredMove {
      */
     private transient float sectionStart;
     private transient float sectionEnd = Float.MAX_VALUE;
+    /** The anchored section is where the montage ends — see {@link #blendingOut}. Derived, like the bounds. */
+    private transient boolean blendsOutAtSectionEnd;
 
     /**
      * How much of this move's travel still reaches the body — the montage's blend weight, derived
@@ -550,21 +534,54 @@ public final class MontageRootMotionMove extends LayeredMove {
         }
         List<MontageSegment> segments = montage.slotTrack(0).segments();
         Clip[] resolved = new Clip[segments.size()];
-        boolean vertical = false;
         for (int i = 0; i < resolved.length; i++) {
             resolved[i] = assets.clip(segments.get(i).clipName());
-            vertical |= resolved[i] != null && resolved[i].rootMotion() != null
-                    && resolved[i].rootMotion().carriesVertical();
         }
         clips = resolved;
-        // Unreal's OverrideAll when the travel has a height to give — see the constructor
-        mixMode = vertical ? MoveMixMode.OVERRIDE_ALL : MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY;
         int section = montage.sectionIndexFromPosition(startPosition);
         // a position inside no section at all — an empty montage, or one anchored past its end —
         // reads the whole track, which is what every move did before sections were consulted
         sectionStart = section < 0 ? 0f : montage.sectionStart(section);
         sectionEnd = section < 0 ? montage.length() : montage.sectionEnd(section);
+        // where the montage blends itself out: only past a section nothing follows, as
+        // MontageInstance's auto blend-out asks — see blendingOut
+        blendsOutAtSectionEnd = montage.enableAutoBlendOut()
+                && (section < 0 || (playRate >= 0f ? montage.nextSectionIndex(section) < 0
+                : previousSection(montage, section) < 0));
         return true;
+    }
+
+    /** The section whose link leads into {@code section}, or -1 — what a montage played backwards reads. */
+    private static int previousSection(Montage montage, int section) {
+        for (int i = 0; i < montage.sectionCount(); i++) {
+            if (montage.nextSectionIndex(i) == section) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * <b>Whether the montage has started blending itself out</b> by the end of this step — Unreal's
+     * {@code FLayeredMove_AnimRootMotion_SimDriven} (the variant this move is: it is the montage's
+     * clock), which works it out from the asset rather than asking the mesh: the position has
+     * reached the end less the blend-out time ({@code AnimRootMotionLayeredMove.cpp:345-384}).
+     *
+     * <p>The end is the anchored section's, where the montage parks and blends out, when nothing is
+     * linked from it in the asset — {@code MontageInstance}'s own auto blend-out, trigger time and
+     * all. Unreal's reads the whole asset's length, having no sections to stop at. ⚠️ A link a
+     * script sets at runtime ({@code Set Next Section}) is not in the asset, so a section it
+     * continues from releases the height for its last blend-out's worth; the section after it gets
+     * a fresh move.
+     */
+    private boolean blendingOut(float to) {
+        if (!blendsOutAtSectionEnd || montage == null || Math.abs(playRate) <= 1e-6f) {
+            return false;
+        }
+        float trigger = montage.blendOutTriggerTime() >= 0f ? montage.blendOutTriggerTime()
+                : montage.blendOut().time();
+        float timeToEnd = (playRate > 0f ? sectionEnd - to : to - sectionStart) / Math.abs(playRate);
+        return timeToEnd <= Math.max(trigger, 1e-4f);
     }
 
     @Override

@@ -38,4 +38,14 @@ final class LocationTracker implements MoveExecutor {
         delegate.sweep(delta, up, out);
         state.moveByWorld(out.moved.x, out.moved.y, out.moved.z);
     }
+
+    @Override
+    public float floorBelow(float maxDistance) {
+        return delegate.floorBelow(maxDistance);
+    }
+
+    @Override
+    public float floorBelow(float maxDistance, org.joml.Vector3fc up) {
+        return delegate.floorBelow(maxDistance, up);
+    }
 }

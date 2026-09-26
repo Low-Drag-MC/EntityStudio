@@ -196,7 +196,7 @@ class MontageRootMotionMoveTest {
 
         // yaw 0 faces +z in Minecraft; the model's +x, after its half turn, points along −x
         state.yaw = 0f;
-        assertEquals(MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY, generate(group, 0.05f));
+        assertEquals(MoveMixMode.OVERRIDE_ALL, generate(group, 0.05f));
         assertEquals(-4f, out.velocity.x, EPS);
         assertEquals(0f, out.velocity.y, EPS);
         assertEquals(0f, out.velocity.z, EPS);
@@ -233,7 +233,7 @@ class MontageRootMotionMoveTest {
         generate(group, 0.05f);
         assertEquals(0.2f / 0.05f, out.velocity.x, EPS);
         // inside the declined segment: an override of zero, not an absent move
-        assertEquals(MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY, generate(group, 0.05f));
+        assertEquals(MoveMixMode.OVERRIDE_ALL, generate(group, 0.05f));
         assertEquals(0f, out.velocity.x, EPS);
     }
 
@@ -307,9 +307,8 @@ class MontageRootMotionMoveTest {
         assertEquals(0.4f, MontageRootMotionMove.of("m", 0.8f, -2f, second, 1f).duration, EPS, "backwards: down to the start");
         assertTrue(MontageRootMotionMove.of("m", 0.5f, 0f, second, 1f).duration < 0f, "parked: until cancelled");
         MontageRootMotionMove fresh = MontageRootMotionMove.of("m", 0f, 1f, second, 1f);
-        // ⚠️ Except the vertical until its clips are seen: a montage whose clips carry no height
-        // (the importer's default) could only delete the mode's gravity by overriding it
-        assertSame(MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY, fresh.mixMode);
+        // Unreal's: the whole velocity, height included — a mode that owns its height gets it back
+        assertSame(MoveMixMode.OVERRIDE_ALL, fresh.mixMode);
         assertSame(FinishVelocity.Mode.SET, fresh.finish.mode, "a lunge ends where it lands");
         assertEquals(0f, fresh.finish.velocity.length(), EPS);
     }
@@ -361,7 +360,7 @@ class MontageRootMotionMoveTest {
         assertEquals(0.15f, back.elapsed, EPS, "elapsed too — a move that forgets its progress restarts on every correction");
         assertEquals((2f - 0.25f) / 1.5f, back.duration, EPS, "and how long it has left, which is what expires it");
         assertEquals(3, back.priority);
-        assertSame(MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY, back.mixMode);
+        assertSame(MoveMixMode.OVERRIDE_ALL, back.mixMode);
         assertSame(FinishVelocity.Mode.SET, back.finish.mode);
         assertEquals(0.5f, back.finish.velocity.x, EPS);
         assertEquals(-1f, back.finish.velocity.y, EPS);
@@ -698,8 +697,8 @@ class MontageRootMotionMoveTest {
 
     /**
      * ⭐ <b>A montage whose clips climb overrides everything</b>, Unreal's
-     * {@code FLayeredMove_AnimRootMotion}: its height is the body's. One whose clips are level keeps
-     * leaving the vertical to the mode, so a knockback added on top of a flat attack still lands.
+     * {@code FLayeredMove_AnimRootMotion}: its height is the body's, for the mode to keep or give
+     * back.
      */
     @Test
     void aMontageWhoseClipsClimbCarriesTheHeight() {
@@ -713,30 +712,67 @@ class MontageRootMotionMoveTest {
         assertEquals(2f, out.velocity.y, EPS, "at the clip's own rate");
     }
 
-    /**
-     * ⚠️ <b>Cut short, its height goes back to the mode for the blend out</b> — Unreal hands the
-     * vertical back once the montage is blending out ({@code AnimRootMotionLayeredMove.cpp:409-412}),
-     * so a body cut off in mid-leap falls rather than hanging on a fading curve.
-     */
-    @Test
-    void aClimbCutShortLeavesTheHeightToTheModeWhileItFades() {
-        Clip leap = leap("leap", 2f);
-        Montage asset = montage(leap);
-        env.assets = library(asset, leap);
-        LayeredMoveGroup group = new LayeredMoveGroup();
-        MontageRootMotionMove move = MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f);
-        group.add(move);
-        assertEquals(MoveMixMode.OVERRIDE_ALL, generate(group, 0.05f));
-
-        move.cutAfter(0.2f);
-        assertEquals(MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY, generate(group, 0.05f),
-                "fading, the height is the mode's again");
+    /** A 1 s climb in a montage that blends itself out over a quarter of a second at its end. */
+    private static Montage blendingOutAfter(Clip clip, List<com.lowdragmc.entitystudio.core.montage.MontageSection> sections) {
+        return new Montage("m", Montage.DEFAULT_GROUP, List.of(new MontageSlotTrack("DefaultSlot",
+                List.of(new MontageSegment(clip.name(), 0f, 1f), new MontageSegment(clip.name(), 1f, 1f)))),
+                sections, INSTANT, new MontageBlend(0.25f, AlphaBlendOption.LINEAR, ""), -1f, true, "", 0,
+                Clip.NO_NOTIFIES);
     }
 
-    /** A floor at the height the body starts from: it may rise off it, and cannot sink through it. */
+    /**
+     * ⚠️ <b>The height goes back to the mode when the montage blends itself out</b> — Unreal's
+     * simulation-driven move, from the position alone ({@code AnimRootMotionLayeredMove.cpp:345-412}):
+     * the end less the blend-out time. Where the montage ends is the end of a section nothing
+     * follows; a section linked on to the next does not end it. A cut does not either.
+     */
+    @Test
+    void theHeightGoesBackAsTheMontageBlendsItselfOutAndNotBefore() {
+        Clip leap = leap("leap", 2f);
+        Montage ends = blendingOutAfter(leap, List.of(
+                new com.lowdragmc.entitystudio.core.montage.MontageSection("a", 0f, ""),
+                new com.lowdragmc.entitystudio.core.montage.MontageSection("b", 1f, "")));
+        env.assets = library(ends, leap);
+        LayeredMoveGroup group = new LayeredMoveGroup();
+        MontageRootMotionMove move = MontageRootMotionMove.of("lib:m", 0f, 1f, ends, 1f);
+        group.add(move);
+        for (int tick = 1; tick <= 20; tick++) {
+            MoveMixMode mix = generate(group, 0.05f);
+            if (tick <= 14) {
+                assertEquals(MoveMixMode.OVERRIDE_ALL, mix, "playing, at tick " + tick);
+            } else if (tick >= 16) {
+                assertEquals(MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY, mix,
+                        "inside the last quarter second of a section nothing follows, at tick " + tick);
+            }
+            if (tick == 5) {
+                move.cutAfter(10f);   // a long fade, so the move outlives the twenty ticks
+            }
+        }
+
+        Montage continues = blendingOutAfter(leap, List.of(
+                new com.lowdragmc.entitystudio.core.montage.MontageSection("a", 0f, "b"),
+                new com.lowdragmc.entitystudio.core.montage.MontageSection("b", 1f, "")));
+        env.assets = library(continues, leap);
+        LayeredMoveGroup linked = new LayeredMoveGroup();
+        linked.add(MontageRootMotionMove.of("lib:m", 0f, 1f, continues, 1f));
+        for (int tick = 1; tick <= 20; tick++) {
+            assertEquals(MoveMixMode.OVERRIDE_ALL, generate(linked, 0.05f),
+                    "a section linked on does not end the montage, at tick " + tick);
+        }
+    }
+
+    /**
+     * A floor at the height the body starts from: it may rise off it, and cannot sink through it —
+     * and, when it {@code canBeLookedFor}, it answers a floor check as the world does.
+     */
     private static final class FloorAtStart implements MoveExecutor {
+        final boolean canBeLookedFor;
         float height;
         float peak;
+
+        FloorAtStart(boolean canBeLookedFor) {
+            this.canBeLookedFor = canBeLookedFor;
+        }
 
         @Override
         public void sweep(Vector3f delta, SweepResult out) {
@@ -748,14 +784,19 @@ class MontageRootMotionMoveTest {
             out.verticalCollision = dy > delta.y;
             out.onGround = height <= 1e-4f;
         }
+
+        @Override
+        public float floorBelow(float maxDistance) {
+            return canBeLookedFor && height <= maxDistance ? height : Float.POSITIVE_INFINITY;
+        }
     }
 
     /**
-     * ⭐⭐ <b>The same climbing montage, in the three modes it meets</b>, through the real solver. In
-     * flight the body goes up with it; walking keeps it on its floor (our walking carries the skip,
-     * Unreal's puts the body back with its floor check — see {@code WalkingMode.gameplayTags}); and
-     * the control, a walking mode stripped of the skip, is what walking without it would do: leave
-     * the floor on the montage's say-so.
+     * ⭐⭐ <b>The same climbing montage, in the two modes it meets</b>, through the real solver. In
+     * flight the body goes up with it. Walking takes the height and then puts the body back on the
+     * floor it finds within its sweep distance — Unreal's walking ({@code WalkingMode.cpp:265-283}) —
+     * so it stays walking on the ground; the control, a world in which no floor can be looked for,
+     * is what walking without the floor check would do: leave the ground on the montage's say-so.
      */
     @Test
     void aClimbingMontageLiftsAFlierAndLeavesAWalkerOnItsFloor() {
@@ -774,10 +815,6 @@ class MontageRootMotionMoveTest {
         walker.block(com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock.TYPE).land(1f);
         walker.layered.add(MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f));
 
-        WalkingMode unskipped = new WalkingMode();
-        unskipped.gameplayTags = com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.of(
-                com.lowdragmc.entitystudio.core.movement.MoverTags.IS_ON_GROUND);
-        ModeTable withoutSkip = MovementModes.character(new ModeTable()).put(unskipped);
         MoveState control = new MoveState();
         control.modeId = MovementModes.WALKING;
         control.block(com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock.TYPE).land(1f);
@@ -786,20 +823,24 @@ class MontageRootMotionMoveTest {
         MoveSolver.Scratch a = new MoveSolver.Scratch();
         MoveSolver.Scratch b = new MoveSolver.Scratch();
         MoveSolver.Scratch c = new MoveSolver.Scratch();
-        FloorAtStart walkerFloor = new FloorAtStart();
-        FloorAtStart controlFloor = new FloorAtStart();
+        FloorAtStart walkerFloor = new FloorAtStart(true);
+        FloorAtStart controlFloor = new FloorAtStart(false);
+        boolean walkerLeft = false;
         for (int tick = 0; tick < 10; tick++) {
             MoveSolver.step(flier, new MoveInput(), env, settings, modes, new OpenAir(), a);
             MoveSolver.step(walker, new MoveInput(), env, settings, modes, walkerFloor, b);
-            MoveSolver.step(control, new MoveInput(), env, settings, withoutSkip, controlFloor, c);
+            MoveSolver.step(control, new MoveInput(), env, settings, modes, controlFloor, c);
+            walkerLeft |= !MovementModes.WALKING.equals(walker.modeId) || walkerFloor.height > 1e-4f;
         }
 
         assertEquals(MovementModes.FLYING, flier.modeId, "the flier is still flying");
         assertEquals(1f, (float) flier.locationY(), 1e-3f, "and half a second of a 2 b/s climb is a block up");
-        assertEquals(MovementModes.WALKING, walker.modeId, "the walker is still walking");
-        assertEquals(0f, walkerFloor.peak, EPS, "and never off the floor it started on");
-        assertTrue(controlFloor.peak > 0.05f,
-                "the control left the floor, or this proves nothing: " + controlFloor.peak);
+        assertFalse(walkerLeft, "the walker ended every tick walking, on the floor it started on");
+        assertTrue(walkerFloor.peak > 0.05f,
+                "having taken the height and been put back, not ignored it: " + walkerFloor.peak);
+        assertFalse(MovementModes.WALKING.equals(control.modeId) && controlFloor.height <= 1e-4f,
+                "the control, whose floor cannot be looked for, left it: " + control.modeId
+                        + " at " + controlFloor.height);
     }
 
     /** Asked to face {@code yaw}, and pushing forward so the mode has something to do. */

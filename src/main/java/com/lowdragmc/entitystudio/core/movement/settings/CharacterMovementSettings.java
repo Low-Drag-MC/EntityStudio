@@ -166,6 +166,17 @@ public class CharacterMovementSettings implements MovementSettings {
     @ConfigNumber(range = {0, 1}, wheel = 0.01)
     public float stopThreshold = 0.05f;
 
+    /**
+     * How far below a walking body its floor is looked for after every move, blocks — Unreal's
+     * {@code FloorSweepDistance} (40 cm, {@code CommonLegacyMovementSettings.h:44}). A floor within it
+     * is where the body is put back ({@code WalkingMode.cpp:268-272}), which is what keeps a root
+     * motion animation's height from lifting a walking body; none within it, and the body is in the
+     * air.
+     */
+    @Configurable(name = "es.movement.floor_sweep_distance", tips = "es.movement.floor_sweep_distance.tips")
+    @ConfigNumber(range = {0, 2}, wheel = 0.05)
+    public float floorSweepDistance = 0.4f;
+
     // ---- jumping ----
 
     /**
@@ -251,6 +262,7 @@ public class CharacterMovementSettings implements MovementSettings {
         useAccelerationForVelocityMove = from.useAccelerationForVelocityMove;
         deceleration = from.deceleration;
         stopThreshold = from.stopThreshold;
+        floorSweepDistance = from.floorSweepDistance;
         jumpUpwardsSpeed = from.jumpUpwardsSpeed;
         turningRate = from.turningRate;
         allowTurnDuringRootMotion = from.allowTurnDuringRootMotion;
