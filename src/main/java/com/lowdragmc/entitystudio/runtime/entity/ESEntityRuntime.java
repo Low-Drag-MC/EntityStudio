@@ -673,6 +673,19 @@ public final class ESEntityRuntime {
      */
     private long[] masks = new long[0];
 
+    /** The owner-only half of {@link #masks} — see {@code ESStateField.OWNER}. */
+    private long[] ownerMasks = new long[0];
+
+    /** Whether any slot declares an owner-only field, so an entity with none never asks who owns it. */
+    private boolean hasOwnerFields;
+
+    /**
+     * The player whose client last received this entity's owner-only fields — server side. A new
+     * owner has been told none of them, so a change of hands resends them whole.
+     */
+    @Nullable
+    private java.util.UUID stateOwner;
+
     public short shapeHash() {
         return shapeHash;
     }
@@ -756,6 +769,24 @@ public final class ESEntityRuntime {
         return masks;
     }
 
+    /** The owner-only scratch, parallel to {@link #masks()}. */
+    public long[] ownerMasks() {
+        return ownerMasks;
+    }
+
+    public boolean hasOwnerFields() {
+        return hasOwnerFields;
+    }
+
+    @Nullable
+    public java.util.UUID stateOwner() {
+        return stateOwner;
+    }
+
+    public void stateOwner(@Nullable java.util.UUID owner) {
+        stateOwner = owner;
+    }
+
     /**
      * Whether any component on any of these trees has declared a change.
      *
@@ -785,7 +816,15 @@ public final class ESEntityRuntime {
         replicating = slots.isEmpty() ? List.of() : slots;
         if (masks.length != replicating.size()) {
             masks = new long[replicating.size()];
+            ownerMasks = new long[replicating.size()];
         }
+        boolean owned = false;
+        for (int i = 0; i < replicating.size(); i++) {
+            owned |= replicating.get(i).stateSchema().ownerMask() != 0L;
+        }
+        hasOwnerFields = owned;
+        // a rebuilt tree is a fresh set of shadows, all of which the owner is told again
+        stateOwner = null;
         int rolling = 17;
         for (int i = 0; i < replicating.size(); i++) {
             rolling = rolling * 31 + replicating.get(i).type().hashCode();

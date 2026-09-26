@@ -38,6 +38,14 @@ public final class ESStateShadow {
         java.util.Arrays.fill(references, null);
     }
 
+    /**
+     * Forgets the fields in {@code mask}, so the next publish sends them whole — what a recipient
+     * who has never been told needs, such as the new owner of an owner-only field.
+     */
+    public void forget(long mask) {
+        known &= ~mask;
+    }
+
     public boolean isKnown(int fieldIndex) {
         return (known & (1L << fieldIndex)) != 0L;
     }

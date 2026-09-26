@@ -27,6 +27,11 @@ public abstract class ESStateField<T> {
     public static final int NET = 1;
     /** Written to the entity's save data. */
     public static final int SAVE = 2;
+    /**
+     * Sent only to the client of the player who owns the entity — Unreal's {@code COND_OwnerOnly}.
+     * Takes precedence over {@link #NET}: a field flagged both goes to the owner alone.
+     */
+    public static final int OWNER = 4;
 
     final String name;
     final int flags;

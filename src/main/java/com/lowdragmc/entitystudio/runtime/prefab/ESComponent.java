@@ -1035,9 +1035,10 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
         return stateShadow;
     }
 
-    /** Whether anything at all is sent about this component. */
+    /** Whether anything at all is sent about this component — to its watchers or to its owner. */
     public final boolean replicatesState() {
-        return stateSchema().netMask() != 0L;
+        ESStateSchema<ESComponent> schema = stateSchema();
+        return (schema.netMask() | schema.ownerMask()) != 0L;
     }
 
     /** Whether anything at all about this component is written to the entity's save data. */

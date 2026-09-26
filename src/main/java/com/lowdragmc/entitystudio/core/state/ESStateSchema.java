@@ -84,6 +84,7 @@ public final class ESStateSchema<T> {
     private final int primSlots;
     private final int refSlots;
     private final long netMask;
+    private final long ownerMask;
     private final long saveMask;
     private final long allMask;
     private final short[] prefixDigest;
@@ -97,6 +98,7 @@ public final class ESStateSchema<T> {
         int prims = 0;
         int refs = 0;
         long net = 0L;
+        long owner = 0L;
         long save = 0L;
         long all = 0L;
         int rolling = 17;
@@ -108,7 +110,9 @@ public final class ESStateSchema<T> {
             refs += field.refSlots();
             long bit = 1L << i;
             all |= bit;
-            if ((field.flags() & ESStateField.NET) != 0) {
+            if ((field.flags() & ESStateField.OWNER) != 0) {
+                owner |= bit;
+            } else if ((field.flags() & ESStateField.NET) != 0) {
                 net |= bit;
             }
             if ((field.flags() & ESStateField.SAVE) != 0) {
@@ -121,6 +125,7 @@ public final class ESStateSchema<T> {
         this.primSlots = prims;
         this.refSlots = refs;
         this.netMask = net;
+        this.ownerMask = owner;
         this.saveMask = save;
         this.allMask = all;
     }
@@ -140,6 +145,11 @@ public final class ESStateSchema<T> {
     /** Fields that go to watching clients. */
     public long netMask() {
         return netMask;
+    }
+
+    /** Fields that go to the owning player's client and nobody else's — see {@link ESStateField#OWNER}. */
+    public long ownerMask() {
+        return ownerMask;
     }
 
     /** Fields that go to disk. */

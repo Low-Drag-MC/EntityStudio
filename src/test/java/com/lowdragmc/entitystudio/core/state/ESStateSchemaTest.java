@@ -162,6 +162,32 @@ class ESStateSchemaTest {
         assertEquals(schema.allMask(), schema.netMask() | schema.saveMask() | schema.allMask());
     }
 
+    /**
+     * An owner-only field is nobody else's: it is out of the watchers' mask even when it also says
+     * NET, and a forgotten one is sent again.
+     */
+    @Test
+    void anOwnerFieldIsKeptOutOfWhatWatchersAreSent() {
+        ESStateSchema<Subject> schema = ESStateSchema.<Subject>builder()
+                .bool("flag", ESStateField.NET, s -> s.flag, (s, v) -> s.flag = v)
+                .utf("name", ESStateField.OWNER, s -> s.name, (s, v) -> s.name = v)
+                .varInt("count", ESStateField.NET | ESStateField.OWNER, s -> s.count, (s, v) -> s.count = v)
+                .build();
+        assertEquals(0b001L, schema.netMask(), "the watchers get the NET field alone");
+        assertEquals(0b110L, schema.ownerMask(), "OWNER wins over NET");
+
+        Subject subject = new Subject();
+        ESStateShadow shadow = schema.newShadow();
+        ESStateBytes scratch = new ESStateBytes();
+        assertEquals(0b110L, schema.capture(subject, schema.ownerMask(), shadow, scratch));
+        assertEquals(0L, schema.capture(subject, schema.ownerMask(), shadow, scratch), "published once");
+        shadow.forget(schema.ownerMask());
+        assertEquals(0b110L, schema.capture(subject, schema.ownerMask(), shadow, scratch),
+                "forgotten, so a new owner hears it all");
+        assertEquals(0b001L, schema.capture(subject, schema.netMask(), shadow, scratch),
+                "and the watchers' field was never touched by the forgetting");
+    }
+
     /** Appending never renumbers, so a mask captured against the shorter schema still means it. */
     @Test
     void theDigestCoversAPrefixSoAppendingStaysReadable() {

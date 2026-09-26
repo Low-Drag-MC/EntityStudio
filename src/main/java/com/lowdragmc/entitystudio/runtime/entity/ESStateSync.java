@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.entity;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+import com.lowdragmc.entitystudio.core.state.ESStateShadow;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
@@ -96,12 +97,23 @@ public final class ESStateSync {
                 new it.unimi.dsi.fastutil.ints.IntArrayList();
         private final it.unimi.dsi.fastutil.ints.IntArrayList lengths =
                 new it.unimi.dsi.fastutil.ints.IntArrayList();
+        /** The owner-only messages — in the same buffer, each for one player. */
+        private final List<Entity> ownedEntities = new ArrayList<>();
+        private final List<ServerPlayer> owners = new ArrayList<>();
+        private final it.unimi.dsi.fastutil.ints.IntArrayList ownedOffsets =
+                new it.unimi.dsi.fastutil.ints.IntArrayList();
+        private final it.unimi.dsi.fastutil.ints.IntArrayList ownedLengths =
+                new it.unimi.dsi.fastutil.ints.IntArrayList();
 
         void clear() {
             buffer.clear();
             entities.clear();
             offsets.clear();
             lengths.clear();
+            ownedEntities.clear();
+            owners.clear();
+            ownedOffsets.clear();
+            ownedLengths.clear();
         }
     }
 
@@ -161,6 +173,8 @@ public final class ESStateSync {
         if (slots.isEmpty()) {
             return;
         }
+        // before the dirty check, because a change of hands is itself something to send
+        ServerPlayer owner = handle.hasOwnerFields() ? stateOwner(entity, handle, slots) : null;
         boolean declared = handle.anyStateDirty();
         // NOT "only when nothing was declared": an entity carrying a mover declares a change every
         // tick, so tying the audit to a quiet entity would make it blind to every other component on
@@ -171,47 +185,93 @@ public final class ESStateSync {
         }
 
         long[] masks = handle.masks();
+        long[] ownerMasks = handle.ownerMasks();
         ESStateBytes scratch = SCRATCH.get();
         boolean any = false;
+        boolean anyOwned = false;
         for (int i = 0; i < slots.size(); i++) {
             ESComponent component = slots.get(i);
             boolean componentDeclared = component.isStateDirty();
             if (!componentDeclared && !audit) {
                 masks[i] = 0L;
+                ownerMasks[i] = 0L;
                 continue;
             }
             component.settleState();
             ESStateSchema<ESComponent> schema = component.stateSchema();
-            long changed = schema.capture(component, schema.netMask(),
-                    component.stateShadow(schema), scratch);
+            ESStateShadow shadow = component.stateShadow(schema);
+            long changed = schema.capture(component, schema.netMask(), shadow, scratch);
+            // only while somebody owns it: an unowned change stays unsent, and whoever comes to own
+            // it is told everything anyway (stateOwner)
+            long ownedChanged = owner == null ? 0L
+                    : schema.capture(component, schema.ownerMask(), shadow, scratch);
             masks[i] = changed;
+            ownerMasks[i] = ownedChanged;
             component.clearStateDirty();
-            if (changed == 0L) {
+            if (changed == 0L && ownedChanged == 0L) {
                 continue;
             }
-            any = true;
+            any |= changed != 0L;
+            anyOwned |= ownedChanged != 0L;
             if (!componentDeclared && component.declaresEveryStateChange()) {
                 // nobody said anything changed and something did: a missing markStateDirty.
                 // Reported rather than merely fixed, because the same omission means every other
                 // change to that component is late by however long the audit takes to come round
                 EntityStudio.LOGGER.error("[es] {} on entity {} changed {} without declaring it — "
                                 + "something is missing a markStateDirty()", component.type(),
-                        entity.getId(), names(schema, changed));
+                        entity.getId(), names(schema, changed | ownedChanged));
             }
         }
-        if (!any) {
+        if (!any && !anyOwned) {
             return;
         }
 
         Pending pending = ESLevelRuntime.of(level).pending();
-        int start = pending.buffer.size();
-        pending.buffer.varInt(entity.getId());
-        // the shape the slot numbers below are numbered against — see ESEntityRuntime.shapeHash
-        pending.buffer.i16(handle.shapeHash());
-        ESStateWire.write(slots, masks, false, pending.buffer);
-        pending.entities.add(entity);
-        pending.offsets.add(start);
-        pending.lengths.add(pending.buffer.size() - start);
+        if (any) {
+            int start = pending.buffer.size();
+            pending.buffer.varInt(entity.getId());
+            // the shape the slot numbers below are numbered against — see ESEntityRuntime.shapeHash
+            pending.buffer.i16(handle.shapeHash());
+            ESStateWire.write(slots, masks, false, pending.buffer);
+            pending.entities.add(entity);
+            pending.offsets.add(start);
+            pending.lengths.add(pending.buffer.size() - start);
+        }
+        if (anyOwned) {
+            // the same framing, a second message for the same entity: the receiver applies it like
+            // any other, and flush puts it after everything else that player is told this tick
+            int start = pending.buffer.size();
+            pending.buffer.varInt(entity.getId());
+            pending.buffer.i16(handle.shapeHash());
+            ESStateWire.write(slots, ownerMasks, false, pending.buffer);
+            pending.ownedEntities.add(entity);
+            pending.owners.add(owner);
+            pending.ownedOffsets.add(start);
+            pending.ownedLengths.add(pending.buffer.size() - start);
+        }
+    }
+
+    /**
+     * Who is told this entity's owner-only fields — and, when that changed hands, forgetting what
+     * the last owner was told so the new one hears all of it. {@link ESEntityRuntime#owningPlayer},
+     * the same player a remote call is addressed to.
+     */
+    @org.jetbrains.annotations.Nullable
+    private static ServerPlayer stateOwner(Entity entity, ESEntityRuntime handle, List<ESComponent> slots) {
+        ServerPlayer owner = ESEntityRuntime.owningPlayer(entity) instanceof ServerPlayer player ? player : null;
+        java.util.UUID id = owner == null ? null : owner.getUUID();
+        if (!java.util.Objects.equals(id, handle.stateOwner())) {
+            handle.stateOwner(id);
+            for (int i = 0; i < slots.size(); i++) {
+                ESComponent component = slots.get(i);
+                ESStateSchema<ESComponent> schema = component.stateSchema();
+                if (schema.ownerMask() != 0L) {
+                    component.stateShadow(schema).forget(schema.ownerMask());
+                    component.markStateDirty();
+                }
+            }
+        }
+        return owner;
     }
 
     /**
@@ -236,6 +296,21 @@ public final class ESStateSync {
                         pending.lengths.getInt(i));
                 outbox.count++;
             }
+        }
+        // ⚠️ After every shared message, so an owner-only field is applied after the state it is
+        // about — Unreal declares its prediction acknowledgements last for the same reason
+        // (AbilitySystemComponent.h:1951–1953)
+        for (int i = 0; i < pending.ownedEntities.size(); i++) {
+            ServerPlayer owner = pending.owners.get(i);
+            // a client that cannot see the entity has nothing to apply this to; it is told with the
+            // snapshot when it starts watching (sendFull)
+            if (!recipients(serverLevel, pending.ownedEntities.get(i)).contains(owner)) {
+                continue;
+            }
+            Outbox outbox = outboxes.computeIfAbsent(owner, key -> new Outbox());
+            outbox.bodies.writeSlice(pending.buffer, pending.ownedOffsets.getInt(i),
+                    pending.ownedLengths.getInt(i));
+            outbox.count++;
         }
         pending.clear();
 
@@ -271,6 +346,23 @@ public final class ESStateSync {
         return null;
     }
 
+    /** What would be sent to {@code entity}'s owner alone this tick, or null — {@link #queued}'s twin. Tests. */
+    public static byte @org.jetbrains.annotations.Nullable [] queuedForOwner(Entity entity) {
+        Pending pending = ESLevelRuntime.of(entity.level()).pendingOrNull();
+        if (pending == null) {
+            return null;
+        }
+        for (int i = pending.ownedEntities.size() - 1; i >= 0; i--) {
+            if (pending.ownedEntities.get(i) == entity) {
+                ESStateBytes copy = new ESStateBytes(pending.ownedLengths.getInt(i));
+                copy.writeSlice(pending.buffer, pending.ownedOffsets.getInt(i),
+                        pending.ownedLengths.getInt(i));
+                return copy.toByteArray();
+            }
+        }
+        return null;
+    }
+
     /**
      * A player who just started watching gets everything outright.
      *
@@ -292,7 +384,7 @@ public final class ESStateSync {
 
     /** Everything about one entity, with the schema fingerprints a stranger needs. */
     static void sendFull(ServerPlayer watcher, Entity target) {
-        byte[] message = fullMessage(target);
+        byte[] message = fullMessage(target, watcher);
         if (message != null) {
             // ⚠️ Through ESPackets, which is what stops a connection that cannot take our channels
             // from taking the server down from inside a world tick — see there.
@@ -311,6 +403,15 @@ public final class ESStateSync {
      * @return null when there is nothing to say
      */
     public static byte @org.jetbrains.annotations.Nullable [] fullMessage(Entity target) {
+        return fullMessage(target, null);
+    }
+
+    /**
+     * The same, for one watcher — who, when they own {@code target}, is also told its owner-only
+     * fields, in a second message after the shared one (see {@link #flush}).
+     */
+    public static byte @org.jetbrains.annotations.Nullable [] fullMessage(
+            Entity target, @org.jetbrains.annotations.Nullable ServerPlayer watcher) {
         ESEntityRuntime handle = ESEntityRuntime.of(target);
         if (handle == null) {
             return null;
@@ -320,19 +421,34 @@ public final class ESStateSync {
             return null;
         }
         long[] masks = new long[slots.size()];
+        long[] ownerMasks = new long[slots.size()];
+        boolean owner = watcher != null && handle.hasOwnerFields()
+                && ESEntityRuntime.owningPlayer(target) == watcher;
         boolean any = false;
+        boolean anyOwned = false;
         for (int i = 0; i < slots.size(); i++) {
             masks[i] = slots.get(i).stateSchema().netMask();
             any |= masks[i] != 0L;
+            if (owner) {
+                ownerMasks[i] = slots.get(i).stateSchema().ownerMask();
+                anyOwned |= ownerMasks[i] != 0L;
+            }
         }
-        if (!any) {
+        if (!any && !anyOwned) {
             return null;
         }
         ESStateBytes message = new ESStateBytes(128);
-        message.varInt(1);
-        message.varInt(target.getId());
-        message.i16(handle.shapeHash());
-        ESStateWire.write(slots, masks, true, message);
+        message.varInt((any ? 1 : 0) + (anyOwned ? 1 : 0));
+        if (any) {
+            message.varInt(target.getId());
+            message.i16(handle.shapeHash());
+            ESStateWire.write(slots, masks, true, message);
+        }
+        if (anyOwned) {
+            message.varInt(target.getId());
+            message.i16(handle.shapeHash());
+            ESStateWire.write(slots, ownerMasks, true, message);
+        }
         return message.toByteArray();
     }
 

@@ -1788,6 +1788,27 @@ GAMETEST_MUTATIONS = [
      "src/main/java/com/lowdragmc/entitystudio/runtime/targeting/Targeting.java",
      "                request.results().clear();",
      "                { }"),
+
+    # ---- C6 (doc 41 §17.10): owner-only state — what the ability list and the prediction acks ride ----
+    ("C6 an owner-only field is sent to every watcher",
+     "src/main/java/com/lowdragmc/entitystudio/core/state/ESStateSchema.java",
+     "            if ((field.flags() & ESStateField.OWNER) != 0) {\n                owner |= bit;\n"
+     "            } else if ((field.flags() & ESStateField.NET) != 0) {",
+     "            if ((field.flags() & ESStateField.OWNER) != 0) {\n                owner |= bit;\n"
+     "                net |= bit;\n            } else if ((field.flags() & ESStateField.NET) != 0) {"),
+    ("C6 a new owner is told only what changed since the last owner was told",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/entity/ESStateSync.java",
+     "                    component.stateShadow(schema).forget(schema.ownerMask());\n",
+     ""),
+    ("C6 the owner's snapshot leaves the owner-only fields out",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/entity/ESStateSync.java",
+     "        boolean owner = watcher != null && handle.hasOwnerFields()\n"
+     "                && ESEntityRuntime.owningPlayer(target) == watcher;",
+     "        boolean owner = false;"),
+    ("C6 owner-only fields are published whether or not anybody owns the body",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/entity/ESStateSync.java",
+     "            long ownedChanged = owner == null ? 0L\n",
+     "            long ownedChanged = false ? 0L\n"),
 ]
 
 
