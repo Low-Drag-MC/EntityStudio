@@ -321,7 +321,8 @@ public class PinnableOptionScenario implements UIScenario {
                 return !port && row.inlineContainer.isDisplayed();
             });
             g.step("scroll the switch into view", ctx ->
-                    ctx.require("the switch is in a scroller", scrollToShow(ctx.el(CLAMP_TOGGLE).element())));
+                    ctx.require("the switch is in a scroller",
+                            EsUiTest.scrollToShow(ctx.el(CLAMP_TOGGLE).element())));
             EsUiTest.clickPoint(s, "flip Look At Clamp to a pin", ctx -> {
                 Toggle toggle = ctx.el(CLAMP_TOGGLE).as(Toggle.class);
                 var bounds = ElementBounds.of(toggle.toggleButton);
@@ -350,23 +351,6 @@ public class PinnableOptionScenario implements UIScenario {
             }
         }
         return null;
-    }
-
-    /** Scrolls the nearest scroller so {@code target} sits in the middle of it. */
-    private static boolean scrollToShow(UIElement target) {
-        for (UIElement up = target.getParent(); up != null; up = up.getParent()) {
-            if (up instanceof com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView scroller) {
-                float range = scroller.getContainerHeight() - scroller.viewPort.getContentHeight();
-                if (range <= 0) {
-                    return true;
-                }
-                float offset = target.getPositionY() - scroller.viewContainer.getPositionY();
-                float wanted = offset - scroller.viewPort.getContentHeight() / 2f;
-                scroller.verticalScroller.setNormalizedValue(Math.max(0f, Math.min(1f, wanted / range)));
-                return true;
-            }
-        }
-        return false;
     }
 
     // ---- lookups ----

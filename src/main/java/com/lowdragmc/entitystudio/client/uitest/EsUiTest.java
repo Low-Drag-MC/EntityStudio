@@ -499,6 +499,28 @@ public final class EsUiTest {
         return new float[]{x, y};
     }
 
+    /**
+     * Scrolls the nearest scroller so {@code target} sits in the middle of it — a row deep inside a
+     * tall item, which {@code scrollToChild} (the item's top) would leave below the bottom edge.
+     *
+     * @return false when {@code target} is in no scroller
+     */
+    public static boolean scrollToShow(UIElement target) {
+        for (UIElement up = target.getParent(); up != null; up = up.getParent()) {
+            if (up instanceof ScrollerView scroller) {
+                float range = scroller.getContainerHeight() - scroller.viewPort.getContentHeight();
+                if (range <= 0) {
+                    return true;
+                }
+                float offset = target.getPositionY() - scroller.viewContainer.getPositionY();
+                float wanted = offset - scroller.viewPort.getContentHeight() / 2f;
+                scroller.verticalScroller.setNormalizedValue(Math.max(0f, Math.min(1f, wanted / range)));
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Every descendant of {@code root} whose id starts with {@code prefix}, in tree order. */
     public static List<UIElement> descendantsWithIdPrefix(UIElement root, String prefix) {
         List<UIElement> found = new java.util.ArrayList<>();

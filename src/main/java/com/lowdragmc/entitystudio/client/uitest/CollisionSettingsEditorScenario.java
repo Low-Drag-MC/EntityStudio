@@ -20,7 +20,6 @@ import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -197,7 +196,7 @@ public class CollisionSettingsEditorScenario implements UIScenario {
                     .step("bring the new row's magic cell on screen", ctx -> {
                         UIElement toggle = last(ctx, cell(MAGIC, ChannelResponse.OVERLAP));
                         ctx.require("the new row has a magic row", toggle != null);
-                        ctx.require("and it is in a scroller", scrollToShow(toggle));
+                        ctx.require("and it is in a scroller", EsUiTest.scrollToShow(toggle));
                     })
                     .settleMs(200);
             pressLast(g, "press Overlap on the new row's magic row", cell(MAGIC, ChannelResponse.OVERLAP));
@@ -238,7 +237,7 @@ public class CollisionSettingsEditorScenario implements UIScenario {
             g.step("bring the ward's row on screen", ctx -> {
                         List<StringConfigurator> fields = idFields(view(ctx), CollisionSettingsDocument.PROFILE_ID_FIELD);
                         ctx.require("two profile id fields", fields.size() == 2);
-                        ctx.require("in a scroller", scrollToShow(fields.getFirst()));
+                        ctx.require("in a scroller", EsUiTest.scrollToShow(fields.getFirst()));
                     })
                     .settleMs(200);
             // a row is selected by a press anywhere on it; its name is the one place that is not a control
@@ -250,7 +249,7 @@ public class CollisionSettingsEditorScenario implements UIScenario {
                     // ⚠️ The - sits under the LAST row, a whole profile below the one just selected, so
                     // it is past the bottom of the tab; a press aimed at it there reaches nothing
                     .step("bring the - on screen", ctx -> ctx.require("it is in a scroller",
-                            scrollToShow(ctx.el("#es_collision_settings_profile_remove").element())))
+                            EsUiTest.scrollToShow(ctx.el("#es_collision_settings_profile_remove").element())))
                     .settleMs(200);
             EsUiTest.clickPoint(g, "press the profiles' -", EsUiTest.at("#es_collision_settings_profile_remove"));
             g.settleMs(300)
@@ -466,26 +465,6 @@ public class CollisionSettingsEditorScenario implements UIScenario {
             }
         }
         return element != null;
-    }
-
-    /**
-     * Scrolls the nearest scroller so {@code target} is in the middle of it — a row deep inside a tall
-     * item, which {@code scrollToChild} (the item's top) would leave below the bottom edge.
-     */
-    private static boolean scrollToShow(UIElement target) {
-        for (UIElement up = target.getParent(); up != null; up = up.getParent()) {
-            if (up instanceof ScrollerView scroller) {
-                float range = scroller.getContainerHeight() - scroller.viewPort.getContentHeight();
-                if (range <= 0) {
-                    return true;
-                }
-                float offset = target.getPositionY() - scroller.viewContainer.getPositionY();
-                float wanted = offset - scroller.viewPort.getContentHeight() / 2f;
-                scroller.verticalScroller.setNormalizedValue(Math.max(0f, Math.min(1f, wanted / range)));
-                return true;
-            }
-        }
-        return false;
     }
 
     /** A press and release on {@code target}'s centre, on frames of their own. */
