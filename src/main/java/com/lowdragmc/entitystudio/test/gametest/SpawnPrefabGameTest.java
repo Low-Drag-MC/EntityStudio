@@ -17,7 +17,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.SpawnParameters;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptVariableDeclarationModel;
 import com.lowdragmc.entitystudio.runtime.script.EsSpawnNodes;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
@@ -47,7 +46,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 
 /**
  * <b>Spawning a prefab with what its class exposes on spawn</b> (doc 41 §17.10.9) — Unreal's
- * {@code Spawn Actor from Class}: a script variable ticked {@code Expose on Spawn} is a pin on the node, and the
+ * {@code Spawn Actor from Class}: an exposed variable of the prefab's script is a pin on the node, and the
  * spawned prefab's {@code Begin Play} already reads what the pin gave it.
  */
 @GameTestHolder(EntityStudio.MODID)
@@ -62,19 +61,15 @@ public final class SpawnPrefabGameTest {
     private static final String THING_SCRIPT = "estest:spawned_thing_script";
 
     /**
-     * {@code Begin Play → seenAtBeginPlay = size}. {@code size} is exposed and ticked Expose on Spawn, default 1;
-     * {@code tint} is exposed only.
+     * {@code Begin Play → seenAtBeginPlay = size}. {@code size} is exposed, default 1; {@code tint} is the script's
+     * own.
      */
     private static CompoundTag thingScript() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         var size = (VariableDeclarationModelBase) model.createVariable("size", float.class, 1f, VariableKind.LOCAL);
         size.setScope(VariableScope.EXPOSED);
-        if (!EsScriptVariableDeclarationModel.setExposeOnSpawn(size, true)) {
-            throw new IllegalStateException("a script's variables do not carry the Expose on Spawn tick");
-        }
-        var tint = (VariableDeclarationModelBase) model.createVariable("tint", float.class, 0f, VariableKind.LOCAL);
-        tint.setScope(VariableScope.EXPOSED);
+        model.createVariable("tint", float.class, 0f, VariableKind.LOCAL);
         NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
         var readSize = model.createVariableNode(size, new Vector2f(200, 150), null, null);
         NodeModel seen = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(400, 0));
@@ -129,8 +124,8 @@ public final class SpawnPrefabGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A pin on Spawn Prefab sets the spawned script's variable before its Begin Play</b> — and only a
-     * variable ticked Expose on Spawn is a pin: one that is only exposed stays a Details row.
+     * ⭐⭐ <b>A pin on Spawn Prefab sets the spawned script's variable before its Begin Play</b> — and only an
+     * exposed variable is a pin: the script's own stay its own.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -141,7 +136,7 @@ public final class SpawnPrefabGameTest {
         ESAssets.installServer(ESAssets.of(new Library(null, thing)));
         List<String> names = SpawnParameters.of(THING, ESAssets.server()).stream()
                 .map(SpawnParameters.Parameter::name).toList();
-        assertEq(helper, "⭐ the variable ticked Expose on Spawn is the class's one parameter", List.of("size"), names);
+        assertEq(helper, "⭐ the exposed variable is the class's one parameter", List.of("size"), names);
         assertEq(helper, "with the declaration's default on it", 1f,
                 SpawnParameters.of(THING, ESAssets.server()).get(0).classDefault());
 

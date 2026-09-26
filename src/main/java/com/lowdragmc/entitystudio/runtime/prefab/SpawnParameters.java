@@ -6,7 +6,6 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptVariableDeclarationModel;
 import com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EventParams;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
@@ -16,6 +15,7 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
@@ -38,8 +38,11 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * <p>The class's parameters are read off its <b>root</b>, the way Unreal's {@code CreatePinsForClass}
  * ({@code K2Node_ConstructObjectFromClass.cpp:120}) walks one class's properties: every root component's
- * {@link ExposeOnSpawn} fields, then every root script's variables that are exposed and ticked
- * {@code Expose on Spawn}. Each one's default is what the prefab holds — Unreal's CDO.
+ * {@link ExposeOnSpawn} fields, then every root script's <b>exposed</b> variables. Each one's default is what the
+ * prefab holds — Unreal's CDO.
+ *
+ * <p>⚠️ Every exposed variable, where Unreal wants a second tick on it ({@code Expose on Spawn} beside
+ * {@code Instance Editable}): a variable a prefab lets its Details panel set is one a spawner may set too.
  *
  * <p>{@link #apply} writes them onto a fresh tree before it is put into play, Unreal's deferred spawn: the
  * values are there by the time the tree's {@code Begin Play} runs.
@@ -145,7 +148,7 @@ public final class SpawnParameters {
             boolean landed = false;
             for (ESComponent component : root.components()) {
                 if (component instanceof ScriptComponent script) {
-                    if (exposesOnSpawn(script, value.getKey())) {
+                    if (script.exposes(value.getKey())) {
                         script.setVariable(value.getKey(), value.getValue());
                         landed = true;
                     }
@@ -159,8 +162,8 @@ public final class SpawnParameters {
             }
             if (!landed) {
                 WarnOnce.warn("spawn-parameter-unknown:" + spawned.prefabRef() + ":" + value.getKey(),
-                        "[es] Spawning {} set '{}', which nothing on its root exposes on spawn (or not as that type) "
-                                + "— the value was dropped", spawned.prefabRef(), value.getKey());
+                        "[es] Spawning {} set '{}', which no component field or exposed script variable on its root "
+                                + "takes (or not as that type) — the value was dropped", spawned.prefabRef(), value.getKey());
             }
         }
     }
@@ -315,21 +318,6 @@ public final class SpawnParameters {
 
     // ---- script variables ----
 
-    /** Whether a script on a tree declares {@code name} exposed on spawn. */
-    private static boolean exposesOnSpawn(ScriptComponent script, String name) {
-        EsScriptRunner runner = script.runner();
-        if (runner == null) {
-            return false;
-        }
-        for (VariableDeclarationModelBase declaration : runner.graph().graphModel.getGraphVariableModels()) {
-            if (declaration != null && name.equals(declaration.getName())
-                    && EsScriptVariableDeclarationModel.isExposedOnSpawn(declaration)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     /**
      * A template script's spawn variables — read from its asset, since a template is on no tree and so runs
      * nothing. The declaration's default; {@link #instanceValue} puts the prefab's own value over it.
@@ -349,7 +337,7 @@ public final class SpawnParameters {
         List<Parameter> found = new ArrayList<>();
         if (runner != null) {
             for (VariableDeclarationModelBase declaration : runner.graph().graphModel.getGraphVariableModels()) {
-                if (declaration == null || !EsScriptVariableDeclarationModel.isExposedOnSpawn(declaration)) {
+                if (declaration == null || declaration.getScope() != VariableScope.EXPOSED) {
                     continue;
                 }
                 ScriptVariableKinds.Kind kind = ScriptVariableKinds.forDeclaration(declaration);
