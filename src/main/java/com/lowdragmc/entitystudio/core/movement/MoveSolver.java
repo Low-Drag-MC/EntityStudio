@@ -79,6 +79,8 @@ public final class MoveSolver {
         // GetGravityAcceleration, from what the state overrides and what the world pulls with. After
         // the instant effects, which run before the step and may have just changed the override.
         env.resolveGravity(state.gravity);
+        // what a tag the state names means is this table's modes
+        env.tags.bind(modes);
         // Resolved once rather than per slice: a lookup is an array read, but the two null checks
         // that follow it are a rule, and a rule asked in four places is a rule that can disagree
         // with itself.

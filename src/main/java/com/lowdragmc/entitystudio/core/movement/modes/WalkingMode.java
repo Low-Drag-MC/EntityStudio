@@ -20,6 +20,8 @@ import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettin
 import com.lowdragmc.entitystudio.core.movement.settings.StanceSettings;
 import com.lowdragmc.entitystudio.core.movement.turn.TurnGenerator;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
+import com.lowdragmc.entitystudio.core.movement.MoverTags;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import org.jetbrains.annotations.Nullable;
@@ -119,9 +121,13 @@ public class WalkingMode implements MovementMode {
         this.turnGenerator = generator;
     }
 
+    /** Unreal's walking carries {@code Mover.IsOnGround} ({@code WalkingMode.cpp:24}). */
+    @Configurable(name = "es.movement.mode.gameplay_tags", tips = "es.movement.mode.gameplay_tags.tips")
+    public GameplayTagContainer gameplayTags = new GameplayTagContainer(List.of(MoverTags.IS_ON_GROUND));
+
     @Override
-    public boolean isGrounded() {
-        return true;
+    public GameplayTagContainer gameplayTags() {
+        return gameplayTags;
     }
 
     /**

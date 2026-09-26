@@ -17,6 +17,8 @@ import com.lowdragmc.entitystudio.core.movement.ProposedMove;
 import com.lowdragmc.entitystudio.core.movement.transitions.LeaveGlideTransition;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
+import com.lowdragmc.entitystudio.core.movement.MoverTags;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 import java.util.List;
@@ -133,9 +135,14 @@ public class GlidingMode implements MovementMode {
         return List.of(new LeaveGlideTransition());
     }
 
+    /** Ours, as the mode is: in the air, on a wing. */
+    @Configurable(name = "es.movement.mode.gameplay_tags", tips = "es.movement.mode.gameplay_tags.tips")
+    public GameplayTagContainer gameplayTags = new GameplayTagContainer(List.of(
+            MoverTags.IS_IN_AIR, MoverTags.IS_GLIDING));
+
     @Override
-    public boolean isGliding() {
-        return true;
+    public GameplayTagContainer gameplayTags() {
+        return gameplayTags;
     }
 
     /** A dive is fast; nothing else in this project reaches these speeds under its own power. */

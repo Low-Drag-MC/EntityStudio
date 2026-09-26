@@ -5,6 +5,9 @@ import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.tags.TagWire;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -88,12 +91,42 @@ public final class MovementModifierGroup {
         return removeIf(m -> m.handle() == handle);
     }
 
-    /** Ends every modifier carrying {@code tag} — Unreal's {@code CancelModifiersByTag}. */
-    public boolean cancelByTag(String tag) {
-        if (tag == null || tag.isEmpty()) {
+    /**
+     * Ends every modifier carrying {@code tag}, running or queued — Unreal's
+     * {@code CancelModifiersByTag} ({@code MovementModifier.cpp:145-160}): a running one ends at the
+     * next flush, with its {@code onEnd}; a queued one never starts.
+     */
+    public boolean cancelByTag(GameplayTag tag, boolean exact) {
+        if (tag == null || tag.isNone()) {
             return false;
         }
-        return removeIf(m -> m.hasTag(tag));
+        return removeIf(m -> m.hasGameplayTag(tag, exact));
+    }
+
+    /** Whether a modifier running or queued carries {@code tag}. */
+    public boolean hasTag(GameplayTag tag, boolean exact) {
+        return activeHasTag(tag, exact) || anyHas(queued, tag, exact);
+    }
+
+    /** Whether a <b>running</b> modifier carries {@code tag} — what a body holding it means. */
+    public boolean activeHasTag(GameplayTag tag, boolean exact) {
+        return anyHas(active, tag, exact);
+    }
+
+    private static boolean anyHas(List<MovementModifier> list, GameplayTag tag, boolean exact) {
+        for (int i = 0; i < list.size(); i++) {
+            if (list.get(i).hasGameplayTag(tag, exact)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Adds the tags the running modifiers give a body to {@code into}. */
+    public void collectActiveTags(GameplayTagContainer into) {
+        for (int i = 0; i < active.size(); i++) {
+            active.get(i).collectGameplayTags(into);
+        }
     }
 
     /** Ends every modifier of a kind. */
@@ -294,7 +327,7 @@ public final class MovementModifierGroup {
             MovementModifier a = ours.get(i);
             MovementModifier b = theirs.get(i);
             if (a.type() != b.type() || a.duration != b.duration || a.elapsed != b.elapsed
-                    || !a.tag.equals(b.tag)) {
+                    || !a.gameplayTags.equals(b.gameplayTags)) {
                 return false;
             }
             payload.clear();
@@ -423,7 +456,7 @@ public final class MovementModifierGroup {
             }
             out.f32(modifier.duration);
             out.f32(modifier.elapsed);
-            out.utf(modifier.tag);
+            TagWire.write(out, modifier.gameplayTags);
             payload.clear();
             modifier.write(payload);
             byte[] bytes = payload.toByteArray();
@@ -438,7 +471,8 @@ public final class MovementModifierGroup {
                     ? MovementModifiers.byId(in.utf()) : MovementModifiers.byIndex(in.varInt());
             float duration = in.f32();
             float elapsed = in.f32();
-            String tag = in.utf();
+            GameplayTagContainer tags = new GameplayTagContainer();
+            TagWire.read(in, tags);
             byte[] raw = in.bytes();
             if (type == null || list.size() >= MAX_MODIFIERS) {
                 continue;
@@ -446,7 +480,7 @@ public final class MovementModifierGroup {
             MovementModifier modifier = type.create();
             modifier.duration = duration;
             modifier.elapsed = elapsed;
-            modifier.tag = tag;
+            modifier.gameplayTags.set(tags);
             modifier.read(ESStateBytes.reading(raw));
             list.add(modifier);
         }

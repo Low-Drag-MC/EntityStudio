@@ -6,6 +6,8 @@ import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettin
 import com.lowdragmc.entitystudio.core.movement.settings.FlightSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -225,8 +227,8 @@ class MovementModifierTest {
     @Test
     void aHandleCancelsExactlyItsOwn() {
         MoveState state = new MoveState();
-        int slow = state.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged("slow"));
-        int other = state.modifiers.queue(ScaledSpeedModifier.of(2f, -1f).tagged("haste"));
+        int slow = state.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged(GameplayTag.of("slow")));
+        int other = state.modifiers.queue(ScaledSpeedModifier.of(2f, -1f).tagged(GameplayTag.of("haste")));
         state.modifiers.flush(DT, contextFor(state));
         assertEquals(2, state.modifiers.activeCount());
 
@@ -239,14 +241,14 @@ class MovementModifierTest {
     @Test
     void aTagCancelsEveryModifierCarryingIt() {
         MoveState state = new MoveState();
-        state.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged("curse"));
-        state.modifiers.queue(ScaledSpeedModifier.of(2f, -1f).tagged("blessing"));
+        state.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged(GameplayTag.of("curse")));
+        state.modifiers.queue(ScaledSpeedModifier.of(2f, -1f).tagged(GameplayTag.of("blessing")));
         state.modifiers.flush(DT, contextFor(state));
         assertEquals(2, state.modifiers.activeCount());
 
-        assertTrue(state.modifiers.cancelByTag("curse"));
+        assertTrue(state.modifiers.cancelByTag(GameplayTag.of("curse"), false));
         assertEquals(1, state.modifiers.activeCount(), "only the blessing is left");
-        assertFalse(state.modifiers.cancelByTag("nosuch"));
+        assertFalse(state.modifiers.cancelByTag(GameplayTag.of("nosuch"), false));
     }
 
     /**
@@ -259,13 +261,13 @@ class MovementModifierTest {
         SharedSettings authored = SharedSettings.defaults();
         SharedSettings derived = SharedSettings.defaults();
 
-        state.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged("mud"));
-        state.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged("mud"));
+        state.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged(GameplayTag.of("mud")));
+        state.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged(GameplayTag.of("mud")));
         tick(state, authored, derived);
         assertEquals(1, state.modifiers.activeCount(), "the second copy of the same slow is dropped");
         assertEquals(authored.characterMovement().maxSpeed * 0.5f, derived.characterMovement().maxSpeed, 1e-4f);
 
-        state.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged("wound"));
+        state.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged(GameplayTag.of("wound")));
         tick(state, authored, derived);
         assertEquals(2, state.modifiers.activeCount(), "a different one is a different modifier");
         assertEquals(authored.characterMovement().maxSpeed * 0.25f, derived.characterMovement().maxSpeed, 1e-4f,
@@ -288,15 +290,15 @@ class MovementModifierTest {
         SharedSettings derived = SharedSettings.defaults();
         float top = authored.characterMovement().maxSpeed;
 
-        state.modifiers.queue(SpeedCapModifier.of(top + 10f, -1f).tagged("generous"));
+        state.modifiers.queue(SpeedCapModifier.of(top + 10f, -1f).tagged(GameplayTag.of("generous")));
         tick(state, authored, derived);
         assertEquals(top, derived.characterMovement().maxSpeed, 1e-4f, "a cap above the body's own speed does nothing");
 
-        state.modifiers.queue(SpeedCapModifier.of(1f, -1f).tagged("mud"));
+        state.modifiers.queue(SpeedCapModifier.of(1f, -1f).tagged(GameplayTag.of("mud")));
         tick(state, authored, derived);
         assertEquals(1f, derived.characterMovement().maxSpeed, 1e-4f, "the lower cap is the one that is felt");
 
-        state.modifiers.queue(SpeedCapModifier.of(2f, -1f).tagged("snow"));
+        state.modifiers.queue(SpeedCapModifier.of(2f, -1f).tagged(GameplayTag.of("snow")));
         tick(state, authored, derived);
         assertEquals(1f, derived.characterMovement().maxSpeed, 1e-4f,
                 "and a third, looser one does not loosen the tighter — caps do not compose upwards");
@@ -327,11 +329,11 @@ class MovementModifierTest {
         SharedSettings derived = SharedSettings.defaults();
         float rate = authored.characterMovement().turningRate;
 
-        state.modifiers.queue(ScaledTurnModifier.scaled(0.5f, -1f).tagged("heavy"));
+        state.modifiers.queue(ScaledTurnModifier.scaled(0.5f, -1f).tagged(GameplayTag.of("heavy")));
         tick(state, authored, derived);
         assertEquals(rate * 0.5f, derived.characterMovement().turningRate, 1e-3f, "half the rate");
 
-        state.modifiers.queue(ScaledTurnModifier.scaled(0f, -1f).tagged("stun"));
+        state.modifiers.queue(ScaledTurnModifier.scaled(0f, -1f).tagged(GameplayTag.of("stun")));
         tick(state, authored, derived);
         assertEquals(0f, derived.characterMovement().turningRate, 0f, "and nothing is nothing");
     }
@@ -359,16 +361,16 @@ class MovementModifierTest {
     @Test
     void theTagRulesApplyToAKindThatNeverMentionsThem() {
         MoveState state = new MoveState();
-        state.modifiers.queue(SpeedCapModifier.of(1f, -1f).tagged("mud"));
-        state.modifiers.queue(SpeedCapModifier.of(1f, -1f).tagged("mud"));
+        state.modifiers.queue(SpeedCapModifier.of(1f, -1f).tagged(GameplayTag.of("mud")));
+        state.modifiers.queue(SpeedCapModifier.of(1f, -1f).tagged(GameplayTag.of("mud")));
         state.modifiers.flush(DT, contextFor(state));
         assertEquals(1, state.modifiers.activeCount(), "two of the same tag do not stack");
 
-        state.modifiers.queue(SpeedCapModifier.of(2f, -1f).tagged("snow"));
+        state.modifiers.queue(SpeedCapModifier.of(2f, -1f).tagged(GameplayTag.of("snow")));
         state.modifiers.flush(DT, contextFor(state));
         assertEquals(2, state.modifiers.activeCount(), "a different tag is a different modifier");
 
-        assertTrue(state.modifiers.cancelByTag("mud"), "and the tag cancels it");
+        assertTrue(state.modifiers.cancelByTag(GameplayTag.of("mud"), false), "and the tag cancels it");
         assertEquals(1, state.modifiers.activeCount());
     }
 
@@ -380,8 +382,8 @@ class MovementModifierTest {
         state.modifiers.queue(SpeedCapModifier.of(2f, -1f));
         state.modifiers.flush(DT, contextFor(state));
         assertEquals(1, state.modifiers.activeCount());
-        assertFalse(state.modifiers.activeAt(0).hasTag(""),
-                "and a blank tag matches nothing, so a cleanse cannot sweep up untagged effects");
+        assertFalse(state.modifiers.cancelByTag(GameplayTag.NONE, false),
+                "and no tag matches nothing, so a cleanse cannot sweep up untagged effects");
     }
 
     /**
@@ -391,7 +393,7 @@ class MovementModifierTest {
     @Test
     void theTagSurvivesTheWireForAKindThatWritesNothingElse() {
         MoveState state = new MoveState();
-        state.modifiers.queue(ScaledTurnModifier.scaled(0.25f, -1f).tagged("stun"));
+        state.modifiers.queue(ScaledTurnModifier.scaled(0.25f, -1f).tagged(GameplayTag.of("stun")));
         state.modifiers.flush(DT, contextFor(state));
 
         ESStateBytes wire = new ESStateBytes(32);
@@ -400,7 +402,7 @@ class MovementModifierTest {
         arrived.read(ESStateBytes.reading(wire.toByteArray()));
 
         assertEquals(1, arrived.activeCount());
-        assertEquals("stun", arrived.activeAt(0).tag);
+        assertEquals(GameplayTagContainer.of(GameplayTag.of("stun")), arrived.activeAt(0).gameplayTags);
         assertEquals(0.25f, ((ScaledTurnModifier) arrived.activeAt(0)).turnRateScale, 0f);
         assertTrue(state.modifiers.matches(arrived), "and the two ends agree they are the same");
     }
@@ -417,14 +419,14 @@ class MovementModifierTest {
     void twoGroupsDifferingOnlyByTagDoNotMatch() {
         MoveState mine = new MoveState();
         MoveState theirs = new MoveState();
-        mine.modifiers.queue(SpeedCapModifier.of(1f, 5f).tagged("mud"));
-        theirs.modifiers.queue(SpeedCapModifier.of(1f, 5f).tagged("snow"));
+        mine.modifiers.queue(SpeedCapModifier.of(1f, 5f).tagged(GameplayTag.of("mud")));
+        theirs.modifiers.queue(SpeedCapModifier.of(1f, 5f).tagged(GameplayTag.of("snow")));
         mine.modifiers.flush(DT, contextFor(mine));
         theirs.modifiers.flush(DT, contextFor(theirs));
 
         assertFalse(mine.modifiers.matches(theirs.modifiers),
                 "a different tag is a different modifier");
-        theirs.modifiers.activeAt(0).tag = "mud";
+        theirs.modifiers.activeAt(0).gameplayTags.set(GameplayTagContainer.of(GameplayTag.of("mud")));
         assertTrue(mine.modifiers.matches(theirs.modifiers),
                 "and the same one once the tags agree");
     }
@@ -433,14 +435,14 @@ class MovementModifierTest {
     @Test
     void aCopyCarriesTheBaseFields() {
         SpeedCapModifier original = SpeedCapModifier.of(1.5f, 4f);
-        original.tagged("mud");
+        original.tagged(GameplayTag.of("mud"));
         original.elapsed = 1.25f;
         MovementModifier copy = original.copy();
 
         assertEquals(1.5f, ((SpeedCapModifier) copy).maxSpeed, 1e-4f);
         assertEquals(4f, copy.duration, 1e-4f);
         assertEquals(1.25f, copy.elapsed, 1e-4f);
-        assertEquals("mud", copy.tag);
+        assertEquals(GameplayTagContainer.of(GameplayTag.of("mud")), copy.gameplayTags);
     }
 
     // ---- start and end events ----
@@ -526,14 +528,14 @@ class MovementModifierTest {
         MovementModifiers.bootstrap();
         Lifetime.EVENTS.clear();
         MoveState state = new MoveState();
-        int kept = state.modifiers.queue(new Lifetime().tagged("kept"));
-        state.modifiers.queue(new Lifetime().tagged("lost"));
+        int kept = state.modifiers.queue(new Lifetime().tagged(GameplayTag.of("kept")));
+        state.modifiers.queue(new Lifetime().tagged(GameplayTag.of("lost")));
         state.modifiers.flush(DT, contextFor(state));
 
         // what the restore puts back: `kept` and `new`, and not `lost`
         MovementModifierGroup authority = new MovementModifierGroup();
-        authority.queue(new Lifetime().tagged("kept"));
-        authority.queue(new Lifetime().tagged("new"));
+        authority.queue(new Lifetime().tagged(GameplayTag.of("kept")));
+        authority.queue(new Lifetime().tagged(GameplayTag.of("new")));
         authority.flush(DT, contextFor(state));
         ESStateBytes wire = new ESStateBytes(64);
         authority.write(wire);
@@ -560,7 +562,7 @@ class MovementModifierTest {
         MovementModifiers.bootstrap();
         Lifetime.EVENTS.clear();
         MoveState state = new MoveState();
-        int handle = state.modifiers.queue(new Lifetime().tagged("stun"));
+        int handle = state.modifiers.queue(new Lifetime().tagged(GameplayTag.of("stun")));
         state.modifiers.flush(DT, contextFor(state));
         MovementModifierGroup snapshot = new MovementModifierGroup();
         snapshot.copyFrom(state.modifiers);
@@ -586,10 +588,10 @@ class MovementModifierTest {
         MoveState state = new MoveState();
         MovementModifierGroup earlier = new MovementModifierGroup();
         earlier.copyFrom(state.modifiers);
-        int held = state.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged("first"));
+        int held = state.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged(GameplayTag.of("first")));
 
         state.modifiers.copyFrom(earlier);
-        int next = state.modifiers.queue(ScaledSpeedModifier.of(0.8f, -1f).tagged("second"));
+        int next = state.modifiers.queue(ScaledSpeedModifier.of(0.8f, -1f).tagged(GameplayTag.of("second")));
 
         assertNotEquals(held, next);
         assertFalse(state.modifiers.cancel(held), "so the old handle reaches nothing");
@@ -606,9 +608,9 @@ class MovementModifierTest {
     void bothListsSurviveTheWireWithTheirClocks() {
         MovementModifiers.bootstrap();
         MoveState state = new MoveState();
-        state.modifiers.queue(ScaledSpeedModifier.of(0.5f, 5f).tagged("mud"));
+        state.modifiers.queue(ScaledSpeedModifier.of(0.5f, 5f).tagged(GameplayTag.of("mud")));
         state.modifiers.flush(DT, contextFor(state));          // that one is now active
-        state.modifiers.queue(ScaledSpeedModifier.of(2f, -1f).tagged("haste"));   // still queued
+        state.modifiers.queue(ScaledSpeedModifier.of(2f, -1f).tagged(GameplayTag.of("haste")));   // still queued
 
         ESStateBytes out = new ESStateBytes(128);
         state.modifiers.write(out);
@@ -618,7 +620,8 @@ class MovementModifierTest {
         assertEquals(1, back.activeCount(), "the active one arrived");
         assertEquals(1, back.queuedCount(), "and so did the one that had not started");
         MovementModifier arrived = back.activeAt(0);
-        assertTrue(arrived instanceof ScaledSpeedModifier scaled && "mud".equals(scaled.tag));
+        assertTrue(arrived instanceof ScaledSpeedModifier scaled
+                && scaled.gameplayTags.hasTagExact(GameplayTag.of("mud")));
         assertEquals(DT, arrived.elapsed, 1e-5f, "with its clock, not reset to zero");
         assertEquals(5f, arrived.duration, 1e-5f);
     }
@@ -633,9 +636,9 @@ class MovementModifierTest {
     void aSavedStateNamesItsModifiers() {
         MovementModifiers.bootstrap();
         MoveState state = new MoveState();
-        state.modifiers.queue(ScaledSpeedModifier.of(0.5f, 5f).tagged("mud"));
+        state.modifiers.queue(ScaledSpeedModifier.of(0.5f, 5f).tagged(GameplayTag.of("mud")));
         state.modifiers.flush(DT, contextFor(state));
-        state.modifiers.queue(SpeedCapModifier.of(1.5f, -1f).tagged("cap"));
+        state.modifiers.queue(SpeedCapModifier.of(1.5f, -1f).tagged(GameplayTag.of("cap")));
 
         var schema = MoveState.schema(java.util.List.of());
         BytesOnly disk = new BytesOnly();
@@ -649,8 +652,9 @@ class MovementModifierTest {
         assertEquals(1, back.modifiers.activeCount());
         assertEquals(1, back.modifiers.queuedCount());
         assertTrue(back.modifiers.activeAt(0) instanceof ScaledSpeedModifier scaled
-                && "mud".equals(scaled.tag) && scaled.elapsed == DT);
-        assertTrue(back.modifiers.queuedAt(0) instanceof SpeedCapModifier cap && "cap".equals(cap.tag));
+                && scaled.gameplayTags.hasTagExact(GameplayTag.of("mud")) && scaled.elapsed == DT);
+        assertTrue(back.modifiers.queuedAt(0) instanceof SpeedCapModifier cap
+                && cap.gameplayTags.hasTagExact(GameplayTag.of("cap")));
     }
 
     /** And a save from before names were still loads: it is told apart by its first count. */
@@ -658,9 +662,9 @@ class MovementModifierTest {
     void aSaveWrittenByNumberStillLoads() {
         MovementModifiers.bootstrap();
         MoveState state = new MoveState();
-        state.modifiers.queue(ScaledSpeedModifier.of(0.5f, 5f).tagged("mud"));
+        state.modifiers.queue(ScaledSpeedModifier.of(0.5f, 5f).tagged(GameplayTag.of("mud")));
         state.modifiers.flush(DT, contextFor(state));
-        state.modifiers.queue(SpeedCapModifier.of(1.5f, -1f).tagged("cap"));
+        state.modifiers.queue(SpeedCapModifier.of(1.5f, -1f).tagged(GameplayTag.of("cap")));
 
         ESStateBytes old = new ESStateBytes(128);   // the wire form, which saves used to be
         state.modifiers.write(old);
@@ -763,10 +767,10 @@ class MovementModifierTest {
         MoveState slowed = new MoveState();
         assertTrue(plain.matches(slowed), "two fresh states are the same");
 
-        slowed.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged("mud"));
+        slowed.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged(GameplayTag.of("mud")));
         assertFalse(plain.matches(slowed), "a queued modifier is already a difference");
 
-        plain.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged("mud"));
+        plain.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged(GameplayTag.of("mud")));
         assertTrue(plain.matches(slowed), "and the same one on both sides is not");
 
         // the clock counts too: one that will expire a tick earlier is a different state
@@ -784,11 +788,11 @@ class MovementModifierTest {
         MoveState left = new MoveState();
         MoveState right = new MoveState();
         // drive one group's handle counter forward so the two mint different numbers
-        right.modifiers.queue(ScaledSpeedModifier.of(1f, -1f).tagged("throwaway"));
-        right.modifiers.cancelByTag("throwaway");
+        right.modifiers.queue(ScaledSpeedModifier.of(1f, -1f).tagged(GameplayTag.of("throwaway")));
+        right.modifiers.cancelByTag(GameplayTag.of("throwaway"), false);
 
-        left.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged("mud"));
-        right.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged("mud"));
+        left.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged(GameplayTag.of("mud")));
+        right.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged(GameplayTag.of("mud")));
         assertNotEquals(left.modifiers.queuedCount(), 0);
         assertTrue(left.matches(right),
                 "the same modifier with a different local handle is still the same modifier");
@@ -813,7 +817,7 @@ class MovementModifierTest {
 
         // as if restored from an authority snapshot: active, and with no local handle
         MovementModifierGroup restored = new MovementModifierGroup();
-        restored.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged("mud"));
+        restored.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged(GameplayTag.of("mud")));
         restored.flush(DT, contextFor(state));
         ESStateBytes wire = new ESStateBytes(64);
         restored.write(wire);
@@ -823,7 +827,7 @@ class MovementModifierTest {
                 "a modifier off the wire has no local handle — that is the premise");
 
         // the client re-queues its own during the replay and keeps the handle it was given
-        int mine = state.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged("mud"));
+        int mine = state.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged(GameplayTag.of("mud")));
         assertNotEquals(MovementModifier.NO_HANDLE, mine);
         state.modifiers.flush(DT, contextFor(state));
 
@@ -838,11 +842,11 @@ class MovementModifierTest {
     void theGroupRefusesMoreThanItsLimit() {
         MoveState state = new MoveState();
         for (int i = 0; i < MovementModifierGroup.MAX_MODIFIERS + 5; i++) {
-            state.modifiers.queue(ScaledSpeedModifier.of(0.9f, -1f).tagged("t" + i));
+            state.modifiers.queue(ScaledSpeedModifier.of(0.9f, -1f).tagged(GameplayTag.of("t" + i)));
         }
         assertEquals(MovementModifierGroup.MAX_MODIFIERS, state.modifiers.queuedCount());
         assertEquals(MovementModifier.NO_HANDLE,
-                state.modifiers.queue(ScaledSpeedModifier.of(0.9f, -1f).tagged("one more")),
+                state.modifiers.queue(ScaledSpeedModifier.of(0.9f, -1f).tagged(GameplayTag.of("one_more"))),
                 "and the one past the limit says so rather than being silently dropped");
     }
 
@@ -870,12 +874,12 @@ class MovementModifierTest {
 
         @Override
         public void onStart(Context context) {
-            EVENTS.add("start " + tag);
+            EVENTS.add("start " + gameplayTags.write());
         }
 
         @Override
         public void onEnd(Context context) {
-            EVENTS.add("end " + tag);
+            EVENTS.add("end " + gameplayTags.write());
         }
 
         @Override

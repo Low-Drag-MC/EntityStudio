@@ -30,6 +30,23 @@ class TagWireTest {
         assertSame(stunned, TagWire.read(ESStateBytes.reading(bytes.toByteArray())));
     }
 
+    /**
+     * ⚠️ Bound for disk, a tag is named even when the table has it: the next session numbers its
+     * table afresh, and an index saved under this one would read back as whatever that one put there.
+     */
+    @Test
+    void aTagBoundForDiskIsNamedEvenInTheTable() {
+        GameplayTags.define("state.stunned");
+        GameplayTags.buildNetTable();
+        GameplayTag stunned = GameplayTag.of("state.stunned");
+        ESStateBytes bytes = new ESStateBytes().forDisk();
+        TagWire.write(bytes, stunned);
+        assertTrue(bytes.toByteArray().length > "state.stunned".length(), "the name is in the bytes");
+
+        GameplayTags.applyNetTable(List.of("state.other", "state.stunned"));   // the next session's numbering
+        assertSame(stunned, TagWire.read(ESStateBytes.reading(bytes.toByteArray())));
+    }
+
     @Test
     void aTagOutsideTheTableTravelsByName() {
         GameplayTags.define("state.stunned");

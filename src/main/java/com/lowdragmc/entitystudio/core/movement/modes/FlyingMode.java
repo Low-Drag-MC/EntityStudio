@@ -20,6 +20,8 @@ import com.lowdragmc.entitystudio.core.movement.transitions.LeaveFlightTransitio
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.FlightSettings;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
+import com.lowdragmc.entitystudio.core.movement.MoverTags;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 import java.util.List;
@@ -85,9 +87,14 @@ public class FlyingMode implements MovementMode {
         return List.of(new LeaveFlightTransition());
     }
 
+    /** Unreal's flying carries {@code Mover.IsInAir} and {@code Mover.IsFlying} ({@code FlyingMode.cpp:19-20}). */
+    @Configurable(name = "es.movement.mode.gameplay_tags", tips = "es.movement.mode.gameplay_tags.tips")
+    public GameplayTagContainer gameplayTags = new GameplayTagContainer(List.of(
+            MoverTags.IS_IN_AIR, MoverTags.IS_FLYING));
+
     @Override
-    public boolean isFlying() {
-        return true;
+    public GameplayTagContainer gameplayTags() {
+        return gameplayTags;
     }
 
     @Override

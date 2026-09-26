@@ -1,0 +1,367 @@
+package com.lowdragmc.entitystudio.test.gametest;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.movement.MoverTags;
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.movement.instant.JumpImpulseEffect;
+import com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove;
+import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
+import com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.script.EsMoverTagNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
+import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
+import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.Entity;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Vector2f;
+import org.joml.Vector3f;
+
+import java.util.List;
+import java.util.function.BooleanSupplier;
+
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.addNode;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.setFrom;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.setInputConstant;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.setOption;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.wire;
+
+/**
+ * <b>The mover's tags, from a graph an author could draw</b> — R10's nodes on a real entity: the
+ * events through the script component that hosts them, the loose tags a script adds, and ending
+ * features by tag.
+ *
+ * <p>{@code MoverTagsTest} and {@code MoverGameplayTagsTest} hold what the tags are and when they
+ * are announced. What is in question here is only what those cannot see: that a script on the body
+ * is actually subscribed, that each node reaches the mover it is aimed at, and that a tag a script
+ * adds is one the simulation reads.
+ */
+@GameTestHolder(EntityStudio.MODID)
+public final class MoverTagNodesGameTest {
+
+    private MoverTagNodesGameTest() {
+    }
+
+    private static final String SCRIPT_REF = "estest:mover_tags";
+    private static final GameplayTag MARKER = GameplayTag.of("test.marker");
+    private static final GameplayTag DASH = GameplayTag.of("test.dash");
+
+    private static StudioEntity body(GameTestHelper helper, BlockPos at) {
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), at);
+        MoverPrefabs.give(entity);
+        return entity;
+    }
+
+    /** A run of the script on the body's own tree, the way a Begin Play would arrive; the runner, to read what it wrote. */
+    private static EsScriptRunner run(StudioEntity entity, CompoundTag script) {
+        MovementComponent mover = entity.movement();
+        EsScriptRunner runner = EsScriptRunner.of(script);
+        runner.execute(ScriptContext.of(mover.owner(), null, 0.05f, null),
+                runner.graph().entriesOf(EsScriptNodes.BeginPlay.class));
+        return runner;
+    }
+
+    /** {@code Begin Play -> node(pin = value)}. */
+    private static CompoundTag beginPlay(Class<? extends com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node> node,
+                                         String pin, String value) {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        NodeModel call = addNode(model, node, new Vector2f(300, 0));
+        setInputConstant(call, pin, value);
+        wire(model, begin, "next", call, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    private static int until(GameTestHelper helper, Entity body, String what, BooleanSupplier done, int limit) {
+        int ticks = 0;
+        while (!done.getAsBoolean() && ticks < limit) {
+            ESGameTestHelpers.tick(body);
+            ticks++;
+        }
+        assertTrue(helper, what + " (within " + limit + " ticks)", done.getAsBoolean());
+        return ticks;
+    }
+
+    /**
+     * ⭐⭐⭐ <b>Every node is in the list the menu is built from</b> — behaviour and reachability are
+     * two properties, and only the registry answers the second.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theTagNodesCanActuallyBePlaced(GameTestHelper helper) {
+        var placeable = EsScriptGraph.NODE_REGISTRY.getNodeClasses();
+        for (Class<?> node : List.of(EsMoverTagNodes.MoverHasTag.class, EsMoverTagNodes.GetMoverTags.class,
+                EsMoverTagNodes.HasFeaturesWithTag.class, EsMoverTagNodes.CancelFeaturesWithTag.class,
+                EsMoverTagNodes.AddMoverTag.class, EsMoverTagNodes.RemoveMoverTag.class,
+                EsMoverTagNodes.AddMoverTags.class, EsMoverTagNodes.RemoveMoverTags.class,
+                EsMoverTagNodes.OnMoverTagAdded.class, EsMoverTagNodes.OnMoverTagRemoved.class)) {
+            assertTrue(helper, node.getSimpleName() + " is in the script graph's menu", placeable.contains(node));
+        }
+        assertTrue(helper, "and the animation blueprint's Has Tag is in the event graph's",
+                com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph.NODE_REGISTRY.getNodeClasses()
+                        .contains(com.lowdragmc.entitystudio.runtime.eventgraph.EsMovementNodes.MoverHasTag.class));
+        helper.succeed();
+    }
+
+    // ---- the events, on a body carrying the script ----
+
+    /**
+     * A script listening to its own body: the air tag arriving and going, a parent entry, one on a
+     * tag nothing gives, a loose tag it adds itself, and every tick what the body holds.
+     */
+    private static CompoundTag listeningScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+
+        // On Mover Tag Added(mover.is_in_air) -> airTag = tag -> airExternal = external
+        NodeModel air = addNode(model, EsMoverTagNodes.OnMoverTagAdded.class, new Vector2f(0, 0));
+        setOption(air, EsMoverTagNodes.OnMoverTagAdded.FILTER_OPTION, MoverTags.IS_IN_AIR.name());
+        NodeModel setAir = setFrom(model, "airTag", air, "tag", 300, 0);
+        wire(model, air, "next", setAir, "trigger");
+        wire(model, setAir, "next", setFrom(model, "airExternal", air, "external", 500, 0), "trigger");
+
+        // On Mover Tag Removed(mover.is_in_air) -> landedTag = tag
+        NodeModel landed = addNode(model, EsMoverTagNodes.OnMoverTagRemoved.class, new Vector2f(0, 200));
+        setOption(landed, EsMoverTagNodes.OnMoverTagRemoved.FILTER_OPTION, MoverTags.IS_IN_AIR.name());
+        wire(model, landed, "next", setFrom(model, "landedTag", landed, "tag", 300, 200), "trigger");
+
+        // On Mover Tag Added(mover) -> parentHeard = tag: a parent hears its children
+        NodeModel parent = addNode(model, EsMoverTagNodes.OnMoverTagAdded.class, new Vector2f(0, 400));
+        setOption(parent, EsMoverTagNodes.OnMoverTagAdded.FILTER_OPTION, MoverTags.MOVER.name());
+        wire(model, parent, "next", setFrom(model, "parentHeard", parent, "tag", 300, 400), "trigger");
+
+        // On Mover Tag Added(somebody.else) -> wrong = tag
+        NodeModel quiet = addNode(model, EsMoverTagNodes.OnMoverTagAdded.class, new Vector2f(0, 600));
+        setOption(quiet, EsMoverTagNodes.OnMoverTagAdded.FILTER_OPTION, "somebody.else");
+        wire(model, quiet, "next", setFrom(model, "wrong", quiet, "tag", 300, 600), "trigger");
+
+        // On Mover Tag Added(test) -> markerTag = tag -> markerExternal = external
+        NodeModel marker = addNode(model, EsMoverTagNodes.OnMoverTagAdded.class, new Vector2f(0, 800));
+        setOption(marker, EsMoverTagNodes.OnMoverTagAdded.FILTER_OPTION, "test");
+        NodeModel setMarker = setFrom(model, "markerTag", marker, "tag", 300, 800);
+        wire(model, marker, "next", setMarker, "trigger");
+        wire(model, setMarker, "next", setFrom(model, "markerExternal", marker, "external", 500, 800), "trigger");
+
+        // Begin Play -> Add Mover Tag(test.marker)
+        NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 1000));
+        NodeModel add = addNode(model, EsMoverTagNodes.AddMoverTag.class, new Vector2f(300, 1000));
+        setInputConstant(add, "tag", MARKER.name());
+        wire(model, begin, "next", add, "trigger");
+
+        // Tick -> onGround = Mover Has Tag(mover.is_on_ground, exact) -> held = Get Mover Tags
+        NodeModel tick = addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 1200));
+        NodeModel has = addNode(model, EsMoverTagNodes.MoverHasTag.class, new Vector2f(200, 1350));
+        setInputConstant(has, "tag", MoverTags.IS_ON_GROUND.name());
+        setInputConstant(has, "exact", true);
+        NodeModel setGround = setFrom(model, "onGround", has, "has", 400, 1200);
+        wire(model, tick, "next", setGround, "trigger");
+        NodeModel tags = addNode(model, EsMoverTagNodes.GetMoverTags.class, new Vector2f(600, 1350));
+        NodeModel setHeld = setFrom(model, "held", tags, "tags", 800, 1200);
+        wire(model, setGround, "next", setHeld, "trigger");
+        // -> parentLoose = Mover Has Tag(mover) -> parentExact = Mover Has Tag(mover, exact)
+        NodeModel loose = addNode(model, EsMoverTagNodes.MoverHasTag.class, new Vector2f(1000, 1350));
+        setInputConstant(loose, "tag", MoverTags.MOVER.name());
+        NodeModel setLoose = setFrom(model, "parentLoose", loose, "has", 1100, 1200);
+        wire(model, setHeld, "next", setLoose, "trigger");
+        NodeModel exact = addNode(model, EsMoverTagNodes.MoverHasTag.class, new Vector2f(1300, 1350));
+        setInputConstant(exact, "tag", MoverTags.MOVER.name());
+        setInputConstant(exact, "exact", true);
+        wire(model, setLoose, "next", setFrom(model, "parentExact", exact, "has", 1400, 1200), "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    private record Scripted(StudioEntity body, CharacterMovementComponent mover, ScriptComponent script) {
+    }
+
+    /** A body whose prefab carries a mover and, beside it, a script component running {@code script}. */
+    private static Scripted scripted(GameTestHelper helper, CompoundTag script) {
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
+        var tree = MoverPrefabs.giveBody(entity, ESMountFlags.CONTROL_ONLY,
+                ESAssets.builder().source(AssetSource.of(ESAssetKinds.SCRIPT,
+                        ref -> SCRIPT_REF.equals(ref) ? script : null)).build(),
+                () -> {
+                    ESObject root = new ESObject("Body");
+                    root.addComponent(new CharacterMovementComponent());
+                    ScriptComponent component = new ScriptComponent();
+                    component.setScriptRef(SCRIPT_REF);
+                    root.addComponent(component);
+                    return root;
+                });
+        assertTrue(helper, "the body's tree built", tree != null);
+        CharacterMovementComponent mover = tree.root().getComponent(CharacterMovementComponent.class);
+        ScriptComponent component = tree.root().getComponent(ScriptComponent.class);
+        assertTrue(helper, "carrying both", mover != null && component != null);
+        return new Scripted(entity, mover, component);
+    }
+
+    /**
+     * ⭐⭐⭐ <b>A jump is heard by the script as the air tag arriving, and landing as it going</b> —
+     * Unreal's {@code OnGameplayTagAdded/Removed} on the mover, through the component that hosts the
+     * entries, with nothing fired by hand.
+     *
+     * <p>⚠️ The loose tag Begin Play adds is heard <b>at once</b> — during Begin Play, the listener
+     * already attached — and marked external; the air tag the simulation gives is not.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aJumpIsHeardByTheScriptAsTagsArrivingAndGoing(GameTestHelper helper) {
+        Scripted s = scripted(helper, listeningScript());
+        until(helper, s.body, "the script runs and reads the body standing",
+                () -> s.script.runner() != null && Boolean.TRUE.equals(s.script.runner().variable("onGround")), 10);
+        EsScriptRunner runner = s.script.runner();
+        assertEq(helper, "Begin Play's Add Mover Tag was heard", MARKER.name(), runner.variable("markerTag"));
+        assertEq(helper, "as added from outside", true, runner.variable("markerExternal"));
+        assertTrue(helper, "Get Mover Tags lists it beside walking's: " + runner.variable("held"),
+                runner.variable("held") instanceof String held && held.contains(MARKER.name())
+                        && held.contains(MoverTags.IS_ON_GROUND.name()));
+        assertEq(helper, "Mover Has Tag finds a parent asked loosely", true, runner.variable("parentLoose"));
+        assertEq(helper, "and not asked exactly", false, runner.variable("parentExact"));
+        // whatever settling onto the floor said is not what is being tested
+        for (String name : List.of("airTag", "airExternal", "landedTag", "parentHeard")) {
+            runner.clearVariable(name);
+        }
+
+        s.mover.queueInstantEffect(JumpImpulseEffect.of(8f));
+        until(helper, s.body, "leaving the ground was heard", () -> runner.variable("airTag") != null, 3);
+        assertEq(helper, "as the air tag arriving", MoverTags.IS_IN_AIR.name(), runner.variable("airTag"));
+        assertEq(helper, "given by the simulation, not from outside", false, runner.variable("airExternal"));
+        assertTrue(helper, "an entry on the parent hears its children, got " + runner.variable("parentHeard"),
+                runner.variable("parentHeard") instanceof String heard && heard.startsWith("mover."));
+        until(helper, s.body, "Mover Has Tag reads it off the ground",
+                () -> Boolean.FALSE.equals(runner.variable("onGround")), 2);
+
+        until(helper, s.body, "landing was heard", () -> runner.variable("landedTag") != null, 60);
+        assertEq(helper, "as the air tag going", MoverTags.IS_IN_AIR.name(), runner.variable("landedTag"));
+        until(helper, s.body, "and Mover Has Tag reads it standing again",
+                () -> Boolean.TRUE.equals(runner.variable("onGround")), 2);
+        assertTrue(helper, "an entry on a tag nothing gives stayed quiet", runner.variable("wrong") == null);
+        assertTrue(helper, "the script never gave up", !runner.hasFailed());
+        s.body.discard();
+        helper.succeed();
+    }
+
+    // ---- what a script's own tags do ----
+
+    /**
+     * ⭐ <b>A script's {@code mover.disable_landing} is one the simulation reads</b>: the body
+     * reaches the floor and stays in the air mode until it is taken off — and taking one tag off a
+     * set leaves the rest.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aScriptsDisableLandingHoldsTheBodyInTheAirUntilTakenOff(GameTestHelper helper) {
+        StudioEntity entity = body(helper, new BlockPos(1, 4, 1));   // two blocks up
+        CharacterMovementComponent mover = (CharacterMovementComponent) entity.movement();
+        run(entity, beginPlay(EsMoverTagNodes.AddMoverTags.class, "tags",
+                MoverTags.DISABLE_LANDING.name() + ", " + MARKER.name()));
+        assertTrue(helper, "both were added", mover.hasGameplayTag(MoverTags.DISABLE_LANDING, true)
+                && mover.hasGameplayTag(MARKER, true));
+
+        // ⚠️ Came to rest on whatever is under it, not "reached the stone floor": GameTest's barrier
+        // box can be the first thing below a body spawned in the air, and what this is about is
+        // a floor being met, not which one
+        double start = entity.getY();
+        int still = 0;
+        for (int i = 0; i < 40 && still < 3; i++) {
+            double before = entity.getY();
+            ESGameTestHelpers.tick(entity);
+            still = Math.abs(entity.getY() - before) < 1e-6 ? still + 1 : 0;
+        }
+        assertTrue(helper, "it fell and came to rest: " + (start - entity.getY()) + " down, "
+                        + mover.state().modeId + ", vy " + mover.state().velocity.y,
+                still >= 3 && start - entity.getY() > 0.5);
+        assertEq(helper, "on the floor and still in the air mode", MovementModes.FALLING, mover.state().modeId);
+        assertTrue(helper, "not standing", !mover.isGrounded());
+        assertEq(helper, "the floor stops the fall all the same", 0f, mover.state().velocity.y, 1e-4f);
+
+        run(entity, beginPlay(EsMoverTagNodes.RemoveMoverTag.class, "tag", MoverTags.DISABLE_LANDING.name()));
+        until(helper, entity, "taken off, the body lands",
+                () -> MovementModes.WALKING.equals(mover.state().modeId), 3);
+        assertTrue(helper, "and the other tag is still held", mover.hasGameplayTag(MARKER, true));
+        run(entity, beginPlay(EsMoverTagNodes.RemoveMoverTags.class, "tags", MARKER.name()));
+        assertTrue(helper, "until it too is taken off", !mover.hasGameplayTag(MARKER, true));
+        entity.discard();
+        helper.succeed();
+    }
+
+    /**
+     * <b>Has and Cancel Features With Tag reach a running move and a running modifier</b> — a parent
+     * found loosely, the very tag ended exactly, and both gone the moment they are cancelled.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aGraphFindsAndEndsTheFeaturesCarryingATag(GameTestHelper helper) {
+        StudioEntity entity = body(helper, new BlockPos(1, 2, 1));
+        MovementComponent mover = entity.movement();
+        ESGameTestHelpers.tick(entity);
+        mover.queueModifier(ScaledSpeedModifier.of(0.5f, -1f).tagged(DASH));
+        mover.queueLayeredMove(LinearVelocityMove.push(new Vector3f(0f, 0f, 0.5f), -1f,
+                MoveMixMode.ADDITIVE_VELOCITY).tagged(DASH));
+        ESGameTestHelpers.tick(entity);
+        assertTrue(helper, "both are running", mover.state().modifiers.activeCount() == 1
+                && mover.state().layered.size() == 1);
+        assertTrue(helper, "and the body holds their tag", mover.hasGameplayTag(DASH, true));
+
+        // Begin Play -> before = Has Features(test) -> Cancel Features(test, exact) -> missed
+        //            -> Cancel Features(test.dash, exact) -> cancelled -> after = Has Features(test)
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        NodeModel hasBefore = addNode(model, EsMoverTagNodes.HasFeaturesWithTag.class, new Vector2f(200, 200));
+        setInputConstant(hasBefore, "tag", "test");
+        NodeModel setBefore = setFrom(model, "before", hasBefore, "has", 300, 0);
+        wire(model, begin, "next", setBefore, "trigger");
+        NodeModel parentExact = addNode(model, EsMoverTagNodes.CancelFeaturesWithTag.class, new Vector2f(400, 200));
+        setInputConstant(parentExact, "tag", "test");
+        setInputConstant(parentExact, "exact", true);
+        wire(model, setBefore, "next", parentExact, "trigger");
+        NodeModel setMissed = setFrom(model, "missed", parentExact, "cancelled", 450, 0);
+        wire(model, parentExact, "next", setMissed, "trigger");
+        NodeModel cancel = addNode(model, EsMoverTagNodes.CancelFeaturesWithTag.class, new Vector2f(500, 0));
+        setInputConstant(cancel, "tag", DASH.name());
+        setInputConstant(cancel, "exact", true);
+        wire(model, setMissed, "next", cancel, "trigger");
+        NodeModel setCancelled = setFrom(model, "cancelled", cancel, "cancelled", 700, 0);
+        wire(model, cancel, "next", setCancelled, "trigger");
+        NodeModel hasAfter = addNode(model, EsMoverTagNodes.HasFeaturesWithTag.class, new Vector2f(800, 200));
+        setInputConstant(hasAfter, "tag", "test");
+        wire(model, setCancelled, "next", setFrom(model, "after", hasAfter, "has", 900, 0), "trigger");
+        EsScriptRunner runner = run(entity, model.serializeNBT(Platform.getFrozenRegistry()));
+
+        assertEq(helper, "a parent, asked loosely, finds them", true, runner.variable("before"));
+        assertEq(helper, "a parent, cancelled exactly, reaches nothing", false, runner.variable("missed"));
+        assertEq(helper, "the very tag does", true, runner.variable("cancelled"));
+        assertEq(helper, "and at once nothing carries it", false, runner.variable("after"));
+        assertTrue(helper, "nor does the body hold it", !mover.hasGameplayTag(DASH, true));
+        ESGameTestHelpers.tick(entity);
+        assertEq(helper, "the modifier has gone", 0, mover.state().modifiers.activeCount());
+        assertEq(helper, "and so has the move", 0, mover.state().layered.size());
+        assertTrue(helper, "the script never gave up", !runner.hasFailed());
+        entity.discard();
+        helper.succeed();
+    }
+}

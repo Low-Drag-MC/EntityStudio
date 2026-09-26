@@ -274,8 +274,10 @@ public final class InstantEffectGameTest {
             }
 
             @Override
-            public boolean isFlying() {
-                return true;   // no gravity, no floor: nothing to make a rule want another mode
+            public com.lowdragmc.entitystudio.core.tags.GameplayTagContainer gameplayTags() {
+                // no gravity, no floor: nothing to make a rule want another mode
+                return com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.of(
+                        com.lowdragmc.entitystudio.core.movement.MoverTags.IS_FLYING);
             }
 
             @Override

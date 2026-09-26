@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
@@ -76,7 +77,7 @@ public final class MovementModifierGameTest {
         StudioEntity slowed = body(helper, 3);
         assertTrue(helper, "the slow was queued",
                 slowed.movement().queueModifier(
-                        ScaledSpeedModifier.of(0.25f, -1f).tagged("test"))
+                        ScaledSpeedModifier.of(0.25f, -1f).tagged(GameplayTag.of("test")))
                         != MovementModifier.NO_HANDLE);
 
         // ⚠️ Driven by INTENT, not by writing the velocity. Writing it and then ticking measures
@@ -142,7 +143,7 @@ public final class MovementModifierGameTest {
         // slow working, because a walking body out of water is a different measurement entirely.
         entity.setPos(fromX, fromY, fromZ);
         assertTrue(helper, "the slow was queued",
-                mover.queueModifier(ScaledSpeedModifier.of(0.25f, -1f).tagged("test"))
+                mover.queueModifier(ScaledSpeedModifier.of(0.25f, -1f).tagged(GameplayTag.of("test")))
                         != MovementModifier.NO_HANDLE);
         // ⚠️⚠️ Longer than the free run, because water is an APPROACH to a target speed: its time
         // constant is 1/waterDrag = a quarter of a second, so ten ticks is only two of them and the
@@ -194,7 +195,7 @@ public final class MovementModifierGameTest {
         float authored = mover.settings().characterMovement().maxSpeed;
         tick(entity, 4);
 
-        mover.queueModifier(ScaledSpeedModifier.of(0.25f, 0.25f).tagged("test"));
+        mover.queueModifier(ScaledSpeedModifier.of(0.25f, 0.25f).tagged(GameplayTag.of("test")));
         tick(entity, 2);
         assertEq(helper, "it is running", 1, mover.state().modifiers.activeCount());
         assertEq(helper, "and the author's own settings are untouched while it runs",
@@ -213,7 +214,7 @@ public final class MovementModifierGameTest {
     public static void aHandleFromTheMoverCancelsIt(GameTestHelper helper) {
         StudioEntity entity = body(helper);
         MovementComponent mover = entity.movement();
-        int handle = mover.queueModifier(ScaledSpeedModifier.of(0.5f, -1f).tagged("test"));
+        int handle = mover.queueModifier(ScaledSpeedModifier.of(0.5f, -1f).tagged(GameplayTag.of("test")));
         tick(entity, 2);
         assertEq(helper, "running", 1, mover.state().modifiers.activeCount());
 
@@ -241,12 +242,12 @@ public final class MovementModifierGameTest {
         mover.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.AUTONOMOUS);
         tick(entity, 3);   // frames 0..2
         Lifetime.EVENTS.clear();
-        int stun = mover.queueModifier(new Lifetime().tagged("stun"));
+        int stun = mover.queueModifier(new Lifetime().tagged(GameplayTag.of("stun")));
         tick(entity, 1);   // frame 3, where it starts
         var word = com.lowdragmc.entitystudio.runtime.movement.MoveCorrection.of(3, mover);
 
         mover.cancelModifier(stun);
-        mover.queueModifier(new Lifetime().tagged("slow"));
+        mover.queueModifier(new Lifetime().tagged(GameplayTag.of("slow")));
         tick(entity, 1);   // frame 4
         assertEq(helper, "as this copy lived it", java.util.List.of("start stun", "end stun", "start slow"),
                 Lifetime.EVENTS);
@@ -286,12 +287,12 @@ public final class MovementModifierGameTest {
 
         @Override
         public void onStart(Context context) {
-            EVENTS.add("start " + tag);
+            EVENTS.add("start " + gameplayTags.write());
         }
 
         @Override
         public void onEnd(Context context) {
-            EVENTS.add("end " + tag);
+            EVENTS.add("end " + gameplayTags.write());
         }
 
         @Override

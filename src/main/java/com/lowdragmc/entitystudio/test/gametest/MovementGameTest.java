@@ -1072,8 +1072,9 @@ public final class MovementGameTest {
         }
 
         @Override
-        public boolean isFlying() {
-            return true;
+        public com.lowdragmc.entitystudio.core.tags.GameplayTagContainer gameplayTags() {
+            return com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.of(
+                    com.lowdragmc.entitystudio.core.movement.MoverTags.IS_FLYING);
         }
 
         @Override

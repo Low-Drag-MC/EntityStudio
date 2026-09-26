@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.script;
 import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
 import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifierType;
 import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifiers;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
@@ -136,6 +137,10 @@ public final class ModifierKinds {
                 // the graph may hold on to, and a modifier that kept a reference to it would change
                 // under the next run — and a copy taken for a rollback would share it.
                 ((Vector3f) field.get(modifier)).set(vector);
+            } else if (type == GameplayTagContainer.class && value instanceof String names) {
+                // a container pin is its names in a row — EsTagTypeHandles — and into the
+                // modifier's own container, for the reason the vector goes into its own
+                ((GameplayTagContainer) field.get(modifier)).set(GameplayTagContainer.parse(names));
             } else {
                 return false;
             }
@@ -152,8 +157,8 @@ public final class ModifierKinds {
     }
 
     /**
-     * ⚠️ Walks the class and its superclasses, so {@link MovementModifier#tag} — declared once on
-     * the base — is a pin on every kind rather than a pin nobody has.
+     * ⚠️ Walks the class and its superclasses, so {@link MovementModifier#gameplayTags} — declared
+     * once on the base — is a pin on every kind rather than a pin nobody has.
      */
     private static Kind describe(MovementModifierType<?> type) {
         MovementModifier fresh = type.create();
@@ -173,7 +178,8 @@ public final class ModifierKinds {
                     WarnOnce.warn("modifier-param-type:" + type.id() + ":" + field.getName(),
                             "[es] The movement modifier '{}' declares '{}' as a {}, which no pin can "
                                     + "carry — it has no pin and a script cannot set it. Movement "
-                                    + "modifier fields are float, int, boolean, String or Vector3f.",
+                                    + "modifier fields are float, int, boolean, String, Vector3f or a "
+                                    + "tag container.",
                             type.id(), field.getName(), field.getType().getSimpleName());
                     continue;
                 }
@@ -203,6 +209,9 @@ public final class ModifierKinds {
             // ⚠️ A vector is copied out. The instance it came from is thrown away, but the default
             // goes on the pin and is handed to every node drawn against this kind — one shared
             // mutable default is a value that changes for everybody the first time anything edits it.
+            if (value instanceof GameplayTagContainer tags) {
+                return tags.write();   // what a container pin holds
+            }
             return value instanceof Vector3f vector ? new Vector3f(vector) : value;
         } catch (IllegalAccessException refused) {
             return null;
@@ -231,6 +240,9 @@ public final class ModifierKinds {
         }
         if (type == Vector3f.class) {
             return EsTypeHandles.VECTOR;
+        }
+        if (type == GameplayTagContainer.class) {
+            return EsTagTypeHandles.TAG_CONTAINER;
         }
         return null;
     }

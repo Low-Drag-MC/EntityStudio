@@ -4,8 +4,11 @@ import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
@@ -186,6 +189,64 @@ public final class LayeredMoveGroup {
     }
 
     /**
+     * Ends every move carrying {@code tag} — Unreal's {@code CancelMovesByTag}
+     * ({@code LayeredMove.cpp:138-148}): a queued one goes at once, a running one is marked and
+     * ends at the next flush with its {@link FinishVelocity}, as {@link #cancel(LayeredMoveType)}.
+     */
+    public boolean cancelByTag(GameplayTag tag, boolean exact) {
+        if (tag == null || tag.isNone()) {
+            return false;
+        }
+        boolean any = queued.removeIf(move -> move.hasGameplayTag(tag, exact));
+        for (int i = 0; i < moves.size(); i++) {
+            LayeredMove move = moves.get(i);
+            if (!move.cancelRequested && move.hasGameplayTag(tag, exact)) {
+                move.cancelRequested = true;
+                any = true;
+            }
+        }
+        return any;
+    }
+
+    /** Whether a move running or queued carries {@code tag}. */
+    public boolean hasTag(GameplayTag tag, boolean exact) {
+        if (activeHasTag(tag, exact)) {
+            return true;
+        }
+        for (int i = 0; i < queued.size(); i++) {
+            if (queued.get(i).hasGameplayTag(tag, exact)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether a <b>running</b> move carries {@code tag} — what a body holding it means. ⚠️ Not one
+     * whose cancel is waiting for the flush, for {@link #moves}'s reason: it never generates again,
+     * and whoever cancelled it must not be told it is still there.
+     */
+    public boolean activeHasTag(GameplayTag tag, boolean exact) {
+        for (int i = 0; i < moves.size(); i++) {
+            LayeredMove move = moves.get(i);
+            if (!move.cancelRequested && move.hasGameplayTag(tag, exact)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Adds the tags the running moves give a body to {@code into}. */
+    public void collectActiveTags(GameplayTagContainer into) {
+        for (int i = 0; i < moves.size(); i++) {
+            LayeredMove move = moves.get(i);
+            if (!move.cancelRequested) {
+                move.collectGameplayTags(into);
+            }
+        }
+    }
+
+    /**
      * Ends <b>one</b> move — the one handed in, if it is still running.
      *
      * <p>⚠️⚠️⚠️ The difference from {@link #cancel} is who gets to end whose travel, and it is not
@@ -266,6 +327,14 @@ public final class LayeredMoveGroup {
             move.elapsed += input.dt;
             if (!generated) {
                 continue;
+            }
+            // Unreal's: root motion that would override everything leaves the vertical to a body
+            // whose state says keep it — falling does, so gravity goes on working
+            // (MovementModeStateMachine.cpp:326-332)
+            if (scratch.mixMode == MoveMixMode.OVERRIDE_ALL
+                    && move.hasGameplayTag(MoverTags.ANIM_ROOT_MOTION, false)
+                    && env.tags.has(state, MoverTags.SKIP_VERTICAL_ANIM_ROOT_MOTION, false)) {
+                scratch.mixMode = MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY;
             }
             if (!first) {
                 // ⚠️ A preferred mode is honoured on a move's FIRST slice only — Unreal wipes it

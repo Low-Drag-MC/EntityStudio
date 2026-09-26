@@ -690,8 +690,8 @@ class MoveSolverTest {
             }
 
             @Override
-            public boolean isFlying() {
-                return true;
+            public com.lowdragmc.entitystudio.core.tags.GameplayTagContainer gameplayTags() {
+                return com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.of(MoverTags.IS_FLYING);
             }
 
             @Override

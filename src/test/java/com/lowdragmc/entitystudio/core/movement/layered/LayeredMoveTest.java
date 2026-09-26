@@ -173,6 +173,7 @@ class LayeredMoveTest {
                 MoveMixMode.OVERRIDE_ALL);
         move.fadeOut = true;
         move.elapsed = 0.15f;
+        move.tagged(com.lowdragmc.entitystudio.core.tags.GameplayTag.of("test.dash"));
         group.add(move);
 
         ESStateBytes bytes = new ESStateBytes(64);
@@ -188,6 +189,8 @@ class LayeredMoveTest {
                 "⚠️ elapsed too — a move that forgets its progress restarts on every correction");
         assertTrue(back.fadeOut);
         assertEquals(3f, back.velocity.z, 1e-6f);
+        assertEquals(move.gameplayTags, back.gameplayTags,
+                "and its tags — a watcher asks a move it was sent what it carries");
     }
 
     /**

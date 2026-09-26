@@ -18,6 +18,8 @@ import com.lowdragmc.entitystudio.core.movement.ProposedMove;
 import com.lowdragmc.entitystudio.core.movement.transitions.LeaveClimbableTransition;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
+import com.lowdragmc.entitystudio.core.movement.MoverTags;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 import java.util.List;
@@ -102,9 +104,13 @@ public class ClimbingMode implements MovementMode {
         return List.of(new LeaveClimbableTransition());
     }
 
+    /** Ours, as the mode is. */
+    @Configurable(name = "es.movement.mode.gameplay_tags", tips = "es.movement.mode.gameplay_tags.tips")
+    public GameplayTagContainer gameplayTags = new GameplayTagContainer(List.of(MoverTags.IS_CLIMBING));
+
     @Override
-    public boolean isClimbing() {
-        return true;
+    public GameplayTagContainer gameplayTags() {
+        return gameplayTags;
     }
 
     @Override

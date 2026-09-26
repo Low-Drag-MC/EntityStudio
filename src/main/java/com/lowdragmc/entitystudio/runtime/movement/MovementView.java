@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import org.joml.Vector3f;
 
 /**
@@ -86,6 +87,13 @@ public interface MovementView {
 
     /** Registry id of the mode simulating this mover — {@code "es:walking"}. */
     String modeId();
+
+    /**
+     * Whether the body holds {@code tag} — Unreal's {@code UMoverComponent::HasGameplayTag}: from its
+     * mode, its running layered moves and modifiers, its stance, or added from outside.
+     * {@code exact} wants that very tag rather than it or a child of it.
+     */
+    boolean hasGameplayTag(GameplayTag tag, boolean exact);
 
     /** Ceiling for the current mode, so a normalised play rate has something to divide by. */
     float maxSpeed();

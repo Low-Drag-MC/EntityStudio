@@ -135,7 +135,8 @@ class MovePredictorTest {
 
         MoveState slowed = new MoveState();
         slowed.modeId = MovementModes.WALKING;
-        slowed.modifiers.queue(ScaledSpeedModifier.of(0.25f, -1f).tagged("mud"));
+        slowed.modifiers.queue(ScaledSpeedModifier.of(0.25f, -1f).tagged(
+                com.lowdragmc.entitystudio.core.tags.GameplayTag.of("mud")));
         slowed.modifiers.flush(DT, () -> slowed);
         MoveTrajectory slowWay = new MoveTrajectory(8);
         MovePredictor.predict(slowed, input, env, settings, modes(), DT, 8,

@@ -4,9 +4,11 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
 import com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier;
 import com.lowdragmc.entitystudio.core.movement.modifier.ScaledTurnModifier;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.script.EsMoverTagNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsMovementNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
@@ -71,7 +73,7 @@ public final class MovementModifierNodesGameTest {
      * <p>⚠️ The pins are set <b>after</b> the kind option, and that ordering is the node's contract
      * rather than this test's convenience: the pins do not exist until a kind says what they are.
      */
-    private static CompoundTag queueScript(String kind, float duration, String tag,
+    private static CompoundTag queueScript(String kind, float duration, String tags,
                                            String param, Object value) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
@@ -81,7 +83,7 @@ public final class MovementModifierNodesGameTest {
                 new Vector2f(300, 0));
         GraphAuthoring.setOption(queue, EsMovementNodes.QueueMovementModifier.KIND_OPTION, kind);
         GraphAuthoring.setInputConstant(queue, "duration", duration);
-        GraphAuthoring.setInputConstant(queue, "tag", tag);
+        GraphAuthoring.setInputConstant(queue, "gameplayTags", tags);
         if (param != null) {
             GraphAuthoring.setInputConstant(queue, param, value);
         }
@@ -106,8 +108,8 @@ public final class MovementModifierNodesGameTest {
                 placeable.contains(EsMovementNodes.QueueMovementModifier.class));
         assertTrue(helper, "and Cancel Movement Modifier",
                 placeable.contains(EsMovementNodes.CancelMovementModifier.class));
-        assertTrue(helper, "and Cancel Movement Modifiers By Tag",
-                placeable.contains(EsMovementNodes.CancelMovementModifiersByTag.class));
+        assertTrue(helper, "and Cancel Features With Tag",
+                placeable.contains(EsMoverTagNodes.CancelFeaturesWithTag.class));
         helper.succeed();
     }
 
@@ -132,10 +134,10 @@ public final class MovementModifierNodesGameTest {
 
         GraphAuthoring.setOption(queue, EsMovementNodes.QueueMovementModifier.KIND_OPTION,
                 ScaledSpeedModifier.TYPE.id());
-        assertTrue(helper, "a scaled speed offers its three scales and the base tag, got "
+        assertTrue(helper, "a scaled speed offers its three scales and the base tags, got "
                         + queue.getInputsById().keySet(),
                 queue.getInputsById().keySet().containsAll(java.util.List.of(
-                        "speedScale", "accelerationScale", "jumpScale", "tag")));
+                        "speedScale", "accelerationScale", "jumpScale", "gameplayTags")));
 
         GraphAuthoring.setOption(queue, EsMovementNodes.QueueMovementModifier.KIND_OPTION,
                 ScaledTurnModifier.TYPE.id());
@@ -149,7 +151,7 @@ public final class MovementModifierNodesGameTest {
             if (kind.equals(ModifierKinds.NONE)) {
                 continue;
             }
-            assertTrue(helper, kind + " must declare at least the tag",
+            assertTrue(helper, kind + " must declare at least its tags",
                     !ModifierKinds.parameters(kind).isEmpty());
         }
         helper.succeed();
@@ -231,8 +233,8 @@ public final class MovementModifierNodesGameTest {
     public static void cancellingByTagClearsOnlyWhatItNamed(GameTestHelper helper) {
         StudioEntity entity = body(helper);
         MovementComponent mover = entity.movement();
-        mover.queueModifier(ScaledSpeedModifier.of(0.5f, -1f).tagged("mud"));
-        mover.queueModifier(ScaledTurnModifier.scaled(0f, -1f).tagged("stun"));
+        mover.queueModifier(ScaledSpeedModifier.of(0.5f, -1f).tagged(GameplayTag.of("mud")));
+        mover.queueModifier(ScaledTurnModifier.scaled(0f, -1f).tagged(GameplayTag.of("stun")));
         ESGameTestHelpers.tick(entity);
         assertEq(helper, "both are running", 2, mover.state().modifiers.activeCount());
 
@@ -241,7 +243,7 @@ public final class MovementModifierNodesGameTest {
         NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class,
                 new Vector2f(0, 0));
         NodeModel cancel = GraphAuthoring.addNode(model,
-                EsMovementNodes.CancelMovementModifiersByTag.class, new Vector2f(300, 0));
+                EsMoverTagNodes.CancelFeaturesWithTag.class, new Vector2f(300, 0));
         GraphAuthoring.setInputConstant(cancel, "tag", "mud");
         GraphAuthoring.wire(model, begin, "next", cancel, "trigger");
         run(entity, model.serializeNBT(Platform.getFrozenRegistry()));
@@ -273,7 +275,7 @@ public final class MovementModifierNodesGameTest {
         }
         float facing = mover.state().yaw;
 
-        mover.queueModifier(ScaledTurnModifier.scaled(0f, -1f).tagged("attack"));
+        mover.queueModifier(ScaledTurnModifier.scaled(0f, -1f).tagged(GameplayTag.of("attack")));
         ESGameTestHelpers.tick(entity);
         for (int i = 0; i < 10; i++) {
             mover.addInputVector(1f, 0f, 0f);   // hard left, and asked to face it: a free body

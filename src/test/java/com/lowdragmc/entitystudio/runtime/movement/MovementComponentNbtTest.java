@@ -7,7 +7,10 @@ import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MoveTransition;
+import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.movement.transitions.EnterFluidTransition;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.StanceSettings;
@@ -257,6 +260,28 @@ class MovementComponentNbtTest {
         assertTrue(fluidRuleOn(loaded, MovementModes.WALKING).firstSubStepOnly);
         assertFalse(fluidRuleOn(loaded, MovementModes.FALLING).firstSubStepOnly,
                 "the same rule on another mode is another placement, with numbers of its own");
+    }
+
+    /**
+     * ⭐ <b>A mode's tags come back</b> — one an author added to walking's, beside Unreal's, and
+     * falling's untouched. Asked of the loaded body, not of the bytes: a tag written and never read
+     * back into the mode would still be in the tag.
+     */
+    @Test
+    void aModesTagsComeBack() {
+        GameplayTag strolling = GameplayTag.of("test.strolling");
+        CharacterMovementComponent authored = new CharacterMovementComponent();
+        authored.modes().get(MovementModes.WALKING).gameplayTags().add(strolling);
+
+        CharacterMovementComponent loaded = new CharacterMovementComponent();
+        loaded.deserialize(authored.serialize());
+        loaded.state().modeId = MovementModes.WALKING;
+
+        assertTrue(loaded.hasGameplayTag(strolling, true), "the author's own came back");
+        assertTrue(loaded.hasGameplayTag(MoverTags.IS_ON_GROUND, true), "beside Unreal's");
+        assertEquals(GameplayTagContainer.of(MoverTags.IS_IN_AIR, MoverTags.IS_FALLING,
+                        MoverTags.SKIP_VERTICAL_ANIM_ROOT_MOTION),
+                loaded.modes().get(MovementModes.FALLING).gameplayTags(), "and falling's are its own");
     }
 
     private static MoveTransition fluidRuleOn(CharacterMovementComponent mover, String modeId) {

@@ -28,7 +28,8 @@ import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpModifierScenario implements MPScenario {
 
-    private static final String TAG = "es_mp_slow";
+    private static final com.lowdragmc.entitystudio.core.tags.GameplayTag TAG =
+            com.lowdragmc.entitystudio.core.tags.GameplayTag.of("es_mp_slow");
     private static final String CORRECTIONS = "es.mp.modifier.corrections";
     private static final String SERVER_SPEED = "es.mp.modifier.server_speed";
 
@@ -85,6 +86,22 @@ public class MpModifierScenario implements MPScenario {
                 .step("hold W", EsMpClient::holdForward)
                 .settleMs(1_500));
 
+        // ⭐ R10: a watcher's copy of the driver holds the slow's tag. Nothing sends tags — they are
+        // worked out on each copy from the state that travels, so this is the modifier's tags
+        // crossing the wire inside it, and the mode's arriving as the mode
+        s.client(EsMpStage.WATCHER, "the watcher's copy of the driver holds the slow's tag", b -> b
+                .timeoutMs(5_000)
+                .waitUntil("under the slow, so holding its tag", ctx -> {
+                    MovementComponent mover = EsMpClient.moverOf(ctx, EsMpStage.DRIVER_NAME);
+                    return mover != null && mover.hasGameplayTag(TAG, true);
+                })
+                .check("and standing, as its mode says", ctx -> {
+                    MovementComponent mover = EsMpClient.moverOf(ctx, EsMpStage.DRIVER_NAME);
+                    ctx.log("the watcher's copy holds " + (mover == null ? "<none>" : mover.getGameplayTags().write()));
+                    return mover != null && mover.hasGameplayTag(
+                            com.lowdragmc.entitystudio.core.movement.MoverTags.IS_ON_GROUND, true);
+                }));
+
         s.fetch(SERVER_SPEED, "how fast the server has the slowed driver walking", Double.class,
                 sc -> EsMpStage.driverDouble(sc, MovementComponent::horizontalSpeed));
 
@@ -111,13 +128,20 @@ public class MpModifierScenario implements MPScenario {
 
         s.server("lift the slow, on the server only",
                 sc -> sc.check("it was there to lift",
-                        EsMpStage.driverMover(sc).cancelModifiersByTag(TAG)));
+                        EsMpStage.driverMover(sc).cancelFeaturesWithTag(TAG, true)));
 
         s.client(EsMpStage.DRIVER, "and the client is told that too", b -> b
                 .timeoutMs(5_000)
                 .waitUntil("its own copy has stopped running it", ctx -> {
                     MovementComponent mover = EsMpClient.ownMover(ctx);
                     return mover != null && mover.state().modifiers.isEmpty();
+                }));
+
+        s.client(EsMpStage.WATCHER, "and the watcher's copy lets go of the tag", b -> b
+                .timeoutMs(5_000)
+                .waitUntil("no longer holding it", ctx -> {
+                    MovementComponent mover = EsMpClient.moverOf(ctx, EsMpStage.DRIVER_NAME);
+                    return mover != null && !mover.hasGameplayTag(TAG, true);
                 }));
 
         s.teardownAllClients("give the keyboard back", b -> b

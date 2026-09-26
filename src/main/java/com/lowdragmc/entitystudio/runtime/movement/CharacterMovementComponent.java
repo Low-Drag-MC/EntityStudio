@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.movement.ModeTable;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.movement.instant.JumpImpulseEffect;
 import com.lowdragmc.entitystudio.core.movement.layered.MultiJumpMove;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
@@ -106,10 +107,12 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
         this.maximumInAirJumps = Math.max(0, jumps);
     }
 
-    /** Unreal's {@code CanActorJump}: standing on something — the mode says so, as its tag does there. */
+    /**
+     * Unreal's {@code CanActorJump}: {@code IsOnGround}, which is holding
+     * {@link MoverTags#IS_ON_GROUND} exactly ({@code CharacterMoverComponent.cpp:96, 121}).
+     */
     public boolean canActorJump() {
-        var mode = modes().get(state.modeId);
-        return mode != null && mode.isGrounded();
+        return hasGameplayTag(MoverTags.IS_ON_GROUND, true);
     }
 
     /**
@@ -174,7 +177,8 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
         }
         var from = modes().get(previous);
         var to = modes().get(next);
-        if (from == null || !from.isGrounded() || to == null || !to.isFalling()
+        if (from == null || !from.hasGameplayTag(MoverTags.IS_ON_GROUND, true)
+                || to == null || !to.hasGameplayTag(MoverTags.IS_FALLING, true)
                 || state.layered.findActive(MultiJumpMove.class) != null) {
             return;
         }
@@ -196,10 +200,10 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
     protected com.lowdragmc.entitystudio.core.movement.Stance requestedStance() {
         var mode = modes().get(state.modeId);
         if (mode != null) {
-            if (mode.isGliding()) {
+            if (mode.hasGameplayTag(MoverTags.IS_GLIDING, true)) {
                 return com.lowdragmc.entitystudio.core.movement.Stance.GLIDING;
             }
-            if (mode.isSwimming()) {
+            if (mode.hasGameplayTag(MoverTags.IS_SWIMMING, true)) {
                 return com.lowdragmc.entitystudio.core.movement.Stance.SWIMMING;
             }
         }
@@ -229,53 +233,55 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
         return legs != null && legs.grounded;
     }
 
+    /**
+     * Unreal's {@code IsFalling}: holding {@link MoverTags#IS_FALLING} exactly
+     * ({@code CharacterMoverComponent.cpp:86}) — from the mode that carries it, or anything else that
+     * gives it the body.
+     */
     @Override
     public boolean isFalling() {
-        var mode = modes().get(state.modeId);
-        return mode != null && mode.isFalling();
+        return hasGameplayTag(MoverTags.IS_FALLING, true);
     }
 
+    /** Unreal's {@code IsSwimming} — {@link MoverTags#IS_SWIMMING}, exactly. */
     @Override
     public boolean isSwimming() {
-        var mode = modes().get(state.modeId);
-        return mode != null && mode.isSwimming();
+        return hasGameplayTag(MoverTags.IS_SWIMMING, true);
     }
 
+    /** Unreal's {@code IsFlying} — {@link MoverTags#IS_FLYING}, exactly. */
     @Override
     public boolean isFlying() {
-        var mode = modes().get(state.modeId);
-        return mode != null && mode.isFlying();
+        return hasGameplayTag(MoverTags.IS_FLYING, true);
     }
 
+    /** {@link MoverTags#IS_GLIDING}, exactly — ours, as the mode is. */
     @Override
     public boolean isGliding() {
-        var mode = modes().get(state.modeId);
-        return mode != null && mode.isGliding();
+        return hasGameplayTag(MoverTags.IS_GLIDING, true);
     }
 
     /**
-     * Asked of the <b>mode</b>, not of {@code MoveEnv.climbable}.
-     *
-     * <p>The same reason {@link #isSwimming()} is: a mover whose table replaces {@code es:climbing}
-     * with something of its own still answers yes, and a mover with no climbing mode at all answers
-     * no even while standing in a ladder — which is the truth, because it is not climbing it.</p>
+     * {@link MoverTags#IS_CLIMBING}, exactly — asked of the tags and not of
+     * {@code MoveEnv.climbable}: a mover whose table replaces {@code es:climbing} with a mode of its
+     * own that carries the tag still answers yes, and a mover with no climbing mode at all answers
+     * no even while standing in a ladder — which is the truth, because it is not climbing it.
      */
     @Override
     public boolean isClimbing() {
-        var mode = modes().get(state.modeId);
-        return mode != null && mode.isClimbing();
+        return hasGameplayTag(MoverTags.IS_CLIMBING, true);
     }
 
     /**
-     * The stance, read from the state the solver wrote — <b>not</b> from the intent accumulator.
+     * Unreal's {@code IsCrouching} — {@link MoverTags#IS_CROUCHING}, exactly, which the legs' stance
+     * gives the body: read from the state the solver wrote, <b>not</b> from the intent accumulator.
      *
      * <p>Reading the pending flags instead would answer for the copy that is being steered and
      * answer "no" on every other client, which is precisely the copy that needs to animate it.
      */
     @Override
     public boolean isCrouching() {
-        var legs = state.peek(CharacterMoveBlock.TYPE);
-        return legs != null && legs.crouching;
+        return hasGameplayTag(MoverTags.IS_CROUCHING, true);
     }
 
     @Override

@@ -21,6 +21,10 @@ import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
 import com.lowdragmc.entitystudio.core.movement.ModeTable;
+import com.lowdragmc.entitystudio.core.movement.MoverTags;
+import com.lowdragmc.entitystudio.core.movement.StateTags;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.movement.Stance;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapes;
@@ -715,6 +719,8 @@ public abstract class MovementComponent extends ESComponent
             // built in one step and cannot be out of step. Unreal calls RefreshSharedSettings from
             // the same places for the same reason.
             refreshSharedSettings();
+            // and what a tag the state names means: this table's modes
+            env.tags.bind(modes);
             // and every mode and rule told it is on a mover — Unreal's OnRegistered, which its
             // modes are handed as the state machine takes them, with the context they declare
             // their blackboard entries in
@@ -1478,21 +1484,6 @@ public abstract class MovementComponent extends ESComponent
     /** Ends the modifier with this handle — Unreal's {@code CancelModifierFromHandle}. */
     public boolean cancelModifier(int handle) {
         boolean cancelled = state.modifiers.cancel(handle);
-        if (cancelled) {
-            markStateDirty();
-        }
-        return cancelled;
-    }
-
-    /**
-     * Ends every modifier carrying {@code tag}.
-     *
-     * <p>⚠️ Not quite Unreal's: its {@code CancelFeaturesWithTag} ends the layered moves carrying the
-     * tag as well, with a gameplay tag rather than a string. That is the tag system (R10), where a
-     * layered move gets a tag to be cancelled by.
-     */
-    public boolean cancelModifiersByTag(String tag) {
-        boolean cancelled = state.modifiers.cancelByTag(tag);
         if (cancelled) {
             markStateDirty();
         }
@@ -2547,6 +2538,8 @@ public abstract class MovementComponent extends ESComponent
      */
     void notifySimulationRollback(int newPendingFrame) {
         rollbackEpoch++;
+        // the next round of tag events may be the correction's doing — see MoverEventContext
+        rolledBackSinceDispatch = true;
         // what the pieces left each other describes a timeline that has just been thrown away —
         // Unreal invalidates its board here too (KinematicActorSimulation.cpp:144)
         env.blackboard.invalidate(com.lowdragmc.entitystudio.core.movement.MoverBlackboard
@@ -2960,6 +2953,8 @@ public abstract class MovementComponent extends ESComponent
         if (warpScripts != null) {
             warpScripts.drain();
         }
+        // the tick's tag changes, once, now it is settled — Unreal's FinalizeFrame does the same
+        dispatchTagChanges();
         if (ownsTarget) {
             ServerPlayerBookkeeping.afterMoved(entity, wasX, wasY, wasZ);
             clearFallDistanceIfTheModeSaysSo(entity);
@@ -4181,6 +4176,210 @@ public abstract class MovementComponent extends ESComponent
         }
     }
 
+    // ---- gameplay tags: Unreal's UMoverComponent tag API (MoverComponent.h:364-745, doc R10) ----
+
+    /**
+     * <b>Every tag the body holds</b> — Unreal's {@code GetGameplayTags}: what its mode, its running
+     * modifiers and layered moves and its stance give it (see {@link StateTags}), and the ones added
+     * from outside. A new container, the caller's to keep.
+     */
+    public GameplayTagContainer getGameplayTags() {
+        modes();
+        GameplayTagContainer tags = new GameplayTagContainer();
+        env.tags.collect(state, tags);
+        tags.addAll(externalTags);
+        return tags;
+    }
+
+    /**
+     * Whether the body holds {@code tag} — Unreal's {@code HasGameplayTag}; {@code exact} wants that
+     * very tag rather than it or a child of it. What "is it in the air" is asked with.
+     */
+    public boolean hasGameplayTag(GameplayTag tag, boolean exact) {
+        return hasGameplayTagInState(state, tag, exact);
+    }
+
+    /**
+     * Whether {@code state} holds {@code tag}, with this mover's modes and its external tags —
+     * Unreal's {@code HasGameplayTagInState}. For asking about a state that is not the current one: a
+     * snapshot, a prediction.
+     */
+    public boolean hasGameplayTagInState(MoveState state, GameplayTag tag, boolean exact) {
+        modes();
+        return env.tags.has(state, tag, exact);
+    }
+
+    /**
+     * <b>Adds a tag from outside the simulation</b> — Unreal's {@code AddGameplayTag}: a loose tag,
+     * held until {@link #removeGameplayTag} takes it off, which every question above counts.
+     *
+     * <p>⚠️⚠️ Unreal's, down to what it does not do: <b>local to this copy</b> — not replicated, not
+     * rolled back, not saved, not counted (added twice, it goes on one removal). A tag the simulation
+     * reads — {@link MoverTags#DISABLE_LANDING} — added on the server alone is a body the owner's
+     * copy still lands, and a correction every time it does; add it on every copy that simulates.
+     */
+    public void addGameplayTag(GameplayTag tag) {
+        if (tag == null || tag.isNone() || externalTags.hasTagExact(tag)) {
+            return;
+        }
+        externalTags.add(tag);
+        // Unreal skips the announcement when the simulation already gives the body the tag
+        // (MoverComponent.cpp:752): as far as a listener can tell, nothing changed
+        if (!dispatchedTags.hasTagExact(tag)) {
+            announceTag(tag, true, externalEvent(), true);
+        }
+    }
+
+    public void addGameplayTags(GameplayTagContainer tags) {
+        for (GameplayTag tag : tags.explicit()) {
+            addGameplayTag(tag);
+        }
+    }
+
+    /** Takes off a tag {@link #addGameplayTag} put on — Unreal's {@code RemoveGameplayTag}. */
+    public void removeGameplayTag(GameplayTag tag) {
+        if (tag == null || !externalTags.remove(tag)) {
+            return;
+        }
+        if (!dispatchedTags.hasTagExact(tag)) {
+            announceTag(tag, false, externalEvent(), true);
+        }
+    }
+
+    public void removeGameplayTags(GameplayTagContainer tags) {
+        for (GameplayTag tag : List.copyOf(tags.explicit())) {
+            removeGameplayTag(tag);
+        }
+    }
+
+    /**
+     * <b>Ends every layered move and modifier carrying {@code tag}</b> — Unreal's
+     * {@code CancelFeaturesWithTag}: a queued one never starts, a running one ends at the next flush
+     * the way any end does (its {@code onEnd}, a move's finish velocity). Never the mode.
+     *
+     * <p>Local, as queueing is: the copy it is called on. Unreal's never reaches the server either.
+     *
+     * @return whether anything carried it
+     */
+    public boolean cancelFeaturesWithTag(GameplayTag tag, boolean exact) {
+        boolean any = state.modifiers.cancelByTag(tag, exact);
+        any |= state.layered.cancelByTag(tag, exact);
+        if (any) {
+            markStateDirty();
+        }
+        return any;
+    }
+
+    /**
+     * Whether a layered move or modifier, <b>running or queued</b>, carries {@code tag} — Unreal's
+     * {@code HasFeaturesWithTag} as its header describes it. ⚠️ Its body looks at the queues alone
+     * ({@code MovementModeStateMachine.cpp:785-821}), so a feature already running is not found;
+     * this finds both.
+     */
+    public boolean hasFeaturesWithTag(GameplayTag tag, boolean exact) {
+        return state.modifiers.hasTag(tag, exact) || state.layered.hasTag(tag, exact);
+    }
+
+    /**
+     * Told when the body starts or stops holding a tag — Unreal's {@code OnGameplayTagAdded} /
+     * {@code OnGameplayTagRemoved} ({@code MoverComponent.h:143-149}).
+     *
+     * <p>Once a tick, after the tick has been simulated and any correction replayed — Unreal's
+     * {@code FinalizeFrame} ({@code MoverComponent.cpp:373-385}) — so a replay's dozen solves are one
+     * round of events, and a tag that came and went inside one tick was never held as far as
+     * anybody outside can tell. The ones going first, then the ones arriving, as there. A tag also
+     * held from outside is not announced by the simulation: it has been held all along.
+     */
+    public interface GameplayTagListener {
+        void onGameplayTagAdded(MovementComponent mover, GameplayTag tag, MoverEventContext context,
+                                boolean external);
+
+        void onGameplayTagRemoved(MovementComponent mover, GameplayTag tag, MoverEventContext context,
+                                  boolean external);
+    }
+
+    /**
+     * When and why — Unreal's {@code FMoverEventContext}.
+     *
+     * @param frame            the simulation frame the change was seen after
+     * @param causedByRollback a correction was applied since the last round — so a change may be
+     *                         the server taking back what this copy predicted rather than anything
+     *                         new. ⚠️ Unreal's non-Chaos backends never set it; this does
+     */
+    public record MoverEventContext(int frame, boolean causedByRollback) {
+    }
+
+    public void addGameplayTagListener(GameplayTagListener listener) {
+        java.util.Objects.requireNonNull(listener, "listener");
+        if (!tagListeners.contains(listener)) {
+            if (tagListeners.isEmpty()) {
+                // what is held now is the baseline, not news
+                dispatchedTags.clear();
+                modes();
+                env.tags.collect(state, dispatchedTags);
+                rolledBackSinceDispatch = false;
+            }
+            tagListeners.add(listener);
+        }
+    }
+
+    public void removeGameplayTagListener(GameplayTagListener listener) {
+        tagListeners.remove(listener);
+    }
+
+    private final List<GameplayTagListener> tagListeners = new ArrayList<>(1);
+    /** Unreal's {@code ExternalGameplayTags}. */
+    private final GameplayTagContainer externalTags = new GameplayTagContainer();
+    /** What the simulation gave the body when the listeners were last told — Unreal's {@code InternalGameplayTags}. */
+    private final GameplayTagContainer dispatchedTags = new GameplayTagContainer();
+    private final GameplayTagContainer collectingTags = new GameplayTagContainer();
+    private boolean rolledBackSinceDispatch;
+
+    {
+        env.tags.external(externalTags);
+    }
+
+    private MoverEventContext externalEvent() {
+        return new MoverEventContext(lastSimFrame, false);
+    }
+
+    /**
+     * Tells the listeners what the tick changed — see {@link GameplayTagListener}. Nothing is worked
+     * out for a mover nobody listens to. {@link #tickMovement} calls it once its tick has settled.
+     */
+    void dispatchTagChanges() {
+        if (tagListeners.isEmpty()) {
+            return;
+        }
+        collectingTags.clear();
+        env.tags.collect(state, collectingTags);
+        MoverEventContext context = null;
+        for (GameplayTag tag : List.copyOf(dispatchedTags.explicit())) {
+            if (!collectingTags.hasTagExact(tag) && !externalTags.hasTagExact(tag)) {
+                context = context != null ? context : new MoverEventContext(lastSimFrame, rolledBackSinceDispatch);
+                announceTag(tag, false, context, false);
+            }
+        }
+        for (GameplayTag tag : collectingTags.explicit()) {
+            if (!dispatchedTags.hasTagExact(tag) && !externalTags.hasTagExact(tag)) {
+                context = context != null ? context : new MoverEventContext(lastSimFrame, rolledBackSinceDispatch);
+                announceTag(tag, true, context, false);
+            }
+        }
+        dispatchedTags.set(collectingTags);
+        rolledBackSinceDispatch = false;
+    }
+
+    private void announceTag(GameplayTag tag, boolean added, MoverEventContext context, boolean external) {
+        for (int i = 0; i < tagListeners.size(); i++) {
+            if (added) {
+                tagListeners.get(i).onGameplayTagAdded(this, tag, context, external);
+            } else {
+                tagListeners.get(i).onGameplayTagRemoved(this, tag, context, external);
+            }
+        }
+    }
+
     private final List<PreSimulationListener> preSimulationListeners = new ArrayList<>(1);
 
     private void preSimulationTick(MoveInput input) {
@@ -4411,10 +4610,10 @@ public abstract class MovementComponent extends ESComponent
         return trajectory;
     }
 
-    /** Whether a mode id this mover knows is one where the body is on the ground. */
+    /** Whether a mode id this mover knows is one where the body is on the ground — it carries the tag. */
     public boolean isGroundedMode(String modeId) {
         MovementMode mode = modes().get(modeId);
-        return mode != null && mode.isGrounded();
+        return mode != null && mode.hasGameplayTag(MoverTags.IS_ON_GROUND, true);
     }
 
     @Nullable

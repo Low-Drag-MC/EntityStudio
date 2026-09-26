@@ -4,6 +4,8 @@ import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
@@ -76,20 +78,22 @@ public abstract class MovementModifier {
     public float elapsed;
 
     /**
-     * <b>What {@code cancelByTag} matches on, and what tells two of a kind apart.</b> Empty to be
-     * cancellable only by handle.
+     * <b>The tags this modifier gives a body while it runs</b> — what
+     * {@code MovementComponent.cancelFeaturesWithTag} matches, what a reader asking the body for a tag
+     * finds, and what tells two of a kind apart. Empty to be cancellable only by handle.
      *
-     * <p>⭐ On the base rather than on each kind, and it earns its place twice. It is what
-     * {@link #matches} uses, so "two different slows from two different sources both apply, but two
-     * copies of the same slow do not stack" is the behaviour a kind gets for free instead of the
-     * behaviour a kind has to remember to write — and the one that forgets is silently wrong in a
-     * way that only shows up when two effects overlap.
+     * <p>⚠️ Authored on each modifier, where Unreal's come from the kind: its
+     * {@code FMovementModifierBase::HasGameplayTag} answers false unless a C++ subclass overrides it
+     * ({@code MovementModifier.h:195-201}), so a modifier a designer queues can never be cancelled by
+     * a tag. A kind that always means something may still add its own ({@link #collectGameplayTags}).
      *
-     * <p>It also travels in the group's header rather than in each kind's payload, so a kind cannot
-     * forget to write it either.
+     * <p>⭐ It also decides {@link #matches}, so "two different slows from two different sources both
+     * apply, but two copies of the same slow do not stack" is the behaviour a kind gets for free. It
+     * travels in the group's header rather than in each kind's payload, so a kind cannot forget to
+     * write it.
      */
-    @Configurable(name = "es.movement.modifier.tag", tips = "es.movement.modifier.tag.tips")
-    public String tag = "";
+    @Configurable(name = "es.movement.modifier.gameplay_tags", tips = "es.movement.modifier.gameplay_tags.tips")
+    public GameplayTagContainer gameplayTags = new GameplayTagContainer();
 
     /**
      * ⚠️⚠️ <b>Local to one machine.</b> A handle is minted by whoever queued the modifier and is
@@ -168,21 +172,36 @@ public abstract class MovementModifier {
      *
      * <p>Unreal's default compares the type and nothing else, and its own note admits the
      * limitation: "Mover expects to only have one type of modifier active at a time". Ours narrows
-     * it by {@link #tag}, so two slows from two different sources both apply while two copies of
-     * the same one do not stack — an untagged pair falls back to Unreal's rule exactly.
+     * it by {@link #gameplayTags}, so two slows from two different sources both apply while two
+     * copies of the same one do not stack — an untagged pair falls back to Unreal's rule exactly.
      */
     public boolean matches(MovementModifier other) {
-        return other != null && other.type() == type() && other.tag.equals(tag);
+        return other != null && other.type() == type() && other.gameplayTags.equals(gameplayTags);
     }
 
-    /** Whether it carries {@code tag} — what {@code cancelByTag} matches on. */
-    public boolean hasTag(String tag) {
-        return !this.tag.isEmpty() && this.tag.equals(tag);
+    /**
+     * Whether it carries {@code tag} — Unreal's {@code FMovementModifierBase::HasGameplayTag}. Not
+     * exact, a parent is found too.
+     *
+     * <p>⚠️ Asked the right way round. Unreal's stance modifier has it backwards
+     * ({@code T.MatchesTag(Crouch)} where the rest ask {@code Own.MatchesTag(T)},
+     * {@code StanceModifier.cpp:23-38}), so asking it for {@code Mover.Stance} finds nothing and
+     * cancelling {@code Mover.Stance} leaves the crouch standing.
+     */
+    public boolean hasGameplayTag(GameplayTag tag, boolean exact) {
+        return exact ? gameplayTags.hasTagExact(tag) : gameplayTags.hasTag(tag);
     }
 
-    /** Names it, so {@code cancelByTag} can reach it and two of a kind can tell each other apart. */
-    public MovementModifier tagged(String tag) {
-        this.tag = tag == null ? "" : tag;
+    /** Adds the tags it gives a body to {@code into} — a kind that always carries one adds it here. */
+    public void collectGameplayTags(GameplayTagContainer into) {
+        into.addAll(gameplayTags);
+    }
+
+    /** Tags it, so {@code cancelFeaturesWithTag} can reach it and two of a kind can tell each other apart. */
+    public MovementModifier tagged(GameplayTag... tags) {
+        for (GameplayTag tag : tags) {
+            gameplayTags.add(tag);
+        }
         return this;
     }
 
@@ -209,7 +228,7 @@ public abstract class MovementModifier {
     }
 
     /**
-     * ⚠️ <b>Only this kind's own fields.</b> Duration, clock and tag travel in the group's header;
+     * ⚠️ <b>Only this kind's own fields.</b> Duration, clock and tags travel in the group's header;
      * writing them again here would decode as somebody else's field.
      */
     public abstract void write(ESStateOut out);
@@ -219,7 +238,7 @@ public abstract class MovementModifier {
     public abstract MovementModifier copy();
 
     /**
-     * Carries duration, clock, tag and handle onto a fresh modifier, so a kind's own {@link #copy}
+     * Carries duration, clock, tags and handle onto a fresh modifier, so a kind's own {@link #copy}
      * only has to say what is its own.
      *
      * <p>⚠️ It exists because the field-by-field alternative has already cost a bug: the layered
@@ -229,7 +248,7 @@ public abstract class MovementModifier {
     protected final <T extends MovementModifier> T copyBaseTo(T copy) {
         copy.duration = duration;
         copy.elapsed = elapsed;
-        copy.tag = tag;
+        copy.gameplayTags.set(gameplayTags);
         copy.assignHandle(handle);
         return copy;
     }

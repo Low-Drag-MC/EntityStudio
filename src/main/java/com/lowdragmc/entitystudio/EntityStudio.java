@@ -90,6 +90,7 @@ public class EntityStudio {
                     // wire's index table is built separately, by the server, when it starts
                     // (GameplayTagNetwork) and handed to each client on login.
                     com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags.bootstrap();
+                    com.lowdragmc.entitystudio.core.movement.MoverTags.bootstrap();
                     com.lowdragmc.entitystudio.runtime.tags.TagTables.load();
                     // Before any level tracks anybody: ServerEntity copies the answer into a final
                     // field in its constructor, so a player tracked before this ran would keep the

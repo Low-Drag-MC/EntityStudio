@@ -20,6 +20,8 @@ import com.lowdragmc.entitystudio.core.movement.transitions.LeaveFluidTransition
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
+import com.lowdragmc.entitystudio.core.movement.MoverTags;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 import java.util.List;
@@ -71,9 +73,13 @@ public class SwimmingMode implements MovementMode {
         return List.of(new LeaveFluidTransition());
     }
 
+    /** Unreal's swimming carries {@code Mover.IsSwimming} ({@code SwimmingMode.cpp:21}). */
+    @Configurable(name = "es.movement.mode.gameplay_tags", tips = "es.movement.mode.gameplay_tags.tips")
+    public GameplayTagContainer gameplayTags = new GameplayTagContainer(List.of(MoverTags.IS_SWIMMING));
+
     @Override
-    public boolean isSwimming() {
-        return true;
+    public GameplayTagContainer gameplayTags() {
+        return gameplayTags;
     }
 
     @Override

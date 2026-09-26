@@ -16,6 +16,8 @@ import com.lowdragmc.entitystudio.core.movement.MovementSettingsType;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
+import com.lowdragmc.entitystudio.core.movement.MoverTags;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 import java.util.List;
@@ -66,9 +68,18 @@ public class FallingMode implements MovementMode {
         return MovementModes.FALLING;
     }
 
+    /**
+     * Unreal's falling carries {@code Mover.IsInAir}, {@code Mover.IsFalling} and
+     * {@code Mover.SkipVerticalAnimRootMotion} ({@code FallingMode.cpp:30-32}) — the last so root
+     * motion that overrides everything leaves gravity working.
+     */
+    @Configurable(name = "es.movement.mode.gameplay_tags", tips = "es.movement.mode.gameplay_tags.tips")
+    public GameplayTagContainer gameplayTags = new GameplayTagContainer(List.of(
+            MoverTags.IS_IN_AIR, MoverTags.IS_FALLING, MoverTags.SKIP_VERTICAL_ANIM_ROOT_MOTION));
+
     @Override
-    public boolean isFalling() {
-        return true;
+    public GameplayTagContainer gameplayTags() {
+        return gameplayTags;
     }
 
     @Override
@@ -151,6 +162,17 @@ public class FallingMode implements MovementMode {
             MovementUtils.adoptSweptVelocity(state.velocity, scratch.moved, input.dt);
         }
 
+        if (scratch.onGround && env.tags.has(state, MoverTags.DISABLE_LANDING, false)) {
+            // held off the ground mode — ChaosMover's landing check, which core Mover declares the
+            // tag for and never reads (ChaosCharacterLandingCheck.cpp:57). The floor still stops the
+            // fall; the body just does not land on it.
+            if (state.velocity.y < 0f) {
+                state.velocity.y = 0f;
+            }
+            legs.grounded = false;
+            legs.groundNormal.zero();
+            return;
+        }
         if (scratch.onGround) {
             legs.land(1f);
             state.velocity.y = 0f;

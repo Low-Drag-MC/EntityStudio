@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+
 import java.util.List;
 
 /**
@@ -121,31 +124,25 @@ public interface MovementMode {
 
     // ---- what other systems ask about a mode, so nobody has to compare id strings ----
 
-    default boolean isGrounded() {
-        return false;
+    /**
+     * <b>The tags this mode gives a body while it runs</b> — Unreal's
+     * {@code UBaseMovementMode::GameplayTags} ({@code MovementMode.h:112-114}): walking carries
+     * {@link MoverTags#IS_ON_GROUND}, falling {@link MoverTags#IS_IN_AIR} and
+     * {@link MoverTags#IS_FALLING}, and so on. What "is it in the air" is asked with, so a mode added
+     * later is in the air to every reader by carrying the tag — see {@link MoverTags}.
+     */
+    default GameplayTagContainer gameplayTags() {
+        return GameplayTagContainer.EMPTY;
     }
 
-    default boolean isFalling() {
-        return false;
-    }
-
-    default boolean isSwimming() {
-        return false;
-    }
-
-    /** Free flight with gravity switched off — a creative-mode player, not an elytra. */
-    default boolean isFlying() {
-        return false;
-    }
-
-    /** Hauling itself up something — a ladder, a vine, a scaffold. */
-    default boolean isClimbing() {
-        return false;
-    }
-
-    /** Trading height for speed on a wing. Distinct from {@link #isFlying()}, which cannot fall. */
-    default boolean isGliding() {
-        return false;
+    /**
+     * Whether this mode carries {@code tag} — Unreal's {@code UBaseMovementMode::HasGameplayTag}
+     * ({@code MovementMode.cpp:133-141}). Not exact, a parent is found too: {@code mover} matches a
+     * mode carrying {@code mover.is_falling}.
+     */
+    default boolean hasGameplayTag(GameplayTag tag, boolean exact) {
+        GameplayTagContainer tags = gameplayTags();
+        return exact ? tags.hasTagExact(tag) : tags.hasTag(tag);
     }
 
     /** Ceiling for this mode, so a normalised play rate has something to divide by. */
@@ -162,7 +159,7 @@ public interface MovementMode {
      * vanilla this project deliberately keeps — so a mode that wanted to clear it would have to
      * reach out of the pure half of the tick. Instead the mode states the property and
      * {@code MovementComponent} acts on it, once, after the simulation. The same shape as
-     * {@link #isGrounded()}: a fact about the mode that somebody else consumes.
+     * {@link #gameplayTags()}: a fact about the mode that somebody else consumes.
      *
      * <p>Takes the state because vanilla's own answer is not constant: climbing and creative flight
      * clear it unconditionally ({@code handleOnClimbable}, {@code Player.travel}), while a glide

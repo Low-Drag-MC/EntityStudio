@@ -9,8 +9,11 @@ import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import com.lowdragmc.entitystudio.core.warp.MotionWarping;
@@ -274,6 +277,23 @@ public final class MontageRootMotionMove extends LayeredMove {
     @Override
     public LayeredMoveType<?> type() {
         return TYPE;
+    }
+
+    /**
+     * Carries {@link MoverTags#ANIM_ROOT_MOTION_MONTAGE} whatever else it was given — Unreal's montage
+     * move ({@code AnimRootMotionLayeredMove.cpp:126-132}). Not exact, so asking for
+     * {@link MoverTags#ANIM_ROOT_MOTION} finds it too.
+     */
+    @Override
+    public boolean hasGameplayTag(GameplayTag tag, boolean exact) {
+        return (exact ? MoverTags.ANIM_ROOT_MOTION_MONTAGE.matchesExact(tag)
+                : MoverTags.ANIM_ROOT_MOTION_MONTAGE.matches(tag)) || super.hasGameplayTag(tag, exact);
+    }
+
+    @Override
+    public void collectGameplayTags(GameplayTagContainer into) {
+        into.add(MoverTags.ANIM_ROOT_MOTION_MONTAGE);
+        super.collectGameplayTags(into);
     }
 
     /**

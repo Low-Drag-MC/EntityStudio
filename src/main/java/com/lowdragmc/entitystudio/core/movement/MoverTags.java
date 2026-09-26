@@ -1,0 +1,88 @@
+package com.lowdragmc.entitystudio.core.movement;
+
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTags;
+
+/**
+ * <b>The tags the mover names</b> — Unreal's Mover tags ({@code MoverTypes.cpp:17-27},
+ * {@code AnimRootMotionLayeredMove.cpp:19}), declared at mod construction on both sides.
+ *
+ * <p>What a body is doing, said in the vocabulary every other system already speaks: a mode carries
+ * the ones that describe it ({@link MovementMode#gameplayTags()}), a running layered move or modifier
+ * adds its own, and anything outside may add more ({@code MovementComponent.addGameplayTag}). Asking
+ * {@code hasGameplayTag(IS_IN_AIR)} instead of comparing a mode id is what lets a mode somebody adds
+ * later — a wall run, a dragon's dive — be "in the air" to every reader without any of them knowing
+ * it exists. Unreal's own {@code IsFalling}, {@code IsOnGround} and {@code CanActorJump} are asked this
+ * way ({@code CharacterMoverComponent.cpp:74-121}).
+ *
+ * <p>⚠️ Folded to this project's spelling — lower case, words split by underscores — where Unreal
+ * writes {@code Mover.IsOnGround}. {@link #IS_GLIDING} and {@link #IS_CLIMBING} are ours: Unreal has
+ * no glide or climb mode to tag.
+ */
+public final class MoverTags {
+
+    private static final String SOURCE = "entitystudio";
+
+    public static final GameplayTag MOVER = GameplayTag.of("mover");
+    /** Unreal's {@code Mover_IsOnGround}: walking carries it. */
+    public static final GameplayTag IS_ON_GROUND = GameplayTag.of("mover.is_on_ground");
+    /** Unreal's {@code Mover_IsInAir}: falling and flying carry it, and so does gliding. */
+    public static final GameplayTag IS_IN_AIR = GameplayTag.of("mover.is_in_air");
+    public static final GameplayTag IS_FALLING = GameplayTag.of("mover.is_falling");
+    public static final GameplayTag IS_FLYING = GameplayTag.of("mover.is_flying");
+    public static final GameplayTag IS_SWIMMING = GameplayTag.of("mover.is_swimming");
+    /** Ours — gliding on a wing. */
+    public static final GameplayTag IS_GLIDING = GameplayTag.of("mover.is_gliding");
+    /** Ours — hauling up a ladder, a vine or a scaffold. */
+    public static final GameplayTag IS_CLIMBING = GameplayTag.of("mover.is_climbing");
+    /**
+     * Unreal's {@code Mover_IsCrouching}, spelled {@code Mover.Stance.IsCrouching} there. Reported
+     * from the legs' own stance here rather than by a stance modifier, which is how Unreal carries a
+     * crouch and this project does not.
+     */
+    public static final GameplayTag IS_CROUCHING = GameplayTag.of("mover.stance.is_crouching");
+    /** A parent only: nothing carries it itself, so a non-exact ask covers every kind below it. */
+    public static final GameplayTag ANIM_ROOT_MOTION = GameplayTag.of("mover.anim_root_motion");
+    /** Carried by a montage's root motion move — Unreal's {@code Mover_AnimRootMotion_Montage}. */
+    public static final GameplayTag ANIM_ROOT_MOTION_MONTAGE = GameplayTag.of("mover.anim_root_motion.montage");
+    /**
+     * Unreal's {@code Mover_SkipVerticalAnimRootMotion}, which falling carries: a root motion move
+     * that overrides everything keeps the mode's vertical instead, so gravity goes on working
+     * ({@code MovementModeStateMachine.cpp:326-332}).
+     */
+    public static final GameplayTag SKIP_VERTICAL_ANIM_ROOT_MOTION =
+            GameplayTag.of("mover.skip_vertical_anim_root_motion");
+    /**
+     * Unreal's {@code Mover_DisableLanding}: falling does not hand the body to the ground mode while
+     * it is held. Core Mover declares it and never reads it; ChaosMover's landing check does
+     * ({@code ChaosCharacterLandingCheck.cpp:57}), and so does our falling.
+     */
+    public static final GameplayTag DISABLE_LANDING = GameplayTag.of("mover.disable_landing");
+
+    private static boolean bootstrapped;
+
+    private MoverTags() {
+    }
+
+    public static synchronized void bootstrap() {
+        if (bootstrapped) {
+            return;
+        }
+        bootstrapped = true;
+        GameplayTags.define(MOVER.name(), "What the mover says a body is doing", SOURCE);
+        GameplayTags.define(IS_ON_GROUND.name(), "On the ground — the walking mode carries it", SOURCE);
+        GameplayTags.define(IS_IN_AIR.name(), "In the air — falling, flying and gliding carry it", SOURCE);
+        GameplayTags.define(IS_FALLING.name(), "Falling", SOURCE);
+        GameplayTags.define(IS_FLYING.name(), "Flying", SOURCE);
+        GameplayTags.define(IS_SWIMMING.name(), "Swimming", SOURCE);
+        GameplayTags.define(IS_GLIDING.name(), "Gliding on a wing", SOURCE);
+        GameplayTags.define(IS_CLIMBING.name(), "Climbing a ladder, a vine or a scaffold", SOURCE);
+        GameplayTags.define(IS_CROUCHING.name(), "Crouching", SOURCE);
+        GameplayTags.define(ANIM_ROOT_MOTION.name(),
+                "Moved by an animation's root motion — a parent, asked for any kind", SOURCE);
+        GameplayTags.define(ANIM_ROOT_MOTION_MONTAGE.name(), "Moved by a montage's root motion", SOURCE);
+        GameplayTags.define(SKIP_VERTICAL_ANIM_ROOT_MOTION.name(),
+                "Root motion that overrides everything leaves the mode's vertical alone", SOURCE);
+        GameplayTags.define(DISABLE_LANDING.name(), "Falling does not land while this is held", SOURCE);
+    }
+}

@@ -96,6 +96,35 @@ public final class MovementNodesGameTest {
         return blueprint;
     }
 
+    /** A blueprint whose event graph writes {@code es_movement_has_tag(tag, exact)} of the owning mover into {@code Held}. */
+    private static AnimationBlueprint tagReadingBlueprint(String tag, boolean exact) {
+        AnimGraph main = new AnimGraph(true);
+        CustomGraphModelImpl pose = main.graphModel;
+        NodeModel output = findCustom(pose, OutputPoseEditorNode.class);
+        NodeModel sequence = ESGameTestHelpers.addNode(pose, SequencePlayerEditorNode.class);
+        ESGameTestHelpers.setOption(sequence, "clip", "a");
+        ESGameTestHelpers.wire(pose, sequence, "pose", output, "result");
+
+        AnimationBlueprint blueprint = ESGameTestHelpers.blueprint(main);
+        blueprint.renameVariable(blueprint.addVariable(VarType.BOOL), "Held");
+
+        CustomGraphModelImpl event = blueprint.eventGraph().graphModel;
+        NodeModel entry = findCustom(event, EsEventNodes.Entry.class);
+        NodeModel owning = ESGameTestHelpers.addNode(event, EsMovementNodes.GetOwningMovement.class,
+                new Vector2f(-660, 0));
+        NodeModel has = ESGameTestHelpers.addNode(event, EsMovementNodes.MoverHasTag.class,
+                new Vector2f(-400, 0));
+        ESGameTestHelpers.setInputConstant(has, "tag", tag);
+        ESGameTestHelpers.setInputConstant(has, "exact", exact);
+        NodeModel set = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class,
+                new Vector2f(-140, 0));
+        ESGameTestHelpers.setOption(set, "var", "Held");
+        ESGameTestHelpers.wire(event, owning, "out", has, "target");
+        ESGameTestHelpers.wire(event, has, "out", set, "value");
+        ESGameTestHelpers.wire(event, entry, "next", set, "trigger");
+        return blueprint;
+    }
+
     private static NodeModel findCustom(
             com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel model,
             Class<? extends com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node> nodeClass) {
@@ -373,6 +402,32 @@ public final class MovementNodesGameTest {
         assertTrue(helper, "a mover on an entity has a body", onAnEntity.hasBody());
         assertTrue(helper, "and one the editor is previewing does not", !inTheEditor.hasBody());
         helper.succeed();
+    }
+
+    /**
+     * <b>An animation graph asks the mover for a tag</b> — the question Unreal's own
+     * {@code ABP_MannyExtended} asks for the crouch. Loosely a parent is found, exactly it is not,
+     * and a tag the body does not hold is not.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aGraphAsksTheMoverForATag(GameTestHelper helper) {
+        assertEq(helper, "a falling body holds mover.is_falling", 1f,
+                heldByAFallingBody(helper, "mover.is_falling", true), EPS);
+        assertEq(helper, "and, loosely, its parent", 1f, heldByAFallingBody(helper, "mover", false), EPS);
+        assertEq(helper, "but not exactly", 0f, heldByAFallingBody(helper, "mover", true), EPS);
+        assertEq(helper, "nor a tag it does not hold", 0f,
+                heldByAFallingBody(helper, "mover.is_on_ground", false), EPS);
+        helper.succeed();
+    }
+
+    /** What the graph answers for {@code tag}, beside a mover in the falling mode. */
+    private static float heldByAFallingBody(GameTestHelper helper, String tag, boolean exact) {
+        ESObject root = new ESObject();
+        CharacterMovementComponent mover = moverAt(0f);
+        mover.state().modeId = com.lowdragmc.entitystudio.core.movement.MovementModes.FALLING;
+        root.addComponent(mover);
+        return runBlueprintOnTree(helper, root, tagReadingBlueprint(tag, exact), null, "Held");
     }
 
     /** With no mover anywhere on the tree and no entity, the honest answer is zero. */

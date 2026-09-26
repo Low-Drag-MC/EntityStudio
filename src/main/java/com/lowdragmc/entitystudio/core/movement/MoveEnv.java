@@ -249,6 +249,14 @@ public final class MoveEnv {
     }
 
     /**
+     * <b>What tags the body holds</b> — asked by what the simulation does by tag: a root motion move
+     * keeping gravity in a mode that says so, falling not landing while landing is disabled. The
+     * solver binds its mode table as each step begins; the component hands in the tags added from
+     * outside. Carried by {@link #copyFrom}, so a prediction asks the same questions.
+     */
+    public final StateTags tags = new StateTags();
+
+    /**
      * True while ticks that have already been simulated are being re-run — Unreal's
      * {@code FMoverTimeStep::bIsResimulating}.
      *
@@ -445,6 +453,7 @@ public final class MoveEnv {
         baseCarry.set(other.baseCarry);
         baseVelocity.set(other.baseVelocity);
         baseCarryYaw = other.baseCarryYaw;
+        tags.copyFrom(other.tags);
         assets = other.assets;
         montages = other.montages;
         moveGraphs = other.moveGraphs;

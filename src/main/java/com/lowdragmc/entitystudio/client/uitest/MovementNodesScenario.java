@@ -130,11 +130,11 @@ public class MovementNodesScenario implements UIScenario {
                     ctx.log("the row reads " + kindRow(ctx).getValue());
                     return ScaledSpeedModifier.TYPE.id().equals(kindRow(ctx).getValue());
                 })
-                .check("the kind's three scales and the base tag arrived as pins", ctx -> {
+                .check("the kind's three scales and the base tags arrived as pins", ctx -> {
                     var inputs = queueModel(ctx).getInputsById().keySet();
                     ctx.log("inputs = " + inputs);
                     return inputs.containsAll(List.of("speedScale", "accelerationScale",
-                            "jumpScale", "tag"));
+                            "jumpScale", "gameplayTags"));
                 })
                 // ⭐ The pin is labelled with the field's @Configurable name, so the node and an
                 // Inspector row would say the same thing. A raw Java field name on a pin is what an
@@ -167,10 +167,10 @@ public class MovementNodesScenario implements UIScenario {
                     ctx.log("inputs = " + inputs);
                     return inputs.contains("turnRateScale") && !inputs.contains("speedScale");
                 })
-                // the tag is declared on the base class, so it survives the swap — which is the
+                // the tags are declared on the base class, so they survive the swap — which is the
                 // whole reason the reflection walks superclasses
-                .check("and the tag pin, which every kind inherits, is still there", ctx ->
-                        queueModel(ctx).getInputsById().containsKey("tag")));
+                .check("and the tags pin, which every kind inherits, is still there", ctx ->
+                        queueModel(ctx).getInputsById().containsKey("gameplayTags")));
 
         // ⚠️ A kind whose fields are not all scalars. The pin types come from a reflection table
         // that had float, int, boolean and String in it and nothing else — a vector field warned and

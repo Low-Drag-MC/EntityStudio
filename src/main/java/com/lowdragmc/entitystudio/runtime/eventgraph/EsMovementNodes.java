@@ -1,12 +1,15 @@
 package com.lowdragmc.entitystudio.runtime.eventgraph;
 
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementView;
 import com.lowdragmc.entitystudio.runtime.movement.MovementView;
+import com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.InputPort;
 import com.lowdragmc.kilagraph.graph.core.OutputPort;
 import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -106,6 +109,37 @@ public final class EsMovementNodes {
     @Nullable
     private static CharacterMovementView legs(EvalContext ctx, @Nullable MovementView declared) {
         return target(ctx, declared) instanceof CharacterMovementView view ? view : null;
+    }
+
+    /**
+     * <b>Whether the mover's body holds a tag</b> — Unreal's {@code HasGameplayTag} on the mover, which
+     * its own animation blueprints ask ({@code ABP_MannyExtended} asks for the crouch). What a state
+     * machine keyed on "in the air" should read rather than a mode id: a mode added later carries the
+     * tag and the graph goes on working.
+     */
+    @NodeAttribute(name = "es_movement_has_tag", group = GROUP, graphTypes = EsEventGraph.class)
+    public static class MoverHasTag extends AnnotatedNode {
+        /** Which mover to read. Unwired means nothing to read — see {@link #target}. */
+        @InputPort
+        public MovementView target;
+        /** That very tag, not it or a child of it. */
+        @InputPort
+        public boolean exact;
+        @OutputPort
+        public boolean out;
+
+        @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            ctx.addInputPort("tag", EsTagTypeHandles.TAG).withDefaultValue("").build();
+        }
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            MovementView view = target(ctx, target);
+            GameplayTag tag = GameplayTag.tryOf(ctx.getInput("tag", String.class, ""));
+            ctx.setOutput("out", view != null && tag != null
+                    && view.hasGameplayTag(tag, Boolean.TRUE.equals(ctx.getInput("exact", Boolean.class, false))));
+        }
     }
 
     /** Velocity in blocks per second, world space — first-hand from the mover. */

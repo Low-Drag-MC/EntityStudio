@@ -1,11 +1,19 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.core.movement.MoverTags;
+import com.lowdragmc.entitystudio.core.movement.MovementMode;
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.settings.PlanarConstraintSettings;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
@@ -40,6 +48,8 @@ import java.util.List;
  *       most visible consequence of the move, and the reason a slow now applies in water at all.</li>
  *   <li><b>The rows are wired to the live mover</b>: pressing one changes what the simulation reads,
  *       rather than a copy the Inspector made.</li>
+ *   <li><b>Each mode's tags are a list on the mode</b> (R10) — walking's says it is on the ground, and
+ *       a tag added there is one the live mode holds.</li>
  * </ul>
  */
 @LDLRegisterClient(name = "es_movement_settings", group = EsUiTest.EDITOR_GROUP,
@@ -127,18 +137,34 @@ public class MovementSettingsScenario implements UIScenario {
                             return titles.size() == new java.util.HashSet<>(titles).size();
                         }));
 
-        // ⚠️⚠️⚠️ The modes that had their numbers taken away have <b>no group at all</b> now, and
-        // that is what makes the "not under the mode" half of this scenario mean something: a
-        // folded group builds no rows, so "the swim speed is not under the swimming mode" would be
-        // vacuously true for a folded one however the numbers were arranged.
-        s.group("the modes whose numbers moved have nothing left to draw", g -> g
-                .check("the swimming mode has no group of its own", ctx ->
-                        groupTitled(ctx, "es:swimming") == null)
-                .check("nor the flying mode", ctx -> groupTitled(ctx, "es:flying") == null)
-                // ⚠️ And falling still has one, or the check above says nothing about where the
-                // numbers went — only that the Inspector stopped drawing mode groups.
-                .check("while falling, whose air control is genuinely its own, still has one",
-                        ctx -> groupTitled(ctx, "es:falling") != null));
+        // ⚠️⚠️⚠️ The modes that had their numbers taken away have nothing left but the tags every
+        // mode carries (R10) — so the swimming mode is OPENED and asked: a folded group builds no
+        // rows, and "the swim speed is not under the swimming mode" would be vacuously true of a
+        // folded one however the numbers were arranged. It is below the fold, so it is scrolled to
+        // first and the pane put back after.
+        s.step("scroll to the swimming mode", ctx -> {
+            ConfiguratorGroup swimming = groupTitled(ctx, "es:swimming");
+            ctx.require("the swimming mode has a group, for its tags: " + groupTitles(ctx), swimming != null);
+            ctx.require("in a scroller", EsUiTest.scrollToShow(swimming.label));
+        }).settleMs(300);
+        unfold(s, "es:swimming");
+        s.check("the swimming mode has its tag and none of the numbers that moved", ctx -> {
+                    ctx.log("swimming mode rows: " + rowLabels(ctx, "es:swimming") + ", tags "
+                            + tagsIn(ctx, "es:swimming"));
+                    return tagsIn(ctx, "es:swimming").equals(List.of(MoverTags.IS_SWIMMING.name()))
+                            && rowIn(ctx, "es:swimming", "Swim Speed") == null
+                            && rowIn(ctx, "es:swimming", "Swim Depth") == null;
+                })
+                .check("and it is genuinely open, so that is a statement about its rows", ctx -> {
+                    ConfiguratorGroup swimming = groupTitled(ctx, "es:swimming");
+                    return swimming != null && !swimming.isCollapse();
+                });
+        fold(s, "es:swimming");
+        s.step("the Inspector back at its top", ctx -> {
+            ConfiguratorGroup top = groupTitled(ctx, MOVER_GROUP);
+            ctx.require("the mover's own group is there", top != null);
+            ctx.require("in a scroller", EsUiTest.scrollToShow(top.label));
+        }).settleMs(300);
 
         // ⚠️ One group open at a time, folded again afterwards: the Inspector shares its column
         // with the Hierarchy and five open groups of movement numbers run well past the bottom of
@@ -166,6 +192,35 @@ public class MovementSettingsScenario implements UIScenario {
                 .check("and it is genuinely open, so that is a statement about its rows", ctx -> {
                     ConfiguratorGroup walking = groupTitled(ctx, "es:walking");
                     return walking != null && !walking.isCollapse();
+                })
+                // ---- R10: a mode's tags, as a list of tags ----
+                .check("it carries Unreal's walking tag", ctx -> {
+                    ctx.log("walking mode tags: " + tagsIn(ctx, "es:walking"));
+                    return tagsIn(ctx, "es:walking").equals(List.of(MoverTags.IS_ON_GROUND.name()));
+                })
+                .step("add one to walking's list, as its + does", ctx -> {
+                    GameplayTagContainerConfigurator row = tagRowIn(ctx, "es:walking");
+                    ctx.require("walking has its tags row", row != null);
+                    row.addRow();
+                }).settleMs(300)
+                // ⭐ The claim: the list is the live mode's own, so what is added there is a tag the
+                // body holds while it walks — not a copy the Inspector made while building the row
+                .check("the live walking mode holds it", ctx -> {
+                    MovementMode walking = walkingMode(ctx);
+                    ctx.log("walking's tags now: " + (walking == null ? "<no mode>" : walking.gameplayTags().write()));
+                    return walking != null && walking.hasGameplayTag(MoverTags.IS_ON_GROUND, true)
+                            && walking.hasGameplayTag(
+                            GameplayTag.of(GameplayTagContainerConfigurator.PLACEHOLDER), true);
+                })
+                .step("and take it off again", ctx -> {
+                    GameplayTagContainerConfigurator row = tagRowIn(ctx, "es:walking");
+                    ctx.require("walking has its tags row", row != null);
+                    row.setRows(List.of(MoverTags.IS_ON_GROUND.name()));
+                }).settleMs(300)
+                .check("which the live mode lets go of", ctx -> {
+                    MovementMode walking = walkingMode(ctx);
+                    return walking != null
+                            && walking.gameplayTags().equals(GameplayTagContainer.of(MoverTags.IS_ON_GROUND));
                 });
         fold(s, "es:walking");
 
@@ -475,21 +530,56 @@ public class MovementSettingsScenario implements UIScenario {
     }
 
     private static List<String> groupTitles(TestContext ctx) {
-        List<ConfiguratorGroup> groups = new ArrayList<>();
-        collect(EsUiTest.editor(ctx).inspectorView, ConfiguratorGroup.class, groups);
-        return groups.stream().map(group -> group.getLabel().getString()).toList();
+        return sections(ctx).stream().map(group -> group.getLabel().getString()).toList();
     }
 
     @Nullable
     private static ConfiguratorGroup groupTitled(TestContext ctx, String title) {
-        List<ConfiguratorGroup> groups = new ArrayList<>();
-        collect(EsUiTest.editor(ctx).inspectorView, ConfiguratorGroup.class, groups);
-        for (ConfiguratorGroup group : groups) {
+        for (ConfiguratorGroup group : sections(ctx)) {
             if (title.equalsIgnoreCase(group.getLabel().getString())) {
                 return group;
             }
         }
         return null;
+    }
+
+    /**
+     * The Inspector's sections. ⚠️ Not a list row, which LDLib2 builds as a group too: every mode has
+     * a "Gameplay Tags" list, and six rows of one name are not six sections sharing a title.
+     */
+    private static List<ConfiguratorGroup> sections(TestContext ctx) {
+        List<ConfiguratorGroup> groups = new ArrayList<>();
+        collect(EsUiTest.editor(ctx).inspectorView, ConfiguratorGroup.class, groups);
+        return groups.stream().filter(group -> !(group instanceof ArrayConfiguratorGroup<?>)).toList();
+    }
+
+    /** The tag list in the group titled {@code title}, or null. */
+    @Nullable
+    private static GameplayTagContainerConfigurator tagRowIn(TestContext ctx, String title) {
+        ConfiguratorGroup group = groupTitled(ctx, title);
+        if (group == null) {
+            return null;
+        }
+        List<GameplayTagContainerConfigurator> rows = new ArrayList<>();
+        collect(group, GameplayTagContainerConfigurator.class, rows);
+        return rows.isEmpty() ? null : rows.getFirst();
+    }
+
+    /** What that list shows, row by row — what the author reads. */
+    private static List<String> tagsIn(TestContext ctx, String title) {
+        GameplayTagContainerConfigurator row = tagRowIn(ctx, title);
+        if (row == null) {
+            return List.of();
+        }
+        List<GameplayTagConfigurator> pickers = new ArrayList<>();
+        collect(row, GameplayTagConfigurator.class, pickers);
+        return pickers.stream().map(picker -> String.valueOf(picker.getValue())).toList();
+    }
+
+    @Nullable
+    private static MovementMode walkingMode(TestContext ctx) {
+        MovementComponent mover = mover(ctx);
+        return mover == null ? null : mover.findMode(MovementModes.WALKING);
     }
 
     /**

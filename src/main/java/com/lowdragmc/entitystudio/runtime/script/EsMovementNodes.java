@@ -590,7 +590,7 @@ public class EsMovementNodes {
 
     /** The mover a modifier node may reach, saying once why it could not. */
     @Nullable
-    private static MovementComponent modifiableMover(@Nullable Entity entity, String node) {
+    static MovementComponent modifiableMover(@Nullable Entity entity, String node) {
         if (entity == null) {
             return null;
         }
@@ -746,44 +746,6 @@ public class EsMovementNodes {
             ctx.setOutput("cancelled", mover != null
                     && mover.cancelModifier(ctx.getInput("handle", Integer.class,
                     MovementModifier.NO_HANDLE)));
-            ctx.flow("next");
-        }
-    }
-
-    /**
-     * <b>Ends every modifier carrying a tag</b> — Unreal's {@code CancelModifiersByTag}, and what a
-     * cleanse is.
-     *
-     * <p>⭐ The reason to reach for this rather than a handle: the thing that removes a debuff is
-     * usually not the thing that applied it. A potion that clears slows has no handle to any of
-     * them, and every slow that wants to be clearable says so by being tagged.
-     */
-    @NodeAttribute(name = "es_cancel_movement_modifiers_by_tag", group = GROUP,
-            graphTypes = EsScriptGraph.class)
-    public static class CancelMovementModifiersByTag extends AnnotatedNode {
-
-        @ExecInputPort
-        public ExecutionFlow trigger;
-        @ExecOutputPort
-        public ExecutionFlow next;
-
-        /** Whose; unwired, the target of the hit this run is answering. */
-        @InputPort
-        public Entity target;
-
-        /** The tag to clear. Blank matches nothing — an untagged modifier is handle-only. */
-        @InputPort
-        public String tag = "";
-
-        /** Whether anything carried it. */
-        @OutputPort
-        public boolean cancelled;
-
-        @Override
-        public void execute(ExecContext ctx) {
-            MovementComponent mover = modifiableMover(victim(ctx), "Cancel Movement Modifiers By Tag");
-            ctx.setOutput("cancelled", mover != null
-                    && mover.cancelModifiersByTag(ctx.getInput("tag", String.class, "")));
             ctx.flow("next");
         }
     }

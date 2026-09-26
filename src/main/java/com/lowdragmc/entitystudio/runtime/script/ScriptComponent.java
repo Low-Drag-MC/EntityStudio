@@ -178,6 +178,34 @@ public class ScriptComponent extends ESComponent
     private com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.TagRegistration tagRegistration;
     /** The tree shape {@link #listenForTags} last searched. */
     private int tagListenEpoch = -1;
+    /** The script's {@code On Mover Tag Added/Removed} entries — run when the tree's mover's tags move. */
+    private List<NodeModel> onMoverTagAdded = List.of();
+    private List<NodeModel> onMoverTagRemoved = List.of();
+    /** The mover this listens to for those; see {@link #listenForMoverTags}. */
+    @Nullable
+    private com.lowdragmc.entitystudio.runtime.movement.MovementComponent moverTagsListenedTo;
+    /** The tree shape {@link #listenForMoverTags} last searched. */
+    private int moverTagListenEpoch = -1;
+    private final com.lowdragmc.entitystudio.runtime.movement.MovementComponent.GameplayTagListener moverTagListener =
+            new com.lowdragmc.entitystudio.runtime.movement.MovementComponent.GameplayTagListener() {
+                @Override
+                public void onGameplayTagAdded(com.lowdragmc.entitystudio.runtime.movement.MovementComponent mover,
+                                               com.lowdragmc.entitystudio.core.tags.GameplayTag tag,
+                                               com.lowdragmc.entitystudio.runtime.movement.MovementComponent.MoverEventContext context,
+                                               boolean external) {
+                    fireMoverTag(onMoverTagAdded, new EsMoverTagNodes.MoverTagEvent(tag, external,
+                            context.causedByRollback()));
+                }
+
+                @Override
+                public void onGameplayTagRemoved(com.lowdragmc.entitystudio.runtime.movement.MovementComponent mover,
+                                                 com.lowdragmc.entitystudio.core.tags.GameplayTag tag,
+                                                 com.lowdragmc.entitystudio.runtime.movement.MovementComponent.MoverEventContext context,
+                                                 boolean external) {
+                    fireMoverTag(onMoverTagRemoved, new EsMoverTagNodes.MoverTagEvent(tag, external,
+                            context.causedByRollback()));
+                }
+            };
     /** The script's {@code On Warp Begin/Update/End} entries — run by the mover's warping as a window comes and goes. */
     private List<NodeModel> onWarp = List.of();
     /** The script's {@code On Root Motion} entries — a script root motion window's rewrite of a tick's travel. */
@@ -538,6 +566,7 @@ public class ScriptComponent extends ESComponent
             montagesListenedTo = null;
         }
         stopListeningForTags();
+        stopListeningForMoverTags();
         stopListeningForBody();
         retireRunner();
     }
@@ -593,6 +622,7 @@ public class ScriptComponent extends ESComponent
         EsScriptRunner active = runner();
         listenForMontages();
         listenForTags();
+        listenForMoverTags();
         listenForBody();
         if (active != null) {
             followTreeChanges(active);
@@ -716,6 +746,85 @@ public class ScriptComponent extends ESComponent
         }
         if (wanted != null) {
             active.execute(context(0f, new EsTagNodes.TagEvent(tag, count, previous)), wanted);
+        }
+    }
+
+    // ---- mover tag events: the same shape, on the tree's mover ----
+
+    /**
+     * Subscribes to the tree's mover once there is one and the script has an {@code On Mover Tag}
+     * entry — the one on the tree, else the one driving the body it rides; memoised on the tree's
+     * shape, as {@link #listenForTags}.
+     */
+    private void listenForMoverTags() {
+        int epoch = owner == null ? -1 : owner.root().structureEpoch();
+        if (epoch == moverTagListenEpoch) {
+            return;
+        }
+        moverTagListenEpoch = epoch;
+        com.lowdragmc.entitystudio.runtime.movement.MovementComponent mover =
+                onMoverTagAdded.isEmpty() && onMoverTagRemoved.isEmpty() ? null : moverOfTree();
+        if (mover == moverTagsListenedTo) {
+            return;
+        }
+        stopListeningForMoverTags();
+        moverTagsListenedTo = mover;
+        if (mover != null) {
+            mover.addGameplayTagListener(moverTagListener);
+        }
+    }
+
+    private void stopListeningForMoverTags() {
+        if (moverTagsListenedTo != null) {
+            moverTagsListenedTo.removeGameplayTagListener(moverTagListener);
+            moverTagsListenedTo = null;
+        }
+    }
+
+    @Nullable
+    private com.lowdragmc.entitystudio.runtime.movement.MovementComponent moverOfTree() {
+        if (owner == null) {
+            return null;
+        }
+        var movers = owner.root().getComponentsInChildren(
+                com.lowdragmc.entitystudio.runtime.movement.MovementComponent.class, new ArrayList<>(1));
+        if (!movers.isEmpty()) {
+            return movers.get(0);
+        }
+        PrefabInstance tree = owner.tree();
+        net.minecraft.world.entity.Entity host = tree == null ? null : tree.host();
+        return host == null ? null : com.lowdragmc.entitystudio.runtime.movement.DrivenEntities.drivingMover(host);
+    }
+
+    /**
+     * Runs the entries whose filter the tag is under — an entry on {@code mover} hears
+     * {@code mover.is_falling}; an empty one hears every tag. A fresh list per event, as
+     * {@link #fireTagChanged}.
+     */
+    private void fireMoverTag(List<NodeModel> entries, EsMoverTagNodes.MoverTagEvent event) {
+        EsScriptRunner active = runner;
+        if (active == null || entries.isEmpty() || !isActive()) {
+            return;
+        }
+        List<NodeModel> wanted = null;
+        for (NodeModel node : entries) {
+            EsMoverTagNodes.MoverTagEntry entry = node instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof EsMoverTagNodes.MoverTagEntry found ? found : null;
+            if (entry == null) {
+                continue;
+            }
+            String filter = entry.filter();
+            com.lowdragmc.entitystudio.core.tags.GameplayTag wantedTag = filter.isEmpty()
+                    ? null : com.lowdragmc.entitystudio.core.tags.GameplayTag.tryOf(filter);
+            if (wantedTag == null ? filter.isEmpty() : event.tag().matches(wantedTag)) {
+                if (wanted == null) {
+                    wanted = new ArrayList<>(2);
+                }
+                wanted.add(node);
+            }
+        }
+        if (wanted != null) {
+            active.execute(context(0f, event), wanted);
         }
     }
 
@@ -1641,6 +1750,9 @@ public class ScriptComponent extends ESComponent
             onInstigatedAnyDamage = List.of();
             onTagChanged = List.of();
             tagListenEpoch = -1;
+            onMoverTagAdded = List.of();
+            onMoverTagRemoved = List.of();
+            moverTagListenEpoch = -1;
             onWarp = List.of();
             onRootMotion = List.of();
             onWarpCondition = List.of();
@@ -1678,6 +1790,9 @@ public class ScriptComponent extends ESComponent
         onTagChanged = graph.entriesOf(EsTagNodes.OnTagChanged.class);
         // same memo, same reason as listenEpoch below: re-indexing is not a shape change
         tagListenEpoch = -1;
+        onMoverTagAdded = graph.entriesOf(EsMoverTagNodes.OnMoverTagAdded.class);
+        onMoverTagRemoved = graph.entriesOf(EsMoverTagNodes.OnMoverTagRemoved.class);
+        moverTagListenEpoch = -1;
         List<NodeModel> warp = new ArrayList<>(graph.entriesOf(EsMotionWarpingNodes.OnWarpBegin.class));
         warp.addAll(graph.entriesOf(EsMotionWarpingNodes.OnWarpUpdate.class));
         warp.addAll(graph.entriesOf(EsMotionWarpingNodes.OnWarpEnd.class));

@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import org.joml.Vector3f;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -226,7 +227,7 @@ class ModifierHooksTest {
             }
         };
         Recording after = new Recording("after ", events);
-        after.tag = "after";   // or the two match and the second is refused as a duplicate
+        after.tagged(GameplayTag.of("after"));   // or the two match and the second is refused as a duplicate
         MoveState state = running("a", quitter, after);
         step(state, new ModeTable().put(new Idle("a")), new MoveSolver.Scratch());
         assertEquals(List.of("quitter pre " + DT, "after pre " + DT, "quitter post " + DT,
@@ -308,7 +309,7 @@ class ModifierHooksTest {
         MoveState state = new MoveState();
         int active = state.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f));
         state.modifiers.flush(0f, () -> state);
-        int queued = state.modifiers.queue(ScaledSpeedModifier.of(0.8f, -1f).tagged("second"));
+        int queued = state.modifiers.queue(ScaledSpeedModifier.of(0.8f, -1f).tagged(GameplayTag.of("second")));
 
         assertNotNull(state.modifiers.find(active), "active");
         assertNotNull(state.modifiers.find(queued), "queued");
@@ -328,7 +329,7 @@ class ModifierHooksTest {
         Recording first = new Recording("first", new ArrayList<>());
         Recording sub = new Recording("sub", new ArrayList<>()) {
         };
-        sub.tag = "sub";
+        sub.tagged(GameplayTag.of("sub"));
         state.modifiers.queue(sub);
         state.modifiers.flush(0f, () -> state);
         state.modifiers.queue(first);

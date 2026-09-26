@@ -7,6 +7,9 @@ import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.tags.TagWire;
 
 /**
  * <b>A temporary contribution to movement that is not a movement mode</b> — a knockback, an
@@ -100,7 +103,38 @@ public abstract class LayeredMove {
      */
     public final FinishVelocity finish = new FinishVelocity();
 
+    /**
+     * <b>The tags this move gives a body while it runs</b> — what
+     * {@code MovementComponent.cancelFeaturesWithTag} matches and what a reader asking the body for a
+     * tag finds.
+     *
+     * <p>⚠️ Set on each move, where Unreal's come from the kind alone
+     * ({@code FLayeredMoveBase::HasGameplayTag} is false unless a C++ subclass overrides it,
+     * {@code LayeredMove.h:112-118}, and its Blueprint move logic has no tags at all) — so a move a
+     * script queues could never be cancelled by one. A kind that always means something adds its own
+     * ({@link #collectGameplayTags}), as a montage's root motion does.
+     */
+    public final GameplayTagContainer gameplayTags = new GameplayTagContainer();
+
     public abstract LayeredMoveType<?> type();
+
+    /** Whether it carries {@code tag} — Unreal's {@code FLayeredMoveBase::HasGameplayTag}. */
+    public boolean hasGameplayTag(GameplayTag tag, boolean exact) {
+        return exact ? gameplayTags.hasTagExact(tag) : gameplayTags.hasTag(tag);
+    }
+
+    /** Adds the tags it gives a body to {@code into}; a kind that always carries one adds it here. */
+    public void collectGameplayTags(GameplayTagContainer into) {
+        into.addAll(gameplayTags);
+    }
+
+    /** Tags it, so {@code cancelFeaturesWithTag} can reach it. */
+    public LayeredMove tagged(GameplayTag... tags) {
+        for (GameplayTag tag : tags) {
+            gameplayTags.add(tag);
+        }
+        return this;
+    }
 
     /**
      * This move's contribution for one slice of a tick.
@@ -224,6 +258,7 @@ public abstract class LayeredMove {
         into.duration = duration;
         into.elapsed = elapsed;
         into.finish.copyFrom(finish);
+        into.gameplayTags.set(gameplayTags);
         return into;
     }
 
@@ -245,6 +280,7 @@ public abstract class LayeredMove {
         if (hasFinish) {
             finish.write(out);
         }
+        TagWire.write(out, gameplayTags);   // one byte when there are none
     }
 
     protected final void readBase(ESStateIn in) {
@@ -264,5 +300,6 @@ public abstract class LayeredMove {
         if (in.bool()) {
             finish.read(in);
         }
+        TagWire.read(in, gameplayTags);
     }
 }
