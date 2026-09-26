@@ -435,8 +435,18 @@ public final class MovementBackendGameTest {
         entity.setPos(uncorrectedX, uncorrectedY, uncorrectedZ);
         mover.state().copyFrom(uncorrectedState);
 
+        // ⚠️ The replay runs a block back from where the first run did, through space the first run
+        // never proved clear. A neighbour's leftover step there once ate the replay's sideways drift
+        // and this test reported it as an 0.026 error in the correction — so the replay's own
+        // collisions are watched, from the hook that runs before each of its ticks, and the last
+        // tick's after it.
+        boolean[] replayHit = {false};
+        mover.addPreSimulationListener((m, input) -> replayHit[0] |= entity.horizontalCollision);
         assertTrue(helper, "the correction applied",
                 backend.correctAfter(mover, entity, mark, correction));
+        replayHit[0] |= entity.horizontalCollision;
+        assertTrue(helper, "the corrected replay must not run into anything either — a block behind "
+                + "the body makes the comparison below one against a wall", !replayHit[0]);
 
         assertSamePlace(helper, "it ends exactly that much off where it would have",
                 uncorrectedZ + shift, entity.getZ());

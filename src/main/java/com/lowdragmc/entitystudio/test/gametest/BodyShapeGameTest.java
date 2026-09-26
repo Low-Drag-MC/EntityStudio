@@ -271,6 +271,16 @@ public final class BodyShapeGameTest {
         assertTrue(helper, "the pig's own 0.6 does not, rose " + (stopped.getY() - floor)
                         + " and stands at z=" + stopped.getZ() + " against a step face at " + stepFace,
                 stopped.getY() < floor + 0.1 && stopped.getZ() < stepFace);
+        // ⚠️ Taken down again: the step runs well past this test's one-block structure, into the
+        // cells the batch gives its neighbours, and a body a neighbour moves there walks into it —
+        // measured, MovementBackendGameTest's corrected replay did, and came out 0.026 short
+        for (int x = -1; x <= 8; x++) {
+            for (int z = 3; z <= 7; z++) {
+                helper.setBlock(new BlockPos(x, 2, z), Blocks.AIR);
+            }
+        }
+        climber.discard();
+        stopped.discard();
         helper.succeed();
     }
 
