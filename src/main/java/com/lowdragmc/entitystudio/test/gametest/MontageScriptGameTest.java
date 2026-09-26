@@ -1014,6 +1014,63 @@ public final class MontageScriptGameTest {
     }
 
     /**
+     * ⭐⭐ <b>On Completed wired back into its own Play Montage plays the montage again</b> — the callback came back
+     * in a run that still carried it, and a node that took it a second time fired On Completed at once instead of
+     * playing. The Do Once in the loop is what makes that a failure rather than a hung server.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void onCompletedLeadingBackIntoPlayMontagePlaysAgain(GameTestHelper helper) {
+        CompoundTag script = replayScript();
+        Montage montage = attack();
+        buildFloor(helper);
+        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var component = giveBlueprint(pig, slotBlueprint(),
+                clipLibrary(ref -> "swing".equals(ref) ? constX("swing", "spine", 7f, 1f, false)
+                                : constX("idle", "spine", 1f, 1f, true),
+                        ref -> SCRIPT_REF.equals(ref) ? script : null,
+                        ref -> MONTAGE_REF.equals(ref) ? montage : null),
+                root -> {
+                    ScriptComponent scripted = new ScriptComponent();
+                    scripted.setScriptRef(SCRIPT_REF);
+                    root.addComponent(scripted);
+                });
+        component.setUpdateRateOptimization(false);
+        ScriptComponent scripted = component.owner().getComponent(ScriptComponent.class);
+        frames = 0;
+        until(helper, pig, "Begin Play played", () -> scripted.runner() != null
+                && scripted.runner().variable("played") instanceof Integer id && id > 0, 3);
+        EsScriptRunner runner = scripted.runner();
+        Object first = runner.variable("played");
+        until(helper, pig, "the first play completed", () -> runner.variable("completed") != null, 60);
+        until(helper, pig, "and the pin led back into the node, which played again",
+                () -> !first.equals(runner.variable("played")), 3);
+        Object second = runner.variable("played");
+        until(helper, pig, "and that play completed in its turn", () -> second.equals(runner.variable("completed")), 60);
+        assertTrue(helper, "the script never gave up", !runner.hasFailed());
+        pig.discard();
+        helper.succeed();
+    }
+
+    /** Begin Play → Play Montage → played = instanceId; On Completed → completed = instanceId → Do Once → the Play Montage. */
+    private static CompoundTag replayScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        NodeModel play = addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(300, 0));
+        setInputConstant(play, EsMontageNodes.MONTAGE_PIN, MONTAGE_REF);
+        wire(model, begin, "next", play, "trigger");
+        wire(model, play, "next", setFrom(model, "played", play, "instanceId", 600, 0), "trigger");
+        NodeModel completed = setFrom(model, "completed", play, "instanceId", 600, 300);
+        wire(model, play, "onCompleted", completed, "trigger");
+        NodeModel once = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.DoOnceNode.class,
+                new Vector2f(900, 300));
+        wire(model, completed, "next", once, "in");
+        wire(model, once, "out", play, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
      * Begin Play → Play Montage → played; each callback pin into its own variable; Custom Script Event
      * {@code tag}(n) → nothing, and On Completed → completedArgs = tag.n.
      */

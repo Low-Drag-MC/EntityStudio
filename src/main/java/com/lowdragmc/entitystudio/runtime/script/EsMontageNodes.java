@@ -153,9 +153,32 @@ public final class EsMontageNodes {
      * A montage event coming back to the {@code Play Montage} node that made the play — Unreal's
      * {@code PlayMontageCallbackProxy} delegates, as the node's latent exec outputs. The component
      * runs the node again with this as the run's extra; the node sees it is being resumed rather
-     * than asked to play, publishes the event and fires the matching pin.
+     * than asked to play, publishes the event and fires the matching pin. Taken once — an
+     * {@code On Completed} wired back into the node plays the montage again ({@link NodeResume}).
      */
-    public record MontageCallback(NodeModel node, String pin, int instanceId, String notifyName) {
+    public static final class MontageCallback extends NodeResume {
+        private final String pin;
+        private final int instanceId;
+        private final String notifyName;
+
+        public MontageCallback(NodeModel node, String pin, int instanceId, String notifyName) {
+            super(node);
+            this.pin = pin;
+            this.instanceId = instanceId;
+            this.notifyName = notifyName;
+        }
+
+        public String pin() {
+            return pin;
+        }
+
+        public int instanceId() {
+            return instanceId;
+        }
+
+        public String notifyName() {
+            return notifyName;
+        }
     }
 
     /**
@@ -175,7 +198,7 @@ public final class EsMontageNodes {
     public static boolean resumedByCallback(ExecContext ctx) {
         ScriptContext context = EsScriptEnv.contextOf(ctx);
         MontageCallback callback = context == null ? null : context.extra(MontageCallback.class);
-        if (callback == null || callback.node() != ctx.getNode()) {
+        if (callback == null || !callback.take(ctx.getNode())) {
             return false;
         }
         ctx.setOutput("instanceId", callback.instanceId());

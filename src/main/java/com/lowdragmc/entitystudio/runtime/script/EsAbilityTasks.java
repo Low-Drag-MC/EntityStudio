@@ -39,27 +39,22 @@ public final class EsAbilityTasks {
 
     /**
      * The run's extra when a task resumes its node: which node, which pin to fire, and whatever the
-     * task has to hand over.
+     * task has to hand over. Taken once — a {@code Cancelled → Wait Target Data} wire, to try again,
+     * starts the wait anew ({@link NodeResume}).
      *
      * <p>⚠️ The pin is the task's to choose, not the node's, because one wait has several endings —
      * a montage finishes, blends out or is interrupted, and they are three pins on one node. That is
      * the same shape {@code EsMontageNodes.MontageCallback} already uses.
      */
-    public static final class TaskResume {
-        private final NodeModel node;
+    public static final class TaskResume extends NodeResume {
         private final String pin;
         @Nullable
         private final Object value;
-        private boolean taken;
 
         public TaskResume(NodeModel node, String pin, @Nullable Object value) {
-            this.node = node;
+            super(node);
             this.pin = pin;
             this.value = value;
-        }
-
-        public NodeModel node() {
-            return node;
         }
 
         public String pin() {
@@ -69,19 +64,6 @@ public final class EsAbilityTasks {
         @Nullable
         public Object value() {
             return value;
-        }
-
-        /**
-         * Whether this is {@code node}'s resume to take — <b>once</b>. The run it starts goes on from the node, and
-         * a wire that leads back into the same node ({@code Cancelled → Wait Target Data}, to try again) reaches
-         * it with this still in the context: taken a second time it would fire the same pin again, for ever.
-         */
-        public boolean take(NodeModel node) {
-            if (taken || this.node != node) {
-                return false;
-            }
-            taken = true;
-            return true;
         }
     }
 

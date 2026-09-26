@@ -65,9 +65,14 @@ public final class EsLatentNodes {
 
     /**
      * The run's extra when a latent node is entered again after its wait: the node sees itself
-     * named here and fires {@code completed} instead of waiting again.
+     * named here and fires {@code completed} instead of waiting again. Taken once — a
+     * {@code Completed} wired back into the node waits again, Unreal's "every N seconds" loop
+     * ({@link NodeResume}).
      */
-    public record LatentResume(NodeModel node) {
+    public static final class LatentResume extends NodeResume {
+        public LatentResume(NodeModel node) {
+            super(node);
+        }
     }
 
     /**
@@ -616,7 +621,7 @@ public final class EsLatentNodes {
         LatentResume resume = context == null ? null : context.extra(LatentResume.class);
         LatentHost host = context == null ? null : context.latent();
         UUID id = node.getUid();
-        if (resume != null && resume.node() == node) {
+        if (resume != null && resume.take(node)) {
             if (host != null) {
                 host.rememberLatent(id, ESTimers.Handle.NONE);
             }

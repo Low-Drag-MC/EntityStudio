@@ -72,37 +72,19 @@ public final class EsDelegateNodes {
 
     /**
      * The run's extra when a firing comes back into the {@code Bind Event} that bound it — which node, and the
-     * firing itself, so a node after it that reads a hit reads it as it would after an {@code Event} entry.
+     * firing itself, so a node after it that reads a hit reads it as it would after an {@code Event} entry. Taken
+     * once: a wire from {@code On Fired} back into the node binds again ({@link NodeResume}).
      */
-    public static final class BoundEventFired {
-        private final NodeModel node;
+    public static final class BoundEventFired extends NodeResume {
         private final ESEventCall call;
-        private boolean taken;
 
         public BoundEventFired(NodeModel node, ESEventCall call) {
-            this.node = node;
+            super(node);
             this.call = call;
-        }
-
-        public NodeModel node() {
-            return node;
         }
 
         public ESEventCall call() {
             return call;
-        }
-
-        /**
-         * Whether this is {@code node}'s firing to take — <b>once</b>, as a task's resume is: a wire from
-         * {@code On Fired} back into the same node (to bind what the firing found) reaches it with this still in
-         * the context, and taken again it would fire for ever.
-         */
-        public boolean take(NodeModel node) {
-            if (taken || this.node != node) {
-                return false;
-            }
-            taken = true;
-            return true;
         }
     }
 

@@ -481,6 +481,58 @@ public final class ScriptContextGameTest {
     }
 
     /**
+     * ⭐⭐ <b>A Delay whose Completed leads back into it waits again</b> — Unreal's "every N seconds" loop. The run its
+     * wait came back in still carries the resume, and a node that took it a second time completed at once, round
+     * and round: the Do Once in the loop is what makes that a failure here rather than a hung server.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aDelayLoopedBackIntoItselfWaitsAgain(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
+        installServer(new Library(delayLoopScript()));
+        IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
+        ESLevelRuntime.tick(entity);   // Begin Play arms the 0.1 s delay
+        EsScriptRunner runner = scriptOf(helper, entity).runner();
+        java.util.function.DoubleSupplier loops = () -> runner.variable("loops") instanceof Number n ? n.doubleValue() : 0;
+        for (int i = 0; i < 20 && loops.getAsDouble() < 1; i++) {
+            ESLevelRuntime.tick(entity);
+        }
+        assertEq(helper, "the first wait came back", 1f, (float) loops.getAsDouble(), EPS);
+        for (int i = 0; i < 20 && loops.getAsDouble() < 2; i++) {
+            ESLevelRuntime.tick(entity);
+        }
+        assertEq(helper, "and the wait it went back into came back later", 2f, (float) loops.getAsDouble(), EPS);
+        assertTrue(helper, "the script never gave up", !runner.hasFailed());
+        entity.discard();
+        helper.succeed();
+    }
+
+    /** Begin Play → Delay(0.1) → loops += 1 → Do Once → back into the Delay. */
+    private static CompoundTag delayLoopScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        var loops = (VariableDeclarationModelBase) model.createVariable("loops", float.class, 0f,
+                com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
+        NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        NodeModel delay = GraphAuthoring.addNode(model, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.Delay.class,
+                new Vector2f(200, 0));
+        GraphAuthoring.setInputConstant(delay, "duration", 0.1f);
+        GraphAuthoring.wire(model, begin, "next", delay, "trigger");
+        var readLoops = model.createVariableNode(loops, new Vector2f(300, 150), null, null);
+        NodeModel add = GraphAuthoring.addNode(model, AddNode.class, new Vector2f(400, 150));
+        model.createWire(GraphAuthoring.port(add, PortIds.in(1), true), readLoops.getOutputPort());
+        GraphAuthoring.setInputConstant(add, PortIds.in(2), 1f);
+        NodeModel count = setFrom(model, "loops", add, "out", 400, 0);
+        GraphAuthoring.wire(model, delay, "completed", count, "trigger");
+        NodeModel once = GraphAuthoring.addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.DoOnceNode.class,
+                new Vector2f(600, 0));
+        GraphAuthoring.wire(model, count, "next", once, "in");
+        GraphAuthoring.wire(model, once, "out", delay, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
      * Begin Play → begun = "yes" → Delay(0.3) → delayed = "yes"; a second Begin Play → Delay Until
      * Next Tick → nextTickAt = ticks; Tick → ticks += 1 → Delay(0.2) → delayCount += 1;
      * Tick → Retriggerable Delay(0.2) → retriggered = "yes".
