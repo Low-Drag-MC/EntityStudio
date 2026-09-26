@@ -117,6 +117,7 @@ public class SwordCharacterScenario implements UIScenario {
     private static final String WARP_SERVER_SAW = "es.sword.warp.server_saw";
     private static final String WARP_PLAYED = "es.sword.warp.played";
     private static final String WARP_SERVER_AT = "es.sword.warp.server_at";
+    private static final String WARP_MARKED = "es.sword.warp.marked";
     /**
      * What a light stage's window carries as its {@code damage} Set By Caller — the same number
      * {@code SwordCharacterExample} writes onto the notify. Spelled here rather than imported,
@@ -642,6 +643,12 @@ public class SwordCharacterScenario implements UIScenario {
                 if (light != null) {
                     ctx.put(WARP_PLAYED, true);
                 }
+                var runtime = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.of(player);
+                if (runtime != null && clientTarget != null
+                        && com.lowdragmc.entitystudio.client.render.WarpTargetOutlines.shownTargets(runtime)
+                        .contains(clientTarget)) {
+                    ctx.put(WARP_MARKED, true);
+                }
                 String warp = "no move";
                 for (var move : mover.state().layered.moves()) {
                     if (move instanceof MontageRootMotionMove montage) {
@@ -657,6 +664,21 @@ public class SwordCharacterScenario implements UIScenario {
                 return ctx.get(WARP_PLAYED, null) != null && idle(playerBlueprint(ctx));
             });
             g.check("this client's copy of the body held the pig as 'target', following it", ctx -> ctx.get(WARP_CLIENT_SAW, null) != null);
+            // ⚠️⚠️ The user's report: "motion warp…f3+b 的标也不会立刻消失，而是走远一点才会". The target
+            // outlives the swing (only the next swing drops it, or the distance condition), and F3+B
+            // marked every target a body carried; Unreal marks only the ones a window is warping toward
+            // (MotionWarpingComponent.cpp:621 "Skip inactive warp targets")
+            g.check("F3+B marked the target while the window warped toward it", ctx -> ctx.get(WARP_MARKED, null) != null);
+            g.check("and marks nothing now the stage is over, though the body still holds the target", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                var warping = player == null ? null : com.lowdragmc.entitystudio.runtime.warp.MotionWarpings.of(player);
+                var held = warping == null ? null : warping.findWarpTarget(SwordCharacterExample.WARP_TARGET);
+                var runtime = player == null ? null : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.of(player);
+                var shown = runtime == null ? java.util.List.of()
+                        : com.lowdragmc.entitystudio.client.render.WarpTargetOutlines.shownTargets(runtime);
+                ctx.log("held " + held + "; marked " + shown);
+                return held != null && shown.isEmpty();
+            });
             // ⚠️ On the server's own thread. The poll above runs on the client's, and the server is
             // mutating this very list every tick in resolveInto — reading it from there is a torn
             // read waiting to be blamed on "the sweep drifts". The target outlives the swing (only

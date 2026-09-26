@@ -1399,7 +1399,10 @@ public class ColliderComponent extends ESComponent {
      */
     @Override
     public void updateFrame(float deltaSeconds) {
-        drawnThisFrame = inWorld && placeInWorld(world, FrameTime.partialTicks());
+        // ⚠️ Switched on is enough, in the world or not: a volume the tick could not place is still drawn
+        // where it is — never where the last placement left it, which froze a blade's outline in the air
+        // at the end of every swing. Switched off is never drawn, so it is never worked out.
+        drawnThisFrame = isCollisionEnabled() && placeInWorld(world, FrameTime.partialTicks());
         if (drawnThisFrame) {
             world.getTranslation(drawnPosition);
             world.getUnnormalizedRotation(drawnOrientation);
@@ -1413,6 +1416,15 @@ public class ColliderComponent extends ESComponent {
     private transient boolean drawnThisFrame;
     private final transient Vector3f drawnPosition = new Vector3f();
     private final transient Quaternionf drawnOrientation = new Quaternionf();
+
+    /**
+     * <b>Whether there is an honest place to draw this volume</b>: this frame worked one out, or the tick
+     * put it in the world. Neither, and the only place left is the last placement — somewhere the volume
+     * was, not where it is.
+     */
+    public boolean hasDrawnPlace() {
+        return drawnThisFrame || inWorld;
+    }
 
     /**
      * Where this volume is <b>drawn</b> this frame, in the level — its tick placement moved along to the

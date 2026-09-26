@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
 import com.lowdragmc.entitystudio.core.warp.MotionWarping;
 import com.lowdragmc.entitystudio.core.warp.RootMotionModifier;
 import com.lowdragmc.entitystudio.core.warp.WarpMath;
+import com.lowdragmc.entitystudio.core.warp.WarpModifier;
 import com.lowdragmc.entitystudio.core.warp.WarpTarget;
 import com.lowdragmc.entitystudio.core.warp.WarpWindow;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -18,17 +19,25 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * <b>Warp targets drawn in the world, under F3+B</b> — Unreal's {@code a.MotionWarping.Debug.Target}
- * ({@code MotionWarpingComponent.cpp:617-666}): a marker at every warp target a body carries, a
- * tick for its facing, and, while a window is open, a line from the body to the target that
- * window is bending the travel toward.
+ * ({@code MotionWarpingComponent.cpp:605-640}): a marker at a warp target <b>while a window is warping
+ * toward it</b>, a tick for its facing, and a line from the body to where that window is bending the
+ * travel.
+ *
+ * <p>⚠️ Only then, as there: Unreal gathers the active warp modifiers and skips every target none of
+ * them names ("Skip inactive warp targets"). A target a script set and never took away — the sword
+ * example's, which follows whatever it was aimed at until the next swing or until it gets too far —
+ * is not drawn between swings. It used to be, and stayed on the target until somebody walked away.
  *
  * <p>On the same switch as the colliders and for the same reason ({@link ColliderOutlines}):
  * "why did the lunge go there" is a question about a shape in the world. A paused target is
  * drawn faded, as a collider out of the world is.
  */
-final class WarpTargetOutlines {
+public final class WarpTargetOutlines {
 
     private WarpTargetOutlines() {
     }
@@ -45,22 +54,48 @@ final class WarpTargetOutlines {
             if (host == null || !host.isAlive()) {
                 continue;
             }
-            MotionWarpingComponent warping = runtime.find(MotionWarpingComponent.class);
-            if (warping != null) {
-                for (WarpTarget target : warping.warpTargets()) {
-                    marker(buffer, pose, camera, target);
-                }
+            for (WarpTarget target : shownTargets(runtime)) {
+                marker(buffer, pose, camera, target);
             }
             MovementComponent mover = runtime.drivingMover();
-            if (mover == null) {
-                continue;
-            }
-            for (var move : mover.state().layered.moves()) {
-                if (move instanceof MontageRootMotionMove montage) {
-                    openWindows(buffer, pose, camera, host, montage.warping());
+            if (mover != null) {
+                for (var move : mover.state().layered.moves()) {
+                    if (move instanceof MontageRootMotionMove montage) {
+                        lines(buffer, pose, camera, host, montage.warping());
+                    }
                 }
             }
         }
+    }
+
+    /**
+     * <b>The targets F3+B marks on this body</b>: the ones a warp window is warping toward right now,
+     * and no others — see the class note.
+     */
+    public static List<WarpTarget> shownTargets(ESEntityRuntime runtime) {
+        List<WarpTarget> shown = new ArrayList<>(1);
+        MovementComponent mover = runtime.drivingMover();
+        MotionWarpingComponent targets = runtime.find(MotionWarpingComponent.class);
+        if (mover == null || targets == null) {
+            return shown;   // no mover, no montage move, so nothing is warping
+        }
+        for (var move : mover.state().layered.moves()) {
+            if (!(move instanceof MontageRootMotionMove montage)) {
+                continue;
+            }
+            MotionWarping warping = montage.warping();
+            for (WarpWindow window : warping.windows()) {
+                RootMotionModifier.State state = warping.stateOf(window.index());
+                if (state != null && state.phase == RootMotionModifier.Phase.ACTIVE
+                        && window.modifier() instanceof WarpModifier warp) {
+                    WarpTarget target = targets.findWarpTarget(warp.warpTargetName);
+                    if (target != null && !shown.contains(target)) {
+                        shown.add(target);
+                    }
+                }
+            }
+        }
+        return shown;
     }
 
     /** A diamond at the target, a tick the way it faces. */
@@ -85,9 +120,9 @@ final class WarpTargetOutlines {
         ColliderOutlines.segment(buffer, pose, new Vector3f(at).add(0f, MARKER, 0f), facing, colour);
     }
 
-    /** From the body to where each open window is taking it. */
-    private static void openWindows(VertexConsumer buffer, Matrix4f pose, Vec3 camera, Entity host,
-                                    MotionWarping warping) {
+    /** From the body to where each window warping right now is taking it. */
+    private static void lines(VertexConsumer buffer, Matrix4f pose, Vec3 camera, Entity host,
+                              MotionWarping warping) {
         Vector3f body = new Vector3f((float) (host.getX() - camera.x), (float) (host.getY() - camera.y),
                 (float) (host.getZ() - camera.z));
         for (WarpWindow window : warping.windows()) {
@@ -95,8 +130,8 @@ final class WarpTargetOutlines {
             if (state == null || state.phase != RootMotionModifier.Phase.ACTIVE || !state.hasCachedTarget) {
                 continue;
             }
-            Vector3f to = new Vector3f((float) (state.cachedTarget.x - camera.x), (float) (state.cachedTarget.y - camera.y),
-                    (float) (state.cachedTarget.z - camera.z));
+            Vector3f to = new Vector3f((float) (state.cachedTarget.x - camera.x),
+                    (float) (state.cachedTarget.y - camera.y), (float) (state.cachedTarget.z - camera.z));
             ColliderOutlines.segment(buffer, pose, body, to, ACTIVE);
         }
     }

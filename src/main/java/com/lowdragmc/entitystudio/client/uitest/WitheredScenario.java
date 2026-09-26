@@ -73,6 +73,7 @@ public class WitheredScenario implements UIScenario {
     private static final String RISE_PEAK = "es.withered.rise_peak";
     private static final String RISE_FLEW = "es.withered.rise_flew";
     private static final String RISE_CORRECTIONS = "es.withered.rise_corrections";
+    private static final String BLADE_DRAWN = "es.withered.blade_drawn";
     /**
      * How far up the heavy opener has to carry the body, in blocks — well under what
      * {@code attacka1} climbs in the file, well over what a jump's worth of noise would be.
@@ -1324,6 +1325,41 @@ public class WitheredScenario implements UIScenario {
             });
         });
 
+        // ⚠️⚠️ The user's report: "F3+B 下攻击时武器的碰撞箱…用完后不会消失，只有再下次触发攻击或者切换
+        // prefab 的时候才会消失". The window closed and the blade left the world on time; what stayed
+        // was its OUTLINE — drawn faded while switched off, at the place its last placement gave it,
+        // frozen where the swing ended. Unreal draws a shape only while its collision is enabled.
+        s.group("F3+B draws the blade while it swings and not after", g -> {
+            g.timeoutMs(20_000).waitUntil("whatever was playing is over", WitheredScenario::nothingPlaying);
+            g.settleMs(300).step("stand still", ctx -> {
+                release(ctx);
+                ctx.put(BLADE_DRAWN, false);
+            });
+            click(g, "one light");
+            g.timeoutMs(20_000).waitUntil("the attack plays out, the blade watched", ctx -> {
+                for (var blade : attackVolumes(ctx.mc().player)) {
+                    if (com.lowdragmc.entitystudio.client.render.ColliderOutlines.shows(blade)) {
+                        ctx.put(BLADE_DRAWN, true);
+                    }
+                }
+                return lightInstance(ctx) == null && nothingPlaying(ctx);
+            });
+            g.check("it was drawn during the swing", ctx -> ctx.<Boolean>get(BLADE_DRAWN));
+            g.settleMs(300).check("and is not drawn now the attack is over", ctx -> {
+                var blades = attackVolumes(ctx.mc().player);
+                StringBuilder state = new StringBuilder();
+                boolean hidden = !blades.isEmpty();
+                for (var blade : blades) {
+                    state.append(String.format(" [on %s, in world %s, drawn %s]", blade.isCollisionEnabled(),
+                            blade.isInWorld(), com.lowdragmc.entitystudio.client.render.ColliderOutlines.shows(blade)));
+                    hidden &= !com.lowdragmc.entitystudio.client.render.ColliderOutlines.shows(blade);
+                }
+                ctx.log(blades.size() + " attack volume(s):" + state + "; open windows here "
+                        + openWindowsHere(ctx).size());
+                return hidden && openWindowsHere(ctx).isEmpty();
+            });
+        });
+
         // ⚠️⚠️ The user's report: "我攻击的时候按移动键会怪怪的，经常闪一下…树数据同步问题吗？". Two
         // things can make an attack flash while a direction is held, and they need different fixes:
         //   1. the montage being CUT by the movement handler — a Stop Montage with a very short fade
@@ -2320,6 +2356,38 @@ public class WitheredScenario implements UIScenario {
         if (player != null && path != null) {
             path.add(new double[]{player.getX(), player.getZ()});
         }
+    }
+
+    /** Every {@code es:attack} volume on {@code entity}'s trees, on this side. */
+    private static java.util.List<com.lowdragmc.entitystudio.runtime.collision.ColliderComponent> attackVolumes(
+            @Nullable net.minecraft.world.entity.Entity entity) {
+        java.util.List<com.lowdragmc.entitystudio.runtime.collision.ColliderComponent> found = new java.util.ArrayList<>();
+        var runtime = entity == null ? null : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.of(entity);
+        if (runtime == null) {
+            return found;
+        }
+        java.util.List<com.lowdragmc.entitystudio.runtime.collision.ColliderComponent> all = new java.util.ArrayList<>();
+        for (var tree : runtime.all()) {
+            tree.root().getComponentsInChildren(com.lowdragmc.entitystudio.runtime.collision.ColliderComponent.class, all);
+        }
+        for (var volume : all) {
+            if (com.lowdragmc.entitystudio.core.collision.CollisionChannels.ATTACK_ID.equals(volume.objectType())) {
+                found.add(volume);
+            }
+        }
+        return found;
+    }
+
+    /** The attack windows open on this client's level — what F3+B draws red. */
+    private static java.util.List<com.lowdragmc.entitystudio.runtime.combat.AttackWindow> openWindowsHere(TestContext ctx) {
+        java.util.List<com.lowdragmc.entitystudio.runtime.combat.AttackWindow> here = new java.util.ArrayList<>();
+        for (var window : com.lowdragmc.entitystudio.runtime.combat.OpenAttackWindows.view()) {
+            var attacker = window.info().attacker();
+            if (attacker != null && attacker.level() == ctx.mc().level) {
+                here.add(window);
+            }
+        }
+        return here;
     }
 
     /** The owner's copy and the server's: mode, whether it was asked for, and height. */

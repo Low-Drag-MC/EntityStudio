@@ -39,17 +39,22 @@ import java.util.List;
  * the editor's outline could never show, because in the editor there is no pose evaluation to be
  * behind and no server deciding not to have one.
  *
- * <p>⚠️ <b>Enabled and disabled volumes are drawn differently.</b> A bone-mounted collider is out of
- * the world whenever its joint is not being posed, and "why did my arrow go through the sword" has
- * exactly that answer most of the time. A wireframe that looked the same either way would hide the
- * one thing somebody turning this on is trying to find out.
+ * <p>⚠️ <b>A volume switched off is not drawn</b>, as Unreal's Show Collision draws a shape only while
+ * its collision is enabled ({@code SphereComponent.cpp:177}) — so a blade an attack window borrows is
+ * there for its swing and gone after it. One switched on but <b>out of the world</b> is drawn faded: a
+ * bone-mounted collider is out whenever its joint is not being posed, and "why did my arrow go through
+ * the sword" has exactly that answer most of the time.
+ *
+ * <p>⚠️⚠️ <b>Drawn where it is this frame, or not at all.</b> A volume out of the world keeps the place
+ * its last placement gave it, and drawing that froze every blade's outline in the air where its swing
+ * ended — until the next swing moved it or the prefab was changed ({@code ColliderComponent#hasDrawnPlace}).
  *
  * <h2>The colours answer three questions (doc 41 §13.3)</h2>
  *
  * <ul>
  *   <li><b>What is it</b> — one colour per object type: green for {@code es:hurt}, amber for
  *       {@code es:attack}, blue for {@code es:trigger}, and a colour of its own for every other type a
- *       project registers. <b>Faded</b>: switched off, or out of the world.</li>
+ *       project registers. <b>Faded</b>: switched on, but out of the world.</li>
  *   <li><b>Is a window swinging it</b> — <b>red</b>, drawn from the window this instant, which is the
  *       only way to see a shape a notify carries on a bone: that volume is not a collider and exists for
  *       as long as the window does ({@code OpenAttackWindows}).</li>
@@ -139,7 +144,7 @@ public final class ColliderOutlines {
                 tree.root().getComponentsInChildren(ColliderComponent.class, colliders);
             }
             for (ColliderComponent collider : colliders) {
-                if (collider.isActive()) {
+                if (shows(collider)) {
                     draw(poseStack, buffer, camera, collider, now);
                 }
             }
@@ -154,6 +159,16 @@ public final class ColliderOutlines {
         // and the only place it can be seen on real ground (the editor's preview has a flat plane)
         FootPlacementOutlines.draw(poseStack, buffer, camera, minecraft,
                 com.lowdragmc.entitystudio.runtime.prefab.FrameTime.partialTicks());
+    }
+
+    /**
+     * <b>Whether F3+B draws this volume</b>: switched on — Unreal's Show Collision draws a shape only
+     * while its collision is enabled ({@code SphereComponent.cpp:177}, {@code BoxComponent.cpp:216},
+     * {@code CapsuleComponent.cpp:80}), so an attack volume is there during its swing and gone after —
+     * and somewhere honest to draw it ({@link ColliderComponent#hasDrawnPlace}).
+     */
+    public static boolean shows(ColliderComponent collider) {
+        return collider.isActive() && collider.isCollisionEnabled() && collider.hasDrawnPlace();
     }
 
     /**
@@ -197,7 +212,7 @@ public final class ColliderOutlines {
 
     private static void draw(PoseStack poseStack, VertexConsumer buffer, Vec3 camera,
                              ColliderComponent collider, long now) {
-        // faded is the answer to "why did that go straight through", whatever the volume is.
+        // faded is the answer to "why did that go straight through" for a volume that is switched on.
         // ⚠️ Compared this way round: `now - began` overflows for a volume that never began one
         // (Long.MIN_VALUE), and every outline was white.
         int colour = collider.overlapBeganAt() > now - FLASH_TICKS ? JUST_BEGAN
