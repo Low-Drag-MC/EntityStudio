@@ -214,9 +214,11 @@ public class FlyingMode implements MovementMode {
             legs.flying = false;
         }
         // …or the toggle went off, or the game mode stopped allowing it at all — which
-        // LeaveFlightTransition asks before the move; asked again here for a body a layered move's
-        // preferred mode put in flight mid-slice, whose rules are not asked until the next slice.
-        if (!env.mayFly || !legs.flying) {
+        // LeaveFlightTransition asks before the move, and asked again here for the slice a rule
+        // is not asked in. ⚠️ Not of a body the simulation put here (MoveState.modeRequested):
+        // that flight is Unreal's, which nothing but another mode ends — touching down included,
+        // or a montage that rises out of a dip would lose its height on the floor of it.
+        if (!state.modeRequested && (!env.mayFly || !legs.flying)) {
             legs.flying = false;
             proposed.requestMode(settings.groundOrAirMode(scratch.onGround), 0f);
         }

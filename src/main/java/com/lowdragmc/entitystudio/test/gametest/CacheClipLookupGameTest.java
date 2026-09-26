@@ -3,10 +3,14 @@ package com.lowdragmc.entitystudio.test.gametest;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
+import com.lowdragmc.entitystudio.gui.editor.importer.ImportSettings;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
+import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
+import com.lowdragmc.lowdraglib2.Platform;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -84,6 +88,31 @@ public final class CacheClipLookupGameTest {
             AssetLookup.invalidate();
             AssetLookup.listRefs(ClipResource.INSTANCE);
         }
+    }
+
+    /**
+     * ⚠️ A source keeps the import's height option through a save — its cache is stamped with the
+     * settings' hash, so a source that came back without it would re-import its clips level on the
+     * next start, and every montage that rose would be back on the ground. And one saved before the
+     * option existed reads it as off, which is what those were imported with.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aSourceKeepsItsHeightOptionThroughASave(GameTestHelper helper) {
+        var resource = SourceModelResource.INSTANCE;
+        var registries = Platform.getFrozenRegistry();
+        SourceModel lifted = new SourceModel("probe.glb", FIRST_UUID,
+                ImportSettings.DEFAULT.withVerticalRootMotion(true));
+        SourceModel back = resource.deserializeResource(resource.serializeResource(lifted, registries), registries);
+        helper.assertTrue(back.settings().extractVerticalRootMotion(), "the height option came back on");
+        helper.assertTrue(back.settings().equals(lifted.settings()),
+                "with every other setting as it was, got " + back.settings());
+
+        CompoundTag old = (CompoundTag) resource.serializeResource(SourceModel.create("old.glb"), registries);
+        old.getCompound("settings").remove("extractVerticalRootMotion");
+        helper.assertTrue(!resource.deserializeResource(old, registries).settings().extractVerticalRootMotion(),
+                "a source saved before the option reads it as off");
+        helper.succeed();
     }
 
     /** The name the library LISTS for this import's copy of the clip, or null when it has none. */

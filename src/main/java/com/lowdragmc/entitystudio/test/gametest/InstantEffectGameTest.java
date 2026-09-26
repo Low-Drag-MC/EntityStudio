@@ -1,16 +1,28 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.instant.ApplyVelocityEffect;
 import com.lowdragmc.entitystudio.core.movement.instant.JumpImpulseEffect;
 import com.lowdragmc.entitystudio.core.movement.instant.TeleportEffect;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.script.EsMovementNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
+import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Vector2f;
 
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
@@ -244,6 +256,63 @@ public final class InstantEffectGameTest {
         assertEq(helper, "and the same through the instant-effect channel",
                 HookRecordingMover.FIRST, mover.modeId());
         helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>{@code Queue Next Mode(flying)} flies a body until something sends it on</b> — with no
+     * leave to fly, which a studio entity never has. Unreal's {@code QueueNextMode} into its flying,
+     * which is what a montage that rises is played in ({@code WitheredInputExample.flightBlock});
+     * sent to falling afterwards, it drops and lands like any fall.
+     *
+     * <p>Through the node, on the body's own tree with the target unwired, because that is how the
+     * example uses it: the owner is who it acts on.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void queueNextModeFliesABodyUntilItIsSentOn(GameTestHelper helper) {
+        var entity = body(helper);
+        MovementComponent mover = entity.movement();
+        tick(entity, 4);
+        assertEq(helper, "standing on the floor first", MovementModes.WALKING, mover.modeId());
+
+        runOnOwner(mover, queueNextModeScript(MovementModes.FLYING));
+        double height = entity.getY();
+        tick(entity, 10);
+        assertEq(helper, "flying ten ticks later, with no leave to fly", MovementModes.FLYING, mover.modeId());
+        assertEq(helper, "and holding its height rather than falling", height, entity.getY(), 1e-3);
+
+        // up off the floor, or falling finds the ground under it on the tick it starts and the
+        // rules have it walking before anything can see it fall
+        mover.queueInstantEffect(ApplyVelocityEffect.of(0f, 10f, 0f));
+        tick(entity, 4);
+        assertTrue(helper, "it went up and stays up, got " + (entity.getY() - height),
+                entity.getY() - height > 0.3 && MovementModes.FLYING.equals(mover.modeId()));
+
+        runOnOwner(mover, queueNextModeScript(MovementModes.FALLING));
+        tick(entity, 1);
+        assertEq(helper, "sent on, it falls", MovementModes.FALLING, mover.modeId());
+        for (int i = 0; i < 40 && !MovementModes.WALKING.equals(mover.modeId()); i++) {
+            tick(entity, 1);
+        }
+        assertEq(helper, "and lands", MovementModes.WALKING, mover.modeId());
+        helper.succeed();
+    }
+
+    /** {@code Begin Play -> Queue Next Mode(mode)}, the target left unwired. */
+    private static CompoundTag queueNextModeScript(String mode) {
+        CustomGraphModelImpl model = new EsScriptGraph().graphModel;
+        NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        NodeModel queue = GraphAuthoring.addNode(model, EsMovementNodes.QueueNextMode.class, new Vector2f(300, 0));
+        GraphAuthoring.setInputConstant(queue, "mode", mode);
+        GraphAuthoring.wire(model, begin, "next", queue, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /** A run of the script on the mover's own tree, the way a Begin Play would arrive. */
+    private static void runOnOwner(MovementComponent mover, CompoundTag script) {
+        EsScriptRunner runner = EsScriptRunner.of(script);
+        runner.execute(ScriptContext.of(mover.owner(), null, 0.05f, null),
+                runner.graph().entriesOf(EsScriptNodes.BeginPlay.class));
     }
 
     private static final StringBuilder ENTERED = new StringBuilder();

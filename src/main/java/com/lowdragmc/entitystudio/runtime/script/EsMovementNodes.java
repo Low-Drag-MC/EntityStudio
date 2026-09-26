@@ -932,6 +932,56 @@ public class EsMovementNodes {
     }
 
     /**
+     * <b>Puts a body in a movement mode on its next tick</b> — Unreal's
+     * {@code UMoverComponent::QueueNextMode}, over {@link MovementComponent#queueNextMode}.
+     *
+     * <p>What a montage that rises is played in, as in Unreal: flying before it starts, falling
+     * after it ends — walking would keep the body on its floor and falling would leave the height to
+     * gravity. A mode entered this way is the game's decision, so flight entered by it stays without
+     * creative permission until something asks for another mode ({@code MoveState.modeRequested}).
+     *
+     * <p>⚠️ A request, not a lock: the mode's rules still run afterwards and may disagree — a body
+     * sent to falling while standing on the ground is back in walking a tick later, which is the
+     * rules working.
+     */
+    @NodeAttribute(name = "es_queue_next_mode", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class QueueNextMode extends AnnotatedNode {
+
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+
+        /** Whose; unwired, the target of the hit this run is answering. */
+        @InputPort
+        public Entity target;
+
+        /** The movement mode id — {@code falling}, {@code flying}, or any mode the body has. */
+        @InputPort
+        public String mode = "";
+
+        /** On to enter it again even when the body is already in it, running its enter again. */
+        @InputPort
+        public boolean reenter;
+
+        @OutputPort
+        public boolean queued;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            String mode = ctx.getInput("mode", String.class, "");
+            boolean done = false;
+            if (mode != null && !mode.isEmpty()) {
+                var effect = com.lowdragmc.entitystudio.core.movement.instant.ChangeModeEffect.to(mode)
+                        .reentering(ctx.getInput("reenter", Boolean.class, false));
+                done = queueInstant(victim(ctx), effect, "Queue Next Mode");
+            }
+            ctx.setOutput("queued", done);
+            ctx.flow("next");
+        }
+    }
+
+    /**
      * <b>How fast a body is actually moving</b>, in blocks per second, as the mover sees it.
      *
      * <p>Different from {@code Entity.getDeltaMovement}, which is per <i>tick</i> and which for a

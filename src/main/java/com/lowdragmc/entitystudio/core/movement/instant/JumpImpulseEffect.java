@@ -81,6 +81,7 @@ public final class JumpImpulseEffect extends InstantMoveEffect {
         // all, and the solver skips every tick of that: a jump that froze the body where it stood.
         if (context == null || context.hasMode(mode)) {
             state.modeId = mode;
+            state.modeRequested = true;   // see MoveState.modeRequested
         }
         // ⭐ Up is the body's (doc 43) — Unreal's `v - v.ProjectOnToNormal(Up) + Up * UpwardsSpeed`
         // (BasicInstantMovementEffects.cpp:218-261). With the world's up, that is setting y.

@@ -733,6 +733,7 @@ public abstract class MovementComponent extends ESComponent
         }
         if (state.modeId.isEmpty()) {
             state.modeId = modes.startingMode();
+            state.modeRequested = false;
         }
         return modes;
     }
@@ -838,6 +839,7 @@ public abstract class MovementComponent extends ESComponent
             removing.onExit(state, to, env);
             unregister(table, modeId, removing);
             state.modeId = to;
+            state.modeRequested = false;
             MovementMode entering = table.get(to);
             if (entering != null) {
                 entering.onEnter(state, modeId, env);
@@ -1634,7 +1636,12 @@ public abstract class MovementComponent extends ESComponent
             // not have is ignored.
             String before = state.modeId;
             suggestedMode.modeId = input.suggestedMovementMode;
-            suggestedMode.apply(state, context);
+            if (suggestedMode.apply(state, context)) {
+                // ⚠️ A client's, not a request: the effect it rides marks what it enters as
+                // requested, and that is the one thing a suggestion must never be — see
+                // MoveState.modeRequested, which is what keeps it out of flight
+                state.modeRequested = false;
+            }
             MoveSolver.enterModeAfterWrite(state, modes(), before, false, env, input.tick);
         }
         // ⚠️ Remembered so the hooks can be fired below: an effect changes the mode by WRITING

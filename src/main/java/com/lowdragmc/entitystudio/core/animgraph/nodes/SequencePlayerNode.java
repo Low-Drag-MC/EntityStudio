@@ -393,7 +393,7 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
             return;
         }
         RootMotionSupport.applyTravelToPose(binding, out,
-                motion.samplePosition(clip.normalizeTime(raw), new Vector3f()));
+                RootMotionSupport.travelInPose(motion, clip.normalizeTime(raw), new Vector3f()));
     }
 
     boolean effectiveLoop(@org.jetbrains.annotations.Nullable AnimGraphInstance instance, Clip clip) {

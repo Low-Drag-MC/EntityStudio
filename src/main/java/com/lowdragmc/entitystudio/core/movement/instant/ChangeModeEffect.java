@@ -88,6 +88,9 @@ public final class ChangeModeEffect extends InstantMoveEffect {
             context.reenterMode();
         }
         state.modeId = modeId;
+        // asked for rather than arrived at — see MoveState.modeRequested. A client's suggestion
+        // rides this effect too, and its caller takes this back (MovementComponent)
+        state.modeRequested = true;
         return true;
     }
 

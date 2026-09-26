@@ -168,10 +168,12 @@ public final class MoveSolver {
                 changes++;
                 if (forced.equals(state.modeId)) {
                     // a rule that allows re-entry, naming the mode that runs: out and back in, so
-                    // the mode is told to start over — see MoveTransition.allowModeReentry
+                    // the mode is told to start over — see MoveTransition.allowModeReentry. A rule
+                    // re-entered it, so it is the rules' now
+                    state.modeRequested = false;
                     enterModeAfterWrite(state, modes, state.modeId, true, env, input.tick);
                 } else {
-                    switchMode(state, modes, forced, env, input.tick);
+                    switchMode(state, modes, forced, env, input.tick, false);
                 }
                 // Unreal ends every sub-step with OnPostMovement, one a transition took included
                 state.modifiers.postMovement(hooks, scratch.slice);
@@ -222,7 +224,7 @@ public final class MoveSolver {
             if (preferred != null && !(firstSlice && scratch.modeSetByInstantEffect)
                     && modes.has(preferred) && !preferred.equals(state.modeId)) {
                 changes++;
-                switchMode(state, modes, preferred, env, input.tick);
+                switchMode(state, modes, preferred, env, input.tick, true);
                 mode = modes.get(state.modeId);
             }
 
@@ -363,7 +365,7 @@ public final class MoveSolver {
             state.layered.handBack(remaining - consumed);
             remaining = handedOn;
             changes++;
-            switchMode(state, modes, next, env, input.tick);
+            switchMode(state, modes, next, env, input.tick, false);
             // ⚠️ and after the change, as Unreal orders it (AdvanceToNextMode, then OnPostMovement:
             // MovementModeStateMachine.cpp:516-523) — the same side of it a transition's slice is on
             state.modifiers.postMovement(hooks, scratch.slice);
@@ -453,13 +455,24 @@ public final class MoveSolver {
      * the rules would send straight back still runs its {@code onEnter}, which a refused suggestion
      * has no business doing (flight's clears {@code grounded}, and a jump taken on the same tick then
      * loses its take-off). ⚠️ Stricter than Unreal, which queues the suggestion unchecked.
+     *
+     * <p>⚠️⚠️ Asked as a body that entered by <b>suggestion</b> would be — not requested — whatever
+     * brought it into the mode it is in now. {@link MoveState#modeRequested} describes the running
+     * mode; left as it is, a body the game had put somewhere by request would carry that into the
+     * question, and flight's rule would let a client's "flying" through.
      */
     public static boolean wouldLeave(String modeId, MoveState state, MoveInput input, MoveEnv env,
                                      SharedSettings settings, ModeTable modes) {
-        return firstMatch(modes.transitionsOf(modeId), modeId, state, input, env, settings, modes,
-                0, false) != null
-                || firstMatch(modes.transitions(), modeId, state, input, env, settings, modes, 0,
-                false) != null;
+        boolean requested = state.modeRequested;
+        state.modeRequested = false;
+        try {
+            return firstMatch(modes.transitionsOf(modeId), modeId, state, input, env, settings, modes,
+                    0, false) != null
+                    || firstMatch(modes.transitions(), modeId, state, input, env, settings, modes, 0,
+                    false) != null;
+        } finally {
+            state.modeRequested = requested;
+        }
     }
 
     /**
@@ -538,10 +551,15 @@ public final class MoveSolver {
         }
     }
 
+    /**
+     * @param requested whether a request brought the body here (a layered move's preferred mode)
+     *                  rather than a rule or the mode itself — see {@link MoveState#modeRequested}
+     */
     private static void switchMode(MoveState state, ModeTable modes, String next, MoveEnv env,
-                                   int tick) {
+                                   int tick, boolean requested) {
         String previous = state.modeId;
         state.modeId = next;
+        state.modeRequested = requested;
         enterModeAfterWrite(state, modes, previous, false, env, tick);
     }
 

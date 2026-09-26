@@ -199,6 +199,9 @@ public final class MoveState {
                         (state, value) -> state.roll = value)
                 .utf("mode", ESStateField.NET, state -> state.modeId,
                         (state, value) -> state.modeId = value)
+                // no NET and no SAVE: see modeRequested — it travels in a correction and a snapshot
+                .bool("modeRequested", 0, state -> state.modeRequested,
+                        (state, value) -> state.modeRequested = value)
                 // A list of instances, so it cannot be fields — this is what custom() is for.
                 // NET because a watcher blending a hit reaction has to know the body was shoved
                 // rather than that it merely started moving; SAVE because a body logging out
@@ -360,6 +363,27 @@ public final class MoveState {
      * otherwise begin life pointing at a mode it does not have.
      */
     public String modeId = MovementModes.NONE;
+
+    /**
+     * <b>Whether {@link #modeId} was entered at the simulation's own request</b> — a queued mode
+     * change ({@code ChangeModeEffect}, Unreal's {@code QueueNextMode}), a mode an instant effect
+     * forced, or a layered move's preferred mode — rather than by one of the modes' own rules or by
+     * a client's suggestion. Every write of the mode says which.
+     *
+     * <p>⚠️ <b>Ours, and it exists for the rules that are ours.</b> A request may suggest a mode
+     * (Unreal's {@code SuggestedMovementMode}, queued unchecked there), so here every shipped mode
+     * brings a rule for leaving itself that a suggestion is put to first. Most of those describe the
+     * world — walking's floor, swimming's water — and hold whoever entered. Flying's is a
+     * permission and nothing else, and a body the game put in flight for an ability or a montage
+     * has none of the creative kind; this is what lets that rule tell it from a client asking. A
+     * request is never on the wire — each end queues its own instant effects — so a client cannot
+     * make one.
+     *
+     * <p>Rolled back and corrected with the rest, but neither broadcast nor saved: a watcher runs no
+     * rules, and a body reloaded mid-montage has no montage, so it comes back not requested and
+     * leaves by its rules.
+     */
+    public boolean modeRequested;
 
     /**
      * Feature state, indexed by {@link MoveStateBlockType#index()}.
@@ -658,6 +682,7 @@ public final class MoveState {
         baseZ = other.baseZ;
         setBaseYaw(other.baseYaw);
         modeId = other.modeId;
+        modeRequested = other.modeRequested;
         yaw = other.yaw;
         pitch = other.pitch;
         roll = other.roll;
@@ -784,7 +809,8 @@ public final class MoveState {
      * being pushed by a knockback the other had never started.
      */
     public boolean matches(MoveState other) {
-        if (!modeId.equals(other.modeId) || !velocity.equals(other.velocity, 0f)
+        if (!modeId.equals(other.modeId) || modeRequested != other.modeRequested
+                || !velocity.equals(other.velocity, 0f)
                 || yaw != other.yaw || pitch != other.pitch || roll != other.roll
                 || !moveDirectionIntent.equals(other.moveDirectionIntent, 0f)
                 || !angularVelocityDegrees.equals(other.angularVelocityDegrees, 0f)) {

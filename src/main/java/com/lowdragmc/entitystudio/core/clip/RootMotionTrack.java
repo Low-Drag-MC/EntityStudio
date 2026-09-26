@@ -9,6 +9,11 @@ import org.joml.Vector3f;
  * the rest — vertical translation (a jump's height is pose, not travel) and pitch/roll — so
  * playing the clip without applying root motion leaves the character walking on the spot.
  *
+ * <p>⚠️ The height is travel too when the source lifted it ({@code ImportSettings
+ * .extractVerticalRootMotion}) — then the curve rises and falls and {@link #carriesVertical} says
+ * so, and whoever applies it decides what a body does with the height: a movement mode, as in
+ * Unreal.
+ *
  * <p>Consumers pull per-frame deltas ({@link #deltaBetween} / {@link #deltaYawBetween}) rather than
  * absolute values, so playback speed and loop wraps are handled once, here. A wrapping frame
  * contributes whole-lap displacement instead of a teleport back to the start.
@@ -21,10 +26,18 @@ import org.joml.Vector3f;
  * root holds one heading the whole way through.
  */
 public final class RootMotionTrack {
+    /**
+     * How far the height has to move, in the model's units, before the curve counts as carrying it
+     * — the same threshold the importer asks of a joint before calling it travelling.
+     */
+    private static final float VERTICAL_EPSILON = 1e-4f;
+
     private final Track position;   // TrackPath.TRANSLATION
     @Nullable
     private final Track rotation;   // TrackPath.ROTATION, yaw-only quaternions; null when the clip never turns
     private final float duration;
+    private final boolean carriesVertical;
+    private final float startHeight;
 
     public RootMotionTrack(Track position, float duration) {
         this(position, null, duration);
@@ -40,6 +53,43 @@ public final class RootMotionTrack {
         this.position = position;
         this.rotation = rotation;
         this.duration = duration;
+        float[] xyz = position.copyValues();
+        this.carriesVertical = rises(xyz);
+        this.startHeight = xyz.length >= 3 ? xyz[1] : 0f;
+    }
+
+    /** Whether the height anywhere on the curve differs from its first key's. */
+    private static boolean rises(float[] xyz) {
+        if (xyz.length < 6) {
+            return false;
+        }
+        float first = xyz[1];
+        for (int i = 4; i < xyz.length; i += 3) {
+            if (Math.abs(xyz[i] - first) > VERTICAL_EPSILON) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * <b>Whether this travel rises or falls</b> — true only when the source lifted the height
+     * ({@code ImportSettings.extractVerticalRootMotion}) and the clip actually moves in it.
+     *
+     * <p>Derived from the curve, not stored: a source that lifts only the horizontal pins every key
+     * at the first one's height, so the answer is exact rather than a threshold's guess, and a file
+     * written before the setting existed needs nothing new to answer it.
+     */
+    public boolean carriesVertical() {
+        return carriesVertical;
+    }
+
+    /**
+     * The curve's height at its first key — where the importer pinned the pose when it lifted the
+     * height, and the constant height of every key when it did not.
+     */
+    public float startHeight() {
+        return startHeight;
     }
 
     public Track position() {

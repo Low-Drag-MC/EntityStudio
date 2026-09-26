@@ -24,6 +24,15 @@ import java.util.List;
  * moves, the tick is the ground's or the air's from its first slice.
  *
  * <p>⚠️ Stricter than Unreal, whose modes have no leave to fly and whose suggestions are obeyed.
+ *
+ * <p>⭐ <b>Except for a body the game put there.</b> Flight entered at the simulation's own request
+ * ({@link MoveState#modeRequested}: {@code Queue Next Mode}, a forced mode, a layered move's
+ * preferred mode) stays until something asks for another mode — which is Unreal's flying exactly,
+ * a mode with no way out of its own, and what a montage that rises is played in (Unreal's answer to
+ * root motion's height, since walking puts a body back on its floor and falling leaves the height
+ * to gravity). The permission here was only ever meant for the <i>suggestion</i>, and a suggestion
+ * cannot pass for a request: requests are never on the wire, and {@code MoveSolver.wouldLeave} asks
+ * this as a body that entered by suggestion would.
  */
 public class LeaveFlightTransition extends MoveTransition {
 
@@ -43,7 +52,7 @@ public class LeaveFlightTransition extends MoveTransition {
     @Override
     public String evaluate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings) {
         CharacterMoveBlock legs = state.peek(CharacterMoveBlock.TYPE);
-        if (env.mayFly && legs != null && legs.flying) {
+        if (state.modeRequested || (env.mayFly && legs != null && legs.flying)) {
             return null;
         }
         return settings.groundOrAirMode(legs != null && legs.grounded);

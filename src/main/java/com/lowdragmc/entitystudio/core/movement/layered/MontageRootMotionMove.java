@@ -108,9 +108,9 @@ import java.util.List;
  * of those are written down as things that shipped and were reported. <b>The turn fades with it</b>,
  * for the same reason and on the same curve.
  *
- * <p>{@link MoveMixMode#OVERRIDE_EXCEPT_VERTICAL_VELOCITY}, which is the mode Unreal downgrades
- * <i>to</i> when a movement mode needs to own gravity — see the constructor for why it is our
- * starting point rather than our exception.
+ * <p>{@link MoveMixMode#OVERRIDE_ALL}, Unreal's, when a clip carries height, and
+ * {@link MoveMixMode#OVERRIDE_EXCEPT_VERTICAL_VELOCITY} — the mode Unreal downgrades <i>to</i> when
+ * a movement mode owns gravity — when none does; see the constructor.
  *
  * <h2>⚠️⚠️⚠️ Who owns the turning, and the bug that came of answering it twice</h2>
  *
@@ -220,17 +220,20 @@ public final class MontageRootMotionMove extends LayeredMove {
     };
 
     public MontageRootMotionMove() {
-        // ⚠️ Except the vertical. The importer leaves an animation's vertical motion in the pose
-        // and lifts only the horizontal travel, so this move's dy is always zero — overriding with
-        // it would delete the mode's gravity and give nothing back, and a character who rolls off
-        // a ledge would float until the montage ended.
+        // ⚠️ Except the vertical — until bind() has seen the clips. Unreal defaults its
+        // FLayeredMove_AnimRootMotion to OverrideAll, because its root motion is the whole
+        // translation, and downgrades to this mode at runtime when the body's mode owns its
+        // height (MovementModeStateMachine.cpp:326-332, gated on Mover_SkipVerticalAnimRootMotion).
+        // Our importer lifts the height only for a source that asks
+        // (ImportSettings.extractVerticalRootMotion), so bind() picks per montage: OverrideAll when
+        // a clip carries height — Unreal's, downgrade and all — and this when none does. For those
+        // the move's dy is always zero, and overriding with it would delete the mode's gravity for
+        // nothing: a character who rolls off a ledge would float until the montage ended.
         //
-        // ⭐ This IS Unreal's arrangement, arrived at from the other side. Unreal defaults its
-        // FLayeredMove_AnimRootMotion to OverrideAll — its root motion carries the vertical — and
-        // downgrades to exactly this mode at runtime when a mode needs to own gravity
-        // (MovementModeStateMachine.cpp:326-332, gated on Mover_SkipVerticalAnimRootMotion). Our
-        // root motion never carries the vertical, so the downgraded form is the only one that was
-        // ever right for us; the constant is the conclusion, not a shortcut past the question.
+        // ⚠️ Which keeps one of Unreal's consequences away from a flat montage, and that is ours:
+        // OverrideAll also blocks every additive move (MovementMixer's gate), so under Unreal a
+        // knockback does not land on a body mid-attack. Here it still does for a montage that
+        // carries no height, as it always has.
         //
         // ⚠️⚠️ And in that downgraded mode Unreal still takes the ANGULAR velocity from the
         // animation — the mixer assigns the whole proposal and then repairs only the linear
@@ -408,6 +411,19 @@ public final class MontageRootMotionMove extends LayeredMove {
         // transform before the character applies it, so the warped rotation is still the one
         // CharacterMovementComponent.cpp:3048-3055 puts on top of an allowed PhysicsRotation.
         out.angularIsRootMotion = true;
+
+        // The mix mode, as Unreal's GenerateMove writes it into the proposal
+        // (AnimRootMotionLayeredMove.cpp:105) — and it has to be written here: the group copied the
+        // move's mode into the proposal before asking, and bind() may have only just decided it.
+        out.mixMode = mixMode;
+        // ⚠️ And on the way out the height goes back to the mode — Unreal's blend-out
+        // (AnimRootMotionLayeredMove.cpp:409-412), so gravity and the floor have the tail. This move
+        // knows it is blending out when something cut it (fadeFrom). ⚠️ Not the tail of a montage
+        // that ends by itself: the move reads its section and cannot know whether the next one is
+        // linked, so it cannot tell that tail from the middle of a chain.
+        if (fadeFrom >= 0f && out.mixMode == MoveMixMode.OVERRIDE_ALL) {
+            out.mixMode = MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY;
+        }
         return true;
     }
 
@@ -534,10 +550,15 @@ public final class MontageRootMotionMove extends LayeredMove {
         }
         List<MontageSegment> segments = montage.slotTrack(0).segments();
         Clip[] resolved = new Clip[segments.size()];
+        boolean vertical = false;
         for (int i = 0; i < resolved.length; i++) {
             resolved[i] = assets.clip(segments.get(i).clipName());
+            vertical |= resolved[i] != null && resolved[i].rootMotion() != null
+                    && resolved[i].rootMotion().carriesVertical();
         }
         clips = resolved;
+        // Unreal's OverrideAll when the travel has a height to give — see the constructor
+        mixMode = vertical ? MoveMixMode.OVERRIDE_ALL : MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY;
         int section = montage.sectionIndexFromPosition(startPosition);
         // a position inside no section at all — an empty montage, or one anchored past its end —
         // reads the whole track, which is what every move did before sections were consulted

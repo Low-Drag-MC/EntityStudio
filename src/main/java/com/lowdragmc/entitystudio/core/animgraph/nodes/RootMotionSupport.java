@@ -22,25 +22,38 @@ public final class RootMotionSupport {
     }
 
     /**
-     * Writes model-space horizontal travel back onto the root joint, keeping whatever vertical the
-     * pose itself supplies (the curve holds horizontal only — the bob stays in the animation).
+     * Writes model-space travel back onto the root joint: the horizontal replaces the pose's, the
+     * height is added to what the pose kept — see {@link #travelInPose}, which is what to pass.
      */
-    public static void applyTravelToPose(ClipBinding binding, LocalPose out, Vector3f modelTravel) {
+    public static void applyTravelToPose(ClipBinding binding, LocalPose out, Vector3f travelInPose) {
         int joint = binding.rootJoint();
         if (joint < 0) {
             return;
         }
-        // both halves meet in model space: the pose supplies the vertical it kept, the curve the
-        // horizontal it took, and the sum goes back onto the joint in its own frame
+        // both halves meet in model space: the pose supplies the height it kept, the curve the
+        // horizontal it took and whatever height it took on top, and the sum goes back onto the
+        // joint in its own frame
         Vector3f model = binding.rootToModel(
                 new Vector3f(out.tx(joint), out.ty(joint), out.tz(joint)), new Vector3f());
-        model.set(modelTravel.x, model.y, modelTravel.z);
+        model.set(travelInPose.x, model.y + travelInPose.y, travelInPose.z);
         binding.rootToLocal(model, model);
         out.setTranslation(joint, model.x, model.y, model.z);
     }
 
-    /** Travel at a normalized-to-clip time, or zero when the clip carries no extracted motion. */
-    static Vector3f travelAt(RootMotionTrack motion, float time, Vector3f dest) {
-        return motion == null ? dest.set(0f) : motion.samplePosition(time, dest);
+    /**
+     * The curve at {@code time} as {@link #applyTravelToPose} puts it back: the horizontal where
+     * it is, the height as how far it has <b>risen</b> since the first key.
+     *
+     * <p>⚠️ Risen, not where it is, because the two imports split the height the other way round.
+     * Lifting the horizontal only pins the curve's height and leaves the bob in the pose, so the
+     * rise is zero and the pose's height stands; lifting the height too pins the pose at the first
+     * key's height and moves the climb to the curve, so the rise is the climb. Either way pose plus
+     * rise is the height the animator authored, and a blend of clips of both kinds adds up to the
+     * blend of those heights.
+     */
+    public static Vector3f travelInPose(RootMotionTrack motion, float time, Vector3f dest) {
+        motion.samplePosition(time, dest);
+        dest.y -= motion.startHeight();
+        return dest;
     }
 }

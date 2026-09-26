@@ -135,10 +135,14 @@ public class GlidingMode implements MovementMode {
         return List.of(new LeaveGlideTransition());
     }
 
-    /** Ours, as the mode is: in the air, on a wing. */
+    /**
+     * Ours, as the mode is: in the air, on a wing — and, like falling's, leaving the height to
+     * gravity when root motion would override it ({@link MoverTags#SKIP_VERTICAL_ANIM_ROOT_MOTION}):
+     * a glide is a fall held in check.
+     */
     @Configurable(name = "es.movement.mode.gameplay_tags", tips = "es.movement.mode.gameplay_tags.tips")
     public GameplayTagContainer gameplayTags = new GameplayTagContainer(List.of(
-            MoverTags.IS_IN_AIR, MoverTags.IS_GLIDING));
+            MoverTags.IS_IN_AIR, MoverTags.IS_GLIDING, MoverTags.SKIP_VERTICAL_ANIM_ROOT_MOTION));
 
     @Override
     public GameplayTagContainer gameplayTags() {

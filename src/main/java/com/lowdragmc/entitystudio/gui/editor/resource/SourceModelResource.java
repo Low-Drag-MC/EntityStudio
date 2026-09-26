@@ -91,6 +91,7 @@ public class SourceModelResource extends Resource<SourceModel> {
         settings.putBoolean("defaultLoop", source.settings().defaultLoop());
         settings.putBoolean("extractRootMotion", source.settings().extractRootMotion());
         settings.putFloat("fitHeight", source.settings().fitHeight());
+        settings.putBoolean("extractVerticalRootMotion", source.settings().extractVerticalRootMotion());
         tag.put("settings", settings);
         return tag;
     }
@@ -116,7 +117,9 @@ public class SourceModelResource extends Resource<SourceModel> {
                             // the whole library at its raw glTF units the next time it re-imports
                             settings.contains("fitHeight")
                                     ? settings.getFloat("fitHeight")
-                                    : ImportSettings.DEFAULT.fitHeight()));
+                                    : ImportSettings.DEFAULT.fitHeight(),
+                            // absent is off, which is what every source saved before it did
+                            settings.getBoolean("extractVerticalRootMotion")));
         }
         return SourceModel.create("missing.glb");
     }

@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
@@ -16,6 +17,7 @@ import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
 import com.lowdragmc.entitystudio.runtime.script.EsCombatNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsMovementNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EventParams;
@@ -31,6 +33,7 @@ import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.flow.SelectNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.logic.AndNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.logic.NotNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.logic.OrNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.AbsNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.MaxNode;
@@ -478,7 +481,65 @@ public final class WitheredInputExample {
         serveSection(model, heavyRpc, wiring.heavyMontage(), 11800);
         serveSection(model, skillRpc, wiring.skillsMontage(), 12100);
         recoilBlock(model, wiring.recoilMontage(), 12400);
+        flightBlock(model, wiring.heavyMontage(), wiring.skillsMontage(), 12800);
         return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * <b>The heavies and the skills are played in flight</b> — Unreal's answer to root motion that
+     * rises: walking puts a body back on its floor after every move and falling leaves the height
+     * to gravity, so a body that is to go up with its animation is put in flying for it.
+     *
+     * <pre>
+     * On Montage Started(Heavy)  ─► Switch Has Authority ─► Queue Next Mode(flying)
+     * On Montage Ended(Heavy)    ─► Switch Has Authority ─► Branch(Heavy or Skills still playing?)
+     *                                                          no ─► Queue Next Mode(falling)
+     * (and the same pair for Skills)
+     * </pre>
+     *
+     * <p>The height itself is in the clips because {@code WitheredExample.liftingHeight} imports the
+     * source with vertical root motion; a blow among them that stays level stays level in flight.
+     * Played by the ability layer ({@code WitheredGasExample}) they fly as well: these hear the
+     * montage player, not whoever asked it to play.
+     *
+     * <p>⚠️ <b>The server's alone</b>, like the recoil above: a mode change is an instant effect,
+     * which each end queues for itself and the server's is the one the others are corrected to.
+     *
+     * <p>⚠️⚠️ <b>Ended asks whether another flying montage is playing before it lands the body.</b> A
+     * skill cutting a heavy starts before the heavy ends — the heavy blends out first — so the heavy's
+     * end would otherwise put the skill's body back into falling half way up. At that moment the
+     * ended montage no longer counts as playing, so the question is only ever about the other one.
+     */
+    private static void flightBlock(CustomGraphModelImpl model, String heavyMontage,
+                                    String skillsMontage, float y) {
+        float row = y;
+        for (String montage : List.of(heavyMontage, skillsMontage)) {
+            NodeModel started = addNode(model, EsMontageNodes.OnMontageStarted.class, new Vector2f(0, row));
+            setOption(started, "filter", montage);
+            NodeModel side = addNode(model, EsScriptNodes.SwitchHasAuthority.class, new Vector2f(300, row));
+            wire(model, started, "next", side, "trigger");
+            NodeModel fly = addNode(model, EsMovementNodes.QueueNextMode.class, new Vector2f(560, row));
+            setInputConstant(fly, "mode", MovementModes.FLYING);
+            wire(model, side, "authority", fly, "trigger");
+
+            NodeModel ended = addNode(model, EsMontageNodes.OnMontageEnded.class, new Vector2f(0, row + 200));
+            setOption(ended, "filter", montage);
+            NodeModel endSide = addNode(model, EsScriptNodes.SwitchHasAuthority.class,
+                    new Vector2f(300, row + 200));
+            wire(model, ended, "next", endSide, "trigger");
+            NodeModel heavyPlaying = InputExample.montageNode(model, EsMontageNodes.MontageIsPlaying.class,
+                    heavyMontage, 300, row + 360);
+            NodeModel skillsPlaying = InputExample.montageNode(model, EsMontageNodes.MontageIsPlaying.class,
+                    skillsMontage, 300, row + 460);
+            NodeModel either = addNode(model, OrNode.class, new Vector2f(560, row + 400));
+            wire(model, heavyPlaying, "playing", either, "in1");
+            wire(model, skillsPlaying, "playing", either, "in2");
+            NodeModel stillFlying = branch(model, endSide, "authority", either, "out", 820, row + 200);
+            NodeModel land = addNode(model, EsMovementNodes.QueueNextMode.class, new Vector2f(1080, row + 200));
+            setInputConstant(land, "mode", MovementModes.FALLING);
+            wire(model, stillFlying, "falseExec", land, "trigger");
+            row += 700;
+        }
     }
 
     /**

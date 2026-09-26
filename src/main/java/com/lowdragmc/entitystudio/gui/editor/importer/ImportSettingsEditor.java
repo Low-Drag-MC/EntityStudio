@@ -42,53 +42,58 @@ public final class ImportSettingsEditor {
             // ⚠️ Above the Scale Factor, because it is the one that is normally used: glTF carries
             // no unit convention, so "how tall should this be" is a question an author can answer
             // and "multiply every vertex by 0.024" is not. Zero hands control back to Scale Factor.
-            group.addConfigurator(number("es.import.fit_height", 0f, 64f,
+            group.addConfigurator(number("es.import.fit_height", "es.import.fit_height.tips", 0f, 64f,
                     () -> settings.get().fitHeight(),
-                    value -> onChange.accept(with(settings.get(), null, null, null, null, null, value))));
-            group.addConfigurator(number("es.import.scale", 0.0001f, 100f,
+                    value -> onChange.accept(settings.get().withFitHeight(value))));
+            group.addConfigurator(number("es.import.scale", "es.import.scale.tips", 0.0001f, 100f,
                     () -> settings.get().scale(),
-                    value -> onChange.accept(with(settings.get(), value, null, null, null, null, null))));
-            group.addConfigurator(bool("es.import.rotate_y180",
+                    value -> onChange.accept(settings.get().withScale(value))));
+            group.addConfigurator(bool("es.import.rotate_y180", "es.import.rotate_y180.tips",
                     () -> settings.get().rotateY180(),
-                    value -> onChange.accept(with(settings.get(), null, value, null, null, null, null))));
-            group.addConfigurator(bool("es.import.import_animations",
+                    value -> onChange.accept(with(settings.get(), value, null, null, null))));
+            group.addConfigurator(bool("es.import.import_animations", "es.import.import_animations.tips",
                     () -> settings.get().importAnimations(),
-                    value -> onChange.accept(with(settings.get(), null, null, value, null, null, null))));
-            group.addConfigurator(bool("es.import.default_loop",
+                    value -> onChange.accept(with(settings.get(), null, value, null, null))));
+            group.addConfigurator(bool("es.import.default_loop", "es.import.default_loop.tips",
                     () -> settings.get().defaultLoop(),
-                    value -> onChange.accept(with(settings.get(), null, null, null, value, null, null))));
-            group.addConfigurator(bool("es.import.extract_root_motion",
+                    value -> onChange.accept(with(settings.get(), null, null, value, null))));
+            group.addConfigurator(bool("es.import.extract_root_motion", "es.import.extract_root_motion.tips",
                     () -> settings.get().extractRootMotion(),
-                    value -> onChange.accept(with(settings.get(), null, null, null, null, value, null))));
+                    value -> onChange.accept(with(settings.get(), null, null, null, value))));
+            group.addConfigurator(bool("es.import.extract_vertical_root_motion",
+                    "es.import.extract_vertical_root_motion.tips",
+                    () -> settings.get().extractVerticalRootMotion(),
+                    value -> onChange.accept(settings.get().withVerticalRootMotion(value))));
         });
     }
 
-    /** {@code settings} with the one non-null field replaced. */
-    private static ImportSettings with(ImportSettings settings, Float scale, Boolean rotate,
-                                       Boolean animations, Boolean loop, Boolean rootMotion,
-                                       Float fitHeight) {
+    /** {@code settings} with each non-null flag replaced. */
+    private static ImportSettings with(ImportSettings settings, Boolean rotate, Boolean animations,
+                                       Boolean loop, Boolean rootMotion) {
         return new ImportSettings(
-                scale == null ? settings.scale() : scale,
+                settings.scale(),
                 rotate == null ? settings.rotateY180() : rotate,
                 animations == null ? settings.importAnimations() : animations,
                 loop == null ? settings.defaultLoop() : loop,
                 rootMotion == null ? settings.extractRootMotion() : rootMotion,
-                fitHeight == null ? settings.fitHeight() : fitHeight);
+                settings.fitHeight(),
+                settings.extractVerticalRootMotion());
     }
 
-    private static BooleanConfigurator bool(String key, Supplier<Boolean> get,
+    /** ⚠️ The tips key as a literal at every call — {@code LangCoverageTest} only sees literals. */
+    private static BooleanConfigurator bool(String key, String tips, Supplier<Boolean> get,
                                             Consumer<Boolean> set) {
         var row = new BooleanConfigurator(key, get, set, get.get(), true);
-        row.setTips(key + ".tips");
+        row.setTips(tips);
         return row;
     }
 
-    private static NumberConfigurator number(String key, float min, float max,
+    private static NumberConfigurator number(String key, String tips, float min, float max,
                                              Supplier<Float> get, Consumer<Float> set) {
         var row = new NumberConfigurator(key, get::get, value -> set.accept(value.floatValue()),
                 get.get(), true);
         row.setRange(min, max);
-        row.setTips(key + ".tips");
+        row.setTips(tips);
         return row;
     }
 

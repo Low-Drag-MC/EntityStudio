@@ -105,8 +105,8 @@ class MoverGameplayTagsTest {
         mover.solve(tick(), FLOOR);
         mover.dispatchTagChanges();
 
-        assertEquals(List.of("-mover.is_on_ground", "+mover.is_in_air", "+mover.is_falling",
-                "+mover.skip_vertical_anim_root_motion"), heard);
+        // the skip is walking's as well as falling's, so it neither goes nor comes
+        assertEquals(List.of("-mover.is_on_ground", "+mover.is_in_air", "+mover.is_falling"), heard);
     }
 
     /** Nothing changes, nothing is said. */
@@ -248,7 +248,7 @@ class MoverGameplayTagsTest {
         mover.removeGameplayTag(MoverTags.IS_ON_GROUND);
 
         assertEquals(List.of("-mover.is_on_ground", "+mover.is_on_ground ext", "+mover.is_in_air",
-                "+mover.is_falling", "+mover.skip_vertical_anim_root_motion", "-mover.is_on_ground ext"), heard);
+                "+mover.is_falling", "-mover.is_on_ground ext"), heard);
     }
 
     /**

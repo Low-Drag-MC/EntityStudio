@@ -72,6 +72,7 @@ public final class ApplyVelocityEffect extends InstantMoveEffect {
             // standing on the ground this tick — and the impulse would be applied in the mode the
             // rules chose instead of the one the caller named.
             state.modeId = forceMode;
+            state.modeRequested = true;   // see MoveState.modeRequested
         }
         if (additive) {
             state.velocity.add(x, y, z);

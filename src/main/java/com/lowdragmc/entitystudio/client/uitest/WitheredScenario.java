@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.WitheredExample;
 import com.lowdragmc.entitystudio.gui.editor.example.WitheredInputExample;
 import com.lowdragmc.entitystudio.gui.editor.example.WitheredSet;
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
 import com.lowdragmc.entitystudio.runtime.movement.MoveDebug;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
@@ -68,6 +69,15 @@ public class WitheredScenario implements UIScenario {
     private static final String DIRECTION_TRACE = "es.withered.direction_trace";
     private static final String GROUND_Y = "es.withered.ground_y";
     private static final String PEAK_JUMP = "es.withered.peak_jump";
+    private static final String RISE_GROUND = "es.withered.rise_ground";
+    private static final String RISE_PEAK = "es.withered.rise_peak";
+    private static final String RISE_FLEW = "es.withered.rise_flew";
+    private static final String RISE_CORRECTIONS = "es.withered.rise_corrections";
+    /**
+     * How far up the heavy opener has to carry the body, in blocks — well under what
+     * {@code attacka1} climbs in the file, well over what a jump's worth of noise would be.
+     */
+    private static final double RISE_MIN = 0.3;
     /** How far into a stage the combo is clicked — comfortably inside its window, far from its end. */
     private static final float CLICK_INTO_STAGE = 0.15f;
     /** Where the body was, and which way it faced, when a heavy took over. */
@@ -1254,6 +1264,66 @@ public class WitheredScenario implements UIScenario {
             g.timeoutMs(20_000).waitUntil("it plays itself out", WitheredScenario::nothingPlaying);
         });
 
+        // ⚠️⚠️ The user's report: "角色可能飞在天上，但是bodyshape似乎仍然在地上？只有x和z轴的变化".
+        // The source is imported with its height as travel and the heavies are played in flight
+        // (WitheredInputExample.flightBlock), so the BODY is what goes up — measured off the
+        // player's own position, which is the collision box and the camera, not the mesh.
+        s.group("a heavy that rises takes the body up with it, and puts it back down", g -> {
+            g.timeoutMs(20_000).waitUntil("whatever was playing is over", WitheredScenario::nothingPlaying);
+            // ⚠️ Down, not merely done: a montage that ends above the ground leaves the body to fall
+            // from there, and a ground noted on the way down is one the landing below never reaches
+            g.timeoutMs(10_000).waitUntil("the skill before it has come down", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                var mover = EsUiTest.playerMover(ctx);
+                return player != null && player.onGround() && mover != null
+                        && MovementModes.WALKING.equals(mover.modeId());
+            });
+            g.settleMs(400).step("stand still and note the ground", ctx -> {
+                release(ctx);
+                LocalPlayer player = ctx.mc().player;
+                ctx.require("the player is there", player != null);
+                var mover = EsUiTest.playerMover(ctx);
+                ctx.require("the player has a mover", mover != null);
+                ctx.put(RISE_GROUND, player.getY());
+                ctx.put(RISE_PEAK, 0.0);
+                ctx.put(RISE_FLEW, false);
+                ctx.put(RISE_CORRECTIONS, new double[]{mover.correctionsApplied(), mover.correctionDistance()});
+                logBothCopies(ctx);
+            });
+            tap(g, "right click on its own", WitheredInputExample.HEAVY_KEY);
+            g.timeoutMs(10_000).waitUntil("a heavy is playing", ctx -> heavyInstance(ctx) != null);
+            g.timeoutMs(20_000).waitUntil("watch it to the end", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                var mover = EsUiTest.playerMover(ctx);
+                if (player != null) {
+                    ctx.put(RISE_PEAK, Math.max(ctx.<Double>get(RISE_PEAK),
+                            player.getY() - ctx.<Double>get(RISE_GROUND)));
+                }
+                if (mover != null && MovementModes.FLYING.equals(mover.modeId())) {
+                    ctx.put(RISE_FLEW, true);
+                }
+                return nothingPlaying(ctx);
+            });
+            g.check("the body went up with the animation", ctx -> {
+                var mover = EsUiTest.playerMover(ctx);
+                double[] before = ctx.get(RISE_CORRECTIONS);
+                ctx.log("the heavy opener lifted the body " + ctx.<Double>get(RISE_PEAK)
+                        + " blocks; corrections during it: "
+                        + (mover == null ? "?" : (mover.correctionsApplied() - (int) before[0])
+                        + " for " + (mover.correctionDistance() - before[1]) + " blocks"));
+                return ctx.<Double>get(RISE_PEAK) > RISE_MIN;
+            });
+            g.check("flying while it did", ctx -> ctx.<Boolean>get(RISE_FLEW));
+            g.step("where both copies are as it ends", ctx -> logBothCopies(ctx));
+            g.timeoutMs(5_000).waitUntil("and it lands and walks again", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                var mover = EsUiTest.playerMover(ctx);
+                return player != null && mover != null
+                        && MovementModes.WALKING.equals(mover.modeId())
+                        && Math.abs(player.getY() - ctx.<Double>get(RISE_GROUND)) < 0.05;
+            });
+        });
+
         // ⚠️⚠️ The user's report: "我攻击的时候按移动键会怪怪的，经常闪一下…树数据同步问题吗？". Two
         // things can make an attack flash while a direction is held, and they need different fixes:
         //   1. the montage being CUT by the movement handler — a Stop Montage with a very short fade
@@ -2249,6 +2319,22 @@ public class WitheredScenario implements UIScenario {
         java.util.List<double[]> path = ctx.get(PATH_TRACE);
         if (player != null && path != null) {
             path.add(new double[]{player.getX(), player.getZ()});
+        }
+    }
+
+    /** The owner's copy and the server's: mode, whether it was asked for, and height. */
+    private static void logBothCopies(TestContext ctx) {
+        LocalPlayer local = ctx.mc().player;
+        var server = ctx.mc().getSingleplayerServer();
+        var serverPlayer = server == null || local == null ? null
+                : server.getPlayerList().getPlayer(local.getUUID());
+        for (var entity : new net.minecraft.world.entity.Entity[]{local, serverPlayer}) {
+            var mover = entity == null ? null
+                    : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(entity);
+            ctx.log((entity == local ? "owner" : "server") + ": "
+                    + (mover == null ? "no mover" : mover.modeId() + " requested=" + mover.state().modeRequested)
+                    + " y=" + (entity == null ? "?" : entity.getY())
+                    + " ground noted " + ctx.<Double>get(RISE_GROUND));
         }
     }
 

@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.importer;
 
+import com.lowdragmc.entitystudio.core.animgraph.nodes.RootMotionSupport;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipBinding;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
@@ -135,12 +136,86 @@ class RootMotionImportTest {
     }
 
     private ImportResult importWith(boolean extract, float restYaw) throws IOException {
-        ImportResult result = new GltfImporter().importModel(writeWalkingGltf(restYaw).toFile(),
-                // no bake (keeps the math readable) and no loop: a looping clip sampled at exactly
-                // its duration wraps back to key 0, which would silently read as "no travel"
-                new ImportSettings(1f, false, true, false, extract, 0f));
+        // no bake (keeps the math readable) and no loop: a looping clip sampled at exactly
+        // its duration wraps back to key 0, which would silently read as "no travel"
+        return importWith(new ImportSettings(1f, false, true, false, extract, 0f), restYaw);
+    }
+
+    private ImportResult importWith(ImportSettings settings, float restYaw) throws IOException {
+        ImportResult result = new GltfImporter().importModel(writeWalkingGltf(restYaw).toFile(), settings);
         assertTrue(result.success(), "issues: " + result.issues());
         return result;
+    }
+
+    /**
+     * ⭐ <b>With the height lifted as well</b> ({@code extractVerticalRootMotion}): the curve climbs
+     * with the root and the pose stays at the height it started from — Unreal's split, the one a body
+     * that is to rise with its animation needs.
+     */
+    @Test
+    void liftingTheHeightMovesTheClimbFromThePoseToTheCurve() throws IOException {
+        ImportResult result = importWith(new ImportSettings(1f, false, true, false, true, 0f)
+                .withVerticalRootMotion(true), 0f);
+        Clip clip = result.clips().get(0);
+        RootMotionTrack motion = clip.rootMotion();
+        assertNotNull(motion);
+        assertTrue(motion.carriesVertical(), "a curve that climbs says so");
+        int root = result.skeleton().indexOf("Root");
+
+        for (float t = 0f; t <= 1f; t += 0.25f) {
+            Vector3f lifted = motion.samplePosition(t, new Vector3f());
+            assertEquals(t, lifted.y, EPS, "the climb is travel at t=" + t);
+            assertEquals(t * 2f, lifted.z, EPS, "beside the walk at t=" + t);
+            assertEquals(0f, poseAt(result, clip, t).ty(root), EPS,
+                    "and the pose stays at the height it started from at t=" + t);
+        }
+        assertFalse(importWith(true).clips().get(0).rootMotion().carriesVertical(),
+                "the same file lifted horizontally only has a level curve");
+    }
+
+    /**
+     * ⭐⭐ <b>Put back in the pose, either split is the file's own root.</b> That is what every
+     * animation a montage is not moving the body with gets — the default mode's walk cycles, the
+     * preview — so a source imported with its height must not lose a walk's bob, and one imported
+     * without must not gain anything.
+     */
+    @Test
+    void putBackInThePoseEitherSplitIsTheOriginal() throws IOException {
+        ImportResult untouched = importWith(false);
+        ImportResult level = importWith(true);
+        ImportResult lifted = importWith(new ImportSettings(1f, false, true, false, true, 0f)
+                .withVerticalRootMotion(true), 0f);
+        int root = untouched.skeleton().indexOf("Root");
+
+        for (float t = 0f; t <= 1f; t += 0.25f) {
+            LocalPose original = poseAt(untouched, untouched.clips().get(0), t);
+            for (ImportResult split : java.util.List.of(level, lifted)) {
+                Clip clip = split.clips().get(0);
+                LocalPose pose = poseAt(split, clip, t);
+                RootMotionSupport.applyTravelToPose(ClipBinding.bind(clip, split.skeleton()), pose,
+                        RootMotionSupport.travelInPose(clip.rootMotion(), t, new Vector3f()));
+                String which = (split == level ? "level" : "lifted") + " at t=" + t;
+                assertEquals(original.tx(root), pose.tx(root), EPS, which);
+                assertEquals(original.ty(root), pose.ty(root), EPS, "the height, " + which);
+                assertEquals(original.tz(root), pose.tz(root), EPS, which);
+            }
+        }
+    }
+
+    /**
+     * ⚠️ Every source imported before the option existed has a cache stamped with its settings' hash
+     * — the six-field record's. Those must still match, or the first run after the update re-imports
+     * every model in the library.
+     */
+    @Test
+    void theOldSettingsHashAsTheyDidBeforeTheHeightOption() {
+        record Before(float scale, boolean rotateY180, boolean importAnimations, boolean defaultLoop,
+                      boolean extractRootMotion, float fitHeight) {
+        }
+        ImportSettings settings = new ImportSettings(0.5f, true, true, false, true, 1.8f);
+        assertEquals(new Before(0.5f, true, true, false, true, 1.8f).hashCode(), settings.hashCode());
+        assertNotEquals(settings.hashCode(), settings.withVerticalRootMotion(true).hashCode(),
+                "and turning it on is a different import");
     }
 
     /** The root joint's pose at clip time {@code t}, as the animation would drive it. */

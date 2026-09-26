@@ -170,6 +170,7 @@ public final class SimulatedBackend implements MoveBackend {
                 : legs.grounded ? character.groundMovementMode : character.airMovementMode;
         if (mover.findMode(mode) != null) {
             mover.state().modeId = mode;
+            mover.state().modeRequested = false;
         }
     }
 

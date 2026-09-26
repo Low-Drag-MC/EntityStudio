@@ -6,6 +6,7 @@ import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>A body put in a mode it may not be in moves, that tick, as if it had never been put there.</b>
@@ -101,6 +102,45 @@ class LeaveRulesTest {
 
         assertFalse(state.block(CharacterMoveBlock.TYPE).flying,
                 "vanilla takes abilities.flying away with mayfly");
+    }
+
+    /**
+     * ⭐ <b>Flight the simulation asked for stays</b> — {@code Queue Next Mode}, a forced mode, a
+     * layered move's preferred mode ({@link MoveState#modeRequested}). That is Unreal's flying, a
+     * mode with no way out of its own, and what a montage that rises is played in. The leave to fly
+     * was only ever about a request's suggestion.
+     */
+    @Test
+    void flightTheSimulationAskedForStaysWithoutLeaveToFly() {
+        MoveEnv env = new MoveEnv();
+        env.mayFly = false;
+        MoveState asked = Worlds.in(MovementModes.FLYING);
+        asked.modeRequested = true;
+        MoveState suggested = Worlds.in(MovementModes.FLYING);
+
+        Worlds.run(asked, new MoveInput(), env, Worlds.characterTable(), Worlds.NOWHERE, 10);
+        Worlds.run(suggested, new MoveInput(), env, Worlds.characterTable(), Worlds.NOWHERE, 10);
+
+        assertEquals(MovementModes.FLYING, asked.modeId, "asked for, it stays until something asks for another");
+        assertEquals(0f, asked.velocity.y, 1e-6f, "and holds its height, with no gravity in it");
+        assertEquals(MovementModes.FALLING, suggested.modeId, "the control: suggested, it does not");
+    }
+
+    /**
+     * ⚠️⚠️ And a body the game had put in flight cannot be talked into it again by a client: the
+     * question a suggestion is checked with is asked as a body that entered by suggestion — and the
+     * body keeps its own answer afterwards.
+     */
+    @Test
+    void aSuggestionIsJudgedAsOneWhateverBroughtTheBodyToWhereItIs() {
+        MoveEnv env = new MoveEnv();
+        env.mayFly = false;
+        MoveState state = Worlds.in(MovementModes.FLYING);
+        state.modeRequested = true;
+
+        assertTrue(MoveSolver.wouldLeave(MovementModes.FLYING, state, new MoveInput(), env,
+                SharedSettings.defaults(), Worlds.characterTable()), "a suggested flight is refused");
+        assertTrue(state.modeRequested, "and the flight the game asked for is still the game's");
     }
 
     /** Gliding is vanilla's fall-flying, which the server grants: without it, no glide. */

@@ -1715,9 +1715,15 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     /**
      * Moves the owner by the root motion the graph produced this frame (design doc 05 §4).
      *
-     * <p>Only the horizontal components travel: a jump's height is how the character is posed, not
-     * where it stands. The displacement is authored in the character's own frame, so it is rotated
-     * by the owner's orientation before being added.
+     * <p><b>The whole of it, height included.</b> A clip's height is in its root motion only when
+     * its source lifts it ({@code ImportSettings.extractVerticalRootMotion}); otherwise the curve's
+     * height never changes and this adds nothing to it. There is no movement mode here to decide
+     * that a body stays on the floor — that is a mover's call, and a body with a mover takes its
+     * travel through one (see below) — so a preview plays a rising clip rising, as Unreal's
+     * viewport does. It used to drop the height on purpose, which was right only while no clip
+     * carried any: a clip that does has taken its height out of the pose, and dropped here it would
+     * be gone from the picture altogether. The displacement is authored in the character's own
+     * frame, so it is rotated by the owner's orientation before being added.
      */
     private void applyRootMotion() {
         EntityAnimator current = animator;
@@ -1753,7 +1759,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             return;
         }
         Quaternionf rotation = new Quaternionf(owner.transform().localRotation());
-        Vector3f step = new Vector3f(rootMotionDelta[0], 0f, rootMotionDelta[2]).rotate(rotation);
+        Vector3f step = new Vector3f(rootMotionDelta[0], rootMotionDelta[1], rootMotionDelta[2])
+                .rotate(rotation);
         owner.transform().localPosition().add(step);   // the accessor is the live vector, by contract
         if (rootMotionDelta[3] != 0f) {
             owner.transform().localRotation(rotation.rotateY(rootMotionDelta[3]));

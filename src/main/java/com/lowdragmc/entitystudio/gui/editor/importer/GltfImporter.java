@@ -987,7 +987,11 @@ public final class GltfImporter implements ModelImporter {
         /**
          * Lifts the root joint's horizontal travel out of the clip (design doc 05 §4): the returned
          * track carries it, and the track left in {@code tracks} is pinned in place. Vertical motion
-         * stays behind — a jump's height is how the character is posed, not where it stands.
+         * stays behind — a jump's height is how the character is posed, not where it stands —
+         * <b>unless the source asks for it</b> ({@code ImportSettings.extractVerticalRootMotion}):
+         * then the whole translation goes, as Unreal's root motion is the whole of it, and the pose
+         * keeps the root where the clip's first frame had it (Unreal's Root Motion Root Lock at
+         * Anim First Frame, the same lock the horizontal has always had here).
          *
          * <p>"Horizontal" is decided in MODEL space, never in the joint's own axes. A Mixamo rig
          * hangs its Hips under an Armature that is Z-up and scaled 0.01, so the joint's local Y is
@@ -1038,15 +1042,18 @@ public final class GltfImporter implements ModelImporter {
             Vector3f v = new Vector3f();
             toModel.transformPosition(v.set(local[0], local[1], local[2]));
             float pinnedX = v.x, pinnedY = v.y, pinnedZ = v.z;
+            boolean vertical = settings.extractVerticalRootMotion();
             for (int k = 0; k < times.length; k++) {
                 int base = k * 3;
                 toModel.transformPosition(v.set(local[base], local[base + 1], local[base + 2]));
-                // the lifted curve is exactly what leaves the pose: horizontal, at a fixed height
+                // the lifted curve is exactly what leaves the pose: horizontal, at a fixed height —
+                // or all of it, when the source lifts the height too
+                float height = v.y;
                 travel[base] = v.x;
-                travel[base + 1] = pinnedY;
+                travel[base + 1] = vertical ? height : pinnedY;
                 travel[base + 2] = v.z;
-                // and the pose keeps the vertical motion, standing still horizontally
-                toLocal.transformPosition(v.set(pinnedX, v.y, pinnedZ));
+                // and the pose keeps whatever was not lifted, standing still horizontally
+                toLocal.transformPosition(v.set(pinnedX, vertical ? pinnedY : height, pinnedZ));
                 inPlace[base] = v.x;
                 inPlace[base + 1] = v.y;
                 inPlace[base + 2] = v.z;

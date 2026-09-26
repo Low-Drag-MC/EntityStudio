@@ -46,6 +46,16 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
  *                    its {@code RootMotionTrack}, leaving the animation walking on the spot
  *                    (design doc 05 §4). Off = the travel stays baked in the pose and no mode of
  *                    {@code RootMotionMode} can move it out again.
+ * @param extractVerticalRootMotion lift the root's <b>height</b> as well, so a clip that rises
+ *                    carries its body up instead of only its mesh — Unreal's root motion, which
+ *                    is the whole translation. <b>Off by default, and that is ours</b>: Unreal
+ *                    assumes a dedicated root bone, and a rig whose root motion joint is the hips
+ *                    (Mixamo's) carries a walk's bob in that joint's height, which lifted out would
+ *                    leave the walk stiff. A rig with a real root above the hips (withered's
+ *                    {@code Root}) wants it on. Needs {@link #extractRootMotion}. What a body does
+ *                    with the height is the movement mode's call, as in Unreal: flying follows it,
+ *                    falling and walking leave it to gravity and the floor
+ *                    ({@code Mover.SkipVerticalAnimRootMotion}).
  */
 public record ImportSettings(
         float scale,
@@ -53,27 +63,64 @@ public record ImportSettings(
         boolean importAnimations,
         boolean defaultLoop,
         boolean extractRootMotion,
-        float fitHeight
+        float fitHeight,
+        boolean extractVerticalRootMotion
 ) {
     public static final ImportSettings DEFAULT =
-            new ImportSettings(1f, true, true, true, true, ESObject.AUTHORED_HEIGHT);
+            new ImportSettings(1f, true, true, true, true, ESObject.AUTHORED_HEIGHT, false);
+
+    /** Everything but {@link #extractVerticalRootMotion}, which is then off. */
+    public ImportSettings(float scale, boolean rotateY180, boolean importAnimations,
+                          boolean defaultLoop, boolean extractRootMotion, float fitHeight) {
+        this(scale, rotateY180, importAnimations, defaultLoop, extractRootMotion, fitHeight, false);
+    }
 
     /** The same, for a model authored the other way round — see {@link #rotateY180}. */
     public ImportSettings facingAuthoredForward() {
         return new ImportSettings(scale, false, importAnimations, defaultLoop, extractRootMotion,
-                fitHeight);
+                fitHeight, extractVerticalRootMotion);
     }
 
     /** The same with a different {@link #scale} — what {@link #fitHeight} resolves to. */
     public ImportSettings withScale(float scale) {
         return new ImportSettings(scale, rotateY180, importAnimations, defaultLoop, extractRootMotion,
-                fitHeight);
+                fitHeight, extractVerticalRootMotion);
     }
 
     /** No fitting: {@link #scale} is used exactly as given, which is Unity's and Unreal's default. */
     public ImportSettings withoutFit() {
         return new ImportSettings(scale, rotateY180, importAnimations, defaultLoop, extractRootMotion,
-                0f);
+                0f, extractVerticalRootMotion);
+    }
+
+    /** The same with {@link #extractVerticalRootMotion} set to {@code on}. */
+    public ImportSettings withVerticalRootMotion(boolean on) {
+        return new ImportSettings(scale, rotateY180, importAnimations, defaultLoop, extractRootMotion,
+                fitHeight, on);
+    }
+
+    /**
+     * ⚠️ <b>Written out, and equal to the one the record would generate for the six settings that
+     * came before {@link #extractVerticalRootMotion}</b> — {@code 31 * h + hash(component)} from 0, in
+     * declaration order, which is what {@code java.lang.runtime.ObjectMethods} builds. The cache's
+     * freshness check keys on this ({@code SourceCache.ensureParsed}), so a generated hash over seven
+     * components would have re-imported every model in every library the first time this build
+     * opened it, for a setting none of them uses. The new one takes part only when it is on — the
+     * one case in which the import really does differ. {@code ImportSettingsTest} holds the equality.
+     */
+    @Override
+    public int hashCode() {
+        int h = 0;
+        h = 31 * h + Float.hashCode(scale);
+        h = 31 * h + Boolean.hashCode(rotateY180);
+        h = 31 * h + Boolean.hashCode(importAnimations);
+        h = 31 * h + Boolean.hashCode(defaultLoop);
+        h = 31 * h + Boolean.hashCode(extractRootMotion);
+        h = 31 * h + Float.hashCode(fitHeight);
+        if (extractVerticalRootMotion) {
+            h = 31 * h + Boolean.hashCode(true);
+        }
+        return h;
     }
 
     /**
@@ -86,6 +133,6 @@ public record ImportSettings(
      */
     public ImportSettings withFitHeight(float fitHeight) {
         return new ImportSettings(scale, rotateY180, importAnimations, defaultLoop, extractRootMotion,
-                fitHeight);
+                fitHeight, extractVerticalRootMotion);
     }
 }

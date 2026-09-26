@@ -121,9 +121,22 @@ public class WalkingMode implements MovementMode {
         this.turnGenerator = generator;
     }
 
-    /** Unreal's walking carries {@code Mover.IsOnGround} ({@code WalkingMode.cpp:24}). */
+    /**
+     * Unreal's walking carries {@code Mover.IsOnGround} ({@code WalkingMode.cpp:24}) — and here
+     * {@link MoverTags#SKIP_VERTICAL_ANIM_ROOT_MOTION} too, which Unreal's does not.
+     *
+     * <p>⚠️ <b>The same result, reached from the other side.</b> Unreal's walking takes a montage's
+     * height and then puts the body back on the floor after every move — the floor check pulls it
+     * down from anywhere within {@code FloorSweepDistance} ({@code WalkingMode.cpp:267-271}) — so
+     * on the ground root motion's height does nothing and a body that is to rise is put in flying.
+     * This walking stays on the floor by proposing a small fall every tick and reading the sweep's
+     * ground contact (see {@code generateMove}); a montage overriding the height with its own
+     * would take that away, and the body would drop into falling and land again every tick. The
+     * tag says "leave the height to the mode", which is what Unreal's floor check amounts to.
+     */
     @Configurable(name = "es.movement.mode.gameplay_tags", tips = "es.movement.mode.gameplay_tags.tips")
-    public GameplayTagContainer gameplayTags = new GameplayTagContainer(List.of(MoverTags.IS_ON_GROUND));
+    public GameplayTagContainer gameplayTags = new GameplayTagContainer(List.of(
+            MoverTags.IS_ON_GROUND, MoverTags.SKIP_VERTICAL_ANIM_ROOT_MOTION));
 
     @Override
     public GameplayTagContainer gameplayTags() {

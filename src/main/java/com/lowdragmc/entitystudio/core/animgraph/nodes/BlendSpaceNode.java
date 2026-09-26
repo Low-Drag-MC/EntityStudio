@@ -369,7 +369,7 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
                 rootBinding = s.binding.clipBinding(i);
             }
             float time = clip.normalizeTime(s.phase * clip.duration());
-            travel.add(clip.rootMotion().samplePosition(time, scratch).mul(weight));
+            travel.add(RootMotionSupport.travelInPose(clip.rootMotion(), time, scratch).mul(weight));
         }
         if (rootBinding != null) {
             RootMotionSupport.applyTravelToPose(rootBinding, out, travel);

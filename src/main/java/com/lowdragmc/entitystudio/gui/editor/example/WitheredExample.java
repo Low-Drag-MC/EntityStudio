@@ -21,6 +21,7 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.EntryEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SlotEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
+import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
@@ -252,7 +253,7 @@ public final class WitheredExample {
     public static Installed install(String sourceName, WitheredSet set, String name,
                                     boolean orientToMovement,
                                     java.util.function.Consumer<ESObject> extra) {
-        SourceModel source = CharacterExample.findSource(sourceName);
+        SourceModel source = liftingHeight(sourceName);
         String sourceRef = CharacterExample.refOf(SourceModelResource.INSTANCE, sourceName);
         Clips clips = new Clips(source.uuid());
 
@@ -282,6 +283,48 @@ public final class WitheredExample {
 
         return new Installed(prefabRef, blueprintRef, spaceRef, dodgeRef, lightRef, heavyRef,
                 skillsRef, recoilRef, damageRef, orientToMovement, input);
+    }
+
+    /**
+     * <b>The source, importing the root's height as travel</b>
+     * ({@code ImportSettings.extractVerticalRootMotion}) — corrected if it was imported without.
+     *
+     * <p>Withered's rig has a real {@code Root} above its hips, and five of the blows it plays rise:
+     * measured in the file's units, the heavies {@code attacka1}, {@code skills1} and {@code skills3}
+     * climb 0.90, 0.69 and 1.41 and the skills {@code skills2} and {@code skillsx} 0.45 and 4.52
+     * ({@code attacka2} and the light chain's {@code skills5} stay within 3 cm). Imported
+     * horizontally only, the mesh went up and the body — its collision, its hurt box, the camera —
+     * stayed on the ground.
+     *
+     * <p>⚠️ Everything else from this source is lifted too. What is kept in the pose — the walks'
+     * bob, the idle — is put back exactly ({@code RootMotionSupport.travelInPose}); what a montage
+     * plays on the ground loses its height, as in Unreal, which for these clips is the dodges' side
+     * steps ending 0.2 lower or higher than they began.
+     *
+     * <p>⚠️ Only that one setting is touched, and the uuid is carried across — it keys the cache,
+     * and every reference into this import goes through it (SkirtExample corrects its source the
+     * same way). The author's own answers, the height it is fitted to and which way it faces, stay
+     * theirs.
+     */
+    private static SourceModel liftingHeight(String sourceName) {
+        for (var entry : AssetLookup.listRefs(SourceModelResource.INSTANCE)) {
+            if (!entry.getValue().equalsIgnoreCase(sourceName)) {
+                continue;
+            }
+            SourceModel found = AssetLookup.findByRef(SourceModelResource.INSTANCE, entry.getKey());
+            if (found == null) {
+                continue;
+            }
+            if (found.settings().extractVerticalRootMotion()) {
+                return found;
+            }
+            SourceModel lifted = new SourceModel(found.fileName(), found.uuid(),
+                    found.settings().withVerticalRootMotion(true));
+            SourceCache.ensureParsed(lifted);
+            CharacterExample.writeAsset(SourceModelResource.INSTANCE, entry.getValue(), lifted);
+            return lifted;
+        }
+        throw new IllegalStateException("no source model called '" + sourceName + "' — import one first");
     }
 
     // ---- clips ----

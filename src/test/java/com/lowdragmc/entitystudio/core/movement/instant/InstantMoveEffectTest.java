@@ -248,6 +248,29 @@ class InstantMoveEffectTest {
     }
 
     /**
+     * A mode an effect put the body in was <b>asked for</b> ({@link MoveState#modeRequested}), which
+     * is what lets flight entered this way stay without the game's leave to fly — and a velocity that
+     * names no mode leaves the mark as it found it.
+     */
+    @Test
+    void aModeAnEffectPutsTheBodyInIsOneItAskedFor() {
+        MoveState state = new MoveState();
+        state.modeId = "es:walking";
+        roundTrip(ChangeModeEffect.to("es:flying")).apply(state, new Recording());
+        assertTrue(state.modeRequested, "queued");
+
+        MoveState forced = new MoveState();
+        forced.modeId = "es:walking";
+        roundTrip(ApplyVelocityEffect.of(0f, 9f, 0f).forcing("es:falling")).apply(forced, new Recording());
+        assertTrue(forced.modeRequested, "forced along with a velocity");
+
+        MoveState pushed = new MoveState();
+        pushed.modeId = "es:walking";
+        roundTrip(ApplyVelocityEffect.of(0f, 9f, 0f)).apply(pushed, new Recording());
+        assertFalse(pushed.modeRequested, "a push alone asks for no mode");
+    }
+
+    /**
      * ⚠️⚠️ <b>A mode the body does not have is ignored</b>, as Unreal's {@code QueueNextMode}
      * ignores an unregistered one. Written, it froze the body: the solver finds no mode of that name
      * and returns from every tick — and a request can suggest a mode now, so a client could do it
