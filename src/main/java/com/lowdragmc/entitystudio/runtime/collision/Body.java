@@ -10,10 +10,14 @@ import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.event.ESEvent;
+import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -372,5 +376,169 @@ public final class Body {
         if (entity != null && entity.hasData(ESAttachments.BODY)) {
             entity.getData(ESAttachments.BODY).volumeMaskVersion = -1;
         }
+    }
+
+    // ---- the entity's events as a script hears them — Unreal's actor events (ESEvent) ----
+    // Each is heard on the entity the script's tree rides, whichever of its mounts raised it.
+
+    /**
+     * <b>This entity's attack found something</b> — the attacker's side of a hit. Both sides; the server's
+     * is the one that may deal damage ({@code authority}).
+     */
+    public static final ESEvent<Entity, Hit> ON_HIT = hitEvent("entitystudio:body/hit", "es.event.body.hit",
+            "kg.node.es_on_hit", (entity, listener) -> Body.of(entity).onHit(listener::accept), true);
+
+    /**
+     * <b>Somebody's attack found this entity</b> — told before the attacking window's own actions run, so a
+     * guard raised here is already up when they check. Both sides.
+     */
+    public static final ESEvent<Entity, Hit> ON_TAKE_HIT = hitEvent("entitystudio:body/take_hit",
+            "es.event.body.take_hit", "kg.node.es_on_take_hit",
+            (entity, listener) -> Body.of(entity).onTakeHit(listener::accept), false);
+
+    private static ESEvent<Entity, Hit> hitEvent(String id, String label, String docs,
+                                                 java.util.function.BiFunction<Entity, Consumer<? super Hit>, Subscription> subscribe,
+                                                 boolean withTarget) {
+        var builder = ESEvent.builder(id, label, Entity.class, Hit.class)
+                .docs(docs)
+                .subscriber((entity, options, listener) -> subscribe.apply(entity, listener))
+                .locator(ESEventLocators.hostEntity())
+                .filter("window", "es.event.filter.window", ESEvent.FilterKind.TEXT,
+                        (window, hit) -> window.equals(hit.window()));
+        if (withTarget) {
+            builder.param("target", Entity.class, "es.event.param.target", Hit::target);
+        }
+        return builder
+                .param("attacker", Entity.class, "es.event.param.attacker", Hit::attacker)
+                .param("part", String.class, "es.event.param.part", Hit::targetPartName)
+                .param("point", Vector3f.class, "es.event.param.point", hit -> toVector(hit.point()))
+                .param("normal", Vector3f.class, "es.event.param.normal", hit -> new Vector3f(hit.normal()))
+                .param("blocked", Boolean.class, "es.event.param.blocked", Hit::blocked)
+                .param("first", Boolean.class, "es.event.param.first", Hit::firstHitOnTarget)
+                .param("authority", Boolean.class, "es.event.param.authority", Hit::authority)
+                .param("name", String.class, "es.event.param.window_name", Hit::window)
+                .param("causer", Entity.class, "es.event.param.causer", Hit::causer)
+                .param("vanilla", Boolean.class, "es.event.param.vanilla", Hit::vanilla)
+                .build();
+    }
+
+    /**
+     * <b>This entity started overlapping another</b> — Unreal's {@code OnActorBeginOverlap}. A script that
+     * starts already overlapping something is told so once it has begun, as Unreal's
+     * {@code UpdateInitialOverlaps} tells a freshly spawned actor.
+     */
+    public static final ESEvent<Entity, Overlap> ON_ACTOR_BEGIN_OVERLAP = ESEvent
+            .builder("entitystudio:body/actor_begin_overlap", "es.event.body.actor_begin_overlap", Entity.class, Overlap.class)
+            .docs("kg.node.es_on_actor_begin_overlap")
+            .subscriber((entity, options, listener) -> Body.of(entity).onBeginOverlap(listener::accept))
+            .locator(ESEventLocators.hostEntity())
+            .param("other", Entity.class, "es.event.param.other", Overlap::other)
+            .replay(entity -> {
+                List<Overlap> open = new ArrayList<>(0);
+                for (Entity other : Body.of(entity).overlappingEntities()) {
+                    open.add(new Overlap(null, entity, other, null));
+                }
+                return open;
+            }, (entity, overlap) -> Body.of(entity).isOverlapping(overlap.other()))
+            .build();
+
+    /** The last pair between this entity and another ended — Unreal's {@code OnActorEndOverlap}. */
+    public static final ESEvent<Entity, Overlap> ON_ACTOR_END_OVERLAP = ESEvent
+            .builder("entitystudio:body/actor_end_overlap", "es.event.body.actor_end_overlap", Entity.class, Overlap.class)
+            .docs("kg.node.es_on_actor_end_overlap")
+            .subscriber((entity, options, listener) -> Body.of(entity).onEndOverlap(listener::accept))
+            .locator(ESEventLocators.hostEntity())
+            .param("other", Entity.class, "es.event.param.other", Overlap::other)
+            .closes(ON_ACTOR_BEGIN_OVERLAP)
+            .build();
+
+    /**
+     * <b>This entity is about to be damaged</b>, and the graph may refuse it ({@code Cancel Damage}) or
+     * change it ({@code Set Damage}) — in Unreal an override of {@code TakeDamage}. Server only.
+     */
+    public static final ESEvent<Entity, DamageEvents.Incoming> ON_DAMAGE_INCOMING = damageParams(ESEvent
+            .builder("entitystudio:body/damage_incoming", "es.event.body.damage_incoming", Entity.class,
+                    DamageEvents.Incoming.class)
+            .docs("kg.node.es_on_damage_incoming")
+            .subscriber((entity, options, listener) -> Body.of(entity).onDamageIncoming(listener::accept))
+            .locator(ESEventLocators.hostEntity())
+            // what arrives now, with every Set Damage so far
+            .param("amount", Float.class, "es.event.param.amount", DamageEvents.Incoming::amount),
+            DamageEvents.Incoming::info, true)
+            .build();
+
+    /**
+     * <b>This entity was damaged</b> — Unreal's {@code OnTakeAnyDamage}, the world's damage too: a fall, a
+     * creeper, another mod's spell, told apart by {@code origin}. Server only.
+     */
+    public static final ESEvent<Entity, DamageEvents.Info> ON_ANY_DAMAGE = damageEvent(
+            "entitystudio:body/any_damage", "es.event.body.any_damage", "kg.node.es_on_damaged",
+            (body, l) -> body.onAnyDamage(l)).build();
+
+    /** Damage that landed somewhere — Unreal's {@code OnTakePointDamage}; told before any damage. Server only. */
+    public static final ESEvent<Entity, DamageEvents.Info> ON_POINT_DAMAGE = damageEvent(
+            "entitystudio:body/point_damage", "es.event.body.point_damage", "kg.node.es_on_point_damage",
+            (body, l) -> body.onPointDamage(l))
+            .param("hitLocation", Vector3f.class, "es.event.param.hit_location",
+                    info -> info.hit() == null ? new Vector3f() : toVector(info.hit().impactPoint()))
+            .param("hitNormal", Vector3f.class, "es.event.param.hit_normal",
+                    info -> info.hit() == null ? new Vector3f(0f, 1f, 0f) : new Vector3f(info.hit().normal()))
+            .param("shotFromDirection", Vector3f.class, "es.event.param.shot_from_direction",
+                    info -> toVector(info.direction()))
+            .param("hitInfo", HitResult.class, "es.event.param.hit_info", DamageEvents.Info::hit)
+            .build();
+
+    /** A blast's damage — Unreal's {@code OnTakeRadialDamage}; told before any damage. Server only. */
+    public static final ESEvent<Entity, DamageEvents.Info> ON_RADIAL_DAMAGE = damageEvent(
+            "entitystudio:body/radial_damage", "es.event.body.radial_damage", "kg.node.es_on_radial_damage",
+            (body, l) -> body.onRadialDamage(l))
+            .param("epicenter", Vector3f.class, "es.event.param.epicenter",
+                    info -> info.radial() == null ? new Vector3f() : toVector(info.radial().origin()))
+            .param("hitInfo", HitResult.class, "es.event.param.hit_info", DamageEvents.Info::hit)
+            .build();
+
+    /**
+     * <b>Damage this entity dealt</b> — Unreal's {@code OnInstigatedAnyDamage}, sent here to the body that
+     * caused it, since a Minecraft mob has no controller to send it to. Server only.
+     */
+    public static final ESEvent<Entity, DamageEvents.Info> ON_INSTIGATED_ANY_DAMAGE = damageParams(ESEvent
+            .builder("entitystudio:body/instigated_any_damage", "es.event.body.instigated_any_damage", Entity.class,
+                    DamageEvents.Info.class)
+            .docs("kg.node.es_on_instigated_any_damage")
+            .subscriber((entity, options, listener) -> Body.of(entity).onInstigatedAnyDamage(listener::accept))
+            .locator(ESEventLocators.hostEntity())
+            .param("amount", Float.class, "es.event.param.amount", DamageEvents.Info::amount)
+            .param("victim", Entity.class, "es.event.param.victim", DamageEvents.Info::victim),
+            info -> info, false)
+            .build();
+
+    private static ESEvent.Builder<Entity, DamageEvents.Info> damageEvent(
+            String id, String label, String docs,
+            java.util.function.BiFunction<Body, Consumer<DamageEvents.Info>, Subscription> subscribe) {
+        return damageParams(ESEvent.builder(id, label, Entity.class, DamageEvents.Info.class)
+                .docs(docs)
+                .subscriber((entity, options, listener) -> subscribe.apply(Body.of(entity), listener::accept))
+                .locator(ESEventLocators.hostEntity())
+                .param("amount", Float.class, "es.event.param.amount", DamageEvents.Info::amount), info -> info, true);
+    }
+
+    /** What every damage event hands over, read off its {@link DamageEvents.Info}. */
+    private static <P> ESEvent.Builder<Entity, P> damageParams(ESEvent.Builder<Entity, P> builder,
+                                                               java.util.function.Function<P, DamageEvents.Info> info,
+                                                               boolean withAttacker) {
+        builder.param("damageType", String.class, "es.event.param.damage_type", p -> info.apply(p).damageType());
+        if (withAttacker) {
+            builder.param("attacker", Entity.class, "es.event.param.attacker", p -> info.apply(p).attacker());
+        }
+        return builder
+                .param("causer", Entity.class, "es.event.param.causer", p -> info.apply(p).causer())
+                .param("origin", String.class, "es.event.param.origin", p -> info.apply(p).origin().name())
+                .param("part", String.class, "es.event.param.part", p -> info.apply(p).partName())
+                .param("window", String.class, "es.event.param.window", p -> info.apply(p).window())
+                .param("source", DamageSource.class, "es.event.param.damage_source", p -> info.apply(p).source());
+    }
+
+    private static Vector3f toVector(net.minecraft.world.phys.Vec3 v) {
+        return new Vector3f((float) v.x, (float) v.y, (float) v.z);
     }
 }

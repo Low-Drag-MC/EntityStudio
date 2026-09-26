@@ -7,12 +7,16 @@ import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.debug.DebugDraw;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.util.List;
@@ -45,7 +49,7 @@ public abstract class TraceTargetActor extends GameplayAbilityTargetActor {
     /** Whether what the camera found may tilt the aim — Unreal's {@code bTraceAffectsAimPitch}. */
     protected boolean traceAffectsAimPitch = true;
     @Nullable
-    protected WorldReticle reticleActor;
+    protected WorldReticleComponent reticleActor;
 
     public void setMaxRange(float maxRange) {
         this.maxRange = Math.max(0f, maxRange);
@@ -60,7 +64,7 @@ public abstract class TraceTargetActor extends GameplayAbilityTargetActor {
     }
 
     @Nullable
-    public WorldReticle reticle() {
+    public WorldReticleComponent reticle() {
         return reticleActor;
     }
 
@@ -187,13 +191,23 @@ public abstract class TraceTargetActor extends GameplayAbilityTargetActor {
         return camera.add(direction.scale(distanceAlongRay));
     }
 
-    /** Unreal's {@code StartTargeting}: the caster is the aim's source, and the reticle is put up. */
+    /**
+     * Unreal's {@code StartTargeting}: the caster is the aim's source, and the reticle is put up — on the aiming
+     * player's client, where it is seen (a server has nothing to draw it for), and put into play before it is
+     * told its parameters, as Unreal's {@code SpawnActor} runs {@code BeginPlay} before {@code InitializeReticle}.
+     */
     @Override
     public void startTargeting(AbilityActivation ability) {
         super.startTargeting(ability);
         sourceActor = ability.system().hostEntity();
-        if (reticleClass != null && level != null) {
-            reticleActor = WorldReticle.spawn(level, reticleClass, position);
+        if (reticleClass != null && level != null && level.isClientSide()) {
+            PrefabInstance spawned = LocalPrefabs.spawn(level, reticleClass, position, new Quaternionf(), null);
+            reticleActor = spawned == null ? null : spawned.root().getComponentInChildren(WorldReticleComponent.class);
+            if (spawned != null && reticleActor == null) {
+                WarnOnce.warn("reticle-class-not-a-reticle:" + reticleClass,
+                        "Reticle class '{}' has no World Reticle component, so it is not a reticle", reticleClass);
+                LocalPrefabs.destroy(spawned);
+            }
             if (reticleActor != null) {
                 reticleActor.initializeReticle(this, primaryPC, reticleAoeScale);
             }
@@ -201,8 +215,8 @@ public abstract class TraceTargetActor extends GameplayAbilityTargetActor {
     }
 
     /**
-     * Unreal's {@code Tick}: on every copy but a watcher's, trace and stand where the aim landed — then the
-     * reticle, which Unreal ticks after the actor it belongs to.
+     * Unreal's {@code Tick}: on every copy but a watcher's, trace and stand where the aim landed. The reticle
+     * turns itself, every frame it is drawn.
      */
     @Override
     public void tick(float deltaSeconds) {
@@ -215,9 +229,6 @@ public abstract class TraceTargetActor extends GameplayAbilityTargetActor {
                 DebugDraw.shape(source.level(), EsShape.sphere(DEBUG_END_RADIUS), Collision.NO_TURN, position,
                         DebugDraw.GREEN, false, 0f);
             }
-        }
-        if (reticleActor != null) {
-            reticleActor.tick(deltaSeconds);
         }
     }
 

@@ -2146,7 +2146,7 @@ public final class AnimGraphGameTest {
      * The keys our lang file defines, read off the classpath — the same way {@code LangCoverageTest}
      * does, and the reason this can assert about text on a server that draws none.
      */
-    private static java.util.Set<String> langKeys(GameTestHelper helper) {
+    static java.util.Set<String> langKeys(GameTestHelper helper) {
         try (var stream = AnimGraphGameTest.class.getResourceAsStream("/assets/entitystudio/lang/en_us.json")) {
             if (stream == null) {
                 helper.fail("the lang file is not on the classpath");

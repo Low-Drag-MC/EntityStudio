@@ -295,8 +295,8 @@ public class WitheredGasScenario implements UIScenario {
             g.check("its script coloured it green", ctx -> tintOf(ctx) == VALID_ARGB);
             g.check("and sized it to the blast, from the parameters it was handed", ctx -> {
                 var reticle = reticle(ctx);
-                org.joml.Vector3f scale = reticle == null ? new org.joml.Vector3f()
-                        : reticle.prefab().instance().root().transform().localScale();
+                org.joml.Vector3f scale = reticle == null || reticle.owner() == null ? new org.joml.Vector3f()
+                        : new org.joml.Vector3f(reticle.owner().root().transform().localScale());
                 ctx.log("reticle scale " + scale);
                 return Math.abs(scale.x - WitheredGasExample.BLAST_RADIUS) < 1e-3f;
             });
@@ -472,7 +472,7 @@ public class WitheredGasScenario implements UIScenario {
 
     /** The circle this client has up, or null — read off the body's own ability system, where its actor is listed. */
     @Nullable
-    private static com.lowdragmc.entitystudio.runtime.ability.target.WorldReticle reticle(TestContext ctx) {
+    private static com.lowdragmc.entitystudio.runtime.ability.target.WorldReticleComponent reticle(TestContext ctx) {
         AbilitySystemComponent system = ctx.mc().player == null ? null : AbilitySystems.of(ctx.mc().player);
         if (system == null) {
             return null;
@@ -489,7 +489,7 @@ public class WitheredGasScenario implements UIScenario {
     /** The circle's World UI tint — what its script set. */
     private static int tintOf(TestContext ctx) {
         var reticle = reticle(ctx);
-        var ui = reticle == null ? null : reticle.prefab().instance().root()
+        var ui = reticle == null || reticle.owner() == null ? null : reticle.owner().root()
                 .getComponentInChildren(com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent.class);
         int tint = ui == null ? 0 : ui.tintColorAndOpacity();
         ctx.log("tint " + Integer.toHexString(tint));

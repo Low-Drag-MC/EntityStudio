@@ -592,12 +592,14 @@ public final class WitheredGasExample {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
 
-        NodeModel initialized = addNode(model, EsReticleNodes.OnParametersInitialized.class, new Vector2f(0, 0));
+        NodeModel initialized = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addEvent(model,
+                WorldReticleComponent.ON_PARAMETERS_INITIALIZED, new Vector2f(0, 0));
         NodeModel size = addNode(model, EsPrefabNodes.SetLocalScale.class, new Vector2f(300, 0));
         wire(model, initialized, "next", size, "trigger");
         wire(model, initialized, "aoeScale", size, "scale");
 
-        NodeModel changed = addNode(model, EsReticleNodes.OnValidTargetChanged.class, new Vector2f(0, 300));
+        NodeModel changed = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addEvent(model,
+                WorldReticleComponent.ON_VALID_TARGET_CHANGED, new Vector2f(0, 300));
         NodeModel which = addNode(model, BranchNode.class, new Vector2f(300, 300));
         wire(model, changed, "next", which, "in");
         wire(model, changed, "valid", which, "cond");

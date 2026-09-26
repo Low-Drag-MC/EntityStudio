@@ -48,6 +48,9 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.montage
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.rootMotionClip;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.setFrom;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.warp.WarpEvents;
+
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
@@ -145,18 +148,18 @@ public class MotionWarpingGameTest {
     private static CompoundTag warpEventScript() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        NodeModel begin = addNode(model, EsMotionWarpingNodes.OnWarpBegin.class, new Vector2f(0, 0));
+        NodeModel begin = GraphAuthoring.addEvent(model, WarpEvents.ON_WARP_BEGIN, new Vector2f(0, 0));
         setOption(begin, EsMotionWarpingNodes.NAME_PIN, TARGET);
         wire(model, begin, "next", setFrom(model, "begunOn", begin, "target", 300, 0), "trigger");
 
-        NodeModel update = addNode(model, EsMotionWarpingNodes.OnWarpUpdate.class, new Vector2f(0, 240));
+        NodeModel update = GraphAuthoring.addEvent(model, WarpEvents.ON_WARP_UPDATE, new Vector2f(0, 240));
         wire(model, update, "next", setFrom(model, "updatedFrom", update, "source", 300, 240), "trigger");
 
-        NodeModel end = addNode(model, EsMotionWarpingNodes.OnWarpEnd.class, new Vector2f(0, 480));
+        NodeModel end = GraphAuthoring.addEvent(model, WarpEvents.ON_WARP_END, new Vector2f(0, 480));
         setOption(end, EsMotionWarpingNodes.NAME_PIN, TARGET);
         wire(model, end, "next", setFrom(model, "endedOn", end, "target", 300, 480), "trigger");
 
-        NodeModel elsewhere = addNode(model, EsMotionWarpingNodes.OnWarpBegin.class, new Vector2f(0, 720));
+        NodeModel elsewhere = GraphAuthoring.addEvent(model, WarpEvents.ON_WARP_BEGIN, new Vector2f(0, 720));
         setOption(elsewhere, EsMotionWarpingNodes.NAME_PIN, "somebody_else");
         wire(model, elsewhere, "next", setFrom(model, "wrong", elsewhere, "target", 300, 720), "trigger");
 

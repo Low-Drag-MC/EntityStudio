@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
-import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontageListener;
@@ -11,16 +10,10 @@ import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
 import com.lowdragmc.entitystudio.core.rpc.RpcInvocation;
 import com.lowdragmc.entitystudio.core.rpc.RpcKind;
-import com.lowdragmc.entitystudio.runtime.ability.target.WorldReticle;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
-import com.lowdragmc.entitystudio.runtime.input.ActionSource;
-import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
-import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.event.ESEvent;
+import com.lowdragmc.entitystudio.runtime.event.ESEventCall;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import net.minecraft.world.entity.Entity;
-import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
-import com.lowdragmc.entitystudio.runtime.input.ScriptInputHost;
-import com.lowdragmc.entitystudio.runtime.input.TriggerEvent;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
@@ -68,13 +61,14 @@ import java.util.List;
  *   <tr><td>{@code Begin Play}</td><td>the component starts running</td><td>both sides</td></tr>
  *   <tr><td>{@code End Play}</td><td>it stops</td><td>both sides</td></tr>
  *   <tr><td>{@code Tick}</td><td>every simulation tick</td><td>both sides</td></tr>
- *   <tr><td>{@code Input Action}</td><td>an action fires, on the frame</td><td>the client steering the body</td></tr>
+ *   <tr><td>{@code Custom Event}, the rpc entries</td><td>called by name</td><td>where called</td></tr>
+ *   <tr><td>every other entry</td><td>the event it names fires</td><td>where it fires</td></tr>
  * </table>
  *
- * <p>The input entries are not run from here but from {@code PlayerInputComponent.updateFrame},
- * which owns the frame cache the handlers write into and the control rotation they accumulate —
- * Unreal's {@code UEnhancedInputComponent} binding actions to functions on the actor blueprint.
- * That component finds every script on its tree and asks each to {@link #runInput run what fired}.
+ * <p><b>Every other entry is an event some class declared</b> ({@code ESEvent}) — a hit, an overlap, a
+ * montage, a tag, a reticle, an input action — and this class knows none of them by name:
+ * {@link ScriptEventBindings} subscribes each entry on whatever its event finds for this script, which is
+ * Unreal's component-bound events, and {@code Bind Event} adds more at run time.
  *
  * <h2>Why a second component rather than a script on the input component</h2>
  *
@@ -91,9 +85,7 @@ import java.util.List;
  * for it; the notify handler path is separate and does fire in the clip editor's preview, because
  * lighting a notify up is what that preview is for.
  */
-public class ScriptComponent extends ESComponent
-        implements MontageListener, LatentHost,
-        com.lowdragmc.entitystudio.runtime.movement.ImpactReceiver {
+public class ScriptComponent extends ESComponent implements LatentHost {
 
     public static final String TYPE = "script";
 
@@ -140,84 +132,33 @@ public class ScriptComponent extends ESComponent
     private List<NodeModel> beginPlay = List.of();
     private List<NodeModel> endPlay = List.of();
     private List<NodeModel> tick = List.of();
-    private List<InputEntry> input = List.of();
-    /** The montage entries by the event they wait on; empty until a script with any resolves. */
-    private Map<EsMontageNodes.Kind, List<NodeModel>> montageEntries = Map.of();
     /** The script's {@code Custom Event} entries by name — what {@link #callEvent} and a timer set by event run. */
     private Map<String, List<NodeModel>> customEvents = Map.of();
-    /** The script's {@code On Hit} entries — what an attack window's hits are delivered to (doc 32 §3.4). */
-    private List<NodeModel> onHit = List.of();
-    private List<NodeModel> onTakeHit = List.of();
-    /** The script's {@code On Movement Impact} entries — what the mover's blocked sweeps go to. */
-    private List<NodeModel> onImpact = List.of();
-    private List<NodeModel> onOverlapBegin = List.of();
-    private List<NodeModel> onOverlapEnd = List.of();
-    private List<NodeModel> onActorOverlapBegin = List.of();
-    private List<NodeModel> onActorOverlapEnd = List.of();
-    private List<NodeModel> onDamaged = List.of();
-    private List<NodeModel> onDamageIncoming = List.of();
-    private List<NodeModel> onPointDamage = List.of();
-    private List<NodeModel> onRadialDamage = List.of();
-    private List<NodeModel> onInstigatedAnyDamage = List.of();
+
     /**
-     * The entity whose events the entries above are subscribed to, the subscriptions, and the
-     * runner they were made for — see {@link #listenForBody}.
+     * <b>Every event entry of the graph, subscribed</b> — whatever class declared the event ({@code ESEvent}).
+     * Nothing about any one event lives in this class: an entry names its event, the event says where to find
+     * what raises it, and a firing runs the entry.
      */
-    @Nullable
-    private net.minecraft.world.entity.Entity bodyListenedTo;
-    private final List<com.lowdragmc.entitystudio.core.util.Subscription> bodySubscriptions = new ArrayList<>(0);
-    private int bodyListenEpoch = -1;
-    /** Overlaps already open when the entries subscribed, owed to them after Begin Play — see {@link #openOverlaps}. */
-    private List<com.lowdragmc.entitystudio.runtime.collision.Overlap> owedBegins = List.of();
-    /** The player this component listens to, once it found one on its tree. */
-    @Nullable
-    private MontagePlayer montagesListenedTo;
-    /** The tree shape {@link #listenForMontages} last searched; {@code -1} means "not yet". */
-    private int listenEpoch = -1;
-    /** The script's {@code On Tag Changed} entries — run when the owner's ability system's tags move. */
-    private List<NodeModel> onTagChanged = List.of();
-    /** The ability system component this listens to for those, once it found one; see {@link #listenForTags}. */
-    @Nullable
-    private com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent tagsListenedTo;
-    @Nullable
-    private com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.TagRegistration tagRegistration;
-    /** The tree shape {@link #listenForTags} last searched. */
-    private int tagListenEpoch = -1;
-    /** The script's {@code On Mover Tag Added/Removed} entries — run when its body's mover's tags move. */
-    private List<NodeModel> onMoverTagAdded = List.of();
-    private List<NodeModel> onMoverTagRemoved = List.of();
-    /** The mover this listens to for those; see {@link #listenForMoverTags}. */
-    @Nullable
-    private MovementComponent moverTagsListenedTo;
-    /** What {@link #listenForMoverTags} last resolved against: the host, its whole shape, whether it rode. */
-    private boolean moverTagResolved;
-    @Nullable
-    private Entity moverTagHost;
-    private int moverTagListenEpoch;
-    private boolean moverTagHostRiding;
-    private final MovementComponent.GameplayTagListener moverTagListener = new MovementComponent.GameplayTagListener() {
+    private final ScriptEventBindings events = new ScriptEventBindings(new ScriptEventBindings.Host() {
         @Override
-        public void onGameplayTagAdded(MovementComponent mover, GameplayTag tag,
-                                       MovementComponent.MoverEventContext context, boolean external) {
-            fireMoverTag(onMoverTagAdded, new EsMoverTagNodes.MoverTagEvent(tag, external,
-                    context.causedByRollback()));
+        public void resolve() {
+            runner();
         }
 
         @Override
-        public void onGameplayTagRemoved(MovementComponent mover, GameplayTag tag,
-                                         MovementComponent.MoverEventContext context, boolean external) {
-            fireMoverTag(onMoverTagRemoved, new EsMoverTagNodes.MoverTagEvent(tag, external,
-                    context.causedByRollback()));
+        public void runEventEntries(List<NodeModel> entries, ESEventCall call) {
+            EsScriptRunner active = runner();
+            if (active == null || !isActive() || !runsHere()) {
+                return;
+            }
+            float dt = call.payload() instanceof ESEvent.Timed timed ? timed.deltaSeconds() : 0f;
+            active.execute(context(dt, call), entries);
         }
-    };
-    /** The script's {@code On Warp Begin/Update/End} entries — run by the mover's warping as a window comes and goes. */
-    private List<NodeModel> onWarp = List.of();
-    /** The script's {@code On Root Motion} entries — a script root motion window's rewrite of a tick's travel. */
-    private List<NodeModel> onRootMotion = List.of();
-    /** The script's {@code On Warp Condition} entries — a script switch-off condition's answer. */
-    private List<NodeModel> onWarpCondition = List.of();
-    /** The script's reticle entries, by event — run when this script's prefab is a target actor's reticle. */
-    private Map<WorldReticle.EventKind, List<NodeModel>> reticleEntries = Map.of();
+    });
+
+    /** What this graph bound with {@code Bind Event} — let go with the graph. */
+    private final BoundEvents boundEvents = new BoundEvents();
 
     /**
      * The remote calls this script declares — one per rpc entry node, by name, sorted so both ends
@@ -227,13 +168,6 @@ public class ScriptComponent extends ESComponent
 
     /** Whether {@code Begin Play} has run and {@code End Play} is therefore owed. */
     private boolean begun;
-
-    /** This moment's live entries. Reused — a run is one thread at a time. */
-    private final List<NodeModel> live = new ArrayList<>();
-
-    /** An {@code Input Action} entry and the action it waits on. */
-    private record InputEntry(NodeModel node, String actionId) {
-    }
 
     @Override
     public String type() {
@@ -554,7 +488,12 @@ public class ScriptComponent extends ESComponent
     // ---- lifecycle ----
 
     /**
-     * ⚠️ <b>{@code Begin Play} is NOT delivered from here</b> but from the first {@link #updateTick}
+     * Subscribes the event entries — Unreal binds a Blueprint's component-bound events as the actor is
+     * constructed, before anything can fire them. The mover ticks ahead of the script in the tree's first
+     * tick, and the landing it reports there is an impact the script hears; switched back on, a script hears
+     * the very next input.
+     *
+     * <p>⚠️ <b>{@code Begin Play} is NOT delivered from here</b> but from the first {@link #updateTick}
      * after the component started running. {@code onEnable} fires while the entity's runtime is
      * still building the tree — before the runtime has registered it — so a remote call made from
      * {@code Begin Play} at this moment has no rpc slot to be addressed by and is dropped on the
@@ -563,23 +502,18 @@ public class ScriptComponent extends ESComponent
      */
     @Override
     public void onEnable() {
+        if (runsHere()) {
+            runner();
+            events.refresh(owner);
+        }
     }
 
     @Override
     public void onDisable() {
-        if (montagesListenedTo != null) {
-            montagesListenedTo.removeListener(this);
-            montagesListenedTo = null;
-        }
-        stopListeningForTags();
-        stopListeningForMoverTags();
-        stopListeningForBody();
-        // ⚠️ And forget what the searches were memoised on: switching a component off and on again
-        // changes no tree's shape, so a memo left standing matched on the way back and nothing was
-        // ever subscribed again — every montage, tag and mover tag entry dead for good
-        listenEpoch = -1;
-        tagListenEpoch = -1;
-        moverTagResolved = false;
+        // ⚠️ Unbinding forgets what the subscriptions were made against too: switching a component off
+        // and on again changes no tree's shape, so a memo left standing would match on the way back and
+        // nothing would ever be subscribed again
+        events.unbind();
         retireRunner();
     }
 
@@ -593,6 +527,7 @@ public class ScriptComponent extends ESComponent
     private void retireRunner() {
         forgetLatentPlays();
         forgetLatentTimers();
+        boundEvents.clear();
         if (begun) {
             begun = false;
             EsScriptRunner outgoing = runner;
@@ -629,398 +564,38 @@ public class ScriptComponent extends ESComponent
         if (!runsHere()) {
             return;
         }
-        // resolve (which indexes the entries) and subscribe BEFORE Begin Play: a Play Montage in
-        // Begin Play fires started on the spot, and a listener attached afterwards misses it
         EsScriptRunner active = runner();
-        listenForMontages();
-        listenForTags();
-        listenForMoverTags();
-        listenForBody();
         if (active != null) {
             followTreeChanges(active);
         }
-        beginIfDue();
-        tellOwedBegins();
+        beginNow();
         if (active != null && !tick.isEmpty()) {
             active.execute(context(deltaSeconds, null), tick);
         }
     }
 
-    // ---- montage events (doc 24 §4.9.3): the component is the listener, its entries the handlers ----
-
     /**
-     * Subscribes to the montages of the owner's animation blueprint component (its own, else the
-     * first below it — {@link EsMontageNodes#playerOn}), once there is one and the script has an
-     * entry that wants to hear. The events a script hears are its own object's, the same object
-     * its unwired montage nodes act on. Retried every tick until then:
-     * the blueprint component may resolve after this one, or be added later.
+     * A prefab placed in the world by itself begins the moment it is spawned — Unreal's actor, whose
+     * {@code BeginPlay} runs inside {@code SpawnActor} — so it is listening before whatever spawned it tells it
+     * anything. A tree on an entity begins on its first tick instead ({@link #onEnable} says why).
      */
-    private void listenForMontages() {
-        // ⚠️ The search below is a subtree walk, and this runs every tick of every script component
-        // that has a montage entry. What it looks for only moves when the tree's shape does, so ask
-        // the tree's own counter first: a component added or removed anywhere bumps it, which is
-        // exactly when a different blueprint could become the answer. (Not a latch — see below for
-        // why the answer has to be re-checked at all.)
-        // ⚠️ The epoch ALONE. It used to also require that a player had been found, which inverted
-        // the memo in the case it was written for: a tree with montage entries and no animation
-        // blueprint never finds one, so the guard never held and the subtree walk ran every tick —
-        // the walk that cannot even stop early, because it is looking for something absent. The
-        // reason given for re-checking (the blueprint component being swapped) is a component being
-        // added or removed, which bumps the epoch anyway.
-        int epoch = owner == null ? -1 : owner.root().structureEpoch();
-        if (epoch == listenEpoch) {
-            return;
-        }
-        listenEpoch = epoch;
-        // no entry wants to hear (any more — the script may have changed): off whatever player
-        // the previous script was on, not left registered there for nothing
-        MontagePlayer player = montageEntries.isEmpty() ? null : EsMontageNodes.playerOn(owner);
-        if (player == montagesListenedTo) {
-            return;
-        }
-        // ⚠️ Compared, not latched. The player is a field of one animation blueprint component,
-        // and removing that component and adding another (an ordinary edit in the Inspector)
-        // leaves a script subscribed to a player nothing advances any more — the montage events
-        // simply stop arriving, with nothing to say why.
-        if (montagesListenedTo != null) {
-            montagesListenedTo.removeListener(this);
-        }
-        montagesListenedTo = player;
-        if (player != null) {
-            player.addListener(this);
-        }
-    }
-
-    // ---- tag events: the same shape, on the owner's ability system component ----
-
-    /**
-     * Subscribes to the owner's ability system component ({@link
-     * com.lowdragmc.entitystudio.runtime.ability.AbilitySystems#of}) once there is one and the
-     * script has an {@code On Tag Changed} entry; memoised on the tree's shape and compared, not
-     * latched, for the reasons {@link #listenForMontages} gives.
-     */
-    private void listenForTags() {
-        int epoch = owner == null ? -1 : owner.root().structureEpoch();
-        if (epoch == tagListenEpoch) {
-            return;
-        }
-        tagListenEpoch = epoch;
-        com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent system = onTagChanged.isEmpty()
-                ? null : com.lowdragmc.entitystudio.runtime.ability.AbilitySystems.of(owner);
-        if (system == tagsListenedTo) {
-            return;
-        }
-        stopListeningForTags();
-        tagsListenedTo = system;
-        if (system != null) {
-            tagRegistration = system.addTagListener(
-                    com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType.ANY_COUNT_CHANGE,
-                    this::fireTagChanged);
-        }
-    }
-
-    private void stopListeningForTags() {
-        if (tagsListenedTo != null) {
-            tagsListenedTo.removeTagListener(tagRegistration);
-            tagsListenedTo = null;
-            tagRegistration = null;
-        }
-    }
-
-    /**
-     * Runs the {@code On Tag Changed} entries whose filter the moved tag is under — an entry on
-     * {@code state} hears {@code state.stunned}. A fresh list per event, as {@link #fireMontage}.
-     */
-    private void fireTagChanged(GameplayTag tag, int count, int previous) {
-        EsScriptRunner active = runner;
-        if (active == null || onTagChanged.isEmpty() || !isActive()) {
-            return;
-        }
-        List<NodeModel> wanted = null;
-        for (NodeModel node : onTagChanged) {
-            EsTagNodes.TagEntry entry = node instanceof ICustomNodeModel custom
-                    && custom.getNode() instanceof EsTagNodes.TagEntry found ? found : null;
-            if (entry == null) {
-                continue;
-            }
-            String filter = entry.filter();
-            GameplayTag wantedTag = filter.isEmpty() ? null : GameplayTag.tryOf(filter);
-            // ⚠️ The event arrives once per tag in the chain (the tag, then each ancestor), so an
-            // entry filtered to `state` must take the `state` event and NOT also the `state.stunned`
-            // one — exact here, hierarchical by virtue of the ancestor events themselves.
-            if (wantedTag == null ? filter.isEmpty() : tag == wantedTag) {
-                if (wanted == null) {
-                    wanted = new ArrayList<>(2);
-                }
-                wanted.add(node);
-            }
-        }
-        if (wanted != null) {
-            active.execute(context(0f, new EsTagNodes.TagEvent(tag, count, previous)), wanted);
-        }
-    }
-
-    // ---- mover tag events: the same shape, on the tree's mover ----
-
-    /**
-     * Subscribes to the mover driving the body this script rides, once there is one and the script
-     * has an {@code On Mover Tag} entry — the mover its unwired tag nodes talk about
-     * ({@code EsMoverTagNodes} aims at {@code DrivenEntities.drivingMover}), which may live on
-     * another mount's tree. So it is memoised on the whole entity's shape and on whether it rides,
-     * not on this tree's, and asked again once the mover it holds stops running.
-     */
-    private void listenForMoverTags() {
-        boolean wanted = !onMoverTagAdded.isEmpty() || !onMoverTagRemoved.isEmpty();
-        PrefabInstance tree = owner == null ? null : owner.tree();
-        Entity host = wanted && tree != null ? tree.host() : null;
-        ESEntityRuntime runtime = host == null ? null : ESEntityRuntime.of(host);
-        int epoch = runtime == null ? 0 : runtime.shapeEpoch();
-        boolean riding = host != null && host.isPassenger();
-        if (moverTagResolved && host == moverTagHost && epoch == moverTagListenEpoch
-                && riding == moverTagHostRiding
-                && (moverTagsListenedTo == null || moverTagsListenedTo.isActive())) {
-            return;
-        }
-        moverTagResolved = true;
-        moverTagHost = host;
-        moverTagListenEpoch = epoch;
-        moverTagHostRiding = riding;
-        MovementComponent mover = host == null ? null : DrivenEntities.drivingMover(host);
-        if (mover == moverTagsListenedTo) {
-            return;
-        }
-        stopListeningForMoverTags();
-        moverTagsListenedTo = mover;
-        if (mover != null) {
-            mover.addGameplayTagListener(moverTagListener);
-        }
-    }
-
-    private void stopListeningForMoverTags() {
-        if (moverTagsListenedTo != null) {
-            moverTagsListenedTo.removeGameplayTagListener(moverTagListener);
-            moverTagsListenedTo = null;
-        }
-    }
-
-    /**
-     * Runs the entries whose filter the tag is under — an entry on {@code mover} hears
-     * {@code mover.is_falling}; an empty one hears every tag. A fresh list per event, as
-     * {@link #fireTagChanged}.
-     */
-    private void fireMoverTag(List<NodeModel> entries, EsMoverTagNodes.MoverTagEvent event) {
-        EsScriptRunner active = runner;
-        if (active == null || entries.isEmpty() || !isActive()) {
-            return;
-        }
-        List<NodeModel> wanted = null;
-        for (NodeModel node : entries) {
-            EsMoverTagNodes.MoverTagEntry entry = node instanceof ICustomNodeModel custom
-                    && custom.getNode() instanceof EsMoverTagNodes.MoverTagEntry found ? found : null;
-            if (entry == null) {
-                continue;
-            }
-            String filter = entry.filter();
-            GameplayTag wantedTag = filter.isEmpty() ? null : GameplayTag.tryOf(filter);
-            if (wantedTag == null ? filter.isEmpty() : event.tag().matches(wantedTag)) {
-                if (wanted == null) {
-                    wanted = new ArrayList<>(2);
-                }
-                wanted.add(node);
-            }
-        }
-        if (wanted != null) {
-            active.execute(context(0f, event), wanted);
-        }
-    }
-
-    // ---- a target actor's reticle (doc 41 §17.10) ----
-
-    /**
-     * <b>An event of the reticle this script's prefab is</b> — Unreal's reticle Blueprint events
-     * ({@link WorldReticle}), run on the entries that answer it.
-     */
-    public void fireReticle(WorldReticle.ReticleEvent event) {
-        // ⚠️ Resolved here rather than read: a reticle's first event (its parameters) comes the moment it is put
-        // up, before anything has ticked the tree — and the entries are indexed when the runner is
-        EsScriptRunner active = runner();
-        List<NodeModel> entries = reticleEntries.get(event.kind());
-        if (active == null || entries == null || entries.isEmpty() || !isActive()) {
-            return;
-        }
-        active.execute(context(0f, event), new ArrayList<>(entries));
-    }
-
-    private static void putReticle(Map<WorldReticle.EventKind, List<NodeModel>> into, EsScriptGraph graph,
-                                   WorldReticle.EventKind kind, Class<?> entry) {
-        List<NodeModel> found = graph.entriesOf(entry);
-        if (!found.isEmpty()) {
-            into.put(kind, found);
-        }
-    }
-
-    // ---- motion warping: the window's events and the two hooks (doc 34 §3.8) ----
-
-    /**
-     * Runs the {@code On Warp Begin/Update/End} entries of {@code kind} whose target-name filter
-     * the window's target matches — Unreal's {@code OnWarpBegin/Update/End} on the notify, delivered
-     * here by the mover's warping ({@code TreeWarpScripts}). Empty filter hears every window.
-     */
-    public void fireWarp(EsMotionWarpingNodes.WarpEventKind kind, com.lowdragmc.entitystudio.core.warp.WarpWindow window) {
-        EsScriptRunner active = runner;
-        if (active == null || onWarp.isEmpty() || !isActive()) {
-            return;
-        }
-        EsMotionWarpingNodes.WarpEvent event = new EsMotionWarpingNodes.WarpEvent(kind, window);
-        List<NodeModel> wanted = null;
-        for (NodeModel node : onWarp) {
-            EsMotionWarpingNodes.WarpEntry entry = node instanceof ICustomNodeModel custom
-                    && custom.getNode() instanceof EsMotionWarpingNodes.WarpEntry found ? found : null;
-            if (entry == null || entry.kind() != kind) {
-                continue;
-            }
-            String filter = entry.filter();
-            if (filter.isEmpty() || filter.equals(event.targetName())) {
-                if (wanted == null) {
-                    wanted = new ArrayList<>(2);
-                }
-                wanted.add(node);
-            }
-        }
-        if (wanted != null) {
-            active.execute(context(0f, event), wanted);
-        }
-    }
-
-    /**
-     * A script root motion window's tick — Unreal's {@code BP_ProcessRootMotion}: runs the
-     * {@code On Root Motion} entries of {@code event} with the travel on their pins, and takes back
-     * what a {@code Set Root Motion} downstream wrote.
-     *
-     * @return whether any entry of that event ran — the travel is left as it was when none did, or
-     *         when the graph never reached {@code Set Root Motion}
-     */
-    public boolean processRootMotion(String event, com.lowdragmc.entitystudio.core.warp.WarpContext ctx, float[] delta) {
-        EsScriptRunner active = runner;
-        if (active == null || onRootMotion.isEmpty() || !isActive() || event == null || event.isEmpty()) {
-            return false;
-        }
-        List<NodeModel> wanted = entriesFor(onRootMotion, event);
-        if (wanted == null) {
-            return false;
-        }
-        EsMotionWarpingNodes.RootMotionCall call = new EsMotionWarpingNodes.RootMotionCall(event, ctx, delta);
-        active.execute(context(ctx.dt, call), wanted);
-        if (call.answered) {
-            delta[0] = call.result.x;
-            delta[1] = call.result.y;
-            delta[2] = call.result.z;
-            ctx.yawDeltaDeg = call.resultYawDeg;
-        }
-        return true;
-    }
-
-    /**
-     * A script switch-off condition's question — Unreal's {@code BP_Check}: runs the
-     * {@code On Warp Condition} entries of {@code event}; it holds when one reached
-     * {@code Set Warp Condition} with true.
-     */
-    public boolean checkWarpCondition(String event, com.lowdragmc.entitystudio.core.warp.ConditionContext ctx) {
-        EsScriptRunner active = runner;
-        if (active == null || onWarpCondition.isEmpty() || !isActive() || event == null || event.isEmpty()) {
-            return false;
-        }
-        List<NodeModel> wanted = entriesFor(onWarpCondition, event);
-        if (wanted == null) {
-            return false;
-        }
-        EsMotionWarpingNodes.ConditionCall call = new EsMotionWarpingNodes.ConditionCall(event, ctx);
-        active.execute(context(0f, call), wanted);
-        return call.answered && call.holds;
-    }
-
-    /** The entries whose event option is {@code event}; null when none. */
-    @Nullable
-    private static List<NodeModel> entriesFor(List<NodeModel> entries, String event) {
-        List<NodeModel> wanted = null;
-        for (NodeModel node : entries) {
-            EsMotionWarpingNodes.EventEntry entry = node instanceof ICustomNodeModel custom
-                    && custom.getNode() instanceof EsMotionWarpingNodes.EventEntry found ? found : null;
-            if (entry != null && event.equals(entry.event())) {
-                if (wanted == null) {
-                    wanted = new ArrayList<>(2);
-                }
-                wanted.add(node);
-            }
-        }
-        return wanted;
-    }
-
     @Override
-    public void onMontageStarted(MontageInstance instance) {
-        fireMontage(EsMontageNodes.Kind.STARTED, instance.montage(), instance.assetRef(), instance.instanceId(),
-                false, "", false, "");
-    }
-
-    @Override
-    public void onMontageBlendingOut(MontageInstance instance,
-                                     boolean interrupted) {
-        fireMontage(EsMontageNodes.Kind.BLENDING_OUT, instance.montage(), instance.assetRef(), instance.instanceId(),
-                interrupted, "", false, "");
-    }
-
-    @Override
-    public void onMontageBlendedIn(MontageInstance instance) {
-        fireMontage(EsMontageNodes.Kind.BLENDED_IN, instance.montage(), instance.assetRef(), instance.instanceId(),
-                false, "", false, "");
-    }
-
-    @Override
-    public void onMontageEnded(Montage montage, String assetRef, int instanceId,
-                               boolean interrupted) {
-        fireMontage(EsMontageNodes.Kind.ENDED, montage, assetRef, instanceId, interrupted, "", false, "");
-    }
-
-    @Override
-    public void onMontageSectionChanged(MontageInstance instance,
-                                        String section, boolean looped) {
-        fireMontage(EsMontageNodes.Kind.SECTION_CHANGED, instance.montage(), instance.assetRef(),
-                instance.instanceId(), false, section, looped, "");
-    }
-
-    @Override
-    public void onMontageNotifyBegin(int instanceId, String notifyName,
-                                     NotifyFire fire) {
-        MontageInstance instance = playingInstance(instanceId);
-        fireMontage(EsMontageNodes.Kind.NOTIFY_BEGIN, instance == null ? null : instance.montage(),
-                instance == null ? "" : instance.assetRef(), instanceId, false, "", false, notifyName);
-    }
-
-    @Override
-    public void onMontageNotifyEnd(int instanceId, String notifyName,
-                                   NotifyFire fire) {
-        MontageInstance instance = playingInstance(instanceId);
-        fireMontage(EsMontageNodes.Kind.NOTIFY_END, instance == null ? null : instance.montage(),
-                instance == null ? "" : instance.assetRef(), instanceId, false, "", false, notifyName);
+    public void onBeginPlay() {
+        if (runsHere()) {
+            runner();
+            beginNow();
+        }
     }
 
     /**
-     * The instance a notify came from, so an entry can be limited to one montage as well as to one
-     * notify name.
-     *
-     * <p>⚠️ Null would mean the delivery does not know its montage, under which every filter but
-     * "any" refuses and the entry does not run — the shape of a damage window that opens and never
-     * closes. A review round argued that a window closed <i>by its montage ending</i> lands there,
-     * since {@code advance} drops the instance before the queue it filled is drained. It does not:
-     * every delivery reachable from a test still finds its instance, including a window left open
-     * when the play ended (asserted in {@code aWindowClosedByTheMontageEndingStillReachesItsEntry}).
-     * A one-frame retention was written for it and reverted — it could not have helped anyway, since
-     * the deliveries that would arrive after removal arrive a frame later still.
+     * Subscribes, then {@code Begin Play} if it is owed, then what was already under way. Subscribing first:
+     * a {@code Play Montage} in {@code Begin Play} fires started on the spot, and a listener attached afterwards
+     * would miss it.
      */
-    @Nullable
-    private MontageInstance playingInstance(int instanceId) {
-        MontagePlayer player = montagesListenedTo;
-        return player == null ? null : player.instance(instanceId);
+    private void beginNow() {
+        events.refresh(owner);
+        beginIfDue();
+        events.tellOwed();
     }
 
     // ---- the Play Montage node's latent pins (doc 24 §12.8): Unreal's PlayMontageCallbackProxy ----
@@ -1256,6 +831,11 @@ public class ScriptComponent extends ESComponent
                 && custom.getNode() instanceof EsLatentNodes.CustomEventEntry event ? event.params() : List.of();
     }
 
+    @Override
+    public BoundEvents boundEvents() {
+        return boundEvents;
+    }
+
     /** The graph is going: whatever its latent nodes were waiting for is off. */
     private void forgetLatentTimers() {
         ESTimers timers = timers();
@@ -1267,292 +847,7 @@ public class ScriptComponent extends ESComponent
         latentTimers.clear();
     }
 
-    /**
-     * Runs the entries of that kind whose filter accepts the subject — the montage's name, or the
-     * notify's for the two notify kinds. A fresh list per event rather than {@link #live}: a
-     * {@code Play Montage} inside a run fires {@code started} at once, from inside that run.
-     */
-    private void fireMontage(EsMontageNodes.Kind kind, @Nullable Montage montage, String assetRef, int instanceId,
-                             boolean interrupted, String section, boolean looped, String notify) {
-        List<NodeModel> entries = montageEntries.get(kind);
-        EsScriptRunner active = runner;
-        if (entries == null || entries.isEmpty() || active == null) {
-            return;
-        }
-        boolean isNotify = kind == EsMontageNodes.Kind.NOTIFY_BEGIN || kind == EsMontageNodes.Kind.NOTIFY_END;
-        List<NodeModel> wanted = null;
-        for (NodeModel node : entries) {
-            EsMontageNodes.MontageEntry entry = node instanceof ICustomNodeModel custom
-                    && custom.getNode() instanceof EsMontageNodes.MontageEntry found ? found : null;
-            if (entry == null) {
-                continue;
-            }
-            // A notify entry's own filter is the notify's NAME — the one thing it is limited to that
-            // is not a montage — and its montage option narrows that to one montage or one tag. Every
-            // other kind has only the montage filter.
-            boolean matches = isNotify
-                    ? (entry.filter().isEmpty() || entry.filter().equals(notify))
-                            && MontageFilter.accepts(entry.montageFilter(), montage, assetRef)
-                    : MontageFilter.accepts(entry.filter(), montage, assetRef);
-            if (matches) {
-                // allocated only for an event something is actually listening for
-                if (wanted == null) {
-                    wanted = new ArrayList<>(2);
-                }
-                wanted.add(node);
-            }
-        }
-        if (wanted != null) {
-            active.execute(context(0f, new EsMontageNodes.MontageEvent(kind,
-                    montage == null ? "" : montage.name(), assetRef, instanceId, interrupted,
-                    section, looped, notify)), wanted);
-        }
-    }
-
-    // ---- the body's events (doc 41 §6.6): an entry node IS a subscription ----
-
-    /**
-     * <b>Subscribes the event entries to the entity this tree rides</b> — its {@link
-     * com.lowdragmc.entitystudio.runtime.collision.Body} delegates, which every tree it wears and a
-     * plain Minecraft mob have alike. Only the entries the script has; re-done when the script or the
-     * entity changes, and dropped when the component switches off.
-     *
-     * <p>⚠️ On the <b>entity</b>, not the tree, so a hit dealt by a window on the character's other
-     * mount, or damage arriving while this script sits on a weapon prefab, is heard the same way —
-     * Unreal's actor events are the actor's, whichever component it was.
-     */
-    private void listenForBody() {
-        PrefabInstance tree = owner == null ? null : owner.tree();
-        net.minecraft.world.entity.Entity host = tree == null ? null : tree.host();
-        boolean wants = !onHit.isEmpty() || !onTakeHit.isEmpty() || !onOverlapBegin.isEmpty()
-                || !onOverlapEnd.isEmpty() || !onActorOverlapBegin.isEmpty() || !onActorOverlapEnd.isEmpty()
-                || !onDamaged.isEmpty() || !onDamageIncoming.isEmpty() || !onPointDamage.isEmpty()
-                || !onRadialDamage.isEmpty() || !onInstigatedAnyDamage.isEmpty();
-        net.minecraft.world.entity.Entity target = wants ? host : null;
-        if (target == bodyListenedTo && bodyListenEpoch == runnerEpoch) {
-            return;
-        }
-        stopListeningForBody();
-        bodyListenEpoch = runnerEpoch;
-        if (target == null) {
-            return;
-        }
-        bodyListenedTo = target;
-        // ⚠️ Each handler reads its entries only after the runner has resolved: a save that lands
-        // between two events rebuilds the runner inside the first one's runner(), and a list read
-        // before that is the old graph's nodes run on the new runner
-        var body = com.lowdragmc.entitystudio.runtime.collision.Body.of(target);
-        if (!onHit.isEmpty()) {
-            bodySubscriptions.add(body.onHit(hit -> runHitEntries(() -> onHit, hit)));
-        }
-        if (!onTakeHit.isEmpty()) {
-            bodySubscriptions.add(body.onTakeHit(hit -> runHitEntries(() -> onTakeHit, hit)));
-        }
-        if (!onOverlapBegin.isEmpty()) {
-            bodySubscriptions.add(body.onComponentBeginOverlap(overlap -> runOverlapEntries(() -> onOverlapBegin, overlap)));
-        }
-        if (!onOverlapEnd.isEmpty()) {
-            bodySubscriptions.add(body.onComponentEndOverlap(overlap -> {
-                if (!forgiveOwed(overlap)) {
-                    runOverlapEntries(() -> onOverlapEnd, overlap);
-                }
-            }));
-        }
-        if (!onActorOverlapBegin.isEmpty()) {
-            bodySubscriptions.add(body.onBeginOverlap(overlap -> runEntries(() -> onActorOverlapBegin, overlap)));
-        }
-        if (!onActorOverlapEnd.isEmpty()) {
-            bodySubscriptions.add(body.onEndOverlap(overlap -> {
-                if (!forgiveOwed(overlap)) {
-                    runEntries(() -> onActorOverlapEnd, overlap);
-                }
-            }));
-        }
-        if (!onDamageIncoming.isEmpty()) {
-            bodySubscriptions.add(body.onDamageIncoming(incoming -> runEntries(() -> onDamageIncoming, incoming)));
-        }
-        if (!onPointDamage.isEmpty()) {
-            bodySubscriptions.add(body.onPointDamage(info -> runEntries(() -> onPointDamage, info)));
-        }
-        if (!onRadialDamage.isEmpty()) {
-            bodySubscriptions.add(body.onRadialDamage(info -> runEntries(() -> onRadialDamage, info)));
-        }
-        if (!onDamaged.isEmpty()) {
-            bodySubscriptions.add(body.onAnyDamage(info -> runEntries(() -> onDamaged, info)));
-        }
-        if (!onInstigatedAnyDamage.isEmpty()) {
-            bodySubscriptions.add(body.onInstigatedAnyDamage(info -> runEntries(() -> onInstigatedAnyDamage, info)));
-        }
-        owedBegins = openOverlaps(target);
-    }
-
-    private void stopListeningForBody() {
-        for (var subscription : bodySubscriptions) {
-            subscription.close();
-        }
-        bodySubscriptions.clear();
-        bodyListenedTo = null;
-        bodyListenEpoch = -1;
-        owedBegins = List.of();
-    }
-
-    /**
-     * <b>What was already overlapping when the entries subscribed</b> — Unreal's
-     * {@code UpdateInitialOverlaps}, which tells a freshly spawned actor what it is already touching
-     * once its {@code BeginPlay} has run ({@code Actor.cpp:4801}). Without it a script that starts
-     * inside a trigger — its entity spawned there, or the script saved over while it stood in one —
-     * hears the end of something it never heard begin.
-     */
-    private List<com.lowdragmc.entitystudio.runtime.collision.Overlap> openOverlaps(
-            net.minecraft.world.entity.Entity host) {
-        List<com.lowdragmc.entitystudio.runtime.collision.Overlap> open = new ArrayList<>(0);
-        if (!onActorOverlapBegin.isEmpty()) {
-            for (var other : com.lowdragmc.entitystudio.runtime.collision.Body.of(host).overlappingEntities()) {
-                open.add(new com.lowdragmc.entitystudio.runtime.collision.Overlap(null, host, other, null));
-            }
-        }
-        PrefabInstance tree = owner == null ? null : owner.tree();
-        if (!onOverlapBegin.isEmpty() && tree != null) {
-            for (var volume : tree.root().getComponentsInChildren(
-                    com.lowdragmc.entitystudio.runtime.collision.ColliderComponent.class, new ArrayList<>(2))) {
-                open.addAll(volume.openOverlaps());
-            }
-        }
-        return open.isEmpty() ? List.of() : open;
-    }
-
-    /**
-     * Whether {@code ended} is a Begin still owed — then it is struck off and its End is not told
-     * either: the entries never heard it begin (Begin Play switched the trigger off, say), and an End
-     * of nothing takes a count below zero. Unreal has no such case: nothing overlaps before BeginPlay.
-     */
-    private boolean forgiveOwed(com.lowdragmc.entitystudio.runtime.collision.Overlap ended) {
-        int owed = owedBegins.indexOf(ended);
-        if (owed < 0) {
-            return false;
-        }
-        var left = new ArrayList<>(owedBegins);
-        left.remove(owed);
-        owedBegins = left.isEmpty() ? List.of() : left;
-        return true;
-    }
-
-    /** Tells the entries what was already open when they subscribed — after Begin Play, and only what still is. */
-    private void tellOwedBegins() {
-        if (owedBegins.isEmpty()) {
-            return;
-        }
-        var owed = owedBegins;
-        owedBegins = List.of();
-        for (var overlap : owed) {
-            if (overlap.entityLevel()) {
-                if (com.lowdragmc.entitystudio.runtime.collision.Body.of(overlap.self()).isOverlapping(overlap.other())) {
-                    runEntries(() -> onActorOverlapBegin, overlap);
-                }
-            } else if (overlap.volume() != null && overlap.volume().holds(overlap)) {
-                runOverlapEntries(() -> onOverlapBegin, overlap);
-            }
-        }
-    }
-
-    /**
-     * <b>An attack of this entity's hit something</b> (doc 32 §3.4), or somebody's attack hit it: the
-     * entries whose window filter accepts it run, with the {@link com.lowdragmc.entitystudio.runtime.combat.Hit}
-     * as what their nodes reach.
-     *
-     * <p>Called on <b>both sides</b> — the window sweeps on each of them — so the hit's own
-     * {@code authority} pin is what a graph gates damage on. A switched-off script hears nothing,
-     * the same gate the tick and the montage events have.
-     */
-    private void runHitEntries(java.util.function.Supplier<List<NodeModel>> which,
-                               com.lowdragmc.entitystudio.runtime.combat.Hit hit) {
-        EsScriptRunner active = runner();
-        List<NodeModel> entries = which.get();
-        if (active == null || entries.isEmpty() || !isActive()) {
-            return;
-        }
-        // a fresh list per hit rather than `live`: a graph answering a hit may fire something that
-        // produces another hit (a riposte, a chain), from inside this run
-        List<NodeModel> wanted = new ArrayList<>(entries.size());
-        for (NodeModel node : entries) {
-            String filter = node instanceof ICustomNodeModel custom
-                    && custom.getNode() instanceof EsCombatNodes.HitEntry entry ? entry.filter() : "";
-            if (filter.isEmpty() || filter.equals(hit.window())) {
-                wanted.add(node);
-            }
-        }
-        if (!wanted.isEmpty()) {
-            active.execute(context(0f, hit), wanted);
-        }
-    }
-
-    /**
-     * <b>The mover on this tree was stopped by something</b>: the {@code On Movement Impact}
-     * entries run, with the impact as what their pins read.
-     *
-     * <p>Raised by whichever machine simulated the tick and never during a correction's replay —
-     * {@code MovementComponent.announceImpact} says why. So unlike {@code On Hit}, a graph here
-     * does <b>not</b> have to gate on authority to avoid double-counting; it has to gate only if
-     * what it does is the server's to do.
-     */
-    @Override
-    public void onMovementImpact(
-            com.lowdragmc.entitystudio.runtime.movement.MovementImpact impact) {
-        EsScriptRunner active = runner();
-        if (active == null || onImpact.isEmpty() || !isActive()) {
-            return;
-        }
-        active.execute(context(0f, impact), onImpact);
-    }
-
-    /**
-     * <b>One of this tree's volumes started or stopped overlapping something</b>: the entries whose
-     * volume filter names it run. The entity's volume-level delegate hears every volume it carries,
-     * so the ones on its other mounts are left to those mounts' scripts — "every volume on this
-     * body" is this tree's, as it always was.
-     *
-     * <p>⚠️ Both sides, like hits: colliders are placed on the client too.
-     */
-    private void runOverlapEntries(java.util.function.Supplier<List<NodeModel>> which,
-                                   com.lowdragmc.entitystudio.runtime.collision.Overlap overlap) {
-        var volume = overlap.volume();
-        // the volume's tree, not its object's: an attack window's Shape is on this tree and has no object
-        if (volume == null || owner == null || volume.tree() != owner.tree()) {
-            return;
-        }
-        EsScriptRunner active = runner();
-        List<NodeModel> entries = which.get();
-        if (active == null || entries.isEmpty() || !isActive()) {
-            return;
-        }
-        String name = EsCollisionNodes.volumeName(volume);
-        // a fresh list per event, for the reason hits state: a graph answering one may produce
-        // another from inside this run
-        List<NodeModel> wanted = new ArrayList<>(entries.size());
-        for (NodeModel node : entries) {
-            String filter = node instanceof ICustomNodeModel custom
-                    && custom.getNode() instanceof EsCollisionNodes.OverlapEntry entry ? entry.filter() : "";
-            if (filter.isEmpty() || filter.equals(name)) {
-                wanted.add(node);
-            }
-        }
-        if (!wanted.isEmpty()) {
-            active.execute(context(0f, overlap), wanted);
-        }
-    }
-
-    /** Runs a set of entries with {@code extra} as the run's payload. */
-    private void runEntries(java.util.function.Supplier<List<NodeModel>> which, Object extra) {
-        EsScriptRunner active = runner();
-        List<NodeModel> entries = which.get();
-        if (active == null || entries.isEmpty() || !isActive()) {
-            return;
-        }
-        // a copy per event, for the reason hits state: answering one may produce another
-        active.execute(context(0f, extra), new ArrayList<>(entries));
-    }
-
-    /** Only from {@link #updateTick}, which has already asked {@link #runsHere}. */
+    /** Only from {@link #beginNow}, whose callers have already asked {@link #runsHere}. */
     private void beginIfDue() {
         if (begun) {
             return;
@@ -1568,49 +863,13 @@ public class ScriptComponent extends ESComponent
     }
 
     /**
-     * Whether this copy runs lifecycle and tick entries: a tree on an entity, not a document.
-     * Every copy of an entity runs them — the server's, the driver's and every watcher's — as an
+     * Whether this copy runs its script: a tree in the world — on an entity, or placed by itself — not a
+     * document. Every copy of an entity runs it — the server's, the driver's and every watcher's — as an
      * actor blueprint does on every machine that has the actor.
      */
     private boolean runsHere() {
         PrefabInstance tree = owner == null ? null : owner.tree();
-        return tree != null && !tree.isEditor() && tree.host() != null;
-    }
-
-    // ---- input, driven by PlayerInputComponent ----
-
-    /**
-     * Runs every {@code Input Action} entry whose action did something this frame, with
-     * {@code host} as what the nodes reach. Returns whether anything ran, so the caller knows
-     * whether a control rotation could have been asked for.
-     */
-    public boolean runInput(ScriptInputHost host, float deltaSeconds) {
-        EsScriptRunner active = runner();
-        // a switched-off script hears nothing: the input component fans out to every script on the
-        // tree, so the gate is here, beside the one on the tick and on the montage events
-        if (active == null || input.isEmpty() || !isActive()) {
-            return false;
-        }
-        live.clear();
-        ActionSource actions = ActionSource.Holder.get();
-        for (int i = 0; i < input.size(); i++) {
-            InputEntry entry = input.get(i);
-            if (actions.state(entry.actionId()).event() != TriggerEvent.NONE) {
-                live.add(entry.node());
-            }
-        }
-        if (live.isEmpty()) {
-            return false;
-        }
-        active.execute(context(deltaSeconds, host), live);
-        return true;
-    }
-
-    /** Whether the script has any {@code Input Action} entry — what makes a body steerable. */
-    public boolean hasInputEntries() {
-        // a switched-off script does not claim the body either: the input component asks this to
-        // decide whether to author a request at all, and "deaf but steering" would be a stop
-        return isActive() && runner() != null && !input.isEmpty();
+        return tree != null && !tree.isEditor() && (tree.host() != null || tree.isPlaced());
     }
 
     private ScriptContext context(float deltaSeconds, @Nullable Object extra) {
@@ -1763,31 +1022,8 @@ public class ScriptComponent extends ESComponent
             beginPlay = List.of();
             endPlay = List.of();
             tick = List.of();
-            input = List.of();
-            montageEntries = Map.of();
-            listenEpoch = -1;
             customEvents = Map.of();
-            onHit = List.of();
-            onTakeHit = List.of();
-            onImpact = List.of();
-            onOverlapBegin = List.of();
-            onOverlapEnd = List.of();
-            onActorOverlapBegin = List.of();
-            onActorOverlapEnd = List.of();
-            onDamaged = List.of();
-            onDamageIncoming = List.of();
-            onPointDamage = List.of();
-            onRadialDamage = List.of();
-            onInstigatedAnyDamage = List.of();
-            onTagChanged = List.of();
-            tagListenEpoch = -1;
-            onMoverTagAdded = List.of();
-            onMoverTagRemoved = List.of();
-            moverTagResolved = false;
-            onWarp = List.of();
-            onRootMotion = List.of();
-            onWarpCondition = List.of();
-            reticleEntries = Map.of();
+            events.index(null);
             rpcSchema = ESRpcSchema.empty();
             noteRpcTableChanged(hadRpcs);
             return;
@@ -1798,82 +1034,18 @@ public class ScriptComponent extends ESComponent
         beginPlay = graph.entriesOf(EsScriptNodes.BeginPlay.class);
         endPlay = graph.entriesOf(EsScriptNodes.EndPlay.class);
         tick = graph.entriesOf(EsScriptNodes.Tick.class);
-        Map<String, List<NodeModel>> events = new HashMap<>();
+        Map<String, List<NodeModel>> named = new HashMap<>();
         for (NodeModel node : graph.entriesOf(EsLatentNodes.CustomEvent.class)) {
             if (node instanceof ICustomNodeModel custom
                     && custom.getNode() instanceof EsLatentNodes.CustomEvent event
                     && !event.eventName().isEmpty()) {
-                events.computeIfAbsent(event.eventName(), k -> new ArrayList<>()).add(node);
+                named.computeIfAbsent(event.eventName(), k -> new ArrayList<>()).add(node);
             }
         }
-        customEvents = events.isEmpty() ? Map.of() : events;
-        onHit = graph.entriesOf(EsCombatNodes.OnHit.class);
-        onTakeHit = graph.entriesOf(EsCombatNodes.OnTakeHit.class);
-        onImpact = graph.entriesOf(EsMovementNodes.OnMovementImpact.class);
-        onOverlapBegin = graph.entriesOf(EsCollisionNodes.OnOverlapBegin.class);
-        onOverlapEnd = graph.entriesOf(EsCollisionNodes.OnOverlapEnd.class);
-        onActorOverlapBegin = graph.entriesOf(EsCollisionNodes.OnActorBeginOverlap.class);
-        onActorOverlapEnd = graph.entriesOf(EsCollisionNodes.OnActorEndOverlap.class);
-        onDamaged = graph.entriesOf(EsCombatNodes.OnDamaged.class);
-        onDamageIncoming = graph.entriesOf(EsCombatNodes.OnDamageIncoming.class);
-        onPointDamage = graph.entriesOf(EsCombatNodes.OnPointDamage.class);
-        onRadialDamage = graph.entriesOf(EsCombatNodes.OnRadialDamage.class);
-        onInstigatedAnyDamage = graph.entriesOf(EsCombatNodes.OnInstigatedAnyDamage.class);
-        onTagChanged = graph.entriesOf(EsTagNodes.OnTagChanged.class);
-        // same memo, same reason as listenEpoch below: re-indexing is not a shape change
-        tagListenEpoch = -1;
-        onMoverTagAdded = graph.entriesOf(EsMoverTagNodes.OnMoverTagAdded.class);
-        onMoverTagRemoved = graph.entriesOf(EsMoverTagNodes.OnMoverTagRemoved.class);
-        moverTagResolved = false;
-        List<NodeModel> warp = new ArrayList<>(graph.entriesOf(EsMotionWarpingNodes.OnWarpBegin.class));
-        warp.addAll(graph.entriesOf(EsMotionWarpingNodes.OnWarpUpdate.class));
-        warp.addAll(graph.entriesOf(EsMotionWarpingNodes.OnWarpEnd.class));
-        onWarp = warp.isEmpty() ? List.of() : warp;
-        onRootMotion = graph.entriesOf(EsMotionWarpingNodes.OnRootMotion.class);
-        onWarpCondition = graph.entriesOf(EsMotionWarpingNodes.OnWarpCondition.class);
-        Map<WorldReticle.EventKind, List<NodeModel>> reticle = new EnumMap<>(WorldReticle.EventKind.class);
-        putReticle(reticle, graph, WorldReticle.EventKind.VALID_TARGET_CHANGED, EsReticleNodes.OnValidTargetChanged.class);
-        putReticle(reticle, graph, WorldReticle.EventKind.TARGETING_AN_ACTOR, EsReticleNodes.OnTargetingAnActor.class);
-        putReticle(reticle, graph, WorldReticle.EventKind.PARAMETERS_INITIALIZED, EsReticleNodes.OnParametersInitialized.class);
-        putReticle(reticle, graph, WorldReticle.EventKind.MATERIAL_PARAM_FLOAT, EsReticleNodes.OnMaterialParamFloat.class);
-        putReticle(reticle, graph, WorldReticle.EventKind.MATERIAL_PARAM_VECTOR, EsReticleNodes.OnMaterialParamVector.class);
-        reticleEntries = reticle.isEmpty() ? Map.of() : reticle;
-        Map<EsMontageNodes.Kind, List<NodeModel>> montage = new EnumMap<>(EsMontageNodes.Kind.class);
-        putEntries(montage, graph, EsMontageNodes.Kind.STARTED, EsMontageNodes.OnMontageStarted.class);
-        putEntries(montage, graph, EsMontageNodes.Kind.BLENDING_OUT, EsMontageNodes.OnMontageBlendingOut.class);
-        putEntries(montage, graph, EsMontageNodes.Kind.BLENDED_IN, EsMontageNodes.OnMontageBlendedIn.class);
-        putEntries(montage, graph, EsMontageNodes.Kind.ENDED, EsMontageNodes.OnMontageEnded.class);
-        putEntries(montage, graph, EsMontageNodes.Kind.SECTION_CHANGED, EsMontageNodes.OnMontageSectionChanged.class);
-        putEntries(montage, graph, EsMontageNodes.Kind.NOTIFY_BEGIN, EsMontageNodes.OnMontageNotifyBegin.class);
-        putEntries(montage, graph, EsMontageNodes.Kind.NOTIFY_END, EsMontageNodes.OnMontageNotifyEnd.class);
-        montageEntries = montage.isEmpty() ? Map.of() : montage;
-        // ⚠️ The subscription is memoised on the tree's shape, and re-indexing is not a shape change
-        // — the script asset was saved over, or the component was pointed at another one. Without
-        // this a script whose last montage entry has just been deleted stays registered on the
-        // player for good, which is the leak the compare below exists to avoid.
-        listenEpoch = -1;
-        // An entry naming no action is kept out: it would be asked about the empty id every frame,
-        // and a silent action never fires. An author who has dropped the node in and not yet picked
-        // an action has exactly that node.
-        List<InputEntry> found = new ArrayList<>();
-        for (NodeModel node : graph.entriesOf(EsInputNodes.InputActionEvent.class)) {
-            if (node instanceof ICustomNodeModel custom
-                    && custom.getNode() instanceof EsInputNodes.InputActionEvent event
-                    && !event.actionId().isEmpty()) {
-                found.add(new InputEntry(node, event.actionId()));
-            }
-        }
-        input = List.copyOf(found);
-    }
-
-    /** Only kinds with an entry go in, so an empty map means "nothing to listen for". */
-    private static void putEntries(Map<EsMontageNodes.Kind, List<NodeModel>> into, EsScriptGraph graph,
-                                   EsMontageNodes.Kind kind,
-                                   Class<? extends com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node> type) {
-        List<NodeModel> found = graph.entriesOf(type);
-        if (!found.isEmpty()) {
-            into.put(kind, found);
-        }
+        customEvents = named.isEmpty() ? Map.of() : named;
+        // ⚠️ Indexing lets go of what the previous graph subscribed to — re-indexing is not a shape change,
+        // and a graph whose last entry of an event was just deleted must not stay subscribed to it
+        events.index(graph);
     }
 
     /**

@@ -55,6 +55,7 @@ HIT_EVENTS = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/HitEvents.
 DAMAGE_EVENTS = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/DamageEvents.java"
 COMBAT_NODES = "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsCombatNodes.java"
 SCRIPT_COMPONENT = "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java"
+BINDINGS = "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptEventBindings.java"
 #: doc 41 §17.7 — the finishing round.
 COLLISION_WORLD = "src/main/java/com/lowdragmc/entitystudio/runtime/collision/CollisionWorld.java"
 LEVEL_SWEEP = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/LevelSweepQuery.java"
@@ -619,29 +620,31 @@ GAMETEST_MUTATIONS = [
 
     # ---- C2: script entries are subscriptions ----
     ("C2: a script's event entries never subscribe",
-     SCRIPT_COMPONENT,
-     "        listenForMoverTags();\n        listenForBody();\n",
-     "        listenForMoverTags();\n"),
+     BINDINGS,
+     "                kept.add(new Bound(group, source, group.event().listenUnchecked(source, group.key().narrowing(),\n"
+     "                        payload -> dispatch(group, source, payload))));\n",
+     ""),
     ("C2: a script re-subscribing keeps what it subscribed before, so a save doubles every event",
-     SCRIPT_COMPONENT,
-     "        stopListeningForBody();\n        bodyListenEpoch = runnerEpoch;",
-     "        bodyListenEpoch = runnerEpoch;"),
+     BINDINGS,
+     "        for (Bound one : bound) {\n            one.subscription().close();\n        }\n",
+     ""),
     ("C2: a switched-off script stays subscribed",
      SCRIPT_COMPONENT,
-     "        stopListeningForMoverTags();\n        stopListeningForBody();\n",
-     "        stopListeningForMoverTags();\n"),
+     "        events.unbind();\n        retireRunner();\n",
+     "        retireRunner();\n"),
     ("C2: a script starting inside a trigger is never told it is",
      SCRIPT_COMPONENT,
-     "        owedBegins = openOverlaps(target);\n",
-     ""),
+     "        beginIfDue();\n        events.tellOwed();\n",
+     "        beginIfDue();\n"),
+
+    ("C2: the tree changing shape subscribes every source afresh, so an open overlap is told again",
+     BINDINGS,
+     "                if (had != null) {\n                    kept.add(had);\n                    continue;\n                }\n",
+     "                if (had != null) {\n                    had.subscription().close();\n                }\n"),
     ("C2: an entry list read before the runner resolves runs the old graph after a save",
-     SCRIPT_COMPONENT,
-     "    private void runEntries(java.util.function.Supplier<List<NodeModel>> which, Object extra) {\n"
-     "        EsScriptRunner active = runner();\n"
-     "        List<NodeModel> entries = which.get();\n",
-     "    private void runEntries(java.util.function.Supplier<List<NodeModel>> which, Object extra) {\n"
-     "        List<NodeModel> entries = which.get();\n"
-     "        EsScriptRunner active = runner();\n"),
+     BINDINGS,
+     "        int indexed = generation;\n        host.resolve();\n",
+     "        int indexed = generation;\n"),
 
     # ---- doc 41 §17.7: the round that finished the collider framework (2026-09-25) ----
     ("finish: with no backend a volume still says it is in the world",
@@ -854,13 +857,13 @@ GAMETEST_MUTATIONS = [
      "            ctx.setOutput(\"traceStart\", hit == null ? new Vector3f() : f(hit.traceStart()));",
      "            ctx.setOutput(\"traceStart\", new Vector3f());"),
     ("finish: On Hit and On Take Hit name nobody as the causer",
-     COMBAT_NODES,
-     "        ctx.setOutput(\"causer\", hit == null ? null : hit.causer());",
-     "        ctx.setOutput(\"causer\", null);"),
+     BODY,
+     "                .param(\"causer\", Entity.class, \"es.event.param.causer\", Hit::causer)",
+     "                .param(\"causer\", Entity.class, \"es.event.param.causer\", hit -> null)"),
     ("finish: On Hit and On Take Hit call every hit vanilla's",
-     COMBAT_NODES,
-     "        ctx.setOutput(\"vanilla\", hit != null && hit.vanilla());",
-     "        ctx.setOutput(\"vanilla\", true);"),
+     BODY,
+     "                .param(\"vanilla\", Boolean.class, \"es.event.param.vanilla\", Hit::vanilla)",
+     "                .param(\"vanilla\", Boolean.class, \"es.event.param.vanilla\", hit -> true)"),
     ("finish: a volume rides no joint, whatever its object is bound to",
      COLLIDER,
      "            if (object.transform().isBoundToJoint()) {\n                return object.name();",
@@ -913,9 +916,9 @@ GAMETEST_MUTATIONS = [
      "        return carriedOn != null ? !discarded : isActive();",
      "        return carriedOn != null || isActive();"),
     ("review: an overlap ended during Begin Play is told as the end of nothing",
-     SCRIPT_COMPONENT,
-     "                if (!forgiveOwed(overlap)) {\n                    runEntries(() -> onActorOverlapEnd, overlap);",
-     "                if (true) {\n                    runEntries(() -> onActorOverlapEnd, overlap);"),
+     BINDINGS,
+     "        if (forgiveOwed(group.event(), payload)) {\n            return;\n        }\n",
+     ""),
     ("review: a profile set during a borrow does not win over it",
      COLLIDER,
      "        if (writesSwitch && leases > 0) {",
@@ -1108,13 +1111,13 @@ GAMETEST_MUTATIONS = [
      "            ctx.setOutput(\"count\", found.size());\n        }\n    }\n\n    /** <b>Whether one volume is inside another",
      "            ctx.setOutput(\"count\", 0);\n        }\n    }\n\n    /** <b>Whether one volume is inside another"),
     ("review: an overlap entry hands over no Other Comp",
-     COLLISION_NODES,
-     "        ctx.setOutput(\"otherComp\", overlap == null ? null : overlap.otherVolume());",
-     "        ctx.setOutput(\"otherComp\", null);"),
+     COLLIDER,
+     "                .param(\"otherComp\", ESComponent.class, \"es.event.param.other_component\", Overlap::otherVolume);",
+     "                .param(\"otherComp\", ESComponent.class, \"es.event.param.other_component\", overlap -> null);"),
     ("review: an overlap entry hands over no Overlapped Component",
-     COLLISION_NODES,
-     "        ctx.setOutput(\"overlappedComponent\", overlap == null ? null : overlap.volume());",
-     "        ctx.setOutput(\"overlappedComponent\", null);"),
+     COLLIDER,
+     "                .param(\"overlappedComponent\", ESComponent.class, \"es.event.param.overlapped_component\", Overlap::volume)",
+     "                .param(\"overlappedComponent\", ESComponent.class, \"es.event.param.overlapped_component\", overlap -> null)"),
 ]
 
 # Mutations only the MULTI-PROCESS suite can judge: they are about a decision taken on one machine

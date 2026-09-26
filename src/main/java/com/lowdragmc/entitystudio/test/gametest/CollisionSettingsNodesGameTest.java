@@ -213,7 +213,8 @@ public final class CollisionSettingsNodesGameTest {
         GraphAuthoring.wire(model, keptInside, "next", setFrom(model, "compCount", comps, "count", 900, y), "trigger");
 
         y += 450f;
-        NodeModel begin = GraphAuthoring.addNode(model, EsCollisionNodes.OnOverlapBegin.class, new Vector2f(0, y));
+        NodeModel begin = GraphAuthoring.addEvent(model,
+                com.lowdragmc.entitystudio.runtime.collision.ColliderComponent.ON_COMPONENT_BEGIN_OVERLAP, new Vector2f(0, y));
         NodeModel keptOther = setFrom(model, "otherComp", begin, "otherComp", 300, y);
         GraphAuthoring.wire(model, begin, "next", keptOther, "trigger");
         GraphAuthoring.wire(model, keptOther, "next", setFrom(model, "overlapped", begin, "overlappedComponent", 600, y),

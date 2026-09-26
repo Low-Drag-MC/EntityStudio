@@ -48,4 +48,7 @@ public interface LatentHost {
      * script declares no such event.
      */
     boolean callEvent(String name, java.util.Map<String, Object> args);
+
+    /** What the graph bound with {@code Bind Event} — let go with the graph. */
+    BoundEvents boundEvents();
 }

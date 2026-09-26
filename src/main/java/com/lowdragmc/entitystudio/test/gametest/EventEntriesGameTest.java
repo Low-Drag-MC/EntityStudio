@@ -64,11 +64,11 @@ public final class EventEntriesGameTest {
     private static CompoundTag script() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        NodeModel begin = GraphAuthoring.addNode(model, EsCollisionNodes.OnActorBeginOverlap.class, new Vector2f(0, 0));
+        NodeModel begin = GraphAuthoring.addEvent(model, com.lowdragmc.entitystudio.runtime.collision.Body.ON_ACTOR_BEGIN_OVERLAP, new Vector2f(0, 0));
         set(model, "met", begin, "other", 300, 0);
-        NodeModel end = GraphAuthoring.addNode(model, EsCollisionNodes.OnActorEndOverlap.class, new Vector2f(0, 200));
+        NodeModel end = GraphAuthoring.addEvent(model, com.lowdragmc.entitystudio.runtime.collision.Body.ON_ACTOR_END_OVERLAP, new Vector2f(0, 200));
         set(model, "left", end, "other", 300, 200);
-        NodeModel dealt = GraphAuthoring.addNode(model, EsCombatNodes.OnInstigatedAnyDamage.class, new Vector2f(0, 400));
+        NodeModel dealt = GraphAuthoring.addEvent(model, com.lowdragmc.entitystudio.runtime.collision.Body.ON_INSTIGATED_ANY_DAMAGE, new Vector2f(0, 400));
         NodeModel amount = set(model, "dealt", dealt, "amount", 300, 400);
         NodeModel victim = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(600, 400));
         GraphAuthoring.setOption(victim, "varName", "victim");
@@ -356,6 +356,101 @@ public final class EventEntriesGameTest {
         helper.succeed();
     }
 
+    /**
+     * ⭐⭐ <b>The tree changing shape under an open overlap does not tell the script it began again</b> — the
+     * sources are looked for again, and one still there keeps its subscription and what it was already told.
+     *
+     * <p>⚠️ Subscribing everything afresh owed every open overlap once more, and a script counting what it
+     * stands in counted the one it was in twice.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void theTreeChangingShapeDoesNotTellAnOpenOverlapAgain(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        buildFloor(helper);
+        Pig cloud = pig(helper, new BlockPos(4, 2, 4));
+        Pig walker = pig(helper, new BlockPos(11, 2, 11));
+        cloud.setNoAi(true);
+        walker.setNoAi(true);
+        ColliderGameTest.mounted(helper, cloud, volume -> {
+            volume.shape().kind = EsShape.Kind.SPHERE;
+            volume.shape().radius = 1.5f;
+            volume.offset().set(0f, 0f, 0f);
+            volume.setProfile(CollisionProfiles.TRIGGER);
+            volume.setGenerateOverlapEvents(true);
+        });
+        walker.moveTo(cloud.getX(), cloud.getY(), cloud.getZ() + 0.5);
+        for (int i = 0; i < 3; i++) {
+            tick(cloud);
+        }
+        ScriptComponent script = scripted(helper, walker, new AtomicReference<>(countingScript()));
+        assertEq(helper, "told once that it is inside", 1f, begins(script), 1e-4f);
+
+        script.owner().root().addChild(new com.lowdragmc.entitystudio.runtime.prefab.ESObject("Late"));
+        for (int i = 0; i < 3; i++) {
+            tick(cloud);
+            frameThenTick(walker);
+        }
+        assertTrue(helper, "still inside", com.lowdragmc.entitystudio.runtime.collision.Body.of(walker).isOverlapping(cloud));
+        assertEq(helper, "the tree grew under the overlap and it was not told again", 1f, begins(script), 1e-4f);
+        helper.succeed();
+    }
+
+    private static float begins(ScriptComponent script) {
+        return script.runner().variable("begins") instanceof Number n ? n.floatValue() : 0f;
+    }
+
+    /** {@code On Actor Begin Overlap → begins = begins + 1}. */
+    private static CompoundTag countingScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel begin = GraphAuthoring.addEvent(model, com.lowdragmc.entitystudio.runtime.collision.Body.ON_ACTOR_BEGIN_OVERLAP, new Vector2f(0, 0));
+        var begins = (com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase) model.createVariable(
+                "begins", float.class, 0f, com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
+        var read = model.createVariableNode(begins, new Vector2f(0, 200), null, null);
+        NodeModel add = GraphAuthoring.addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode.class, new Vector2f(200, 200));
+        model.createWire(GraphAuthoring.port(add, com.lowdragmc.kilagraph.graph.core.PortIds.in(1), true), read.getOutputPort());
+        GraphAuthoring.setInputConstant(add, com.lowdragmc.kilagraph.graph.core.PortIds.in(2), 1f);
+        NodeModel set = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(400, 0));
+        GraphAuthoring.setOption(set, "varName", "begins");
+        GraphAuthoring.wire(model, add, "out", set, "value");
+        GraphAuthoring.wire(model, begin, "next", set, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * ⭐⭐ <b>Every declared event has its text</b> — its name, its filters', its pins' and its description.
+     * The Event node draws all of it from the declaration, so the language checks that read node classes
+     * never see any of it.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void everyDeclaredEventHasItsText(GameTestHelper helper) {
+        java.util.Set<String> keys = AnimGraphGameTest.langKeys(helper);
+        List<String> missing = new ArrayList<>();
+        for (var event : com.lowdragmc.entitystudio.runtime.event.ESEvents.all()) {
+            need(keys, event.label(), missing);
+            for (var filter : event.filters()) {
+                need(keys, filter.label(), missing);
+            }
+            for (var param : event.params()) {
+                need(keys, param.label(), missing);
+            }
+            need(keys, event.docs() + ".tooltip", missing);
+        }
+        assertTrue(helper, "every event's text is in en_us.json, missing " + missing, missing.isEmpty());
+        helper.succeed();
+    }
+
+    private static void need(java.util.Set<String> keys, String key, List<String> missing) {
+        if (!keys.contains(key) && !missing.contains(key)) {
+            missing.add(key);
+        }
+    }
+
     /** {@code Begin Play → Set Actor Enable Collision(off)}, and the two overlap entries of {@link #script()}. */
     private static CompoundTag leavingScript() {
         EsScriptGraph graph = new EsScriptGraph();
@@ -365,9 +460,9 @@ public final class EventEntriesGameTest {
         NodeModel off = GraphAuthoring.addNode(model, EsCollisionNodes.SetActorEnableCollision.class, new Vector2f(300, 0));
         GraphAuthoring.wire(model, play, "next", off, "trigger");
         GraphAuthoring.setInputConstant(off, "enabled", false);
-        NodeModel begin = GraphAuthoring.addNode(model, EsCollisionNodes.OnActorBeginOverlap.class, new Vector2f(0, 200));
+        NodeModel begin = GraphAuthoring.addEvent(model, com.lowdragmc.entitystudio.runtime.collision.Body.ON_ACTOR_BEGIN_OVERLAP, new Vector2f(0, 200));
         set(model, "met", begin, "other", 300, 200);
-        NodeModel end = GraphAuthoring.addNode(model, EsCollisionNodes.OnActorEndOverlap.class, new Vector2f(0, 400));
+        NodeModel end = GraphAuthoring.addEvent(model, com.lowdragmc.entitystudio.runtime.collision.Body.ON_ACTOR_END_OVERLAP, new Vector2f(0, 400));
         set(model, "left", end, "other", 300, 400);
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -423,7 +518,7 @@ public final class EventEntriesGameTest {
     private static CompoundTag onlyDealt() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        NodeModel dealt = GraphAuthoring.addNode(model, EsCombatNodes.OnInstigatedAnyDamage.class, new Vector2f(0, 0));
+        NodeModel dealt = GraphAuthoring.addEvent(model, com.lowdragmc.entitystudio.runtime.collision.Body.ON_INSTIGATED_ANY_DAMAGE, new Vector2f(0, 0));
         set(model, "dealt", dealt, "amount", 300, 0);
         return model.serializeNBT(Platform.getFrozenRegistry());
     }

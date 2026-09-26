@@ -355,11 +355,6 @@ GAMETEST_MUTATIONS = [
      "wantedTag == null ? filter.isEmpty() : event.tag().matches(wantedTag)",
      "wantedTag == null ? false : event.tag().matches(wantedTag)"),
 
-    ("a script switched off and on again never subscribes again",
-     SCRIPT + "ScriptComponent.java",
-     "        moverTagResolved = false;\n        retireRunner();",
-     "        retireRunner();"),
-
     ("the subscription is memoised on nothing that moves when another mount arrives",
      SCRIPT + "ScriptComponent.java",
      "        if (moverTagResolved && host == moverTagHost && epoch == moverTagListenEpoch",

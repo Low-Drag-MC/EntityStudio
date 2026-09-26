@@ -115,6 +115,13 @@ public final class ESGameTestHelpers {
         return GraphAuthoring.addNode(model, nodeClass, position);
     }
 
+    /** An {@code Event} entry for a declared event — see {@link GraphAuthoring#addEvent}. */
+    public static NodeModel addEvent(CustomGraphModelImpl model,
+                                     com.lowdragmc.entitystudio.runtime.event.ESEvent<?, ?> event,
+                                     org.joml.Vector2f position) {
+        return GraphAuthoring.addEvent(model, event, position);
+    }
+
     /** Set a node option's embedded value and re-define (dynamic ports follow options). */
     public static void setOption(NodeModel node, String optionId, Object value) {
         GraphAuthoring.setOption(node, optionId, value);

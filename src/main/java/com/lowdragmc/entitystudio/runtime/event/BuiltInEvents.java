@@ -1,0 +1,59 @@
+package com.lowdragmc.entitystudio.runtime.event;
+
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.target.WorldReticleComponent;
+import com.lowdragmc.entitystudio.runtime.animation.MontageEvents;
+import com.lowdragmc.entitystudio.runtime.collision.Body;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.warp.WarpEvents;
+
+/** EntityStudio's own events — each declared on the class that raises it, listed here to be registered. */
+final class BuiltInEvents {
+
+    private BuiltInEvents() {
+    }
+
+    static void register() {
+        // the entity — Unreal's actor events
+        ESEvents.register(Body.ON_HIT);
+        ESEvents.register(Body.ON_TAKE_HIT);
+        ESEvents.register(Body.ON_ACTOR_BEGIN_OVERLAP);
+        ESEvents.register(Body.ON_ACTOR_END_OVERLAP);
+        ESEvents.register(Body.ON_DAMAGE_INCOMING);
+        ESEvents.register(Body.ON_POINT_DAMAGE);
+        ESEvents.register(Body.ON_RADIAL_DAMAGE);
+        ESEvents.register(Body.ON_ANY_DAMAGE);
+        ESEvents.register(Body.ON_INSTIGATED_ANY_DAMAGE);
+        // a prefab's volumes
+        ESEvents.register(ColliderComponent.ON_COMPONENT_BEGIN_OVERLAP);
+        ESEvents.register(ColliderComponent.ON_COMPONENT_END_OVERLAP);
+        // montages
+        ESEvents.register(MontageEvents.STARTED);
+        ESEvents.register(MontageEvents.BLENDING_OUT);
+        ESEvents.register(MontageEvents.BLENDED_IN);
+        ESEvents.register(MontageEvents.ENDED);
+        ESEvents.register(MontageEvents.SECTION_CHANGED);
+        ESEvents.register(MontageEvents.NOTIFY_BEGIN);
+        ESEvents.register(MontageEvents.NOTIFY_END);
+        // the ability system
+        ESEvents.register(AbilitySystemComponent.ON_TAG_CHANGED);
+        // the mover
+        ESEvents.register(MovementComponent.ON_GAMEPLAY_TAG_ADDED);
+        ESEvents.register(MovementComponent.ON_GAMEPLAY_TAG_REMOVED);
+        ESEvents.register(MovementComponent.ON_MOVEMENT_IMPACT);
+        ESEvents.register(WarpEvents.ON_WARP_BEGIN);
+        ESEvents.register(WarpEvents.ON_WARP_UPDATE);
+        ESEvents.register(WarpEvents.ON_WARP_END);
+        ESEvents.register(WarpEvents.ON_ROOT_MOTION);
+        ESEvents.register(WarpEvents.ON_WARP_CONDITION);
+        // ⚠️ Not PlayerInputComponent.ON_INPUT_ACTION: its entry is the Input Action node, with a pin per trigger
+        // event — Unreal's K2Node_EnhancedInputAction, which is not a component event either
+        // a target actor's reticle
+        ESEvents.register(WorldReticleComponent.ON_VALID_TARGET_CHANGED);
+        ESEvents.register(WorldReticleComponent.ON_TARGETING_AN_ACTOR);
+        ESEvents.register(WorldReticleComponent.ON_PARAMETERS_INITIALIZED);
+        ESEvents.register(WorldReticleComponent.ON_SET_MATERIAL_PARAM_FLOAT);
+        ESEvents.register(WorldReticleComponent.ON_SET_MATERIAL_PARAM_VECTOR);
+    }
+}

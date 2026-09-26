@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -100,7 +101,7 @@ public final class CombatNodesGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
 
-        NodeModel hit = GraphAuthoring.addNode(model, EsCombatNodes.OnHit.class, new Vector2f(0, 0));
+        NodeModel hit = GraphAuthoring.addEvent(model, Body.ON_HIT, new Vector2f(0, 0));
         GraphAuthoring.setOption(hit, "window", WINDOW);
         NodeModel carried = GraphAuthoring.addNode(model, EsCombatNodes.GetHitSetByCaller.class, new Vector2f(0, 200));
         GraphAuthoring.setInputConstant(carried, "tag", DAMAGE_TAG.name());
@@ -119,7 +120,7 @@ public final class CombatNodesGameTest {
         NodeModel part = set(model, "part", hit, "part", 900, 0);
         GraphAuthoring.wire(model, damaged, "next", part, "trigger");
 
-        NodeModel any = GraphAuthoring.addNode(model, EsCombatNodes.OnHit.class, new Vector2f(0, 400));
+        NodeModel any = GraphAuthoring.addEvent(model, Body.ON_HIT, new Vector2f(0, 400));
         NodeModel window = set(model, "window", any, "name", 300, 400);
         GraphAuthoring.wire(model, any, "next", window, "trigger");
 
@@ -292,8 +293,7 @@ public final class CombatNodesGameTest {
     private static CompoundTag guardScript() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        NodeModel taken = GraphAuthoring.addNode(model, EsCombatNodes.OnTakeHit.class,
-                new Vector2f(0, 0));
+        NodeModel taken = GraphAuthoring.addEvent(model, Body.ON_TAKE_HIT, new Vector2f(0, 0));
         NodeModel part = set(model, "blockedPart", taken, "part", 300, 0);
         GraphAuthoring.wire(model, taken, "next", part, "trigger");
         NodeModel who = set(model, "blockedBy", taken, "attacker", 600, 0);
@@ -485,7 +485,7 @@ public final class CombatNodesGameTest {
     private static CompoundTag thornsScript() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        NodeModel taken = GraphAuthoring.addNode(model, EsCombatNodes.OnTakeHit.class, new Vector2f(0, 0));
+        NodeModel taken = GraphAuthoring.addEvent(model, Body.ON_TAKE_HIT, new Vector2f(0, 0));
         NodeModel thorns = GraphAuthoring.addNode(model, EsCombatNodes.ApplyDamage.class, new Vector2f(300, 0));
         GraphAuthoring.setInputConstant(thorns, "amount", 2f);
         GraphAuthoring.setInputConstant(thorns, "bypassCooldown", true);

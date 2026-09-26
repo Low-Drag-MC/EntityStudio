@@ -105,6 +105,7 @@ public class EsScriptGraph extends BlueprintGraph {
         EsTagNodes.init();
         EsMotionWarpingNodes.init();
         EsReticleNodes.init();
+        EsDelegateNodes.init();
         EsScriptTypeHandles.init();
         EsTagTypeHandles.init();
     }

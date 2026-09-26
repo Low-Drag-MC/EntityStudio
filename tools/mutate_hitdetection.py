@@ -555,9 +555,9 @@ GAMETEST_MUTATIONS = [
      "        List<Hit> hits = attack.overlap();"),
 
     ("every On Hit entry hears every window, whatever its filter says",
-     SCRIPT,
-     "            if (filter.isEmpty() || filter.equals(hit.window())) {\n                wanted.add(node);\n            }",
-     "            wanted.add(node);"),
+     "src/main/java/com/lowdragmc/entitystudio/runtime/collision/Body.java",
+     "                        (window, hit) -> window.equals(hit.window()));",
+     "                        (window, hit) -> true);"),
 
     # ⚠️ Re-anchored 2026-09-24 (doc 41 C2): a script hears its body's hits by subscribing on the
     # attacking entity, not by being found on the attacking tree.

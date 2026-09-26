@@ -129,6 +129,8 @@ public final class ESEntityTicker {
         // ⚠️ Per level and not per entity: a mob carrying a poison is rare, and the per-entity path
         // above is the one that exists to make an entity carrying nothing cost nothing.
         com.lowdragmc.entitystudio.runtime.combat.PlainBodyEffects.tick(event.getLevel());
+        // the prefabs standing in the level by themselves — a target actor, its reticle — on either side
+        ESLevelRuntime.tickPlaced(event.getLevel());
         // the other half of onEntityLeaveLevel, not a fallback for it: this is what ends the
         // entities of an unloading chunk, which are untracked before they are removed and so reach
         // that event while still alive. See ESLevelRuntime.prune.

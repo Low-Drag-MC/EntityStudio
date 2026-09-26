@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.runtime.notify.MontageNotifyWindow;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.animation.MontageEvents;
 import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
@@ -64,23 +65,23 @@ public final class MontageScriptGameTest {
         wire(model, setPlayed, "next", setLength, "trigger");
 
         // entries, each writing what it was told
-        NodeModel started = addNode(model, EsMontageNodes.OnMontageStarted.class, new Vector2f(0, 300));
+        NodeModel started = addEvent(model, MontageEvents.STARTED, new Vector2f(0, 300));
         wire(model, started, "next", setFrom(model, "started", started, "montage", 300, 300), "trigger");
-        NodeModel blendedIn = addNode(model, EsMontageNodes.OnMontageBlendedIn.class, new Vector2f(0, 450));
+        NodeModel blendedIn = addEvent(model, MontageEvents.BLENDED_IN, new Vector2f(0, 450));
         wire(model, blendedIn, "next", setFrom(model, "blendedIn", blendedIn, "instanceId", 300, 450), "trigger");
-        NodeModel section = addNode(model, EsMontageNodes.OnMontageSectionChanged.class, new Vector2f(0, 600));
+        NodeModel section = addEvent(model, MontageEvents.SECTION_CHANGED, new Vector2f(0, 600));
         wire(model, section, "next", setFrom(model, "section", section, "section", 300, 600), "trigger");
-        NodeModel windowBegin = addNode(model, EsMontageNodes.OnMontageNotifyBegin.class, new Vector2f(0, 750));
+        NodeModel windowBegin = addEvent(model, MontageEvents.NOTIFY_BEGIN, new Vector2f(0, 750));
         setOption(windowBegin, "filter", "DamageWindow");
         wire(model, windowBegin, "next", setFrom(model, "window", windowBegin, "name", 300, 750), "trigger");
-        NodeModel windowEnd = addNode(model, EsMontageNodes.OnMontageNotifyEnd.class, new Vector2f(0, 900));
+        NodeModel windowEnd = addEvent(model, MontageEvents.NOTIFY_END, new Vector2f(0, 900));
         wire(model, windowEnd, "next", setFrom(model, "windowEnd", windowEnd, "instanceId", 300, 900), "trigger");
-        NodeModel blendingOut = addNode(model, EsMontageNodes.OnMontageBlendingOut.class, new Vector2f(0, 1050));
+        NodeModel blendingOut = addEvent(model, MontageEvents.BLENDING_OUT, new Vector2f(0, 1050));
         wire(model, blendingOut, "next", setFrom(model, "blendingOut", blendingOut, "interrupted", 300, 1050), "trigger");
-        NodeModel ended = addNode(model, EsMontageNodes.OnMontageEnded.class, new Vector2f(0, 1200));
+        NodeModel ended = addEvent(model, MontageEvents.ENDED, new Vector2f(0, 1200));
         wire(model, ended, "next", setFrom(model, "ended", ended, "interrupted", 300, 1200), "trigger");
         // an entry filtered to a montage that never plays
-        NodeModel other = addNode(model, EsMontageNodes.OnMontageStarted.class, new Vector2f(0, 1350));
+        NodeModel other = addEvent(model, MontageEvents.STARTED, new Vector2f(0, 1350));
         setOption(other, "filter", "somebody_else");
         wire(model, other, "next", setFrom(model, "wrong", other, "montage", 300, 1350), "trigger");
 
@@ -508,15 +509,15 @@ public final class MontageScriptGameTest {
         entryWriting(model, "byTag", com.lowdragmc.entitystudio.runtime.script.MontageFilter.forTag("attack"), 200);
         entryWriting(model, "byName", "twin", 400);
         // a notify entry: the name of the window, AND the one montage it is allowed to be on
-        NodeModel window = addNode(model, EsMontageNodes.OnMontageNotifyBegin.class, new Vector2f(0, 600));
-        setOption(window, EsMontageNodes.FILTER_OPTION, "DamageWindow");
-        setOption(window, EsMontageNodes.MONTAGE_FILTER_OPTION, MONTAGE_REF);
+        NodeModel window = addEvent(model, MontageEvents.NOTIFY_BEGIN, new Vector2f(0, 600));
+        setOption(window, "filter", "DamageWindow");
+        setOption(window, "montage", MONTAGE_REF);
         wire(model, window, "next", setFrom(model, "window", window, "name", 300, 600), "trigger");
         // the same window's END, restricted by TAG — so it can only run if the delivery still knows
         // which montage it came from. Writes the ref pin, which is the other half of that.
-        NodeModel closed = addNode(model, EsMontageNodes.OnMontageNotifyEnd.class, new Vector2f(0, 800));
-        setOption(closed, EsMontageNodes.FILTER_OPTION, "DamageWindow");
-        setOption(closed, EsMontageNodes.MONTAGE_FILTER_OPTION,
+        NodeModel closed = addEvent(model, MontageEvents.NOTIFY_END, new Vector2f(0, 800));
+        setOption(closed, "filter", "DamageWindow");
+        setOption(closed, "montage",
                 com.lowdragmc.entitystudio.runtime.script.MontageFilter.forTag("attack"));
         wire(model, closed, "next", setFrom(model, "closed", closed, "montageRef", 300, 800), "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
@@ -593,8 +594,8 @@ public final class MontageScriptGameTest {
     }
 
     private static void entryWriting(CustomGraphModelImpl model, String variable, String filter, int y) {
-        NodeModel started = addNode(model, EsMontageNodes.OnMontageStarted.class, new Vector2f(0, y));
-        setOption(started, EsMontageNodes.FILTER_OPTION, filter);
+        NodeModel started = addEvent(model, MontageEvents.STARTED, new Vector2f(0, y));
+        setOption(started, "filter", filter);
         wire(model, started, "next", setFrom(model, variable, started, "montageRef", 300, y), "trigger");
     }
 
@@ -720,7 +721,7 @@ public final class MontageScriptGameTest {
         wire(model, miss, "next", setFound, "trigger");
         NodeModel setMissing = setFrom(model, "missing", miss, "instanceId", 1500, 0);
         wire(model, setFound, "next", setMissing, "trigger");
-        NodeModel started = addNode(model, EsMontageNodes.OnMontageStarted.class, new Vector2f(0, 400));
+        NodeModel started = addEvent(model, MontageEvents.STARTED, new Vector2f(0, 400));
         wire(model, started, "next", setFrom(model, "started", started, "montage", 300, 400), "trigger");
         // Tick: the pure nodes, aimed and unaimed
         NodeModel tick = addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 600));
@@ -748,7 +749,7 @@ public final class MontageScriptGameTest {
         setInputConstant(play, "montage", MONTAGE_REF);
         wire(model, begin, "next", play, "trigger");
         wire(model, play, "next", setFrom(model, "played", play, "instanceId", 600, 0), "trigger");
-        NodeModel started = addNode(model, EsMontageNodes.OnMontageStarted.class, new Vector2f(0, 300));
+        NodeModel started = addEvent(model, MontageEvents.STARTED, new Vector2f(0, 300));
         wire(model, started, "next", setFrom(model, "heardId", started, "instanceId", 300, 300), "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }

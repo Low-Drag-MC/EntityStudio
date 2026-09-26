@@ -207,7 +207,8 @@ public final class GuardExample {
         NodeModel stand = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, guardRef, 800, 0);
         wire(model, armed, "next", stand, "trigger");
 
-        NodeModel struck = addNode(model, EsCombatNodes.OnTakeHit.class, new Vector2f(0, 400));
+        NodeModel struck = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addEvent(model,
+                com.lowdragmc.entitystudio.runtime.collision.Body.ON_TAKE_HIT, new Vector2f(0, 400));
         NodeModel blocked = addNode(model, BranchNode.class, new Vector2f(260, 400));
         wire(model, struck, "next", blocked, "in");
         wire(model, struck, "blocked", blocked, "cond");

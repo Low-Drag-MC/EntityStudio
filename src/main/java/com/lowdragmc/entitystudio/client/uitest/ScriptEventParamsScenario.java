@@ -150,8 +150,10 @@ public class ScriptEventParamsScenario implements UIScenario {
                 .step("select the notify entry, whose Which montage row is a dropdown", ctx -> {
                     GraphView view = scriptView(ctx).getCurrentView();
                     view.clearAllSelected();
-                    view.addSelected(nodeOf(ctx,
-                            com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.OnMontageNotifyBegin.class));
+                    view.addSelected(com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.findEvent(
+                            (com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl)
+                                    view.getGraph().graphModel,
+                            com.lowdragmc.entitystudio.runtime.animation.MontageEvents.NOTIFY_BEGIN));
                 })
                 .settleMs(400)
                 .check("it offers all four ways of naming a set of montages", ctx -> {
@@ -504,8 +506,8 @@ public class ScriptEventParamsScenario implements UIScenario {
                 "file(./ldlib2/assets/entitystudio/montages/attack.es_montage.nbt)");
         play.setPosition(new Vector2f(0, 500));
         // a notify entry, for the two rows only it has: "Notify" and "Which montage"
-        NodeModel notify = ESGameTestHelpers.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.OnMontageNotifyBegin.class);
+        NodeModel notify = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addEvent(model,
+                com.lowdragmc.entitystudio.runtime.animation.MontageEvents.NOTIFY_BEGIN);
         notify.setPosition(new Vector2f(0, 800));
         // a declared variable, for the drag that asks Get or Set. Typed, because what the Set arm
         // has to prove is that the node it spawns arrives pointed at THIS declaration.

@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
+import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.GraphNodeCreationData;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
@@ -50,6 +51,32 @@ public final class GraphAuthoring {
                                     Vector2f position) {
         var data = new GraphNodeCreationData(model, position, SpawnFlags.DEFAULT, null);
         return (NodeModel) CustomGraphModelImpl.createNodeFromData(data, nodeClass);
+    }
+
+    /**
+     * An {@code Event} entry for {@code event} — placed the way the editor places one: the node, then its
+     * event, which is what gives it its pins and its filter options.
+     */
+    public static NodeModel addEvent(CustomGraphModelImpl model, ESEvent<?, ?> event) {
+        return addEvent(model, event, new Vector2f());
+    }
+
+    public static NodeModel addEvent(CustomGraphModelImpl model, ESEvent<?, ?> event, Vector2f position) {
+        NodeModel node = addNode(model, EsDelegateNodes.OnEvent.class, position);
+        setOption(node, EsDelegateNodes.EVENT_OPTION, event.id());
+        return node;
+    }
+
+    /** The first {@code Event} entry in {@code model} for {@code event}, or null. */
+    @Nullable
+    public static NodeModel findEvent(CustomGraphModelImpl model, ESEvent<?, ?> event) {
+        for (var node : model.getNodeModels()) {
+            if (node instanceof NodeModel nodeModel && node instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof EsDelegateNodes.OnEvent entry && entry.event() == event) {
+                return nodeModel;
+            }
+        }
+        return null;
     }
 
     /**

@@ -446,14 +446,12 @@ public final class EsMpFixtures {
         var setServed = setVar(model, "served", serve, "instanceId", 700, 400);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, serve, "next", setServed, "trigger");
 
-        var started = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.OnMontageStarted.class,
-                new org.joml.Vector2f(0, 700));
+        var started = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addEvent(model,
+                com.lowdragmc.entitystudio.runtime.animation.MontageEvents.STARTED, new org.joml.Vector2f(0, 700));
         var setStarted = setVar(model, "started", started, "montage", 300, 700);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, started, "next", setStarted, "trigger");
-        var window = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.OnMontageNotifyBegin.class,
-                new org.joml.Vector2f(0, 850));
+        var window = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addEvent(model,
+                com.lowdragmc.entitystudio.runtime.animation.MontageEvents.NOTIFY_BEGIN, new org.joml.Vector2f(0, 850));
         var setWindow = setVar(model, "window", window, "name", 300, 850);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, window, "next", setWindow, "trigger");
         // …and count them, so "it opened" and "it opened four times" are different answers
@@ -469,9 +467,8 @@ public final class EsMpFixtures {
                 com.lowdragmc.kilagraph.graph.core.PortIds.in(2), 1f);
         var setWindows = setVar(model, "windows", addWindow, "out", 700, 850);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, setWindow, "next", setWindows, "trigger");
-        var ended = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.OnMontageEnded.class,
-                new org.joml.Vector2f(0, 1000));
+        var ended = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addEvent(model,
+                com.lowdragmc.entitystudio.runtime.animation.MontageEvents.ENDED, new org.joml.Vector2f(0, 1000));
         var yes = literal(model, "yes", 200, 1100);
         var setEnded = setVar(model, "ended", yes, "out", 400, 1000);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, ended, "next", setEnded, "trigger");
@@ -625,8 +622,9 @@ public final class EsMpFixtures {
         var setPhaseCount = setVar(model, "phaseCount", phaseCount, "count", 900, 0);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, setStateCount, "next", setPhaseCount, "trigger");
 
-        var changed = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsTagNodes.OnTagChanged.class, new org.joml.Vector2f(0, 400));
+        var changed = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addEvent(model,
+                com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.ON_TAG_CHANGED,
+                new org.joml.Vector2f(0, 400));
         var setLast = setVar(model, "last", changed, com.lowdragmc.entitystudio.runtime.script.EsTagNodes.TAG_PIN, 300, 400);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, changed, "next", setLast, "trigger");
         var setLastHeld = setVar(model, "lastHeld", changed, "held", 500, 400);

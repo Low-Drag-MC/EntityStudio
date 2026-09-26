@@ -708,26 +708,10 @@ GAMETEST_MUTATIONS = [
      "        if (montages.instances().isEmpty()) {\n            serverPoseValid = false;\n            return;\n        }\n",
      "        if (montages.instances().isEmpty()) {\n            return;\n        }\n"),
 
-    ("the script subscribes to the montages only after Begin Play",
+    ("a script subscribes only on its first tick, so what the tree's first tick raises before it is missed",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
-     "        EsScriptRunner active = runner();\n"
-     "        listenForMontages();\n"
-     "        listenForTags();\n"
-     "        listenForMoverTags();\n"
-     "        listenForBody();\n"
-     "        if (active != null) {\n"
-     "            followTreeChanges(active);\n"
-     "        }\n"
-     "        beginIfDue();\n",
-     "        EsScriptRunner active = runner();\n"
-     "        listenForTags();\n"
-     "        listenForMoverTags();\n"
-     "        listenForBody();\n"
-     "        if (active != null) {\n"
-     "            followTreeChanges(active);\n"
-     "        }\n"
-     "        beginIfDue();\n"
-     "        listenForMontages();\n"),
+     "            runner();\n            events.refresh(owner);\n",
+     "            runner();\n"),
 
     # ⚠️ The tick, not the frame. A GameTest entity is a SERVER entity, so its montages advance on
     # updateTick (doc 24 §4.5) and removing the frame's advance would be invisible here — the old
@@ -779,10 +763,8 @@ GAMETEST_MUTATIONS = [
      "        return port != null && !port.getConnectedWires().isEmpty();\n",
      "        return false;\n"),
 
-    ("a switched-off script still hears input",
-     "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
-     "        if (active == null || input.isEmpty() || !isActive()) {\n",
-     "        if (active == null || input.isEmpty()) {\n"),
+    # "a switched-off script still hears input" went with the script's own input gate: a script switched
+    # off lets go of every event at once — mutate_collision's "a switched-off script stays subscribed".
 
     ("a switched-off script still answers rpc",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
@@ -840,10 +822,10 @@ GAMETEST_MUTATIONS = [
      "        return host == null ? null : new Aim(host, host == running);\n",
      "        return host == null ? null : new Aim(host, true);\n"),
 
-    ("a switched-off script still claims the body",
-     "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
-     "        return isActive() && runner() != null && !input.isEmpty();\n",
-     "        return runner() != null && !input.isEmpty();\n"),
+    ("the input component claims the body whether or not a script listens",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/control/PlayerInputComponent.java",
+     "        return !steeredFrame.isEmpty();\n",
+     "        return true;\n"),
 
     ("a restore from NBT leaves the runner's old values in place",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
@@ -891,9 +873,9 @@ GAMETEST_MUTATIONS = [
      ""),
 
     ("an unwired montage target looks only at the owner's own components",
-     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsMontageNodes.java",
-     "        AnimationBlueprintComponent component = object.getComponentInChildren(AnimationBlueprintComponent.class);\n",
-     "        AnimationBlueprintComponent component = object.getComponent(AnimationBlueprintComponent.class);\n"),
+     "src/main/java/com/lowdragmc/entitystudio/runtime/animation/MontageEvents.java",
+     "                : object.getComponentInChildren(AnimationBlueprintComponent.class);\n",
+     "                : object.getComponent(AnimationBlueprintComponent.class);\n"),
 
     ("the cast to the chosen script is skipped",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsScriptNodes.java",
@@ -952,10 +934,9 @@ GAMETEST_MUTATIONS = [
      "            if (false) {\n"),
 
     ("a script listens to the whole tree's first blueprint, not its owner's",
-     "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
-     # re-anchored 2026-09-05: the lookup only happens when an entry wants to hear
-     "        MontagePlayer player = montageEntries.isEmpty() ? null : EsMontageNodes.playerOn(owner);\n",
-     "        MontagePlayer player = montageEntries.isEmpty() ? null : EsMontageNodes.playerOn(owner == null ? null : owner.root());\n"),
+     "src/main/java/com/lowdragmc/entitystudio/runtime/animation/MontageEvents.java",
+     "                .locator(ESEventLocators.single(MontageEvents::playerOn))\n",
+     "                .locator(ESEventLocators.single(object -> playerOn(object.root())))\n"),
 
     # ---- the object and component kit, the variable kinds (doc 24 §12.9) ----
     # ⚠️ the replacement has to be text the source does not already contain — "return

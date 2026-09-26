@@ -1,8 +1,11 @@
 package com.lowdragmc.entitystudio.runtime.control;
 
+import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
+import com.lowdragmc.entitystudio.runtime.event.ESEvent;
+import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
 import com.lowdragmc.entitystudio.runtime.input.ActionInstance;
-import java.util.ArrayList;
-import java.util.List;
+import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
+import com.lowdragmc.entitystudio.runtime.input.TriggerEvent;
 import java.util.function.Supplier;
 import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
@@ -14,7 +17,6 @@ import com.lowdragmc.entitystudio.runtime.input.ActionSource;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.input.ScriptInputHost;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
-import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
@@ -122,21 +124,32 @@ import org.joml.Vector3f;
  * rollback can be indexed by. Replicating the keys as component state as well would be the same
  * information twice, arriving a tick apart, with nothing saying which is authoritative.
  */
-public class PlayerInputComponent extends InputProducerComponent implements ScriptInputHost {
+public class PlayerInputComponent extends InputProducerComponent implements ScriptInputHost, ESEvent.Timed {
 
     public static final String TYPE = "player_input";
 
     /**
-     * The scripts on this tree, found each frame the body is steered.
+     * <b>A steered frame, as the scripts on this prefab hear it</b> — Unreal's {@code UEnhancedInputComponent}
+     * binding actions to functions on the actor blueprint. Every frame this body is steered, each script's
+     * {@code Input Action} entries run whose action did something; the firing is this component, which owns
+     * the frame cache the handlers write into and the control rotation they accumulate.
      *
-     * <p>⚠️ <b>The script is not here any more.</b> It is a {@link ScriptComponent} — Unreal's
-     * actor blueprint — which also runs on the server and answers to notifies and montages, none
-     * of which is input. This component is the binding: Unreal's {@code UEnhancedInputComponent},
-     * which owns the frame cache the handlers write into and runs each script's
-     * {@code Input Action} entries when an action fires. Found rather than cached because the
-     * tree is editable while it runs and at most one entity on a client is steered.
+     * <p>⚠️ <b>The script is not here.</b> It is a {@code ScriptComponent} — Unreal's actor blueprint — which
+     * also runs on the server and answers to montages and hits, none of which is input. This component is only
+     * the binding.
      */
-    private final List<ScriptComponent> scripts = new ArrayList<>();
+    public static final ESEvent<PlayerInputComponent, PlayerInputComponent> ON_INPUT_ACTION = ESEvent
+            .builder("entitystudio:player_input/input_action", "es.event.player_input.input_action",
+                    PlayerInputComponent.class, PlayerInputComponent.class)
+            .delegate(input -> input.steeredFrame)
+            .locator(ESEventLocators.inTree(PlayerInputComponent.class))
+            .filter(EsInputNodes.ACTION_OPTION, "es.node.option.action", ESEvent.FilterKind.INPUT_ACTION,
+                    (action, input) -> input.action(action).event() != TriggerEvent.NONE)
+            .build();
+
+    private final transient MulticastDelegate<PlayerInputComponent> steeredFrame = new MulticastDelegate<>();
+    /** The frame being run — what the handlers' run reports as its delta. */
+    private float frameDeltaSeconds;
 
 
     @Override
@@ -531,28 +544,20 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      */
     @Override
     public void updateFrame(float deltaSeconds) {
-        if (!steeredHere()) {
-            return;
-        }
-        findScripts();
-        if (scripts.isEmpty()) {
+        if (!steeredHere() || steeredFrame.isEmpty()) {
             return;
         }
         frameCache.reset(controlYaw(), controlPitch());
-        boolean ran = false;
-        for (int i = 0; i < scripts.size(); i++) {
-            ran |= scripts.get(i).runInput(this, deltaSeconds);
-        }
-        if (ran) {
-            // ⚠️ Here rather than from a frame hook on the controller itself. The handlers above ask
-            // for turns and this spends them, so the two have to happen in that order — and two
-            // components each with their own hook would settle the order by document position.
-            // Unreal has the same single caller for the same reason: TickActor runs
-            // ProcessPlayerInput and then UpdateRotation.
-            ControllerComponent controller = controller();
-            if (controller != null) {
-                controller.updateRotation();
-            }
+        frameDeltaSeconds = deltaSeconds;
+        steeredFrame.broadcast(this);
+        // ⚠️ Here rather than from a frame hook on the controller itself. The handlers above ask
+        // for turns and this spends them, so the two have to happen in that order — and two
+        // components each with their own hook would settle the order by document position.
+        // Unreal has the same single caller for the same reason: TickActor runs
+        // ProcessPlayerInput and then UpdateRotation (which asks nothing of a frame nobody turned).
+        ControllerComponent controller = controller();
+        if (controller != null) {
+            controller.updateRotation();
         }
         // ⚠️ The edges, taken before the next reset can drop them, and WITHOUT the bit that
         // qualifies an angle rather than requesting anything. LOOK is a level — it describes this
@@ -598,7 +603,7 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      * {@code BindAction}s. It moved to {@link ControllerComponent}; this is how the handlers still
      * reach it.
      *
-     * <p>Found per frame rather than cached, like {@link #findScripts}: the tree is editable while
+     * <p>Found per frame rather than cached: the tree is editable while
      * it runs, and at most one entity on a client gets this far ({@link #steeredHere}).
      */
     @Nullable
@@ -688,24 +693,18 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
         ControllerComponent.turn(host, yaw, pitch);
     }
 
-    /** Every script on the tree, root down; empty for a tree with none. */
-    private void findScripts() {
-        scripts.clear();
-        var tree = tree();
-        if (tree != null) {
-            tree.root().getComponentsInChildren(ScriptComponent.class, scripts);
-        }
+    /**
+     * Whether any script on the tree has an {@code Input Action} entry to run — whether anything listens to
+     * {@link #ON_INPUT_ACTION}. ⚠️ A switched-off script does not claim the body: it lets go of what it listened
+     * to when it stops, and "deaf but steering" would be a stop.
+     */
+    private boolean anyScriptListens() {
+        return !steeredFrame.isEmpty();
     }
 
-    /** Whether any script on the tree has an {@code Input Action} entry to run. */
-    private boolean anyScriptListens() {
-        findScripts();
-        for (int i = 0; i < scripts.size(); i++) {
-            if (scripts.get(i).hasInputEntries()) {
-                return true;
-            }
-        }
-        return false;
+    @Override
+    public float deltaSeconds() {
+        return frameDeltaSeconds;
     }
 
     // ---- what the script may reach ----

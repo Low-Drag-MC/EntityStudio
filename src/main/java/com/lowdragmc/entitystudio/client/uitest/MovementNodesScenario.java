@@ -362,7 +362,8 @@ public class MovementNodesScenario implements UIScenario {
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel queue = ESGameTestHelpers.addNode(model, EsMovementNodes.QueueMovementModifier.class);
         queue.setPosition(new Vector2f(0, 0));
-        NodeModel impact = ESGameTestHelpers.addNode(model, EsMovementNodes.OnMovementImpact.class);
+        NodeModel impact = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addEvent(model,
+                com.lowdragmc.entitystudio.runtime.movement.MovementComponent.ON_MOVEMENT_IMPACT);
         impact.setPosition(new Vector2f(0, 520));
         NodeModel layered = ESGameTestHelpers.addNode(model, EsMovementNodes.QueueLayeredMove.class);
         layered.setPosition(new Vector2f(0, 1000));
@@ -401,7 +402,11 @@ public class MovementNodesScenario implements UIScenario {
     }
 
     private static NodeModel impactModel(TestContext ctx) {
-        return nodeOf(ctx, EsMovementNodes.OnMovementImpact.class);
+        GraphEditorView view = scriptView(ctx);
+        return view == null ? null : com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.findEvent(
+                (com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl)
+                        view.getCurrentView().getGraph().graphModel,
+                com.lowdragmc.entitystudio.runtime.movement.MovementComponent.ON_MOVEMENT_IMPACT);
     }
 
     private static NodeModel layeredModel(TestContext ctx) {

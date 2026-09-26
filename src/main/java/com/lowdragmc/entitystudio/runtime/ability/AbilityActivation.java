@@ -414,6 +414,8 @@ public final class AbilityActivation implements LatentHost {
                 task.cancel();
             }
         }
+        // and what its graph bound with Bind Event: the run is over, there is no graph left to call back into
+        boundEvents.clear();
         // ⚠️ Always, even for a body with no teardown: one path beats a test for "does this body
         // have an end", and `ending` being true around a no-op is unobservable.
         ending = true;
@@ -547,6 +549,15 @@ public final class AbilityActivation implements LatentHost {
     @Override
     public boolean callEvent(String name, @Nullable Map<String, Object> args) {
         return body.onEvent(this, name, args == null ? Map.of() : args);
+    }
+
+    private final com.lowdragmc.entitystudio.runtime.script.BoundEvents boundEvents =
+            new com.lowdragmc.entitystudio.runtime.script.BoundEvents();
+
+    /** What this run's graph bound with {@code Bind Event} — let go when the run ends. */
+    @Override
+    public com.lowdragmc.entitystudio.runtime.script.BoundEvents boundEvents() {
+        return boundEvents;
     }
 
     /**

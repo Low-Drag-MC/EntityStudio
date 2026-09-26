@@ -26,6 +26,8 @@ public class EntityStudio {
         modEventBus.addListener(net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent.class,
                 event -> event.enqueueWork(() -> {
                     com.lowdragmc.entitystudio.runtime.prefab.ESCommonComponents.register();
+                    // the events a script can hear, before a graph naming one is read — see ESEvents
+                    com.lowdragmc.entitystudio.runtime.event.ESEvents.init();
                     // ⚠️ Both dists, before a packet can arrive. A layered move travels as an index
                     // into the registered list, so the two ends have to have registered the same
                     // list — and registration by class-load does not give that: a client that has

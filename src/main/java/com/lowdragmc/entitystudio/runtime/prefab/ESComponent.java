@@ -394,6 +394,17 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     }
 
     /**
+     * <b>The tree has been put into play</b> — Unreal's {@code BeginPlay}, delivered by
+     * {@link PrefabInstance#beginPlay()} once whatever spawned it has set what it was spawned with.
+     *
+     * <p>A prefab placed in the world by itself gets it the moment it is spawned, as an actor spawned in
+     * Unreal does. ⚠️ A tree mounted on an entity does not go through it: its scripts begin on their first
+     * tick, after the entity's runtime has numbered its remote calls — see {@code ScriptComponent}.
+     */
+    public void onBeginPlay() {
+    }
+
+    /**
      * <b>This component has stopped running</b> — switched off, its object or an ancestor switched
      * off, detached from the tree, removed, or its tree destroyed.
      *

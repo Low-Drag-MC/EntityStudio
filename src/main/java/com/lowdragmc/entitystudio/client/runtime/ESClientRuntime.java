@@ -51,19 +51,14 @@ public final class ESClientRuntime {
             com.lowdragmc.entitystudio.client.input.ESClientInput.reset();
             // and what a predicting ability queued to search a level that is going away
             com.lowdragmc.entitystudio.runtime.targeting.Targeting.forgetClient();
-            // and whatever was aiming there, with what it showed
+            // and whatever was aiming there (what it showed stands in the level, which takes it down)
             com.lowdragmc.entitystudio.runtime.ability.target.TargetActors.forgetClient();
-            ClientLocalPrefabs.clear();
         }
 
-        /**
-         * The client's own targeting queue — a predicting ability's async requests (see {@code Targeting}) — and
-         * the prefabs standing in the world with no entity under them.
-         */
+        /** The client's own targeting queue — a predicting ability's async requests (see {@code Targeting}). */
         @SubscribeEvent
         public static void onClientTick(net.neoforged.neoforge.client.event.ClientTickEvent.Post event) {
             com.lowdragmc.entitystudio.runtime.targeting.Targeting.tickClient();
-            ClientLocalPrefabs.tick();
         }
     }
 
@@ -111,9 +106,6 @@ public final class ESClientRuntime {
                 // clock and are common code. A dedicated server installs nothing and gets 1.
                 com.lowdragmc.entitystudio.runtime.prefab.FrameTime.install(
                         com.lowdragmc.entitystudio.client.fx.ClientFrames::partialTicks);
-                // and where a prefab with no entity under it stands — a target actor's reticle. A
-                // dedicated server installs nothing and puts nothing up
-                ClientLocalPrefabs.install();
             });
         }
 

@@ -431,8 +431,8 @@ public final class EsMpClient {
      * ability system, where its actor is listed. Only the aiming player's own client ever has one.
      */
     @Nullable
-    public static com.lowdragmc.entitystudio.runtime.ability.target.WorldReticle reticleOf(TestContext ctx,
-                                                                                          String username) {
+    public static com.lowdragmc.entitystudio.runtime.ability.target.WorldReticleComponent reticleOf(TestContext ctx,
+                                                                                                   String username) {
         Player player = playerNamed(ctx, username);
         var system = player == null ? null : com.lowdragmc.entitystudio.runtime.ability.AbilitySystems.of(player);
         if (system == null) {

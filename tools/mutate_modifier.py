@@ -288,10 +288,10 @@ UITEST_MUTATIONS = [
     # ⚠️ A node's documentation lives only in the editor's side panel, assembled from keys named
     # after the node. Rename the node and the panel goes blank — and nothing else in the project
     # notices, because nothing else reads those keys.
-    ("the impact node is named something its language keys do not match, so its panel is blank",
-     NODES,
-     "    @NodeAttribute(name = \"es_on_movement_impact\", group = GROUP, graphTypes = EsScriptGraph.class)",
-     "    @NodeAttribute(name = \"es_on_movement_impact_x\", group = GROUP, graphTypes = EsScriptGraph.class)"),
+    ("the impact event's text is under keys the language file does not have, so its panel is blank",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/movement/MovementComponent.java",
+     "            .docs(\"kg.node.es_on_movement_impact\")",
+     "            .docs(\"kg.node.es_on_movement_impact_x\")"),
 
     ("the kind option draws no picker at all, so it can only be set from Java",
      NODES,

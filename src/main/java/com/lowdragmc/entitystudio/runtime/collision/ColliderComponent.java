@@ -14,6 +14,8 @@ import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
+import com.lowdragmc.entitystudio.runtime.event.ESEvent;
+import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
@@ -44,6 +46,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -797,6 +800,64 @@ public class ColliderComponent extends ESComponent {
     /** Tells this volume's {@link #onTakeHit} listeners — for {@code HitEvents}. */
     public void broadcastTakeHit(Hit hit) {
         hitTaken.broadcast(hit);
+    }
+
+    // ---- a prefab's volumes, as a script hears them (ESEvent) ----
+
+    /**
+     * <b>Something started overlapping one of this prefab's volumes</b> — Unreal's
+     * {@code OnComponentBeginOverlap}, for the volume a script names (its object's Name) or, unnamed, for
+     * every volume of the script's prefab: the ones on its objects and an attack window's Shape alike. A
+     * script that starts inside something is told once it has begun ({@code UpdateInitialOverlaps}).
+     *
+     * <p>⚠️ Heard through the entity's volume-level stream and kept to the script's own tree — a window's
+     * Shape is on the tree and on no object, so a per-object subscription would not hear it. Both sides.
+     */
+    public static final ESEvent<PrefabInstance, Overlap> ON_COMPONENT_BEGIN_OVERLAP = overlapEvent(
+            "entitystudio:collider/begin_overlap", "es.event.collider.begin_overlap", "kg.node.es_on_overlap_begin",
+            (body, listener) -> body.onComponentBeginOverlap(listener))
+            .replay(tree -> {
+                List<Overlap> open = new ArrayList<>(0);
+                for (ColliderComponent volume : tree.root().getComponentsInChildren(ColliderComponent.class,
+                        new ArrayList<>(2))) {
+                    open.addAll(volume.openOverlaps());
+                }
+                return open;
+            }, (tree, overlap) -> overlap.volume() != null && overlap.volume().holds(overlap))
+            .build();
+
+    /** <b>It stopped</b> — Unreal's {@code OnComponentEndOverlap}. */
+    public static final ESEvent<PrefabInstance, Overlap> ON_COMPONENT_END_OVERLAP = overlapEvent(
+            "entitystudio:collider/end_overlap", "es.event.collider.end_overlap", "kg.node.es_on_overlap_end",
+            (body, listener) -> body.onComponentEndOverlap(listener))
+            .closes(ON_COMPONENT_BEGIN_OVERLAP)
+            .build();
+
+    private static ESEvent.Builder<PrefabInstance, Overlap> overlapEvent(
+            String id, String label, String docs, BiFunction<Body, Consumer<Overlap>, Subscription> subscribe) {
+        return ESEvent.builder(id, label, PrefabInstance.class, Overlap.class)
+                .docs(docs)
+                .subscriber((tree, options, listener) -> tree.host() == null ? Subscription.NONE
+                        : subscribe.apply(Body.of(tree.host()), overlap -> {
+                            // the volume's tree, not its object's: a window's Shape is on this tree and on no object
+                            if (overlap.volume() != null && overlap.volume().tree() == tree) {
+                                listener.accept(overlap);
+                            }
+                        }))
+                .locator(ESEventLocators.single(ESObject::tree))
+                .filter("volume", "es.event.filter.volume", ESEvent.FilterKind.TEXT,
+                        (name, overlap) -> name.equals(nameOf(overlap.volume())))
+                .param("other", Entity.class, "es.event.param.other", Overlap::other)
+                .param("name", String.class, "es.event.param.volume_name", overlap -> nameOf(overlap.volume()))
+                .param("otherPart", String.class, "es.event.param.other_part", overlap -> nameOf(overlap.otherVolume()))
+                .param("overlappedComponent", ESComponent.class, "es.event.param.overlapped_component", Overlap::volume)
+                .param("otherComp", ESComponent.class, "es.event.param.other_component", Overlap::otherVolume);
+    }
+
+    /** The object a volume sits on, which is what an author named it by; empty for a window's Shape. */
+    public static String nameOf(@Nullable ColliderComponent volume) {
+        ESObject owner = volume == null ? null : volume.owner();
+        return owner == null ? "" : owner.name();
     }
 
     // ---- the rest of what an author sets ----

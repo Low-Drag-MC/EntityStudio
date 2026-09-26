@@ -108,15 +108,14 @@ GAMETEST_MUTATIONS = [
      "                impacts.begin(executor, state, input.dt, legs != null && legs.grounded),",
      "                impacts.begin(executor, state, input.dt, legs == null || legs.grounded),"),
 
-    ("the script indexes no impact entries, so the node is drawn and never runs",
-     SCRIPT,
-     "        onImpact = graph.entriesOf(EsMovementNodes.OnMovementImpact.class);",
-     "        onImpact = List.of();"),
+    ("the event subscribes to a delegate nothing raises, so the node is drawn and never runs",
+     MOVER,
+     "            .delegate(mover -> mover.impactDelegate)",
+     "            .delegate(mover -> new MulticastDelegate<>())"),
 
-    ("a switched-off script still answers impacts",
-     SCRIPT,
-     "        if (active == null || onImpact.isEmpty() || !isActive()) {",
-     "        if (active == null || onImpact.isEmpty()) {"),
+    # "a switched-off script still answers impacts" went with the script's own impact gate: a script
+    # switched off lets go of every event at once, which mutate_collision's "a switched-off script stays
+    # subscribed" breaks for all of them.
 ]
 
 main = _mod.main

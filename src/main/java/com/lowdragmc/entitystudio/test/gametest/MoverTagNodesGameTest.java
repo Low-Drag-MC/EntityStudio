@@ -46,6 +46,7 @@ import org.joml.Vector3f;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.addEvent;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.addNode;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
@@ -124,8 +125,12 @@ public final class MoverTagNodesGameTest {
                 EsMoverTagNodes.HasFeaturesWithTag.class, EsMoverTagNodes.CancelFeaturesWithTag.class,
                 EsMoverTagNodes.AddMoverTag.class, EsMoverTagNodes.RemoveMoverTag.class,
                 EsMoverTagNodes.AddMoverTags.class, EsMoverTagNodes.RemoveMoverTags.class,
-                EsMoverTagNodes.OnMoverTagAdded.class, EsMoverTagNodes.OnMoverTagRemoved.class)) {
+                com.lowdragmc.entitystudio.runtime.script.EsDelegateNodes.OnEvent.class)) {
             assertTrue(helper, node.getSimpleName() + " is in the script graph's menu", placeable.contains(node));
+        }
+        for (var event : List.of(MovementComponent.ON_GAMEPLAY_TAG_ADDED, MovementComponent.ON_GAMEPLAY_TAG_REMOVED)) {
+            assertTrue(helper, event.id() + " is one of the events the Event node offers",
+                    com.lowdragmc.entitystudio.runtime.event.ESEvents.byId(event.id()) == event);
         }
         assertTrue(helper, "and the animation blueprint's Has Tag is in the event graph's",
                 com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph.NODE_REGISTRY.getNodeClasses()
@@ -144,34 +149,34 @@ public final class MoverTagNodesGameTest {
         CustomGraphModelImpl model = graph.graphModel;
 
         // On Mover Tag Added(mover.is_in_air) -> airTag = tag -> airExternal = external
-        NodeModel air = addNode(model, EsMoverTagNodes.OnMoverTagAdded.class, new Vector2f(0, 0));
-        setOption(air, EsMoverTagNodes.OnMoverTagAdded.FILTER_OPTION, MoverTags.IS_IN_AIR.name());
+        NodeModel air = addEvent(model, MovementComponent.ON_GAMEPLAY_TAG_ADDED, new Vector2f(0, 0));
+        setOption(air, "filter", MoverTags.IS_IN_AIR.name());
         NodeModel setAir = setFrom(model, "airTag", air, "tag", 300, 0);
         wire(model, air, "next", setAir, "trigger");
         wire(model, setAir, "next", setFrom(model, "airExternal", air, "external", 500, 0), "trigger");
 
         // On Mover Tag Removed(mover.is_in_air) -> landedTag = tag
-        NodeModel landed = addNode(model, EsMoverTagNodes.OnMoverTagRemoved.class, new Vector2f(0, 200));
-        setOption(landed, EsMoverTagNodes.OnMoverTagRemoved.FILTER_OPTION, MoverTags.IS_IN_AIR.name());
+        NodeModel landed = addEvent(model, MovementComponent.ON_GAMEPLAY_TAG_REMOVED, new Vector2f(0, 200));
+        setOption(landed, "filter", MoverTags.IS_IN_AIR.name());
         wire(model, landed, "next", setFrom(model, "landedTag", landed, "tag", 300, 200), "trigger");
 
         // On Mover Tag Added(mover) -> parentHeard = tag: a parent hears its children
-        NodeModel parent = addNode(model, EsMoverTagNodes.OnMoverTagAdded.class, new Vector2f(0, 400));
-        setOption(parent, EsMoverTagNodes.OnMoverTagAdded.FILTER_OPTION, MoverTags.MOVER.name());
+        NodeModel parent = addEvent(model, MovementComponent.ON_GAMEPLAY_TAG_ADDED, new Vector2f(0, 400));
+        setOption(parent, "filter", MoverTags.MOVER.name());
         wire(model, parent, "next", setFrom(model, "parentHeard", parent, "tag", 300, 400), "trigger");
 
         // On Mover Tag Added(somebody.else) -> wrong = tag
-        NodeModel quiet = addNode(model, EsMoverTagNodes.OnMoverTagAdded.class, new Vector2f(0, 600));
-        setOption(quiet, EsMoverTagNodes.OnMoverTagAdded.FILTER_OPTION, "somebody.else");
+        NodeModel quiet = addEvent(model, MovementComponent.ON_GAMEPLAY_TAG_ADDED, new Vector2f(0, 600));
+        setOption(quiet, "filter", "somebody.else");
         wire(model, quiet, "next", setFrom(model, "wrong", quiet, "tag", 300, 600), "trigger");
 
         // On Mover Tag Removed() -> anyGone = tag: the entry as an author drops it, with no filter
-        NodeModel any = addNode(model, EsMoverTagNodes.OnMoverTagRemoved.class, new Vector2f(0, 700));
+        NodeModel any = addEvent(model, MovementComponent.ON_GAMEPLAY_TAG_REMOVED, new Vector2f(0, 700));
         wire(model, any, "next", setFrom(model, "anyGone", any, "tag", 300, 700), "trigger");
 
         // On Mover Tag Added(test) -> markerTag = tag -> markerExternal = external
-        NodeModel marker = addNode(model, EsMoverTagNodes.OnMoverTagAdded.class, new Vector2f(0, 800));
-        setOption(marker, EsMoverTagNodes.OnMoverTagAdded.FILTER_OPTION, "test");
+        NodeModel marker = addEvent(model, MovementComponent.ON_GAMEPLAY_TAG_ADDED, new Vector2f(0, 800));
+        setOption(marker, "filter", "test");
         NodeModel setMarker = setFrom(model, "markerTag", marker, "tag", 300, 800);
         wire(model, marker, "next", setMarker, "trigger");
         wire(model, setMarker, "next", setFrom(model, "markerExternal", marker, "external", 500, 800), "trigger");

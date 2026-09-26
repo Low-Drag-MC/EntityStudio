@@ -410,7 +410,7 @@ public final class MoveEnv {
     public com.lowdragmc.entitystudio.core.warp.RootMotionProcessor rootMotionScripts;
 
     /**
-     * Who hears a warp window begin, update and end — {@code TreeWarpScripts} in a world, null in a
+     * Who hears a warp window begin, update and end — {@code WarpEvents} in a world, null in a
      * test or wherever no script can run.
      *
      * <p>⚠️⚠️ <b>Here rather than on the move, and that is a fix rather than a preference.</b> The

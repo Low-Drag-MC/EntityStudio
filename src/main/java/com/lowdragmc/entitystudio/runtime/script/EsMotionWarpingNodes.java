@@ -81,16 +81,8 @@ public final class EsMotionWarpingNodes {
         }
     }
 
-    /** What every warp event entry answers, so the component can index and filter it. */
-    public interface WarpEntry extends ScriptHostedEntry {
-        WarpEventKind kind();
-
-        /** The warp target name this entry is limited to; empty hears every window. */
-        String filter();
-    }
-
-    /** {@code BP_ProcessRootMotion}'s call: the travel in, the answer out. */
-    public static final class RootMotionCall {
+    /** {@code BP_ProcessRootMotion}'s call: the travel in, the answer out — {@code WarpEvents.ON_ROOT_MOTION}. */
+    public static final class RootMotionCall implements com.lowdragmc.entitystudio.runtime.event.ESEvent.Timed {
         public final String event;
         public final Vector3f delta;
         public final float yawDeltaDeg;
@@ -111,9 +103,15 @@ public final class EsMotionWarpingNodes {
             this.result.set(this.delta);
             this.resultYawDeg = ctx.yawDeltaDeg;
         }
+
+        /** The tick's length — what a run answering it reports as its delta. */
+        @Override
+        public float deltaSeconds() {
+            return dt;
+        }
     }
 
-    /** {@code BP_Check}'s call. */
+    /** {@code BP_Check}'s call — {@code WarpEvents.ON_WARP_CONDITION}. */
     public static final class ConditionCall {
         public final String event;
         public final ConditionContext ctx;
@@ -124,11 +122,6 @@ public final class EsMotionWarpingNodes {
             this.event = event;
             this.ctx = ctx;
         }
-    }
-
-    /** What an entry with an event name answers. */
-    public interface EventEntry extends ScriptHostedEntry {
-        String event();
     }
 
     // ---- helpers ----
@@ -511,183 +504,7 @@ public final class EsMotionWarpingNodes {
         }
     }
 
-    // ---- the window's events ----
-
-    private static void defineFilter(IOptionDefinitionContext ctx) {
-        ctx.addOption(NAME_PIN, TypeHandles.STRING).withDefaultValue("").build();
-    }
-
-    private static void answerWarpEvent(ExecContext ctx) {
-        ScriptContext context = EsScriptEnv.contextOf(ctx);
-        WarpEvent event = context == null ? null : context.extra(WarpEvent.class);
-        // Null is normal: the editor pulls the pins to draw them before anything moved.
-        ctx.setOutput("target", event == null ? "" : event.targetName());
-        ctx.setOutput("source", event == null ? "" : event.window().source());
-        ctx.setOutput("start", event == null ? 0f : event.window().start());
-        ctx.setOutput("end", event == null ? 0f : event.window().end());
-        ctx.setOutput("index", event == null ? -1 : event.window().index());
-        ctx.flow("next");
-    }
-
-    /** {@code OnWarpBegin}: a window the playhead entered started affecting the body's travel. */
-    @NodeAttribute(name = "es_on_warp_begin", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class OnWarpBegin extends AnnotatedNode implements WarpEntry {
-        @ExecOutputPort
-        public TypeHandles.ExecutionFlow next;
-        @OutputPort
-        public String target;
-        @OutputPort
-        public String source;
-        @OutputPort
-        public float start;
-        @OutputPort
-        public float end;
-        @OutputPort
-        public int index;
-
-        @Override
-        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
-            defineFilter(ctx);
-        }
-
-        @Override
-        public WarpEventKind kind() {
-            return WarpEventKind.BEGIN;
-        }
-
-        @Override
-        public String filter() {
-            return optionValue(NAME_PIN, String.class, "");
-        }
-
-        @Override
-        public void execute(ExecContext ctx) {
-            answerWarpEvent(ctx);
-        }
-    }
-
-    /** {@code OnWarpUpdate}: once per tick while a window affects the travel. */
-    @NodeAttribute(name = "es_on_warp_update", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class OnWarpUpdate extends AnnotatedNode implements WarpEntry {
-        @ExecOutputPort
-        public TypeHandles.ExecutionFlow next;
-        @OutputPort
-        public String target;
-        @OutputPort
-        public String source;
-        @OutputPort
-        public float start;
-        @OutputPort
-        public float end;
-        @OutputPort
-        public int index;
-
-        @Override
-        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
-            defineFilter(ctx);
-        }
-
-        @Override
-        public WarpEventKind kind() {
-            return WarpEventKind.UPDATE;
-        }
-
-        @Override
-        public String filter() {
-            return optionValue(NAME_PIN, String.class, "");
-        }
-
-        @Override
-        public void execute(ExecContext ctx) {
-            answerWarpEvent(ctx);
-        }
-    }
-
-    /** {@code OnWarpEnd}: the window stopped affecting the travel — passed, or went quiet for want of a target. */
-    @NodeAttribute(name = "es_on_warp_end", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class OnWarpEnd extends AnnotatedNode implements WarpEntry {
-        @ExecOutputPort
-        public TypeHandles.ExecutionFlow next;
-        @OutputPort
-        public String target;
-        @OutputPort
-        public String source;
-        @OutputPort
-        public float start;
-        @OutputPort
-        public float end;
-        @OutputPort
-        public int index;
-
-        @Override
-        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
-            defineFilter(ctx);
-        }
-
-        @Override
-        public WarpEventKind kind() {
-            return WarpEventKind.END;
-        }
-
-        @Override
-        public String filter() {
-            return optionValue(NAME_PIN, String.class, "");
-        }
-
-        @Override
-        public void execute(ExecContext ctx) {
-            answerWarpEvent(ctx);
-        }
-    }
-
-    // ---- the two hooks ----
-
-    private static void defineEvent(IOptionDefinitionContext ctx) {
-        ctx.addOption("event", TypeHandles.STRING).withDefaultValue("").build();
-    }
-
-    /**
-     * {@code BP_ProcessRootMotion}: runs for each tick of a {@code Script Root Motion} window of this
-     * event, with the tick's travel on its pins — model space, the animation's own units — and the
-     * turn in body degrees. {@code Set Root Motion} downstream is what changes them.
-     */
-    @NodeAttribute(name = "es_on_root_motion", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class OnRootMotion extends AnnotatedNode implements EventEntry {
-        @ExecOutputPort
-        public TypeHandles.ExecutionFlow next;
-        @OutputPort
-        public Vector3f delta;
-        @OutputPort
-        public float yaw;
-        @OutputPort
-        public float dt;
-        @OutputPort
-        public Vector3f body;
-        @OutputPort
-        public float bodyYaw;
-
-        @Override
-        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
-            defineEvent(ctx);
-        }
-
-        @Override
-        public String event() {
-            return optionValue("event", String.class, "");
-        }
-
-        @Override
-        public void execute(ExecContext ctx) {
-            ScriptContext context = EsScriptEnv.contextOf(ctx);
-            RootMotionCall call = context == null ? null : context.extra(RootMotionCall.class);
-            ctx.setOutput("delta", call == null ? new Vector3f() : new Vector3f(call.delta));
-            ctx.setOutput("yaw", call == null ? 0f : call.yawDeltaDeg);
-            ctx.setOutput("dt", call == null ? 0f : call.dt);
-            ctx.setOutput("body", call == null ? new Vector3f() : new Vector3f(call.body));
-            ctx.setOutput("bodyYaw", call == null ? 0f : call.bodyYaw);
-            ctx.flow("next");
-        }
-    }
+    // ---- the answers: the window events and the two questions are WarpEvents' declared events ----
 
     /** The answer to {@code On Root Motion}: this tick's travel and turn, replaced. */
     @NodeAttribute(name = "es_set_root_motion", group = GROUP, graphTypes = EsScriptGraph.class)
@@ -713,53 +530,6 @@ public final class EsMotionWarpingNodes {
                 call.resultYawDeg = ctx.getInput("yaw", Float.class, 0f);
                 call.answered = true;
             }
-            ctx.flow("next");
-        }
-    }
-
-    /**
-     * {@code BP_Check}: runs when a {@code Switch Off Script Condition} of this event is judged, with
-     * the body and the location it measures against on its pins. {@code Set Warp Condition}
-     * downstream says whether it holds; not reaching it means it does not.
-     */
-    @NodeAttribute(name = "es_on_warp_condition", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class OnWarpCondition extends AnnotatedNode implements EventEntry {
-        @ExecOutputPort
-        public TypeHandles.ExecutionFlow next;
-        @OutputPort
-        public Vector3f owner;
-        @OutputPort
-        public float ownerYaw;
-        @OutputPort
-        public Vector3f location;
-        @OutputPort
-        public float locationYaw;
-        @OutputPort
-        public float distance;
-
-        @Override
-        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
-            defineEvent(ctx);
-        }
-
-        @Override
-        public String event() {
-            return optionValue("event", String.class, "");
-        }
-
-        @Override
-        public void execute(ExecContext ctx) {
-            ScriptContext context = EsScriptEnv.contextOf(ctx);
-            ConditionCall call = context == null ? null : context.extra(ConditionCall.class);
-            ConditionContext judged = call == null ? null : call.ctx;
-            ctx.setOutput("owner", judged == null ? new Vector3f()
-                    : new Vector3f((float) judged.owner().x, (float) judged.owner().y, (float) judged.owner().z));
-            ctx.setOutput("ownerYaw", judged == null ? 0f : judged.ownerYaw());
-            ctx.setOutput("location", judged == null ? new Vector3f()
-                    : new Vector3f((float) judged.location().x, (float) judged.location().y, (float) judged.location().z));
-            ctx.setOutput("locationYaw", judged == null ? 0f : judged.locationYaw());
-            ctx.setOutput("distance", judged == null ? 0f
-                    : (float) Math.sqrt(judged.dx() * judged.dx() + judged.dy() * judged.dy() + judged.dz() * judged.dz()));
             ctx.flow("next");
         }
     }

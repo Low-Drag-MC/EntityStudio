@@ -15,6 +15,8 @@ import com.lowdragmc.entitystudio.runtime.input.InputValueType;
 import com.lowdragmc.entitystudio.runtime.input.KeyCatalogue;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
+import com.lowdragmc.entitystudio.runtime.animation.MontageEvents;
+import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.script.EsCombatNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsMovementNodes;
@@ -56,6 +58,7 @@ import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.DOD
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.DODGE_L;
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.DODGE_R;
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writeAsset;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addEvent;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.port;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
@@ -517,14 +520,14 @@ public final class WitheredInputExample {
                                     String skillsMontage, float y) {
         float row = y;
         for (String montage : List.of(heavyMontage, skillsMontage)) {
-            NodeModel started = addNode(model, EsMontageNodes.OnMontageStarted.class, new Vector2f(0, row));
-            setOption(started, "filter", montage);
+            NodeModel started = addEvent(model, MontageEvents.STARTED, new Vector2f(0, row));
+            setFilter(started, "filter", montage);
             NodeModel fly = addNode(model, EsMovementNodes.QueueNextMode.class, new Vector2f(300, row));
             setInputConstant(fly, "mode", MovementModes.FLYING);
             wire(model, started, "next", fly, "trigger");
 
-            NodeModel ended = addNode(model, EsMontageNodes.OnMontageEnded.class, new Vector2f(0, row + 200));
-            setOption(ended, "filter", montage);
+            NodeModel ended = addEvent(model, MontageEvents.ENDED, new Vector2f(0, row + 200));
+            setFilter(ended, "filter", montage);
             NodeModel heavyPlaying = InputExample.montageNode(model, EsMontageNodes.MontageIsPlaying.class,
                     heavyMontage, 0, row + 360);
             NodeModel skillsPlaying = InputExample.montageNode(model, EsMontageNodes.MontageIsPlaying.class,
@@ -554,7 +557,7 @@ public final class WitheredInputExample {
      * copy, the owner's included, and stops the chain it interrupts there as well.
      */
     private static void recoilBlock(CustomGraphModelImpl model, String recoilMontage, float y) {
-        NodeModel hit = addNode(model, EsCombatNodes.OnHit.class, new Vector2f(0, y));
+        NodeModel hit = addEvent(model, Body.ON_HIT, new Vector2f(0, y));
         NodeModel blocked = addNode(model, BranchNode.class, new Vector2f(300, y));
         wire(model, hit, "next", blocked, "in");
         wire(model, hit, "blocked", blocked, "cond");
@@ -893,13 +896,11 @@ public final class WitheredInputExample {
     private static void queuedHeavyBlock(CustomGraphModelImpl model, Wiring wiring,
                                          VariableDeclarationModelBase heavySection,
                                          VariableDeclarationModelBase pending, float y) {
-        NodeModel handedOver = addNode(model, EsMontageNodes.OnMontageSectionChanged.class,
-                new Vector2f(0, y));
+        NodeModel handedOver = addEvent(model, MontageEvents.SECTION_CHANGED, new Vector2f(0, y));
         setOption(handedOver, "filter", wiring.lightMontage());
         fireQueuedHeavy(model, wiring, heavySection, pending, handedOver, "next", y);
 
-        NodeModel ranOut = addNode(model, EsMontageNodes.OnMontageBlendingOut.class,
-                new Vector2f(0, y + 800));
+        NodeModel ranOut = addEvent(model, MontageEvents.BLENDING_OUT, new Vector2f(0, y + 800));
         setOption(ranOut, "filter", wiring.lightMontage());
         fireQueuedHeavy(model, wiring, heavySection, pending, ranOut, "next", y + 800);
     }
@@ -1028,7 +1029,7 @@ public final class WitheredInputExample {
     private static void notifyBlock(CustomGraphModelImpl model, String lightMontage, Chain chain,
                                     int stages, VariableDeclarationModelBase window,
                                     VariableDeclarationModelBase buffer, float y) {
-        NodeModel opened = addNode(model, EsMontageNodes.OnMontageNotifyBegin.class, new Vector2f(0, y));
+        NodeModel opened = addEvent(model, MontageEvents.NOTIFY_BEGIN, new Vector2f(0, y));
         setOption(opened, "filter", WitheredExample.COMBO_WINDOW);
         NodeModel isOpen = setWindow(model, opened, "next", true, 320, y);
 
@@ -1053,17 +1054,16 @@ public final class WitheredInputExample {
         NodeModel spent = setBuffer(model, able, "trueExec", 0f, 1640, by);
         advanceChain(model, lightMontage, chain, spent, "next", 2200, by);
 
-        NodeModel closed = addNode(model, EsMontageNodes.OnMontageNotifyEnd.class, new Vector2f(0, y + 200));
+        NodeModel closed = addEvent(model, MontageEvents.NOTIFY_END, new Vector2f(0, y + 200));
         setOption(closed, "filter", WitheredExample.COMBO_WINDOW);
         setWindow(model, closed, "next", false, 320, y + 200);
 
-        NodeModel changed = addNode(model, EsMontageNodes.OnMontageSectionChanged.class,
-                new Vector2f(0, y + 400));
+        NodeModel changed = addEvent(model, MontageEvents.SECTION_CHANGED, new Vector2f(0, y + 400));
         // the montage's asset REFERENCE, which is what tells two montages of the same name apart
         setOption(changed, "filter", lightMontage);
         setWindow(model, changed, "next", false, 320, y + 400);
 
-        NodeModel ended = addNode(model, EsMontageNodes.OnMontageEnded.class, new Vector2f(0, y + 600));
+        NodeModel ended = addEvent(model, MontageEvents.ENDED, new Vector2f(0, y + 600));
         setOption(ended, "filter", lightMontage);
         NodeModel shut = setWindow(model, ended, "next", false, 320, y + 600);
         // ⚠️⚠️ <b>And the buffer with it.</b> A press made in the last stage — which has no window to

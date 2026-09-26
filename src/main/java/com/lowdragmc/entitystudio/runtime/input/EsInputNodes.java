@@ -204,11 +204,35 @@ public final class EsInputNodes {
      */
     @NodeAttribute(name = "es_input_action", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class InputActionEvent extends AnnotatedNode
-            implements com.lowdragmc.entitystudio.runtime.script.ScriptHostedEntry {
+            implements com.lowdragmc.entitystudio.runtime.script.ScriptHostedEntry,
+            com.lowdragmc.entitystudio.runtime.script.BoundEventEntry {
 
         @Override
         protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
             defineActionOption(ctx);
+        }
+
+        /**
+         * {@link com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent#ON_INPUT_ACTION}, narrowed to this
+         * node's action — Unreal gives this entry a node type of its own too ({@code K2Node_EnhancedInputAction}).
+         * None while no action is picked: an entry naming no action would be asked about the empty id every frame,
+         * and a silent action never fires.
+         */
+        @Override
+        @Nullable
+        public com.lowdragmc.entitystudio.runtime.event.ESEvent<?, ?> event() {
+            return actionId().isEmpty() ? null
+                    : com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent.ON_INPUT_ACTION;
+        }
+
+        @Override
+        public String objectName() {
+            return "";
+        }
+
+        @Override
+        public java.util.Map<String, String> filterOptions() {
+            return java.util.Map.of(ACTION_OPTION, actionId());
         }
 
         @ExecOutputPort

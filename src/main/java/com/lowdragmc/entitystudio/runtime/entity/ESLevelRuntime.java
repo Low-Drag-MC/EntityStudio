@@ -8,8 +8,10 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Collection;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
@@ -93,8 +95,47 @@ public final class ESLevelRuntime {
     @Nullable
     private ESStateSync.Pending pending;
 
+    /**
+     * The prefabs standing in this level by themselves, with no entity under them — {@code LocalPrefabs}.
+     * Ticked with the level on either side, framed and drawn on a client, taken down with the level.
+     */
+    private final List<PrefabInstance> placed = new ArrayList<>(0);
+
     private ESLevelRuntime(Level level) {
         this.level = level;
+    }
+
+    // ---- prefabs placed by themselves ----
+
+    public void addPlaced(PrefabInstance instance) {
+        placed.add(instance);
+    }
+
+    public void removePlaced(PrefabInstance instance) {
+        placed.remove(instance);
+    }
+
+    /** What stands in {@code level} by itself now — the live list; see {@link #tracked} for why live. */
+    public static List<PrefabInstance> placed(Level level) {
+        ESLevelRuntime runtime = LEVELS.get(level);
+        return runtime == null ? List.of() : runtime.placed;
+    }
+
+    /**
+     * Advances every placed tree by one tick. Once per level tick, on either side.
+     *
+     * <p>⚠️ Over a copy: a tree's script may spawn another placed prefab or take its own down.
+     */
+    public static void tickPlaced(Level level) {
+        ESLevelRuntime runtime = LEVELS.get(level);
+        if (runtime == null || runtime.placed.isEmpty()) {
+            return;
+        }
+        for (PrefabInstance instance : List.copyOf(runtime.placed)) {
+            if (!instance.isDestroyed()) {
+                instance.updateTick();
+            }
+        }
     }
 
     public static ESLevelRuntime of(Level level) {
@@ -301,6 +342,10 @@ public final class ESLevelRuntime {
             entityRuntime.releaseAll();
         }
         runtime.entities.clear();
+        for (PrefabInstance instance : List.copyOf(runtime.placed)) {
+            instance.destroy();
+        }
+        runtime.placed.clear();
         runtime.pending = null;
         // and the remote calls still waiting for trees on this side: nothing on a level that is
         // going away will build one

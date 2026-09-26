@@ -233,7 +233,8 @@ public class EffectNodesGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
 
-        NodeModel damaged = addNode(model, EsCombatNodes.OnDamaged.class, new Vector2f(0, 0));
+        NodeModel damaged = addEvent(model, com.lowdragmc.entitystudio.runtime.collision.Body.ON_ANY_DAMAGE,
+                new Vector2f(0, 0));
         NodeModel amount = setFrom(model, "lastAmount", damaged, "amount", 300, 0);
         wire(model, damaged, "next", amount, "trigger");
         NodeModel origin = setFrom(model, "lastOrigin", damaged, "origin", 600, 0);
@@ -241,7 +242,8 @@ public class EffectNodesGameTest {
         NodeModel attacker = setFrom(model, "lastAttacker", damaged, "attacker", 900, 0);
         wire(model, origin, "next", attacker, "trigger");
 
-        NodeModel incoming = addNode(model, EsCombatNodes.OnDamageIncoming.class, new Vector2f(0, 500));
+        NodeModel incoming = addEvent(model, com.lowdragmc.entitystudio.runtime.collision.Body.ON_DAMAGE_INCOMING,
+                new Vector2f(0, 500));
         NodeModel offered = setFrom(model, "offered", incoming, "amount", 300, 500);
         wire(model, incoming, "next", offered, "trigger");
         if (guarding) {

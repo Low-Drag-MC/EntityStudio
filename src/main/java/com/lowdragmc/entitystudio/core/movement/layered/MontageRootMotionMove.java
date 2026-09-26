@@ -287,7 +287,7 @@ public final class MontageRootMotionMove extends LayeredMove {
      * montage: the animation layer cancels this whole move and nothing would otherwise close them.
      *
      * <p>⚠️ Runs <b>inside the solve</b> (the group's flush), so the windows' events are queued, not
-     * raised — {@code TreeWarpScripts} drains them after the tick.
+     * raised — {@code WarpEvents} drains them after the tick.
      */
     @Override
     public void onEnd(Context context) {

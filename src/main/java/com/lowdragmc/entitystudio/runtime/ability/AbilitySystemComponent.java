@@ -38,6 +38,9 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.core.tags.TagWire;
+import com.lowdragmc.entitystudio.runtime.event.ESEvent;
+import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
+import com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles;
 import com.lowdragmc.entitystudio.runtime.ability.target.GameplayAbilityTargetActor;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
@@ -105,6 +108,39 @@ public class AbilitySystemComponent extends ESComponent
     /** A registration on {@link #addTagListener}, for removal. */
     public record TagRegistration(GameplayTag tag, EventType type, GameplayTagCountContainer.Listener listener) {
     }
+
+    /** One count change of one tag, as {@link #ON_TAG_CHANGED} hands it over. */
+    public record TagCountChanged(GameplayTag tag, int count, int previousCount) {
+    }
+
+    /**
+     * <b>A tag's count on this body moved</b> — Unreal's {@code RegisterGenericGameplayTagEvent} with
+     * {@code AnyCountChange}, heard on the ability system the script's object reaches
+     * ({@link AbilitySystems#of}).
+     *
+     * <p>⚠️ Unreal hands a Blueprint this only through its wait tasks ({@code Wait Gameplay Tag Add/Remove}) — the
+     * delegate itself is native. An entry is ours, and older than this framework.
+     *
+     * <p>⚠️ The filter matches <b>exactly</b>: a change is told once per tag in its chain (the tag, then each
+     * ancestor), so an entry on {@code state} takes the {@code state} change and not also the
+     * {@code state.stunned} one — hierarchical by virtue of the ancestor changes themselves.
+     */
+    public static final ESEvent<AbilitySystemComponent, TagCountChanged> ON_TAG_CHANGED = ESEvent
+            .builder("entitystudio:ability_system/tag_changed", "es.event.ability_system.tag_changed",
+                    AbilitySystemComponent.class, TagCountChanged.class)
+            .docs("kg.node.es_on_tag_changed")
+            .subscriber((system, options, listener) -> {
+                TagRegistration registration = system.addTagListener(EventType.ANY_COUNT_CHANGE,
+                        (tag, count, previous) -> listener.accept(new TagCountChanged(tag, count, previous)));
+                return () -> system.removeTagListener(registration);
+            })
+            .locator(ESEventLocators.single(AbilitySystems::of))
+            .filter("tag", "es.node.option.tag_filter", ESEvent.FilterKind.GAMEPLAY_TAG,
+                    (filter, change) -> change.tag() == GameplayTag.tryOf(filter))
+            .param("tag", EsTagTypeHandles.TAG, "es.event.param.tag", change -> change.tag().name())
+            .param("count", Integer.class, "es.event.param.count", TagCountChanged::count)
+            .param("held", Boolean.class, "es.event.param.held", change -> change.count() > 0)
+            .build();
 
     /**
      * Which attribute sets this body is given when it loads — Unreal's {@code DefaultStartingData}

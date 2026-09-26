@@ -334,8 +334,8 @@ public final class InputExample {
         GraphAuthoring.wire(model, request, "next", serve, "trigger");
         GraphAuthoring.wire(model, request, EventParams.portId(0), serve, "predictionKey");
         // 3. the window: every copy hears it; the server is where a hit would be judged
-        NodeModel window = GraphAuthoring.addNode(model, EsMontageNodes.OnMontageNotifyBegin.class,
-                new Vector2f(0, 2200));
+        NodeModel window = GraphAuthoring.addEvent(model,
+                com.lowdragmc.entitystudio.runtime.animation.MontageEvents.NOTIFY_BEGIN, new Vector2f(0, 2200));
         NodeModel side = GraphAuthoring.addNode(model, EsScriptNodes.SwitchHasAuthority.class,
                 new Vector2f(320, 2200));
         GraphAuthoring.wire(model, window, "next", side, "trigger");

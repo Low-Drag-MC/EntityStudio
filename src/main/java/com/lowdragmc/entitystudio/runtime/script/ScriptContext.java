@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.event.ESEventCall;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -113,11 +114,11 @@ public final class ScriptContext {
         return tree == null ? null : tree.host();
     }
 
-    /** The level the host entity is in, or null when there is no entity. */
+    /** The level the tree is in — its entity's, or the one it was placed in — or null for a document. */
     @Nullable
     public Level level() {
-        Entity host = hostEntity();
-        return host == null ? null : host.level();
+        PrefabInstance tree = tree();
+        return tree == null ? null : tree.level();
     }
 
     // ---- which copy ----
@@ -129,7 +130,10 @@ public final class ScriptContext {
     public NetRole role() {
         Entity host = hostEntity();
         if (host == null) {
-            return NetRole.AUTHORITY;
+            // ⚠️ A placed tree is this machine's own and nobody else's — but on a client it is not the
+            // server's, and the nodes that ask "am I the server" must not do the server's work on it
+            Level level = level();
+            return level == null || !level.isClientSide() ? NetRole.AUTHORITY : NetRole.AUTONOMOUS;
         }
         return NetRole.of(host.level().isClientSide(), host.isControlledByLocalInstance());
     }
@@ -178,10 +182,17 @@ public final class ScriptContext {
         return deltaSeconds;
     }
 
-    /** What the starting host lets nodes reach, as the type a node wants, or null. */
+    /**
+     * What the starting host lets nodes reach, as the type a node wants, or null. A run started by an event
+     * answers with the event's payload too, so a node reading a hit reads it the same way whichever entry
+     * the run came in by.
+     */
     @Nullable
     public <T> T extra(Class<T> type) {
-        return type.isInstance(extra) ? type.cast(extra) : null;
+        if (type.isInstance(extra)) {
+            return type.cast(extra);
+        }
+        return extra instanceof ESEventCall call && type.isInstance(call.payload()) ? type.cast(call.payload()) : null;
     }
 
     /**

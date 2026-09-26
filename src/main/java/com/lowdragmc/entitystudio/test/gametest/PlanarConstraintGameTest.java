@@ -140,11 +140,10 @@ public final class PlanarConstraintGameTest {
         lockToItsOwnZ(entity);
 
         int[] impacts = {0};
-        com.lowdragmc.entitystudio.runtime.movement.ImpactReceiver counter = impact -> {
+        var counting = entity.movement().onMovementImpact(impact -> {
             impacts[0]++;
             EntityStudio.LOGGER.info("[es] unexpected impact while held on a plane: {}", impact);
-        };
-        entity.movement().owner().addComponent(new CountingImpacts(counter));
+        });
         entity.setPos(entity.getX(), entity.getY(), entity.getZ() + 0.4);
 
         // ⚠️ SIX ticks, not twenty. GameTest sizes its barrier box to the structure and `empty` is
@@ -155,32 +154,10 @@ public final class PlanarConstraintGameTest {
             entity.movement().addInputVector(1f, 0f, 0f);
             ESGameTestHelpers.tick(entity);
         }
+        counting.close();
         EntityStudio.LOGGER.info("[es] impacts while held on a plane: {}", impacts[0]);
         assertEq(helper, "being pulled back onto the plane is not hitting anything", 0, impacts[0]);
         helper.succeed();
-    }
-
-    /** A component that does nothing but count the impacts the tree is told about. */
-    private static final class CountingImpacts
-            extends com.lowdragmc.entitystudio.runtime.prefab.ESComponent
-            implements com.lowdragmc.entitystudio.runtime.movement.ImpactReceiver {
-
-        private final com.lowdragmc.entitystudio.runtime.movement.ImpactReceiver sink;
-
-        private CountingImpacts(com.lowdragmc.entitystudio.runtime.movement.ImpactReceiver sink) {
-            this.sink = sink;
-        }
-
-        @Override
-        public String type() {
-            return "estest_impact_counter";
-        }
-
-        @Override
-        public void onMovementImpact(
-                com.lowdragmc.entitystudio.runtime.movement.MovementImpact impact) {
-            sink.onMovementImpact(impact);
-        }
     }
 
     /**

@@ -69,8 +69,8 @@ public final class MovementImpactGameTest {
     private static CompoundTag script() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        NodeModel entry = GraphAuthoring.addNode(model, EsMovementNodes.OnMovementImpact.class,
-                new Vector2f(0, 0));
+        NodeModel entry = GraphAuthoring.addEvent(model,
+                com.lowdragmc.entitystudio.runtime.movement.MovementComponent.ON_MOVEMENT_IMPACT, new Vector2f(0, 0));
         NodeModel lost = setFrom(model, "lostSpeed", entry, "lostSpeed", 300, 0);
         GraphAuthoring.wire(model, entry, "next", lost, "trigger");
         NodeModel landing = setFrom(model, "landing", entry, "landing", 600, 0);
@@ -145,16 +145,19 @@ public final class MovementImpactGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>The node is in the list the menu is built from.</b> A node an author cannot place is
-     * the failure this suite keeps finding; behaviour and reachability are two properties and only
-     * the registry answers the second.
+     * ⭐⭐⭐ <b>The event can be picked.</b> An event an author cannot place is the failure this suite
+     * keeps finding; behaviour and reachability are two properties and only the registries answer the
+     * second — the Event node's in the menu, and the event in the list it offers.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void theImpactEventCanActuallyBePlaced(GameTestHelper helper) {
-        assertTrue(helper, "On Movement Impact is in the script graph's menu",
+        assertTrue(helper, "the Event node is in the script graph's menu",
                 EsScriptGraph.NODE_REGISTRY.getNodeClasses()
-                        .contains(EsMovementNodes.OnMovementImpact.class));
+                        .contains(com.lowdragmc.entitystudio.runtime.script.EsDelegateNodes.OnEvent.class));
+        var impact = com.lowdragmc.entitystudio.runtime.movement.MovementComponent.ON_MOVEMENT_IMPACT;
+        assertTrue(helper, "and On Movement Impact is one of the events it offers",
+                com.lowdragmc.entitystudio.runtime.event.ESEvents.byId(impact.id()) == impact);
         helper.succeed();
     }
 

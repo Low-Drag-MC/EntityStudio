@@ -56,16 +56,6 @@ public final class EsTagNodes {
     public static void init() {
     }
 
-    /** What {@code On Tag Changed} carries into its run. */
-    public record TagEvent(GameplayTag tag, int count, int previousCount) {
-    }
-
-    /** What every tag entry answers, so the component can index it. */
-    public interface TagEntry extends ScriptHostedEntry {
-        /** The tag this entry is limited to — hierarchically; empty hears every tag. */
-        String filter();
-    }
-
     // ---- helpers ----
 
     static GameplayTag tag(String name) {
@@ -472,55 +462,5 @@ public final class EsTagNodes {
 
     // ---- the event ----
 
-    /**
-     * <b>Runs when the owner's tag count moves</b> — Unreal's {@code RegisterGameplayTagEvent} with
-     * {@code AnyCountChange}, as an entry.
-     *
-     * <p>{@code tag} narrows it hierarchically: an entry on {@code state} hears {@code state.stunned}
-     * coming and going, with {@code state}'s own count. Empty hears every tag. The pins carry which
-     * tag moved, its count now, and whether it is held at all — so "on stunned" and "on no longer
-     * stunned" are one entry and a Branch.
-     *
-     * <p>Runs on every copy for what that copy holds: a window a montage opened here, a replicated
-     * tag that arrived here. A client hears the server's decisions when they arrive, not when they
-     * were made.
-     */
-    @NodeAttribute(name = "es_on_tag_changed", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class OnTagChanged extends AnnotatedNode implements TagEntry {
-        public static final String FILTER_OPTION = "tag";
-
-        @ExecOutputPort
-        public TypeHandles.ExecutionFlow next;
-        @OutputPort
-        public int count;
-        /** Whether the tag is held at all now — false on the change that let go of the last one. */
-        @OutputPort
-        public boolean held;
-
-        @Override
-        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
-            ctx.addOutputPort(TAG_PIN, EsTagTypeHandles.TAG).build();
-        }
-
-        @Override
-        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
-            ctx.addOption(FILTER_OPTION, EsTagTypeHandles.TAG).withDefaultValue("").build();
-        }
-
-        @Override
-        public String filter() {
-            return optionValue(FILTER_OPTION, String.class, "");
-        }
-
-        @Override
-        public void execute(ExecContext ctx) {
-            ScriptContext context = EsScriptEnv.contextOf(ctx);
-            TagEvent event = context == null ? null : context.extra(TagEvent.class);
-            // Null is normal: the editor pulls the pins to draw them before anything moved.
-            ctx.setOutput(TAG_PIN, event == null ? "" : event.tag().name());
-            ctx.setOutput("count", event == null ? 0 : event.count());
-            ctx.setOutput("held", event != null && event.count() > 0);
-            ctx.flow("next");
-        }
-    }
+    // ---- the owner's tag count moving is AbilitySystemComponent.ON_TAG_CHANGED, heard through the Event node ----
 }

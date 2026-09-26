@@ -8,6 +8,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -71,6 +73,14 @@ public final class PrefabInstance {
 
     @Nullable
     private final Entity host;
+    /**
+     * The level a tree with no entity stands in by itself — a placed prefab ({@code LocalPrefabs}), Unreal's
+     * actor spawned into the world. Null for a mounted tree (its level is its host's) and for a document.
+     */
+    @Nullable
+    private final Level placedLevel;
+    private Vec3 placedPosition = Vec3.ZERO;
+    private final Quaternionf placedRotation = new Quaternionf();
     private final ESAssets assets;
     private final BooleanSupplier playGate;
     private final BooleanSupplier controls;
@@ -93,13 +103,19 @@ public final class PrefabInstance {
         this.prefabRef = prefabRef;
         this.root = root;
         this.host = env.host;
+        this.placedLevel = env.host == null ? env.placedLevel : null;
+        if (placedLevel != null) {
+            this.placedPosition = env.placedPosition;
+            this.placedRotation.set(env.placedRotation);
+        }
         this.assets = env.assets;
         this.playGate = env.playGate;
         this.controls = env.controls;
         this.fitsHost = env.fitsHost;
         this.editor = env.editor;
         this.beingEdited = env.beingEdited;
-        if (host != null && !host.level().isClientSide()) {
+        Level level = level();
+        if (level != null && !level.isClientSide()) {
             demoteClientOnly(root);
         }
         root.attachToTree(this);
@@ -179,11 +195,27 @@ public final class PrefabInstance {
         return new Builder(assets);
     }
 
+    /**
+     * A tree standing in {@code level} on its own, with no entity under it — Unreal's actor spawned into the
+     * world. The side's library, as a mounted tree's.
+     */
+    public static Builder placedIn(Level level, Vec3 position, Quaternionf rotation) {
+        Builder builder = new Builder(ESAssets.installed(level.isClientSide()));
+        builder.placedLevel = level;
+        builder.placedPosition = position;
+        builder.placedRotation = new Quaternionf(rotation);
+        return builder;
+    }
+
     /** Collects the environment, then either instantiates a prefab or adopts a built tree. */
     public static final class Builder {
         private final ESAssets assets;
         @Nullable
         private Entity host;
+        @Nullable
+        private Level placedLevel;
+        private Vec3 placedPosition = Vec3.ZERO;
+        private Quaternionf placedRotation = new Quaternionf();
         private BooleanSupplier playGate = () -> true;
         private BooleanSupplier controls = () -> false;
         private BooleanSupplier fitsHost = () -> false;
@@ -392,7 +424,14 @@ public final class PrefabInstance {
                                 double originX, double originY, double originZ) {
         Entity host = this.host;
         if (host == null) {
-            return dest.identity();
+            if (placedLevel == null) {
+                return dest.identity();
+            }
+            // a placed tree is where it was put, turned as it was turned — then the half turn, as a mount
+            dest.translation((float) (placedPosition.x - originX), (float) (placedPosition.y - originY),
+                    (float) (placedPosition.z - originZ));
+            dest.rotate(placedRotation);
+            return dest.rotateY((float) Math.toRadians(MODEL_HALF_TURN));
         }
         net.minecraft.world.phys.Vec3 at = host.getPosition(partialTicks);
         dest.translation((float) (at.x - originX), (float) (at.y - originY),
@@ -441,6 +480,35 @@ public final class PrefabInstance {
     @Nullable
     public Entity host() {
         return host;
+    }
+
+    /** The level this tree is in: its host's, the one it was placed in, or null for a document. */
+    @Nullable
+    public Level level() {
+        return host != null ? host.level() : placedLevel;
+    }
+
+    /** Whether this tree stands in a level by itself, with no entity under it. */
+    public boolean isPlaced() {
+        return placedLevel != null;
+    }
+
+    /** Where a placed tree stands; the origin for any other. */
+    public Vec3 placedPosition() {
+        return placedPosition;
+    }
+
+    /** How a placed tree is turned — a copy. */
+    public Quaternionf placedRotation() {
+        return new Quaternionf(placedRotation);
+    }
+
+    /** Moves a placed tree; nothing for any other. */
+    public void place(Vec3 position, Quaternionf rotation) {
+        if (placedLevel != null) {
+            this.placedPosition = position;
+            this.placedRotation.set(rotation);
+        }
     }
 
     /**
@@ -609,6 +677,27 @@ public final class PrefabInstance {
      */
     public int afterFrame(float deltaSeconds) {
         return ensure(framing).runAfterFrame(deltaSeconds);
+    }
+
+    private boolean begunPlay;
+
+    /**
+     * <b>Puts the tree into play</b> — Unreal's {@code DispatchBeginPlay}: every running component's
+     * {@link ESComponent#onBeginPlay()}, once. What spawns a placed prefab calls it after setting what the
+     * prefab was spawned with, as Unreal's {@code FinishSpawning} does after the spawn pins.
+     */
+    public void beginPlay() {
+        if (begunPlay || destroyed) {
+            return;
+        }
+        begunPlay = true;
+        root.forEachInSubtree(object -> {
+            for (ESComponent component : List.copyOf(object.components())) {
+                if (component.isActive()) {
+                    component.onBeginPlay();
+                }
+            }
+        });
     }
 
     /** Collects the list again if the tree has changed shape since it was built. */

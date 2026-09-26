@@ -37,8 +37,13 @@ import com.lowdragmc.entitystudio.core.movement.settings.PlanarConstraintSetting
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
+import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
+import com.lowdragmc.entitystudio.runtime.event.ESEvent;
+import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
+import com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.InputProducerComponent;
@@ -60,6 +65,7 @@ import net.minecraft.world.phys.Vec3;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 
@@ -2959,11 +2965,11 @@ public abstract class MovementComponent extends ESComponent
         followDrawnFrame(entity);
         // ⚠️ The warp windows' script events, now that the tick is solved and not before: they are
         // raised from inside the layered move loop, and a handler that plays a montage edits the
-        // very list that loop is walking. See TreeWarpScripts. After the backend rather than inside
+        // very list that loop is walking. See WarpEvents. After the backend rather than inside
         // it, so a replay's dozen solves produce one round of events rather than a dozen — which is
         // also why the backend mutes them while it replays.
-        if (warpScripts != null) {
-            warpScripts.drain();
+        if (warpEvents != null) {
+            warpEvents.drain();
         }
         if (ownsTarget) {
             ServerPlayerBookkeeping.afterMoved(entity, wasX, wasY, wasZ);
@@ -3675,11 +3681,17 @@ public abstract class MovementComponent extends ESComponent
 
     // ---- motion warping (doc 34): what the montage move warps toward, read before each solve ----
 
-    /** The scripts on the host, as what the warp asks of user code; made once per host. */
+    /** What the warp asks of user code, as events a script hears; made when first asked for. */
     @Nullable
-    private transient com.lowdragmc.entitystudio.runtime.warp.TreeWarpScripts warpScripts;
-    @Nullable
-    private transient Entity warpScriptsOf;
+    private transient com.lowdragmc.entitystudio.runtime.warp.WarpEvents warpEvents;
+
+    /** This mover's warp events — see {@link com.lowdragmc.entitystudio.runtime.warp.WarpEvents}. */
+    public com.lowdragmc.entitystudio.runtime.warp.WarpEvents warpEvents() {
+        if (warpEvents == null) {
+            warpEvents = new com.lowdragmc.entitystudio.runtime.warp.WarpEvents();
+        }
+        return warpEvents;
+    }
     @Nullable
     private transient com.lowdragmc.entitystudio.runtime.warp.WorldEntityLocator warpLocator;
     @Nullable
@@ -3804,13 +3816,10 @@ public abstract class MovementComponent extends ESComponent
         var runtime = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.of(entity);
         refreshWarpSources(runtime);
         var warping = warpComponent;
-        if (warpScripts == null || warpScriptsOf != entity) {
-            warpScripts = new com.lowdragmc.entitystudio.runtime.warp.TreeWarpScripts(entity);
-            warpScriptsOf = entity;
-        }
-        warpScripts.muted = replaying;
-        env.rootMotionScripts = warpScripts;
-        env.warpListener = warpScripts;
+        var events = warpEvents();
+        events.muted = replaying;
+        env.rootMotionScripts = events;
+        env.warpListener = events;
         var blueprint = warpBlueprint;
         env.skeleton = blueprint == null ? null : blueprint.montageSkeleton();
         if (warping == null) {
@@ -3820,7 +3829,7 @@ public abstract class MovementComponent extends ESComponent
                 warpLocator = new com.lowdragmc.entitystudio.runtime.warp.WorldEntityLocator(entity.level());
                 warpLocatorOf = entity.level();
             }
-            warping.resolveInto(env.warpTargets, env.position, state.yaw, warpLocator, warpScripts, !replaying);
+            warping.resolveInto(env.warpTargets, env.position, state.yaw, warpLocator, events, !replaying);
         }
     }
 
@@ -4342,6 +4351,125 @@ public abstract class MovementComponent extends ESComponent
     public record MoverEventContext(int frame, boolean causedByRollback) {
     }
 
+    // ---- the mover's events as a script hears them (ESEvent) ----
+
+    /** One tag arriving or going, as {@link #ON_GAMEPLAY_TAG_ADDED} and {@link #ON_GAMEPLAY_TAG_REMOVED} hand it over. */
+    public record GameplayTagChange(GameplayTag tag, boolean external, boolean causedByRollback) {
+    }
+
+    /**
+     * <b>The mover driving the body the script rides</b> — the one its unwired tag nodes talk about, which may
+     * be on another mount. Looked for again when the entity's mounts change, when it starts or stops riding, and
+     * when the one it had stops running.
+     */
+    private static final ESEvent.Locator<MovementComponent> DRIVING_MOVER = new ESEvent.Locator<>() {
+        @Override
+        public void locate(ESObject listener, String objectName, List<MovementComponent> into) {
+            MovementComponent mover = drivingMoverOf(listener);
+            if (mover != null) {
+                into.add(mover);
+            }
+        }
+
+        @Override
+        public Object memo(ESObject listener) {
+            MovementComponent mover = drivingMoverOf(listener);
+            Entity host = listener.tree() == null ? null : listener.tree().host();
+            return Arrays.asList(ESEventLocators.treeMemo(listener), host != null && host.isPassenger(), mover,
+                    mover != null && mover.isActive());
+        }
+    };
+
+    @Nullable
+    private static MovementComponent drivingMoverOf(ESObject listener) {
+        Entity host = listener.tree() == null ? null : listener.tree().host();
+        return host == null ? null : DrivenEntities.drivingMover(host);
+    }
+
+    /**
+     * <b>The body started holding a tag</b> — Unreal's {@code OnGameplayTagAdded} on the mover
+     * ({@code MoverComponent.h:143-149}): landing is {@code mover.is_on_ground} arriving. Told after each tick
+     * this copy runs — a correction's replay in a round of its own — and at once for a tag added from outside;
+     * see {@link GameplayTagListener}. The filter hears the tag or any child of it.
+     */
+    public static final ESEvent<MovementComponent, GameplayTagChange> ON_GAMEPLAY_TAG_ADDED = tagEvent(
+            "entitystudio:mover/gameplay_tag_added", "es.event.mover.gameplay_tag_added", true);
+
+    /** <b>The body stopped holding a tag</b> — Unreal's {@code OnGameplayTagRemoved} on the mover. */
+    public static final ESEvent<MovementComponent, GameplayTagChange> ON_GAMEPLAY_TAG_REMOVED = tagEvent(
+            "entitystudio:mover/gameplay_tag_removed", "es.event.mover.gameplay_tag_removed", false);
+
+    private static ESEvent<MovementComponent, GameplayTagChange> tagEvent(String id, String label, boolean added) {
+        return ESEvent.builder(id, label, MovementComponent.class, GameplayTagChange.class)
+                .docs(added ? "kg.node.es_on_mover_tag_added" : "kg.node.es_on_mover_tag_removed")
+                .subscriber((mover, options, listener) -> {
+                    GameplayTagListener adapted = new GameplayTagListener() {
+                        @Override
+                        public void onGameplayTagAdded(MovementComponent m, GameplayTag tag, MoverEventContext context,
+                                                       boolean external) {
+                            if (added) {
+                                listener.accept(new GameplayTagChange(tag, external, context.causedByRollback()));
+                            }
+                        }
+
+                        @Override
+                        public void onGameplayTagRemoved(MovementComponent m, GameplayTag tag,
+                                                         MoverEventContext context, boolean external) {
+                            if (!added) {
+                                listener.accept(new GameplayTagChange(tag, external, context.causedByRollback()));
+                            }
+                        }
+                    };
+                    mover.addGameplayTagListener(adapted);
+                    return () -> mover.removeGameplayTagListener(adapted);
+                })
+                .locator(DRIVING_MOVER)
+                .filter("filter", "es.node.option.tag_filter", ESEvent.FilterKind.GAMEPLAY_TAG, (filter, change) -> {
+                    GameplayTag wanted = GameplayTag.tryOf(filter);
+                    return wanted != null && change.tag().matches(wanted);
+                })
+                .param("tag", EsTagTypeHandles.TAG, "es.event.param.tag", change -> change.tag().name())
+                .param("external", Boolean.class, "es.event.param.external", GameplayTagChange::external)
+                .param("causedByRollback", Boolean.class, "es.event.param.caused_by_rollback",
+                        GameplayTagChange::causedByRollback)
+                .build();
+    }
+
+    /**
+     * <b>The body was stopped by something</b> — Unreal's {@code HandleImpact} / {@code OnHandleImpact}, as an
+     * event: a thud, dust, a stagger, a wall-jump, a charge that breaks what it ran into. Movement already
+     * recovers from the collision; this is for reacting to it. Heard by the scripts on the mover's own prefab.
+     *
+     * <p>⚠️ <b>Standing on the floor is not an impact.</b> Gravity meets the ground twenty times a second; while
+     * the body begins a tick grounded, only what was taken horizontally counts. The tick it <i>lands</i> on is not
+     * grounded yet, so a landing still fires and says so on {@code landing}.
+     *
+     * <p>⚠️ Raised by the machine that simulated the tick — the server always, the client predicting its own
+     * body — and never during a correction's replay ({@link #announceImpact}), so a graph gates on authority
+     * only for what is the server's to do.
+     */
+    public static final ESEvent<MovementComponent, MovementImpact> ON_MOVEMENT_IMPACT = ESEvent
+            .builder("entitystudio:mover/movement_impact", "es.event.mover.movement_impact",
+                    MovementComponent.class, MovementImpact.class)
+            .docs("kg.node.es_on_movement_impact")
+            .delegate(mover -> mover.impactDelegate)
+            .locator(ESEventLocators.inTree(MovementComponent.class))
+            .param("self", Entity.class, "es.event.param.self", MovementImpact::entity)
+            .param("normal", Vector3f.class, "es.event.param.normal", impact -> new Vector3f(impact.normal()))
+            .param("lostSpeed", Float.class, "es.event.param.lost_speed", MovementImpact::lostSpeed)
+            .param("landing", Boolean.class, "es.event.param.landing", MovementImpact::landing)
+            .param("mode", String.class, "es.event.param.mode", MovementImpact::modeId)
+            .param("attempted", Vector3f.class, "es.event.param.attempted", impact -> new Vector3f(impact.attempted()))
+            .param("achieved", Vector3f.class, "es.event.param.achieved", impact -> new Vector3f(impact.achieved()))
+            .build();
+
+    private final transient MulticastDelegate<MovementImpact> impactDelegate = new MulticastDelegate<>();
+
+    /** Hears this mover's impacts — {@link #ON_MOVEMENT_IMPACT}, from Java. */
+    public Subscription onMovementImpact(java.util.function.Consumer<MovementImpact> listener) {
+        return impactDelegate.add(listener);
+    }
+
     public void addGameplayTagListener(GameplayTagListener listener) {
         Objects.requireNonNull(listener, "listener");
         if (!tagListeners.contains(listener)) {
@@ -4681,23 +4809,10 @@ public abstract class MovementComponent extends ESComponent
      * which is honest rather than a gap: a proxy is being told where a body is, not working it out.
      */
     private void announceImpact() {
-        if (env.resimulating || !impacts.hasImpact()) {
+        if (env.resimulating || !impacts.hasImpact() || impactDelegate.isEmpty()) {
             return;
         }
-        PrefabInstance tree = tree();
-        if (tree == null) {
-            return;
-        }
-        MovementImpact impact = impacts.impact().on(hostEntity());
-        for (ImpactReceiver receiver : tree.root()
-                .getComponentsInChildren(ImpactReceiver.class, new ArrayList<>(2))) {
-            try {
-                receiver.onMovementImpact(impact);
-            } catch (RuntimeException thrown) {
-                com.lowdragmc.entitystudio.EntityStudio.LOGGER.error(
-                        "[es] an impact receiver threw on {}", impact, thrown);
-            }
-        }
+        impactDelegate.broadcast(impacts.impact().on(hostEntity()));
     }
 
     /**

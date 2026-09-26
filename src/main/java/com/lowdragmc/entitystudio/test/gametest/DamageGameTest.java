@@ -98,7 +98,7 @@ public final class DamageGameTest {
     private static CompoundTag headshotScript() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        NodeModel incoming = addNode(model, EsCombatNodes.OnDamageIncoming.class, new Vector2f(0, 0));
+        NodeModel incoming = addEvent(model, Body.ON_DAMAGE_INCOMING, new Vector2f(0, 0));
         NodeModel part = setFrom(model, "lastPart", incoming, "part", 300, 0);
         wire(model, incoming, "next", part, "trigger");
         NodeModel window = setFrom(model, "lastWindow", incoming, "window", 600, 0);
@@ -446,7 +446,7 @@ public final class DamageGameTest {
         Pig attacker = withPlayerHealth(pig(helper, new BlockPos(3, 2, 5)));
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        NodeModel onHit = addNode(model, EsCombatNodes.OnHit.class, new Vector2f(0, 0));
+        NodeModel onHit = addEvent(model, Body.ON_HIT, new Vector2f(0, 0));
         NodeModel apply = addNode(model, EsCombatNodes.ApplyDamage.class, new Vector2f(300, 0));
         setInputConstant(apply, "amount", 3f);
         wire(model, onHit, "next", apply, "trigger");
