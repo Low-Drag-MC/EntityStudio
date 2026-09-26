@@ -129,9 +129,10 @@ public class StrideWarpingEditorNode extends SkeletalControlEditorNode {
     @Override
     public List<BoneRef> boneReferences() {
         List<BoneRef> refs = new ArrayList<>();
-        refs.add(new BoneRef("pelvisBone", "es.stride_warping.pelvis_bone", readStringOption("pelvisBone", "")));
-        refs.add(new BoneRef("ikFootRootBone", "es.stride_warping.ik_foot_root_bone",
-                readStringOption("ikFootRootBone", "")));
+        // ⚠️ boneOption, not readStringOption: the two are bone-valued settings, and a string read of one answered
+        // "" every time, so the rig check never saw either of them
+        refs.add(new BoneRef("pelvisBone", "es.stride_warping.pelvis_bone", boneOption("pelvisBone")));
+        refs.add(new BoneRef("ikFootRootBone", "es.stride_warping.ik_foot_root_bone", boneOption("ikFootRootBone")));
         for (StrideWarpingFootDefinition foot : feet()) {
             refs.add(new BoneRef("feet", "es.stride_warping.ik_foot_bone", foot.ikFootBone.name()));
             refs.add(new BoneRef("feet", "es.stride_warping.fk_foot_bone", foot.fkFootBone.name()));
