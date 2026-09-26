@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.movement.MovementMode;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
@@ -746,8 +747,18 @@ public final class MovementGameTest {
         assertEq(helper, "its speed is the host's replicated velocity, exactly",
                 expected, mover.horizontalSpeed(), 1e-3f);
         assertEq(helper, "and its facing is the host's", pig.getYRot(), mover.yaw(), 1e-3f);
-        assertTrue(helper, "and the contact flag is the host's, not a guess about a position",
-                mover.isGrounded() == pig.onGround());
+
+        // ⚠️ And the contact, asserted where there is some: handed a level velocity, the pig is not
+        // on the floor yet after its first tick, and "not grounded == not grounded" said nothing —
+        // which is how a mover watching a pig reported it falling for good without this failing
+        for (int i = 0; i < 5 && !pig.onGround(); i++) {
+            ESGameTestHelpers.tick(pig);
+        }
+        assertTrue(helper, "the host stands", pig.onGround());
+        assertTrue(helper, "and so does the mover watching it", mover.isGrounded());
+        assertTrue(helper, "in its ground mode, so it holds the ground tag",
+                mover.hasGameplayTag(MoverTags.IS_ON_GROUND, true));
+        pig.discard();
         helper.succeed();
     }
 

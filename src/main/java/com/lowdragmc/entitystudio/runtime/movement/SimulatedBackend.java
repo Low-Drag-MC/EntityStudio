@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.movement;
 
 import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 
@@ -118,6 +119,7 @@ public final class SimulatedBackend implements MoveBackend {
             // it into the body facing, and then getXRot() into the body PITCH, which on a player is
             // the camera. A mount on a host looking at the sky reported a body pitched 90 degrees.
             state.yaw = target.bodyYaw();
+            observeContact(mover, entity);
         }
         // A mover that owns its body has its orientation replicated on our own channel (MoveState's
         // yaw/pitch/roll carry NET), because vanilla broadcasts no body angle at all — every client
@@ -137,6 +139,38 @@ public final class SimulatedBackend implements MoveBackend {
         // runs on the client, a leftover from a possession that just ended — would otherwise sit in
         // the accumulator until this copy became autonomous and then arrive as one enormous shove.
         mover.consumeInput();
+    }
+
+    /**
+     * <b>A watched body's contact, and the mode that goes with it</b> — taken from the host, because
+     * nothing else will ever say: no copy of a mover watching somebody else's body simulates it, so
+     * its state is never written, and it reported its table's starting mode — falling — for a pig
+     * standing in a field, with every tag, tag event and graph reading it agreeing.
+     *
+     * <p>Only for such a mover. The reason below for not taking vanilla's contact on a proxy is that
+     * its own channel carries a newer one; a watching mover has no channel at all. What mode it is in
+     * is the table's own answer to "on the ground, in water, or neither" — the three Unreal keeps in
+     * its settings — and nothing finer: whether the host is flying, gliding or climbing is not
+     * something vanilla says in a way that is the same for every entity.
+     */
+    private static void observeContact(MovementComponent mover, Entity entity) {
+        CharacterMovementSettings character = mover.settings().characterMovement();
+        if (character == null) {
+            return;   // not a legged mover: nothing here describes standing
+        }
+        // block, not peek: a mover that has never simulated has never been given legs
+        CharacterMoveBlock legs = mover.state().block(CharacterMoveBlock.TYPE);
+        if (entity.onGround()) {
+            legs.land(1f);
+        } else {
+            legs.grounded = false;
+            legs.groundNormal.zero();
+        }
+        String mode = entity.isInWater() ? character.swimmingMovementMode
+                : legs.grounded ? character.groundMovementMode : character.airMovementMode;
+        if (mover.findMode(mode) != null) {
+            mover.state().modeId = mode;
+        }
     }
 
     /**
