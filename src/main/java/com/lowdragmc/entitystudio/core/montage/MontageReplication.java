@@ -29,8 +29,9 @@ import java.util.function.Function;
  * a different section jumps to that section's start; the same section more than
  * {@link #POSITION_ERROR} away is corrected <b>through</b> the notifies in between; and an
  * instance the authority no longer lists is stopped over its own blend-out. A play this copy
- * predicted and the authority never confirmed is left alone — its rejection is an explicit
- * message, not an absence (§4.5: the author's {@code Client RPC}).
+ * <b>predicted</b> is not stopped by any of it, confirmed or not — its rejection is an explicit
+ * message, not a record or an absence (§4.5: the author's {@code Client RPC}; for an ability, the
+ * prediction key's rejection) — see {@link #predictedHere}.
  */
 public final class MontageReplication {
 
@@ -172,7 +173,7 @@ public final class MontageReplication {
                 // ⚠️ Before the links. Writing a link calls onPositionChanged, which blends a
                 // stopping montage back IN — and the stop below would then restart the blend out.
                 // A record that says "stopped" has nothing to say about where the chain goes next.
-                if (!local.isStopped()) {
+                if (!local.isStopped() && !predictedHere(record, local)) {
                     player.stopInstance(id, record.blendTime());
                 }
                 continue;
@@ -225,7 +226,9 @@ public final class MontageReplication {
                 continue;
             }
             MontageInstance local = player.instance(entry.getValue());
-            if (local != null && local.isActive()) {
+            // a play this copy predicted (only its own plays carry a key here) ends on its own — see
+            // predictedHere
+            if (local != null && local.isActive() && local.predictionKey() == 0) {
                 player.stopInstance(local.instanceId(), local.montage().blendOut().time());
             }
             known.remove();
@@ -251,7 +254,23 @@ public final class MontageReplication {
      * OnRep_ReplicatedAnimMontage}, the spectator path, and GAS does not even put the position on
      * the wire unless a game opts in — {@code bRepPosition} defaults false and the plugin never
      * writes it, so {@code SkipPositionCorrection} is the norm. What an owner is told instead is
-     * that its prediction was <b>rejected</b>, which here is the authority's stop, honoured above.
+     * that its prediction was <b>rejected</b> ({@code OnPredictiveMontageRejected},
+     * {@code ASC_Abilities.cpp:3133}), which here is the prediction key's rejected delegate.
+     *
+     * <p>⚠️⚠️ <b>Nor is it stopped by the authority's record, or by the record going away.</b> The
+     * authority ends the montage for its own reasons on its own clock — reaching the end, or the
+     * next stage of a chain taking over — and it is often ahead in position (a whole tick the tick
+     * it starts; the whole of a hitch the client spent frozen). Every stop it reports is one this
+     * copy is about to make itself. Applied here it cut this copy as <i>interrupted</i>: the ability
+     * playing it heard On Interrupted and ended early, the notify windows closed on the spot, and
+     * whatever waited behind them went — a block up half-way through a parry, a third attack out of
+     * a laser before its window was over. Unreal applies none of the record on the owner
+     * ({@code ASC_Abilities.cpp:3303}, "if (!AbilityActorInfo->IsLocallyControlled())"); what takes a
+     * prediction back is its rejection, above. A stun still reaches a predicted attack: it is a
+     * montage of its own, played here from its record over the attack's group.
+     *
+     * <p>⚠️ Still stricter than Unreal in one place: a predicted montage takes the authority's
+     * <b>section</b>, past the guards below — which stage of a chain is playing is a decision.
      *
      * <p>Only the position. A section the authority names is still obeyed (past its own
      * {@code isSectionPredicted} guard), because which stage of a chain is playing is a decision and

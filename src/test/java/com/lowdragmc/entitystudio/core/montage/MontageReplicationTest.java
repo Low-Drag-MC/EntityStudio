@@ -221,12 +221,12 @@ class MontageReplicationTest {
         MontageReplication.apply(records(), copy, resolve, mapping, missing::add, false);
         assertFalse(mine.isSectionPredicted(), "confirmed");
         assertEquals("B", mine.currentSection());
-        // ⚠️ and the authority ending it is still heard while the jump is unconfirmed: a stopped
-        // record is a stop, whatever section it names
+        // ⚠️ and the authority ending it does not stop the copy that predicted it, mid-jump or not:
+        // what takes a prediction back is its rejection (theCopyThatPredictedAMontageIsNotStoppedBy…)
         assertTrue(copy.jumpToSection("A", unlinked, true));
         authority.stop(0f, null);
         MontageReplication.apply(records(), copy, resolve, mapping, missing::add, false);
-        assertTrue(mine.isStopped(), "the authority's stop reached a copy mid-prediction");
+        assertFalse(mine.isStopped(), "the authority's stop is not this copy's rejection");
     }
 
     @Test
@@ -269,7 +269,7 @@ class MontageReplicationTest {
      * OnRep_ReplicatedAnimMontage}, which is the spectator path, and GAS does not even put the
      * position on the wire unless a game opts in ({@code bRepPosition} defaults false, and the
      * plugin itself never writes it). What an owner gets instead is rejection — the authority
-     * refusing the ability stops the predicted montage — which is the {@code isStopped} branch here.
+     * refusing the ability stops the predicted montage through the prediction key, not the record.
      */
     @Test
     void theCopyThatPredictedAMontageIsNotDraggedBackToTheAuthoritysPlayhead() {
@@ -287,10 +287,10 @@ class MontageReplicationTest {
         assertEquals(0.25f, mine.position(), EPS,
                 "the copy that predicted it stays where its own clock put it");
 
-        // ⚠️ and the authority is still obeyed about the things it alone decides
+        // ⚠️ nor stopped by it — see theCopyThatPredictedAMontageIsNotStoppedByTheAuthoritysRecord
         authority.stop(0f, null);
         replicate();
-        assertTrue(mine.isStopped(), "an authority ending it still reaches the copy that predicted it");
+        assertFalse(mine.isStopped(), "the authority's stop is not this copy's rejection");
     }
 
     @Test
@@ -393,6 +393,63 @@ class MontageReplicationTest {
         authority.play(montage, REF, 1f, 0.1234f, true);
         MontageReplication.Record record = records().get(0);
         assertEquals(0.123f, record.position(), 1e-6f);
+    }
+
+    /**
+     * ⚠️⚠️ <b>The authority's stop is not a stop for the copy that predicted the montage</b> — Unreal
+     * applies none of the record on the owner. The authority is often ahead in position, so its
+     * blend-out at the end, or the next stage of a chain cutting in, arrives while this copy is still
+     * playing its own. Taken as a stop, it cut the copy as interrupted and the ability playing it
+     * ended early: the Wither Queen's parry with the block waiting on the key coming up half-way
+     * through, and her third attack out of the big laser before its window was over.
+     */
+    @Test
+    void theCopyThatPredictedAMontageIsNotStoppedByTheAuthoritysRecord() {
+        int key = MontagePlayer.nextPredictionKey();
+        int predicted = copy.play(montage, REF, 1f, 0f, true, key);
+        authority.play(montage, REF, 1f, 0f, true, key);
+        replicate(true);
+        MontageInstance mine = copy.instance(predicted);
+        assertNotNull(mine);
+
+        // the authority into its own blend out (the last quarter second), this copy not yet
+        authority.advance(0.85f);
+        copy.advance(0.7f);
+        assertTrue(authority.instances().get(0).isStopped(), "the authority is blending out at its end");
+        replicate(true);
+        assertFalse(mine.isStopped(), "this copy plays its own tail out");
+        // and once the authority has let go of it altogether
+        authority.advance(0.5f);
+        assertTrue(authority.instances().isEmpty());
+        replicate(true);
+        assertFalse(mine.isStopped(), "an instance the authority stopped listing is not cut either");
+
+        // it ends on its own, and not as interrupted
+        copy.advance(0.3f);
+        assertTrue(mine.isStopped());
+        assertFalse(mine.isInterrupted());
+        assertTrue(copyEvents.events.contains("blendOut:swing_m:false"), copyEvents.events.toString());
+
+        // nor the authority cutting it — the next stage of a chain did that there, and does it here
+        int again = MontagePlayer.nextPredictionKey();
+        int second = copy.play(montage, REF, 1f, 0f, true, again);
+        authority.play(montage, REF, 1f, 0f, true, again);
+        replicate(true);
+        authority.stop(0.2f, montage);
+        replicate(true);
+        MontageInstance cut = copy.instance(second);
+        assertNotNull(cut);
+        assertFalse(cut.isStopped(), "the authority's cut is its own, not a rejection");
+
+        // ⚠️ the control: a copy that did not predict it — a watcher — is stopped by the same record
+        mapping.clear();
+        MontageInstance watched = copy.instance(copy.play(montage, REF, 1f, 0f, true));
+        assertNotNull(watched);
+        int authorityId = authority.play(montage, REF, 1f, 0f, true);
+        mapping.put(authorityId, watched.instanceId());
+        authority.stopInstance(authorityId, 0.2f);
+        replicate(false);
+        assertTrue(watched.isStopped(), "a watcher follows the authority's stop");
     }
 
     @Test
