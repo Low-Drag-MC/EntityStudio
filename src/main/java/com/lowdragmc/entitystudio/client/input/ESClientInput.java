@@ -135,8 +135,9 @@ public final class ESClientInput {
      * {@code Minecraft.handleKeybinds}, which is where a click is gated.
      *
      * <p>⚠️ <b>{@code options.getCameraType()} is the whole truth</b>, including for a prefab with its
-     * own camera: EntityStudio's follow camera is computed only while vanilla's camera is detached
-     * ({@code ESCameraDriver}), so a prefab cannot be in third person while the option says otherwise.
+     * own camera: the camera follows the option rather than setting it — {@code ESCameraDriver} reaches
+     * an arm out only while vanilla's camera is detached — so a prefab cannot be in third person while
+     * the option says otherwise.
      */
     private static void measureView() {
         ESInputRuntime.get().perspective(perspectiveOf(Minecraft.getInstance().options.getCameraType()));

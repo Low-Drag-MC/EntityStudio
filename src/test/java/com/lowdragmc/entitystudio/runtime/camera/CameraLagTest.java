@@ -7,12 +7,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * <b>The one piece of the camera layer that is arithmetic, tested without a window.</b>
+ * <b>The camera layer's clocks and limits, tested without a window</b>: how far an arm moves toward
+ * the body in a given amount of time, and how far a camera lets the view be pitched.
  *
- * <p>Everything else about the camera is "did the two vanilla events change what got drawn", which
- * needs a client and lives in {@code CameraScenario}. This is the part that can be wrong on its own:
- * how far an arm moves toward the body in a given amount of time, and how far a camera lets the view
- * be pitched.
+ * <p>Where the rig is placed is {@code CameraViewTest}'s, against vanilla's own {@code Camera}; that
+ * the game really draws it there is {@code CameraScenario}'s, which needs a client.
  */
 class CameraLagTest {
 

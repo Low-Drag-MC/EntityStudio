@@ -18,6 +18,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ViewportEvent;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
@@ -85,6 +86,10 @@ public final class ESCameraDriver {
             viewPoint.invalidate();
             return;
         }
+        // ⚠️ The rig reads the tree's transforms, and an arm or a lens on a bone reads a pose — which
+        // the animation workers submitted at the top of this frame may still be writing: Camera.setup
+        // runs before the first mount is drawn, and that is where they are otherwise joined
+        com.lowdragmc.entitystudio.client.runtime.ESAnimParallel.await();
         Camera vanilla = event.getCamera();
         Entity entity = vanilla.getEntity();
         float partialTicks = (float) event.getPartialTick();
@@ -102,7 +107,7 @@ public final class ESCameraDriver {
         viewer.vanillaPullsBack = true;
         viewer.lagSeconds = sinceLastSetup();
         viewer.sweep = sweep(vanilla.getEntity().level(), entity);
-        viewPoint.computeFrom(camera, vanilla, viewer);
+        viewPoint.computeFrom(camera, arm, vanilla, viewer);
         event.setYaw(viewPoint.yaw());
         event.setPitch(viewPoint.pitch());
         event.setRoll(viewPoint.roll());
@@ -113,13 +118,27 @@ public final class ESCameraDriver {
     private static SpringArmComponent lastArm;
 
     /**
+     * ⚠️ Leaving a world lets go of its arm: nothing places a camera without a level, so the reference
+     * would otherwise hold the whole torn-down prefab until the next world draws a frame.
+     */
+    @SubscribeEvent
+    public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
+        if (lastArm != null) {
+            lastArm.unpublish();
+            lastArm = null;
+        }
+        viewPoint.invalidate();
+        lastSetupNanos = 0L;
+    }
+
+    /**
      * <b>The eyes vanilla is about to put the camera at</b> ({@code Camera.setup:57}): the body where
      * the frame draws it, lifted by the camera's own eased eye height — along the body's up when
      * something has turned it over (doc 43), which is what {@code CameraMixin} does for a camera
      * with no prefab in charge.
      */
-    static void eyes(Camera vanilla, Entity entity, float partialTicks, @Nullable Quaternionf frame,
-                     CameraViewer dest) {
+    private static void eyes(Camera vanilla, Entity entity, float partialTicks, @Nullable Quaternionf frame,
+                             CameraViewer dest) {
         CameraAccessor eased = (CameraAccessor) vanilla;
         float eyeHeight = Mth.lerp(partialTicks, eased.entitystudio$eyeHeightOld(), eased.entitystudio$eyeHeight());
         double x = Mth.lerp(partialTicks, entity.xo, entity.getX());
@@ -139,7 +158,7 @@ public final class ESCameraDriver {
      * pivot to where the end wants to be, socket offset included, which is the line Unreal sweeps
      * ({@code SpringArmComponent.cpp:197}).
      */
-    static CameraViewer.Sweep sweep(BlockGetter level, Entity entity) {
+    private static CameraViewer.Sweep sweep(BlockGetter level, Entity entity) {
         return (from, to) -> {
             Vec3 pivot = new Vec3(from.x(), from.y(), from.z());
             double reach = from.distance(to);
@@ -239,7 +258,7 @@ public final class ESCameraDriver {
      * sensible answer, and picking one quietly is better than blending two.
      */
     @Nullable
-    public static CameraComponent active() {
+    private static CameraComponent active() {
         Entity looking = Minecraft.getInstance().getCameraEntity();
         return looking == null ? null : ESEntityRuntime.find(looking, CameraComponent.class);
     }

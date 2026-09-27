@@ -3,7 +3,9 @@ package com.lowdragmc.entitystudio.gui.editor.prefab;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraView;
 import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import net.minecraft.world.entity.player.Player;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.DisplayName;
@@ -119,22 +121,51 @@ class CameraGizmoTest {
     }
 
     /**
-     * ⚠️⚠️ The pick box is the marker, <b>on the lens</b>: the marker is the thing being clicked, so
-     * the box has its size, and it is wherever the lens is drawn — for a bare camera, the end of
-     * vanilla's arm behind a player's eyes.
+     * ⚠️⚠️ The pick box is the marker, <b>on the lens</b>, in the terms the proxy reads it in:
+     * relative to the object's origin and at its scale, which the proxy puts back. The camera sits on
+     * an object both moved and scaled in a tree, so the subtraction and the scale are both on the path
+     * — and the lens is where third person puts a camera with no arm: four blocks behind the eyes the
+     * object offsets.
      */
     @Test
-    @DisplayName("the pick box is the marker, where the lens is")
+    @DisplayName("the pick box is the marker, where the lens is, in its object's terms")
     void thePickBoxIsOnTheLens() {
-        CameraComponent camera = new CameraComponent();
+        ESObject root = new ESObject("Root");
+        ESObject carrier = new ESObject("Camera");
+        carrier.transform().localPosition(0.5f, 0.25f, 0f);
+        carrier.transform().localScale(2f, 2f, 2f);
+        CameraComponent camera = carrier.addComponent(new CameraComponent());
+        root.addChild(carrier);
+        PrefabInstance.in(ESAssets.NONE).editor(true).adopt(root);
 
         var bounds = new CameraGizmo().pickShape(camera).bounds();
-        var lens = camera.restView(true, new CameraView()).position;
 
-        assertEquals(2f * CameraGizmo.MARKER, (float) (bounds.maxX - bounds.minX), 1e-4f);
-        assertEquals(CameraComponent.VANILLA_ARM_LENGTH, lens.z, 1e-4, "the lens is behind the eyes");
-        assertEquals(lens.z, bounds.getCenter().z, 1e-4, "and the box is on it");
-        assertEquals(lens.y, bounds.getCenter().y, 1e-4, "at the eyes' height");
+        // the lens is at (0.5, 1.62 + 0.25, 4) in the prefab: (0, 1.62, 4) from the object, halved
+        float eyes = Player.DEFAULT_EYE_HEIGHT;
+        assertEquals(0.0, bounds.getCenter().x, 1e-4);
+        assertEquals(eyes / 2f, bounds.getCenter().y, 1e-4);
+        assertEquals(CameraComponent.VANILLA_ARM_LENGTH / 2f, bounds.getCenter().z, 1e-4);
+        assertEquals(CameraGizmo.MARKER, (float) (bounds.maxX - bounds.minX), 1e-4f,
+                "the marker's width, over the object's scale of two");
+    }
+
+    /** An arm's pick box is on its pivot — the eyes its object offsets — in the same terms. */
+    @Test
+    void anArmsPickBoxIsOnItsPivot() {
+        ESObject root = new ESObject("Root");
+        ESObject boom = new ESObject("CameraBoom");
+        boom.transform().localPosition(1f, 0f, 0f);
+        boom.transform().localScale(2f, 2f, 2f);
+        SpringArmComponent arm = boom.addComponent(new SpringArmComponent());
+        root.addChild(boom);
+        PrefabInstance.in(ESAssets.NONE).editor(true).adopt(root);
+
+        var bounds = new SpringArmGizmo().pickShape(arm).bounds();
+
+        // the pivot is at (1, 1.62, 0) in the prefab: (0, 1.62, 0) from the object, halved
+        assertEquals(0.0, bounds.getCenter().x, 1e-4);
+        assertEquals(Player.DEFAULT_EYE_HEIGHT / 2f, bounds.getCenter().y, 1e-4);
+        assertEquals(0.0, bounds.getCenter().z, 1e-4);
     }
 
     /** And it says which way is forward, or a camera and a cube look the same until it is selected. */

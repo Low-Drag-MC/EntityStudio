@@ -256,6 +256,6 @@ class CameraViewTest {
     }
 
     private static void assertClose(Vector3f expected, Vector3d actual, String what) {
-        assertClose(expected, new Vector3f((float) actual.x, (float) actual.y, (float) actual.z), what);
+        assertClose(expected, actual.get(new Vector3f()), what);
     }
 }

@@ -29,13 +29,8 @@ public record OverlayContext(SceneEditor viewport, PrefabSceneAdapter content) {
         content.drawContent(poseStack, buffers);
     }
 
-    /** How tall the viewport is, in UI units — what an overlay scales itself against. */
+    /** How tall the viewport is, in UI units — what an overlay sizes itself against the first time. */
     public float viewportHeight() {
         return viewport.scene.getSizeHeight();
-    }
-
-    /** And how wide — what an overlay has to fit inside. */
-    public float viewportWidth() {
-        return viewport.scene.getSizeWidth();
     }
 }

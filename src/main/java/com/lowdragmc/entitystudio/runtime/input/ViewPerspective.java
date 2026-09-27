@@ -7,9 +7,10 @@ package com.lowdragmc.entitystudio.runtime.input;
  * <p>The three values are vanilla's F5 cycle and nothing else. Unreal has no equivalent enum, because
  * a view in Unreal is a camera actor and "third person" is a spring arm somebody added; Minecraft
  * makes it a global option with three states, and a framework that pretends otherwise would have to
- * ask every prefab what its camera means. ⚠️ EntityStudio's own follow camera is <b>on top of</b> the
- * vanilla detached camera ({@code ESCameraDriver} only runs while the camera is detached), so this
- * option really is the whole truth about which perspective a player is in.
+ * ask every prefab what its camera means. ⚠️ A prefab's own camera <b>follows</b> this option rather
+ * than setting it ({@code ESCameraDriver} reads {@code Camera.isDetached()}: an arm reaches out in
+ * third person and folds away in first), so this option really is the whole truth about which
+ * perspective a player is in.
  *
  * <p>Answered by the machine with the camera, through {@link ActionSource#perspective()} — the same
  * inversion an action's value comes through, for the same reason.

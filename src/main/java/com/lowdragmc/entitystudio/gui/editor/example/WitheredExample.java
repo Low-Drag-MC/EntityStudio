@@ -102,7 +102,8 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  *              &lt;name&gt;Heavy   sections 0..3 — the finisher for a chain that many lights in
  *              &lt;name&gt;Skills  one section per standalone skill, named after its clip
  * Input        see {@link WitheredInputExample}
- * Prefab       blueprint + mover + player input (faces the view) + script + context + follow camera
+ * Prefab       blueprint + mover + player input (faces the view) + script + context,
+ *              and CameraBoom (spring arm) → FollowCamera (camera)
  * </pre>
  *
  * <h2>Why there is one state and no run</h2>

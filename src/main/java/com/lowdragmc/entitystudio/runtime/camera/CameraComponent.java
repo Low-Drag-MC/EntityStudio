@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.runtime.camera;
 
 import com.lowdragmc.entitystudio.core.movement.Stance;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
-import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -146,11 +145,8 @@ public class CameraComponent extends ESComponent {
             }
             if (viewer.detached) {
                 // hung off the end: the end's frame, at the arm's scale, then this object relative to it
-                PrefabInstance tree = tree();
-                ESObject armObject = arm.owner();
-                float scale = (tree == null ? 1f : tree.hostScale())
-                        * (armObject == null ? 1f : ColliderComponent.uniformScale(armObject.transform().localToWorld()));
-                Matrix4f lens = new Matrix4f().rotation(dest.rotation).scale(scale).mul(chainBelow(armObject));
+                Matrix4f lens = new Matrix4f().rotation(dest.rotation).scale(arm.endScale())
+                        .mul(chainBelow(arm.owner()));
                 Vector3f offset = lens.getTranslation(new Vector3f());
                 dest.position.add(offset.x, offset.y, offset.z);
                 lens.getNormalizedRotation(dest.rotation);
@@ -164,9 +160,7 @@ public class CameraComponent extends ESComponent {
             if (own == null) {
                 CameraView.lensRotation(viewer.viewYaw, viewer.viewPitch, 0f, dest.rotation);
             }
-            if (viewer.frame != null) {
-                dest.rotation.premul(viewer.frame);
-            }
+            viewer.inFrame(dest.rotation);
         }
         if (roll != 0f) {
             // about the lens's own forward, the axis vanilla's own roll turns it about
@@ -199,15 +193,8 @@ public class CameraComponent extends ESComponent {
      */
     private static void vanillaThirdPerson(CameraViewer viewer, CameraView dest) {
         if (viewer.reversed) {
-            Quaternionf local = new Quaternionf(dest.rotation);
-            if (viewer.frame != null) {
-                local.premul(new Quaternionf(viewer.frame).conjugate());
-            }
-            Vector3f angles = CameraView.lensAngles(local, new Vector3f());
-            CameraView.lensRotation(angles.x + 180f, -angles.y, -angles.z, dest.rotation);
-            if (viewer.frame != null) {
-                dest.rotation.premul(viewer.frame);
-            }
+            Vector3f angles = CameraView.lensAngles(dest.rotation, viewer.frame, new Vector3f());
+            viewer.inFrame(CameraView.lensRotation(angles.x + 180f, -angles.y, -angles.z, dest.rotation));
         }
         SpringArmComponent.reachBack(dest, new Vector3f(0f, 0f, VANILLA_ARM_LENGTH * viewer.armScale),
                 viewer.sweep);
@@ -223,11 +210,16 @@ public class CameraComponent extends ESComponent {
      * actor's own rotation ({@code Pawn.cpp:360-381}), so an arm in the editor points along its actor.
      */
     public CameraView restView(boolean detached, CameraView dest) {
-        view(restViewer(tree(), detached), dest);
-        // the editor's body faces +Z and a prefab is drawn a half turn round from it
-        // (PrefabInstance.toHostSpace), so undoing that turn puts the view in the prefab's space
-        return dest.rotate(new Quaternionf().rotationY(
-                (float) Math.toRadians(-PrefabInstance.MODEL_HALF_TURN)));
+        return inPrefabSpace(view(restViewer(tree(), detached, this), dest));
+    }
+
+    /**
+     * A view placed for {@link #restViewer}, turned into the prefab's own space: the editor's body
+     * faces +Z and a prefab is drawn a half turn round from it ({@code PrefabInstance.toHostSpace}),
+     * so this undoes that turn.
+     */
+    static CameraView inPrefabSpace(CameraView rest) {
+        return rest.rotate(new Quaternionf().rotationY((float) Math.toRadians(-PrefabInstance.MODEL_HALF_TURN)));
     }
 
     /** The product of the local transforms from just below {@code top} down to this object. */
@@ -248,25 +240,38 @@ public class CameraComponent extends ESComponent {
     /**
      * <b>A body standing still at the tree's origin</b> — the editor's viewer, in its rig space (the
      * prefab's space turned the half turn back to the way a body faces).
+     *
+     * @param lookingThrough the camera whose pitch limits the view rests within — the one being
+     *                       drawn, or the one an arm carries — or null for level
      */
-    public static CameraViewer restViewer(@Nullable PrefabInstance tree, boolean detached) {
+    static CameraViewer restViewer(@Nullable PrefabInstance tree, boolean detached,
+                                   @Nullable CameraComponent lookingThrough) {
         CameraViewer viewer = new CameraViewer();
-        viewer.eyes(0.0, restEyeHeight(tree), 0.0).view(0f, restPitch(tree));
+        viewer.eyes(0.0, restEyeHeight(tree), 0.0).view(0f, restPitch(lookingThrough));
         viewer.detached = detached;
         return viewer;
     }
 
     /**
      * <b>A body's own view</b>, in the level — for a rig nobody is drawing: a server, or somebody else's
-     * body. Where the body looks, from its eyes, arm reached out; no lag and nothing swept.
+     * body. Where the body looks, from its eyes (which already rise along a turned body's up, doc 43),
+     * in the frame it stands in; no lag and nothing swept.
+     *
+     * <p>⚠️ Always with the arm reached out: which perspective a player picked is their client's alone
+     * (the F5 option never reaches a server), so what hangs off an arm is placed for third person here
+     * even while its player looks through the folded arm in first.
      */
-    public static CameraViewer bodyViewer(Entity host, float partialTicks) {
+    static CameraViewer bodyViewer(Entity host, float partialTicks) {
         Vec3 eyes = host.getEyePosition(partialTicks);
         CameraViewer viewer = new CameraViewer();
         viewer.eyes(eyes.x, eyes.y, eyes.z)
                 .view(host.getViewYRot(partialTicks), host.getViewXRot(partialTicks));
         viewer.partialTicks = partialTicks;
         viewer.armScale = host instanceof LivingEntity living ? living.getScale() : 1f;
+        IESEntity body = IESEntity.of(host);
+        if (body.esBodyFrame() != null) {
+            viewer.frame = body.esGravityFrame(partialTicks, new Quaternionf());
+        }
         return viewer;
     }
 
@@ -275,16 +280,15 @@ public class CameraComponent extends ESComponent {
      * prefab's own {@link BodyShapeComponent} — the box the game gives a body the prefab drives — or a
      * player's ({@code Player.DEFAULT_EYE_HEIGHT}) when the prefab leaves the body its own.
      */
-    public static float restEyeHeight(@Nullable PrefabInstance tree) {
+    private static float restEyeHeight(@Nullable PrefabInstance tree) {
         BodyShapeComponent shape = tree == null ? null
                 : tree.root().getComponentInChildren(BodyShapeComponent.class);
         return shape != null && shape.isActive() ? shape.shape(Stance.STANDING).eyeHeight
                 : Player.DEFAULT_EYE_HEIGHT;
     }
 
-    /** Level, or as near it as the tree's camera lets the view be aimed. */
-    private static float restPitch(@Nullable PrefabInstance tree) {
-        CameraComponent camera = tree == null ? null : tree.root().getComponentInChildren(CameraComponent.class);
+    /** Level, or as near it as the camera's own limits let the view be aimed. */
+    private static float restPitch(@Nullable CameraComponent camera) {
         return camera == null ? 0f : Math.max(camera.pitchMin, Math.min(camera.pitchMax, 0f));
     }
 
@@ -295,8 +299,8 @@ public class CameraComponent extends ESComponent {
      * numbers stay small: the body in the level ({@link PrefabInstance#hostToWorld}), or — with no
      * body — the editor's, which faces the way a body does, half a turn from the prefab.
      */
-    public static Matrix4f rigFromTree(@Nullable PrefabInstance tree, float partialTicks,
-                                       double originX, double originY, double originZ, Matrix4f dest) {
+    static Matrix4f rigFromTree(@Nullable PrefabInstance tree, float partialTicks,
+                                double originX, double originY, double originZ, Matrix4f dest) {
         if (tree != null && tree.host() != null) {
             return tree.hostToWorld(dest, partialTicks, originX, originY, originZ);
         }

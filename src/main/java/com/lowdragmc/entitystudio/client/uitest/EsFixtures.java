@@ -1049,10 +1049,10 @@ public final class EsFixtures {
     }
 
     /**
-     * What {@link #createCameraPrefab} built, for the caller to author: the arm's object and the arm,
-     * the lens's object — a child of the arm's, so it hangs off the end — and the lens.
+     * What {@link #createCameraPrefab} built, for the caller to author: the arm, the lens's object — a
+     * child of the arm's, so it hangs off the end — and the lens.
      */
-    public record CameraRig(ESObject boom, SpringArmComponent arm, ESObject lens, CameraComponent camera) {
+    public record CameraRig(SpringArmComponent arm, ESObject lens, CameraComponent camera) {
     }
 
     /**
@@ -1089,7 +1089,7 @@ public final class EsFixtures {
         ESObject lens = new ESObject("Camera");
         boom.addChild(lens);
         CameraComponent camera = lens.addComponent(new CameraComponent());
-        authored.accept(new CameraRig(boom, arm, lens, camera));
+        authored.accept(new CameraRig(arm, lens, camera));
         return writePrefab(name, root);
     }
 

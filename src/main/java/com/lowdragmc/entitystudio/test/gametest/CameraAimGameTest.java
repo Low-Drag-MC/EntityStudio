@@ -223,7 +223,7 @@ public final class CameraAimGameTest {
     }
 
     private static void assertNear(GameTestHelper helper, String label, Vector3f expected, Vector3d actual) {
-        assertNear(helper, label, expected, new Vector3f((float) actual.x, (float) actual.y, (float) actual.z));
+        assertNear(helper, label, expected, actual.get(new Vector3f()));
     }
 
     /**
@@ -308,7 +308,7 @@ public final class CameraAimGameTest {
 
         Matrix4f world = camera.owner().transform().localToWorld();
         assertNear(helper, "the lens's object is where the camera is",
-                new Vector3f((float) view.position.x, (float) view.position.y, (float) view.position.z),
+                view.position.get(new Vector3f()),
                 world.getTranslation(new Vector3f()));
         assertNear(helper, "and faces the same way",
                 view.forward(new Vector3f()),

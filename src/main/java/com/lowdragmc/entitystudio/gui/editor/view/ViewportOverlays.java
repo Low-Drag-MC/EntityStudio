@@ -87,10 +87,6 @@ public final class ViewportOverlays {
     /** One overlay on screen: what it is of, and its frame. */
     private record Shown(ComponentOverlays.Offer offer, ESObject owner, OverlayFrame frame) {
 
-        boolean is(ComponentOverlays.Offer other) {
-            return offer.component() == other.component() && offer.kindKey().equals(other.kindKey());
-        }
-
         boolean is(ESComponent component, String kindKey) {
             return offer.component() == component && offer.kindKey().equals(kindKey);
         }
@@ -132,7 +128,7 @@ public final class ViewportOverlays {
     // ---- what is up ----
 
     /** Brings the frames in line with the selection, the pins and the switches. */
-    public void reconcile() {
+    private void reconcile() {
         List<ComponentOverlays.Offer> offered = offeredNow();
         for (Iterator<Shown> it = shown.iterator(); it.hasNext(); ) {
             Shown entry = it.next();
@@ -147,7 +143,7 @@ public final class ViewportOverlays {
         }
         ESObject selected = context.content().selected();
         for (ComponentOverlays.Offer offer : offered) {
-            if (find(offer) == null && selected != null) {
+            if (find(offer.component(), offer.kindKey()) == null && selected != null) {
                 open(offer, selected);
             }
         }
@@ -181,7 +177,7 @@ public final class ViewportOverlays {
 
     private static boolean isOffered(List<ComponentOverlays.Offer> offered, Shown entry) {
         for (ComponentOverlays.Offer offer : offered) {
-            if (entry.is(offer)) {
+            if (entry.is(offer.component(), offer.kindKey())) {
                 return true;
             }
         }
@@ -200,9 +196,9 @@ public final class ViewportOverlays {
     }
 
     @Nullable
-    private Shown find(ComponentOverlays.Offer offer) {
+    private Shown find(ESComponent component, String kindKey) {
         for (Shown entry : shown) {
-            if (entry.is(offer)) {
+            if (entry.is(component, kindKey)) {
                 return entry;
             }
         }
@@ -327,7 +323,8 @@ public final class ViewportOverlays {
 
     /** Lights up where {@code frame} would land in {@code slot}: after whatever is docked there already. */
     void showDock(DockSlot slot, OverlayFrame frame) {
-        if (!slot.isCorner()) {
+        // ⚠️ and not for a frame taken down under the mouse: its title still hears the drag until release
+        if (!slot.isCorner() || entryOf(frame) == null) {
             hideDock();
             return;
         }
@@ -440,12 +437,8 @@ public final class ViewportOverlays {
 
     @Nullable
     private OverlayFrame frame(ESComponent component, String kindKey) {
-        for (Shown entry : shown) {
-            if (entry.is(component, kindKey)) {
-                return entry.frame;
-            }
-        }
-        return null;
+        Shown entry = find(component, kindKey);
+        return entry == null ? null : entry.frame;
     }
 
     /** The frame showing {@code kindKey} for {@code component}, or null when it is not up. */

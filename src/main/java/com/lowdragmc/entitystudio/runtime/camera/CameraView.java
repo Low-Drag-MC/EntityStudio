@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.camera;
 
+import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Quaternionfc;
 import org.joml.Vector3d;
@@ -83,5 +84,14 @@ public final class CameraView {
         // lens = toQuaternion(yaw, pitch, roll) · Ry(π), so the body-convention rotation is lens · Ry(−π)
         Quaternionf body = new Quaternionf(lens).rotateY((float) -Math.PI);
         return com.lowdragmc.entitystudio.core.movement.Orientation.yawPitchRollOf(body, dest);
+    }
+
+    /**
+     * The same, for a lens a body's frame has turned (doc 43, {@link CameraViewer#frame}), with the frame
+     * taken back off: the angles vanilla is handed, which it builds its lens from and then turns by the
+     * frame itself.
+     */
+    public static Vector3f lensAngles(Quaternionfc lens, @Nullable Quaternionfc frame, Vector3f dest) {
+        return lensAngles(frame == null ? lens : new Quaternionf(frame).conjugate().mul(lens), dest);
     }
 }

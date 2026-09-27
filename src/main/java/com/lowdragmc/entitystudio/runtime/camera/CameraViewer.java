@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.camera;
 
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
 import org.joml.Quaternionfc;
 import org.joml.Vector3dc;
 
@@ -75,5 +76,10 @@ public final class CameraViewer {
         viewYaw = yaw;
         viewPitch = pitch;
         return this;
+    }
+
+    /** Turns a lens aimed against the body's up into the rig's space by {@link #frame}, when there is one. */
+    public Quaternionf inFrame(Quaternionf lens) {
+        return frame == null ? lens : lens.premul(frame);
     }
 }

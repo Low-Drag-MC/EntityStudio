@@ -44,7 +44,7 @@ public class ComponentGizmoScenario implements UIScenario {
     private static final String WITH_CAMERA = "es.gizmo_with_camera";
     private static final String WITHOUT = "es.gizmo_without";
 
-    /** Pushed off the origin so the frustum is not drawn inside whatever the root holds. */
+    /** Pushed off the origin so the camera is not drawn inside whatever the root holds. */
     private static final float ASIDE = 1.5f;
 
     @Override
@@ -106,10 +106,10 @@ public class ComponentGizmoScenario implements UIScenario {
         // transform rather than from the tree root — the same thing the camera's pivot does at
         // runtime, and the reason dragging the object in the viewport means anything.
         s.group("the drawing follows the object it is on", g -> {
-            g.step("drag the object across", ctx ->
+            g.settleMs(400).step("drag the object across", ctx ->
                     ctx.<ESObject>get(WITH_CAMERA).transform()
                             .localPosition(new Vector3f(-ASIDE, ASIDE, 0f)));
-            g.settleMs(400).check("the object moved and the gizmo is still its own", ctx -> {
+            g.check("the object moved and the gizmo is still its own", ctx -> {
                 var moved = ctx.<ESObject>get(WITH_CAMERA).transform().localPosition();
                 ctx.log("object now at " + moved);
                 return Math.abs(moved.x + ASIDE) < 1e-4f
@@ -119,16 +119,16 @@ public class ComponentGizmoScenario implements UIScenario {
         });
 
         // ⚠️⚠️ THE assertion for picking, and the reason the shape is moved into scene space at
-        // all: a ray fired at the object's pivot has to select it. Driven through the proxy's own
-        // ISceneInteractable rather than through a synthetic mouse click, because aiming a real
+        // all: a ray fired at the lens has to select the lens's object. Driven through the proxy's
+        // own ISceneInteractable rather than through a synthetic mouse click, because aiming a real
         // click needs the scene camera's projection — which is what LDLib2's own picking already
-        // tested. What is ours is that the shape is in the right SPACE: built in the component's
-        // local frame and moved by the object's transform, which is exactly what a ray at the
-        // object's world position proves and a ray at the origin would not.
-        s.group("clicking the frustum selects its object", g -> {
+        // tested. What is ours is that the shape is in the right SPACE: built relative to the object
+        // and moved by its transform, which is exactly what a ray at the lens proves and a ray at
+        // the origin would not.
+        s.group("clicking the lens selects its object", g -> {
             g.settleMs(300).step("select something else first, so the check cannot pass by accident", ctx ->
                     EsUiTest.editor(ctx).onObjectSelected(ctx.get(WITHOUT)));
-            // ⚠️ …which, by the default rule, also takes the frustum off screen — so the click below
+            // ⚠️ …which, by the default rule, also takes the gizmo off screen — so the click below
             // would hit nothing. That is the point of the switch and it is asserted first, through
             // the very same path: the proxy, not the registry.
             g.check("while Show All is off, a ray at it consumes nothing", ctx -> {
@@ -177,6 +177,6 @@ public class ComponentGizmoScenario implements UIScenario {
     /** Where the camera on {@code object} is drawn, in the scene. */
     private static Vector3f lens(ESObject object) {
         var at = object.getComponent(CameraComponent.class).restView(true, new CameraView()).position;
-        return new Vector3f((float) at.x, (float) at.y, (float) at.z);
+        return at.get(new Vector3f());
     }
 }

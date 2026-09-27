@@ -171,12 +171,11 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
             pitch = -pitch;
             roll = -roll;
         }
-        CameraView.lensRotation(yaw, pitch, roll, dest.rotation);
-        if (viewer.frame != null) {
-            dest.rotation.premul(viewer.frame);
-        }
+        viewer.inFrame(CameraView.lensRotation(yaw, pitch, roll, dest.rotation));
 
-        Vector3f offset = pivotOffset(viewer.partialTicks, new Vector3f());
+        // ⚠️ Recomputed rather than cached: an arm bound to a joint rides the joint, and a bone moving
+        // under a still object has to be seen
+        Vector3f offset = CameraComponent.offsetFromEyes(owner(), tree(), viewer.partialTicks, new Vector3f());
         Vector3f target = viewer.frame == null ? new Vector3f(targetOffset)
                 : viewer.frame.transform(new Vector3f(targetOffset));
         dest.pivot.set(viewer.eyeX + offset.x + target.x, viewer.eyeY + offset.y + target.y,
@@ -244,9 +243,24 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
         if (host != null && live != null) {
             return dest.set(live);
         }
-        CameraViewer viewer = host == null ? CameraComponent.restViewer(tree, true)
+        CameraViewer viewer = host == null ? CameraComponent.restViewer(tree, true, lens())
                 : CameraComponent.bodyViewer(host, 1f);
         return endInTree(place(viewer, new CameraView()), 1f, dest);
+    }
+
+    /**
+     * <b>Where this arm is for a body standing still</b>, in the prefab's own space — what the editor
+     * draws; {@link CameraComponent#restView}'s arm, aimed within the limits of the camera it carries.
+     */
+    public CameraView restView(CameraView dest) {
+        return CameraComponent.inPrefabSpace(place(CameraComponent.restViewer(tree(), true, lens()), dest));
+    }
+
+    /** The camera this arm carries — on its object or under it — or null. */
+    @Nullable
+    private CameraComponent lens() {
+        ESObject object = owner();
+        return object == null ? null : object.getComponentInChildren(CameraComponent.class);
     }
 
     /**
@@ -254,16 +268,22 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
      * {@code UpdateChildTransforms} after a placement ({@code SpringArmComponent.cpp:220-224}).
      * Called by whoever placed it for the frame being drawn.
      */
-    public void publish(CameraView placed, float partialTicks) {
+    void publish(CameraView placed, float partialTicks) {
         if (live == null) {
             live = new Matrix4f();
         }
         endInTree(placed, partialTicks, live);
     }
 
-    /** Forgets the last placement — the arm is no longer the one being looked through. */
+    /**
+     * Forgets the last placement — the arm is no longer the one being looked through — and where its
+     * lag had got to: looked through again after a cut, it starts where the body is rather than
+     * swinging over from wherever it was left, which a body that moved in the meantime is not.
+     */
     public void unpublish() {
         live = null;
+        placed = false;
+        pivotPlaced = false;
     }
 
     /**
@@ -273,18 +293,21 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
      * transform, {@code SpringArmComponent.cpp:268-271}).
      */
     Matrix4f endInTree(CameraView placed, float partialTicks, Matrix4f dest) {
-        PrefabInstance tree = tree();
-        ESObject object = owner();
-        double ox = placed.position.x;
-        double oy = placed.position.y;
-        double oz = placed.position.z;
-        Matrix4f rig = CameraComponent.rigFromTree(tree, partialTicks, ox, oy, oz, new Matrix4f());
-        float scale = (tree == null ? 1f : tree.hostScale())
-                * (object == null ? 1f : ColliderComponent.uniformScale(object.transform().localToWorld()));
+        Matrix4f rig = CameraComponent.rigFromTree(tree(), partialTicks,
+                placed.position.x, placed.position.y, placed.position.z, new Matrix4f());
+        float scale = endScale();
         // origin at the end itself, so the level-sized numbers cancel before anything is a float
         return dest.set(rig).invert().mul(new Matrix4f()
                 .translationRotateScale(0f, 0f, 0f, placed.rotation.x, placed.rotation.y,
                         placed.rotation.z, placed.rotation.w, scale, scale, scale));
+    }
+
+    /** The scale what hangs off the end is drawn at: the tree's, and this object's in it. */
+    float endScale() {
+        PrefabInstance tree = tree();
+        ESObject object = owner();
+        return (tree == null ? 1f : tree.hostScale())
+                * (object == null ? 1f : ColliderComponent.uniformScale(object.transform().localToWorld()));
     }
 
     // ---- where it aims ----
@@ -313,15 +336,13 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
     }
 
     /**
-     * The rotation of this object, as the body's up sees it: its own rotation, the half turn
-     * Minecraft's models are authored against, and the body's orientation.
+     * The way this object looks, in angles against the body's up — its rotation as a lens
+     * ({@link CameraComponent#ownLens}), read back by {@link CameraView#lensAngles}.
      *
-     * <p>⚠️⚠️ <b>And the half turn once more, on the object's side</b>: the arm looks down the
-     * object's −Z, the way the rig faces. {@link Orientation#yawPitchRollOf} reads a rotation's +Z as
-     * forward, so without it an unrotated fixed arm looks straight back at the body.
-     *
-     * <p>⚠️ The body's orientation without its frame (doc 43): the aim is measured against the up of
-     * the body it is behind, and the frame is applied to the whole aim afterwards.
+     * <p>⚠️⚠️ <b>As a lens, which looks down −Z</b>: the arm looks down the object's −Z, the way the rig
+     * faces, and {@code lensAngles} reads that axis as forward. Read with
+     * {@link Orientation#yawPitchRollOf}, which takes +Z, an unrotated fixed arm looked straight back
+     * at the body.
      */
     private Vector3f ownRotation(float partialTicks, Vector3f dest) {
         Quaternionf own = CameraComponent.ownLens(owner(), tree(), partialTicks, new Quaternionf());
@@ -329,18 +350,6 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
             return dest.set(0f, 0f, 0f);
         }
         return CameraView.lensAngles(own, dest);
-    }
-
-    /**
-     * <b>Where this arm's pivot sits, offset from the eyes</b>, in the viewer's space: this object's
-     * translation in the tree, through the half turn, the tree's scale and the body's orientation —
-     * exactly what the renderer puts a mesh on this object through, so the pivot and the mesh agree.
-     *
-     * <p>⚠️ Recomputed rather than cached: an arm bound to a joint rides the joint, and a bone moving
-     * under a still object has to be seen.
-     */
-    public Vector3f pivotOffset(float partialTicks, Vector3f dest) {
-        return CameraComponent.offsetFromEyes(owner(), tree(), partialTicks, dest);
     }
 
     // ---- lag ----

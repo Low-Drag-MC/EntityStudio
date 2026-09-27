@@ -82,6 +82,9 @@ public abstract class CameraMixin {
     /**
      * Third person from the front: an arm of the rig's turned round already, so vanilla's turn-round is
      * not repeated. A camera with no arm keeps it — its third person is vanilla's.
+     *
+     * <p>⚠️ {@code ordinal = 1}: the angles themselves are ordinal 0 ({@code :56}), and the bed's
+     * {@code setRotation} ({@code :71}) is the two-argument overload, which is not this one.
      */
     @WrapOperation(method = "setup",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setRotation(FFF)V",
@@ -93,7 +96,12 @@ public abstract class CameraMixin {
         }
     }
 
-    /** Third person: an arm of the rig's reached back already, swept against the level. */
+    /**
+     * Third person: an arm of the rig's reached back already, swept against the level.
+     *
+     * <p>⚠️ {@code ordinal = 0}: ordinal 1 is the bed's {@code move(0, 0.3, 0)} ({@code :72}), which a
+     * sleeping body keeps.
+     */
     @WrapOperation(method = "setup",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;move(FFF)V",
                     ordinal = 0))

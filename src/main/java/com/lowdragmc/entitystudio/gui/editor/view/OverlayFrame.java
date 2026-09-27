@@ -75,6 +75,8 @@ final class OverlayFrame extends UIElement {
 
     /** Its title is being dragged: the mouse places it, not the host. */
     boolean dragging;
+    /** …and has gone somewhere: a press and a release on the spot is a click, not a move. */
+    private boolean carried;
     /** An edge is being dragged. */
     boolean resizing;
     private final Set<ResizeHandle> handles = EnumSet.noneOf(ResizeHandle.class);
@@ -218,6 +220,7 @@ final class OverlayFrame extends UIElement {
         titleBar.startDrag(new DragFrame(this, getLayoutX(), getLayoutY()), Icons.MOVE)
                 .setDragTexture(-6f, -6f, 12f, 12f);
         dragging = true;
+        carried = false;
         e.stopPropagation();
     }
 
@@ -227,6 +230,7 @@ final class OverlayFrame extends UIElement {
         }
         // it follows the mouse wherever it is going to land, and the host says where that is
         var moved = titleBar.getLocalMouseNormal(e.x - e.dragStartX, e.y - e.dragStartY);
+        carried |= Math.abs(moved.x) > 1f || Math.abs(moved.y) > 1f;
         left = drag.startLeft() + moved.x;
         top = drag.startTop() + moved.y;
         place(left, top, getSizeWidth(), getSizeHeight());
@@ -238,7 +242,14 @@ final class OverlayFrame extends UIElement {
             return;
         }
         dragging = false;
-        host.dropped(this, host.slotAt(e.x, e.y));
+        // ⚠️ LDLib2 ends a drag on every release, moved or not, and a docked frame's title is nowhere
+        // near its corner: taken as a drop, a click would float it wherever it last floated
+        if (carried) {
+            host.dropped(this, host.slotAt(e.x, e.y));
+        } else {
+            host.hideDock();
+            host.arrange();
+        }
     }
 
     // ---- sized by its edges ----

@@ -4,7 +4,6 @@ import com.lowdragmc.entitystudio.gui.editor.view.ScenePreview;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraView;
 import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
-import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.client.utils.RenderBufferUtils;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -51,8 +50,8 @@ public class CameraGizmo implements IComponentGizmo<CameraComponent> {
 
     @Override
     public void draw(CameraComponent camera, ESObject owner, GizmoContext context) {
-        // ⚠️ Back to the prefab's space: the pose stack arrives at the object, and a camera with no arm
-        // is not at its object — it is at the eyes the object offsets
+        // ⚠️ Back to the prefab's space: the pose stack arrives at the object, and the lens is not
+        // there — it is at the end of an arm: its own, or vanilla's from the eyes the object offsets
         Matrix4f toObject = new Matrix4f(owner.transform().localToWorld()).invert();
         if (!toObject.isFinite()) {
             return;   // a zero scale has no space to draw in
@@ -71,7 +70,7 @@ public class CameraGizmo implements IComponentGizmo<CameraComponent> {
         RenderBufferUtils.drawEdges(pose, buffer, hanging, colour);
 
         pose.pushPose();
-        pose.translate((float) view.position.x, (float) view.position.y, (float) view.position.z);
+        pose.translate(view.position.x, view.position.y, view.position.z);
         pose.mulPose(view.rotation);
         // ⚠️ The marker whenever this is drawn at all, the frustum only when selected: under Show All
         // four cameras would otherwise be four overlapping cones, and the marker is what a click finds.
@@ -138,25 +137,15 @@ public class CameraGizmo implements IComponentGizmo<CameraComponent> {
     }
 
     /**
-     * A small box <b>on the lens</b>, in the terms {@code ESObjectProxy} reads a pick shape in —
-     * relative to the object's origin and at its scale, which it puts back.
+     * A small box <b>on the lens</b> ({@link SpringArmGizmo#pickBox}), the marker's size.
      *
      * <p>⚠️ Not the frustum's volume: metres across at a wide FOV, it would swallow every click near the
      * character. What an author aims at is the camera.
      */
     @Override
     public VoxelShape pickShape(CameraComponent camera) {
-        CameraView view = camera.restView(true, new CameraView());
-        Vector3f at = new Vector3f((float) view.position.x, (float) view.position.y, (float) view.position.z);
-        float scale = 1f;
         ESObject owner = camera.owner();
-        if (owner != null) {
-            Matrix4f object = owner.transform().localToWorld();
-            at.sub(object.m30(), object.m31(), object.m32());
-            scale = ColliderComponent.uniformScale(object);
-        }
-        float r = MARKER / scale;
-        at.div(scale);
-        return Shapes.box(at.x - r, at.y - r, at.z - r, at.x + r, at.y + r, at.z + r);
+        return owner == null ? Shapes.empty()
+                : SpringArmGizmo.pickBox(owner, camera.restView(true, new CameraView()).position, MARKER);
     }
 }

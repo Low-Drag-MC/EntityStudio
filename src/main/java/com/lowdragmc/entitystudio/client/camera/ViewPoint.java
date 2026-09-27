@@ -3,10 +3,9 @@ package com.lowdragmc.entitystudio.client.camera;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraView;
 import com.lowdragmc.entitystudio.runtime.camera.CameraViewer;
+import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
 import net.minecraft.client.Camera;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Quaternionf;
-import org.joml.Quaternionfc;
 import org.joml.Vector3f;
 
 /**
@@ -48,19 +47,16 @@ public final class ViewPoint {
     /**
      * Places the rig for {@code viewer} and keeps what vanilla needs from it.
      *
+     * @param arm     the arm the camera hangs off ({@code CameraComponent.arm}), or null
      * @param vanilla the camera being set up, kept as the freshness stamp
      */
-    void computeFrom(CameraComponent camera, Camera vanilla, CameraViewer viewer) {
+    void computeFrom(CameraComponent camera, @Nullable SpringArmComponent arm, Camera vanilla,
+                     CameraViewer viewer) {
         camera.view(viewer, view);
-        armPlaced = camera.arm() != null;
+        armPlaced = arm != null;
         // vanilla builds its rotation from three angles and CameraMixin turns it by the body's frame
         // afterwards, so the angles are the lens with that frame taken back off
-        Quaternionf local = new Quaternionf(view.rotation);
-        Quaternionfc frame = viewer.frame;
-        if (frame != null) {
-            local.premul(new Quaternionf(frame).conjugate());
-        }
-        CameraView.lensAngles(local, angles);
+        CameraView.lensAngles(view.rotation, viewer.frame, angles);
         this.setupFor = vanilla;
     }
 

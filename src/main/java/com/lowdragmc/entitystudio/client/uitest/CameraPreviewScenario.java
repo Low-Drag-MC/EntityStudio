@@ -21,9 +21,12 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.lowdraglib2.uitest.input.Keys;
+import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
+
+import java.util.Locale;
 
 /**
  * <b>Select a camera's object and see what it sees</b> — the viewport overlay framework with its
@@ -140,6 +143,13 @@ public class CameraPreviewScenario implements UIScenario {
                         && Math.abs(gap[0] - MARGIN) < 1f && Math.abs(gap[1] - MARGIN) < 1f;
             });
             g.check("and the picture is the game window's shape", ctx -> pictureIsTheGamesShape(ctx));
+            // a camera with no field of view of its own renders at the player's, and says so
+            g.check("the caption says the field of view is the player's own", ctx -> {
+                String said = caption(ctx);
+                ctx.log("caption: " + said);
+                return said.equals(Component.translatable("es.overlay.camera_preview.fov_player",
+                        String.format(Locale.ROOT, "%.0f", ScenePreview.lensFov(0f))).getString());
+            });
             g.screenshot("10_camera_preview");
         });
 
@@ -193,6 +203,13 @@ public class CameraPreviewScenario implements UIScenario {
             g.screenshot("12_camera_preview_tilted");
             g.step("level it again", ctx ->
                     ctx.<ESObject>get(LENS).transform().localRotation(new Quaternionf()));
+            g.settleMs(300).step("give the camera a field of view of its own", ctx -> camera(ctx).fov = 50f);
+            g.check("and the caption is the camera's", ctx -> {
+                String said = caption(ctx);
+                ctx.log("caption: " + said);
+                return said.equals(Component.translatable("es.overlay.camera_preview.fov", "50").getString());
+            });
+            g.step("back to the player's", ctx -> camera(ctx).fov = 0f);
         });
 
         s.group("first person looks from the eyes", g -> {
@@ -429,20 +446,19 @@ public class CameraPreviewScenario implements UIScenario {
         });
 
         // ⚠️ The menu is the registry: its entry is there because the overlay was registered, and
-        // its switch is the preference the host reads — pressed here through the real rows
+        // its tick is the preference the host reads — pressed here through the real row
         EsUiTest.openViewOptions(s, "open the Overlays menu", BUTTON);
-        EsUiTest.hoverMenuBranch(s, "open the Camera Preview entry", "Camera Preview");
-        EsUiTest.clickMenuLeaf(s, "switch camera previews off", "Visible");
+        EsUiTest.clickMenuLeaf(s, "switch camera previews off", "Camera Preview");
         s.group("switched off in the menu, it is taken down", g -> {
             g.check("the preference took", ctx -> !ComponentOverlays.shown(CameraOverlay.KIND));
             g.timeoutMs(5_000).waitUntil("and the preview goes", ctx -> overlays(ctx).count() == 0);
         });
-        EsUiTest.clickMenuLeaf(s, "and back on", "Visible");
+        EsUiTest.clickMenuLeaf(s, "and back on", "Camera Preview");
         s.group("and back on, it returns", g ->
                 g.timeoutMs(5_000).waitUntil("the preview is back", ctx -> overlays(ctx).count() == 1));
         EsUiTest.closeViewOptions(s, "put the menu away", BUTTON);
 
-        s.teardown("leave the preferences as they were", ctx -> {
+        s.teardown("put the preferences back to their defaults", ctx -> {
             ComponentOverlays.setShown(CameraOverlay.KIND, true);
             ComponentGizmos.setShowAll(CameraGizmo.KIND, false);
             ViewportOverlays.forget(CameraOverlay.KIND);
@@ -498,6 +514,13 @@ public class CameraPreviewScenario implements UIScenario {
         return true;
     }
 
+    /** What the caption under the picture says. */
+    private static String caption(TestContext ctx) {
+        var found = EsUiTest.descendantsWithIdPrefix(frame(ctx), CameraOverlay.FOV_ID);
+        ctx.require("the frame has a field-of-view caption", !found.isEmpty());
+        return EsUiTest.textOf(found.get(0));
+    }
+
     /** The frame's place and size in the viewport: {@code x, y, width, height}. */
     private static float[] rect(TestContext ctx) {
         UIElement frame = frame(ctx);
@@ -535,7 +558,7 @@ public class CameraPreviewScenario implements UIScenario {
 
     private static Vector3f lensPosition(TestContext ctx) {
         var at = camera(ctx).restView(true, new CameraView()).position;
-        return new Vector3f((float) at.x, (float) at.y, (float) at.z);
+        return at.get(new Vector3f());
     }
 
     /** Whether the picture's renderer is looking from and along the camera's resting view. */

@@ -629,7 +629,7 @@ public final class PlayerScriptGameTest {
      * ⚠️ <b>A camera component's pitch limits actually reach the turn.</b>
      *
      * <p>{@code CameraLagTest} proves the arithmetic; this proves anything calls it. The two are
-     * worth separating because the wiring is one line in {@code applyControlRotation} and a version
+     * worth separating because the wiring is one line in {@code ControllerComponent.turn} and a version
      * without it passes every arithmetic test there is.
      *
      * <p>The script asks to pitch down far past the limit, twice, so that "clamped" is told apart

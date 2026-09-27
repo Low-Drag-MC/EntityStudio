@@ -180,7 +180,7 @@ public class CameraOverlay implements IComponentOverlay<CameraComponent> {
     }
 
     /** "FOV 70°", and whose it is. */
-    static String caption(CameraComponent camera) {
+    private static String caption(CameraComponent camera) {
         String degrees = String.format(Locale.ROOT, "%.0f", ScenePreview.lensFov(camera.fov));
         return Component.translatable(camera.fov > 0f ? "es.overlay.camera_preview.fov"
                 : "es.overlay.camera_preview.fov_player", degrees).getString();
