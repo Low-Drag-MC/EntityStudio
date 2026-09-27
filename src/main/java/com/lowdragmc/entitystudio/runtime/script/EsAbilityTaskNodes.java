@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitConfirmCancelTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitConfirmTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitInputPressTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitInputReleaseTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitNetSyncTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
@@ -637,6 +638,32 @@ public final class EsAbilityTaskNodes {
             var run = EsAbilityTasks.activationOf(ctx);
             EsAbilityTasks.await(ctx, "Wait Cancel", resumer -> run == null ? null
                     : new WaitCancelTask(run, () -> resumer.fire("onCancel", null)));
+        }
+    }
+
+    /**
+     * <b>Wait Net Sync</b> — Unreal's {@code WaitNetSync} ({@link WaitNetSyncTask}): goes on once the client's run
+     * and the server's have both reached it, as the sync type says who waits; at once where nobody is on the other
+     * side.
+     */
+    @NodeAttribute(name = "es_task_wait_net_sync", group = GROUP, graphTypes = EsAbilityGraph.class)
+    public static class WaitNetSync extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @InputPort
+        public WaitNetSyncTask.SyncType syncType = WaitNetSyncTask.SyncType.BOTH_WAIT;
+        @ExecOutputPort
+        public ExecutionFlow onSync;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            if (EsAbilityTasks.resumed(ctx, null)) {
+                return;
+            }
+            var run = EsAbilityTasks.activationOf(ctx);
+            var type = ctx.getInput("syncType", WaitNetSyncTask.SyncType.class, WaitNetSyncTask.SyncType.BOTH_WAIT);
+            EsAbilityTasks.await(ctx, "Wait Net Sync", resumer -> run == null ? null
+                    : new WaitNetSyncTask(run, type, () -> resumer.fire("onSync", null)));
         }
     }
 

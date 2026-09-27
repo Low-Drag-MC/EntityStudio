@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.runtime.ability.GameplayAbility;
 import com.lowdragmc.entitystudio.runtime.ability.GenericReplicatedEvent;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitInputPressTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitInputReleaseTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitNetSyncTask;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.test.gametest.AbilityCopies.Copy;
 import net.minecraft.core.BlockPos;
@@ -229,12 +230,45 @@ public class AbilityInputGameTest {
             system.serverSetReplicatedEvent(GenericReplicatedEvent.INPUT_PRESSED, handle, key, PredictionKey.NONE);
             assertEq(helper, "and resumes it when it comes", 11, heard.get());
             assertTrue(helper, "no longer waiting", !late.isWaitingOnRemotePlayerData());
+
+            // ---- Wait Net Sync, on the same run: the server waits for the client's signal ----
+            WaitNetSyncTask both = new WaitNetSyncTask(run, WaitNetSyncTask.SyncType.BOTH_WAIT,
+                    () -> heard.addAndGet(100));
+            run.beginTask(UUID.randomUUID(), both);
+            assertTrue(helper, "both waiting, the server waits on the player", both.isWaitingOnRemotePlayerData());
+            system.serverSetReplicatedEvent(GenericReplicatedEvent.GENERIC_SIGNAL_FROM_CLIENT, handle, key,
+                    PredictionKey.NONE);
+            assertEq(helper, "and goes on at the client's signal", 111, heard.get());
+            run.beginTask(UUID.randomUUID(), new WaitNetSyncTask(run, WaitNetSyncTask.SyncType.ONLY_CLIENT_WAIT,
+                    () -> heard.addAndGet(1000)));
+            assertEq(helper, "when only the client waits, the server goes on at once", 1111, heard.get());
+            system.serverSetReplicatedEvent(GenericReplicatedEvent.GENERIC_SIGNAL_FROM_CLIENT, handle, key,
+                    PredictionKey.NONE);
+            run.beginTask(UUID.randomUUID(), new WaitNetSyncTask(run, WaitNetSyncTask.SyncType.ONLY_SERVER_WAIT,
+                    () -> heard.addAndGet(10000)));
+            assertEq(helper, "a signal that came first is waiting for the wait", 11111, heard.get());
         } finally {
             PredictionKeyDelegates.clear();
             driver.stopRiding();
             helper.getLevel().getServer().getPlayerList().remove(driver);
             boat.discard();
         }
+        helper.succeed();
+    }
+
+    /** <b>Wait Net Sync with nobody on the other side</b> goes on at once — a body the server steers itself. */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aNetSyncWithNobodyOnTheOtherSideGoesOnAtOnce(GameTestHelper helper) {
+        AbilitySystemComponent body = loaded(new AbilitySystemComponent());
+        int handle = body.grantAbility(charge(), 1);
+        assertTrue(helper, "it runs here", body.tryActivateAbility(handle));
+        AbilityActivation run = body.activation(handle);
+        AtomicInteger synced = new AtomicInteger();
+        for (WaitNetSyncTask.SyncType type : WaitNetSyncTask.SyncType.values()) {
+            run.beginTask(UUID.randomUUID(), new WaitNetSyncTask(run, type, synced::incrementAndGet));
+        }
+        assertEq(helper, "every kind went on at once", 3, synced.get());
         helper.succeed();
     }
 }
