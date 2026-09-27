@@ -809,6 +809,34 @@ class MontagePlayerTest {
         assertTrue(player.instance(1).isStopped());
     }
 
+    /**
+     * ⚠️ <b>The flag, not the travel</b>: Unreal's {@code UAnimSequence::HasRootMotion} is
+     * {@code bEnableRootMotion} ({@code AnimSequence.h:407}). A clip whose root never moves — the
+     * importer gives it no track — but which offers root motion makes a root-motion montage all the
+     * same, with nothing to give: the body is held where it stands, which is how a stance is played.
+     */
+    @Test
+    void anInPlaceClipThatOffersRootMotionMakesARootMotionMontageThatTravelsNowhere() {
+        Clip stance = new Clip("stance", 1f, false, new Track[0], Clip.NO_NOTIFIES, null)
+                .withRootMotionEnabled(true);
+        Library library = new Library().with(stance);
+        float[] delta = new float[4];
+
+        MontagePlayer player = player(library, new Recorder());
+        MontageInstance instance = player.instance(player.play(simple(stance, Montage.defaultSections())));
+        assertTrue(instance.hasRootMotion());
+        advance(player, 2);
+        // what holds the body is the mover's move over this montage (MontageRootMotionMoveTest); what
+        // accumulates here for the delta readers is nothing at all
+        assertFalse(player.consumeRootMotion(delta));
+        assertEquals(0f, delta[0], EPS);
+        assertEquals(0f, delta[2], EPS);
+
+        Clip declined = new Clip("declined", 1f, false, new Track[0], Clip.NO_NOTIFIES, null);
+        MontagePlayer off = player(new Library().with(declined), new Recorder());
+        assertFalse(off.instance(off.play(simple(declined, Montage.defaultSections()))).hasRootMotion());
+    }
+
     @Test
     void rootMotionComesFromTheFirstSlotOnlyAndOnlyFromClipsThatEnableIt() {
         Clip moving = rootClip("moving", true);

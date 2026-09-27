@@ -121,8 +121,11 @@ public final class MontageInstance {
                 }
                 if (clip == null) {
                     player.clipMissing(montage, track.segments().get(i).clipName());
-                } else if (s == 0 && clip.enableRootMotion() && clip.rootMotion() != null) {
-                    // root motion comes from the first slot track only (AnimMontage.cpp:958)
+                } else if (s == 0 && clip.enableRootMotion()) {
+                    // root motion comes from the first slot track only (AnimMontage.cpp:958). ⚠️ The
+                    // flag alone, as Unreal's is (UAnimSequence::HasRootMotion is bEnableRootMotion,
+                    // AnimSequence.h:407): a clip whose root never moves but which offers root motion
+                    // makes a montage that holds the body still, which is how a stance is played
                     rootMotion = true;
                 }
             }

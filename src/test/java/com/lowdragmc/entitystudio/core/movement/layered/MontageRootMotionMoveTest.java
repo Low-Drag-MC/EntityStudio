@@ -236,6 +236,21 @@ class MontageRootMotionMoveTest {
         assertEquals(Math.PI * 0.5, travel[3], 1e-4);
     }
 
+    /** An in-place clip offering root motion owns the velocity and asks for none: the body stands where it is. */
+    @Test
+    void anInPlaceClipThatOffersRootMotionHoldsTheBodyStill() {
+        Clip stance = new Clip("stance", 1f, false, new Track[0], Clip.NO_NOTIFIES, null)
+                .withRootMotionEnabled(true);
+        Montage asset = montage(stance);
+        env.assets = library(asset, stance);
+        LayeredMoveGroup group = new LayeredMoveGroup();
+        group.add(MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f));
+
+        assertEquals(MoveMixMode.OVERRIDE_ALL, generate(group, 0.05f));
+        assertEquals(0f, out.velocity.x, EPS);
+        assertEquals(0f, out.velocity.z, EPS);
+    }
+
     @Test
     void theClipsTravelBecomesAVelocityTurnedIntoTheBodysFacing() {
         Clip lunge = lunge("lunge", 4f, true);

@@ -62,11 +62,16 @@ public final class MontageRootMotion {
         boolean any = false;
         for (int i = 0; i < segments.size(); i++) {
             Clip clip = clips.clip(i);
-            if (clip == null || !clip.enableRootMotion() || clip.rootMotion() == null) {
+            if (clip == null || !clip.enableRootMotion()) {
                 continue;
             }
+            // ⚠️ Offered with nothing to give still counts: the montage is a root-motion one, and its
+            // travel over this piece is none — see MontageInstance, which decides it the same way
             any = true;
             RootMotionTrack track = clip.rootMotion();
+            if (track == null) {
+                continue;
+            }
             MontagePlayer.forEachAnimPiece(segments.get(i), previousTrackPos, currentTrackPos, (from, to) -> {
                 track.localDeltaBetween(from, to, false, scratch).rotateY(out[3]);
                 out[0] += scratch.x;
