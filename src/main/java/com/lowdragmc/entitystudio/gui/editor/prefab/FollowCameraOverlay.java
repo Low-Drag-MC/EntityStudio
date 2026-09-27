@@ -88,7 +88,7 @@ public class FollowCameraOverlay implements IComponentOverlay<FollowCameraCompon
             perspective.setText(perspectiveKey(firstPerson[0]), true);
         });
         perspective.setId(PERSPECTIVE_ID);
-        perspective.layout(l -> l.height(10));
+        perspective.layout(l -> l.height(14));
         perspective.style(style -> style.tooltips(Component.translatable("es.overlay.camera_preview.perspective.tips")));
 
         Label fov = new Label();
