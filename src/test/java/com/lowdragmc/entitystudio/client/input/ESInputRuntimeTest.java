@@ -86,9 +86,9 @@ class ESInputRuntimeTest {
 
     /**
      * ⚠️ <b>One keyboard means one runtime, so everything here is global and every test has to start
-     * from nothing.</b> {@code MoveFlagRegistryTest} has already been bitten once by a sibling test
-     * left holding a global registry, and the failure was four unrelated tests going red in an order
-     * nobody chose.
+     * from nothing.</b> This suite has been bitten once already by a sibling test left holding a
+     * global registry (the move-flag registry, since removed), and the failure was four unrelated
+     * tests going red in an order nobody chose.
      */
     @BeforeEach
     void install() {

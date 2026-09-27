@@ -1013,7 +1013,7 @@ public final class PlayerScriptGameTest {
     /**
      * ⚠️⚠️ <b>Letting go empties the request, and no release handler wrote a zero.</b>
      *
-     * <p>The script has one wire: {@code Move triggered -> Set Move Input}. When the key comes up the
+     * <p>The script has one wire: {@code Move triggered -> Set Character Input (Move)}. When the key comes up the
      * action stops triggering, so that handler does not run - and the tick reads nothing because the
      * frame cache was reset and nobody filled it, not because anything cleared it.
      *
@@ -1291,8 +1291,8 @@ public final class PlayerScriptGameTest {
      * The {@code target} pin on the writing nodes (design doc 24 §12.3). The input component sits
      * on a child object, {@code controls}, and a second one on {@code other}; the script on the
      * root has no input entries at all — it writes from {@code Tick}, where no handler of either
-     * host is running. {@code Set Flag(JUMP)} aimed at {@code controls} lands in that host's
-     * external cache and nowhere else; an unwired {@code Set Flag(SPRINT)} lands on the owner's
+     * host is running. {@code Set Character Input (Jump)} aimed at {@code controls} lands in that host's
+     * external cache and nowhere else; an unwired {@code Set Character Input (Sprint)} lands on the owner's
      * first input component, which is {@code controls} too. Both reach the body's request through
      * the tree's producers on the next tick.
      */

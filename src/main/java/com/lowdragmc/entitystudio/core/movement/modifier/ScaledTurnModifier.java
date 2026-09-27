@@ -23,8 +23,8 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  * turning, and nothing a modifier can reach that stops a turn generator. What it has instead:
  * <ul>
  *   <li>the producer <b>asks for no facing</b> (a zero {@code OrientationIntent}) — an attack that
- *       must hold its facing is a script that says so with {@code Orient To} and a zero
- *       direction;</li>
+ *       must hold its facing is a script that says so with {@code Set Movement Input}'s Orientation
+ *       Intent and a zero direction;</li>
  *   <li>the turn rate at zero — this modifier with a scale of 0 — for a mode that turns by rate;</li>
  *   <li>a root-motion montage owning the facing outright, which is the layered move's override.</li>
  * </ul>

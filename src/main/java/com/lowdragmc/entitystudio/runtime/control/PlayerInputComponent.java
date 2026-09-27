@@ -104,7 +104,7 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>And the second: <b>which way the body is asked to face</b>, from the two flags Unreal keeps on
  * its example character ({@link #orientRotationToMovement}, {@link #maintainLastInputOrientation}),
- * applied after the script so a script's own {@code Orient To} wins.
+ * applied after the script so a script's own Orientation Intent wins.
  *
  * <h2>Extending it from Java</h2>
  *
@@ -258,7 +258,7 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      *       None of that is a decision an author makes, so none of it is a node an author can
      *       forget to wire.</li>
      *   <li><b>Everything else is an event.</b> Hold W and Move's {@code Triggered} fires every
-     *       tick, so Set Move Input runs every tick. Let go and nothing fires, so the request says
+     *       tick, so Set Movement Input (Move) runs every tick. Let go and nothing fires, so the request says
      *       "steering, asking for nothing" — which <i>is</i> a stop, because the builder is reset
      *       each tick and an absent flag is an unset flag. No release handler, no per-tick entry.
      *       </li>
@@ -349,7 +349,7 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      * ({@code MoveFlags.LOOK} in {@link MoveIntentBuilder#flags()}).
      *
      * <p>⚠️ <b>{@link MoveIntentBuilder#orientationDecided()} is true when a script's
-     * {@code Orient To} already spoke this tick.</b> The default leaves that alone; an override
+     * Orientation Intent already spoke this tick.</b> The default leaves that alone; an override
      * should too, unless overruling the script is the point.
      *
      * <p>A rule with a memory keeps it in its own fields and forgets it in

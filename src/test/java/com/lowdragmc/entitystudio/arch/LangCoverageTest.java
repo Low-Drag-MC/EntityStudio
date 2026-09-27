@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <b>Everything an author reads has a name.</b>
  *
  * <p>⚠️ <b>A missing key does not throw, it renders.</b> Minecraft draws an unresolved translation
- * key verbatim, so a node with no lang entry appears in the library as {@code es_set_custom_flag}
+ * key verbatim, so a node with no lang entry appears in the library as {@code es_set_movement_input}
  * and a field appears in the Inspector as {@code es.input.dead_zone_upper}. Nothing logs, no test
  * fails, and the feature is finished as far as any other check can tell — it is simply unusable by
  * anybody who did not write it.
@@ -51,11 +51,11 @@ class LangCoverageTest {
      * Declarations whose captured string is <b>always</b> a translation key, whatever it looks like.
      *
      * <p>⚠️⚠️ <b>These used to be filtered by {@link #LOOKS_LIKE_A_KEY} along with everything else,
-     * and that silently excluded every node in the mod.</b> A node id is {@code es_set_move_reference}
+     * and that silently excluded every node in the mod.</b> A node id is {@code es_add_control_rotation}
      * — one word, <b>no dot</b> — and that pattern requires a dot, so {@code @NodeAttribute} matched,
      * produced a capture, and was thrown away before it was ever looked up. This class's own comment
      * claimed to assert them, and the example it gave of the failure it prevents
-     * ({@code es_set_custom_flag} drawn verbatim in the node library) is precisely the case it could
+     * (a node id drawn verbatim in the node library) is precisely the case it could
      * not see.
      *
      * <p>Found by deleting a node's lang entry during a rename and watching this stay green.

@@ -872,7 +872,7 @@ public final class EsInputNodes {
         /**
          * X turns left and right, Y up and down — <b>one pin, so a Look action wires straight in</b>.
          *
-         * <p>The same decision {@link SetMoveInput#move} records: two floats would make the primary
+         * <p>The same decision the character block's Move field makes: two floats would make the primary
          * path — an {@code Axis2D} action's value pin into this — need a break node between them for
          * no reason, and the rarer case of two genuinely separate scalars can use
          * {@code vector_make2}.

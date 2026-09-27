@@ -337,15 +337,15 @@ public class PlayerScenario implements UIScenario {
             });
         });
 
-        // ⚠️ THE scenario for the input refactor. Everything above it would have passed before it
-        // too — the same five keys doing the same five things. This one presses a key nothing in
-        // core, in the request, in the wire format or in the solver has ever heard of, and watches
-        // it come out the far end as a stance the server agrees with.
+        // ⚠️ The one key here vanilla has no binding for. Everything above it is the same five keys
+        // doing the same five things vanilla's own would; this one moves nothing unless the whole
+        // chain carries it and the server decodes it.
         //
-        // The chain: a raw key → an action with a Hold trigger → the script's Set Custom Flag →
-        // a registered bit in MoveFlags → the request → CharacterMoveBlock's stance → WalkingMode's
-        // speed. Not one link of it is special-cased for prone.
-        s.group("a button nobody anticipated: hold C to go prone", g -> {
+        // The chain: a raw key → an action with a Hold trigger → the script's Set Character Input
+        // (Prone) → the character block's Prone button → the request → CharacterMoveBlock's stance →
+        // WalkingMode's speed. A button a feature declares in a block of its own takes the same path
+        // from the script on (PlayerScriptGameTest.aBlockAnotherFeatureDeclaredReachesTheSolver).
+        s.group("a key vanilla does not have: hold C to go prone", g -> {
             g.step("walk first, so there is a speed to compare against", ctx -> {
                 LocalPlayer player = ctx.mc().player;
                 if (player != null) {

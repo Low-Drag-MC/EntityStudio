@@ -166,7 +166,7 @@ public final class MoveIntentBuilder {
      * A feature's own slice of this request, to write into. <b>The extension point.</b>
      *
      * <p>Writing to it counts as a contribution, because a producer that only sets its own block is
-     * still steering: without that, a prefab whose whole input is one custom flag would be treated
+     * still steering: without that, a prefab whose whole input is one button of its own block would be treated
      * as unsteered and its request never applied. Every other write here goes through this, which
      * is what makes {@link #contributions()} a count of all of them.
      */

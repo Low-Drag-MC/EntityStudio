@@ -45,7 +45,8 @@ public final class InputActionDef implements IConfigurable {
      * How wide the value is.
      *
      * <p>⚠️ Read by the graph as well as by the runtime: an event node types its {@code value} pin
-     * from this, so a 2D action publishes a vector an author can wire straight into Set Move Input.
+     * from this, so a 2D action publishes a vector an author can wire straight into Set Movement
+     * Input's Move pin.
      */
     @Configurable(name = "es.input.value_type", tips = "es.input.value_type.tip")
     public InputValueType valueType = InputValueType.BOOL;

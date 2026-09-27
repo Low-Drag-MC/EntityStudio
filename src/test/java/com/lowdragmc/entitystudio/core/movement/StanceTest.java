@@ -23,11 +23,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class StanceTest {
 
-    /** The third stance's button — the character block's Prone field. */
-    private static int prone() {
-        return MoveFlags.PRONE;
-    }
-
     private static final class FlatWorld implements MoveExecutor {
         float y;
 
@@ -113,19 +108,12 @@ class StanceTest {
     }
 
     /**
-     * ⚠️ <b>The stance a bit nothing in this package hard-codes produces.</b>
-     *
-     * <p>{@code es:prone} claims one of the spare sixteen at bootstrap, and this block reads
-     * whichever one it got. That indirection is the point of the whole input refactor — a button
-     * nobody anticipated reaching the simulation — and it is also the thing that can break without
-     * anybody noticing: if the bit shifts because something else registered first, or if the
-     * registration never happens on one side, {@link #prone()} answers {@code NONE} and
-     * {@code has(flags, 0)} is quietly false. So the request is built from the registry rather than
-     * from a literal, exactly as production builds it.
+     * The third stance — the character block's Prone button, the one of its buttons vanilla has no
+     * key for, so nothing but an author's binding ever raises it.
      */
     @Test
     void askingToGoProneMakesTheBodyProne() {
-        assertTrue(legs(run(input(1f, prone()), 1)).prone);
+        assertTrue(legs(run(input(1f, MoveFlags.PRONE), 1)).prone);
         assertFalse(legs(run(input(1f, MoveFlags.NONE), 1)).prone);
     }
 
@@ -140,7 +128,7 @@ class StanceTest {
     @Test
     void proneBeatsEverythingElse() {
         CharacterMoveBlock stance =
-                legs(run(input(1f, MoveFlags.SPRINT | MoveFlags.SNEAK | prone()), 1));
+                legs(run(input(1f, MoveFlags.SPRINT | MoveFlags.SNEAK | MoveFlags.PRONE), 1));
         assertTrue(stance.prone);
         assertFalse(stance.crouching, "a body lying down is not also crouching");
         assertFalse(stance.sprinting);
@@ -158,7 +146,7 @@ class StanceTest {
     void proneIsSlowerThanACrouch() {
         float walk = run(input(1f, MoveFlags.NONE), 40).horizontalSpeed();
         float crouched = run(input(1f, MoveFlags.SNEAK), 40).horizontalSpeed();
-        float crawling = run(input(1f, prone()), 40).horizontalSpeed();
+        float crawling = run(input(1f, MoveFlags.PRONE), 40).horizontalSpeed();
 
         assertTrue(crawling > 0f, "a crawl is still movement");
         assertTrue(crawling < crouched, "crawling is slower than crouching: "
@@ -224,7 +212,7 @@ class StanceTest {
     @Test
     void aRollbackRestoresTheProneStanceToo() {
         CharacterMoveBlock saved = new CharacterMoveBlock();
-        saved.copyFrom(legs(run(input(1f, prone()), 3)));
+        saved.copyFrom(legs(run(input(1f, MoveFlags.PRONE), 3)));
         assertTrue(saved.prone, "captured while prone");
 
         CharacterMoveBlock live = legs(run(input(1f, MoveFlags.NONE), 3));

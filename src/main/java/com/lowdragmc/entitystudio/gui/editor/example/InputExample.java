@@ -76,9 +76,9 @@ import org.joml.Vector2f;
  * {@code PlayerInputComponent} says it every tick from the host's own angles, along with the fact
  * that there is a controller at all ({@code MoveFlags.LOOK}). It was a node once, and a graph that
  * forgot to wire it produced a character that walked relative to itself — so it stopped being a
- * decision an author can forget. {@code Set Move Reference} is still there for the case where
- * forward genuinely should not mean "where I am looking" (a vehicle, a fixed camera), and this
- * example is not that case.
+ * decision an author can forget. The character block's {@code Control Rotation} field is still there
+ * for the case where forward genuinely should not mean "where I am looking" (a vehicle, a fixed
+ * camera), and this example is not that case.
  */
 public final class InputExample {
 

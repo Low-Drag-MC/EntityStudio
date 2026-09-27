@@ -561,7 +561,7 @@ public final class InputProducerGameTest {
     }
 
     /**
-     * <b>A script's {@code Orient To} beats the component's flags</b>, both ways round: a direction
+     * <b>A script's Orientation Intent beats the component's flags</b>, both ways round: a direction
      * is faced whatever the push, and a zero direction — "deliberately do not turn" — holds the body
      * where the flags would have turned it. The second is the one a drain that dropped the zero
      * would lose, because a zero in the request is also what "nobody decided" looks like.

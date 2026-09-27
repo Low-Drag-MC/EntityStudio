@@ -124,8 +124,8 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  * <pre>
  * [Move].Triggered  ─► Branch(Montage In Window "CancelWindow"?)
  *        yes ─► Stop Montage(blendOut 0.08) ─┐
- *        no  ─────────────────────────────────┴─► Set Move Input(value)
- * [Jump].Triggered  ─► Set Flag(JUMP)
+ *        no  ─────────────────────────────────┴─► Set Character Input (Move ← value)
+ * [Jump].Triggered  ─► Set Character Input (Jump)
  * [Look].Triggered  ─► Add Control Rotation(value)
  * [Attack].Started  ─► Branch(something playing that will not be cut short?)
  *        no  ─► Play Montage(Light, "1") ─► Call Server "light"{key, "1", jump:false}
@@ -154,7 +154,7 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  * <p><b>The section is chosen from the Move action's own value</b>, not from the body's velocity:
  * the player's intent is what a dodge should follow, and it exists on the frame the key goes down
  * while the velocity is still whatever the last tick left. {@code X} is forward and {@code Y} is
- * strafe ({@code Set Move Input}'s own convention), and {@code +Y} is <b>left</b> — the four
+ * strafe (the character block's {@code Move} field's own convention), and {@code +Y} is <b>left</b> — the four
  * movement keys are bound so that A swizzles a positive X onto Y and D negates first, which is
  * {@code Orientation}'s "+X is left" arriving on the strafe axis.
  */
