@@ -14,6 +14,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -400,10 +401,13 @@ public final class VanillaMovementGameTest {
         // is published from the simulation now (MovementComponent.publishVanillaFlags), so a flag
         // set from outside is overwritten on the next tick — and this test would be measuring a body
         // that vanilla had quietly stopped sprinting.
-        mover.setSprinting(true);
+        mover.setSprintHeld(true);
+        // ⚠️ and pushed the way the pig faces: vanilla sprints on a FORWARD push only, and a pig with
+        // no look is measured against its own facing — pushed along +x it was strafing
+        float yaw = pig.getYRot() * Mth.DEG_TO_RAD;
 
         for (int i = 0; i < TICKS_BEFORE_THE_WALL; i++) {
-            mover.addInputVector(1f, 0f, 0f);
+            mover.addInputVector(-Mth.sin(yaw), 0f, Mth.cos(yaw));
             ESGameTestHelpers.tick(pig);
         }
 

@@ -307,6 +307,36 @@ public class PlayerScenario implements UIScenario {
             }).screenshot("91_player_stopped");
         });
 
+        // ⚠️ Vanilla's sprint is a state that holds, not a key being held (LocalPlayer.aiStep): Ctrl
+        // starts it and it runs on after Ctrl comes up, letting go of W ends it, and a double tap of
+        // W starts it with no Ctrl at all. It was the key held while moving — asked to be made
+        // vanilla's as "按原版规则做". The rules are SprintRulesTest's; this is the keys reaching them,
+        // on both ends.
+        s.group("vanilla's sprint: it holds after Ctrl, ends with W, and starts on a double tap", g -> {
+            g.step("walk, and hold Ctrl", ctx -> {
+                HeldKeys.forward(ctx.mc().player);
+                HeldKeys.sprint(true);
+            });
+            g.settleMs(300).step("walking with Ctrl down", ctx -> { });
+            g.step("let go of Ctrl", ctx -> HeldKeys.sprint(false));
+            g.settleMs(600).step("walking on with Ctrl up", ctx -> { });
+            g.check("still sprinting, Ctrl long up", ctx -> sprinting(clientMover(ctx)));
+            g.checkServer("and the server agrees", sc -> sprinting(serverMover(sc)));
+            g.step("let go of W", ctx -> HeldKeys.release(ctx.mc().player));
+            g.timeoutMs(2_000).waitUntil("which ends it", ctx -> !sprinting(clientMover(ctx)));
+
+            HeldKeys.doubleTapForward(g, "double-tap W");
+            g.timeoutMs(2_000).waitUntil("and a double tap of W starts it again",
+                    ctx -> sprinting(clientMover(ctx)));
+            g.settleMs(300).step("run on it", ctx -> { });
+            g.checkServer("the server agrees", sc -> sprinting(serverMover(sc)));
+            g.step("release everything", ctx -> HeldKeys.release(ctx.mc().player));
+            g.timeoutMs(10_000).waitUntil("and it comes to a stop", ctx -> {
+                MovementComponent mover = clientMover(ctx);
+                return mover != null && mover.horizontalSpeed() < 0.5f;
+            });
+        });
+
         // ⚠️ THE scenario for the input refactor. Everything above it would have passed before it
         // too — the same five keys doing the same five things. This one presses a key nothing in
         // core, in the request, in the wire format or in the solver has ever heard of, and watches
@@ -675,5 +705,10 @@ public class PlayerScenario implements UIScenario {
     @Nullable
     private static MovementComponent serverMover(ServerContext sc) {
         return ESEntityRuntime.drivingMover(sc.player());
+    }
+
+    private static boolean sprinting(@Nullable MovementComponent mover) {
+        return mover instanceof com.lowdragmc.entitystudio.runtime.movement.CharacterMovementView legs
+                && legs.isSprinting();
     }
 }

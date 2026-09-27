@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
@@ -80,6 +82,23 @@ public abstract class PlayerMixin {
         if (ours != null) {
             entitystudio$velocityBeforeTravel = null;
             ((Player) (Object) this).setDeltaMovement(ours);
+        }
+    }
+
+    /**
+     * <b>A sprinting hit ends the sprint</b>, as vanilla's does: {@code Player.attack} spends the
+     * sprint's knockback and calls {@code setSprinting(false)}. A driven body's flag is published
+     * from its mover every tick, so the call alone was undone on the next — the sprint is handed the
+     * stop instead, on this copy, as the client's own attack and the server's each make it.
+     */
+    @WrapOperation(method = "attack", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/player/Player;setSprinting(Z)V"))
+    private void entitystudio$aSprintingHitEndsTheSprint(Player self, boolean sprinting,
+                                                         Operation<Void> original) {
+        original.call(self, sprinting);
+        if (!sprinting && DrivenEntities.drivingMover(self)
+                instanceof com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent legs) {
+            legs.setSprinting(false);
         }
     }
 

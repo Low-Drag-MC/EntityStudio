@@ -50,6 +50,7 @@ public final class HeldKeys {
     private static final KeySpec RIGHT = KeySpec.vanilla("key.right");
     private static final KeySpec JUMP = KeySpec.vanilla("key.jump");
     private static final KeySpec SNEAK = KeySpec.vanilla("key.sneak");
+    private static final KeySpec SPRINT = KeySpec.vanilla("key.sprint");
 
     private HeldKeys() {
     }
@@ -173,6 +174,23 @@ public final class HeldKeys {
                 .step(label + " :let go", ctx -> ClientKeys.clearOverrides())
                 .settleMs(70)
                 .step(label + " :press again and hold", ctx -> ClientKeys.hold(JUMP, 1f));
+    }
+
+    /** The sprint key down or up, whatever else is held. */
+    public static void sprint(boolean held) {
+        ClientKeys.hold(SPRINT, held ? 1f : 0f);
+    }
+
+    /**
+     * <b>W tapped, then pressed and held</b> — vanilla's other way into a sprint. Left held: the
+     * caller lets go ({@link #release}).
+     */
+    public static void doubleTapForward(com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder s, String label) {
+        s.step(label + " :tap", ctx -> forward(ctx.mc().player))
+                .settleMs(70)
+                .step(label + " :let go", ctx -> release(ctx.mc().player))
+                .settleMs(70)
+                .step(label + " :press again and hold", ctx -> forward(ctx.mc().player));
     }
 
     /** Hands the keyboard back to the person at the machine. Safe when nothing was held. */

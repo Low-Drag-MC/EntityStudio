@@ -459,10 +459,28 @@ public final class MoveState {
      * character block on its first tick, which is the allocation the whole block mechanism exists to
      * avoid: a flying sword has no legs and should not carry a jump budget.
      */
-    public void observeInput(MoveInput input) {
+    /** Once a tick, before {@link #observeInput} — see {@link MoveStateBlock#beginTick}. The same blocks. */
+    public void beginTick(MoveInput input, MoveEnv env) {
         for (int i = 0; i < blocks.length; i++) {
             if (blocks[i] != null) {
-                blocks[i].observeInput(input);
+                blocks[i].beginTick(this, input, env);
+            }
+        }
+    }
+
+    public void observeInput(MoveInput input, MoveEnv env) {
+        for (int i = 0; i < blocks.length; i++) {
+            if (blocks[i] != null) {
+                blocks[i].observeInput(this, input, env);
+            }
+        }
+    }
+
+    /** …and what the move made of it — see {@link MoveStateBlock#observeMove}. The same blocks. */
+    public void observeMove(MoveInput input, MoveExecutor.SweepResult moved) {
+        for (int i = 0; i < blocks.length; i++) {
+            if (blocks[i] != null) {
+                blocks[i].observeMove(this, input, moved);
             }
         }
     }

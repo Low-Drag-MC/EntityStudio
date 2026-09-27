@@ -266,6 +266,10 @@ public final class MoveEnvSampler {
             // vanilla's shared flag 7, which vanilla itself starts, sustains and clears — cancelling
             // travel never touched any of that, so this is a fact to read rather than one to own
             env.gliding = living.isFallFlying();
+            // what vanilla's sprint rules ask of the body (LocalPlayer.aiStep, canStartSprinting)
+            env.underWater = living.isUnderWater();
+            env.usingItem = living.isUsingItem();
+            env.blind = living.hasEffect(MobEffects.BLINDNESS);
         } else {
             // gravity keeps whatever reset() put there, which is vanilla's. It used to be spelled
             // "0 when terminalVelocity is 0", which quietly made a falling mode's speed cap double
@@ -277,6 +281,9 @@ public final class MoveEnvSampler {
             // Permission only. Whether the body IS flying is CharacterMoveBlock.flying, which an
             // action toggles and this mover writes back into Abilities.flying — see MoveEnv.mayFly.
             env.mayFly = player.getAbilities().mayfly;
+            // hasEnoughFoodToStartSprinting, word for word
+            env.fedEnoughToSprint = player.isPassenger() || player.getFoodData().getFoodLevel() > 6
+                    || player.getAbilities().mayfly;
         }
         if (entity.isNoGravity()) {
             env.gravity = 0f;

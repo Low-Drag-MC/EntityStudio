@@ -67,6 +67,13 @@ public final class CharacterMoveBlock implements MoveStateBlock {
                             b -> b.flying, (b, v) -> b.flying = v)
                     .bool("flyToggleWasHeld", 0,
                             b -> b.flyToggleWasHeld, (b, v) -> b.flyToggleWasHeld = v)
+                    // the sprint's edges and its double tap: requests a watcher does not have, as
+                    // jumpWasHeld is
+                    .bool("sneakWasHeld", 0, b -> b.sneakWasHeld, (b, v) -> b.sneakWasHeld = v)
+                    .bool("forwardWasEnough", 0,
+                            b -> b.forwardWasEnough, (b, v) -> b.forwardWasEnough = v)
+                    .varInt("sprintTriggerTime", 0,
+                            b -> b.sprintTriggerTime, (b, v) -> b.sprintTriggerTime = v)
                     .build();
 
     public static final MoveStateBlockType<CharacterMoveBlock> TYPE =
@@ -122,14 +129,34 @@ public final class CharacterMoveBlock implements MoveStateBlock {
     public boolean crouching;
 
     /**
-     * Sprinting, and <b>only while actually asking to move</b>.
+     * Sprinting — <b>a state that holds</b>, as vanilla's is, not a key being held.
      *
-     * <p>A key held while standing still is not a sprint, and the difference matters to the only
-     * thing that reads this: a locomotion graph that took the key would blend a run over a body at
-     * zero speed. Vanilla draws the same line — it clears {@code isSprinting} when the forward
-     * impulse stops.
+     * <p>{@code LocalPlayer.aiStep}'s rules, all of them ({@link #observeSprint}): it starts on the
+     * sprint key, or on the forward push going down twice in six ticks, and it ends on the push
+     * stopping, the food running out, a wall met head-on, surfacing, or a sprinting hit — not on
+     * the key coming up. It used to be the key held while moving, so letting go of it stopped the
+     * run and a double tap of W did nothing.
+     *
+     * <p>⚠️ Crouching does not end it either: vanilla scales the push by a third and asks only
+     * whether there is any left ({@code Input.hasForwardImpulse}). Both are true at once, and the
+     * speeds multiply.
      */
     public boolean sprinting;
+
+    /** Sneak last tick — vanilla's {@code flag1}, read before the new input: it resets the double tap. */
+    public boolean sneakWasHeld;
+
+    /**
+     * Whether last tick's forward push was enough to start a sprint — vanilla's {@code flag2}. The
+     * double tap is two rises of this.
+     */
+    public boolean forwardWasEnough;
+
+    /**
+     * Ticks in which a second rise of the push still sprints — vanilla's {@code sprintTriggerTime}:
+     * 7 on the first, counted down at the top of every tick ({@link #beginTick}), so six are left.
+     */
+    public int sprintTriggerTime;
 
     /**
      * Lying down — a third stance beside {@link #crouching} and {@link #sprinting}.
@@ -172,14 +199,9 @@ public final class CharacterMoveBlock implements MoveStateBlock {
      */
     public boolean flyToggleWasHeld;
 
-    /**
-     * Turns this tick's request into a stance. Called by the solver before any mode runs.
-     *
-     * <p>Sneak beats sprint, which is the order walking already applied to its speed multipliers and
-     * is now stated once instead of twice.
-     */
+    /** Turns this tick's request into a stance. Called by the solver before any mode runs. */
     @Override
-    public void observeInput(MoveInput input) {
+    public void observeInput(MoveState state, MoveInput input, MoveEnv env) {
         // the toggle first, so a mode running this tick already sees the answer it flipped to
         boolean asked = input.has(MoveFlags.TOGGLE_FLY);
         if (asked && !flyToggleWasHeld) {
@@ -188,11 +210,122 @@ public final class CharacterMoveBlock implements MoveStateBlock {
         flyToggleWasHeld = asked;
 
         prone = input.has(PRONE);
-        // prone beats crouch beats sprint, which is the order the speed multipliers apply in and is
-        // now stated once rather than three times
+        // prone beats crouch
         crouching = !prone && input.has(MoveFlags.SNEAK);
-        sprinting = !prone && !crouching && input.has(MoveFlags.SPRINT)
-                && (input.intent.x != 0f || input.intent.z != 0f);
+        observeSprint(state, input, env);
+    }
+
+    /** The top of vanilla's {@code aiStep}: {@code if (sprintTriggerTime > 0) sprintTriggerTime--}. */
+    @Override
+    public void beginTick(MoveState state, MoveInput input, MoveEnv env) {
+        if (sprintTriggerTime > 0) {
+            sprintTriggerTime--;
+        }
+    }
+
+    /**
+     * <b>{@code LocalPlayer.aiStep}'s sprint, rule for rule</b> (21.1, lines 724-795). The one rule
+     * that reads the move rather than the request — a wall met head-on — is {@link #observeMove}.
+     *
+     * <p>⚠️ Two departures. <b>No vehicle clause</b>: a body a mover drives is not a passenger. And
+     * the push is measured against {@code MoveInput.controlYaw} — the look, vanilla's
+     * {@code yRot}, or the body's own facing for a producer without one — from a stick the request
+     * clamped to the unit disc, so it is read back to the square the keys give
+     * ({@link #forwardImpulse}): W and A together are a full forward push in vanilla, as here.
+     */
+    private void observeSprint(MoveState state, MoveInput input, MoveEnv env) {
+        boolean sneakBefore = sneakWasHeld;
+        boolean enoughBefore = forwardWasEnough;
+        boolean sneak = input.has(MoveFlags.SNEAK);
+        float forward = forwardImpulse(input);
+        // hasEnoughImpulseToStartSprinting, with the push scaled as KeyboardInput and aiStep scale it:
+        // by a third crouched or crawling, by a fifth using an item — neither of which reaches 0.8
+        boolean enough = env.underWater ? forward > 1e-5f
+                : !prone && !crouching && !env.usingItem && forward >= 0.8f;
+        sneakWasHeld = sneak;
+        forwardWasEnough = enough;
+
+        if (env.usingItem || sneakBefore) {
+            sprintTriggerTime = 0;
+        }
+        boolean inWater = env.fluidHeight > 0f && !env.inLava;
+        boolean key = input.has(MoveFlags.SPRINT);
+        boolean canStart = !sprinting && enough && env.fedEnoughToSprint && !env.usingItem
+                && !env.blind && !env.gliding;
+        // the double tap: the push rising on the ground (or under water) while it was not a tick ago
+        if ((grounded || env.underWater) && !sneakBefore && !enoughBefore && canStart) {
+            if (sprintTriggerTime <= 0 && !key) {
+                sprintTriggerTime = 7;
+            } else {
+                sprinting = true;
+            }
+        }
+        // the key
+        if (!sprinting && (!inWater || env.underWater) && canStart && key) {
+            sprinting = true;
+        }
+        if (sprinting) {
+            boolean spent = forward <= 1e-5f || !env.fedEnoughToSprint;
+            if (env.tags.heldBySimulation(state, MoverTags.IS_SWIMMING, true)) {
+                // vanilla's swimming pose, which is what our swimming mode is drawn as
+                if (!grounded && !sneak && spent || !inWater) {
+                    sprinting = false;
+                }
+            } else if (spent || inWater && !env.underWater) {
+                sprinting = false;
+            }
+        }
+    }
+
+    /**
+     * <b>The forward push, as the keys give it</b> — vanilla's {@code Input.forwardImpulse}, W minus
+     * S, measured against the look ({@link MoveInput#controlYaw}, the body's own facing for a
+     * producer without one): {@code CharacterIntentBlock.worldPush} undone.
+     *
+     * <p>⚠️ The request clamps the stick to the unit disc, so W and A together arrive as 0.71 forward
+     * where vanilla has 1 — and vanilla sprints on it. Scaling back by the larger axis recovers the
+     * square the keys pressed; a stick short of the rim stays short. A velocity input is a
+     * direction, pushed all the way.
+     */
+    static float forwardImpulse(MoveInput input) {
+        float radians = input.controlYaw * ((float) StrictMath.PI / 180f);
+        float sin = (float) StrictMath.sin(radians);
+        float cos = (float) StrictMath.cos(radians);
+        float forward = -input.intent.x * sin + input.intent.z * cos;
+        float strafe = input.intent.x * cos + input.intent.z * sin;
+        float length = (float) Math.sqrt(forward * forward + strafe * strafe);
+        float largest = Math.max(Math.abs(forward), Math.abs(strafe));
+        if (largest <= 1e-6f) {
+            return 0f;
+        }
+        float reach = input.moveInputType == MoveInputType.VELOCITY ? 1f : Math.min(1f, length);
+        return forward / largest * reach;
+    }
+
+    /**
+     * Vanilla's {@code horizontalCollision && !minorHorizontalCollision}: running into a wall ends a
+     * sprint, brushing along one does not. Minor is {@code Entity.isHorizontalCollisionMinor} — the
+     * way the body was pushed against the way the world let it go, under 8° ({@code 0.13962634}) —
+     * and nothing to compare is not minor. Asked straight after the move rather than at the top of
+     * the next tick, which is where vanilla asks it; the next tick runs unsprinted either way.
+     */
+    @Override
+    public void observeMove(MoveState state, MoveInput input, MoveExecutor.SweepResult moved) {
+        if (!sprinting || !moved.horizontalCollision) {
+            return;
+        }
+        float wantX = input.intent.x;
+        float wantZ = input.intent.z;
+        float wanted = wantX * wantX + wantZ * wantZ;
+        float went = moved.moved.x * moved.moved.x + moved.moved.z * moved.moved.z;
+        boolean minor = false;
+        if (wanted >= 1e-5f && went >= 1e-5f) {
+            double cos = (wantX * moved.moved.x + wantZ * moved.moved.z) / Math.sqrt((double) wanted * went);
+            minor = Math.acos(Math.max(-1.0, Math.min(1.0, cos))) < 0.13962634f;
+        }
+        if (!minor) {
+            sprinting = false;
+        }
     }
 
     @Override
@@ -207,6 +340,9 @@ public final class CharacterMoveBlock implements MoveStateBlock {
         sprinting = source.sprinting;
         flying = source.flying;
         flyToggleWasHeld = source.flyToggleWasHeld;
+        sneakWasHeld = source.sneakWasHeld;
+        forwardWasEnough = source.forwardWasEnough;
+        sprintTriggerTime = source.sprintTriggerTime;
     }
 
     @Override
@@ -222,6 +358,9 @@ public final class CharacterMoveBlock implements MoveStateBlock {
                 && sprinting == source.sprinting
                 && flying == source.flying
                 && flyToggleWasHeld == source.flyToggleWasHeld
+                && sneakWasHeld == source.sneakWasHeld
+                && forwardWasEnough == source.forwardWasEnough
+                && sprintTriggerTime == source.sprintTriggerTime
                 && groundNormal.equals(source.groundNormal, 0f);
     }
 
@@ -236,6 +375,9 @@ public final class CharacterMoveBlock implements MoveStateBlock {
         sprinting = false;
         flying = false;
         flyToggleWasHeld = false;
+        sneakWasHeld = false;
+        forwardWasEnough = false;
+        sprintTriggerTime = 0;
     }
 
     /** Landed: refresh what touching the ground refreshes. */

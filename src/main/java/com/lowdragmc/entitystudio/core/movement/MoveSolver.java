@@ -96,6 +96,8 @@ public final class MoveSolver {
         int changes = 0;
         /** Which pass of the loop this is — Unreal's SubStepCount, which bFirstSubStepOnly reads. */
         int slice = 0;
+        // what counts ticks counts this one, once, however many slices it is cut into
+        state.beginTick(input, env);
         // Every sweep below goes through this, so the state's location stays true across a sliced
         // tick — which the plane constraint reads. See LocationTracker.
         MoveExecutor tracked = scratch.tracker.begin(executor, state);
@@ -150,7 +152,7 @@ public final class MoveSolver {
             // three different things need: the mode that scales speed by it, the watcher across the
             // map that animates it, and the replay that reproduces it. Doing it here rather than in
             // each mode is the same call as the default angular velocity below, for the same reason.
-            state.observeInput(scratch.slice);
+            state.observeInput(scratch.slice, env);
             // Unreal's OnPreMovement, at the top of every sub-step — after the stance above, so a
             // modifier may overrule it for the slice it is about to run in
             MovementModifier.Context hooks = scratch.hooksFor(state);
@@ -308,6 +310,8 @@ public final class MoveSolver {
 
             mode.simulate(state, scratch.slice, env, settings, scratch.proposed,
                     turned ? scratch.frame.wrap(tracked, up) : tracked, scratch.sweep);
+            // still in the body's frame, as the stick and the sweep both are
+            state.observeMove(scratch.slice, scratch.sweep);
 
             // ⭐⭐⭐ OUT OF THE BODY'S FRAME: the velocity back into the world, and the proposal with
             // it, for what reads it below

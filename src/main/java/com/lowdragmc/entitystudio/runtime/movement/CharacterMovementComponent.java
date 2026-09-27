@@ -59,8 +59,22 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
         setIntentFlag(MoveFlags.JUMP, held);
     }
 
-    public void setSprinting(boolean sprinting) {
-        setIntentFlag(MoveFlags.SPRINT, sprinting);
+    /**
+     * The sprint <b>key</b>: a sprint starts while it is held and the rules allow, and does not end
+     * when it comes up — see {@code CharacterMoveBlock.sprinting}.
+     */
+    public void setSprintHeld(boolean held) {
+        setIntentFlag(MoveFlags.SPRINT, held);
+    }
+
+    /**
+     * Starts or stops the sprint itself, past the rules — vanilla's {@code Entity.setSprinting},
+     * as a {@link com.lowdragmc.entitystudio.core.movement.instant.SetSprintingEffect} on this copy's
+     * next frame. What {@code Player.attack}'s sprinting hit does to a driven body.
+     */
+    public boolean setSprinting(boolean sprinting) {
+        return queueInstantEffect(
+                com.lowdragmc.entitystudio.core.movement.instant.SetSprintingEffect.of(sprinting));
     }
 
     public void setSneaking(boolean sneaking) {

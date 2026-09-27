@@ -50,6 +50,7 @@ public final class InstantMoveEffects {
         touch(ChangeModeEffect.TYPE);
         touch(SetGravityEffect.TYPE);
         touch(SetUpDirectionEffect.TYPE);
+        touch(SetSprintingEffect.TYPE);
     }
 
     private static void touch(InstantMoveEffectType<?> type) {

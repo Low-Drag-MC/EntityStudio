@@ -154,16 +154,11 @@ public class WalkingMode implements MovementMode {
             return 1f;   // a mover whose author took the stance numbers away has one speed
         }
         CharacterMoveBlock stance = state.block(CharacterMoveBlock.TYPE);
-        if (stance.prone) {
-            return stances.proneMultiplier;
-        }
-        if (stance.sprinting) {
-            return stances.sprintMultiplier;
-        }
-        if (stance.crouching) {
-            return stances.crouchMultiplier;
-        }
-        return 1f;
+        // ⚠️ Multiplied, as vanilla's are: the sprint is ×1.3 on the speed attribute and a crouch is
+        // a third of the push, and a sprint does not end when the body crouches (CharacterMoveBlock)
+        float lowered = stance.prone ? stances.proneMultiplier
+                : stance.crouching ? stances.crouchMultiplier : 1f;
+        return stance.sprinting ? lowered * stances.sprintMultiplier : lowered;
     }
 
     @Override

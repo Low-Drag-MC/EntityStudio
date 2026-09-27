@@ -133,6 +133,28 @@ public final class MoveEnv {
      */
     public boolean gliding;
 
+    /**
+     * The world says this body's eyes are under water — vanilla's {@code isUnderWater()}, which its
+     * sprint rules ask: a sprint may start under water and ends where the body surfaces.
+     */
+    public boolean underWater;
+
+    /**
+     * The world says this body is using an item — eating, drawing a bow, raising a shield — which
+     * vanilla will not start a sprint through ({@code LocalPlayer.canStartSprinting}).
+     */
+    public boolean usingItem;
+
+    /** The world says this body is blinded, which vanilla will not start a sprint through either. */
+    public boolean blind;
+
+    /**
+     * The world says this body has the food to sprint — vanilla's
+     * {@code hasEnoughFoodToStartSprinting}: more than three drumsticks, or creative. True for
+     * anything that is not a player, which vanilla never asks.
+     */
+    public boolean fedEnoughToSprint = true;
+
     /** True while something is holding the body up regardless of gravity — levitation. */
     public boolean levitating;
 
@@ -421,6 +443,10 @@ public final class MoveEnv {
         scaffolding = false;
         mayFly = false;
         gliding = false;
+        underWater = false;
+        usingItem = false;
+        blind = false;
+        fedEnoughToSprint = true;
         levitating = false;
         levitationSpeed = 0f;
         speedFactor = 1f;
@@ -480,6 +506,10 @@ public final class MoveEnv {
         scaffolding = other.scaffolding;
         mayFly = other.mayFly;
         gliding = other.gliding;
+        underWater = other.underWater;
+        usingItem = other.usingItem;
+        blind = other.blind;
+        fedEnoughToSprint = other.fedEnoughToSprint;
         levitating = other.levitating;
         levitationSpeed = other.levitationSpeed;
         speedFactor = other.speedFactor;
