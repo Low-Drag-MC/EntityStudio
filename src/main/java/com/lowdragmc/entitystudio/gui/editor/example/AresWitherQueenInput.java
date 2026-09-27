@@ -30,6 +30,7 @@ import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterEqualNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.compare.LessThanNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.flow.SelectNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.AbsNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes;
@@ -61,7 +62,8 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  *   left ctrl     sprint, and the modifier that picks the sprint row
  *   left shift    the modifier that picks the crouch row — she never crouches
  *   left alt      dodge, whichever way the move keys point (back with none held)
- *   right mouse   block, for as long as it is held — and up again after anything that cut it
+ *   right mouse   block, for as long as it is held — and up again after anything that cut it;
+ *                 pressed with left or right held, a parry to that side
  * </pre>
  *
  * <h2>A row of the table is an input action</h2>
@@ -251,7 +253,9 @@ public final class AresWitherQueenInput {
      * [Look] Triggered   ─► Add Control Rotation
      * [row]  Triggered   ─► Send Gameplay Event(row)                     × 10
      * [Dodge] Triggered  ─► Send Gameplay Event(event.ares.dodge, magnitude = which way)
-     * [Block] Started    ─► Press Input ID(1);  Completed ─► Release Input ID(1)
+     * [Block] Started    ─► Branch(a side held) ─yes─► Send Gameplay Event(event.ares.parry, magnitude = side)
+     *                                          ─no──► Press Input ID(1)
+     *         Completed  ─► Release Input ID(1)
      *         Triggered  ─► Branch(Has Tag(acting)) ─no─► Press Input ID(1)
      * </pre>
      *
@@ -294,9 +298,20 @@ public final class AresWitherQueenInput {
         y += 600;
 
         NodeModel held = InputExample.event(model, block, y);
+        // with a side held it is a parry that way, which the event carries to the server as the dodge's does
+        NodeModel side = sideOf(model, 320, y + 620);
+        NodeModel sideways = addNode(model, GreaterThanNode.class, new Vector2f(900, y + 620));
+        wire(model, side, "out", sideways, "a");
+        setInputConstant(sideways, "b", 0.5f);
+        NodeModel which = addNode(model, BranchNode.class, new Vector2f(160, y));
+        wire(model, held, "started", which, "in");
+        wire(model, sideways, "out", which, "cond");
+        NodeModel parry = send(model, AresMoves.PARRY_EVENT, 1100, y - 140);
+        wire(model, which, "trueExec", parry, "trigger");
+        wire(model, side, "out", parry, "magnitude");
         NodeModel raise = addNode(model, EsAbilityNodes.PressInputId.class, new Vector2f(320, y));
         setInputConstant(raise, "inputId", AresMoves.BLOCK_INPUT);
-        wire(model, held, "started", raise, "trigger");
+        wire(model, which, "falseExec", raise, "trigger");
         NodeModel lower = addNode(model, EsAbilityNodes.ReleaseInputId.class, new Vector2f(320, y + 140));
         setInputConstant(lower, "inputId", AresMoves.BLOCK_INPUT);
         wire(model, held, "completed", lower, "trigger");
@@ -356,6 +371,27 @@ public final class AresWitherQueenInput {
         NodeModel chosen = numberSelect(model, moving, null, 1f, x + 1200, y);
         wire(model, pushed, "out", chosen, "ifTrue");
         return chosen;
+    }
+
+    /**
+     * <b>Which side the move keys point</b>, for the parry: 2 left, 3 right — the dodge's numbers — or 0
+     * with neither held. Forward and back do not count: pressed with them it is the block.
+     */
+    private static NodeModel sideOf(CustomGraphModelImpl model, float x, float y) {
+        NodeModel value = addNode(model, EsInputNodes.GetActionValue.class, new Vector2f(x, y));
+        setOption(value, EsInputNodes.ACTION_OPTION, BuiltinInputs.MOVE);
+        NodeModel split = addNode(model, VectorNodes.Break.class, new Vector2f(x + 200, y));
+        wire(model, value, "value", split, "in");
+        NodeModel left = addNode(model, GreaterThanNode.class, new Vector2f(x + 400, y - 60));
+        wire(model, split, "y", left, "a");
+        setInputConstant(left, "b", WitheredExample.STEERING_THRESHOLD);
+        NodeModel right = addNode(model, LessThanNode.class, new Vector2f(x + 400, y + 60));
+        wire(model, split, "y", right, "a");
+        setInputConstant(right, "b", -WitheredExample.STEERING_THRESHOLD);
+        NodeModel rightOrNone = numberSelect(model, right, 3f, 0f, x + 600, y + 60);
+        NodeModel side = numberSelect(model, left, 2f, null, x + 800, y);
+        wire(model, rightOrNone, "out", side, "ifFalse");
+        return side;
     }
 
     /**

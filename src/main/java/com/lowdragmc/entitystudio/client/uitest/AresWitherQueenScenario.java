@@ -99,6 +99,8 @@ public class AresWitherQueenScenario implements UIScenario {
     private static final String PRESSED_FRAMES = "es.ares.pressed_frames";
     /** Well past the hold's threshold. */
     private static final int HOLD_MS = (int) (AresWitherQueenInput.HOLD_SECONDS * 1000f) + 250;
+    /** What she is granted: every move, the dodge, the block and the parry. */
+    private static final int ABILITIES = AresMoves.MOVES.size() + 3;
 
     /**
      * A modifier as a player presses it: the key itself, which picks the row, and the vanilla mapping
@@ -141,11 +143,10 @@ public class AresWitherQueenScenario implements UIScenario {
         });
 
         s.group("it built what the table says", g -> g
-                .check("a montage and an ability for every move, the dodge and the block", ctx -> {
-                    int wanted = AresMoves.MOVES.size() + 2;
+                .check("a montage and an ability for every move, the dodge, the block and the parry", ctx -> {
                     ctx.log(built(ctx).montages().size() + " montages, " + built(ctx).abilities().size()
-                            + " abilities, wanted " + wanted);
-                    return built(ctx).montages().size() == wanted && built(ctx).abilities().size() == wanted;
+                            + " abilities, wanted " + ABILITIES);
+                    return built(ctx).montages().size() == ABILITIES && built(ctx).abilities().size() == ABILITIES;
                 })
                 // ⚠️ The rule the whole character is built under: two windows that overlap are on two tracks
                 .check("no track of any montage holds two notify states that overlap", ctx -> {
@@ -216,7 +217,7 @@ public class AresWitherQueenScenario implements UIScenario {
                 // still in them. One joint for the file now — and these carry nothing to lift
                 .check("her in-place moves take no travel and no turn from their pose", ctx -> {
                     List<String> lifted = new ArrayList<>();
-                    for (String move : List.of(AresWitherQueenExample.BLOCK, "SmallLaser")) {
+                    for (String move : List.of(AresWitherQueenExample.BLOCK, AresWitherQueenExample.PARRY, "SmallLaser")) {
                         Montage montage = AssetLookup.findByRef(MontageResource.INSTANCE, built(ctx).montages().get(move));
                         if (montage == null) {
                             lifted.add(move + ": no montage");
@@ -251,11 +252,12 @@ public class AresWitherQueenScenario implements UIScenario {
                     if (set == null) {
                         return false;
                     }
-                    long keyed = set.abilities().stream().filter(e -> e.inputId() != AbilitySpec.NO_INPUT).count();
-                    AbilitySetDef.Entry last = set.abilities().getLast();
-                    ctx.log(set.abilities().size() + " rows, " + keyed + " on an input, the last on " + last.inputId());
-                    return set.abilities().size() == AresMoves.MOVES.size() + 2 && keyed == 1
-                            && last.inputId() == AresMoves.BLOCK_INPUT;
+                    List<AbilitySetDef.Entry> keyed = set.abilities().stream()
+                            .filter(e -> e.inputId() != AbilitySpec.NO_INPUT).toList();
+                    ctx.log(set.abilities().size() + " rows, on an input " + keyed);
+                    return set.abilities().size() == ABILITIES && keyed.size() == 1
+                            && keyed.getFirst().inputId() == AresMoves.BLOCK_INPUT
+                            && keyed.getFirst().ability().equals(built(ctx).abilities().get(AresWitherQueenExample.BLOCK));
                 }));
 
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));
@@ -288,7 +290,7 @@ public class AresWitherQueenScenario implements UIScenario {
             });
             g.timeoutMs(20_000).waitUntil("the server's grants reach her own client", ctx -> {
                 AbilitySystemComponent system = clientSystem(ctx);
-                return system != null && system.abilities().size() == AresMoves.MOVES.size() + 2;
+                return system != null && system.abilities().size() == ABILITIES;
             });
             g.check("and the block is the one bound to its input", ctx -> {
                 AbilitySystemComponent system = clientSystem(ctx);
@@ -315,6 +317,7 @@ public class AresWitherQueenScenario implements UIScenario {
         dodges(s);
         interruptions(s);
         block(s);
+        parries(s);
         walkOutOfTheRecovery(s);
         menus(s);
         pausing(s);
@@ -797,6 +800,74 @@ public class AresWitherQueenScenario implements UIScenario {
         });
     }
 
+    // ---- the parry ----
+
+    /**
+     * ⭐ <b>Right click with a side held is a parry that way</b>, and held on, the block comes up after
+     * it. The side reaches the server only as the event's magnitude, as the dodge's direction does — so
+     * the section is checked on both sides.
+     */
+    private static void parries(ScenarioBuilder s) {
+        parry(s, "left", 1f, "L", false);
+        parry(s, "right", -1f, "R", true);
+    }
+
+    private static void parry(ScenarioBuilder s, String label, float strafe, String section, boolean heldOn) {
+        String title = "right click with " + label + " held parries in the " + section + " section"
+                + (heldOn ? ", and held on, the block comes up after" : "");
+        s.group(title, g -> {
+            startRecording(g);
+            g.settleMs(200).step("hold the side", ctx -> HeldKeys.hold(ctx.mc().player, 0f, strafe, false));
+            if (heldOn) {
+                g.step("press right click", ctx -> ClientKeys.hold(BLOCK, 1f));
+            } else {
+                // a click: held past the parry's quarter of a second, the block comes up after it
+                tap(g, "click right", BLOCK);
+            }
+            // ⚠️ no settle before these: the whole parry is over in 0.27 s
+            g.settleMs(0);
+            watch(g, "the parry plays", ctx -> started(ctx, AresWitherQueenExample.PARRY));
+            // its window opens at the first update after the play, so watched for
+            g.settleMs(0);
+            watch(g, "a blow landing now would be parried", ctx -> hasTag(ctx, AresMoves.PARRY));
+            if (heldOn) {
+                g.step("let go of the side, not of the button", ctx -> {
+                    release(ctx);
+                    ClientKeys.hold(BLOCK, 1f);
+                });
+                watch(g, "and when it is over the block is up", ctx -> {
+                    Recorder client = ctx.get(CLIENT);
+                    return client.starts.equals(List.of(AresWitherQueenExample.PARRY, AresWitherQueenExample.BLOCK))
+                            && AresMoves.BLOCK_LOOP.equals(section(ctx, AresWitherQueenExample.BLOCK));
+                });
+                g.check("holding the blocking tag", ctx -> hasTag(ctx, AresMoves.BLOCKING));
+            }
+            g.step("let go", ctx -> release(ctx));
+            settle(g);
+            List<String> wanted = heldOn ? List.of(AresWitherQueenExample.PARRY, AresWitherQueenExample.BLOCK)
+                    : List.of(AresWitherQueenExample.PARRY);
+            g.check(heldOn ? "the parry, then the block, on both sides" : "the parry, and nothing else, on both sides",
+                    ctx -> started(ctx, wanted));
+            g.check("in the " + section + " section, on both sides",
+                    ctx -> sections(ctx, AresWitherQueenExample.PARRY, section));
+            if (heldOn) {
+                // the parry's own end is what lets the block up, not something cutting it partway
+                g.check("and the block came up only once the parry had played out, on both sides", ctx -> {
+                    Montage montage = AssetLookup.findByRef(MontageResource.INSTANCE,
+                            built(ctx).montages().get(AresWitherQueenExample.PARRY));
+                    float end = montage.sectionEnd(montage.sectionIndex(section));
+                    boolean ok = true;
+                    for (Recorder side : sides(ctx)) {
+                        Float at = side.handovers.get(AresWitherQueenExample.BLOCK);
+                        ctx.log(side.side + ": the block took over from the parry at " + at + ", its end " + end);
+                        ok &= at == null || at >= end - 0.02f;
+                    }
+                    return ok;
+                });
+            }
+        });
+    }
+
     private static void walkOutOfTheRecovery(ScenarioBuilder s) {
         s.group("moving walks out of a swing's recovery", g -> {
             startRecording(g);
@@ -982,7 +1053,7 @@ public class AresWitherQueenScenario implements UIScenario {
 
     private static final List<String> TRACED = List.of(AresMoves.ACTING, AresMoves.QUEUED, AresMoves.COMMITTED,
             AresMoves.REACTION_WAITING, AresMoves.CHAIN_1, AresMoves.CHAIN_2, AresMoves.CHAIN_3, AresMoves.FLYING,
-            AresMoves.BLOCKING);
+            AresMoves.BLOCKING, AresMoves.PARRY);
 
     /**
      * One line per change in what the client holds and runs — the tags the table is made of, the moves

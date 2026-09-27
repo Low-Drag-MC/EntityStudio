@@ -54,7 +54,8 @@ import java.util.List;
  *     .attack.&lt;move&gt;   .attack.starting     an attack's — the dodge and the block cut it
  *     .firm.skill.&lt;move&gt; .firm.skill.starting a skill's — the dodge and the block wait for it
  *     .firm.dodge.travel .firm.dodge.starting the dodge's — the block waits for it too
- *     .reaction                             a dodge or a block waiting: a move goes after it
+ *     .firm.parry.swing  .firm.parry.starting a parry's — and for this
+ *     .reaction                             a dodge, a block or a parry waiting: a move goes after it
  *   state.ares.queued                       a move waiting: every other move is refused (first press wins)
  * </pre>
  *
@@ -135,8 +136,8 @@ public final class AresMoves {
     /** An attack's committed windows — what the dodge and the block cut. */
     public static final String ATTACK_COMMITTED = COMMITTED + ".attack";
     /**
-     * <b>What the dodge and the block wait for instead of cutting</b>: a skill's committed part, and
-     * the dodge's — one tag, so that each of them waits on one thing.
+     * <b>What the dodge and the block wait for instead of cutting</b>: a skill's committed part, the
+     * dodge's and a parry's — one tag, so that each of them waits on one thing.
      */
     public static final String FIRM_COMMITTED = COMMITTED + ".firm";
     public static final String SKILL_COMMITTED = FIRM_COMMITTED + ".skill";
@@ -144,7 +145,7 @@ public final class AresMoves {
     /** The dodge's committed windows — the stretch of each direction its travel is spent over. */
     public static final String DODGE_TRAVEL = DODGE_COMMITTED + ".travel";
     /**
-     * <b>A dodge or a block waiting behind a skill</b>. Under {@link #COMMITTED}, so a move pressed
+     * <b>A dodge, a block or a parry waiting behind a skill</b>. Under {@link #COMMITTED}, so a move pressed
      * meanwhile waits for it too: a reaction goes first.
      */
     public static final String REACTION_WAITING = COMMITTED + ".reaction";
@@ -338,6 +339,29 @@ public final class AresMoves {
     /** The block's input id — the one grant in the set a key drives directly, because it has to hear the key go up. */
     public static final int BLOCK_INPUT = 1;
 
+    // ---- the parry: the block key with a side held ----
+
+    /**
+     * <b>A parry to one side</b> — the block key pressed with left or right held. Its magnitude is the
+     * side, counted as the dodge counts its ways: 2 left, 3 right.
+     */
+    public static final String PARRY_EVENT = "event.ares.parry";
+    public static final String PARRY_ABILITY = "ability.ares.parry";
+    /**
+     * The parry's committed part — the whole swing. Firm, as a skill's is: the dodge and the block wait
+     * for it, and a move goes after it.
+     */
+    public static final String PARRY_COMMITTED = FIRM_COMMITTED + ".parry";
+    /** The parry's committed windows. */
+    public static final String PARRY_SWING = PARRY_COMMITTED + ".swing";
+    /**
+     * The two swings, in the order the event's magnitude counts them from 2 — {@code block_l} sweeps the
+     * blade up from low right to high left, {@code block_r} is its mirror. Both end mid-swing on no
+     * other clip's pose, so they blend out rather than hand over.
+     */
+    public static final List<String> PARRY_SECTIONS = List.of("L", "R");
+    public static final List<String> PARRY_CLIPS = List.of("block_l", "block_r");
+
     /**
      * <b>Every tag above, declared</b> — what the example writes as its tag table, so the editor's tag
      * pickers and the Tags panel list them with what each one means, as Unreal's project tag list does.
@@ -360,31 +384,36 @@ public final class AresMoves {
         row.accept(CROUCH_SKILL_TAP, "The skill key tapped with the crouch modifier held");
         row.accept(SKILL_HOLD, "The skill key, held past the hold threshold");
         row.accept(DODGE, "The dodge; its magnitude is the way: 0 forward, 1 back, 2 left, 3 right");
+        row.accept(PARRY_EVENT, "The block key with a side held: a parry that way; its magnitude is 2 left, 3 right");
         row.accept(MOVE, "The player asks to move, every frame the move keys are held");
 
-        row.accept(ACTING, "A move, the dodge or the block is running, waiting or playing");
+        row.accept(ACTING, "A move, the dodge, the block or a parry is running, waiting or playing");
         row.accept(QUEUED, "A move waits its turn; every other move is refused while it does");
         row.accept(FLYING, "A move that leaves the ground is running; the last one to end lands her");
         row.accept(COMMITTED, "Something is in the part nothing may cut into; moves wait for all of it");
         row.accept(ATTACK_COMMITTED, "An attack-key move's committed part: the dodge and the block cut it");
-        row.accept(FIRM_COMMITTED, "What the dodge and the block wait for instead of cutting");
+        row.accept(FIRM_COMMITTED, "What the dodge, the block and a parry wait for instead of cutting");
         row.accept(SKILL_COMMITTED, "A skill's committed part");
         row.accept(DODGE_COMMITTED, "The dodge's committed part, or its start");
         row.accept(DODGE_TRAVEL, "The dodge's committed window: the stretch its travel is spent over");
-        row.accept(REACTION_WAITING, "A dodge or a block waits behind a skill; a move goes after it");
+        row.accept(REACTION_WAITING, "A dodge, a block or a parry waits behind a skill; a move goes after it");
         row.accept(Kind.ATTACK.startingTag(), "An attack is played and its committed window has not opened yet");
         row.accept(Kind.SKILL.startingTag(), "A skill is played and its committed window has not opened yet");
         row.accept(startingTag(DODGE_COMMITTED), "The dodge is played and its committed window has not opened yet");
+        row.accept(PARRY_COMMITTED, "A parry's swing, or its start");
+        row.accept(PARRY_SWING, "A parry's committed window: the whole swing");
+        row.accept(startingTag(PARRY_COMMITTED), "A parry is played and its committed window has not opened yet");
         row.accept(CHAIN_1, "The first stage just played: a tap now is the second");
         row.accept(CHAIN_2, "The second stage, or a heavy that continues the chain, just played: a tap now is the third");
         row.accept(CHAIN_3, "The third stage just played: a tap now is Normal A's last blow, a hold Normal B's");
         row.accept(BLOCKING, "The block is up");
-        row.accept(PARRY, "The opening of the block: a blow landing now would be parried");
+        row.accept(PARRY, "The opening of the block, or a parry's swing: a blow landing now would be parried");
 
         row.accept(ATTACK_ABILITY, "Every attack-key move");
         row.accept(SKILL_ABILITY, "Every skill-key move");
         row.accept(DODGE_ABILITY, "The dodge");
         row.accept(BLOCK_ABILITY, "The block");
+        row.accept(PARRY_ABILITY, "A parry to one side");
         for (Move move : MOVES) {
             row.accept(move.committedTag(), move.name() + " (" + move.clip() + ") is committed");
             row.accept(move.abilityTag(), move.name() + " (" + move.clip() + ")");

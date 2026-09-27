@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
+import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilityNetSettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
@@ -68,6 +69,7 @@ import com.lowdragmc.entitystudio.runtime.notify.TagWindowNotify;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.prefab.ServerPoseEvaluation;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
@@ -165,8 +167,15 @@ public final class AresWitherQueenExample {
      * pose, whose weapon hangs below her feet, so she stands about 1.8 blocks, a player's height.
      */
     public static final float FIT_HEIGHT = 2f;
-    /** The prefab's name — {@code entitystudio:ares_wither_queen}. */
-    public static final String PREFAB = "ares_wither_queen";
+    /**
+     * The prefab's name — {@code entitystudio:ares_wither_queen/ares_wither_queen}: in a folder of its own
+     * under {@code prefabs/}, the only place a prefab can be ({@code PrefabLoader}).
+     */
+    public static final String PREFAB = "ares_wither_queen/ares_wither_queen";
+    /** The folder of the library every other asset of hers is in — see {@link ResourceFolders}. */
+    public static final String FOLDER = "ares_wither_queen";
+    /** Where an earlier version of this example put the prefab, taken away when it is installed again. */
+    static final String OLD_PREFAB = "ares_wither_queen";
     /** What every other asset's name starts with. */
     public static final String PREFIX = "AresWitherQueen";
 
@@ -219,6 +228,7 @@ public final class AresWitherQueenExample {
     static final float BLOCK_BLEND = 0.15f;
     public static final String DODGE = "Dodge";
     public static final String BLOCK = "Block";
+    public static final String PARRY = "Parry";
 
     /**
      * The ability graphs' variables: whether this run still holds each loose tag it takes — its place
@@ -249,6 +259,9 @@ public final class AresWitherQueenExample {
             AresMoves.startingTag(AresMoves.DODGE_COMMITTED));
     /** The block's: the dodge's, with no window of its own to open. */
     static final Turn BLOCK_TURN = new Turn(AresMoves.FIRM_COMMITTED, AresMoves.REACTION_WAITING, null);
+    /** The parry's: the dodge's, with a swing of its own. */
+    static final Turn PARRY_TURN = new Turn(AresMoves.FIRM_COMMITTED, AresMoves.REACTION_WAITING,
+            AresMoves.startingTag(AresMoves.PARRY_COMMITTED));
 
     /** What {@link #install} wrote, and the folder of the library it wrote it into. */
     public record Installed(ResourceLocation prefabRef,
@@ -263,13 +276,19 @@ public final class AresWitherQueenExample {
     }
 
     public static Installed install() {
-        return install(SOURCE, PREFIX, PREFAB);
+        Installed installed = install(SOURCE, PREFIX, PREFAB, FOLDER);
+        // the prefab an earlier version left at the top of prefabs/, so the library does not list her twice
+        File old = PrefabLoader.fileFor(PrefabLoader.defaultId(OLD_PREFAB));
+        if (old.isFile() && !old.delete()) {
+            EntityStudio.LOGGER.warn("[studio] could not remove the old {}", old);
+        }
+        return installed;
     }
 
     /**
      * Builds the whole character on {@code sourceName} and writes it into the project — every asset
-     * of hers into a folder of the library's named after the prefab, with a provider on it for each
-     * type ({@link ResourceFolders#folder}), so the resource panels list her apart from everything else.
+     * of hers into {@code folder} of the library, with a provider on it for each type
+     * ({@link ResourceFolders#folder}), so the resource panels list her apart from everything else.
      *
      * <p>⚠️ Her source model's entry stays where it is: it is the file's, not hers, and anything else
      * made on that model points at it where it is.
@@ -277,12 +296,11 @@ public final class AresWitherQueenExample {
      * @throws IllegalStateException when the source is not in the library or lacks a clip this needs —
      *                               every one is load-bearing
      */
-    public static Installed install(String sourceFile, String prefix, String prefabName) {
+    public static Installed install(String sourceFile, String prefix, String prefabName, String folder) {
         Registered registered = source(sourceFile);
         SourceModel source = registered.model();
         String sourceRef = registered.ref();
         WitheredExample.Clips clips = new WitheredExample.Clips(source.uuid());
-        String folder = prefabName;
 
         String walkRef = write(BlendSpaceResource.INSTANCE, folder, prefix + WALK, walkSpace(prefix, clips));
         AnimationBlueprint blueprint = buildBlueprint(sourceRef, walkRef, clips);
@@ -315,6 +333,13 @@ public final class AresWitherQueenExample {
         String block = writeAbility(folder, prefix + BLOCK, blockGraph(blockMontage), blockSettings());
         abilities.put(BLOCK, block);
         rows.add(new AbilitySetDef.Entry(block, AresMoves.BLOCK_INPUT));
+
+        String parryMontage = writeParryMontage(prefix, folder, clips);
+        montages.put(PARRY, parryMontage);
+        String parry = writeAbility(folder, prefix + PARRY,
+                moveGraph(parryMontage, PARRY_TURN, AresMoves.PARRY_SWING, false, true), parrySettings());
+        abilities.put(PARRY, parry);
+        rows.add(new AbilitySetDef.Entry(parry, AbilitySpec.NO_INPUT));
 
         String setRef = write(AbilitySetResource.INSTANCE, folder, prefix + "Moves",
                 AbilitySetDocument.of(new AbilitySetDef("", rows)));
@@ -756,6 +781,35 @@ public final class AresWitherQueenExample {
     }
 
     /**
+     * <b>The two parries</b>, a section each in {@link AresMoves#PARRY_SECTIONS}'s order: the whole swing
+     * committed, and the whole swing a parry ({@link AresMoves#PARRY}) — on two tracks, since the two
+     * windows lie over one another.
+     */
+    private static String writeParryMontage(String prefix, String folder, WitheredExample.Clips clips) {
+        List<MontageSegment> segments = new ArrayList<>();
+        List<MontageSection> sections = new ArrayList<>();
+        List<NotifyEvent> notifies = new ArrayList<>();
+        float at = 0f;
+        for (int i = 0; i < AresMoves.PARRY_SECTIONS.size(); i++) {
+            String section = AresMoves.PARRY_SECTIONS.get(i);
+            String ref = rooted(folder, prefix + PARRY + section,
+                    clips.require(AresMoves.PARRY_CLIPS.get(i), PARRY + section));
+            float duration = WitheredExample.durationOf(ref);
+            segments.add(new MontageSegment(ref, at, duration));
+            sections.add(new MontageSection(section, at));
+            notifies.add(tagWindow(at, duration, AresMoves.PARRY_SWING, COMMITTED_TRACK));
+            notifies.add(tagWindow(at, duration, AresMoves.PARRY, CHAIN_TRACK));
+            at += duration;
+        }
+        Montage montage = new Montage(prefix + PARRY, Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, segments)), sections,
+                new MontageBlend(DODGE_BLEND_IN, AlphaBlendOption.LINEAR, ""),
+                new MontageBlend(DODGE_BLEND_OUT, AlphaBlendOption.LINEAR, ""),
+                -1f, true, "", 0, numbered(notifies));
+        return write(MontageResource.INSTANCE, folder, prefix + PARRY, montage);
+    }
+
+    /**
      * <b>Start, a loop that links to itself, and an end</b> — Unreal's way of holding a montage for
      * as long as something lasts. Releasing the key jumps to the end, which then plays out.
      */
@@ -856,6 +910,23 @@ public final class AresWitherQueenExample {
                 GameplayTagContainer.ofNames(List.of(AresMoves.ATTACK_ABILITY)),
                 null, "", "", null,
                 List.of(AbilityTrigger.onEvent(AresMoves.DODGE)),
+                net(true));
+    }
+
+    /**
+     * <b>A parry to one side</b>: started by the block key pressed with a side held, as the dodge is by
+     * its key — the side comes with the event — and in every other way the dodge: it cuts an attack,
+     * waits for a skill, and is refused inside its own swing.
+     */
+    private static AbilitySettings parrySettings() {
+        return new AbilitySettings(
+                GameplayTagContainer.ofNames(List.of(AresMoves.PARRY_ABILITY)),
+                new GameplayTagRequirements(new GameplayTagContainer(),
+                        GameplayTagContainer.ofNames(List.of(AresMoves.PARRY_COMMITTED)), null),
+                GameplayTagContainer.ofNames(List.of(AresMoves.ACTING)),
+                GameplayTagContainer.ofNames(List.of(AresMoves.ATTACK_ABILITY)),
+                null, "", "", null,
+                List.of(AbilityTrigger.onEvent(AresMoves.PARRY_EVENT)),
                 net(true));
     }
 

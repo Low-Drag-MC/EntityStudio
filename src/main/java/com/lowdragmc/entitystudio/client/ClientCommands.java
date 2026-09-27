@@ -447,10 +447,14 @@ public class ClientCommands {
                         + "After the double slash, the scythe or the big laser a tap goes straight to the "
                         + "third attack. G is the skill: tap for skill A, ctrl+tap for B, shift+tap for C, "
                         + "hold for the ultimate. Left alt dodges whichever way you are holding, right "
-                        + "click blocks while held. A press during a swing waits for its blow and then "
+                        + "click blocks while held — with A or D held it parries to that side, and still "
+                        + "held the block comes up after. A press during a swing waits for its blow and then "
                         + "follows it; moving walks out of a swing's recovery. Every move is a Gameplay "
                         + "Ability in the " + com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenExample.PREFIX
-                        + "Moves ability set — open one in the editor to see its montage and its tags. "
+                        + "Moves ability set — open one in the editor to see its montage and its tags; "
+                        + "everything of hers is in the " + built.folder() + " folder of each resource "
+                        + "panel, her tags with what each means in " + com.lowdragmc.entitystudio.gui.editor
+                        .example.AresWitherQueenExample.PREFIX + "Tags. "
                         + "⚠️ The mouse is hers behind the shoulder: mining, placing and using items come "
                         + "back in first person";
             } else if (which == Which.WITHERED_GAS) {
