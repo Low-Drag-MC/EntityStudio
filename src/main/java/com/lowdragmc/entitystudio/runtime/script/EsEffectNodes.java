@@ -388,7 +388,7 @@ public final class EsEffectNodes {
                                         + "list is the server's. Gate the graph on Has Authority.");
                     }
                 } else {
-                    removed = system.effects().removeMatching(query);
+                    removed = system.removeEffectsMatching(query);
                 }
             }
             ctx.setOutput("removed", removed);
@@ -404,10 +404,8 @@ public final class EsEffectNodes {
      * about what "has" means when there are two copies of it.
      *
      * <p>⚠️ Pure and fine on either side — but a client's list is only what the authority last told
-     * it, which today is nothing (doc 33 §12: the active list is not on the wire until M4). A client
-     * reads 0 for an effect the server knows is there, so a client-side gate written on this reads
-     * as "not poisoned" rather than as an error. Said here because the alternative is finding it out
-     * from a UI that never lights up.
+     * it: every client under Full, the owner under Mixed, nobody under Minimal (the body's replication
+     * mode). A client that is not told reads 0 for an effect the server knows is there.
      */
     @NodeAttribute(name = "es_effect_stacks", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class EffectStacks extends AnnotatedNode {

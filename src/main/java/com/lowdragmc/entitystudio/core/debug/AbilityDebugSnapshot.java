@@ -13,21 +13,21 @@ import java.util.List;
  *
  * <h2>⚠️⚠️⚠️ Why this exists at all, rather than the debugger reading the components</h2>
  *
- * <p><b>The client does not have the answer.</b> An {@code AbilitySystemComponent} replicates exactly
- * two things ({@code defineState}): its tags and its attributes' <b>base</b> values. It does not
- * replicate active effects, granted abilities, meta attributes — those are
- * {@code replicate = false} by definition — or, most importantly, <b>the modifiers in the
- * aggregator</b>. So on a client:
+ * <p><b>The client does not have the answer.</b> What an {@code AbilitySystemComponent} replicates
+ * ({@code defineState}) is its tags, its attributes' <b>base</b> values and — under Full, or to the
+ * owner under Mixed — copies of its active effects, from which a client works out their modifiers and
+ * tags. It never replicates meta attributes ({@code replicate = false} by definition), set-by-caller
+ * values, captures, the local tag layer, or which effects the <b>server</b> holds inhibited; and under
+ * Minimal, or Mixed to anyone but the owner, a client holds no effects at all. So on a client:
  *
  * <ul>
- *   <li>{@code current} equals {@code base} for every attribute, always, because there are no
- *       modifiers on that side to see through;</li>
- *   <li>the effects list is <b>empty</b>;</li>
- *   <li>"which effect made this number what it is" <b>does not exist</b>.</li>
+ *   <li>{@code current} is only as right as the copies it was sent;</li>
+ *   <li>the effects list may be <b>empty</b>, depending on the mode;</li>
+ *   <li>"which effect made this number what it is", as the server sees it, <b>does not exist</b>.</li>
  * </ul>
  *
- * <p>A debugger built on what the client holds would show two of six panels, with one of them
- * silently wrong. So the server takes this reading and sends it.
+ * <p>A debugger built on what the client holds would show what that client happens to be told. So
+ * the server takes this reading and sends it.
  *
  * <p>⚠️ <b>And singleplayer does not escape it.</b> The integrated server runs on its own thread;
  * reading its components from the render thread is a data race whatever the numbers look like. The

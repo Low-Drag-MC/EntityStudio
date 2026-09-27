@@ -26,6 +26,7 @@ import com.lowdragmc.entitystudio.core.effects.BuiltInEffects;
 import com.lowdragmc.entitystudio.core.effects.EffectComponent;
 import com.lowdragmc.entitystudio.core.effects.EffectContext;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.effects.EffectDuration;
 import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.rpc.ESRpcSchema;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
@@ -58,12 +59,19 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import com.lowdragmc.entitystudio.runtime.combat.EsDamage;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtIo;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import org.jetbrains.annotations.Nullable;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -168,6 +176,11 @@ public class AbilitySystemComponent extends ESComponent
 
     private final AttributeContainer attributes = new AttributeContainer();
     private final ActiveEffects effects = new ActiveEffects(this);
+    /** A client's copies of the authority's effects, by the authority's handle — one map per field they come in. */
+    private final Map<Integer, ActiveEffect> mirrored = new HashMap<>(0);
+    private final Map<Integer, ActiveEffect> ownerMirrored = new HashMap<>(0);
+    /** Each effect's context as it crosses the wire, made once: a context is fixed when its spec is made. */
+    private final Map<Integer, byte[]> contextWire = new HashMap<>(0);
     /** For a chance-to-apply. ⚠️ Rolled on the authority only, which is where {@code canApply} runs. */
     private static final java.util.Random RANDOM = new java.util.Random();
 
@@ -683,6 +696,7 @@ public class AbilitySystemComponent extends ESComponent
         // how an additional or overflow effect turns a reference into an effect — the container
         // itself never looks an asset up, so that all of it stays testable without a library
         effects.setResolver(this::resolveEffect);
+        effects.setClock(this::gameTick);
 
         // ⚠️ The server grants and its owner's client is told (the owner-only "abilities" field) —
         // Unreal's GiveAbility refuses on a client, and a client granting its own copy would hand
@@ -908,6 +922,16 @@ public class AbilitySystemComponent extends ESComponent
     @Nullable
     private EffectDef resolveEffect(String ref) {
         return assets().get(ESAssetKinds.EFFECT, ref);
+    }
+
+    /**
+     * The world's game time — what an effect's clock is stamped with. Unreal stamps with the server's world time
+     * and a client converts ({@code GameplayEffect.cpp:2952-2955}); Minecraft keeps the client's game time in step
+     * with the server's itself, so both sides read the same number here. 0 with no world, where nothing replicates.
+     */
+    private long gameTick() {
+        Entity host = hostEntity();
+        return host == null ? 0L : host.level().getGameTime();
     }
 
     /**
@@ -1820,15 +1844,15 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * ⚠️⚠️ <b>Both sides tick, and only the authority's does anything.</b> A client running the
-     * clock would expire its own copy of a buff a fraction before or after the server did, and every
-     * difference between the two would show as a number that flickers. The client's list is what the
-     * authority last told it.
+     * ⚠️⚠️ <b>Both sides tick, and a client's copies only decide whether they are inhibited.</b> A client
+     * running the clock would expire its own copy of a buff a fraction before or after the server did,
+     * and every difference between the two would show as a number that flickers. The client's list is
+     * what the authority last told it.
      */
     @Override
     public void updateTick(float deltaSeconds) {
         super.updateTick(deltaSeconds);
-        if (isAuthority() && effects.tick(deltaSeconds)) {
+        if (effects.tick(deltaSeconds) && isAuthority()) {
             // ⚠️ A periodic effect moves a base value with nobody calling anything on this
             // component, so this is the only announcement a damage-over-time ever gets.
             markStateDirty();
@@ -1856,9 +1880,9 @@ public class AbilitySystemComponent extends ESComponent
             return -1;
         }
         int handle = effects.apply(spec, sourceId);
-        if (handle >= 0) {
-            markStateDirty();
-        }
+        // ⚠️ Refused or not: a refusal can come after the components acted (another effect removed, an
+        // overflow applied), and the list the clients hold is what that left
+        markStateDirty();
         return handle;
     }
 
@@ -1920,12 +1944,49 @@ public class AbilitySystemComponent extends ESComponent
 
     @Override
     public boolean apply(EffectSpec spec) {
-        return effects.apply(spec, 0) >= 0;
+        return applyEffect(spec, 0) >= 0;
     }
 
     @Override
     public int removeMatching(GameplayTagQuery query) {
-        return effects.removeMatching(query);
+        return removeEffectsMatching(query);
+    }
+
+    /**
+     * Takes off every effect whose asset tags match {@code query} — a cure, a dispel. Unreal's
+     * {@code RemoveActiveEffects(Query)}; authority only, as every removal is.
+     */
+    public int removeEffectsMatching(GameplayTagQuery query) {
+        if (!isAuthority()) {
+            return 0;
+        }
+        int removed = effects.removeMatching(query);
+        if (removed > 0) {
+            markStateDirty();
+        }
+        return removed;
+    }
+
+    /**
+     * Seconds until the effect under {@code handle} runs out — Unreal's
+     * {@code GetActiveGameplayEffectRemainingDuration}; -1 for one that never does, 0 for no such effect. On a
+     * client it counts from when the authority started the clock.
+     */
+    public float effectTimeRemaining(int handle) {
+        ActiveEffect effect = effects.byHandle(handle);
+        return effect == null ? 0f : effects.timeRemaining(effect);
+    }
+
+    /**
+     * How long the effect under {@code handle} was set to last when its clock last started — Unreal's
+     * {@code GetActiveGameplayEffectTotalDuration}; -1 for one that never runs out, 0 for no such effect.
+     */
+    public float effectDuration(int handle) {
+        ActiveEffect effect = effects.byHandle(handle);
+        if (effect == null) {
+            return 0f;
+        }
+        return effect.def().duration() == EffectDuration.HAS_DURATION ? effect.durationSeconds() : -1f;
     }
 
     @Override
@@ -3232,12 +3293,18 @@ public class AbilitySystemComponent extends ESComponent
                         AbilitySystemComponent::readTags)
                 .custom("attributes", ESStateField.NET, AbilitySystemComponent::writeAttributes,
                         AbilitySystemComponent::readAttributes)
+                // Unreal's ActiveGameplayEffects under Full: COND_None (GameplayEffect.cpp:5183-5217)
+                .custom("effects", ESStateField.NET, AbilitySystemComponent::writeEffects,
+                        AbilitySystemComponent::readEffects)
                 // Unreal's ActivatableAbilities, COND_ReplayOrOwner (AbilitySystemComponent.cpp:1861)
                 .custom("abilities", ESStateField.OWNER, AbilitySystemComponent::writeAbilities,
                         AbilitySystemComponent::readAbilities)
                 // after "tags", whose presence these counts go over: the owner's message follows the shared one
                 .custom("ownerTags", ESStateField.OWNER, AbilitySystemComponent::writeOwnerTags,
                         AbilitySystemComponent::readOwnerTags)
+                // and under Mixed: COND_OwnerOnly
+                .custom("ownerEffects", ESStateField.OWNER, AbilitySystemComponent::writeOwnerEffects,
+                        AbilitySystemComponent::readOwnerEffects)
                 // ⚠️⚠️ LAST, as Unreal's ReplicatedPredictionKeyMap is ("must come last so that other
                 // replicated state is applied before the key is caught up"): an acknowledgement read
                 // before the state it covers would drop a prediction a tick before the answer to it
@@ -3380,6 +3447,144 @@ public class AbilitySystemComponent extends ESComponent
                 attributes.setBase(id, base);
             }
         }
+    }
+
+    // ---- the effect list on the wire: Unreal's replicated ActiveGameplayEffects ----
+
+    /** Every client's copy of the list, under {@link EffectReplicationMode#FULL}. */
+    private void writeEffects(ESStateOut out) {
+        writeEffectList(out, replicationMode == EffectReplicationMode.FULL);
+    }
+
+    /** The owner's copy, under {@link EffectReplicationMode#MIXED}; nobody's under Minimal. */
+    private void writeOwnerEffects(ESStateOut out) {
+        writeEffectList(out, replicationMode == EffectReplicationMode.MIXED);
+    }
+
+    private void readEffects(ESStateIn in) {
+        readEffectList(in, mirrored);
+    }
+
+    private void readOwnerEffects(ESStateIn in) {
+        readEffectList(in, ownerMirrored);
+    }
+
+    /**
+     * What Unreal replicates of each active effect ({@code GameplayEffect.h:1203-1290, 1419-1431}): the effect, its
+     * level, its stack count, the clock as a length and the game tick it started, the period, each modifier row's
+     * number for one stack, the dynamic asset tags and the context — under the authority's handle, which a client
+     * files its copy by and never uses as its own. Not sent, as in Unreal: set-by-caller values, captures, whether
+     * it is inhibited.
+     */
+    private void writeEffectList(ESStateOut out, boolean sent) {
+        List<ActiveEffect> list = sent ? effects.list() : List.of();
+        contextWire.keySet().removeIf(handle -> effects.byHandle(handle) == null);
+        int count = 0;
+        for (ActiveEffect effect : list) {
+            count += effect.isMirror() ? 0 : 1;
+        }
+        out.varInt(count);
+        for (ActiveEffect effect : list) {
+            if (effect.isMirror()) {
+                continue;
+            }
+            out.varInt(effect.handle());
+            out.utf(effect.def().id());
+            out.varInt(effect.spec().level());
+            out.varInt(effect.stacks());
+            out.f32(effect.durationSeconds());
+            out.varLong(effect.startTick());
+            out.f32(effect.periodSeconds());
+            float[] single = effect.evaluatedMagnitudes();
+            out.varInt(single == null ? 0 : single.length);
+            for (int i = 0; single != null && i < single.length; i++) {
+                out.f32(single[i]);
+            }
+            TagWire.write(out, effect.spec().dynamicAssetTags());
+            byte[] context = contextWire.computeIfAbsent(effect.handle(),
+                    handle -> encodeContext(effect.spec().context()));
+            out.bytes(context, 0, context.length);
+        }
+    }
+
+    /**
+     * Takes the authority's list as the copies this field brought: new ones are added, changed ones updated,
+     * missing ones let go of — Unreal's {@code PostReplicatedAdd / Change} and {@code PreReplicatedRemove}.
+     *
+     * <p>⚠️ An effect this copy cannot find, or whose rows do not match the authority's, is skipped with a warning:
+     * the two sides disagree about the asset, which Unreal meets the same way ({@code GameplayEffect.cpp:2811-2823}).
+     */
+    private void readEffectList(ESStateIn in, Map<Integer, ActiveEffect> copies) {
+        int count = in.varInt();
+        Map<Integer, ActiveEffect> kept = new HashMap<>(Math.max(1, count));
+        for (int i = 0; i < count; i++) {
+            int handle = in.varInt();
+            String id = in.utf();
+            int level = in.varInt();
+            int stacks = in.varInt();
+            float duration = in.f32();
+            long startTick = in.varLong();
+            float period = in.f32();
+            float[] single = new float[in.varInt()];
+            for (int row = 0; row < single.length; row++) {
+                single[row] = in.f32();
+            }
+            GameplayTagContainer assetTags = new GameplayTagContainer();
+            TagWire.read(in, assetTags);
+            byte[] context = in.bytes();
+
+            ActiveEffect copy = copies.remove(handle);
+            if (copy != null && copy.def().id().equals(id) && copy.spec().level() == level) {
+                effects.updateMirror(copy, stacks, duration, startTick, period, single);
+                kept.put(handle, copy);
+                continue;
+            }
+            if (copy != null) {
+                effects.removeMirror(copy);
+            }
+            EffectDef def = resolveEffect(id);
+            if (def == null || def.modifiers().size() != single.length) {
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("effect-mirror-" + id,
+                        "the server holds the effect '{}', which this client {}", id,
+                        def == null ? "does not have" : "has with different modifiers");
+                continue;
+            }
+            EffectSpec spec = new EffectSpec(def, level, decodeContext(context), null)
+                    .addDynamicAssetTags(assetTags);
+            kept.put(handle, effects.addMirror(handle, spec, stacks, duration, startTick, period, single));
+        }
+        for (ActiveEffect gone : copies.values()) {
+            effects.removeMirror(gone);
+        }
+        copies.clear();
+        copies.putAll(kept);
+    }
+
+    /** Unreal's {@code FGameplayEffectContext::NetSerialize}, as {@link GameplayEventWire} already writes it. */
+    private byte[] encodeContext(EffectContext context) {
+        Entity host = hostEntity();
+        CompoundTag tag = GameplayEventWire.writeContext(context, host == null ? null : host.level());
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (DataOutputStream out = new DataOutputStream(bytes)) {
+            NbtIo.write(tag, out);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return bytes.toByteArray();
+    }
+
+    private EffectContext decodeContext(byte[] bytes) {
+        CompoundTag tag;
+        try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes))) {
+            tag = NbtIo.read(in);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        Entity host = hostEntity();
+        if (host == null) {
+            tag.remove("hit");   // a hit is read against a world, and a fixture has none
+        }
+        return GameplayEventWire.readContext(tag, host == null ? null : host.level());
     }
 
     /**

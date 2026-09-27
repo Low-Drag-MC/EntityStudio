@@ -8,7 +8,9 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.function.LongSupplier;
 
 /**
  * <b>Every effect on one body, and everything that happens to them</b> — Unreal's
@@ -39,14 +41,41 @@ import java.util.List;
  */
 public final class ActiveEffects {
 
+    /** One game tick — what {@link #setClock the clock} counts. */
+    private static final float TICK_SECONDS = 1f / 20f;
+
     private final EffectComponent.EffectTarget target;
     private final List<ActiveEffect> active = new ArrayList<>(0);
     private int nextHandle = 1;
     @Nullable
     private MetaSink metaSink;
+    private LongSupplier clock = () -> 0L;
 
     public ActiveEffects(EffectComponent.EffectTarget target) {
         this.target = target;
+    }
+
+    /**
+     * The game time a duration clock is stamped with, in ticks — set by whoever owns this container. Both sides
+     * read the same world's time, so a client's copy of a clock can count from the authority's stamp.
+     */
+    public void setClock(@Nullable LongSupplier ticks) {
+        this.clock = ticks == null ? () -> 0L : ticks;
+    }
+
+    /**
+     * Seconds until {@code effect} runs out — Unreal's {@code GetTimeRemaining} ({@code GameplayEffect.h:1372-1376});
+     * -1 for one that never does. A client's copy counts from the stamp the authority started the clock at
+     * ({@code RecomputeStartWorldTime}, {@code GameplayEffect.cpp:2952-2955}).
+     */
+    public float timeRemaining(ActiveEffect effect) {
+        if (effect.def().duration() != EffectDuration.HAS_DURATION) {
+            return -1f;
+        }
+        if (!effect.isMirror()) {
+            return Math.max(0f, effect.remainingSeconds());
+        }
+        return Math.max(0f, effect.durationSeconds() - (clock.getAsLong() - effect.startTick()) * TICK_SECONDS);
     }
 
     /**
@@ -149,6 +178,7 @@ public final class ActiveEffects {
         float duration = spec.durationSeconds(target.attributes());
         float period = spec.periodSeconds(target.attributes());
         ActiveEffect effect = new ActiveEffect(nextHandle++, spec, sourceId, duration, period);
+        effect.restartDuration(duration, clock.getAsLong());
         // ⚠️ Clamped on the FIRST application too, not only when stacking onto an existing one
         // (Unreal: GameplayEffect.cpp:4369). Four stacks of a three-stack effect has to be three
         // however it arrived, or a single application could put a body past a limit that every
@@ -174,6 +204,8 @@ public final class ActiveEffects {
         // here and again in the branch below, installing everything twice.
         if (!allowed) {
             setInhibited(effect, true);
+            // nothing is installed, but a client's copy may decide otherwise and needs the numbers
+            evaluate(effect);
         }
         if (allowed) {
             addModifiers(effect);
@@ -241,9 +273,8 @@ public final class ActiveEffects {
 
         switch (def.stackDuration()) {
             case REFRESH_ON_SUCCESSFUL_APPLICATION ->
-                    effect.setRemainingSeconds(spec.durationSeconds(target.attributes()));
-            case EXTEND_DURATION -> effect.setRemainingSeconds(
-                    effect.remainingSeconds() + spec.durationSeconds(target.attributes()));
+                    effect.restartDuration(spec.durationSeconds(target.attributes()), clock.getAsLong());
+            case EXTEND_DURATION -> effect.extendDuration(spec.durationSeconds(target.attributes()));
             case NEVER_REFRESH -> { }
         }
         if (def.stackPeriod() == Stacking.PeriodPolicy.RESET_ON_SUCCESSFUL_APPLICATION) {
@@ -354,6 +385,17 @@ public final class ActiveEffects {
             EffectDef def = effect.def();
             var requirements = EffectComponents.first(def, EffectComponents.TargetTagRequirements.class);
 
+            if (effect.isMirror()) {
+                // ⚠️ A client's copy of the authority's effect: whether it is inhibited is the one thing
+                // decided here (TargetTagRequirementsGameplayEffectComponent.cpp:74-95, 146-149). Removing
+                // it by tags, its clocks and its ticks are the authority's — a client that ran them would
+                // end a buff a moment before or after the server did.
+                if (requirements != null && requirements.ongoingMet(target) == effect.isInhibited()) {
+                    setInhibited(effect, !effect.isInhibited());
+                    changed = true;
+                }
+                continue;
+            }
             if (requirements != null && requirements.shouldRemove(target)) {
                 changed |= remove(effect.handle());
                 continue;
@@ -397,11 +439,13 @@ public final class ActiveEffects {
      * period timer does ({@code InternalExecutePeriodicGameplayEffect}, {@code GameplayEffect.cpp:4765}); on waking,
      * the effect's {@link PeriodInhibitionPolicy} says whether it starts over ({@code :4641-4656}).
      *
-     * @return whether it executed
+     * @return whether it executed, or the period it is replicated with moved
      */
     private boolean tickPeriod(ActiveEffect effect, float seconds, boolean woke) {
         EffectDef def = effect.def();
         float period = effect.spec().periodSeconds(target.attributes());
+        boolean moved = Float.compare(period, effect.periodSeconds()) != 0;
+        effect.setPeriodSeconds(period);
         // ⚠️⚠️⚠️ Said, and skipped — it used to be clamped to a millisecond, which turns
         // "the period evaluated to nothing" into about a thousand executions a second on a
         // body that was meant to be bitten once. A period only known at runtime (set by the
@@ -412,7 +456,7 @@ public final class ActiveEffects {
             com.lowdragmc.entitystudio.core.util.WarnOnce.warn("period-zero-" + def.id(),
                     "[es] '%s' declares a period that evaluated to %s, so it cannot tick — "
                             + "set it, or make the effect a plain lasting one", def.id(), period);
-            return false;
+            return moved;
         }
         if (woke && def.periodInhibitionPolicy() != PeriodInhibitionPolicy.NEVER_RESET) {
             boolean now = def.periodInhibitionPolicy() == PeriodInhibitionPolicy.EXECUTE_AND_RESET_PERIOD;
@@ -420,9 +464,9 @@ public final class ActiveEffects {
                 executePeriod(effect);
             }
             effect.setUntilNextTick(period);
-            return now;
+            return now || moved;
         }
-        boolean executed = false;
+        boolean executed = moved;
         effect.setUntilNextTick(effect.untilNextTick() - seconds);
         // ⚠️ A while rather than an if: a long frame must not silently swallow ticks, which
         // is what turns a damage-over-time into "less damage when the server is busy"
@@ -454,7 +498,7 @@ public final class ActiveEffects {
             case CLEAR_ENTIRE_STACK -> remove(effect.handle());
             case REMOVE_SINGLE_STACK_AND_REFRESH_DURATION -> {
                 effect.setStacks(effect.stacks() - 1);
-                effect.setRemainingSeconds(effect.spec().durationSeconds(target.attributes()));
+                effect.restartDuration(effect.spec().durationSeconds(target.attributes()), clock.getAsLong());
                 // an inhibited effect's clock runs out too, and has nothing installed to re-scale
                 if (!effect.isInhibited()) {
                     removeModifiers(effect);
@@ -462,7 +506,7 @@ public final class ActiveEffects {
                 }
             }
             case REFRESH_DURATION ->
-                    effect.setRemainingSeconds(effect.spec().durationSeconds(target.attributes()));
+                    effect.restartDuration(effect.spec().durationSeconds(target.attributes()), clock.getAsLong());
         }
     }
 
@@ -473,6 +517,9 @@ public final class ActiveEffects {
         ActiveEffect effect = byHandle(handle);
         if (effect == null) {
             return false;
+        }
+        if (effect.isMirror()) {
+            return removeMirror(effect);   // a copy comes off as a copy: what removal brings is the authority's
         }
         active.remove(effect);
         if (!effect.isInhibited()) {
@@ -506,6 +553,80 @@ public final class ActiveEffects {
         }
     }
 
+    // ---- a client's copies of the authority's effects ------------------------------------------
+
+    /**
+     * Holds a copy of an effect the authority holds — Unreal's {@code FActiveGameplayEffect::PostReplicatedAdd}
+     * ({@code GameplayEffect.cpp:2804-2889}): a handle of this copy's own, inhibition decided here by the same
+     * components, and the authority's numbers. Nothing is rolled, executed, stacked or brought along with it —
+     * the authority did all of that, and its results arrive on their own.
+     *
+     * @param evaluated each modifier row for one stack; NaN for a row that does not qualify
+     */
+    public ActiveEffect addMirror(int replicationId, EffectSpec spec, int stacks, float durationSeconds,
+                                  long startTick, float periodSeconds, float[] evaluated) {
+        ActiveEffect effect = new ActiveEffect(nextHandle++, spec, 0, durationSeconds, periodSeconds);
+        effect.setReplicationId(replicationId);
+        effect.setStacks(stacks);
+        effect.restartDuration(durationSeconds, startTick);
+        effect.setEvaluatedMagnitudes(evaluated);
+        active.add(effect);
+        boolean allowed = true;
+        for (EffectComponent component : spec.def().components()) {
+            allowed &= component.onAdded(target, effect);
+        }
+        if (allowed) {
+            addModifiers(effect);
+        } else {
+            setInhibited(effect, true);
+        }
+        return effect;
+    }
+
+    /**
+     * Takes in what changed on the authority's copy — Unreal's {@code PostReplicatedChange}
+     * ({@code GameplayEffect.cpp:2891-2940}): the clock, the stack count, the numbers. Whether it is inhibited
+     * is not re-decided here.
+     *
+     * @return whether anything moved
+     */
+    public boolean updateMirror(ActiveEffect effect, int stacks, float durationSeconds, long startTick,
+                                float periodSeconds, float[] evaluated) {
+        boolean clock = effect.startTick() != startTick
+                || Float.compare(effect.durationSeconds(), durationSeconds) != 0
+                || Float.compare(effect.periodSeconds(), periodSeconds) != 0;
+        boolean numbers = effect.stacks() != stacks || !Arrays.equals(effect.evaluatedMagnitudes(), evaluated);
+        effect.restartDuration(durationSeconds, startTick);
+        effect.setPeriodSeconds(periodSeconds);
+        if (numbers) {
+            effect.setStacks(stacks);
+            effect.setEvaluatedMagnitudes(evaluated);
+            if (!effect.isInhibited()) {
+                removeModifiers(effect);
+                addModifiers(effect);
+            }
+        }
+        return clock || numbers;
+    }
+
+    /**
+     * Lets go of a copy the authority no longer holds — Unreal's {@code PreReplicatedRemove}
+     * ({@code GameplayEffect.cpp:2767-2802}): its modifiers and what its components hold come off, and nothing
+     * it would do on the authority happens — no effects on removal.
+     */
+    public boolean removeMirror(ActiveEffect effect) {
+        if (!effect.isMirror() || !active.remove(effect)) {
+            return false;
+        }
+        if (!effect.isInhibited()) {
+            removeModifiers(effect);
+        }
+        for (EffectComponent component : effect.def().components()) {
+            component.onRemoved(target, effect);
+        }
+        return true;
+    }
+
     // ---- the two ways a modifier reaches an attribute ----------------------------------------
 
     private void setInhibited(ActiveEffect effect, boolean inhibited) {
@@ -530,25 +651,46 @@ public final class ActiveEffects {
      * what this did before the test caught it.
      */
     private void addModifiers(ActiveEffect effect) {
+        evaluate(effect);
         if (effect.def().isPeriodic()) {
             return;
         }
         AttributeContainer attributes = target.attributes();
-        EffectSpec spec = effect.spec();
         List<EffectModifier> modifiers = effect.def().modifiers();
+        float[] single = effect.evaluatedMagnitudes();
         float[] installed = new float[modifiers.size()];
         for (int i = 0; i < modifiers.size(); i++) {
             EffectModifier modifier = modifiers.get(i);
-            if (!modifier.qualifies(sourceTags(spec), target.ownedTags())) {
+            if (single == null || i >= single.length || Float.isNaN(single[i])) {
                 installed[i] = Float.NaN;   // ⚠️ NaN = "not installed", and NaN != NaN, so a row
                 continue;                   // that starts qualifying is always seen as a change
             }
-            float magnitude = scaledByStacks(effect.def(),
-                    spec.magnitudeOf(modifier, attributes), modifier.op(), effect.stacks());
+            float magnitude = scaledByStacks(effect.def(), single[i], modifier.op(), effect.stacks());
             installed[i] = magnitude;
             attributes.addModifier(effect.handle(), modifier.attribute().id(), modifier.op(), magnitude);
         }
         effect.setInstalledMagnitudes(installed);
+    }
+
+    /**
+     * Works out what each row comes to for one stack, and whether it qualifies at all — Unreal's
+     * {@code CalculateModifierMagnitudes}. Afresh at every install, as the rows have always been; a client's copy
+     * keeps the authority's numbers, which it has no way to work out for itself (no source snapshot, no
+     * set-by-caller values, not the same tags).
+     */
+    private void evaluate(ActiveEffect effect) {
+        if (effect.isMirror()) {
+            return;
+        }
+        EffectSpec spec = effect.spec();
+        List<EffectModifier> modifiers = effect.def().modifiers();
+        float[] single = new float[modifiers.size()];
+        for (int i = 0; i < modifiers.size(); i++) {
+            EffectModifier modifier = modifiers.get(i);
+            single[i] = modifier.qualifies(sourceTags(spec), target.ownedTags())
+                    ? spec.magnitudeOf(modifier, target.attributes()) : Float.NaN;
+        }
+        effect.setEvaluatedMagnitudes(single);
     }
 
     private void removeModifiers(ActiveEffect effect) {

@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.effects;
 
+import org.jetbrains.annotations.Nullable;
+
 /**
  * <b>An effect that is currently on somebody</b> — Unreal's {@code FActiveGameplayEffect}
  * ({@code GameplayEffect.h:1489}).
@@ -42,15 +44,34 @@ public final class ActiveEffect {
      * <p>⚠️ Null until the first install, and null for the overwhelming majority of effects, which
      * snapshot and therefore never need it.
      */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     private float[] installedMagnitudes;
+    /**
+     * What each modifier row comes to for <b>one</b> stack — Unreal's {@code FModifierSpec::EvaluatedMagnitude}:
+     * the authority's working, and all a client's copy has to go on. NaN for a row that does not qualify.
+     */
+    @Nullable
+    private float[] evaluatedMagnitudes;
+    /** How long the duration clock was set for when it last started — Unreal's {@code Spec.Duration}. */
+    private float durationSeconds;
+    /**
+     * The game tick the duration clock last started on — Unreal's {@code StartServerWorldTime}. A client's copy
+     * counts from it: what crosses the wire is <i>when</i>, not how long is left, which would change every tick.
+     */
+    private long startTick;
+    /** The period as last worked out — Unreal's {@code Spec.Period}. */
+    private float periodSeconds;
+    /** The authority's handle, on a client's copy of one of its effects; 0 on an effect this copy holds itself. */
+    private int replicationId;
 
     public ActiveEffect(int handle, EffectSpec spec, int sourceId, float durationSeconds, float periodSeconds) {
         this.handle = handle;
         this.spec = spec;
         this.sourceId = sourceId;
         this.remainingSeconds = durationSeconds;
+        this.durationSeconds = durationSeconds;
         this.untilNextTick = periodSeconds;
+        this.periodSeconds = periodSeconds;
     }
 
     public int handle() {
@@ -82,6 +103,37 @@ public final class ActiveEffect {
         remainingSeconds -= seconds;
     }
 
+    /** How long the duration clock runs from {@link #startTick()}. */
+    public float durationSeconds() {
+        return durationSeconds;
+    }
+
+    /** The game tick the duration clock last started on. */
+    public long startTick() {
+        return startTick;
+    }
+
+    /** Starts the duration clock over — Unreal's {@code RestartActiveGameplayEffectDuration}. */
+    public void restartDuration(float seconds, long tick) {
+        this.durationSeconds = seconds;
+        this.remainingSeconds = seconds;
+        this.startTick = tick;
+    }
+
+    /** Lengthens the running clock without starting it over. */
+    public void extendDuration(float seconds) {
+        this.durationSeconds += seconds;
+        this.remainingSeconds += seconds;
+    }
+
+    public float periodSeconds() {
+        return periodSeconds;
+    }
+
+    public void setPeriodSeconds(float seconds) {
+        this.periodSeconds = seconds;
+    }
+
     /** Seconds until the next periodic execution. */
     public float untilNextTick() {
         return untilNextTick;
@@ -100,18 +152,46 @@ public final class ActiveEffect {
     }
 
     /** What is installed right now, or null if nothing has been — see {@link #installedMagnitudes}. */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     float[] installedMagnitudes() {
         return installedMagnitudes;
     }
 
-    void setInstalledMagnitudes(@org.jetbrains.annotations.Nullable float[] magnitudes) {
+    void setInstalledMagnitudes(@Nullable float[] magnitudes) {
         this.installedMagnitudes = magnitudes;
     }
 
+    /** Each row for one stack, or null before the first working — see {@link #evaluatedMagnitudes}. Read only. */
+    @Nullable
+    public float[] evaluatedMagnitudes() {
+        return evaluatedMagnitudes;
+    }
+
+    void setEvaluatedMagnitudes(@Nullable float[] magnitudes) {
+        this.evaluatedMagnitudes = magnitudes;
+    }
+
+    /** The authority's handle, on a client's copy of one of its effects; 0 otherwise. */
+    public int replicationId() {
+        return replicationId;
+    }
+
     /**
-     * ⚠️ Dormant, not gone. Its modifiers are out of the aggregators and its ticks are suspended,
-     * but its duration, its stacks and its handle are all still here.
+     * Whether this is a client's copy of an effect the authority holds — Unreal's replicated
+     * {@code FActiveGameplayEffect}: its numbers and its clock are the authority's, and only whether it is
+     * inhibited is decided here.
+     */
+    public boolean isMirror() {
+        return replicationId != 0;
+    }
+
+    void setReplicationId(int id) {
+        this.replicationId = id;
+    }
+
+    /**
+     * ⚠️ Dormant, not gone. Its modifiers are out of the aggregators and its ticks do nothing, but its
+     * clocks run on, and its stacks and its handle are all still here.
      */
     public boolean isInhibited() {
         return inhibited;

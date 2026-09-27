@@ -9,7 +9,7 @@ import com.lowdragmc.entitystudio.core.ability.TagReplicationState;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectSpec;
-import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import com.lowdragmc.entitystudio.core.effects.GameplayEffects;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType;
@@ -17,8 +17,7 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbility;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.test.gametest.AbilityCopies.Copy;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -26,6 +25,8 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.loaded;
+import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.tell;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 /**
@@ -33,8 +34,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
  * files each tag under the state it was added with, and a client reads the presence everyone is told, and the counts
  * only its owner is.
  *
- * <p>⚠️ Read into client copies through the fields a client reads, because a GameTest has no client; that the
- * fields reach the right connections is {@code ESStateSync}'s, and {@code OwnerStateGameTest}'s.
+ * <p>⚠️ Read into client copies through the fields a client reads — see {@link AbilityCopies}.
  */
 @GameTestHolder(EntityStudio.MODID)
 public class TagReplicationGameTest {
@@ -44,48 +44,6 @@ public class TagReplicationGameTest {
     private static final String BURNING_REF = "estest:tag_rep_burning";
 
     private TagReplicationGameTest() {
-    }
-
-    /** A client's copy: the owner's, or somebody else's. */
-    private static final class Copy extends AbilitySystemComponent {
-        private final boolean owner;
-
-        Copy(boolean owner) {
-            this.owner = owner;
-        }
-
-        @Override
-        public boolean isAuthority() {
-            return false;
-        }
-
-        @Override
-        public boolean isOwnerCopy() {
-            return owner;
-        }
-    }
-
-    private static <T extends AbilitySystemComponent> T loaded(T system) {
-        ESObject root = new ESObject();
-        root.addComponent(system);
-        PrefabInstance.in(ESGameTestHelpers.clipLibrary()).editor(true).adopt(root);
-        return system;
-    }
-
-    /** What {@code to} would be sent: the shared fields, then the owner's if it is the owner's copy. */
-    private static void tell(AbilitySystemComponent from, Copy to) {
-        var schema = from.stateSchema();
-        read(from, to, schema.netMask());
-        if (to.isOwnerCopy()) {
-            read(from, to, schema.ownerMask());
-        }
-    }
-
-    private static void read(AbilitySystemComponent from, AbilitySystemComponent to, long mask) {
-        var schema = from.stateSchema();
-        ESStateBytes bytes = new ESStateBytes();
-        schema.write(from, mask, bytes);
-        schema.read(to, mask, ESStateBytes.reading(bytes.toByteArray()));
     }
 
     private static GameplayTag tag(String name) {
@@ -191,16 +149,16 @@ public class TagReplicationGameTest {
 
     /**
      * <b>An effect's tags are told only when its effect is not</b> — Unreal's {@code GESimOnlyTags}: under Full
-     * every client re-derives them, under Mixed the others are told them and the owner is sent the effect.
-     * And a tag granted under one mode is let go of under another.
+     * every client works them out from its copy of the effect, under Mixed the others are told them and the owner
+     * works them out from its copy. And a tag granted under one mode is let go of under another.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void anEffectsTagsAreToldOnlyWhenItsEffectIsNot(GameTestHelper helper) {
         GameplayTag burning = tag("rep.burning");
-        EffectDef burn = EffectDef.builder(BURNING_REF).lasting(30f)
+        EffectDef burn = GameplayEffects.define(EffectDef.builder(BURNING_REF).lasting(30f)
                 .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(burning)))
-                .build();
+                .build());
         AbilitySystemComponent full = loaded(new AbilitySystemComponent());
         AbilitySystemComponent mixed = loaded(new AbilitySystemComponent());
         mixed.setReplicationMode(EffectReplicationMode.MIXED);
@@ -214,10 +172,13 @@ public class TagReplicationGameTest {
         tell(full, fullOther);
         tell(mixed, mixedOther);
         tell(mixed, mixedOwner);
-        assertTrue(helper, "under Full nobody is told: every client works it out from the effect",
-                !fullOther.hasTag(burning));
-        assertTrue(helper, "under Mixed the others are told", mixedOther.hasTag(burning));
-        assertTrue(helper, "and the owner is not: it is sent the effect", !mixedOwner.hasTag(burning));
+        assertTrue(helper, "under Full a client holds the tag", fullOther.hasTag(burning));
+        assertTrue(helper, "from its copy of the effect, not from being told",
+                !told(fullOther, burning) && fullOther.active().size() == 1);
+        assertTrue(helper, "under Mixed the others are told", told(mixedOther, burning));
+        assertTrue(helper, "and have no copy of the effect", mixedOther.active().isEmpty());
+        assertTrue(helper, "and the owner is not told: it works it out from its copy",
+                mixedOwner.hasTag(burning) && !told(mixedOwner, burning) && mixedOwner.active().size() == 1);
 
         mixed.setReplicationMode(EffectReplicationMode.FULL);
         assertTrue(helper, "the effect comes off", mixed.removeEffect(handle));
@@ -225,6 +186,11 @@ public class TagReplicationGameTest {
         tell(mixed, mixedOther);
         assertTrue(helper, "which the others are told", !mixedOther.hasTag(burning));
         helper.succeed();
+    }
+
+    /** Whether {@code copy} holds {@code tag} because it was told — the layer a client's told tags go in. */
+    private static boolean told(AbilitySystemComponent copy, GameplayTag tag) {
+        return copy.tagsForDebug(TagReplicationState.TAG_AND_COUNT_TO_ALL).hasTagExact(tag);
     }
 
     /**

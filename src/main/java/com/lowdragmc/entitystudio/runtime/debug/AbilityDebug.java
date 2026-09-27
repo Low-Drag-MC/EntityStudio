@@ -112,9 +112,10 @@ public final class AbilityDebug {
     /**
      * Every layer, each marked with whether anyone is told about it.
      *
-     * <p>⚠️ The mark is the point. Under Full, effects grant into the <b>local</b> layer, which is not
-     * replicated (doc 33 §12), so a tag a client cannot see is the normal case rather than a fault —
-     * and a panel that did not say so would look like it was lying.
+     * <p>⚠️ The mark is the point. Under Full, effects grant into the <b>local</b> layer, which nobody
+     * is told about — a client works those out from its copies of the effects — and a loose tag added
+     * there no client ever sees. That is the normal case rather than a fault, and a panel that did not
+     * say so would look like it was lying.
      */
     private static List<AbilityDebugSnapshot.Tag> tags(AbilitySystemComponent system) {
         List<AbilityDebugSnapshot.Tag> read = new ArrayList<>();

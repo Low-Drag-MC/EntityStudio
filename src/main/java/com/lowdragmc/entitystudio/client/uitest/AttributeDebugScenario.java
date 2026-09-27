@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.effects.EffectSpec;
+import com.lowdragmc.entitystudio.core.effects.GameplayEffects;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.gui.editor.example.GasExample;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
@@ -81,19 +82,19 @@ public class AttributeDebugScenario implements UIScenario {
         s.timeoutMs(30_000).waitUntil("the server's copy has an ability system",
                 ctx -> serverSystem(ctx) != null);
 
-        // ⚠️ Applied on the SERVER and never told to the client: a lasting effect, a modifier on an
-        // attribute, and a tag in the local layer. All three are things the client is not sent, and
-        // all three are what the overlay has to be able to show.
-        s.server("put something on it that the client will never hear about", sc -> {
+        // ⚠️ Applied on the SERVER: a lasting effect, a modifier on an attribute, and a tag in the
+        // local layer. Under Full the client is sent a copy of the effect and works out the modifier and
+        // the tag from it; what it is not sent is the reading — the server's own terms and clock.
+        s.server("put something on it", sc -> {
             AbilitySystemComponent system = AbilitySystems.of(sc.player());
-            system.applyEffect(EffectSpec.of(EffectDef.builder(BUFF).lasting(120f)
+            system.applyEffect(EffectSpec.of(GameplayEffects.define(EffectDef.builder(BUFF).lasting(120f)
                     .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 5f))
                     .component(new EffectComponents.GrantTagsToTarget(
                             GameplayTagContainer.parse(BURNING)))
-                    .build()), 0);
+                    .build())), 0);
         });
 
-        s.check("the client really has not been told", ctx -> {
+        s.timeoutMs(10_000).waitUntil("the client is sent a copy of it, and works out its modifier", ctx -> {
             AbilitySystemComponent client = AbilitySystems.of(ctx.mc().player);
             if (client == null) {
                 ctx.log("no client-side ability system at all");
@@ -101,8 +102,8 @@ public class AttributeDebugScenario implements UIScenario {
             }
             ctx.log("client effects " + client.active().size()
                     + ", client max health " + client.attribute(AttributeSets.MAX_HEALTH));
-            // the premise of the whole feature, asserted rather than assumed
-            return client.active().isEmpty();
+            return client.active().size() == 1 && client.active().getFirst().isMirror()
+                    && client.attribute(AttributeSets.MAX_HEALTH) == 25f;
         });
 
         // ---- switch it on ------------------------------------------------------------------
