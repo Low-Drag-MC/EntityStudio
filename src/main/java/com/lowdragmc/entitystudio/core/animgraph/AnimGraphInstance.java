@@ -1503,18 +1503,19 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     }
 
     /**
-     * Ends the montage-sourced states this dispatcher is holding, leaving the graph's own running.
+     * Gives the montage-sourced states this graph's dispatchers are holding to {@code to}, leaving
+     * the graph's own running.
      *
      * <p>For when a montage stops being advanced on the frame and starts being advanced on the
-     * tick: this dispatcher will never hear of those states again, and the tick's dispatcher is
-     * about to open them a second time. See {@code NotifyDispatcher.endWhere}.
+     * tick: these dispatchers will never hear of those states again, and the tick's is the one that
+     * will. Handed over rather than ended — see {@code NotifyDispatcher.handOver}.
      */
-    public void endMontageNotifyStates() {
+    public void handMontageNotifyStatesTo(NotifyDispatcher to) {
         for (AnimGraphInstance linked : linkedInstances) {
-            linked.endMontageNotifyStates();
+            linked.handMontageNotifyStatesTo(to);
         }
         if (notifyDispatcher.activeCount() != 0) {
-            notifyDispatcher.endWhere(ref -> ref.montageInstanceId() != 0);
+            notifyDispatcher.handOver(ref -> ref.montageInstanceId() != 0, to);
         }
     }
 

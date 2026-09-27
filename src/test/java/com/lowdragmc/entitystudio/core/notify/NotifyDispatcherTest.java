@@ -231,6 +231,35 @@ class NotifyDispatcherTest {
     }
 
     /**
+     * ⭐ <b>A window handed to another dispatcher is still the one window</b>: no END where it was, no
+     * second BEGIN where it went, its state carried across, and one END when it really closes. The
+     * clip's own window stays behind, running.
+     */
+    @Test
+    void aHandedOverWindowNeitherEndsNorBeginsAgainAndEndsOnceWithItsState() {
+        NotifyDispatcher frame = new NotifyDispatcher();
+        NotifyDispatcher tick = new NotifyDispatcher();
+        TestNotifies.RecordingState held = new TestNotifies.RecordingState("held");
+        NotifyEvent window = TestNotifies.state(0.1f, 0.5f, held);
+        NotifyEvent clipWindow = TestNotifies.state(0.1f, 0.5f, "clip");
+        NotifyQueue queue = new NotifyQueue();
+        queue(queue, window, 7);
+        queue(queue, clipWindow, 0);
+        frame.dispatch(queue, 0.1f);
+
+        frame.handOver(ref -> ref.montageInstanceId() != 0, tick);
+        assertEquals(1, frame.activeCount(), "the clip's window stays where it was");
+        assertEquals(1, tick.activeCount());
+
+        queue(queue, window, 7);
+        tick.dispatch(queue, 0.1f);
+        tick.dispatch(new NotifyQueue(), 0.1f);
+        assertEquals(List.of("BEGIN:held:0.5", "TICK:held:0.1", "TICK:held:0.1", "END:held:false:ticks=2"),
+                held.calls, "begun once on one side, ended once on the other, the same state throughout");
+        assertEquals(0, tick.activeCount());
+    }
+
+    /**
      * A type that throws is logged once and <b>keeps being called</b>: the window whose begin
      * threw still gets its tick and its end, and the notify after it is not silenced.
      */

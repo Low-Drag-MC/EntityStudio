@@ -440,21 +440,24 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * state for the first time and fires a second BEGIN. That is one keypress away: F5 stops
      * Minecraft drawing the local player, which is exactly what moves a montage from the frame to
      * the tick.
+     *
+     * <p>⚠️⚠️ <b>Handed over, not ended and begun again</b>, which is what this used to do: every
+     * open window closed and reopened on the frame the clocks traded, and a frame long enough to
+     * leave the entity "not drawn recently" is all it takes — a hitch, a screenshot. A Tag Window
+     * dropped its tag and took it back; an ability waiting for that tag to go saw it go and started,
+     * cutting the move whose window it was ("the queued attack cut the big laser at 0.78 s").
      */
     private void claimMontageClock(boolean onTheTick) {
         if (montageClockKnown && montagesWereOnTheTick == onTheTick) {
             return;
         }
         EntityAnimator current = animator;
-        // ⚠️ Nothing to hand over without a graph: both clocks then dispatch through
-        // tickNotifies, and ending its montage states here would close every open window for
-        // the other clock to open again a moment later — a damage window blinking on a copy with
-        // no rig each time the entity crosses the drawn/not-drawn line.
+        // ⚠️ Nothing to hand over without a graph: both clocks then dispatch through tickNotifies
         if (montageClockKnown && current != null) {
             if (montagesWereOnTheTick) {
-                tickNotifies.endWhere(ref -> ref.montageInstanceId() != 0);
+                tickNotifies.handOver(ref -> ref.montageInstanceId() != 0, current.instance().notifyDispatcher());
             } else {
-                current.instance().endMontageNotifyStates();
+                current.instance().handMontageNotifyStatesTo(tickNotifies);
             }
         }
         montageClockKnown = true;

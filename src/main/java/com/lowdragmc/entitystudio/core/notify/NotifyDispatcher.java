@@ -287,6 +287,35 @@ public final class NotifyDispatcher implements BranchingPointSink {
     }
 
     /**
+     * <b>Gives the open windows {@code which} accepts to {@code to}, as they are</b> — no END here, no
+     * BEGIN there: the window, what its begin returned and its instance id move across, so {@code to}
+     * finds it already open when it next hears of it and ends it once, when it really ends.
+     *
+     * <p>What this is for is {@link #endWhere}'s case done without the blink. When a montage changes
+     * which clock advances it, ending its windows on one dispatcher for the other to open again is a
+     * window that closes and reopens on a frame nothing happened on — a tag a window holds is dropped
+     * and taken again, and whatever waits for it to go sees it go. Unreal has one table of open
+     * states per anim instance ({@code ActiveAnimNotifyState}) whichever way the montage is ticked,
+     * so nothing there ever ends early for being ticked differently.
+     */
+    public void handOver(Predicate<NotifyRef> which, NotifyDispatcher to) {
+        if (active.isEmpty() || to == this) {
+            return;
+        }
+        for (int i = 0; i < active.size(); i++) {
+            Active window = active.get(i);
+            if (!which.test(window.ref)) {
+                continue;
+            }
+            active.remove(i--);
+            window.touched = false;
+            to.active.add(window);
+            // its id travels with it, so the other side must not hand the same one out again
+            to.nextInstanceId = Math.max(to.nextInstanceId, window.instanceId + 1);
+        }
+    }
+
+    /**
      * Ends every open window now, as cut short — the animation stopped, the instance is going
      * away, the preview was reset. Unreal's {@code EndNotifyStates} ({@code AnimInstance.cpp:2130}).
      */
