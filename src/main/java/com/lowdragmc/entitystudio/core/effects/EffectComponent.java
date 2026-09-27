@@ -90,6 +90,15 @@ public interface EffectComponent {
      */
     interface EffectTarget {
 
+        /**
+         * Whether this is the copy that decides — Unreal's {@code OwnerIsNetAuthority}. A client runs the components
+         * too, for what it holds as a copy or a prediction, and what only the authority may do (cancel abilities,
+         * remove other effects, apply what a removal brings) asks this first.
+         */
+        default boolean hasAuthority() {
+            return true;
+        }
+
         /** The numbers. */
         com.lowdragmc.entitystudio.core.attributes.AttributeContainer attributes();
 

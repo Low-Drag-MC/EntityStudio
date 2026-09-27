@@ -1663,6 +1663,64 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
+     * How long is left of something, and how long it was set for — Unreal's {@code TimeRemaining} and
+     * {@code CooldownDuration} pair. {@code -1} for both when what matched never runs out.
+     */
+    public record EffectTime(float remaining, float duration) {
+        public static final EffectTime NONE = new EffectTime(0f, 0f);
+    }
+
+    /**
+     * <b>How long this ability's cooldown has left</b> — Unreal's {@code GetCooldownTimeRemainingAndDuration}
+     * ({@code GameplayAbility.cpp:1181-1214}): the effects matching any tag the cooldown effect grants, and of
+     * those the one with the most time left. {@link EffectTime#NONE} when it is not cooling down. On a client it
+     * reads the copies it holds and its own predictions, so a cooldown bar moves the moment the ability commits.
+     */
+    public EffectTime cooldownTimeRemaining(int handle) {
+        AbilitySpec spec = ability(handle);
+        if (spec == null || !spec.def().settings().hasCooldown()) {
+            return EffectTime.NONE;
+        }
+        EffectDef cooldown = resolveEffect(spec.def().settings().cooldownEffect());
+        GameplayTagContainer tags = new GameplayTagContainer();
+        if (cooldown != null) {
+            for (var granted : EffectComponents.of(cooldown, EffectComponents.GrantTagsToTarget.class)) {
+                tags.addAll(granted.tags());
+            }
+        }
+        return tags.isEmpty() ? EffectTime.NONE : longestEffectTime(tags);
+    }
+
+    /**
+     * Of the effects whose own or granted tags include any of {@code tags}, the one with the most time left —
+     * Unreal's {@code GetActiveEffectsTimeRemainingAndDuration(MatchAnyOwningTags)} reduced as the cooldown query
+     * reduces it. {@link EffectTime#NONE} when none match.
+     */
+    public EffectTime longestEffectTime(GameplayTagContainer tags) {
+        EffectTime best = null;
+        for (ActiveEffect effect : effects.list()) {
+            if (!owningTags(effect).hasAny(tags)) {
+                continue;
+            }
+            float remaining = effects.timeRemaining(effect);
+            if (best == null || remaining > best.remaining()) {
+                best = new EffectTime(remaining, remaining < 0f ? -1f : effect.durationSeconds());
+            }
+        }
+        return best == null ? EffectTime.NONE : best;
+    }
+
+    /** What Unreal calls an effect's owning tags: its own, and the ones it grants. */
+    private static GameplayTagContainer owningTags(ActiveEffect effect) {
+        GameplayTagContainer owning = new GameplayTagContainer();
+        owning.addAll(effect.spec().allAssetTags());
+        for (var granted : EffectComponents.of(effect.def(), EffectComponents.GrantTagsToTarget.class)) {
+            owning.addAll(granted.tags());
+        }
+        return owning;
+    }
+
+    /**
      * ⚠️ Every cost — the extras are not a special case, they are the same loop. An ability whose stamina
      * cost applied and whose charge cost did not would be paid for twice as often as it should be.
      */
@@ -1876,14 +1934,40 @@ public class AbilitySystemComponent extends ESComponent
      * @return the active effect's handle, {@code 0} for an instant one, {@code -1} when refused
      */
     public int applyEffect(EffectSpec spec, int sourceId) {
+        return applyEffect(spec, sourceId, predictionKeyForNewAction());
+    }
+
+    /**
+     * The same, predicted under {@code key} on a client — Unreal's {@code ApplyGameplayEffectSpecToSelf(Spec,
+     * PredictionKey)}: the applier's key, which is this body's own window when it applies to itself and the
+     * caster's when an ability predicts an effect on somebody else ({@code HasNetworkAuthorityToApplyGameplayEffect}:
+     * the authority, or a key more may be predicted under). What a prediction makes is taken back when the key
+     * resolves — caught up, because the server's own answer has arrived, or rejected, because it never will.
+     */
+    public int applyEffect(EffectSpec spec, int sourceId, PredictionKey key) {
         if (!isAuthority()) {
-            return -1;
+            return key.isValidForMorePrediction() ? predictEffect(spec, sourceId, key.current()) : -1;
         }
         int handle = effects.apply(spec, sourceId);
         // ⚠️ Refused or not: a refusal can come after the components acted (another effect removed, an
         // overflow applied), and the list the clients hold is what that left
         markStateDirty();
         return handle;
+    }
+
+    private int predictEffect(EffectSpec spec, int sourceId, int key) {
+        return effects.applyPredicted(spec, sourceId, new ActiveEffects.PredictionSink() {
+            @Override
+            public void added(ActiveEffect effect) {
+                // "Make sure we remove predicted effects when they are caught up or rejected" (GameplayEffect.cpp:4519-4533)
+                PredictionKeyDelegates.newRejectOrCaughtUpDelegate(key, () -> effects.remove(effect.handle()));
+            }
+
+            @Override
+            public void stacked(ActiveEffect effect, int stacks) {
+                PredictionKeyDelegates.newRejectOrCaughtUpDelegate(key, () -> effects.unpredictStacks(effect, stacks));
+            }
+        });
     }
 
     /** Takes an effect off by handle. */
@@ -2015,6 +2099,11 @@ public class AbilitySystemComponent extends ESComponent
             }
         }
         return cancelled;
+    }
+
+    @Override
+    public boolean hasAuthority() {
+        return isAuthority();
     }
 
     @Override
@@ -2324,10 +2413,11 @@ public class AbilitySystemComponent extends ESComponent
     /**
      * Puts {@code effect} on this body.
      *
-     * <p>⚠️ <b>Authority only.</b> An attribute is the authority's answer and arrives at every other
-     * copy over the wire; a client that applied its own would be overwritten on the next update and
-     * would have shown a wrong number in between. Prediction is a different mechanism with its own
-     * rollback, and is M4.
+     * <p>⚠️ <b>The authority's, or a client's prediction.</b> An attribute is the authority's answer and
+     * arrives at every other copy over the wire; a client applies only inside a prediction window, and what
+     * it applies there is taken back when the window's key resolves — see
+     * {@link #applyEffect(EffectSpec, int, PredictionKey)}. Outside one a client applies nothing, which is
+     * Unreal's commit after a latent action: it answers true and changes nothing.
      *
      * @return true if it applied
      */
@@ -2412,7 +2502,10 @@ public class AbilitySystemComponent extends ESComponent
      */
     public int applyEffectToTargets(TargetDataHandle targets, EffectDef effect, int level, int stacks,
                                     EffectContext context, @Nullable List<Integer> handles) {
-        if (targets == null || targets.isEmpty() || effect == null || !isAuthority()) {
+        // Unreal's ApplyGameplayEffectSpecToTarget: the server, or a client predicting under this body's window
+        PredictionKey key = targetPredictionKey();
+        if (targets == null || targets.isEmpty() || effect == null
+                || !isAuthority() && !key.isValidForMorePrediction()) {
             return 0;
         }
         int applied = 0;
@@ -2427,7 +2520,7 @@ public class AbilitySystemComponent extends ESComponent
                         .withStacks(stacks);
                 AbilitySystemComponent victim = AbilitySystems.of(actor);
                 if (victim != null) {
-                    int handle = victim.applyEffect(spec, sourceId);
+                    int handle = victim.applyEffect(spec, sourceId, key);
                     if (handle >= 0) {
                         applied++;
                         if (handles != null) {
@@ -2439,7 +2532,8 @@ public class AbilitySystemComponent extends ESComponent
                 var plain = com.lowdragmc.entitystudio.runtime.combat.PlainBodyTarget.of(actor, hostEntity());
                 // ⚠️ The answer, not the attempt: this count is the node's output, and an author reading
                 // "3" off an effect that landed on nobody has been told the opposite of what happened.
-                if (plain != null && plain.apply(spec, sourceId)) {
+                // A body with no ability system has nothing a client could predict into.
+                if (plain != null && isAuthority() && plain.apply(spec, sourceId)) {
                     applied++;
                 }
             }
@@ -2514,6 +2608,15 @@ public class AbilitySystemComponent extends ESComponent
     /** Unreal's {@code GetPredictionKeyForNewAction}: the key in force, if more may be predicted under it. */
     public PredictionKey predictionKeyForNewAction() {
         return canPredict() ? scopedPredictionKey : PredictionKey.NONE;
+    }
+
+    /**
+     * The key an effect this body puts on <b>somebody else</b> is predicted under: its own window's, when the project
+     * predicts effects on targets ({@link AbilitySystemSettings#predictTargetGameplayEffects}, on by default as
+     * Unreal's is); none otherwise, and the server's answer is the first the client sees of it.
+     */
+    public PredictionKey targetPredictionKey() {
+        return AbilitySystemSettings.predictTargetGameplayEffects ? predictionKeyForNewAction() : PredictionKey.NONE;
     }
 
     /** Unreal's {@code HasAuthorityOrPredictionKey}: the server's run, or a client inside a window. */
@@ -3491,6 +3594,8 @@ public class AbilitySystemComponent extends ESComponent
             out.varInt(effect.handle());
             out.utf(effect.def().id());
             out.varInt(effect.spec().level());
+            // who applied it, which a prediction stacking by source compares — Unreal reads it off the context
+            out.varInt(effect.sourceId());
             out.varInt(effect.stacks());
             out.f32(effect.durationSeconds());
             out.varLong(effect.startTick());
@@ -3521,6 +3626,7 @@ public class AbilitySystemComponent extends ESComponent
             int handle = in.varInt();
             String id = in.utf();
             int level = in.varInt();
+            int sourceId = in.varInt();
             int stacks = in.varInt();
             float duration = in.f32();
             long startTick = in.varLong();
@@ -3551,7 +3657,7 @@ public class AbilitySystemComponent extends ESComponent
             }
             EffectSpec spec = new EffectSpec(def, level, decodeContext(context), null)
                     .addDynamicAssetTags(assetTags);
-            kept.put(handle, effects.addMirror(handle, spec, stacks, duration, startTick, period, single));
+            kept.put(handle, effects.addMirror(handle, spec, sourceId, stacks, duration, startTick, period, single));
         }
         for (ActiveEffect gone : copies.values()) {
             effects.removeMirror(gone);

@@ -279,6 +279,28 @@ public final class EsAbilityGraphNodes {
     }
 
     /**
+     * <b>Get Cooldown Time Remaining</b> — Unreal's {@code GetCooldownTimeRemaining}, with the duration its C++
+     * form hands back beside it: what a cooldown bar is drawn from. 0 and 0 when it is not cooling down. On the
+     * owner's client it reads the prediction too, so the bar starts the moment the ability commits.
+     */
+    @NodeAttribute(name = "es_ability_cooldown_time_remaining", group = GROUP, graphTypes = EsAbilityGraph.class)
+    public static class CooldownTimeRemaining extends AnnotatedNode {
+        @OutputPort
+        public float remaining;
+        @OutputPort
+        public float duration;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            AbilityActivation activation = activationOf(ctx);
+            AbilitySystemComponent.EffectTime time = activation == null ? AbilitySystemComponent.EffectTime.NONE
+                    : activation.system().cooldownTimeRemaining(activation.spec().handle());
+            ctx.setOutput("remaining", time.remaining());
+            ctx.setOutput("duration", time.duration());
+        }
+    }
+
+    /**
      * <b>Apply Gameplay Effect To Target</b> — Unreal's {@code BP_ApplyGameplayEffectToTarget}: one effect
      * on every body the target data names, from this ability.
      *

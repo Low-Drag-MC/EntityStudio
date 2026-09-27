@@ -63,6 +63,10 @@ public final class ActiveEffect {
     private float periodSeconds;
     /** The authority's handle, on a client's copy of one of its effects; 0 on an effect this copy holds itself. */
     private int replicationId;
+    /** The stack count the authority last sent, on a copy — Unreal's {@code ClientCachedStackCount}. */
+    private int replicatedStacks;
+    /** Whether a client made this in a prediction, and takes it back when the key resolves. */
+    private boolean predicted;
 
     public ActiveEffect(int handle, EffectSpec spec, int sourceId, float durationSeconds, float periodSeconds) {
         this.handle = handle;
@@ -187,6 +191,27 @@ public final class ActiveEffect {
 
     void setReplicationId(int id) {
         this.replicationId = id;
+    }
+
+    /** The stack count the authority last sent, on a copy; what a prediction's stacks go back to. */
+    public int replicatedStacks() {
+        return replicatedStacks;
+    }
+
+    void setReplicatedStacks(int count) {
+        this.replicatedStacks = count;
+    }
+
+    /**
+     * Whether a client made this in a prediction — Unreal's AGE under a local client key: it lasts until the key
+     * is caught up or rejected, by which time the authority's own answer has arrived or never will.
+     */
+    public boolean isPredicted() {
+        return predicted;
+    }
+
+    void setPredicted(boolean predicted) {
+        this.predicted = predicted;
     }
 
     /**

@@ -115,6 +115,55 @@ public final class ActiveEffects {
         }
     }
 
+    /** What a client's prediction is told, so that it can take back what it made when its key resolves. */
+    public interface PredictionSink {
+        /** An entry the prediction made. */
+        void added(ActiveEffect effect);
+
+        /** Stacks the prediction put on an entry that was already here. */
+        void stacked(ActiveEffect effect, int stacks);
+    }
+
+    @Nullable
+    private PredictionSink predicting;
+
+    /**
+     * Applies {@code spec} as a client's prediction — Unreal's {@code ApplyGameplayEffectSpecToSelf} under a local
+     * key ({@code AbilitySystemComponent.cpp:1016-1116}): a periodic effect is not predicted at all; an instant one is
+     * held as if it lasted for ever — its modifiers in the aggregators, nothing executed — so the number moves now
+     * and the server's answer replaces it; and {@code sink} hears of every entry made and every stack added. What
+     * the application brings along, its additional effects, is predicted with it, as Unreal's is.
+     */
+    public int applyPredicted(EffectSpec spec, int sourceId, PredictionSink sink) {
+        PredictionSink previous = predicting;
+        predicting = sink;
+        try {
+            return apply(spec, sourceId);
+        } finally {
+            predicting = previous;
+        }
+    }
+
+    /**
+     * Takes back the stacks a prediction put on {@code effect} — Unreal's {@code OnPredictiveGameplayEffectStackCaughtUp}
+     * ({@code GameplayEffect.cpp:3593-3614}): a copy goes back to the count the authority last sent, which already
+     * holds the stack if the server agreed; anything else loses what was added.
+     */
+    public void unpredictStacks(ActiveEffect effect, int stacks) {
+        if (!active.contains(effect)) {
+            return;
+        }
+        int count = effect.isMirror() ? effect.replicatedStacks() : effect.stacks() - stacks;
+        if (count >= effect.stacks()) {
+            return;
+        }
+        effect.setStacks(Math.max(1, count));
+        if (!effect.isInhibited()) {
+            removeModifiers(effect);
+            addModifiers(effect);
+        }
+    }
+
     public List<ActiveEffect> list() {
         return active;
     }
@@ -143,6 +192,9 @@ public final class ActiveEffects {
             return -1;
         }
         EffectDef def = spec.def();
+        if (predicting != null && def.isPeriodic()) {
+            return -1;   // "Don't allow prediction of periodic effects" (AbilitySystemComponent.cpp:1021-1033)
+        }
         if (isImmune(spec)) {
             return -1;
         }
@@ -158,7 +210,9 @@ public final class ActiveEffects {
             component.onApplied(target, spec);
         }
 
-        if (def.duration() == EffectDuration.INSTANT) {
+        // ⚠️ A predicted instant effect is not executed: it is held as an entry that lasts until the key resolves
+        // (Unreal's bTreatAsInfiniteDuration), so the number moves now and the server's answer replaces it
+        if (def.duration() == EffectDuration.INSTANT && predicting == null) {
             // ⚠️ The spec's count, not one: an instant effect applied at three stacks is three times
             // the modifier, which is what Unreal's execution does too — both of its execute paths
             // read GetModifierMagnitude(idx), and that factors the stack count in.
@@ -172,7 +226,12 @@ public final class ActiveEffects {
 
         ActiveEffect existing = def.stacking() == Stacking.Type.NONE ? null : findStack(def, sourceId);
         if (existing != null) {
-            return stackOnto(existing, spec);
+            int before = existing.stacks();
+            int handle = stackOnto(existing, spec);
+            if (predicting != null && existing.stacks() > before) {
+                predicting.stacked(existing, existing.stacks() - before);
+            }
+            return handle;
         }
 
         float duration = spec.durationSeconds(target.attributes());
@@ -184,7 +243,11 @@ public final class ActiveEffects {
         // however it arrived, or a single application could put a body past a limit that every
         // later application respects.
         effect.setStacks(capStacks(def, spec.stacks()));
+        effect.setPredicted(predicting != null);
         active.add(effect);
+        if (predicting != null) {
+            predicting.added(effect);
+        }
 
         boolean allowed = true;
         for (EffectComponent component : def.components()) {
@@ -396,7 +459,9 @@ public final class ActiveEffects {
                 }
                 continue;
             }
-            if (requirements != null && requirements.shouldRemove(target)) {
+            // removing by tags is the authority's, a client's predictions included
+            // (TargetTagRequirementsGameplayEffectComponent.cpp:31, 137)
+            if (requirements != null && target.hasAuthority() && requirements.shouldRemove(target)) {
                 changed |= remove(effect.handle());
                 continue;
             }
@@ -528,7 +593,10 @@ public final class ActiveEffects {
         for (EffectComponent component : effect.def().components()) {
             component.onRemoved(target, effect);
         }
-        applyAdditional(effect.spec(), false);
+        // what a removal brings is the authority's to apply (AdditionalEffectsGameplayEffectComponent.cpp:15)
+        if (target.hasAuthority()) {
+            applyAdditional(effect.spec(), false);
+        }
         return true;
     }
 
@@ -563,11 +631,12 @@ public final class ActiveEffects {
      *
      * @param evaluated each modifier row for one stack; NaN for a row that does not qualify
      */
-    public ActiveEffect addMirror(int replicationId, EffectSpec spec, int stacks, float durationSeconds,
+    public ActiveEffect addMirror(int replicationId, EffectSpec spec, int sourceId, int stacks, float durationSeconds,
                                   long startTick, float periodSeconds, float[] evaluated) {
-        ActiveEffect effect = new ActiveEffect(nextHandle++, spec, 0, durationSeconds, periodSeconds);
+        ActiveEffect effect = new ActiveEffect(nextHandle++, spec, sourceId, durationSeconds, periodSeconds);
         effect.setReplicationId(replicationId);
         effect.setStacks(stacks);
+        effect.setReplicatedStacks(stacks);
         effect.restartDuration(durationSeconds, startTick);
         effect.setEvaluatedMagnitudes(evaluated);
         active.add(effect);
@@ -598,6 +667,7 @@ public final class ActiveEffects {
         boolean numbers = effect.stacks() != stacks || !Arrays.equals(effect.evaluatedMagnitudes(), evaluated);
         effect.restartDuration(durationSeconds, startTick);
         effect.setPeriodSeconds(periodSeconds);
+        effect.setReplicatedStacks(stacks);
         if (numbers) {
             effect.setStacks(stacks);
             effect.setEvaluatedMagnitudes(evaluated);

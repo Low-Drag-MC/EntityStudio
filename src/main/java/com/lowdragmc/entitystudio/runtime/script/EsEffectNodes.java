@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
+import com.lowdragmc.entitystudio.core.ability.PredictionKey;
 import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.effects.EffectContext;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
@@ -189,7 +190,10 @@ public final class EsEffectNodes {
          */
         @InputPort
         public int stacks = 1;
-        /** Whether it went on. False on a client, on a body with no ability system, or when refused. */
+        /**
+         * Whether it went on — on a client, as a prediction inside a window. False on a client outside one, on a
+         * body with no ability system, or when refused.
+         */
         @OutputPort
         public boolean applied;
         /**
@@ -218,20 +222,23 @@ public final class EsEffectNodes {
                 // exists. Found by the two-body game test, where it read as "nothing happened".
                 AbilitySystemComponent source = sourceOf(ctx);
                 EffectDef def = resolve(source != null ? source : system, ref);
+                AbilitySystemComponent from = source != null ? source : system;
+                // the applier's window: its own key on itself, and on somebody else only when the project
+                // predicts effects on targets (Unreal's ApplyGameplayEffectToOwner / ...ToTarget)
+                PredictionKey key = from == system ? from.predictionKeyForNewAction() : from.targetPredictionKey();
                 if (def == null) {
                     ESRpc.warnOnce("apply-effect-missing:" + ref,
                             "Apply Effect names '{}', which is not an effect in the library", ref);
-                } else if (!system.isAuthority()) {
+                } else if (!system.isAuthority() && !key.isValidForMorePrediction()) {
                     // ⚠️ Said once, not swallowed — see the class note. Not for an ability's client
                     // run, where the server's run of the same graph applies it (AbilityActivation.isClientRun)
                     if (!com.lowdragmc.entitystudio.runtime.ability.AbilityActivation.isClientRun(EsScriptEnv.contextOf(ctx))) {
                         ESRpc.warnOnce("apply-effect-client:" + ref,
-                                "Apply Effect ran on a client and did nothing: attributes are the "
-                                        + "server's. Gate the graph on Has Authority.");
+                                "Apply Effect ran on a client outside a prediction window and did nothing: "
+                                        + "attributes are the server's. Gate the graph on Has Authority.");
                     }
                 } else {
                     ScriptContext context = EsScriptEnv.contextOf(ctx);
-                    AbilitySystemComponent from = source != null ? source : system;
                     handle = system.applyEffect(new EffectSpec(def,
                             ctx.getInput("level", Integer.class, 1),
                             contextFrom(source, context),
@@ -240,7 +247,7 @@ public final class EsEffectNodes {
                             // the formulas this one names are looked up where this one was
                             .fromLibrary(ref2 -> resolve(from, ref2), from::calculation)
                             .withStacks(ctx.getInput("stacks", Integer.class, 1)),
-                            sourceId(source));
+                            sourceId(source), key);
                 }
             }
             ctx.setOutput("applied", handle >= 0);
@@ -432,6 +439,33 @@ public final class EsEffectNodes {
             // reference CASE-FOLDED (EffectDef.idOf), so the obvious equals() is silently false for
             // every asset an author named with a capital letter.
             ctx.setOutput("stacks", system == null || ref == null ? 0 : system.effectStacks(ref));
+        }
+    }
+
+    /**
+     * <b>Effect Time Remaining</b> — Unreal's {@code GetActiveGameplayEffectRemainingDuration} and
+     * {@code GetActiveGameplayEffectTotalDuration}, for the handle {@code Apply Effect} gave back. -1 for an effect
+     * that never runs out, 0 for no such effect. On a client it counts from when the server started the clock.
+     */
+    @NodeAttribute(name = "es_effect_time_remaining", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class EffectTimeRemaining extends AnnotatedNode {
+        /** Whose; unwired, the script's own body. */
+        @InputPort
+        public ESTarget target;
+        /** The active effect — what {@code Apply Effect} gave back. */
+        @InputPort
+        public int handle;
+        @OutputPort
+        public float remaining;
+        @OutputPort
+        public float duration;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            AbilitySystemComponent system = systemOf(ctx, "Effect Time Remaining");
+            int handle = ctx.getInput("handle", Integer.class, 0);
+            ctx.setOutput("remaining", system == null ? 0f : system.effectTimeRemaining(handle));
+            ctx.setOutput("duration", system == null ? 0f : system.effectDuration(handle));
         }
     }
 

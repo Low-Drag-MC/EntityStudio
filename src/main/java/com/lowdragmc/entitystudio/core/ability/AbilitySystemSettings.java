@@ -12,6 +12,12 @@ public final class AbilitySystemSettings {
      */
     public static boolean replicateActivationOwnedTags = true;
 
+    /**
+     * Whether a client predicts the effects its abilities put on <b>other</b> bodies as well as on its own — Unreal's
+     * {@code PredictTargetGameplayEffects}, default true ({@code GameplayAbilitiesDeveloperSettings.h:69}).
+     */
+    public static boolean predictTargetGameplayEffects = true;
+
     private AbilitySystemSettings() {
     }
 }

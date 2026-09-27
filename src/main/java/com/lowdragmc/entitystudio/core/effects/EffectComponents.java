@@ -180,7 +180,8 @@ public final class EffectComponents {
         /** ⚠️ On every application, not only a lasting one: an instant stun still interrupts. */
         @Override
         public void onApplied(EffectTarget target, EffectSpec spec) {
-            if (!tags.isEmpty()) {
+            // the authority's alone, as Unreal's is (CancelAbilityTagsGameplayEffectComponent.cpp:78)
+            if (!tags.isEmpty() && target.hasAuthority()) {
                 target.cancelAbilities(tags);
             }
         }
@@ -223,7 +224,8 @@ public final class EffectComponents {
         /** ⚠️ On every application: an antidote is usually instant, and would never fire otherwise. */
         @Override
         public void onApplied(EffectTarget target, EffectSpec spec) {
-            if (query != null && !query.isEmpty()) {
+            // removal is never predicted (RemoveOtherGameplayEffectComponent.cpp:20)
+            if (query != null && !query.isEmpty() && target.hasAuthority()) {
                 target.removeMatching(query);
             }
         }
