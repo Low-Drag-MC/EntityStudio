@@ -472,12 +472,13 @@ public class AnimationComponent extends PoseSourceComponent {
                 case SCALE -> local.setScale(joint, scratch[0], scratch[1], scratch[2]);
             }
         }
-        // ⚠️ The height the import lifted goes back on; the travel stays where it is, as it always
-        // has here — this player never moves its owner. Without it every imported model's own
-        // animation lost its jumps and its walk's bob the day lifting the height became the default.
+        // ⚠️ The height and the heading the import lifted go back on; the travel stays where it is,
+        // as it always has here — this player never moves its owner. Without them every imported
+        // model's own animation lost its jumps and its walk's bob, and held its first frame's turn.
         ClipBinding root = rootBinding;
         if (root != null && clip.rootMotion() != null) {
             root.addRootRise(local, clip.rootMotion().riseAt(t));
+            root.addRootTurn(local, clip.rootMotion().turnAt(t));
         }
         model.computeFrom(bones, local);
         poseVersion++;

@@ -397,8 +397,8 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
         if (motion == null || !instance.rootMotionMode().keepsInPose()) {
             return;
         }
-        RootMotionSupport.applyTravelToPose(binding, out,
-                RootMotionSupport.travelInPose(motion, time, new Vector3f()));
+        RootMotionSupport.applyToPose(binding, out,
+                RootMotionSupport.travelInPose(motion, time, new Vector3f()), motion.turnAt(time));
     }
 
     boolean effectiveLoop(@org.jetbrains.annotations.Nullable AnimGraphInstance instance, Clip clip) {

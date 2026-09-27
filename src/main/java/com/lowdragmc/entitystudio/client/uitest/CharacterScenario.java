@@ -102,6 +102,8 @@ public class CharacterScenario implements UIScenario {
     private static final String ROLL_SERVED = "es.character.roll.served";
     private static final String ROLL_TRAVEL = "es.character.roll.travel";
     private static final String PLAYER_START_Y = "es.character_player_start_y";
+    private static final String ROOT_SWING_MIN = "es.character.root_swing_min";
+    private static final String ROOT_SWING_MAX = "es.character.root_swing_max";
     private static final String SHAFT_AT = "es.character_shaft_at";
     /** The user's Photon effect, played on the walking body to prove it follows the frame and not the tick. */
     private static final String FOLLOW_FX = "photon:test";
@@ -389,6 +391,26 @@ public class CharacterScenario implements UIScenario {
                         + graphFloatOf(blueprint, CharacterExample.SPEED));
                 return CharacterExample.GROUND.equals(instance.activeStateName())
                         && graphFloatOf(blueprint, CharacterExample.SPEED) > 1.5f;
+            });
+            // ⚠️⚠️ The run's hips swing ±26° about the way it runs, and the pose has to show both
+            // sides. The import lifts that twist and leaves the first frame's (+26°) in the pose, and
+            // putting a clip back in the pose used to restore the travel only — so every in-place run
+            // was turned 26° the whole way, reported as "按住 w 会边往前边左转". The body, the
+            // camera and the path were all straight; only the mesh was not.
+            g.step("forget the swing seen so far", ctx -> {
+                ctx.put(ROOT_SWING_MIN, Float.MAX_VALUE);
+                ctx.put(ROOT_SWING_MAX, -Float.MAX_VALUE);
+            });
+            g.timeoutMs(5_000).waitUntil("and its hips swing both ways, as the run was authored", ctx -> {
+                float yaw = rootHeading(ctx);
+                if (Float.isNaN(yaw)) {
+                    return false;
+                }
+                float min = Math.min(ctx.<Float>get(ROOT_SWING_MIN), yaw);
+                float max = Math.max(ctx.<Float>get(ROOT_SWING_MAX), yaw);
+                ctx.put(ROOT_SWING_MIN, min);
+                ctx.put(ROOT_SWING_MAX, max);
+                return min < -10f && max > 10f;
             });
             g.screenshot("65_character_worn");
         });
@@ -1057,6 +1079,32 @@ public class CharacterScenario implements UIScenario {
 
     private static boolean graphBool(TestContext ctx, String variable) {
         return graphFloat(ctx, variable) > 0.5f;
+    }
+
+    /**
+     * How far mc_man's {@code Root} is turned about the model's up in the player's pose, against
+     * its bind pose, in degrees — NaN before there is a pose. Against the bind pose, so the rig's
+     * own axes cancel and 0 is "facing the way the model does".
+     */
+    private static float rootHeading(TestContext ctx) {
+        var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+        var instance = blueprint == null ? null : blueprint.instance();
+        if (instance == null || blueprint.modelPose() == null) {
+            return Float.NaN;
+        }
+        var skeleton = instance.binding().skeleton();
+        int root = skeleton.indexOf("Root");
+        if (root < 0) {
+            return Float.NaN;
+        }
+        var bindLocal = new com.lowdragmc.entitystudio.core.skeleton.LocalPose(skeleton.jointCount());
+        skeleton.copyBindPoseTo(bindLocal);
+        var bind = new com.lowdragmc.entitystudio.core.skeleton.ModelPose(skeleton.jointCount());
+        bind.computeFrom(skeleton, bindLocal);
+        var posed = blueprint.modelPose().matrix(root).getNormalizedRotation(new org.joml.Quaternionf());
+        var turn = posed.mul(bind.matrix(root).getNormalizedRotation(new org.joml.Quaternionf()).conjugate());
+        var forward = turn.transform(new org.joml.Vector3f(0f, 0f, 1f));
+        return (float) Math.toDegrees(Math.atan2(forward.x, forward.z));
     }
 
     /** The same for a blueprint held directly — the player's own copy, which is not the subject. */

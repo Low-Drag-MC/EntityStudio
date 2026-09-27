@@ -30,6 +30,7 @@ public final class RootMotionTrack {
     private final Track rotation;   // TrackPath.ROTATION, yaw-only quaternions; null when the clip never turns
     private final float duration;
     private final float startHeight;
+    private final float startYaw;
 
     public RootMotionTrack(Track position, float duration) {
         this(position, null, duration);
@@ -47,6 +48,8 @@ public final class RootMotionTrack {
         this.duration = duration;
         float[] xyz = position.copyValues();
         this.startHeight = xyz.length >= 3 ? xyz[1] : 0f;
+        float[] q = rotation == null ? new float[0] : rotation.copyValues();
+        this.startYaw = q.length >= 4 ? yawOf(q[0], q[1], q[2], q[3]) : 0f;
     }
 
     /**
@@ -66,6 +69,16 @@ public final class RootMotionTrack {
         float[] out = new float[4];
         position.sample(t, -1, out);
         return out[1] - startHeight;
+    }
+
+    /**
+     * How far the heading has turned since its first key at clip time {@code t}, in radians — the
+     * turn a pose that shows the root as authored has to have put back
+     * ({@link ClipBinding#addRootTurn}): the importer leaves the first key's heading in the pose and
+     * lifts the rest. Zero for a clip that never turns.
+     */
+    public float turnAt(float t) {
+        return rotation == null ? 0f : wrapAngle(sampleYaw(t) - startYaw);
     }
 
     public Track position() {

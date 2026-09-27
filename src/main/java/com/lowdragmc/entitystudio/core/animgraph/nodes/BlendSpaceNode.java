@@ -357,6 +357,7 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
         }
         Vector3f travel = new Vector3f();
         Vector3f scratch = new Vector3f();
+        float turn = 0f;
         ClipBinding rootBinding = null;
         for (int i = 0; i < s.weights.length; i++) {
             Clip clip = s.binding.clip(i);
@@ -370,9 +371,10 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
             }
             float time = clip.normalizeTime(s.phase * clip.duration());
             travel.add(RootMotionSupport.travelInPose(clip.rootMotion(), time, scratch).mul(weight));
+            turn += clip.rootMotion().turnAt(time) * weight;
         }
         if (rootBinding != null) {
-            RootMotionSupport.applyTravelToPose(rootBinding, out, travel);
+            RootMotionSupport.applyToPose(rootBinding, out, travel, turn);
         }
     }
 

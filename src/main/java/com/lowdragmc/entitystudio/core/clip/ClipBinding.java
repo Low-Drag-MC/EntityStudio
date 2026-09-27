@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
@@ -19,6 +20,8 @@ public final class ClipBinding {
     private final int rootJoint;
     private final Matrix4f rootBasis;
     private final Matrix4f rootBasisInverse;
+    /** The rotation half of {@link #rootBasis}, which is the frame the importer split the heading in. */
+    private final Quaternionf rootBasisRotation;
     private final List<String> unresolved;
 
     private ClipBinding(int[] trackToJoint, int rootJoint, Matrix4f rootBasis, List<String> unresolved) {
@@ -26,6 +29,7 @@ public final class ClipBinding {
         this.rootJoint = rootJoint;
         this.rootBasis = rootBasis;
         this.rootBasisInverse = new Matrix4f(rootBasis).invert();
+        this.rootBasisRotation = rootBasis.getNormalizedRotation(new Quaternionf());
         this.unresolved = List.copyOf(unresolved);
     }
 
@@ -95,6 +99,22 @@ public final class ClipBinding {
         model.y += rise;
         rootToLocal(model, model);
         pose.setTranslation(rootJoint, model.x, model.y, model.z);
+    }
+
+    /**
+     * Turns the root joint of {@code pose} by {@code radians} about the model's up — the heading a
+     * lifted curve took ({@link RootMotionTrack#turnAt}) put back, outermost, as the importer split
+     * it off: {@code Q = twist · swing} in the root's parent frame, the pose holding the first key's
+     * twist.
+     */
+    public void addRootTurn(LocalPose pose, float radians) {
+        if (rootJoint < 0 || radians == 0f) {
+            return;
+        }
+        Quaternionf model = new Quaternionf(rootBasisRotation).mul(pose.getRotation(rootJoint, new Quaternionf()));
+        new Quaternionf().rotationY(radians).mul(model, model);
+        Quaternionf local = new Quaternionf(rootBasisRotation).conjugate().mul(model);
+        pose.setRotation(rootJoint, local.x, local.y, local.z, local.w);
     }
 
     /**

@@ -293,8 +293,8 @@ public final class MontagePose {
             boolean taken = slotIndex == 0 && clip.enableRootMotion()
                     && mode != RootMotionMode.NO_ROOT_MOTION_EXTRACTION;
             if (motion != null && !taken) {
-                RootMotionSupport.applyTravelToPose(bound.binding(), dest,
-                        RootMotionSupport.travelInPose(motion, time, cache.travel));
+                RootMotionSupport.applyToPose(bound.binding(), dest,
+                        RootMotionSupport.travelInPose(motion, time, cache.travel), motion.turnAt(time));
             }
             any = true;
         }

@@ -22,10 +22,17 @@ public final class RootMotionSupport {
     }
 
     /**
-     * Writes model-space travel back onto the root joint: the horizontal replaces the pose's, the
-     * height is added to what the pose kept — see {@link #travelInPose}, which is what to pass.
+     * Writes what was lifted back onto the root joint: the horizontal travel replaces the pose's,
+     * the height is added to what the pose kept ({@link #travelInPose}), and the heading turns the
+     * pose from the first key's, which is where the importer left it ({@code RootMotionTrack.turnAt}).
+     *
+     * <p>⚠️⚠️ <b>The heading too.</b> This used to put back the travel alone, so a clip played in the
+     * pose kept its first frame's heading for the whole of it: mc_man's run swings its root ±26° and
+     * starts at +26°, and ran turned 26° to the left the whole way. Unreal plays a clip it does not
+     * extract from with its root exactly as authored — rotation included.
      */
-    public static void applyTravelToPose(ClipBinding binding, LocalPose out, Vector3f travelInPose) {
+    public static void applyToPose(ClipBinding binding, LocalPose out, Vector3f travelInPose,
+                                   float turnInPose) {
         int joint = binding.rootJoint();
         if (joint < 0) {
             return;
@@ -38,10 +45,11 @@ public final class RootMotionSupport {
         model.set(travelInPose.x, model.y + travelInPose.y, travelInPose.z);
         binding.rootToLocal(model, model);
         out.setTranslation(joint, model.x, model.y, model.z);
+        binding.addRootTurn(out, turnInPose);
     }
 
     /**
-     * The curve at {@code time} as {@link #applyTravelToPose} puts it back: the horizontal where
+     * The curve at {@code time} as {@link #applyToPose} puts it back: the horizontal where
      * it is, the height as how far it has <b>risen</b> since the first key.
      *
      * <p>⚠️ Risen, not where it is, because the two imports split the height the other way round.

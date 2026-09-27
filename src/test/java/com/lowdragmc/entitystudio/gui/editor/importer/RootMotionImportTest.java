@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.clip.ClipBinding;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.clip.SampleCursors;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -204,14 +205,20 @@ class RootMotionImportTest {
      *
      * <p>The same for the height alone ({@link ClipBinding#addRootRise}), which is what a player that
      * never moves its owner and an additive's delta put back.
+     *
+     * <p>⚠️⚠️ <b>And the heading</b>, from a rest heading that is not zero. The write-back used to put
+     * the travel back and leave the pose at the first key's heading: mc_man's run swings its root
+     * ±26° and starts at +26°, so every in-place run was turned 26° the whole way — reported as
+     * "按住 w 会边往前边左转". This asserted the position only, which is how it went unseen.
      */
     @Test
     void putBackInThePoseEitherSplitIsTheOriginal() throws IOException {
         float start = 0.5f;
-        ImportResult untouched = importWith(new ImportSettings(1f, false, true, false, false, 0f), 0f, start);
+        float restYaw = (float) Math.toRadians(30);
+        ImportResult untouched = importWith(new ImportSettings(1f, false, true, false, false, 0f), restYaw, start);
         ImportResult level = importWith(new ImportSettings(1f, false, true, false, true, 0f)
-                .withVerticalRootMotion(false), 0f, start);
-        ImportResult lifted = importWith(new ImportSettings(1f, false, true, false, true, 0f), 0f, start);
+                .withVerticalRootMotion(false), restYaw, start);
+        ImportResult lifted = importWith(new ImportSettings(1f, false, true, false, true, 0f), restYaw, start);
         int root = untouched.skeleton().indexOf("Root");
 
         for (float t = 0f; t <= 1f; t += 0.25f) {
@@ -220,17 +227,25 @@ class RootMotionImportTest {
                 Clip clip = split.clips().get(0);
                 ClipBinding binding = ClipBinding.bind(clip, split.skeleton());
                 LocalPose pose = poseAt(split, clip, t);
-                RootMotionSupport.applyTravelToPose(binding, pose,
-                        RootMotionSupport.travelInPose(clip.rootMotion(), t, new Vector3f()));
+                RootMotionSupport.applyToPose(binding, pose,
+                        RootMotionSupport.travelInPose(clip.rootMotion(), t, new Vector3f()),
+                        clip.rootMotion().turnAt(t));
                 String which = (split == level ? "level" : "lifted") + " at t=" + t;
                 assertEquals(original.tx(root), pose.tx(root), EPS, which);
                 assertEquals(original.ty(root), pose.ty(root), EPS, "the height, " + which);
                 assertEquals(original.tz(root), pose.tz(root), EPS, which);
+                assertEquals(1f, Math.abs(original.getRotation(root, new Quaternionf())
+                                .dot(pose.getRotation(root, new Quaternionf()))), 1e-4f,
+                        "the heading, " + which);
 
-                LocalPose heightOnly = poseAt(split, clip, t);
-                binding.addRootRise(heightOnly, clip.rootMotion().riseAt(t));
-                assertEquals(original.ty(root), heightOnly.ty(root), EPS, "the height alone, " + which);
-                assertEquals(0f, heightOnly.tz(root), EPS, "with the travel left where it was, " + which);
+                LocalPose asAuthored = poseAt(split, clip, t);
+                binding.addRootRise(asAuthored, clip.rootMotion().riseAt(t));
+                binding.addRootTurn(asAuthored, clip.rootMotion().turnAt(t));
+                assertEquals(original.ty(root), asAuthored.ty(root), EPS, "the height alone, " + which);
+                assertEquals(1f, Math.abs(original.getRotation(root, new Quaternionf())
+                                .dot(asAuthored.getRotation(root, new Quaternionf()))), 1e-4f,
+                        "the heading alone, " + which);
+                assertEquals(0f, asAuthored.tz(root), EPS, "with the travel left where it was, " + which);
             }
         }
     }

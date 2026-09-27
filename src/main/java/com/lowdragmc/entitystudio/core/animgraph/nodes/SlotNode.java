@@ -486,8 +486,8 @@ public final class SlotNode extends AnimNode {
         boolean taken = slotIndex == 0 && clip.enableRootMotion()
                 && instance.rootMotionMode() != RootMotionMode.NO_ROOT_MOTION_EXTRACTION;
         if (motion != null && !taken) {
-            RootMotionSupport.applyTravelToPose(bound.binding, dest,
-                    RootMotionSupport.travelInPose(motion, time, s.travel));
+            RootMotionSupport.applyToPose(bound.binding, dest,
+                    RootMotionSupport.travelInPose(motion, time, s.travel), motion.turnAt(time));
         }
     }
 
