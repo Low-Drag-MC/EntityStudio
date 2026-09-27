@@ -356,7 +356,13 @@ public class ClientCommands {
                         + "you read them. Every one of Minecraft's own behaviours is an attribute "
                         + "like that: es:vanilla_armor, es:vanilla_resistance, es:hurt_cooldown_ticks "
                         + "and the rest, 1 as Minecraft does it and 0 not at all - and because they "
-                        + "are attributes, an effect can turn one for ten seconds and give it back";
+                        + "are attributes, an effect can turn one for ten seconds and give it back. "
+                        + "Then press J: an arcane bolt that costs " + (int) GasExample.MANA_PER_CAST
+                        + " of the " + GasExample.MANA + " over the body's head and cools down for "
+                        + (int) GasExample.ARCANE_COOLDOWN_SECONDS + " seconds. On a server the mana "
+                        + "drops and the cooldown starts the moment you press, on your own client - "
+                        + "the server's answer replaces them without spending twice - and pressing J "
+                        + "while it cools down is refused right there, with nothing sent";
             } else if (which == Which.JAVA_GAS) {
                 var built = com.lowdragmc.entitystudio.gui.editor.example.JavaGasExample
                         .install("JavaGas");

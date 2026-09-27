@@ -14,9 +14,11 @@ import com.lowdragmc.entitystudio.runtime.asset.AbilityCodec;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectDuration;
 import com.lowdragmc.entitystudio.core.effects.Stacking;
+import com.lowdragmc.entitystudio.gui.editor.attributes.AttributeSetDocument;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectComponentRow;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument;
 import com.lowdragmc.entitystudio.gui.editor.resource.AbilityResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.AttributeSetResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.EffectResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
@@ -31,18 +33,33 @@ import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
 import com.lowdragmc.entitystudio.runtime.input.InputMappingDef;
 import com.lowdragmc.entitystudio.runtime.input.InputValueType;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUIFacing;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsEffectNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsWorldUINodes;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.kilagraph.blueprint.nodes.convert.NumberFormatNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.mc.text.TextNodes;
+import com.lowdragmc.kilagraph.blueprint.nodes.ui.element.UIQueryNodes;
+import com.lowdragmc.kilagraph.blueprint.nodes.ui.element.UIValueNodes;
 import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.editor.resource.UIResource;
+import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.UITemplate;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import org.joml.Vector2f;
 
@@ -137,10 +154,35 @@ public final class GasExample {
     /** What one press of H costs in the end: the bite on application plus one a second for five. */
     public static final int POISON_BITES = 6;
 
+    /**
+     * J: the third key, an ability with a <b>cost and a cooldown</b> — what a player sees prediction for. The
+     * mana goes and the cooldown starts on the press, on the player's own client; the server's answer
+     * replaces them without spending twice, and a press while it cools down is refused right there.
+     */
+    public static final String ARCANE_KEY = "key.keyboard.j";
+    public static final String ARCANE_VAR = "Channelled";
+    /** The example's own attribute, in its own set — what the arcane bolt costs. */
+    public static final String MANA = "demo:mana";
+    public static final float MAX_MANA = 20f;
+    public static final float MANA_PER_CAST = 5f;
+    /** Long enough to press into it and see the refusal; short enough that a person does not wait long. */
+    public static final float ARCANE_COOLDOWN_SECONDS = 6f;
+    /** The bolt's wind-up, holding {@value #CHANNELING_TAG} — long enough for another player to see it. */
+    public static final float CHANNEL_SECONDS = 1.5f;
+    /** What the cooldown effect grants — being on cooldown is holding it. */
+    public static final String ARCANE_COOLDOWN_TAG = "cooldown.arcane";
+    /** Held while the bolt winds up: an activation-owned tag, which other players are told of. */
+    public static final String CHANNELING_TAG = "state.channeling";
+    public static final String ARCANE_TAG = "ability.arcane";
+    /** The id of the mana readout's label in its World UI. */
+    public static final String MANA_LABEL = "mana";
+
     /** What {@link #install} wrote, so a scenario and a command can name the same things. */
     public record Built(ResourceLocation prefab, String effectRef, String abilityRef,
                         String actionRef, String contextRef, String scriptRef,
-                        String poisonEffectRef, String poisonAbilityRef, String poisonActionRef) {
+                        String poisonEffectRef, String poisonAbilityRef, String poisonActionRef,
+                        String manaSetRef, String arcaneCostRef, String arcaneCooldownRef,
+                        String arcaneAbilityRef, String arcaneActionRef) {
     }
 
     private GasExample() {
@@ -167,10 +209,18 @@ public final class GasExample {
                         poisonGates())));
         String poisonActionRef = writeAsset(InputActionResource.INSTANCE, name + "Envenom",
                 new InputActionDef().valueType(InputValueType.BOOL));
+        String manaSetRef = writeAsset(AttributeSetResource.INSTANCE, name + "Arcana", arcana());
+        String arcaneCostRef = writeAsset(EffectResource.INSTANCE, name + "ArcaneCost", arcaneCost());
+        String arcaneCooldownRef = writeAsset(EffectResource.INSTANCE, name + "ArcaneCooldown", arcaneCooldown());
+        String arcaneAbilityRef = writeAsset(AbilityResource.INSTANCE, name + "Arcane",
+                AbilityCodec.write(AbilityDef.of("", abilityGraph(effectRef, CHANNEL_SECONDS),
+                        arcaneGates(arcaneCostRef, arcaneCooldownRef))));
+        String arcaneActionRef = writeAsset(InputActionResource.INSTANCE, name + "Arcane",
+                new InputActionDef().valueType(InputValueType.BOOL));
         String contextRef = writeAsset(InputContextResource.INSTANCE, name + "Keys",
-                keys(actionRef, poisonActionRef));
+                keys(actionRef, poisonActionRef, arcaneActionRef));
         String scriptRef = writeAsset(ScriptResource.INSTANCE, name + "Script",
-                script(actionRef, abilityRef, poisonActionRef, poisonAbilityRef));
+                script(actionRef, abilityRef, poisonActionRef, poisonAbilityRef, arcaneActionRef, arcaneAbilityRef));
 
         ESObject root = new ESObject(name);
         AbilitySystemComponent system = new AbilitySystemComponent();
@@ -179,9 +229,11 @@ public final class GasExample {
         // set changes nothing on its own — what it buys is that the demo (and anyone reading it) can
         // turn one: es:vanilla_healing to zero stops a fed player healing the demo's damage back
         // faster than they can press the key, without a gamerule that changes the whole world.
-        system.setAttributeSets(List.of(AttributeSets.VITALS, AttributeSets.COMBAT, AttributeSets.VANILLA));
-        system.setAbilityRefs(List.of(abilityRef, poisonAbilityRef));
+        system.setAttributeSets(List.of(AttributeSets.VITALS, AttributeSets.COMBAT, AttributeSets.VANILLA,
+                manaSetRef));
+        system.setAbilityRefs(List.of(abilityRef, poisonAbilityRef, arcaneAbilityRef));
         root.addComponent(system);
+        root.addChild(manaReadout(name));
 
         ScriptComponent scripted = new ScriptComponent();
         scripted.setScriptRef(scriptRef);
@@ -201,7 +253,119 @@ public final class GasExample {
         root.addComponent(controls);
 
         return new Built(writePrefab(name, root), effectRef, abilityRef, actionRef, contextRef, scriptRef,
-                poisonEffectRef, poisonAbilityRef, poisonActionRef);
+                poisonEffectRef, poisonAbilityRef, poisonActionRef, manaSetRef, arcaneCostRef, arcaneCooldownRef,
+                arcaneAbilityRef, arcaneActionRef);
+    }
+
+    /** The example's own attribute set: {@value #MANA}, full to start with and replicated. */
+    private static AttributeSetDocument arcana() {
+        AttributeSetDocument set = new AttributeSetDocument();
+        AttributeSetDocument.Row mana = new AttributeSetDocument.Row();
+        mana.id = MANA;
+        mana.base = MAX_MANA;
+        mana.min = "0";
+        mana.max = String.valueOf(MAX_MANA);
+        set.rows().add(mana);
+        return set;
+    }
+
+    /** What one bolt costs. ⚠️ An additive row, which is the only kind a cost is checked by before it is paid. */
+    private static EffectDocument arcaneCost() {
+        EffectDocument document = new EffectDocument();
+        EffectDocument.Row row = new EffectDocument.Row();
+        row.attribute = AttributeRef.of(MANA);
+        row.op = ModOp.ADD_BASE;
+        row.value = -MANA_PER_CAST;
+        document.rows().add(row);
+        return document;
+    }
+
+    /** The cooldown: an effect that lasts and grants {@value #ARCANE_COOLDOWN_TAG} — Unreal's shape exactly. */
+    private static EffectDocument arcaneCooldown() {
+        EffectDocument document = new EffectDocument();
+        document.setDuration(EffectDuration.HAS_DURATION);
+        document.setDurationSeconds(ARCANE_COOLDOWN_SECONDS);
+        EffectComponentRow granted = new EffectComponentRow();
+        granted.kind = EffectComponents.GrantTagsToTarget.KIND;
+        granted.tags.set(GameplayTagContainer.parse(ARCANE_COOLDOWN_TAG));
+        document.componentRows().add(granted);
+        return document;
+    }
+
+    /**
+     * The bolt's: it costs mana, it cools down, and it holds {@value #CHANNELING_TAG} while it winds up — and, as
+     * the poison's, its server run is not ended by the client's (see {@link #poisonGates}).
+     */
+    private static AbilitySettings arcaneGates(String costRef, String cooldownRef) {
+        return AbilitySettings.of(
+                GameplayTagContainer.parse(ARCANE_TAG),
+                new GameplayTagRequirements(),
+                GameplayTagContainer.parse(CHANNELING_TAG),
+                new GameplayTagContainer(), new GameplayTagContainer(), costRef, cooldownRef)
+                .withNet(new AbilityNetSettings(NetExecutionPolicy.LOCAL_PREDICTED, NetSecurityPolicy.CLIENT_OR_SERVER,
+                        false, false, false));
+    }
+
+    /**
+     * <b>The mana, over the body's head</b> — a World UI and a script that writes the attribute into it every
+     * tick. Read on the viewer's own copy, so the player sees a cast's cost the moment they press, and another
+     * player sees it when the server's answer reaches them.
+     */
+    private static ESObject manaReadout(String name) {
+        String uiRef = writeAsset(UIResource.INSTANCE, name + "ManaReadout", UITemplate.of(manaPanel()));
+        String scriptRef = writeAsset(ScriptResource.INSTANCE, name + "ManaReadout", manaScript());
+        ESObject readout = new ESObject("ManaReadout");
+        readout.transform().localPosition().set(0f, 2.3f, 0f);
+        WorldUIComponent ui = new WorldUIComponent();
+        ui.setTemplate(AssetRef.of(uiRef));
+        ui.setDrawSize(64, 12);
+        ui.setPivot(0.5f, 0.5f);
+        ui.setFacing(WorldUIFacing.BILLBOARD);
+        readout.addComponent(ui);
+        // on the same object, so the unwired widget is this World UI's and the unwired body the ability system above
+        ScriptComponent scripted = new ScriptComponent();
+        scripted.setScriptRef(scriptRef);
+        readout.addComponent(scripted);
+        return readout;
+    }
+
+    private static UIElement manaPanel() {
+        UIElement root = new UIElement();
+        root.layout(layout -> {
+            layout.widthPercent(100);
+            layout.heightPercent(100);
+        });
+        root.style(style -> style.backgroundTexture(new ColorRectTexture(0x80203060)));
+        Label label = new Label();
+        label.setId(MANA_LABEL);
+        label.setValue(Component.literal("Mana"));
+        root.addChild(label);
+        return root;
+    }
+
+    /** Every tick: Set Text(the label, Literal(Format("'Mana '0 / 20", Get Attribute(mana)))) → Request Redraw. */
+    private static CompoundTag manaScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel tick = addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 0));
+        NodeModel mana = addNode(model, EsEffectNodes.GetAttribute.class, new Vector2f(0, 200));
+        setInputConstant(mana, "attribute", MANA);
+        NodeModel format = addNode(model, NumberFormatNode.class, new Vector2f(300, 200));
+        setOption(format, "pattern", "'Mana '0' / " + (int) MAX_MANA + "'");
+        wire(model, mana, "value", format, "in");
+        NodeModel text = addNode(model, TextNodes.Literal.class, new Vector2f(600, 200));
+        wire(model, format, "out", text, "text");
+        NodeModel widget = addNode(model, EsWorldUINodes.GetUserWidgetObject.class, new Vector2f(0, 400));
+        NodeModel select = addNode(model, UIQueryNodes.SelectId.class, new Vector2f(300, 400));
+        wire(model, widget, "root", select, "root");
+        setInputConstant(select, "id", MANA_LABEL);
+        NodeModel setText = addNode(model, UIValueNodes.SetText.class, new Vector2f(900, 0));
+        wire(model, tick, "next", setText, "trigger");
+        wire(model, select, "first", setText, "element");
+        wire(model, text, "out", setText, "text");
+        NodeModel redraw = addNode(model, EsWorldUINodes.RequestRedraw.class, new Vector2f(1200, 0));
+        wire(model, setText, "next", redraw, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
     /** One health, gone — the whole of {@code GE_Damage}. */
@@ -366,10 +530,11 @@ public final class GasExample {
      * uses, so there is no fight over them, and an example about the gameplay layer should not also
      * be a lesson in input suppression.
      */
-    private static InputContextDef keys(String actionRef, String poisonActionRef) {
+    private static InputContextDef keys(String actionRef, String poisonActionRef, String arcaneActionRef) {
         InputContextDef context = new InputContextDef();
         context.bind(new InputBinding(KeySpec.raw(SWING_KEY), new InputMappingDef(actionRef)));
         context.bind(new InputBinding(KeySpec.raw(POISON_KEY), new InputMappingDef(poisonActionRef)));
+        context.bind(new InputBinding(KeySpec.raw(ARCANE_KEY), new InputMappingDef(arcaneActionRef)));
         return context;
     }
 
@@ -400,7 +565,8 @@ public final class GasExample {
      * key.
      */
     private static CompoundTag script(String actionRef, String abilityRef,
-                                      String poisonActionRef, String poisonAbilityRef) {
+                                      String poisonActionRef, String poisonAbilityRef,
+                                      String arcaneActionRef, String arcaneAbilityRef) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         chain(model, actionRef, abilityRef, PRESSED_VAR, 0f);
@@ -408,6 +574,8 @@ public final class GasExample {
         // ability that winds up and poisons is not a different KIND of thing from one that takes a
         // health at once, it is another asset the same press asks for.
         chain(model, poisonActionRef, poisonAbilityRef, POISONED_VAR, 700f);
+        // and so is the third: its cost and its cooldown are the asset's, not this graph's
+        chain(model, arcaneActionRef, arcaneAbilityRef, ARCANE_VAR, 1400f);
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 

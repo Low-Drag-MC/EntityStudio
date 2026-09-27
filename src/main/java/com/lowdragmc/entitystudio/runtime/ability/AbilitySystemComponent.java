@@ -2659,6 +2659,16 @@ public class AbilitySystemComponent extends ESComponent
         markStateDirty();
     }
 
+    private int serverActivationRequests;
+
+    /**
+     * How many activations a client has asked this body's server copy for — <b>for the debugger and tests</b>: a
+     * client that refuses a press itself (on cooldown, cannot pay) sends nothing, and this is where that shows.
+     */
+    public int serverActivationRequests() {
+        return serverActivationRequests;
+    }
+
     /** Whether {@code key} is in the ring the owner's client is shown — the reading an acknowledgement has. */
     public boolean isAcknowledged(int key) {
         return key > 0 && acknowledgedKeys[Math.floorMod(key, KEY_RING)] == key;
@@ -2681,6 +2691,7 @@ public class AbilitySystemComponent extends ESComponent
      */
     public void serverTryActivateAbility(int handle, boolean inputPressed, PredictionKey key,
                                          @Nullable GameplayEventData event) {
+        serverActivationRequests++;
         AbilitySpec spec = ability(handle);
         if (spec == null) {
             // "Can potentially happen in race conditions where client tries to activate ability that is
