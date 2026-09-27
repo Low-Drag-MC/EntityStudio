@@ -56,6 +56,7 @@ public class MpGasPredictScenario implements MPScenario {
     private static volatile int manaTick = -1;
     private static volatile int coolingTick = -1;
     private static volatile float lowestMana = Float.MAX_VALUE;
+    private static volatile float lowestHeard = Float.MAX_VALUE;
     // ---- and the watcher's ----
     private static volatile boolean watcherSawChannelling;
     private static volatile boolean watcherSawCooldown;
@@ -122,9 +123,13 @@ public class MpGasPredictScenario implements MPScenario {
                         commitKey = run == null ? 0 : run.activationKey().current();
                     });
                     own.attributes().addListener((owner, def, oldValue, newValue) -> {
-                        if (def != null && GasExample.MANA.equals(def.id()) && newValue < oldValue && manaTick < 0) {
+                        if (def == null || !GasExample.MANA.equals(def.id())) {
+                            return;
+                        }
+                        if (newValue < oldValue && manaTick < 0) {
                             manaTick = self.tickCount;
                         }
+                        lowestHeard = Math.min(lowestHeard, newValue);
                     });
                     own.addTagListener(GameplayTag.of(GasExample.ARCANE_COOLDOWN_TAG), EventType.NEW_OR_REMOVED,
                             (tag, now, was) -> {
@@ -149,11 +154,14 @@ public class MpGasPredictScenario implements MPScenario {
                     return own(ctx).isAcknowledged(commitKey);
                 })
                 .settleMs(200)
-                .check("the mana was spent once, never twice — not even for a frame", ctx -> {
+                // ⚠️ Per frame, which is what a bar draws. Within the one state read that brings the answer the base
+                // arrives before the acknowledgement (last, as Unreal's), so a listener may hear the cost twice for
+                // that instant — Unreal's predicted and replicated copies coexist until the key catches up too
+                .check("the mana was spent once, never twice in any frame", ctx -> {
                     AbilitySystemComponent own = own(ctx);
                     lowestMana = Math.min(lowestMana, own.attribute(GasExample.MANA));
-                    ctx.log("lowest mana seen " + lowestMana + ", now " + own.attribute(GasExample.MANA)
-                            + " (base " + own.attributes().base(GasExample.MANA) + ")");
+                    ctx.log("lowest mana seen " + lowestMana + " (heard " + lowestHeard + "), now "
+                            + own.attribute(GasExample.MANA) + " (base " + own.attributes().base(GasExample.MANA) + ")");
                     return lowestMana == SPENT && own.attribute(GasExample.MANA) == SPENT
                             && own.attributes().base(GasExample.MANA) == SPENT;
                 })

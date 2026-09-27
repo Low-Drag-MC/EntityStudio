@@ -446,6 +446,10 @@ public final class EsEffectNodes {
      * <b>Effect Time Remaining</b> — Unreal's {@code GetActiveGameplayEffectRemainingDuration} and
      * {@code GetActiveGameplayEffectTotalDuration}, for the handle {@code Apply Effect} gave back. -1 for an effect
      * that never runs out, 0 for no such effect. On a client it counts from when the server started the clock.
+     *
+     * <p>⚠️ A handle is the copy's own, as in Unreal: a client's {@code Apply Effect} hands back its prediction's,
+     * which is gone once the server's answer arrives under a handle of its own. A timer a client draws follows tags
+     * instead — {@code Get Cooldown Time Remaining} is that, for a cooldown.
      */
     @NodeAttribute(name = "es_effect_time_remaining", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class EffectTimeRemaining extends AnnotatedNode {

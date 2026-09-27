@@ -179,9 +179,11 @@ public class AbilitySystemComponent extends ESComponent
     /** A client's copies of the authority's effects, by the authority's handle — one map per field they come in. */
     private final Map<Integer, ActiveEffect> mirrored = new HashMap<>(0);
     private final Map<Integer, ActiveEffect> ownerMirrored = new HashMap<>(0);
+    /** Whether this client's copy was the owner's at the last tick — losing it drops {@link #ownerMirrored}. */
+    private boolean wasOwnerCopy;
     /** Each effect's context as it crosses the wire, made once: a context is fixed when its spec is made. */
     private final Map<Integer, byte[]> contextWire = new HashMap<>(0);
-    /** For a chance-to-apply. ⚠️ Rolled on the authority only, which is where {@code canApply} runs. */
+    /** For a chance-to-apply — rolled where {@code canApply} runs, the authority's and a predicting client's. */
     private static final java.util.Random RANDOM = new java.util.Random();
 
     /**
@@ -402,27 +404,39 @@ public class AbilitySystemComponent extends ESComponent
 
     // ---- writing ----
 
-    /** Holds {@code tag} on this copy, {@code count} more times. Unreal's {@code AddLooseGameplayTag}. */
+    /** Holds {@code tag} on this copy, {@code count} more times, telling nobody — Unreal's {@code AddLooseGameplayTag}. */
     public void addLooseTag(@Nullable GameplayTag tag, int count) {
-        localTags.updateCount(tag, Math.max(0, count));
+        addLooseTag(tag, count, TagReplicationState.NONE);
     }
 
     public void addLooseTag(@Nullable GameplayTag tag) {
         addLooseTag(tag, 1);
     }
 
-    /** Lets go of {@code tag} on this copy, {@code count} times; never below zero. */
+    /**
+     * Lets go of {@code tag} {@code count} times; never below zero — Unreal's {@code RemoveLooseGameplayTag}, which
+     * takes from the one count however the tag was held: an ability's activation-owned tag, told to its owner, is
+     * let go of by a Remove Loose Tag in its graph as it always was.
+     */
     public void removeLooseTag(@Nullable GameplayTag tag, int count) {
-        localTags.updateCount(tag, -Math.max(0, count));
+        removeLooseTag(tag, count, TagReplicationState.NONE);
     }
 
     public void removeLooseTag(@Nullable GameplayTag tag) {
         removeLooseTag(tag, 1);
     }
 
-    /** Sets the local count outright — Unreal's {@code SetLooseGameplayTagCount}. */
+    /**
+     * Sets how many times {@code tag} is held, outright — Unreal's {@code SetLooseGameplayTagCount}: what is missing
+     * is added untold, what is over is taken wherever it is held.
+     */
     public void setLooseTagCount(@Nullable GameplayTag tag, int count) {
-        localTags.setCount(tag, count);
+        int held = isAuthority() ? heldExplicitly(tag) : localTags.explicitCount(tag);
+        if (count > held) {
+            addLooseTag(tag, count - held);
+        } else if (count < held) {
+            removeLooseTag(tag, held - count);
+        }
     }
 
     /**
@@ -432,7 +446,7 @@ public class AbilitySystemComponent extends ESComponent
      */
     public void addLooseTag(@Nullable GameplayTag tag, int count, TagReplicationState state) {
         layerFor(state).updateCount(tag, Math.max(0, count));
-        markToldTagsDirty(state);
+        markToldTagsDirty(tag, state);
     }
 
     /**
@@ -442,13 +456,13 @@ public class AbilitySystemComponent extends ESComponent
      */
     public void removeLooseTag(@Nullable GameplayTag tag, int count, TagReplicationState state) {
         int left = takeFrom(layerFor(state), tag, Math.max(0, count));
-        markToldTagsDirty(state);
+        markToldTagsDirty(tag, state);
         if (left > 0 && isAuthority()) {
             for (var layer : tagLayers.entrySet()) {
                 int was = left;
                 left = takeFrom(layer.getValue(), tag, left);
                 if (left != was) {
-                    markToldTagsDirty(layer.getKey());
+                    markToldTagsDirty(tag, layer.getKey());
                 }
             }
         }
@@ -468,10 +482,23 @@ public class AbilitySystemComponent extends ESComponent
         return isAuthority() && state != null ? tagLayers.get(state) : localTags;
     }
 
-    private void markToldTagsDirty(TagReplicationState state) {
-        if (state != TagReplicationState.NONE && isAuthority()) {
+    /**
+     * Declares a change when what the others are told moved: a telling layer did, or the untold one did under a tag
+     * that is told as well — whose count goes out as everything held ({@link #heldExplicitly}).
+     */
+    private void markToldTagsDirty(@Nullable GameplayTag tag, TagReplicationState state) {
+        if (isAuthority() && (state != TagReplicationState.NONE || isTold(tag))) {
             markStateDirty();
         }
+    }
+
+    private boolean isTold(@Nullable GameplayTag tag) {
+        for (var layer : tagLayers.entrySet()) {
+            if (layer.getKey() != TagReplicationState.NONE && layer.getValue().explicitCount(tag) > 0) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -586,19 +613,41 @@ public class AbilitySystemComponent extends ESComponent
             return;
         }
         hooked = true;
-        for (var layer : tagLayers.entrySet()) {
-            boolean told = layer.getKey() == TagReplicationState.TAG_AND_COUNT_TO_ALL;
-            layer.getValue().addListener(EventType.ANY_COUNT_CHANGE, (tag, now, was) -> onLayerChanged(tag, now, was, told));
+        // what is already held is where the first change of each tag moves from — the tags and every parent,
+        // which the containers tell of too
+        for (GameplayTagCountContainer layer : tagLayers.values()) {
+            layer.forEachExplicit((held, count) -> {
+                for (GameplayTag tag = held; tag != null && !tag.isNone(); tag = tag.parent()) {
+                    reportedCounts.put(tag, tagCount(tag));
+                }
+            });
+        }
+        for (GameplayTagCountContainer layer : tagLayers.values()) {
+            layer.addListener(EventType.ANY_COUNT_CHANGE, (tag, now, was) -> onLayerChanged(tag));
         }
     }
 
-    /** One layer moved; the count the outside sees is what {@link #tagCount} would have said before, and says now. */
-    private void onLayerChanged(GameplayTag tag, int now, int was, boolean told) {
-        int own = ownCount(tag);
+    /** The count each tag the outside hears about was last told at — what its next change moves from. */
+    private final Object2IntOpenHashMap<GameplayTag> reportedCounts = new Object2IntOpenHashMap<>(0);
+
+    /**
+     * One layer moved: the outside is told the count {@link #tagCount} says now, against the one it was last told.
+     *
+     * <p>⚠️ Not worked out from the moving layer's before and after. A listener may move a related tag in the middle
+     * of a change — an ability a tag starts, owning a sibling of it, in another layer — and a count read from the
+     * layers after that is already the nested one's: the parent's zero crossing was lost, and its removal told twice.
+     * Against what was last told, the nested change is told first and the outer one finds nothing left to tell.
+     */
+    private void onLayerChanged(GameplayTag tag) {
         int newCombined = tagCount(tag);
-        int oldCombined = told ? combine(own, was) : combine(own - now + was, replicatedTags.count(tag));
+        int oldCombined = reportedCounts.getInt(tag);
         if (newCombined == oldCombined) {
-            return;   // a client's layer moved under the larger one: nobody sees a difference
+            return;   // a client's layer moved under the larger one, or a nested change told it already
+        }
+        if (newCombined == 0) {
+            reportedCounts.removeInt(tag);
+        } else {
+            reportedCounts.put(tag, newCombined);
         }
         boolean significant = (oldCombined == 0) != (newCombined == 0);
         List<TagRegistration> on = tagListeners.get(tag);
@@ -1928,6 +1977,16 @@ public class AbilitySystemComponent extends ESComponent
             // component, so this is the only announcement a damage-over-time ever gets.
             markStateDirty();
         }
+        if (!isAuthority()) {
+            // ⚠️ A client that stops owning the body (a rider who dismounts, under Mixed) is sent none of the owner's
+            // fields again — not even that their effects ended — so its copies of them go now. Unreal leaves them.
+            boolean owner = isOwnerCopy();
+            if (wasOwnerCopy && !owner) {
+                ownerMirrored.values().forEach(effects::removeMirror);
+                ownerMirrored.clear();
+            }
+            wasOwnerCopy = owner;
+        }
         // ⚠️ Retried here because there is no event for "the body is in a world now". A component
         // built before its entity exists — which is every prefab assembled in code — has nothing to
         // bridge to at onLoaded, and the symptom of giving up there is an attribute takeover that
@@ -1959,7 +2018,9 @@ public class AbilitySystemComponent extends ESComponent
      */
     public int applyEffect(EffectSpec spec, int sourceId, PredictionKey key) {
         if (!isAuthority()) {
-            return key.isValidForMorePrediction() ? predictEffect(spec, sourceId, key.current()) : -1;
+            // ⚠️ Not under a key the server has already answered: nothing would ever take the prediction back
+            return key.isValidForMorePrediction() && !isAcknowledged(key.current())
+                    ? predictEffect(spec, sourceId, key.current()) : -1;
         }
         int handle = effects.apply(spec, sourceId);
         // ⚠️ Refused or not: a refusal can come after the components acted (another effect removed, an
@@ -1978,7 +2039,14 @@ public class AbilitySystemComponent extends ESComponent
 
             @Override
             public void stacked(ActiveEffect effect, int stacks) {
-                PredictionKeyDelegates.newRejectOrCaughtUpDelegate(key, () -> effects.unpredictStacks(effect, stacks));
+                // ⚠️ Once: a rejection is broadcast and then caught up as well (clientActivateAbilityFailed), and
+                // taking the stacks off twice would take off one the prediction did not add
+                java.util.concurrent.atomic.AtomicBoolean done = new java.util.concurrent.atomic.AtomicBoolean();
+                PredictionKeyDelegates.newRejectOrCaughtUpDelegate(key, () -> {
+                    if (done.compareAndSet(false, true)) {
+                        effects.unpredictStacks(effect, stacks);
+                    }
+                });
             }
         });
     }
@@ -2025,11 +2093,33 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Unreal's {@code SetReplicationMode}. Set it on both copies alike, before the body is used — Unreal's projects
-     * set it in the constructor; a tag an effect granted under the old mode is still let go of.
+     * Unreal's {@code SetReplicationMode}. Set it on both copies alike — Unreal's projects set it in the
+     * constructor. Changed while effects are on the body, the tags they grant are filed under the new mode's state
+     * at once, so the clients that stop being sent the effects are told the tags instead (and the other way
+     * round); Unreal leaves them where they were filed.
      */
     public void setReplicationMode(@Nullable EffectReplicationMode mode) {
-        replicationMode = mode == null ? EffectReplicationMode.FULL : mode;
+        EffectReplicationMode next = mode == null ? EffectReplicationMode.FULL : mode;
+        if (next == replicationMode) {
+            return;
+        }
+        TagReplicationState was = effectGrantedTagState();
+        replicationMode = next;
+        TagReplicationState now = effectGrantedTagState();
+        if (was != now && isAuthority()) {
+            for (ActiveEffect effect : effects.list()) {
+                if (effect.isMirror() || effect.isInhibited()) {
+                    continue;   // a dormant effect holds none of its tags
+                }
+                for (var granted : EffectComponents.of(effect.def(), EffectComponents.GrantTagsToTarget.class)) {
+                    for (GameplayTag tag : granted.tags()) {
+                        // added before it is taken, so nobody sees the tag go for a moment
+                        addLooseTag(tag, 1, now);
+                        removeLooseTag(tag, 1, was);
+                    }
+                }
+            }
+        }
         markStateDirty();
     }
 
@@ -2631,7 +2721,10 @@ public class AbilitySystemComponent extends ESComponent
      * Unreal's is); none otherwise, and the server's answer is the first the client sees of it.
      */
     public PredictionKey targetPredictionKey() {
-        return AbilitySystemSettings.predictTargetGameplayEffects ? predictionKeyForNewAction() : PredictionKey.NONE;
+        PredictionKey key = AbilitySystemSettings.predictTargetGameplayEffects ? predictionKeyForNewAction()
+                : PredictionKey.NONE;
+        // the caster's key, answered already: the target's copy could never be told to take it back
+        return key.isValidKey() && isAcknowledged(key.current()) ? PredictionKey.NONE : key;
     }
 
     /** Unreal's {@code HasAuthorityOrPredictionKey}: the server's run, or a client inside a window. */
@@ -3175,9 +3268,21 @@ public class AbilitySystemComponent extends ESComponent
 
     /** Unreal's {@code ClientSetReplicatedEvent_Implementation}: the server's signal, under this client's key in force. */
     public void clientSetReplicatedEvent(GenericReplicatedEvent type, int handle, PredictionKey key) {
-        if (isRunningUnder(handle, key)) {
+        // ⚠️ Or about to run under it: an activation the server told of before its grant arrived starts when the
+        // grant does, and a signal the server sent it meanwhile (a Wait Net Sync's) is what its run will wait for
+        if (isRunningUnder(handle, key) || isPendingUnder(handle, key)) {
             invokeReplicatedEvent(type, handle, key, scopedPredictionKey);
         }
+    }
+
+    /** Whether an activation the server told this client of is waiting for its grant, under {@code key}. */
+    private boolean isPendingUnder(int handle, PredictionKey key) {
+        for (PendingActivation pending : pendingServerActivatedAbilities) {
+            if (pending.handle() == handle && pending.key().equals(key)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -3422,9 +3527,16 @@ public class AbilitySystemComponent extends ESComponent
         }
     }
 
-    /** The grants that answer to {@code inputId} — Unreal's {@code FindAllAbilitiesWithInputID}. */
+    /**
+     * The grants that answer to {@code inputId} — Unreal's {@code FindAllAbilitiesWithInputID}; none for
+     * {@link AbilitySpec#NO_INPUT}, which is no input rather than an input nothing is bound to
+     * ({@code AbilitySystemComponent_Abilities.cpp:1041-1056}).
+     */
     public List<AbilitySpec> abilitiesWithInputId(int inputId) {
         List<AbilitySpec> found = new ArrayList<>(1);
+        if (inputId == AbilitySpec.NO_INPUT) {
+            return found;
+        }
         for (AbilitySpec spec : abilities) {
             if (spec.inputId() == inputId) {
                 found.add(spec);

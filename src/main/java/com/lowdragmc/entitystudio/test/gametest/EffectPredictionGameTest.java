@@ -95,6 +95,9 @@ public class EffectPredictionGameTest {
         var spell = GameplayAbilities.define("estest:pred_spell", SPELL, () -> run -> { });
         AbilitySystemComponent server = loaded(new AbilitySystemComponent());
         Copy owner = loaded(new Copy(true));
+        long[] now = {100L};
+        server.effects().setClock(() -> now[0]);
+        owner.effects().setClock(() -> now[0]);
         try {
             int handle = server.grantAbility(spell, 1);
             tell(server, owner);
@@ -118,16 +121,24 @@ public class EffectPredictionGameTest {
                 body.applyEffectToSelf(cooldown());
                 body.applyEffectToSelf(cost());
             });
+            now[0] += 10;
             tell(server, owner);
             assertEq(helper, "the answer arrived and the prediction let go: spent once, not twice", 15f,
                     owner.attribute(AttributeSets.STAMINA), EPS);
             assertTrue(helper, "still cooling down, now on the server's say-so", owner.isOnCooldown(SPELL));
-            assertEq(helper, "and the time left is the server's copy's", 2f,
+            assertEq(helper, "and the time left is the server's copy's, half a second on", 1.5f,
                     owner.cooldownTimeRemaining(handle).remaining(), EPS);
             assertTrue(helper, "and only the server's copy is left",
                     owner.active().size() == 1 && owner.active().getFirst().isMirror());
             assertTrue(helper, "a second press is refused right here", !owner.canAfford(SPELL, 1)
                     || owner.isOnCooldown(SPELL));
+
+            // ⚠️ and nothing more is predicted under a key the server has answered: nothing would take it back
+            assertTrue(helper, "the key is answered", owner.isAcknowledged(key.current()));
+            try (ScopedPredictionWindow ignored = ScopedPredictionWindow.reinstall(owner, key)) {
+                assertTrue(helper, "a cost under it is not predicted", !owner.applyEffectToSelf(cost()));
+            }
+            assertEq(helper, "and spends nothing", 15f, owner.attribute(AttributeSets.STAMINA), EPS);
         } finally {
             PredictionKeyDelegates.clear();
         }
@@ -190,16 +201,22 @@ public class EffectPredictionGameTest {
                 .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 5f)).build());
         AbilitySystemComponent server = loaded(new AbilitySystemComponent());
         Copy owner = loaded(new Copy(true));
+        long[] now = {100L};
+        server.effects().setClock(() -> now[0]);
+        owner.effects().setClock(() -> now[0]);
         try {
             server.applyEffectToSelf(might);
             tell(server, owner);
+            now[0] += 100;
             PredictionKey rejected = predicting(owner, body -> body.applyEffectToSelf(might));
             ActiveEffect copy = owner.active().getFirst();
             assertTrue(helper, "the stack went onto the server's copy", copy.isMirror() && copy.stacks() == 2);
             assertEq(helper, "and counts at once", 30f, owner.attribute(AttributeSets.MAX_HEALTH), EPS);
+            assertEq(helper, "its clock starting over", 30f, owner.effects().timeRemaining(copy), EPS);
             PredictionKeyDelegates.reject(rejected.current());
             assertEq(helper, "rejected, it goes back to the server's count", 1, copy.stacks());
             assertEq(helper, "and its number", 25f, owner.attribute(AttributeSets.MAX_HEALTH), EPS);
+            assertEq(helper, "and the server's clock, five seconds on", 25f, owner.effects().timeRemaining(copy), EPS);
 
             PredictionKey agreed = predicting(owner, body -> body.applyEffectToSelf(might));
             answering(server, agreed, body -> body.applyEffectToSelf(might));
@@ -224,21 +241,62 @@ public class EffectPredictionGameTest {
                 .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(COOLING)))
                 .component(new EffectComponents.RemoveOtherEffects(GameplayTagQuery.parse("any(rep.anything)")))
                 .build());
+        EffectDef anything = GameplayEffects.define(EffectDef.builder("estest:pred_anything").lasting(10f)
+                .component(new EffectComponents.AssetTags(GameplayTagContainer.parse("rep.anything")))
+                .build());
+        AbilitySystemComponent server = loaded(new AbilitySystemComponent());
         Copy caster = loaded(new Copy(true));
         Copy victim = loaded(new Copy(false));
         try {
+            server.applyEffectToSelf(anything);
+            tell(server, victim);
+            assertEq(helper, "the victim holds the server's copy of something the mark removes", 1,
+                    victim.active().size());
             PredictionKey key = predicting(caster, body ->
                     victim.applyEffect(EffectSpec.of(mark), 0, body.targetPredictionKey()));
             assertTrue(helper, "the victim's copy holds the prediction", victim.hasTag(COOLING)
-                    && victim.active().size() == 1 && victim.active().getFirst().isPredicted());
+                    && victim.active().stream().anyMatch(ActiveEffect::isPredicted));
+            assertTrue(helper, "⚠️ and removes nothing — removal is the server's",
+                    victim.active().stream().anyMatch(ActiveEffect::isMirror));
             PredictionKeyDelegates.catchUpTo(key.current());
-            assertTrue(helper, "and lets go of it when the caster's key is caught up", victim.active().isEmpty());
+            assertTrue(helper, "and lets go of it when the caster's key is caught up",
+                    victim.active().stream().noneMatch(ActiveEffect::isPredicted));
+            tell(server, victim);
 
             AbilitySystemSettings.predictTargetGameplayEffects = false;
             predicting(caster, body -> victim.applyEffect(EffectSpec.of(mark), 0, body.targetPredictionKey()));
-            assertTrue(helper, "turned off, the victim waits for the server", victim.active().isEmpty());
+            assertTrue(helper, "turned off, the victim waits for the server",
+                    victim.active().stream().noneMatch(ActiveEffect::isPredicted));
         } finally {
             AbilitySystemSettings.predictTargetGameplayEffects = true;
+            PredictionKeyDelegates.clear();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * <b>A rejection takes a predicted stack back once</b> — a refused activation broadcasts the rejection and the
+     * key is resolved again later (as Unreal's {@code ClientActivateAbilityFailed} does), so the same callback runs
+     * twice: taking the stack off twice would take off one the prediction did not add.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aRejectedStackIsTakenBackOnce(GameTestHelper helper) {
+        EffectDef heap = GameplayEffects.define(EffectDef.builder("estest:pred_heap").lasting(30f)
+                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 5)
+                .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 1f)).build());
+        Copy owner = loaded(new Copy(true));
+        try {
+            predicting(owner, body -> body.applyEffectToSelf(heap));
+            predicting(owner, body -> body.applyEffectToSelf(heap));
+            PredictionKey third = predicting(owner, body -> body.applyEffectToSelf(heap));
+            ActiveEffect held = owner.active().getFirst();
+            assertEq(helper, "three predicted stacks", 3, held.stacks());
+            PredictionKeyDelegates.broadcastRejectedDelegate(third.current());
+            assertEq(helper, "the rejection takes the third off", 2, held.stacks());
+            PredictionKeyDelegates.reject(third.current());
+            assertEq(helper, "and hearing it again takes nothing more", 2, held.stacks());
+        } finally {
             PredictionKeyDelegates.clear();
         }
         helper.succeed();

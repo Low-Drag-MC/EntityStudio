@@ -187,6 +187,39 @@ public final class OwnerStateGameTest {
         helper.succeed();
     }
 
+    /**
+     * <b>A tick where only the owner's field moved still reaches the owner</b> — a prediction acknowledged, an
+     * owner's count: the flush used to return on "nothing shared", leaving the owner's message queued (and piling
+     * up) until something shared moved in the same level.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void anOwnerOnlyChangeGoesOutOnItsOwn(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        Wolf wolf = helper.spawn(EntityType.WOLF, new BlockPos(1, 2, 1));
+        try {
+            wolf.tame(player);
+            OwnerProbe probe = mount(wolf);
+            assertTrue(helper, "the probe is on the wolf", probe != null);
+            probe.markStateDirty();
+            publish(wolf);
+            ESStateSync.flush(wolf.level());
+
+            probe.secret = "only this moved";
+            probe.markStateDirty();
+            publish(wolf);
+            assertTrue(helper, "nothing shared is queued", ESStateSync.queued(wolf) == null);
+            assertEq(helper, "the owner's change is", bit(probe, "secret"), ownerMask(wolf, probe));
+            ESStateSync.flush(wolf.level());
+            assertTrue(helper, "and goes out on its own", ESStateSync.queuedForOwner(wolf) == null);
+        } finally {
+            ESStateSync.flush(wolf.level());
+            wolf.discard();
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
+        helper.succeed();
+    }
+
     /** With nobody owning the body there is nobody to tell, and the message nobody owns stays unsent. */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)

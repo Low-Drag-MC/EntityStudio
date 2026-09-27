@@ -173,6 +173,42 @@ public class EffectReplicationGameTest {
         assertEq(helper, "and the copy scales the server's number by it", 14f,
                 copy.attribute(AttributeSets.ARMOR), EPS);
         assertTrue(helper, "still one copy, updated rather than replaced", copy.active().getFirst() == held);
+
+        // the body stops ticking for four seconds (out of simulation distance): its clock keeps its time
+        now[0] += 80;
+        server.effects().tick(0.05f);
+        now[0] += 1;
+        server.effects().tick(0.05f);
+        tell(server, copy);
+        ActiveEffect onServer = server.active().getFirst();
+        assertEq(helper, "the server's clock did not run while it did not tick", 9.9f,
+                server.effects().timeRemaining(onServer), EPS);
+        assertEq(helper, "and the copy counts from where it is, not past it", 9.9f,
+                copy.effects().timeRemaining(held), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * <b>A client that stops owning the body lets go of what only the owner was sent</b> — under Mixed, a rider who
+     * dismounts is sent none of the owner's fields again, not even that the effects ended.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aClientThatStopsOwningLetsGoOfTheOwnersCopies(GameTestHelper helper) {
+        AbilitySystemComponent server = loaded(new AbilitySystemComponent());
+        server.setReplicationMode(EffectReplicationMode.MIXED);
+        Copy rider = loaded(new Copy(true));
+        server.applyEffect(EffectSpec.of(might()), 0);
+        tell(server, rider);
+        rider.updateTick(0.05f);
+        assertEq(helper, "the owner holds a copy", 1, rider.active().size());
+        assertEq(helper, "and its modifier", 25f, rider.attribute(AttributeSets.MAX_HEALTH), EPS);
+
+        rider.setOwner(false);
+        rider.updateTick(0.05f);
+        assertTrue(helper, "no longer the owner, the copy is gone", rider.active().isEmpty());
+        assertEq(helper, "with its modifier", 20f, rider.attribute(AttributeSets.MAX_HEALTH), EPS);
+        assertTrue(helper, "and its tag", !rider.hasTag(MIGHTY));
         helper.succeed();
     }
 

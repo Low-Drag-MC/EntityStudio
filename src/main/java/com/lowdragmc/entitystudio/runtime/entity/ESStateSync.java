@@ -280,7 +280,10 @@ public final class ESStateSync {
      */
     public static void flush(Level level) {
         Pending pending = ESLevelRuntime.of(level).pendingOrNull();
-        if (pending == null || pending.entities.isEmpty()) {
+        // ⚠️ Either list: a tick where only an owner-only field moved (a prediction acknowledged, an owner's
+        // count) has nothing shared to send, and returning on the shared list alone left those unsent — and
+        // piling up — until something shared happened to move in the same level
+        if (pending == null || pending.entities.isEmpty() && pending.ownedEntities.isEmpty()) {
             return;
         }
         if (!(level instanceof ServerLevel serverLevel)) {

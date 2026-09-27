@@ -148,12 +148,25 @@ public final class ActiveEffects {
      * Takes back the stacks a prediction put on {@code effect} — Unreal's {@code OnPredictiveGameplayEffectStackCaughtUp}
      * ({@code GameplayEffect.cpp:3593-3614}): a copy goes back to the count the authority last sent, which already
      * holds the stack if the server agreed; anything else loses what was added.
+     *
+     * <p>⚠️ A copy's <b>clock</b> goes back too: the prediction restarted or lengthened it, and a server that did not
+     * agree sends nothing that would put it right. Unreal leaves it running on the prediction's clock until the
+     * server's copy next changes.
      */
     public void unpredictStacks(ActiveEffect effect, int stacks) {
         if (!active.contains(effect)) {
             return;
         }
-        int count = effect.isMirror() ? effect.replicatedStacks() : effect.stacks() - stacks;
+        if (effect.isMirror()) {
+            boolean moved = effect.stacks() != effect.replicatedStacks();
+            effect.restoreReplicated();
+            if (moved && !effect.isInhibited()) {
+                removeModifiers(effect);
+                addModifiers(effect);
+            }
+            return;
+        }
+        int count = effect.stacks() - stacks;
         if (count >= effect.stacks()) {
             return;
         }
@@ -441,6 +454,7 @@ public final class ActiveEffects {
             return false;
         }
         boolean changed = false;
+        long now = clock.getAsLong();
         for (ActiveEffect effect : List.copyOf(active)) {
             if (!active.contains(effect)) {
                 continue;   // something earlier in this tick removed it
@@ -492,6 +506,8 @@ public final class ActiveEffects {
                 effect.tickDown(seconds);
                 if (effect.remainingSeconds() <= 0f) {
                     expire(effect);
+                    changed = true;
+                } else if (target.hasAuthority() && restamp(effect, now)) {
                     changed = true;
                 }
             }
@@ -550,6 +566,27 @@ public final class ActiveEffects {
         for (EffectComponent component : effect.def().components()) {
             component.onExecuted(target, effect.spec());
         }
+    }
+
+    /**
+     * Moves the stamp a client counts from to where this clock actually is. The clock runs by this body's ticks, and
+     * a body that did not tick for a while (out of simulation distance) kept its time — a stamp left behind would
+     * have every client count past it to zero, and stay there.
+     *
+     * <p>⚠️ Unreal's clock is a world timer and does not stop with the actor; ours does, and this keeps the copies
+     * agreeing with it rather than with the world.
+     *
+     * @return whether the stamp moved, which the owner announces
+     */
+    private boolean restamp(ActiveEffect effect, long now) {
+        long start = now - Math.round((effect.durationSeconds() - effect.remainingSeconds()) / TICK_SECONDS);
+        // only forward — the world went on while the clock did not; a clock run faster than the world (a test
+        // ticking by hand, a fixture with no world) is left where it was stamped
+        if (start - effect.startTick() <= 1) {
+            return false;
+        }
+        effect.setStartTick(start);
+        return true;
     }
 
     /** What happens when a lasting effect's clock runs out. */
@@ -636,7 +673,7 @@ public final class ActiveEffects {
         ActiveEffect effect = new ActiveEffect(nextHandle++, spec, sourceId, durationSeconds, periodSeconds);
         effect.setReplicationId(replicationId);
         effect.setStacks(stacks);
-        effect.setReplicatedStacks(stacks);
+        effect.rememberReplicated(stacks, durationSeconds, startTick);
         effect.restartDuration(durationSeconds, startTick);
         effect.setEvaluatedMagnitudes(evaluated);
         active.add(effect);
@@ -667,7 +704,7 @@ public final class ActiveEffects {
         boolean numbers = effect.stacks() != stacks || !Arrays.equals(effect.evaluatedMagnitudes(), evaluated);
         effect.restartDuration(durationSeconds, startTick);
         effect.setPeriodSeconds(periodSeconds);
-        effect.setReplicatedStacks(stacks);
+        effect.rememberReplicated(stacks, durationSeconds, startTick);
         if (numbers) {
             effect.setStacks(stacks);
             effect.setEvaluatedMagnitudes(evaluated);

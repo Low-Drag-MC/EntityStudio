@@ -65,6 +65,9 @@ public final class ActiveEffect {
     private int replicationId;
     /** The stack count the authority last sent, on a copy — Unreal's {@code ClientCachedStackCount}. */
     private int replicatedStacks;
+    /** And the clock it last sent — what a prediction that restarted the copy's clock goes back to. */
+    private float replicatedDurationSeconds;
+    private long replicatedStartTick;
     /** Whether a client made this in a prediction, and takes it back when the key resolves. */
     private boolean predicted;
 
@@ -198,8 +201,21 @@ public final class ActiveEffect {
         return replicatedStacks;
     }
 
-    void setReplicatedStacks(int count) {
-        this.replicatedStacks = count;
+    /** What the authority last sent of a copy's stacks and clock — see {@link #replicatedStacks()}. */
+    void rememberReplicated(int stacks, float durationSeconds, long startTick) {
+        this.replicatedStacks = stacks;
+        this.replicatedDurationSeconds = durationSeconds;
+        this.replicatedStartTick = startTick;
+    }
+
+    /** Puts a copy's stacks and clock back to what the authority last sent. */
+    void restoreReplicated() {
+        this.stacks = replicatedStacks;
+        restartDuration(replicatedDurationSeconds, replicatedStartTick);
+    }
+
+    void setStartTick(long tick) {
+        this.startTick = tick;
     }
 
     /**

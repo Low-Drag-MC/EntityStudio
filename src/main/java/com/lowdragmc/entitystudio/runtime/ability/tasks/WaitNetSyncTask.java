@@ -63,7 +63,10 @@ public final class WaitNetSyncTask implements AbilityTask {
     public void activate() {
         AbilitySystemComponent system = run.system();
         int handle = run.spec().handle();
-        try (ScopedPredictionWindow ignored = ScopedPredictionWindow.client(system, run.isPredictingClient())) {
+        // ⚠️ A new key only when the client sends one: Unreal opens it for Only Client Wait too, sends nothing under
+        // it, and whatever the sync then predicts is never answered — so never taken back
+        boolean sends = run.isPredictingClient() && type != SyncType.ONLY_CLIENT_WAIT;
+        try (ScopedPredictionWindow ignored = ScopedPredictionWindow.client(system, sends)) {
             if (run.isPredictingClient()) {
                 if (type != SyncType.ONLY_SERVER_WAIT) {
                     listening = GenericReplicatedEvent.GENERIC_SIGNAL_FROM_SERVER;

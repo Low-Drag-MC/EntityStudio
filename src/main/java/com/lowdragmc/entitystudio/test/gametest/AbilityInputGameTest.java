@@ -99,6 +99,31 @@ public class AbilityInputGameTest {
         body.abilityLocalInputReleased(3);
         assertTrue(helper, "a release starts nothing", !body.ability(first).isActive());
         assertEq(helper, "and tells nothing that is not running", 2, RELEASES.get());
+
+        body.grantAbility(def, 1);
+        assertEq(helper, "the grants on an input are found by it", 2, body.abilitiesWithInputId(3).size());
+        assertTrue(helper, "and no input is no input: -1 finds nothing", body.abilitiesWithInputId(-1).isEmpty());
+        helper.succeed();
+    }
+
+    /**
+     * <b>A server signal for a run that waits on its grant is kept</b> — the activation the server told of starts
+     * when the grant arrives, and a Wait Net Sync in it waits for the signal sent meanwhile; one for a run that is
+     * neither running nor coming is dropped.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aSignalForARunWaitingOnItsGrantIsKept(GameTestHelper helper) {
+        Copy owner = loaded(new Copy(true));
+        PredictionKey key = new PredictionKey(71_000, 0, true);
+        owner.clientActivateAbilitySucceed(4242, key, null);
+        assertEq(helper, "the activation waits for its grant", 1, owner.pendingActivationCount());
+        owner.clientSetReplicatedEvent(GenericReplicatedEvent.GENERIC_SIGNAL_FROM_SERVER, 4242, key);
+        var kept = owner.replicatedEvent(GenericReplicatedEvent.GENERIC_SIGNAL_FROM_SERVER, 4242, key);
+        assertTrue(helper, "its signal is kept for it", kept != null && kept.triggered());
+        owner.clientSetReplicatedEvent(GenericReplicatedEvent.GENERIC_SIGNAL_FROM_SERVER, 4343, key);
+        assertTrue(helper, "one for no run at all is not",
+                owner.replicatedEvent(GenericReplicatedEvent.GENERIC_SIGNAL_FROM_SERVER, 4343, key) == null);
         helper.succeed();
     }
 

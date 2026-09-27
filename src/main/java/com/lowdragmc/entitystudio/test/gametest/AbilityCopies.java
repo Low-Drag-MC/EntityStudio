@@ -17,11 +17,15 @@ final class AbilityCopies {
     private AbilityCopies() {
     }
 
-    /** A client's copy: the owner's, or somebody else's. */
+    /** A client's copy: the owner's, or somebody else's — and it may stop being the owner's. */
     static final class Copy extends AbilitySystemComponent {
-        private final boolean owner;
+        private boolean owner;
 
         Copy(boolean owner) {
+            this.owner = owner;
+        }
+
+        void setOwner(boolean owner) {
             this.owner = owner;
         }
 

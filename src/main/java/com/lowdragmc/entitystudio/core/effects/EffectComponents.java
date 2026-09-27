@@ -235,8 +235,9 @@ public final class EffectComponents {
      * <b>A chance of not applying at all</b> — Unreal's
      * {@code UChanceToApplyGameplayEffectComponent}.
      *
-     * <p>⚠️ Rolled on the authority only, because it is rolled inside {@code canApply} and a client
-     * that rolled its own would disagree about whether it happened.
+     * <p>⚠️ Rolled wherever {@code canApply} runs: on the authority, and on a client predicting the
+     * application — which rolls its own, as Unreal's does ({@code ChanceToApplyGameplayEffectComponent.cpp:23-35}),
+     * and whose prediction the server's answer replaces either way.
      */
     public record ChanceToApply(float chance) implements EffectComponent {
         public static final String KIND = "chance";

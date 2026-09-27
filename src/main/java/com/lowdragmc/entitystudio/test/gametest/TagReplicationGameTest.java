@@ -180,11 +180,79 @@ public class TagReplicationGameTest {
         assertTrue(helper, "and the owner is not told: it works it out from its copy",
                 mixedOwner.hasTag(burning) && !told(mixedOwner, burning) && mixedOwner.active().size() == 1);
 
+        full.setReplicationMode(EffectReplicationMode.MIXED);
+        tell(full, fullOther);
+        assertTrue(helper, "switched to Mixed with the effect on, the others lose their copy",
+                fullOther.active().isEmpty());
+        assertTrue(helper, "and are told its tag instead", told(fullOther, burning));
+
         mixed.setReplicationMode(EffectReplicationMode.FULL);
+        tell(mixed, mixedOther);
+        assertTrue(helper, "switched to Full, the others hold a copy", mixedOther.active().size() == 1);
+        assertTrue(helper, "and are no longer told the tag", !told(mixedOther, burning));
         assertTrue(helper, "the effect comes off", mixed.removeEffect(handle));
         assertTrue(helper, "and its tag with it, though it was granted under the other mode", !mixed.hasTag(burning));
         tell(mixed, mixedOther);
-        assertTrue(helper, "which the others are told", !mixedOther.hasTag(burning));
+        assertTrue(helper, "which the others see", !mixedOther.hasTag(burning));
+        helper.succeed();
+    }
+
+    /**
+     * <b>A tag a listener adds in the middle of another's change is told once, in order</b> — a stun that starts an
+     * ability owning a sibling tag, in another layer: the parent's zero crossing used to be lost, the nested
+     * change having moved the count the outer one read.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aTagAddedInTheMiddleOfAnotherIsToldOnce(GameTestHelper helper) {
+        AbilitySystemComponent server = loaded(new AbilitySystemComponent());
+        GameplayTag status = tag("rep.status");
+        GameplayTag stunned = tag("rep.status.stunned");
+        GameplayTag staggered = tag("rep.status.staggered");
+        AtomicInteger came = new AtomicInteger();
+        AtomicInteger went = new AtomicInteger();
+        server.addTagListener(status, EventType.NEW_OR_REMOVED, (tag, now, was) -> {
+            if (was == 0) {
+                came.incrementAndGet();
+            } else if (now == 0) {
+                went.incrementAndGet();
+            }
+        });
+        server.addTagListener(stunned, EventType.NEW_OR_REMOVED, (tag, now, was) -> {
+            if (now > 0) {
+                server.addLooseTag(staggered, 1, TagReplicationState.COUNT_TO_OWNER);
+            } else {
+                server.removeLooseTag(staggered, 1, TagReplicationState.COUNT_TO_OWNER);
+            }
+        });
+
+        server.addLooseTag(stunned);
+        assertEq(helper, "the parent is told it came, once", 1, came.get());
+        assertEq(helper, "and holds both", 2, server.tagCount(status));
+        server.removeLooseTag(stunned);
+        assertEq(helper, "and told it went, once", 1, went.get());
+        assertTrue(helper, "with nothing left", !server.hasTag(status));
+        helper.succeed();
+    }
+
+    /**
+     * <b>Remove Loose Tag lets go of a tag however it is held</b> — Unreal's one count: an ability's activation-owned
+     * tag, told to its owner, is let go of by the two-argument removal. And a loose change of a tag that is told is a
+     * change of what is told, declared as one.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aLooseRemovalLetsGoOfAToldTag(GameTestHelper helper) {
+        AbilitySystemComponent server = loaded(new AbilitySystemComponent());
+        GameplayTag casting = tag("rep.casting");
+        server.addLooseTag(casting, 1, TagReplicationState.COUNT_TO_OWNER);
+        server.clearStateDirty();
+        server.addLooseTag(casting);
+        assertTrue(helper, "held untold as well, the count that is told moved — and says so", server.isStateDirty());
+        server.removeLooseTag(casting, 2);
+        assertTrue(helper, "the plain removal let go of both", !server.hasTag(casting));
+        server.setLooseTagCount(casting, 1);
+        assertEq(helper, "and setting the count sets the count", 1, server.tagCount(casting));
         helper.succeed();
     }
 
