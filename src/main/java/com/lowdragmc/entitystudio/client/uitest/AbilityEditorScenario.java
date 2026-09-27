@@ -131,6 +131,16 @@ public class AbilityEditorScenario implements UIScenario {
                     com.lowdragmc.entitystudio.core.tags.GameplayTag.of(TAG));
         });
 
+        // ---- Unreal's bReplicateInputDirectly, with the other network settings ----
+        s.step("turn on Replicate Input Directly", ctx -> {
+            var row = booleanRow(ctx, "es.ability.replicate_input_directly");
+            ctx.require("the row is there, and off to start with", row != null && !row.toggle.isOn());
+            row.toggle.setOn(true, true);
+        });
+        s.settleMs(200);
+        s.check("which reached the document", ctx ->
+                view(ctx).document().toSettings().net().replicateInputDirectly());
+
         // ---- ⚠️ the field is the value; the list explains it ----
         // The picker used to put the tag's comment in the FIELD — "state.stunned  — cannot act" —
         // and leave the dropdown rows to LDLib2's default mapping, which is a translation-key lookup
@@ -308,6 +318,35 @@ public class AbilityEditorScenario implements UIScenario {
     @Nullable
     private static Inspector inspectorOf(@Nullable AbilityEditorView view) {
         return view == null ? null : view.inspector();
+    }
+
+    /** The Details pane's check box whose label is {@code labelKey}'s text. */
+    @Nullable
+    private static com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator booleanRow(TestContext ctx,
+                                                                                         String labelKey) {
+        Inspector inspector = inspectorOf(view(ctx));
+        if (inspector == null) {
+            return null;
+        }
+        String wanted = net.minecraft.network.chat.Component.translatable(labelKey).getString();
+        java.util.List<com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator> rows = new java.util.ArrayList<>();
+        collectRows(inspector, rows);
+        for (var row : rows) {
+            if (row.label.getText().getString().equals(wanted)) {
+                return row;
+            }
+        }
+        return null;
+    }
+
+    private static void collectRows(com.lowdragmc.lowdraglib2.gui.ui.UIElement element,
+                                    java.util.List<com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator> into) {
+        if (element instanceof com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator row) {
+            into.add(row);
+        }
+        for (var child : element.getChildren()) {
+            collectRows(child, into);
+        }
     }
 
     /**

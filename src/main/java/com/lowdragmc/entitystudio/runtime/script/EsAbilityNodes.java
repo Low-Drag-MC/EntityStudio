@@ -202,6 +202,183 @@ public final class EsAbilityNodes {
         }
     }
 
+    /**
+     * <b>Press Input ID</b> — Unreal's {@code PressInputID}: the player pressed the input the grants carrying
+     * {@code inputId} answer to. One not running starts; one running is told, and a {@code Wait Input Press} in it
+     * fires. What a script calls from the key it bound to that input.
+     */
+    @NodeAttribute(name = "es_press_input_id", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class PressInputId extends AnnotatedNode {
+        @ExecInputPort
+        public TypeHandles.ExecutionFlow trigger;
+        @ExecOutputPort
+        public TypeHandles.ExecutionFlow next;
+        /** Whose; unwired, the script's own body. */
+        @InputPort
+        public ESTarget target;
+        /** The input — what the grants were given it as. */
+        @InputPort
+        public int inputId;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            AbilitySystemComponent system = ScriptTargets.abilitySystem(
+                    ctx, EsScriptEnv.contextOf(ctx), "Press Input ID");
+            if (system != null) {
+                system.abilityLocalInputPressed(ctx.getInput("inputId", Integer.class, 0));
+            }
+            ctx.flow("next");
+        }
+    }
+
+    /** <b>Release Input ID</b> — Unreal's {@code ReleaseInputID}: the release half of {@link PressInputId}. */
+    @NodeAttribute(name = "es_release_input_id", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class ReleaseInputId extends AnnotatedNode {
+        @ExecInputPort
+        public TypeHandles.ExecutionFlow trigger;
+        @ExecOutputPort
+        public TypeHandles.ExecutionFlow next;
+        @InputPort
+        public ESTarget target;
+        @InputPort
+        public int inputId;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            AbilitySystemComponent system = ScriptTargets.abilitySystem(
+                    ctx, EsScriptEnv.contextOf(ctx), "Release Input ID");
+            if (system != null) {
+                system.abilityLocalInputReleased(ctx.getInput("inputId", Integer.class, 0));
+            }
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * <b>Give Ability</b> — Unreal's {@code K2_GiveAbility}, authority only: grants the ability at a level, answering
+     * to an input ({@code -1} for none), and hands back the grant's handle. The owner's client is told.
+     */
+    @NodeAttribute(name = "es_give_ability", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class GiveAbility extends AnnotatedNode {
+        @ExecInputPort
+        public TypeHandles.ExecutionFlow trigger;
+        @ExecOutputPort
+        public TypeHandles.ExecutionFlow next;
+        @InputPort
+        public ESTarget target;
+        /** Which ability — an asset-typed pin, defined in {@link #onDefineDynamicPorts}. */
+        @SuppressWarnings("unused")
+        public String ability = "";
+        @InputPort
+        public int level = 1;
+        /** The input it answers to; {@code -1} for none. */
+        @InputPort
+        public int inputId = AbilitySpec.NO_INPUT;
+        /** The grant — what {@code Clear Ability} takes; {@code 0} when nothing was granted (on a client, say). */
+        @OutputPort
+        public int handle;
+
+        @Override
+        protected void onDefineDynamicPorts(
+                com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext ctx) {
+            defineAbilityPin(ctx);
+        }
+
+        @Override
+        public void execute(ExecContext ctx) {
+            AbilitySystemComponent system = ScriptTargets.abilitySystem(
+                    ctx, EsScriptEnv.contextOf(ctx), "Give Ability");
+            String id = ctx.getInput(ABILITY_PIN, String.class, "");
+            var def = system == null || id == null || id.isEmpty() ? null : system.resolveAbility(id);
+            if (system != null && def == null && id != null && !id.isEmpty()) {
+                ESRpc.warnOnce("give-ability-missing:" + id, "Give Ability names '{}', which is not an ability", id);
+            }
+            ctx.setOutput("handle", def == null ? 0 : system.grantAbility(def,
+                    ctx.getInput("level", Integer.class, 1), ctx.getInput("inputId", Integer.class, AbilitySpec.NO_INPUT)));
+            ctx.flow("next");
+        }
+    }
+
+    /** <b>Clear Ability</b> — Unreal's {@code ClearAbility}, authority only: takes back the grant under a handle. */
+    @NodeAttribute(name = "es_clear_ability", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class ClearAbility extends AnnotatedNode {
+        @ExecInputPort
+        public TypeHandles.ExecutionFlow trigger;
+        @ExecOutputPort
+        public TypeHandles.ExecutionFlow next;
+        @InputPort
+        public ESTarget target;
+        /** The grant, as {@code Give Ability} handed it back. */
+        @InputPort
+        public int handle;
+        @OutputPort
+        public boolean cleared;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            AbilitySystemComponent system = ScriptTargets.abilitySystem(
+                    ctx, EsScriptEnv.contextOf(ctx), "Clear Ability");
+            ctx.setOutput("cleared", system != null && system.isAuthority()
+                    && system.revokeAbility(ctx.getInput("handle", Integer.class, 0)));
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * <b>Clear All Abilities With Input ID</b> — Unreal's {@code ClearAllAbilitiesWithInputID}, authority only:
+     * takes back every grant answering to the input.
+     */
+    @NodeAttribute(name = "es_clear_all_abilities_with_input_id", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class ClearAllAbilitiesWithInputId extends AnnotatedNode {
+        @ExecInputPort
+        public TypeHandles.ExecutionFlow trigger;
+        @ExecOutputPort
+        public TypeHandles.ExecutionFlow next;
+        @InputPort
+        public ESTarget target;
+        @InputPort
+        public int inputId;
+        /** How many were taken back. */
+        @OutputPort
+        public int cleared;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            AbilitySystemComponent system = ScriptTargets.abilitySystem(
+                    ctx, EsScriptEnv.contextOf(ctx), "Clear All Abilities With Input ID");
+            ctx.setOutput("cleared", system == null || !system.isAuthority() ? 0
+                    : system.revokeAbilitiesWithInputId(ctx.getInput("inputId", Integer.class, 0)));
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * <b>Find All Abilities With Input ID</b> — Unreal's {@code FindAllAbilitiesWithInputID}: the handles of the grants
+     * answering to the input. On the owner's client too, which is told each grant's input.
+     */
+    @NodeAttribute(name = "es_find_all_abilities_with_input_id", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class FindAllAbilitiesWithInputId extends AnnotatedNode {
+        @InputPort
+        public ESTarget target;
+        @InputPort
+        public int inputId;
+        @OutputPort
+        public java.util.List<Integer> handles;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            AbilitySystemComponent system = ScriptTargets.abilitySystem(
+                    ctx, EsScriptEnv.contextOf(ctx), "Find All Abilities With Input ID");
+            java.util.List<Integer> found = new java.util.ArrayList<>(1);
+            if (system != null) {
+                for (AbilitySpec spec : system.abilitiesWithInputId(ctx.getInput("inputId", Integer.class, 0))) {
+                    found.add(spec.handle());
+                }
+            }
+            ctx.setOutput("handles", found);
+        }
+    }
+
     /** <b>Input Cancel</b> — Unreal's {@code InputCancel}: the cancel half of {@link InputConfirm}. */
     @NodeAttribute(name = "es_input_cancel", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class InputCancel extends AnnotatedNode {

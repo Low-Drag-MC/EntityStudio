@@ -83,6 +83,7 @@ public class AbilityDocument implements IConfigurable {
     private NetSecurityPolicy netSecurityPolicy = NetSecurityPolicy.CLIENT_OR_SERVER;
     private boolean serverRespectsRemoteAbilityCancellation = true;
     private boolean retriggerInstancedAbility;
+    private boolean replicateInputDirectly;
 
     /**
      * Told whenever a Details row is edited, so the document's one Save button lights up.
@@ -172,6 +173,7 @@ public class AbilityDocument implements IConfigurable {
         netSecurityPolicy = settings.net().securityPolicy();
         serverRespectsRemoteAbilityCancellation = settings.net().serverRespectsRemoteAbilityCancellation();
         retriggerInstancedAbility = settings.net().retriggerInstancedAbility();
+        replicateInputDirectly = settings.net().replicateInputDirectly();
     }
 
     public AbilitySettings toSettings() {
@@ -186,7 +188,7 @@ public class AbilityDocument implements IConfigurable {
                 GameplayTagContainer.of(blockTags.explicit()),
                 costEffect, cooldownEffect, List.copyOf(additionalCosts), List.copyOf(triggers),
                 new AbilityNetSettings(netExecutionPolicy, netSecurityPolicy,
-                        serverRespectsRemoteAbilityCancellation, retriggerInstancedAbility));
+                        serverRespectsRemoteAbilityCancellation, retriggerInstancedAbility, replicateInputDirectly));
     }
 
     /** The live graph — what the editor loads and what {@link #toPayload} serialises. */
@@ -274,7 +276,11 @@ public class AbilityDocument implements IConfigurable {
                 new BooleanConfigurator("es.ability.retrigger_instanced_ability",
                         () -> retriggerInstancedAbility, changed(value -> retriggerInstancedAbility = value),
                         false, true)
-                        .setTips("es.ability.retrigger_instanced_ability.tips"));
+                        .setTips("es.ability.retrigger_instanced_ability.tips"),
+                new BooleanConfigurator("es.ability.replicate_input_directly",
+                        () -> replicateInputDirectly, changed(value -> replicateInputDirectly = value),
+                        false, true)
+                        .setTips("es.ability.replicate_input_directly.tips"));
         father.addConfigurators(advanced);
     }
 }

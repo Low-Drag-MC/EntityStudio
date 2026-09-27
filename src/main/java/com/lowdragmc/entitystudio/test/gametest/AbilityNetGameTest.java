@@ -120,7 +120,8 @@ public final class AbilityNetGameTest {
 
     private static AbilitySettings net(NetExecutionPolicy execution, NetSecurityPolicy security,
                                        boolean respectsRemoteCancellation) {
-        return AbilitySettings.NONE.withNet(new AbilityNetSettings(execution, security, respectsRemoteCancellation, false));
+        return AbilitySettings.NONE.withNet(new AbilityNetSettings(execution, security, respectsRemoteCancellation,
+                false, false));
     }
 
     private static void register() {

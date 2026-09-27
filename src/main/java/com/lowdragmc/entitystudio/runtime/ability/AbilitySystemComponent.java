@@ -914,8 +914,9 @@ public class AbilitySystemComponent extends ESComponent
         return refs(attributeSets);
     }
 
+    /** The ability a reference names — a Java registration first, then this body's library. */
     @Nullable
-    private AbilityDef resolveAbility(String ref) {
+    public AbilityDef resolveAbility(String ref) {
         return assets().get(ESAssetKinds.ABILITY, ref);
     }
 
@@ -971,6 +972,14 @@ public class AbilitySystemComponent extends ESComponent
      * same reason a modifier is removed by source rather than by value.
      */
     public int grantAbility(AbilityDef ability, int level) {
+        return grantAbility(ability, level, AbilitySpec.NO_INPUT);
+    }
+
+    /**
+     * The same, answering to an input — Unreal's {@code GiveAbility(FGameplayAbilitySpec(Class, Level, InputID))}:
+     * a press of {@code inputId} ({@link #abilityLocalInputPressed}) starts it, or tells it while it runs.
+     */
+    public int grantAbility(AbilityDef ability, int level, int inputId) {
         if (!isAuthority()) {
             // Unreal's GiveAbility: "called on ability %s on the client, not allowed!"
             // (AbilitySystemComponent_Abilities.cpp:301-306) — the grant is the server's, and its
@@ -979,7 +988,7 @@ public class AbilitySystemComponent extends ESComponent
                     "a client asked to grant '{}'; only the server grants abilities — its owner is told", ability.id());
             return 0;
         }
-        AbilitySpec spec = new AbilitySpec(nextHandle++, ability, level);
+        AbilitySpec spec = new AbilitySpec(nextHandle++, ability, level, inputId);
         abilities.add(spec);
         onGiveAbility(spec);
         markStateDirty();
@@ -1274,7 +1283,7 @@ public class AbilitySystemComponent extends ESComponent
                 || policy == NetExecutionPolicy.SERVER_INITIATED)) {
             if (allowRemoteActivation && canActivateAbility(handle)) {
                 // no key: the server makes its own for what nobody predicted
-                rpc(SERVER_TRY_ACTIVATE, handle, false, 0, new CompoundTag());
+                rpc(SERVER_TRY_ACTIVATE, handle, spec.isInputPressed(), 0, new CompoundTag());
                 return true;
             }
             return false;
@@ -1369,7 +1378,7 @@ public class AbilitySystemComponent extends ESComponent
             activation.setPredicting(predicted);
             // "This must be called immediately after GeneratePredictionKey to prevent problems with
             // recursively activating abilities"
-            rpc(SERVER_TRY_ACTIVATE, handle, false, predicted.current(),
+            rpc(SERVER_TRY_ACTIVATE, handle, spec.isInputPressed(), predicted.current(),
                     GameplayEventWire.writeOptional(event, level()));
             // "When this prediction key is caught up, we better know if the ability was confirmed or rejected"
             PredictionKeyDelegates.newCaughtUpDelegate(predicted.current(),
@@ -1504,6 +1513,10 @@ public class AbilitySystemComponent extends ESComponent
         // because it is the only gate that depends on what else the body is doing.
         if (blockedAbilityTags.hasAny(settings.assetTags())) {
             return "blocked by another ability";
+        }
+        // Unreal's IsAbilityInputBlocked, after the tags (GameplayAbility.cpp:538-547)
+        if (isAbilityInputBlocked(spec.inputId())) {
+            return "its input is blocked";
         }
         return null;
     }
@@ -2549,6 +2562,8 @@ public class AbilitySystemComponent extends ESComponent
     static final String CLIENT_ACTIVATE_FAILED = "client_activate_failed";
     static final String SERVER_END_ABILITY = "server_end_ability";
     static final String SERVER_CANCEL_ABILITY = "server_cancel_ability";
+    static final String SERVER_SET_INPUT_PRESSED = "server_set_input_pressed";
+    static final String SERVER_SET_INPUT_RELEASED = "server_set_input_released";
     static final String CLIENT_END_ABILITY = "client_end_ability";
     static final String CLIENT_CANCEL_ABILITY = "client_cancel_ability";
 
@@ -2682,8 +2697,12 @@ public class AbilitySystemComponent extends ESComponent
         }
         // "Consume any pending target info, to clear out cancels from old executions"
         consumeAllReplicatedData(handle, key);
+        // ⚠️ Held, whatever the client sent: Unreal ignores the flag and marks the input pressed for every
+        // activation a client asks for (AbilitySystemComponent_Abilities.cpp:2106), and lets go if it is refused
+        spec.setInputPressed(true);
         try (ScopedPredictionWindow ignored = ScopedPredictionWindow.server(this, key)) {
             if (!internalTryActivateAbility(handle, key, event)) {
+                spec.setInputPressed(false);
                 rpc(CLIENT_ACTIVATE_FAILED, handle, key.current());
             }
         }
@@ -3248,6 +3267,234 @@ public class AbilitySystemComponent extends ESComponent
         localInputCancel();
     }
 
+    // -- the input a grant answers to: Unreal's InputID --
+
+    private int genericConfirmInputId = AbilitySpec.NO_INPUT;
+    private int genericCancelInputId = AbilitySpec.NO_INPUT;
+    /** How many things block each input from starting what answers to it — Unreal's owner-only {@code BlockedAbilityBindings}. */
+    private final TreeMap<Integer, Integer> blockedInputs = new TreeMap<>();
+
+    /**
+     * Which input confirms while something waits on a confirm — Unreal's {@code GenericConfirmInputID}, which
+     * {@code BindAbilityActivationToInputComponent} sets; none by default. While nothing waits, the input is an
+     * ordinary one.
+     */
+    public void setGenericConfirmInputId(int inputId) {
+        genericConfirmInputId = inputId;
+    }
+
+    /** Which input cancels while something waits on a cancel — Unreal's {@code GenericCancelInputID}. */
+    public void setGenericCancelInputId(int inputId) {
+        genericCancelInputId = inputId;
+    }
+
+    public int genericConfirmInputId() {
+        return genericConfirmInputId;
+    }
+
+    public int genericCancelInputId() {
+        return genericCancelInputId;
+    }
+
+    /** Unreal's {@code IsGenericConfirmInputBound}: this input confirms, and something waits on a confirm. */
+    public boolean isGenericConfirmInputBound(int inputId) {
+        return inputId == genericConfirmInputId && isGenericConfirmBound();
+    }
+
+    /** Unreal's {@code IsGenericCancelInputBound}. */
+    public boolean isGenericCancelInputBound(int inputId) {
+        return inputId == genericCancelInputId && isGenericCancelBound();
+    }
+
+    /**
+     * <b>The player pressed an input</b> — Unreal's {@code AbilityLocalInputPressed}
+     * ({@code AbilitySystemComponent_Abilities.cpp:2793-2844}). The confirm or cancel input goes to whatever waits on
+     * it; otherwise every grant answering to the input is marked held, and a running one is told —
+     * {@link GameplayAbility#onInputPressed}, and the press recorded for a {@code Wait Input Press}, which sends it on
+     * itself — while one that is not running is started.
+     *
+     * <p>⚠️ As in Unreal, an input blocked by {@link #blockAbilityByInputId} still reaches what is running: a block
+     * stops the input <b>starting</b> anything, which is where it is checked ({@link #whyNotActivate}).
+     */
+    public void abilityLocalInputPressed(int inputId) {
+        if (isGenericConfirmInputBound(inputId)) {
+            localInputConfirm();
+            return;
+        }
+        if (isGenericCancelInputBound(inputId)) {
+            localInputCancel();
+            return;
+        }
+        // over a copy: a grant given or taken away by what this starts waits for the next press, as Unreal's
+        // ABILITYLIST_SCOPE_LOCK defers it
+        for (AbilitySpec spec : List.copyOf(abilities)) {
+            if (spec.inputId() != inputId) {
+                continue;
+            }
+            spec.setInputPressed(true);
+            if (spec.isActive()) {
+                if (spec.def().settings().net().replicateInputDirectly() && !isAuthority()) {
+                    rpc(SERVER_SET_INPUT_PRESSED, spec.handle());
+                }
+                abilitySpecInputPressed(spec);
+                // "This is not replicated here. If someone is listening, they may replicate the InputPressed event
+                // to the server."
+                invokeReplicatedEvent(GenericReplicatedEvent.INPUT_PRESSED, spec.handle(), activationKeyOf(spec),
+                        PredictionKey.NONE);
+            } else {
+                tryActivateAbility(spec.handle());
+            }
+        }
+    }
+
+    /**
+     * <b>The player let go of an input</b> — Unreal's {@code AbilityLocalInputReleased}
+     * ({@code AbilitySystemComponent_Abilities.cpp:2846-2873}): every grant answering to it is marked not held, and
+     * a running one is told. A release never starts anything.
+     */
+    public void abilityLocalInputReleased(int inputId) {
+        for (AbilitySpec spec : List.copyOf(abilities)) {
+            if (spec.inputId() != inputId) {
+                continue;
+            }
+            spec.setInputPressed(false);
+            if (spec.isActive()) {
+                if (spec.def().settings().net().replicateInputDirectly() && !isAuthority()) {
+                    rpc(SERVER_SET_INPUT_RELEASED, spec.handle());
+                }
+                abilitySpecInputReleased(spec);
+                invokeReplicatedEvent(GenericReplicatedEvent.INPUT_RELEASED, spec.handle(), activationKeyOf(spec),
+                        PredictionKey.NONE);
+            }
+        }
+    }
+
+    /**
+     * A grant's input went down — Unreal's {@code AbilitySpecInputPressed}: marked held, and a running ability told.
+     * Called where the player is, and on the server when the ability replicates its input directly.
+     */
+    public void abilitySpecInputPressed(AbilitySpec spec) {
+        spec.setInputPressed(true);
+        AbilityActivation run = spec.isActive() ? activations.get(spec.handle()) : null;
+        if (run != null) {
+            run.inputPressed();
+        }
+    }
+
+    /** And came up — Unreal's {@code AbilitySpecInputReleased}. */
+    public void abilitySpecInputReleased(AbilitySpec spec) {
+        spec.setInputPressed(false);
+        AbilityActivation run = spec.isActive() ? activations.get(spec.handle()) : null;
+        if (run != null) {
+            run.inputReleased();
+        }
+    }
+
+    private PredictionKey activationKeyOf(AbilitySpec spec) {
+        AbilityActivation run = activations.get(spec.handle());
+        return run == null ? PredictionKey.NONE : run.activationKey();
+    }
+
+    /** Unreal's {@code ServerSetInputPressed}: the client pressed while it runs, and the ability wants to hear of it here. */
+    private void serverSetInputPressed(int handle) {
+        AbilitySpec spec = ability(handle);
+        if (spec != null) {
+            abilitySpecInputPressed(spec);
+        }
+    }
+
+    /** Unreal's {@code ServerSetInputReleased}. */
+    private void serverSetInputReleased(int handle) {
+        AbilitySpec spec = ability(handle);
+        if (spec != null) {
+            abilitySpecInputReleased(spec);
+        }
+    }
+
+    /** The grants that answer to {@code inputId} — Unreal's {@code FindAllAbilitiesWithInputID}. */
+    public List<AbilitySpec> abilitiesWithInputId(int inputId) {
+        List<AbilitySpec> found = new ArrayList<>(1);
+        for (AbilitySpec spec : abilities) {
+            if (spec.inputId() == inputId) {
+                found.add(spec);
+            }
+        }
+        return found;
+    }
+
+    /** Takes back every grant that answers to {@code inputId} — Unreal's {@code ClearAllAbilitiesWithInputID}. */
+    public int revokeAbilitiesWithInputId(int inputId) {
+        int revoked = 0;
+        for (AbilitySpec spec : abilitiesWithInputId(inputId)) {
+            if (revokeAbility(spec.handle())) {
+                revoked++;
+            }
+        }
+        return revoked;
+    }
+
+    /**
+     * Stops {@code inputId} starting anything, once more — Unreal's {@code BlockAbilityByInputID}; each block is
+     * taken off by one {@link #unblockAbilityByInputId}. The authority's count reaches the owner's client.
+     *
+     * <p>⚠️ Unreal counts in an array sized by its input binding, and blocking an input outside it does nothing; with
+     * no binding step here, every input can be blocked.
+     */
+    public void blockAbilityByInputId(int inputId) {
+        if (inputId < 0) {
+            return;
+        }
+        blockedInputs.merge(inputId, 1, Integer::sum);
+        markStateDirty();
+    }
+
+    /** Takes one block off {@code inputId} — Unreal's {@code UnBlockAbilityByInputID}. */
+    public void unblockAbilityByInputId(int inputId) {
+        Integer count = blockedInputs.get(inputId);
+        if (count == null) {
+            return;
+        }
+        if (count <= 1) {
+            blockedInputs.remove(inputId);
+        } else {
+            blockedInputs.put(inputId, count - 1);
+        }
+        markStateDirty();
+    }
+
+    /** Unreal's {@code IsAbilityInputBlocked}. */
+    public boolean isAbilityInputBlocked(int inputId) {
+        return blockedInputs.getOrDefault(inputId, 0) > 0;
+    }
+
+    private void writeBlockedInputs(ESStateOut out) {
+        out.varInt(blockedInputs.size());
+        blockedInputs.forEach((input, count) -> {
+            out.varInt(input);
+            out.varInt(count);
+        });
+    }
+
+    private void readBlockedInputs(ESStateIn in) {
+        blockedInputs.clear();
+        int count = in.varInt();
+        for (int i = 0; i < count; i++) {
+            int input = in.varInt();
+            int blocks = in.varInt();
+            if (input >= 0 && blocks > 0) {
+                blockedInputs.put(input, blocks);
+            }
+        }
+    }
+
+    /**
+     * The world's time in seconds — Unreal's {@code GetWorld()->GetTimeSeconds()}, in whole game ticks: what a wait
+     * on the player times itself by, each side by its own.
+     */
+    public double worldTimeSeconds() {
+        return gameTick() * 0.05;
+    }
+
     // -- the target actors this body's abilities have up (doc 41 §17.10 H) --
 
     private final List<GameplayAbilityTargetActor> spawnedTargetActors = new ArrayList<>(0);
@@ -3337,6 +3584,11 @@ public class AbilitySystemComponent extends ESComponent
                                 key(args[3], false)))
                 .server(SERVER_CANCEL_ABILITY, RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.BOOL),
                         (self, args, call) -> self.serverCancelAbility((Integer) args[0], key(args[1], args[2])))
+                // Unreal's ServerSetInputPressed / Released: reliable, and only for an ability that asks for them
+                .server(SERVER_SET_INPUT_PRESSED, RpcArgs.of(RpcArgTypes.INT),
+                        (self, args, call) -> self.serverSetInputPressed((Integer) args[0]))
+                .server(SERVER_SET_INPUT_RELEASED, RpcArgs.of(RpcArgTypes.INT),
+                        (self, args, call) -> self.serverSetInputReleased((Integer) args[0]))
                 .client(CLIENT_END_ABILITY, RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.BOOL),
                         (self, args, call) -> self.remoteEndOrCancelAbility((Integer) args[0], key(args[1], args[2]), false))
                 .client(CLIENT_CANCEL_ABILITY, RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.BOOL),
@@ -3408,6 +3660,9 @@ public class AbilitySystemComponent extends ESComponent
                 // and under Mixed: COND_OwnerOnly
                 .custom("ownerEffects", ESStateField.OWNER, AbilitySystemComponent::writeOwnerEffects,
                         AbilitySystemComponent::readOwnerEffects)
+                // Unreal's BlockedAbilityBindings, COND_OwnerOnly (AbilitySystemComponent.cpp:1868-1869)
+                .custom("blockedInputs", ESStateField.OWNER, AbilitySystemComponent::writeBlockedInputs,
+                        AbilitySystemComponent::readBlockedInputs)
                 // ⚠️⚠️ LAST, as Unreal's ReplicatedPredictionKeyMap is ("must come last so that other
                 // replicated state is applied before the key is caught up"): an acknowledgement read
                 // before the state it covers would drop a prediction a tick before the answer to it
@@ -3425,6 +3680,8 @@ public class AbilitySystemComponent extends ESComponent
             out.varInt(spec.handle());
             out.utf(spec.def().id());
             out.varInt(spec.level());
+            // Unreal's InputID rides with the spec; InputPressed is each side's own
+            out.varInt(spec.inputId() + 1);
         }
     }
 
@@ -3449,8 +3706,9 @@ public class AbilitySystemComponent extends ESComponent
             int handle = in.varInt();
             String id = in.utf();
             int level = in.varInt();
+            int inputId = in.varInt() - 1;
             AbilitySpec existing = ability(handle);
-            if (existing != null && existing.def().id().equals(id)) {
+            if (existing != null && existing.def().id().equals(id) && existing.inputId() == inputId) {
                 existing.setLevel(level);
                 next.add(existing);
                 continue;
@@ -3461,7 +3719,7 @@ public class AbilitySystemComponent extends ESComponent
                         "the server granted '{}', which this client has no ability called — it cannot run here", id);
                 continue;
             }
-            AbilitySpec spec = new AbilitySpec(handle, def, level);
+            AbilitySpec spec = new AbilitySpec(handle, def, level, inputId);
             next.add(spec);
             added.add(spec);
         }

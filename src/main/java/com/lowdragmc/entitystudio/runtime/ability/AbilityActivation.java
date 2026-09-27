@@ -245,6 +245,14 @@ public final class AbilityActivation implements LatentHost {
     }
 
     /**
+     * Whether this is the server's run of a body a player steers from their client — Unreal's
+     * {@code IsForRemoteClient} ({@code GameplayAbility.cpp:1961-1976}): what the player does arrives from there.
+     */
+    public boolean isForRemoteClient() {
+        return system.isAuthority() && !system.isLocallyControlled();
+    }
+
+    /**
      * <b>The key a montage this run plays is filed under</b> — the same number on both copies, which is
      * what lets the owner's client recognise the server's record of a play as the one it already made
      * ({@code MontageReplication}) and the server match the travel the client sends for it.
@@ -526,6 +534,20 @@ public final class AbilityActivation implements LatentHost {
     /** And stopped — Unreal's {@code OnWaitingForConfirmInputEnd}. */
     public void onWaitingForConfirmInputEnd() {
         body.onWaitingForConfirmInputEnd(this);
+    }
+
+    /** The grant's input was pressed while this runs — Unreal's instance {@code InputPressed}. */
+    void inputPressed() {
+        if (!ended) {
+            body.onInputPressed(this);
+        }
+    }
+
+    /** And released — Unreal's instance {@code InputReleased}. */
+    void inputReleased() {
+        if (!ended) {
+            body.onInputReleased(this);
+        }
     }
 
     /** Ends the task {@code node} started, if it is still running. What a task calls when it fires. */

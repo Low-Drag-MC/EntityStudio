@@ -293,7 +293,7 @@ public final class GasExample {
                 GameplayTagContainer.parse(CASTING_TAG),
                 new GameplayTagContainer(), new GameplayTagContainer(), "", "")
                 .withNet(new AbilityNetSettings(NetExecutionPolicy.LOCAL_PREDICTED, NetSecurityPolicy.CLIENT_OR_SERVER,
-                        false, false));
+                        false, false, false));
     }
 
     /**

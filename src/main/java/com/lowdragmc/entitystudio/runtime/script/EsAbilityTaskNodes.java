@@ -15,6 +15,8 @@ import com.lowdragmc.entitystudio.runtime.ability.target.TargetActorClasses;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitCancelTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitConfirmCancelTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitConfirmTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitInputPressTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitInputReleaseTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
@@ -635,6 +637,65 @@ public final class EsAbilityTaskNodes {
             var run = EsAbilityTasks.activationOf(ctx);
             EsAbilityTasks.await(ctx, "Wait Cancel", resumer -> run == null ? null
                     : new WaitCancelTask(run, () -> resumer.fire("onCancel", null)));
+        }
+    }
+
+    /**
+     * <b>Wait Input Press</b> — Unreal's {@code WaitInputPress} ({@link WaitInputPressTask}): the input this grant
+     * answers to going down. The owner's client hears its own press and tells the server; the server's run of a
+     * player's body waits for that.
+     */
+    @NodeAttribute(name = "es_task_wait_input_press", group = GROUP, graphTypes = EsAbilityGraph.class)
+    public static class WaitInputPress extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        /** Fire at once if the input is already held — Unreal's {@code bTestAlreadyPressed}. */
+        @InputPort
+        public boolean testAlreadyPressed;
+        @ExecOutputPort
+        public ExecutionFlow onPress;
+        /** How long it waited, in seconds, by this side's own clock. */
+        @OutputPort
+        public float timeWaited;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            if (EsAbilityTasks.resumed(ctx, "timeWaited")) {
+                return;
+            }
+            var run = EsAbilityTasks.activationOf(ctx);
+            boolean test = Boolean.TRUE.equals(ctx.getInput("testAlreadyPressed", Boolean.class, false));
+            EsAbilityTasks.await(ctx, "Wait Input Press", resumer -> run == null ? null
+                    : new WaitInputPressTask(run, test, waited -> resumer.fire("onPress", (float) waited)));
+        }
+    }
+
+    /**
+     * <b>Wait Input Release</b> — Unreal's {@code WaitInputRelease} ({@link WaitInputReleaseTask}): the input this
+     * grant answers to coming up — what a charge-and-release attack waits on.
+     */
+    @NodeAttribute(name = "es_task_wait_input_release", group = GROUP, graphTypes = EsAbilityGraph.class)
+    public static class WaitInputRelease extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        /** Fire at once if the input is not held — Unreal's {@code bTestAlreadyReleased}. */
+        @InputPort
+        public boolean testAlreadyReleased;
+        @ExecOutputPort
+        public ExecutionFlow onRelease;
+        /** Seconds since the wait began — Unreal's {@code TimeHeld}, which is that too. */
+        @OutputPort
+        public float timeHeld;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            if (EsAbilityTasks.resumed(ctx, "timeHeld")) {
+                return;
+            }
+            var run = EsAbilityTasks.activationOf(ctx);
+            boolean test = Boolean.TRUE.equals(ctx.getInput("testAlreadyReleased", Boolean.class, false));
+            EsAbilityTasks.await(ctx, "Wait Input Release", resumer -> run == null ? null
+                    : new WaitInputReleaseTask(run, test, held -> resumer.fire("onRelease", (float) held)));
         }
     }
 

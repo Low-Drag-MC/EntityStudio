@@ -1,0 +1,240 @@
+package com.lowdragmc.entitystudio.test.gametest;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.ability.AbilityDef;
+import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
+import com.lowdragmc.entitystudio.core.ability.PredictionKey;
+import com.lowdragmc.entitystudio.core.ability.PredictionKeyDelegates;
+import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
+import com.lowdragmc.entitystudio.runtime.ability.GameplayAbility;
+import com.lowdragmc.entitystudio.runtime.ability.GenericReplicatedEvent;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitInputPressTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitInputReleaseTask;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.test.gametest.AbilityCopies.Copy;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.vehicle.Boat;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.loaded;
+import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.tell;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
+/**
+ * <b>The input a grant answers to</b> — Unreal's {@code InputID}: a press starts what is not running and tells what
+ * is, the confirm input goes to what waits on it, a block stops an input starting anything, and the input tasks
+ * wait for it — on the owner's client for its own press, on the server for the client's word.
+ */
+@GameTestHolder(EntityStudio.MODID)
+public class AbilityInputGameTest {
+
+    private static final String BATCH = "ability_input";
+    private static final String CHARGE = "estest:input_charge";
+    private static final AtomicInteger PRESSES = new AtomicInteger();
+    private static final AtomicInteger RELEASES = new AtomicInteger();
+
+    private AbilityInputGameTest() {
+    }
+
+    /** An ability that runs until ended and counts what its input hooks hear. */
+    private static AbilityDef charge() {
+        PRESSES.set(0);
+        RELEASES.set(0);
+        return GameplayAbilities.define(CHARGE, AbilitySettings.NONE, () -> new GameplayAbility() {
+            @Override
+            public void onActivate(AbilityActivation run) {
+            }
+
+            @Override
+            public void onInputPressed(AbilityActivation run) {
+                PRESSES.incrementAndGet();
+            }
+
+            @Override
+            public void onInputReleased(AbilityActivation run) {
+                RELEASES.incrementAndGet();
+            }
+        });
+    }
+
+    /**
+     * ⭐ <b>A press starts every grant answering to it, and tells the ones running</b> — Unreal's
+     * {@code AbilityLocalInputPressed}; a release tells them and never starts anything.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aPressStartsWhatAnswersToItAndTellsWhatRuns(GameTestHelper helper) {
+        AbilityDef def = charge();
+        AbilitySystemComponent body = loaded(new AbilitySystemComponent());
+        int first = body.grantAbility(def, 1, 3);
+        int second = body.grantAbility(def, 1, 3);
+        int other = body.grantAbility(def, 1, 4);
+
+        body.abilityLocalInputPressed(3);
+        assertTrue(helper, "both grants on the input started", body.ability(first).isActive()
+                && body.ability(second).isActive());
+        assertTrue(helper, "the one on another input did not", !body.ability(other).isActive());
+        assertTrue(helper, "and the input is held", body.ability(first).isInputPressed());
+        assertEq(helper, "starting is not a press they hear", 0, PRESSES.get());
+
+        body.abilityLocalInputPressed(3);
+        assertEq(helper, "running, each hears the press", 2, PRESSES.get());
+        body.abilityLocalInputReleased(3);
+        assertEq(helper, "and the release", 2, RELEASES.get());
+        assertTrue(helper, "which lets go of the input", !body.ability(first).isInputPressed());
+
+        body.endAbility(first);
+        body.endAbility(second);
+        body.abilityLocalInputReleased(3);
+        assertTrue(helper, "a release starts nothing", !body.ability(first).isActive());
+        assertEq(helper, "and tells nothing that is not running", 2, RELEASES.get());
+        helper.succeed();
+    }
+
+    /**
+     * <b>The confirm input goes to what waits on a confirm</b> — Unreal's {@code GenericConfirmInputID}: while
+     * something listens it is the confirm, and nothing on that input starts; while nothing does it is an input.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void theConfirmInputGoesToWhatWaitsOnIt(GameTestHelper helper) {
+        AbilityDef def = charge();
+        AbilitySystemComponent body = loaded(new AbilitySystemComponent());
+        int handle = body.grantAbility(def, 1, 7);
+        body.setGenericConfirmInputId(7);
+        AtomicInteger confirmed = new AtomicInteger();
+        body.addGenericLocalConfirmCallback(confirmed::incrementAndGet);
+
+        body.abilityLocalInputPressed(7);
+        assertEq(helper, "the waiting confirm heard it", 1, confirmed.get());
+        assertTrue(helper, "and the grant on that input did not start", !body.ability(handle).isActive());
+        body.abilityLocalInputPressed(7);
+        assertTrue(helper, "with nothing waiting it is an ordinary input", body.ability(handle).isActive());
+        helper.succeed();
+    }
+
+    /**
+     * <b>A blocked input starts nothing, and still reaches what runs</b> — Unreal checks the block where an
+     * activation is asked for ({@code GameplayAbility.cpp:538-547}), not where the press arrives. The owner's
+     * client is told the blocks, and each grant's input.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aBlockedInputStartsNothingButStillReachesWhatRuns(GameTestHelper helper) {
+        AbilityDef def = charge();
+        AbilitySystemComponent server = loaded(new AbilitySystemComponent());
+        Copy owner = loaded(new Copy(true));
+        int running = server.grantAbility(def, 1, 3);
+        int idle = server.grantAbility(def, 1, 3);
+        assertTrue(helper, "one is running before the block", server.tryActivateAbility(running));
+
+        server.blockAbilityByInputId(3);
+        server.blockAbilityByInputId(3);
+        server.abilityLocalInputPressed(3);
+        assertTrue(helper, "the blocked input starts nothing", !server.ability(idle).isActive());
+        assertEq(helper, "and says why", "its input is blocked", server.whyNotActivate(idle));
+        assertEq(helper, "but the running one still heard the press", 1, PRESSES.get());
+
+        tell(server, owner);
+        assertTrue(helper, "the owner is told the block", owner.isAbilityInputBlocked(3));
+        assertEq(helper, "and each grant's input", 2, owner.abilitiesWithInputId(3).size());
+
+        server.unblockAbilityByInputId(3);
+        assertTrue(helper, "one block of two taken off still blocks", server.isAbilityInputBlocked(3));
+        server.unblockAbilityByInputId(3);
+        tell(server, owner);
+        assertTrue(helper, "both off, it is free", !server.isAbilityInputBlocked(3) && !owner.isAbilityInputBlocked(3));
+        server.abilityLocalInputPressed(3);
+        assertTrue(helper, "and starts what answers to it", server.ability(idle).isActive());
+        helper.succeed();
+    }
+
+    /**
+     * <b>The input tasks, where the input is</b> — a body steered here hears its own presses: Wait Input Release
+     * fires on the release, Wait Input Press with the test fires at once while held, and without it waits for the
+     * next press.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void theInputTasksHearThePressesWhereTheInputIs(GameTestHelper helper) {
+        AbilityDef def = charge();
+        AbilitySystemComponent body = loaded(new AbilitySystemComponent());
+        int handle = body.grantAbility(def, 1, 2);
+        body.abilityLocalInputPressed(2);
+        AbilityActivation run = body.activation(handle);
+        AtomicInteger heard = new AtomicInteger();
+
+        run.beginTask(UUID.randomUUID(), new WaitInputReleaseTask(run, true, held -> heard.addAndGet(1)));
+        assertEq(helper, "held, a release test does not fire", 0, heard.get());
+        run.beginTask(UUID.randomUUID(), new WaitInputPressTask(run, true, waited -> heard.addAndGet(10)));
+        assertEq(helper, "held, a press test fires at once", 10, heard.get());
+        run.beginTask(UUID.randomUUID(), new WaitInputPressTask(run, false, waited -> heard.addAndGet(100)));
+        assertEq(helper, "without the test it waits", 10, heard.get());
+
+        body.abilityLocalInputReleased(2);
+        assertEq(helper, "the release reaches its wait", 11, heard.get());
+        body.abilityLocalInputPressed(2);
+        assertEq(helper, "and the next press its own", 111, heard.get());
+        body.abilityLocalInputPressed(2);
+        assertEq(helper, "each wait fires once", 111, heard.get());
+        helper.succeed();
+    }
+
+    /**
+     * <b>The server's run of a player's body waits for the client's word</b> — Unreal's {@code IsForRemoteClient}
+     * branch: a press sent before the wait began is waiting for it, one sent after resumes it, and until then the
+     * run is waiting on the player.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void theServerWaitsForTheClientsWord(GameTestHelper helper) {
+        AbilityDef def = charge();
+        Boat boat = helper.spawn(EntityType.BOAT, new BlockPos(2, 2, 2));
+        var instance = MoverPrefabs.giveBody(boat, () -> {
+            ESObject root = new ESObject("input_body");
+            root.addComponent(new AbilitySystemComponent());
+            return root;
+        });
+        assertTrue(helper, "the boat's tree built", instance != null);
+        AbilitySystemComponent system = instance.root().getComponent(AbilitySystemComponent.class);
+        ServerPlayer driver = helper.makeMockServerPlayerInLevel();
+        try {
+            assertTrue(helper, "the player got aboard", driver.startRiding(boat, true));
+            int handle = system.grantAbility(def, 1, 5);
+            PredictionKey key = new PredictionKey(70_000, 0, false);
+            system.serverTryActivateAbility(handle, false, key, null);
+            AbilityActivation run = system.activation(handle);
+            assertTrue(helper, "the client's activation runs here", run != null && run.isForRemoteClient());
+            assertTrue(helper, "and its input counts as held", system.ability(handle).isInputPressed());
+
+            AtomicInteger heard = new AtomicInteger();
+            system.serverSetReplicatedEvent(GenericReplicatedEvent.INPUT_RELEASED, handle, key, PredictionKey.NONE);
+            WaitInputReleaseTask early = new WaitInputReleaseTask(run, false, held -> heard.addAndGet(1));
+            run.beginTask(UUID.randomUUID(), early);
+            assertEq(helper, "a release that came before the wait is waiting for it", 1, heard.get());
+
+            WaitInputPressTask late = new WaitInputPressTask(run, false, waited -> heard.addAndGet(10));
+            run.beginTask(UUID.randomUUID(), late);
+            assertTrue(helper, "a press not yet come is waited on the player for", late.isWaitingOnRemotePlayerData());
+            system.serverSetReplicatedEvent(GenericReplicatedEvent.INPUT_PRESSED, handle, key, PredictionKey.NONE);
+            assertEq(helper, "and resumes it when it comes", 11, heard.get());
+            assertTrue(helper, "no longer waiting", !late.isWaitingOnRemotePlayerData());
+        } finally {
+            PredictionKeyDelegates.clear();
+            driver.stopRiding();
+            helper.getLevel().getServer().getPlayerList().remove(driver);
+            boat.discard();
+        }
+        helper.succeed();
+    }
+}

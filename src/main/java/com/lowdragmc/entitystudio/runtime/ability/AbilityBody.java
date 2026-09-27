@@ -77,6 +77,14 @@ public interface AbilityBody {
     default void onWaitingForConfirmInputEnd(AbilityActivation run) {
     }
 
+    /** Its input was pressed while it runs — see {@link GameplayAbility#onInputPressed}. */
+    default void onInputPressed(AbilityActivation run) {
+    }
+
+    /** And released. */
+    default void onInputReleased(AbilityActivation run) {
+    }
+
     /**
      * Delivers a custom script event, called by name, to this ability's own handler.
      *

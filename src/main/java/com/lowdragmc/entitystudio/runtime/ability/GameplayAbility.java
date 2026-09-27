@@ -76,6 +76,19 @@ public interface GameplayAbility {
     }
 
     /**
+     * The input this grant answers to was pressed while it runs — Unreal's {@code InputPressed}
+     * ({@code GameplayAbility.h:372-376}). Always on the owner's client; on the server only when the ability
+     * replicates its input directly ({@link com.lowdragmc.entitystudio.core.ability.AbilityNetSettings#replicateInputDirectly}).
+     * A graph ability waits for it with {@code Wait Input Press} instead, as a Blueprint does.
+     */
+    default void onInputPressed(AbilityActivation run) {
+    }
+
+    /** And released — Unreal's {@code InputReleased}. */
+    default void onInputReleased(AbilityActivation run) {
+    }
+
+    /**
      * A custom script event called on this run by name — {@code run.callCustomScriptEvent(name, args)}, a
      * {@code Call Custom Script Event} or a timer set by event — which a graph ability answers with its
      * {@code Custom Script Event} entry of that name. The arguments are by parameter name.

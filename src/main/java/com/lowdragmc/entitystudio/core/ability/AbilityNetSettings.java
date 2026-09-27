@@ -11,14 +11,20 @@ package com.lowdragmc.entitystudio.core.ability;
  * @param serverRespectsRemoteAbilityCancellation whether the server's run ends when the client's does
  * @param retriggerInstancedAbility              whether starting it while it runs restarts it,
  *                                               rather than being refused
+ * @param replicateInputDirectly                 whether the client tells the server of every press and release
+ *                                               of its input while it runs — Unreal's {@code bReplicateInputDirectly}
+ *                                               ({@code GameplayAbility.h:478-480}), off by default: a reliable call
+ *                                               per press, which only reaches the ability's own input hooks.
+ *                                               {@code Wait Input Press} and {@code Wait Input Release} send what
+ *                                               they wait for themselves
  */
 public record AbilityNetSettings(NetExecutionPolicy executionPolicy, NetSecurityPolicy securityPolicy,
                                  boolean serverRespectsRemoteAbilityCancellation,
-                                 boolean retriggerInstancedAbility) {
+                                 boolean retriggerInstancedAbility, boolean replicateInputDirectly) {
 
     /** Unreal's: predicted locally, nothing refused, the server's run ends with the client's, no retrigger. */
     public static final AbilityNetSettings DEFAULT = new AbilityNetSettings(
-            NetExecutionPolicy.LOCAL_PREDICTED, NetSecurityPolicy.CLIENT_OR_SERVER, true, false);
+            NetExecutionPolicy.LOCAL_PREDICTED, NetSecurityPolicy.CLIENT_OR_SERVER, true, false, false);
 
     public AbilityNetSettings {
         executionPolicy = executionPolicy == null ? NetExecutionPolicy.LOCAL_PREDICTED : executionPolicy;
@@ -28,7 +34,13 @@ public record AbilityNetSettings(NetExecutionPolicy executionPolicy, NetSecurity
     /** These settings, running where {@code policy} says. */
     public AbilityNetSettings withExecutionPolicy(NetExecutionPolicy policy) {
         return new AbilityNetSettings(policy, securityPolicy, serverRespectsRemoteAbilityCancellation,
-                retriggerInstancedAbility);
+                retriggerInstancedAbility, replicateInputDirectly);
+    }
+
+    /** These settings, telling the server of every press and release as {@code replicate} says. */
+    public AbilityNetSettings withReplicateInputDirectly(boolean replicate) {
+        return new AbilityNetSettings(executionPolicy, securityPolicy, serverRespectsRemoteAbilityCancellation,
+                retriggerInstancedAbility, replicate);
     }
 
     /** Whether the ending or cancelling of a run is told to the other side — Unreal's rule in {@code ReplicateEndOrCancelAbility}. */

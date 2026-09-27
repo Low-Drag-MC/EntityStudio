@@ -48,6 +48,16 @@ public final class JavaAbilityBody implements AbilityBody {
         ability.onWaitingForConfirmInputEnd(run);
     }
 
+    @Override
+    public void onInputPressed(AbilityActivation run) {
+        ability.onInputPressed(run);
+    }
+
+    @Override
+    public void onInputReleased(AbilityActivation run) {
+        ability.onInputReleased(run);
+    }
+
     /**
      * ⚠️ Unlike the graph, this cannot answer "no such event" without calling — {@code onCustomScriptEvent}
      * <i>is</i> the lookup — so an activation that has ended reports "not handled" rather than
