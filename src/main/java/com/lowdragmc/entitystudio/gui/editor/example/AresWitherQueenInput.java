@@ -25,8 +25,10 @@ import com.lowdragmc.entitystudio.runtime.input.triggers.TapTrigger;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsEffectNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsTagNodes;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterEqualNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.flow.SelectNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.AbsNode;
@@ -60,16 +62,22 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  *   left ctrl     sprint, and the modifier that picks the sprint row
  *   left shift    the modifier that picks the crouch row — she never crouches
  *   left alt      dodge, whichever way the move keys point (back with none held)
- *   right mouse   block, for as long as it is held
+ *   right mouse   block, for as long as it is held — and up again after anything that cut it
  * </pre>
  *
  * <h2>A row of the table is an input action</h2>
  *
- * <p>Twelve of them, each a key with a Tap or a Hold trigger, the modifier rows Chorded on the built-in
- * Sprint or Sneak — Unreal's Enhanced Input, which is where "hold sprint and tap attack" is decided in
- * that engine too. The script does nothing but pass each one on as its Gameplay Event; which ability
- * that starts is the abilities' business ({@link AresMoves}). So the server never needs to know which
+ * <p>Ten of them, each a key with a Tap or a Hold trigger, the modifier rows Chorded on a modifier
+ * action — Unreal's Enhanced Input, which is where "hold sprint and tap attack" is decided in that
+ * engine too. The script does nothing but pass each one on as its Gameplay Event; which ability that
+ * starts is the abilities' business ({@link AresMoves}). So the server never needs to know which
  * modifiers were held: the event it is sent already says which row it was.
+ *
+ * <p>⚠️ <b>The modifiers are the physical keys</b>, not the built-in Sprint and Sneak, which read
+ * vanilla's {@code key.sprint} and {@code key.sneak} — and with vanilla's Sprint or Sneak set to
+ * Toggle, those say "held" from one press to the next. Every tap after one press of ctrl would have
+ * been the dash. Sprinting itself still goes through the built-in action, so the player's toggle
+ * still toggles it.
  *
  * <p>⚠️ Tap and Hold <b>share their threshold</b> ({@value #HOLD_SECONDS} s), so every press is exactly
  * one of them: let go before it and it was a tap, hold to it and it is a hold. A tap therefore fires
@@ -96,12 +104,17 @@ public final class AresWitherQueenInput {
     public static final String SKILL_KEY = "key.keyboard.g";
     public static final String DODGE_KEY = "key.keyboard.left.alt";
     public static final String BLOCK_KEY = "key.mouse.right";
+    /** The sprint row's modifier — vanilla's default sprint key, read as the key itself. */
+    public static final String SPRINT_MODIFIER_KEY = "key.keyboard.left.control";
+    /** The crouch row's — vanilla's default sneak key, likewise. */
+    public static final String CROUCH_MODIFIER_KEY = "key.keyboard.left.shift";
 
     /** Where a tap ends and a hold begins. */
     public static final float HOLD_SECONDS = 0.3f;
 
     /** What {@link #build} wrote. */
     public record Built(String contextRef, String scriptRef, Map<String, String> actions,
+                        String sprintModifier, String crouchModifier,
                         String dodgeAction, String blockAction) {
     }
 
@@ -117,13 +130,15 @@ public final class AresWitherQueenInput {
                 actions.put(event, action(prefix + actionName(event)));
             }
         }
+        String sprinting = action(prefix + "SprintModifier");
+        String crouching = action(prefix + "CrouchModifier");
         String dodge = action(prefix + "Dodge");
         String block = action(prefix + "Block");
 
-        InputContextDef context = controls(actions, dodge, block);
+        InputContextDef context = controls(actions, sprinting, crouching, dodge, block);
         String contextRef = writeAsset(InputContextResource.INSTANCE, prefix + "Controls", context);
         String scriptRef = writeAsset(ScriptResource.INSTANCE, prefix + "Input", script(actions, dodge, block));
-        return new Built(contextRef, scriptRef, actions, dodge, block);
+        return new Built(contextRef, scriptRef, actions, sprinting, crouching, dodge, block);
     }
 
     /** {@code event.ares.attack.sprint_tap} → {@code AttackSprintTap}. */
@@ -142,32 +157,34 @@ public final class AresWitherQueenInput {
 
     // ---- the context ----
 
-    private static InputContextDef controls(Map<String, String> actions, String dodge, String block) {
-        // a copy of the built-in controls, keeping the walk, the jump, and the two modifiers: sprint is
-        // still her sprint, and sneak is kept only as the key the crouch row is chorded on — nothing
-        // sets the sneak flag, so she never crouches (she has no crouch to play)
+    private static InputContextDef controls(Map<String, String> actions, String sprinting, String crouching,
+                                            String dodge, String block) {
+        // a copy of the built-in controls, keeping the walk, the jump and the sprint — sneak is not
+        // kept: nothing here would set its flag (she has no crouch to play), and the crouch row's
+        // modifier is its own action on the key itself (see the class javadoc)
         InputContextDef context = InputCodecs.readContext(InputCodecs.writeContext(
                 BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS)));
         context.bindings().removeIf(binding -> !BuiltinInputs.MOVE.equals(binding.actionId())
                 && !BuiltinInputs.JUMP.equals(binding.actionId())
-                && !BuiltinInputs.SPRINT.equals(binding.actionId())
-                && !BuiltinInputs.SNEAK.equals(binding.actionId()));
+                && !BuiltinInputs.SPRINT.equals(binding.actionId()));
         context.perspective(PerspectiveFilter.THIRD_PERSON);
         context.bind(new InputBinding(KeySpec.axis(KeyCatalogue.MOUSE_X),
                 new InputMappingDef(BuiltinInputs.LOOK)));
         context.bind(new InputBinding(KeySpec.axis(KeyCatalogue.MOUSE_Y),
                 new InputMappingDef(BuiltinInputs.LOOK).modifier(InputExample.swizzleForLook())));
+        context.bind(new InputBinding(KeySpec.raw(SPRINT_MODIFIER_KEY), new InputMappingDef(sprinting)));
+        context.bind(new InputBinding(KeySpec.raw(CROUCH_MODIFIER_KEY), new InputMappingDef(crouching)));
 
         bindKey(context, ATTACK_KEY, List.of(
-                new Mapping(actions.get(AresMoves.SPRINT_ATTACK_TAP), tap(), BuiltinInputs.SPRINT),
-                new Mapping(actions.get(AresMoves.SPRINT_ATTACK_HOLD), hold(), BuiltinInputs.SPRINT),
-                new Mapping(actions.get(AresMoves.CROUCH_ATTACK_TAP), tap(), BuiltinInputs.SNEAK),
-                new Mapping(actions.get(AresMoves.CROUCH_ATTACK_HOLD), hold(), BuiltinInputs.SNEAK),
+                new Mapping(actions.get(AresMoves.SPRINT_ATTACK_TAP), tap(), sprinting),
+                new Mapping(actions.get(AresMoves.SPRINT_ATTACK_HOLD), hold(), sprinting),
+                new Mapping(actions.get(AresMoves.CROUCH_ATTACK_TAP), tap(), crouching),
+                new Mapping(actions.get(AresMoves.CROUCH_ATTACK_HOLD), hold(), crouching),
                 new Mapping(actions.get(AresMoves.ATTACK_TAP), tap(), null),
                 new Mapping(actions.get(AresMoves.ATTACK_HOLD), hold(), null)));
         bindKey(context, SKILL_KEY, List.of(
-                new Mapping(actions.get(AresMoves.SPRINT_SKILL_TAP), tap(), BuiltinInputs.SPRINT),
-                new Mapping(actions.get(AresMoves.CROUCH_SKILL_TAP), tap(), BuiltinInputs.SNEAK),
+                new Mapping(actions.get(AresMoves.SPRINT_SKILL_TAP), tap(), sprinting),
+                new Mapping(actions.get(AresMoves.CROUCH_SKILL_TAP), tap(), crouching),
                 new Mapping(actions.get(AresMoves.SKILL_TAP), tap(), null),
                 new Mapping(actions.get(AresMoves.SKILL_HOLD), hold(), null)));
         context.bind(new InputBinding(KeySpec.raw(DODGE_KEY), new InputMappingDef(dodge).trigger(new PressedTrigger())));
@@ -229,12 +246,18 @@ public final class AresWitherQueenInput {
      * [Jump] Triggered   ─► Set Movement Input(Jump)
      * [Sprint] Triggered ─► Set Movement Input(Sprint)
      * [Look] Triggered   ─► Add Control Rotation
-     * [row]  Triggered   ─► Send Gameplay Event(row)                     × 11
+     * [row]  Triggered   ─► Send Gameplay Event(row)                     × 10
      * [Dodge] Triggered  ─► Send Gameplay Event(event.ares.dodge, magnitude = which way)
      * [Block] Started    ─► Press Input ID(1);  Completed ─► Release Input ID(1)
+     *         Triggered  ─► Branch(Has Tag(acting)) ─no─► Press Input ID(1)
      * </pre>
      *
      * <p>⚠️ No montage in it, no RPC, no state: everything a move does is its ability's.
+     *
+     * <p>⭐ <b>The block comes back up by itself</b> while the key stays down. A swing or a dodge made
+     * out of it cuts it, as it should; when that is over and nothing is acting, the held key raises a
+     * new block — the key's every frame while held, gated on {@link AresMoves#ACTING} so it presses at
+     * most once per gap.
      */
     private static CompoundTag script(Map<String, String> actions, String dodge, String block) {
         EsScriptGraph graph = new EsScriptGraph();
@@ -274,6 +297,14 @@ public final class AresWitherQueenInput {
         NodeModel lower = addNode(model, EsAbilityNodes.ReleaseInputId.class, new Vector2f(320, y + 140));
         setInputConstant(lower, "inputId", AresMoves.BLOCK_INPUT);
         wire(model, held, "completed", lower, "trigger");
+        NodeModel busy = addNode(model, EsTagNodes.HasTag.class, new Vector2f(320, y + 420));
+        setInputConstant(busy, EsTagNodes.TAG_PIN, AresMoves.ACTING);
+        NodeModel free = addNode(model, BranchNode.class, new Vector2f(560, y + 280));
+        wire(model, held, "triggered", free, "in");
+        wire(model, busy, "has", free, "cond");
+        NodeModel again = addNode(model, EsAbilityNodes.PressInputId.class, new Vector2f(800, y + 280));
+        setInputConstant(again, "inputId", AresMoves.BLOCK_INPUT);
+        wire(model, free, "falseExec", again, "trigger");
 
         return model.serializeNBT(Platform.getFrozenRegistry());
     }

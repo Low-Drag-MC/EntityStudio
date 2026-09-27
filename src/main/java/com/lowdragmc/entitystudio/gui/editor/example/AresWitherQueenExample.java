@@ -93,6 +93,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 import java.io.File;
@@ -214,8 +215,35 @@ public final class AresWitherQueenExample {
     public static final String DODGE = "Dodge";
     public static final String BLOCK = "Block";
 
-    /** The ability graphs' one variable: whether this run still holds {@link AresMoves#QUEUED}. */
+    /**
+     * The ability graphs' variables: whether this run still holds each loose tag it takes — its place
+     * in the queue, its {@code starting} tag, {@link AresMoves#FLYING}, {@link AresMoves#BLOCKING} — so
+     * that On End gives back exactly what is still held, however the run ended.
+     */
     static final String QUEUED_VAR = "queued";
+    static final String STARTING_VAR = "starting";
+    static final String FLYING_VAR = "flying";
+    static final String BLOCKING_VAR = "blocking";
+
+    /**
+     * <b>How a run waits its turn</b>: behind whatever is held under {@code behind}; holding
+     * {@code marker} while it waits, so that what comes after knows it is there; and holding
+     * {@code starting} from the moment it goes until its own committed window has opened — null for
+     * the block, which has none. See {@link AresMoves}, "Who waits for whom".
+     */
+    record Turn(String behind, String marker, @Nullable String starting) {
+    }
+
+    /** A move's: behind everything committed and every waiting reaction, one move waiting at a time. */
+    static Turn moveTurn(AresMoves.Move move) {
+        return new Turn(AresMoves.COMMITTED, AresMoves.QUEUED, move.kind().startingTag());
+    }
+
+    /** The dodge's: behind a skill or a dodge, and ahead of any move that is waiting. */
+    static final Turn DODGE_TURN = new Turn(AresMoves.FIRM_COMMITTED, AresMoves.REACTION_WAITING,
+            AresMoves.startingTag(AresMoves.DODGE_COMMITTED));
+    /** The block's: the dodge's, with no window of its own to open. */
+    static final Turn BLOCK_TURN = new Turn(AresMoves.FIRM_COMMITTED, AresMoves.REACTION_WAITING, null);
 
     /** What {@link #install} wrote. */
     public record Installed(ResourceLocation prefabRef,
@@ -255,7 +283,7 @@ public final class AresWitherQueenExample {
             String montage = writeMoveMontage(prefix, move, clips);
             montages.put(move.name(), montage);
             String ability = writeAbility(prefix + move.name(),
-                    moveGraph(montage, move.committedTag(), AresMoves.COMMITTED, move.flies(), false),
+                    moveGraph(montage, moveTurn(move), move.committedTag(), move.flies(), false),
                     moveSettings(move));
             abilities.put(move.name(), ability);
             rows.add(new AbilitySetDef.Entry(ability, AbilitySpec.NO_INPUT));
@@ -264,7 +292,7 @@ public final class AresWitherQueenExample {
         String dodgeMontage = writeDodgeMontage(prefix, clips);
         montages.put(DODGE, dodgeMontage);
         String dodge = writeAbility(prefix + DODGE,
-                moveGraph(dodgeMontage, AresMoves.DODGE_COMMITTED, AresMoves.SKILL_COMMITTED, false, true),
+                moveGraph(dodgeMontage, DODGE_TURN, AresMoves.DODGE_TRAVEL, false, true),
                 dodgeSettings());
         abilities.put(DODGE, dodge);
         rows.add(new AbilitySetDef.Entry(dodge, AbilitySpec.NO_INPUT));
@@ -291,18 +319,22 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>The file's import facts</b>, which the importer cannot know: authored facing −Z (so not turned
-     * round — seen from behind the shoulder, she shows her back), {@link #FIT_HEIGHT} tall, and her
-     * root's height taken as travel, because half her moves rise off the ground.
+     * <b>The file's import facts, over whatever else an entry says</b> — the ones the importer cannot
+     * know and she cannot do without: authored facing −Z (so not turned round — seen from behind the
+     * shoulder, she shows her back), and her root's travel taken out of the pose, height and all,
+     * because her moves carry her and half of them rise off the ground.
+     *
+     * <p>⚠️ Only those. Her size and everything else stay the author's, as {@code WitheredExample}
+     * leaves them ({@code liftingHeight}); {@link #FIT_HEIGHT} is what an entry this registers starts at.
      */
-    static ImportSettings importSettings() {
-        return ImportSettings.DEFAULT.facingAuthoredForward().withFitHeight(FIT_HEIGHT).withVerticalRootMotion(true);
+    static ImportSettings importSettings(ImportSettings over) {
+        return over.facingAuthoredForward().withRootMotion(true).withVerticalRootMotion(true);
     }
 
     /**
      * The library's entry for {@code file}, registered with {@link #importSettings} if it is not there
      * and corrected to them if it is — {@code SkirtExample.source}'s rule, and for its reason: a model
-     * facing backwards or at the wrong size says nothing, it is simply wrong.
+     * facing backwards, or whose swings leave her standing, says nothing, it is simply wrong.
      *
      * <p>⚠️ Found by <b>file name</b>, not display name — a person may have named the entry anything,
      * and a second entry for the same file would be a second uuid and a second copy of its cache. The
@@ -314,10 +346,11 @@ public final class AresWitherQueenExample {
             if (found == null || !found.fileName().equalsIgnoreCase(file)) {
                 continue;
             }
-            if (found.settings().equals(importSettings())) {
+            ImportSettings wanted = importSettings(found.settings());
+            if (found.settings().equals(wanted)) {
                 return new Registered(entry.getKey(), found);
             }
-            SourceModel corrected = new SourceModel(found.fileName(), found.uuid(), importSettings());
+            SourceModel corrected = new SourceModel(found.fileName(), found.uuid(), wanted);
             SourceCache.ensureParsed(corrected);
             return new Registered(writeAsset(SourceModelResource.INSTANCE, entry.getValue(), corrected), corrected);
         }
@@ -325,7 +358,8 @@ public final class AresWitherQueenExample {
             throw new IllegalStateException("no " + file + " in " + SourceCache.sourcesDir()
                     + " — put it there (or import it in the Resources panel) and try again");
         }
-        SourceModel model = new SourceModel(file, SourceModel.create(file).uuid(), importSettings());
+        SourceModel model = new SourceModel(file, SourceModel.create(file).uuid(),
+                importSettings(ImportSettings.DEFAULT.withFitHeight(FIT_HEIGHT)));
         SourceCache.ensureParsed(model);
         String name = file.substring(0, file.lastIndexOf('.'));
         return new Registered(writeAsset(SourceModelResource.INSTANCE, name, model), model);
@@ -670,7 +704,7 @@ public final class AresWitherQueenExample {
             sections.add(new MontageSection(section, at));
             // one track is enough here: the sections follow one another, and so do their windows
             notifies.add(tagWindow(at, Math.min(AresMoves.DODGE_COMMITTED_UNTIL.get(i), duration),
-                    AresMoves.DODGE_COMMITTED, COMMITTED_TRACK));
+                    AresMoves.DODGE_TRAVEL, COMMITTED_TRACK));
             at += duration;
         }
         Montage montage = new Montage(prefix + DODGE, Montage.DEFAULT_GROUP,
@@ -754,15 +788,11 @@ public final class AresWitherQueenExample {
     private static AbilitySettings moveSettings(AresMoves.Move move) {
         List<String> refuses = new ArrayList<>(List.of(AresMoves.QUEUED, move.committedTag()));
         refuses.addAll(move.refuses());
-        List<String> owned = new ArrayList<>(List.of(AresMoves.ACTING));
-        if (move.flies()) {
-            owned.add(AresMoves.FLYING);
-        }
         return new AbilitySettings(
                 GameplayTagContainer.ofNames(List.of(move.abilityTag())),
                 new GameplayTagRequirements(GameplayTagContainer.ofNames(move.requires()),
                         GameplayTagContainer.ofNames(refuses), null),
-                GameplayTagContainer.ofNames(owned),
+                GameplayTagContainer.ofNames(List.of(AresMoves.ACTING)),
                 null, null, "", "", null,
                 List.of(AbilityTrigger.onEvent(move.event())),
                 net(move.restarts()));
@@ -770,8 +800,12 @@ public final class AresWitherQueenExample {
 
     /**
      * The dodge cuts an attack — its activation cancels every attack ability, waiting or playing — and
-     * waits for a skill ({@link AresMoves#SKILL_COMMITTED}). It is not refused by a waiting move: it is
-     * how a player takes back a press they regret.
+     * waits for a skill or a dodge ({@link AresMoves#FIRM_COMMITTED}). It is not refused by a waiting
+     * move, and goes before it: it is how a player takes back a press they regret, and a skill that was
+     * waiting still comes out, after it.
+     *
+     * <p>Refused under its own committed part ({@link AresMoves#DODGE_COMMITTED}, its window and its
+     * {@code starting} tag both): pressed again then, it would restart on the spot.
      */
     private static AbilitySettings dodgeSettings() {
         return new AbilitySettings(
@@ -785,12 +819,15 @@ public final class AresWitherQueenExample {
                 net(true));
     }
 
-    /** The block cuts an attack as the dodge does, and holds {@link AresMoves#BLOCKING} for as long as it is up. */
+    /**
+     * The block cuts an attack as the dodge does and waits for the same things; {@link AresMoves#BLOCKING}
+     * is its graph's to hold, not an owned tag, so that it is held only while the block is really up.
+     */
     private static AbilitySettings blockSettings() {
         return new AbilitySettings(
                 GameplayTagContainer.ofNames(List.of(AresMoves.BLOCK_ABILITY)),
                 null,
-                GameplayTagContainer.ofNames(List.of(AresMoves.ACTING, AresMoves.BLOCKING)),
+                GameplayTagContainer.ofNames(List.of(AresMoves.ACTING)),
                 GameplayTagContainer.ofNames(List.of(AresMoves.ATTACK_ABILITY)),
                 null, "", "", null, null, net(false));
     }
@@ -807,115 +844,163 @@ public final class AresWitherQueenExample {
      *
      * <pre>
      * Activate ─► Sequence
-     *   ├─► Add Loose Tag(queued) ─► queued = true ─► Wait Tag Removed(committed)
-     *   │     ─► Remove Loose Tag(queued) ─► queued = false ─► Commit ─► [Queue Next Mode(flying)]
+     *   ├─► [Add Loose Tag(flying) ─► Queue Next Mode(flying)] ─► (wait its turn — see waitBehind) ─► Commit
      *   │     ─► Play Montage And Wait ─► On Completed / On Interrupted ─► End Ability
-     *   └─► Wait Tag Added(my committed) ─► Wait Tag Removed(my committed)
+     *   └─► Wait Tag Added(my window) ─► Remove Loose Tag(starting) ─► Wait Tag Removed(my window)
      *         ─► Wait Gameplay Event(move) ─► Branch(my montage playing) ─► End Ability
      * On End ─► Sequence
-     *   ├─► Branch(queued) ─► Remove Loose Tag(queued)
-     *   └─► [Branch(flying count &lt; 2) ─► Queue Next Mode(falling)]
+     *   ├─► Branch(queued) ─► Remove Loose Tag(its marker)
+     *   ├─► Branch(starting) ─► Remove Loose Tag(starting)
+     *   └─► [Branch(flying) ─► Remove Loose Tag(flying) ─► Branch(Has Tag(flying)) ─no─► Queue Next Mode(falling)]
      * </pre>
      *
      * <p>⚠️ <b>End on Completed, not on Blend Out.</b> Ending on the blend-out stops the montage as the
      * ability ends — which counts as cutting it, and a cut montage closes its windows at once — so a
      * heavy's window for the third attack would shut the moment its fade began.
      *
-     * <p>⚠️ <b>The flight is landed by the last flier out</b>: a move that follows a flying one starts
-     * before the first one ends (its play is what interrupts it), so the first one's end sees two
-     * holders of {@link AresMoves#FLYING} and leaves the mode alone.
+     * <p>⚠️ <b>The flight is landed by the last flier out</b>, counted on a loose tag each run takes as
+     * it starts and gives back as it ends. <b>Not on an owned tag</b>, which is what this counted first,
+     * and wrongly on both sides: an ability that ends itself from its own graph hears On End only after
+     * its owned tags are gone (the entry waits behind the run in progress), so every flier saw itself
+     * already gone at a hand-over and landed her under the next one's feet on the server; and the
+     * player's own copy counts an owned tag as the larger of its own and what the server last told it,
+     * so it did not land there. A loose tag is this side's alone, and this run's to give back.
      *
-     * @param waitFor the committed tag this move waits behind — {@link AresMoves#COMMITTED} for a move,
-     *                {@link AresMoves#SKILL_COMMITTED} for the dodge, which cuts attacks instead
-     * @param dodge   whether the section comes from the triggering event's magnitude
+     * <p>⚠️ <b>Taken as it is pressed, not as it plays</b> — the tag and the mode both. A move waiting
+     * to follow a flying one is about to fly, and on the server the one before can end first: the
+     * player's copy hands over before the server's, and its end reaches the server — as Unreal's
+     * {@code ServerEndAbility} does — while the server's copy of the next one still waits. Taken at the
+     * play, that one tick had nobody flying, landed her, and the landing was corrected onto the player.
+     * And both copies ask for the mode where the press is, the one frame they share — at the play each
+     * asks on a frame of its own, and the player's was corrected to the server's a few frames later.
+     *
+     * @param turn   how it waits its turn — see {@link Turn}
+     * @param window the tag of its committed window — the one whose opening lets its {@code starting}
+     *               tag go and whose closing lets moving walk out of the recovery
+     * @param dodge  whether the section comes from the triggering event's magnitude
      */
-    private static CompoundTag moveGraph(String montageRef, String committedTag, String waitFor,
-                                         boolean flies, boolean dodge) {
+    private static CompoundTag moveGraph(String montageRef, Turn turn, String window, boolean flies, boolean dodge) {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        var queued = (VariableDeclarationModelBase) model.createVariable(QUEUED_VAR, Boolean.class, false,
-                VariableKind.LOCAL);
+        Map<String, VariableDeclarationModelBase> flags = flags(model, QUEUED_VAR, STARTING_VAR, FLYING_VAR);
 
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel fork = sequence(model, activate, "next", 240, 0);
+        NodeModel fork = sequence(model, activate, "next", 2, 240, 0);
 
         NodeModel play = InputExample.montageNode(model, EsAbilityTaskNodes.PlayMontageAndWait.class,
-                montageRef, 2640, 0);
-        NodeModel ready = waitBehind(model, fork, waitFor, 480, 0);
+                montageRef, 3120, 0);
+        NodeModel ready;
         if (flies) {
+            NodeModel lift = looseTag(model, EsTagNodes.AddLooseTag.class, AresMoves.FLYING, 480, -240);
+            wire(model, fork, PortIds.out(1), lift, "trigger");
             NodeModel fly = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsMovementNodes.QueueNextMode.class,
-                    new Vector2f(2400, 0));
+                    new Vector2f(960, -240));
             setInputConstant(fly, "mode", MovementModes.FLYING);
-            wire(model, ready, "trueExec", fly, "trigger");
-            wire(model, fly, "next", play, "trigger");
+            wire(model, setFlag(model, lift, FLYING_VAR, true, 720, -240), "next", fly, "trigger");
+            ready = waitBehind(model, fly, "next", turn, flags, 480, 0);
         } else {
-            wire(model, ready, "trueExec", play, "trigger");
+            ready = waitBehind(model, fork, PortIds.out(1), turn, flags, 480, 0);
         }
+        wire(model, ready, "trueExec", play, "trigger");
         if (dodge) {
-            wire(model, dodgeSection(model, 2160, 360), "out", play, "startingSection");
+            wire(model, dodgeSection(model, 3120, 360), "out", play, "startingSection");
         }
         wire(model, play, "onCompleted", addNode(model, EsAbilityGraphNodes.EndSelf.class,
-                new Vector2f(2960, -120)), "trigger");
+                new Vector2f(3920, -120)), "trigger");
         wire(model, play, "onInterrupted", addNode(model, EsAbilityGraphNodes.EndSelf.class,
-                new Vector2f(2960, 120)), "trigger");
+                new Vector2f(3920, 120)), "trigger");
+
+        // Its window opening is what the starting tag was holding the place of
+        NodeModel opened = addNode(model, EsAbilityTaskNodes.WaitTagAdded.class, new Vector2f(480, 600));
+        setInputConstant(opened, EsAbilityTaskNodes.WaitTagAdded.TAG_PIN, window);
+        setInputConstant(opened, "onlyTriggerOnce", true);
+        wire(model, fork, PortIds.out(2), opened, "trigger");
+        NodeModel handed = looseTag(model, EsTagNodes.RemoveLooseTag.class, turn.starting(), 720, 600);
+        wire(model, opened, "added", handed, "trigger");
+        NodeModel unmark = setFlag(model, handed, STARTING_VAR, false, 960, 600);
 
         // Moving walks out of the recovery: the event comes every frame the move keys are held.
         // ⚠️ Armed only once this move's own committed window has OPENED AND CLOSED. Asking "playing and
         // not committed" instead is true for the one frame between the play and its first step, when
         // the window has not opened yet — and a dodge is pressed with a direction held, so it ended
         // itself on that frame, every time
-        NodeModel opened = addNode(model, EsAbilityTaskNodes.WaitTagAdded.class, new Vector2f(480, 600));
-        setInputConstant(opened, EsAbilityTaskNodes.WaitTagAdded.TAG_PIN, committedTag);
-        wire(model, fork, PortIds.out(2), opened, "trigger");
-        NodeModel spent = addNode(model, EsAbilityTaskNodes.WaitTagRemoved.class, new Vector2f(720, 600));
-        setInputConstant(spent, EsAbilityTaskNodes.WaitTagRemoved.TAG_PIN, committedTag);
-        wire(model, opened, "added", spent, "trigger");
-        NodeModel asked = addNode(model, EsAbilityTaskNodes.WaitGameplayEvent.class, new Vector2f(960, 600));
+        NodeModel spent = addNode(model, EsAbilityTaskNodes.WaitTagRemoved.class, new Vector2f(1200, 600));
+        setInputConstant(spent, EsAbilityTaskNodes.WaitTagRemoved.TAG_PIN, window);
+        setInputConstant(spent, "onlyTriggerOnce", true);
+        wire(model, unmark, "next", spent, "trigger");
+        NodeModel asked = addNode(model, EsAbilityTaskNodes.WaitGameplayEvent.class, new Vector2f(1440, 600));
         setInputConstant(asked, EsAbilityTaskNodes.WaitGameplayEvent.TAG_PIN, AresMoves.MOVE);
         setInputConstant(asked, "onlyTriggerOnce", true);
         wire(model, spent, "removed", asked, "trigger");
         NodeModel playing = InputExample.montageNode(model, EsMontageNodes.MontageIsPlaying.class,
-                montageRef, 960, 780);
-        NodeModel walkOut = addNode(model, BranchNode.class, new Vector2f(1200, 600));
+                montageRef, 1440, 780);
+        NodeModel walkOut = addNode(model, BranchNode.class, new Vector2f(1680, 600));
         wire(model, asked, "received", walkOut, "in");
         wire(model, playing, "playing", walkOut, "cond");
         wire(model, walkOut, "trueExec", addNode(model, EsAbilityGraphNodes.EndSelf.class,
-                new Vector2f(1440, 600)), "trigger");
+                new Vector2f(1920, 600)), "trigger");
 
-        onEnd(model, queued, flies, 1200);
+        NodeModel after = sequence(model, addNode(model, EsAbilityGraphNodes.OnEnd.class, new Vector2f(0, 1200)),
+                "next", flies ? 3 : 2, 240, 1200);
+        letGo(model, after, 1, flags.get(QUEUED_VAR), turn.marker(), 480, 1200);
+        letGo(model, after, 2, flags.get(STARTING_VAR), turn.starting(), 480, 1440);
+        if (flies) {
+            NodeModel down = letGo(model, after, 3, flags.get(FLYING_VAR), AresMoves.FLYING, 480, 1680);
+            // the last one out lands her
+            NodeModel stillUp = addNode(model, EsTagNodes.HasTag.class, new Vector2f(960, 1840));
+            setInputConstant(stillUp, EsTagNodes.TAG_PIN, AresMoves.FLYING);
+            NodeModel last = addNode(model, BranchNode.class, new Vector2f(1200, 1680));
+            wire(model, down, "next", last, "in");
+            wire(model, stillUp, "has", last, "cond");
+            NodeModel land = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsMovementNodes.QueueNextMode.class,
+                    new Vector2f(1440, 1680));
+            setInputConstant(land, "mode", MovementModes.FALLING);
+            wire(model, last, "falseExec", land, "trigger");
+        }
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
     /**
-     * <b>The block</b>: up while the key is held, down when it is let go.
+     * <b>The block</b>: up while the key is held; let go, it comes down, and the ability is over.
      *
      * <pre>
      * Activate ─► Sequence
-     *   ├─► (wait behind a skill, as the dodge does) ─► Play Montage And Wait(start → loop …) ─► End
-     *   └─► Wait Input Release ─► Branch(block playing) ─► Jump To Section(end)
+     *   ├─► (wait its turn, as the dodge does) ─► Add Loose Tag(blocking)
+     *   │     ─► Play Montage And Wait(start → loop …, not stopped by the end) ─► End
+     *   └─► Wait Input Release ─► Branch(block playing) ─► Jump To Section(end) ─► End Ability
      *                                             └ no ─► Cancel Ability
+     * On End ─► Branch(queued) ─► Remove Loose Tag(its marker);  Branch(blocking) ─► Remove Loose Tag(blocking)
      * </pre>
      *
      * <p>⭐ Why this one is started by its input id and not by an event: {@code Wait Input Release} is
      * told on the server as well, so the server's copy jumps to the end at the same moment and everybody
      * watching sees her lower it. An event is heard only where it is sent.
+     *
+     * <p>⚠️ <b>Over as it is let go</b>, while its end section plays on — which is why its montage is
+     * not stopped when it ends. Lowering is not blocking, so {@link AresMoves#BLOCKING} goes with it;
+     * nothing is held that a move would wait for; and pressing the key again starts a new block from its
+     * opening — its parry — where an ability still running would only have been told the key went down.
+     * Unreal's {@code AbilityLocalInputPressed} does not start a running spec again either
+     * ({@code AbilitySystemComponent_Abilities.cpp:2793-2844}).
      */
     private static CompoundTag blockGraph(String montageRef) {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        var queued = (VariableDeclarationModelBase) model.createVariable(QUEUED_VAR, Boolean.class, false,
-                VariableKind.LOCAL);
+        Map<String, VariableDeclarationModelBase> flags = flags(model, QUEUED_VAR, BLOCKING_VAR);
 
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel fork = sequence(model, activate, "next", 240, 0);
-        NodeModel ready = waitBehind(model, fork, AresMoves.SKILL_COMMITTED, 480, 0);
+        NodeModel fork = sequence(model, activate, "next", 2, 240, 0);
+        NodeModel ready = waitBehind(model, fork, PortIds.out(1), BLOCK_TURN, flags, 480, 0);
+        NodeModel raise = looseTag(model, EsTagNodes.AddLooseTag.class, AresMoves.BLOCKING, 2880, 0);
+        wire(model, ready, "trueExec", raise, "trigger");
         NodeModel play = InputExample.montageNode(model, EsAbilityTaskNodes.PlayMontageAndWait.class,
-                montageRef, 2400, 0);
-        wire(model, ready, "trueExec", play, "trigger");
+                montageRef, 3360, 0);
+        setInputConstant(play, "stopWhenAbilityEnds", false);
+        wire(model, setFlag(model, raise, BLOCKING_VAR, true, 3120, 0), "next", play, "trigger");
         wire(model, play, "onCompleted", addNode(model, EsAbilityGraphNodes.EndSelf.class,
-                new Vector2f(2720, -120)), "trigger");
+                new Vector2f(3680, -120)), "trigger");
         wire(model, play, "onInterrupted", addNode(model, EsAbilityGraphNodes.EndSelf.class,
-                new Vector2f(2720, 120)), "trigger");
+                new Vector2f(3680, 120)), "trigger");
 
         NodeModel released = addNode(model, EsAbilityTaskNodes.WaitInputRelease.class, new Vector2f(480, 600));
         setInputConstant(released, "testAlreadyReleased", true);
@@ -928,68 +1013,104 @@ public final class AresWitherQueenExample {
                 montageRef, 1040, 560);
         setInputConstant(lower, "section", AresMoves.BLOCK_END);
         wire(model, lowering, "trueExec", lower, "trigger");
+        wire(model, lower, "next", addNode(model, EsAbilityGraphNodes.EndSelf.class,
+                new Vector2f(1320, 560)), "trigger");
         // let go before it was ever raised — still waiting behind a skill: there is nothing to lower
         wire(model, lowering, "falseExec", addNode(model, EsAbilityGraphNodes.CancelSelf.class,
                 new Vector2f(1040, 720)), "trigger");
 
-        onEnd(model, queued, false, 1200);
+        NodeModel after = sequence(model, addNode(model, EsAbilityGraphNodes.OnEnd.class, new Vector2f(0, 1200)),
+                "next", 2, 240, 1200);
+        letGo(model, after, 1, flags.get(QUEUED_VAR), BLOCK_TURN.marker(), 480, 1200);
+        letGo(model, after, 2, flags.get(BLOCKING_VAR), AresMoves.BLOCKING, 480, 1440);
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
     /**
-     * {@code Add Loose Tag(queued) → queued = true → Wait Tag Removed(waitFor) → Remove Loose Tag(queued)
-     * → queued = false → Commit → Branch(committed)} — the returned branch's true side goes on to play,
-     * its false side cancels: a cost or a cooldown that has gone since the press refuses it here.
+     * <b>Waiting its turn</b>, and taking it:
+     *
+     * <pre>
+     * Add Loose Tag(marker) ─► queued = true ─► Wait Tag Removed(behind — keeps listening)
+     *   ─► Branch(queued) ─► Branch(Has Tag(behind)) ─no─► [Add Loose Tag(starting) ─► starting = true]
+     *   ─► Remove Loose Tag(marker) ─► queued = false ─► Commit ─► Branch(committed)
+     * </pre>
+     *
+     * The returned branch's true side goes on to play; its false side cancels — a cost or a cooldown
+     * that has gone since the press refuses it here.
+     *
+     * <p>⚠️ <b>It asks again before it goes, and goes on listening if the answer is no.</b> A removal is
+     * told to every waiter in turn with the count it had when it happened, so with a dodge and a move
+     * both waiting for a skill, the move is told "gone" after the dodge has taken its turn and put its
+     * {@code starting} tag there. Going on that answer, it cut the dodge on its first frame. The wait
+     * keeps listening ({@code Only Trigger Once} off, Unreal's default) and {@code queued} says whether
+     * this run still wants the answer; the next removal that is real lets it go.
+     *
+     * <p>⚠️ <b>Its {@code starting} tag goes on before its marker comes off</b>: the marker is what a
+     * waiting move is behind too, and between the two nothing would be held.
      */
-    private static NodeModel waitBehind(CustomGraphModelImpl model, NodeModel fork, String waitFor, float x, float y) {
-        NodeModel hold = looseTag(model, EsTagNodes.AddLooseTag.class, AresMoves.QUEUED, x, y);
-        wire(model, fork, PortIds.out(1), hold, "trigger");
-        NodeModel mark = setQueued(model, hold, true, x + 240, y);
+    private static NodeModel waitBehind(CustomGraphModelImpl model, NodeModel from, String fromPin, Turn turn,
+                                        Map<String, VariableDeclarationModelBase> flags, float x, float y) {
+        NodeModel hold = looseTag(model, EsTagNodes.AddLooseTag.class, turn.marker(), x, y);
+        wire(model, from, fromPin, hold, "trigger");
+        NodeModel mark = setFlag(model, hold, QUEUED_VAR, true, x + 240, y);
         NodeModel wait = addNode(model, EsAbilityTaskNodes.WaitTagRemoved.class, new Vector2f(x + 480, y));
-        setInputConstant(wait, EsAbilityTaskNodes.WaitTagRemoved.TAG_PIN, waitFor);
+        setInputConstant(wait, EsAbilityTaskNodes.WaitTagRemoved.TAG_PIN, turn.behind());
         wire(model, mark, "next", wait, "trigger");
-        NodeModel release = looseTag(model, EsTagNodes.RemoveLooseTag.class, AresMoves.QUEUED, x + 720, y);
-        wire(model, wait, "removed", release, "trigger");
-        NodeModel unmark = setQueued(model, release, false, x + 960, y);
-        NodeModel commit = addNode(model, EsAbilityGraphNodes.Commit.class, new Vector2f(x + 1200, y));
+        NodeModel waiting = addNode(model, BranchNode.class, new Vector2f(x + 720, y));
+        wire(model, wait, "removed", waiting, "in");
+        model.createWire(port(waiting, "cond", true),
+                model.createVariableNode(flags.get(QUEUED_VAR), new Vector2f(x + 480, y + 160), null, null)
+                        .getOutputPort());
+        NodeModel stillHeld = addNode(model, EsTagNodes.HasTag.class, new Vector2f(x + 720, y + 160));
+        setInputConstant(stillHeld, EsTagNodes.TAG_PIN, turn.behind());
+        NodeModel clear = addNode(model, BranchNode.class, new Vector2f(x + 960, y));
+        wire(model, waiting, "trueExec", clear, "in");
+        wire(model, stillHeld, "has", clear, "cond");
+
+        NodeModel release = looseTag(model, EsTagNodes.RemoveLooseTag.class, turn.marker(), x + 1680, y);
+        if (turn.starting() != null) {
+            NodeModel bridge = looseTag(model, EsTagNodes.AddLooseTag.class, turn.starting(), x + 1200, y);
+            wire(model, clear, "falseExec", bridge, "trigger");
+            wire(model, setFlag(model, bridge, STARTING_VAR, true, x + 1440, y), "next", release, "trigger");
+        } else {
+            wire(model, clear, "falseExec", release, "trigger");
+        }
+        NodeModel unmark = setFlag(model, release, QUEUED_VAR, false, x + 1920, y);
+        NodeModel commit = addNode(model, EsAbilityGraphNodes.Commit.class, new Vector2f(x + 2160, y));
         wire(model, unmark, "next", commit, "trigger");
-        NodeModel paid = addNode(model, BranchNode.class, new Vector2f(x + 1440, y));
+        NodeModel paid = addNode(model, BranchNode.class, new Vector2f(x + 2400, y));
         wire(model, commit, "next", paid, "in");
         wire(model, commit, "committed", paid, "cond");
         wire(model, paid, "falseExec", addNode(model, EsAbilityGraphNodes.CancelSelf.class,
-                new Vector2f(x + 1680, y + 160)), "trigger");
+                new Vector2f(x + 2640, y + 160)), "trigger");
         return paid;
     }
 
     /**
-     * {@code On End}: hand back {@link AresMoves#QUEUED} if the run still held it — cancelled while it
-     * waited — and, for a flier, land unless another flier is still up.
+     * {@code On End}'s share: {@code Branch(flag) → Remove Loose Tag(tag)} off the sequence's
+     * {@code out}th pin — a tag given back only if this run still holds it, however the run ended.
+     *
+     * @return the removal, whose {@code next} runs after it
      */
-    private static void onEnd(CustomGraphModelImpl model, VariableDeclarationModelBase queued,
-                              boolean flies, float y) {
-        NodeModel ended = addNode(model, EsAbilityGraphNodes.OnEnd.class, new Vector2f(0, y));
-        NodeModel after = sequence(model, ended, "next", 240, y);
-        NodeModel stillHeld = addNode(model, BranchNode.class, new Vector2f(480, y));
-        wire(model, after, PortIds.out(1), stillHeld, "in");
-        var held = model.createVariableNode(queued, new Vector2f(240, y + 160), null, null);
-        model.createWire(port(stillHeld, "cond", true), held.getOutputPort());
-        wire(model, stillHeld, "trueExec", looseTag(model, EsTagNodes.RemoveLooseTag.class, AresMoves.QUEUED,
-                720, y), "trigger");
-        if (flies) {
-            NodeModel fliers = addNode(model, EsTagNodes.GetTagCount.class, new Vector2f(240, y + 320));
-            setInputConstant(fliers, EsTagNodes.TAG_PIN, AresMoves.FLYING);
-            NodeModel alone = addNode(model, LessThanNode.class, new Vector2f(480, y + 320));
-            wire(model, fliers, "count", alone, "a");
-            // fewer than two: this run's own is the only one left
-            setInputConstant(alone, "b", 1.5f);
-            NodeModel last = addNode(model, BranchNode.class, new Vector2f(720, y + 240));
-            wire(model, after, PortIds.out(2), last, "in");
-            wire(model, alone, "out", last, "cond");
-            NodeModel land = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsMovementNodes.QueueNextMode.class,
-                    new Vector2f(960, y + 240));
-            setInputConstant(land, "mode", MovementModes.FALLING);
-            wire(model, last, "trueExec", land, "trigger");
+    private static NodeModel letGo(CustomGraphModelImpl model, NodeModel sequence, int out,
+                                   VariableDeclarationModelBase flag, String tag, float x, float y) {
+        NodeModel held = addNode(model, BranchNode.class, new Vector2f(x, y));
+        wire(model, sequence, PortIds.out(out), held, "in");
+        model.createWire(port(held, "cond", true),
+                model.createVariableNode(flag, new Vector2f(x - 240, y + 120), null, null).getOutputPort());
+        NodeModel remove = looseTag(model, EsTagNodes.RemoveLooseTag.class, tag, x + 240, y);
+        wire(model, held, "trueExec", remove, "trigger");
+        return remove;
+    }
+
+    /** One bool per name, false until a run sets it — see {@link #QUEUED_VAR}. */
+    private static Map<String, VariableDeclarationModelBase> flags(CustomGraphModelImpl model, String... names) {
+        Map<String, VariableDeclarationModelBase> flags = new LinkedHashMap<>();
+        for (String name : names) {
+            flags.put(name, (VariableDeclarationModelBase) model.createVariable(name, Boolean.class, false,
+                    VariableKind.LOCAL));
         }
+        return flags;
     }
 
     /**
@@ -1017,9 +1138,10 @@ public final class AresWitherQueenExample {
         return chosen;
     }
 
-    private static NodeModel sequence(CustomGraphModelImpl model, NodeModel from, String port, float x, float y) {
+    private static NodeModel sequence(CustomGraphModelImpl model, NodeModel from, String port, int outputs,
+                                      float x, float y) {
         NodeModel sequence = addNode(model, SequenceNode.class, new Vector2f(x, y));
-        setOption(sequence, "outputs", 2);
+        setOption(sequence, "outputs", outputs);
         wire(model, from, port, sequence, "in");
         return sequence;
     }
@@ -1032,12 +1154,16 @@ public final class AresWitherQueenExample {
         return node;
     }
 
-    /** {@code queued = value}, with the value a {@code Not} of its opposite — the graph's way of writing a bool literal. */
-    private static NodeModel setQueued(CustomGraphModelImpl model, NodeModel from, boolean value, float x, float y) {
+    /**
+     * {@code name = value} after {@code from}, with the value a {@code Not} of its opposite — the graph's
+     * way of writing a bool literal.
+     */
+    private static NodeModel setFlag(CustomGraphModelImpl model, NodeModel from, String name, boolean value,
+                                     float x, float y) {
         NodeModel literal = addNode(model, NotNode.class, new Vector2f(x, y + 140));
         setInputConstant(literal, "in", !value);
         NodeModel set = addNode(model, SetVarNode.class, new Vector2f(x, y));
-        setOption(set, "varName", QUEUED_VAR);
+        setOption(set, "varName", name);
         wire(model, literal, "out", set, "value");
         wire(model, from, "next", set, "trigger");
         return set;

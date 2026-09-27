@@ -5,8 +5,11 @@ import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
+import com.lowdragmc.entitystudio.core.montage.MontageListener;
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType;
 import com.lowdragmc.entitystudio.gui.editor.example.AresMoves;
 import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenExample;
 import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenInput;
@@ -15,7 +18,9 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AssetPickers;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
@@ -32,11 +37,11 @@ import net.minecraft.world.level.GameType;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
 
 /**
@@ -49,6 +54,9 @@ import java.util.function.Predicate;
  * the committed windows end at measured frames ({@link AresMoves}), and a stage that took over
  * anywhere else would say so here. The server's list being the same as the client's is what says the
  * predictions were accepted rather than played and taken back.
+ *
+ * <p>⚠️ <b>Each side is written down on its own thread</b> ({@link Recorder}): the server's montage list
+ * and tag counts are never walked from this one.
  */
 @LDLRegisterClient(name = "es_ares_wither_queen", group = "entitystudio", registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
@@ -57,10 +65,8 @@ public class AresWitherQueenScenario implements UIScenario {
     private static final String MOUNT = "body";
     private static final String BUILT = "es.ares.built";
     private static final String STATES = "es.ares.states";
-    private static final String CLIENT_STARTS = "es.ares.client_starts";
-    private static final String SERVER_STARTS = "es.ares.server_starts";
-    private static final String HANDOVER = "es.ares.handover";
-    private static final String SEEN = "es.ares.seen";
+    private static final String CLIENT = "es.ares.client";
+    private static final String SERVER = "es.ares.server";
     private static final String FROM_XZ = "es.ares.from_xz";
     private static final String STOPPED_AT = "es.ares.stopped_at";
 
@@ -68,21 +74,41 @@ public class AresWitherQueenScenario implements UIScenario {
     private static final KeySpec SKILL = KeySpec.raw(AresWitherQueenInput.SKILL_KEY);
     private static final KeySpec DODGE = KeySpec.raw(AresWitherQueenInput.DODGE_KEY);
     private static final KeySpec BLOCK = KeySpec.raw(AresWitherQueenInput.BLOCK_KEY);
+    /** Vanilla's sprint — what the running groups hold, for the sprint itself. */
     private static final KeySpec SPRINT = KeySpec.vanilla("key.sprint");
     private static final KeySpec SNEAK = KeySpec.vanilla("key.sneak");
 
-    private static final String LAST_POSITION = "es.ares.last_position";
-    private static final String LATEST = "es.ares.latest";
-    private static final String DODGE_SECTION = "es.ares.dodge_section";
     private static final String PRESSED_AT = "es.ares.pressed_at";
     private static final String PRESSED_FRAMES = "es.ares.pressed_frames";
     /** Well past the hold's threshold. */
     private static final int HOLD_MS = (int) (AresWitherQueenInput.HOLD_SECONDS * 1000f) + 250;
 
+    /**
+     * A modifier as a player presses it: the key itself, which picks the row, and the vanilla mapping
+     * bound to it — ctrl is vanilla's sprint, shift its sneak — which the row must not care about.
+     */
+    private enum Modifier {
+        SPRINT(AresWitherQueenInput.SPRINT_MODIFIER_KEY, AresWitherQueenScenario.SPRINT),
+        CROUCH(AresWitherQueenInput.CROUCH_MODIFIER_KEY, AresWitherQueenScenario.SNEAK);
+
+        final KeySpec key;
+        final KeySpec vanilla;
+
+        Modifier(String key, KeySpec vanilla) {
+            this.key = KeySpec.raw(key);
+            this.vanilla = vanilla;
+        }
+
+        void hold(boolean down) {
+            ClientKeys.hold(key, down ? 1f : 0f);
+            ClientKeys.hold(vanilla, down ? 1f : 0f);
+        }
+    }
+
     @Override
     public void configure(ScenarioOptions options) {
         options.tags("entitystudio", "world", "runtime", "animation", "abilities")
-                .guiScale(2).scenarioTimeoutMs(600_000).settleAfterAssertions(false);
+                .guiScale(2).scenarioTimeoutMs(900_000).settleAfterAssertions(false);
     }
 
     @Override
@@ -117,16 +143,6 @@ public class AresWitherQueenScenario implements UIScenario {
                     }
                     ctx.log("clashes: " + clashes);
                     return clashes.isEmpty();
-                })
-                .check("each stage of the chain is committed until the frame the next one starts from", ctx -> {
-                    Map<String, Float> ends = new HashMap<>();
-                    for (String stage : List.of("Light1", "Light2", "Light3")) {
-                        Montage montage = AssetLookup.findByRef(MontageResource.INSTANCE, built(ctx).montages().get(stage));
-                        ends.put(stage, montage == null ? -1f : committedEnd(montage));
-                    }
-                    ctx.log("committed until " + ends);
-                    return near(ends.get("Light1"), 1.05f, 0.01f) && near(ends.get("Light2"), 0.80f, 0.01f)
-                            && near(ends.get("Light3"), 0.75f, 0.01f);
                 })
                 .check("the set grants every one, and only the block from a key", ctx -> {
                     AbilitySetDef set = AssetPickers.find(ESAssetKinds.ABILITY_SET, built(ctx).abilitySetRef());
@@ -177,7 +193,14 @@ public class AresWitherQueenScenario implements UIScenario {
                 return system != null && system.abilitiesWithInputId(AresMoves.BLOCK_INPUT).size() == 1;
             });
             g.timeoutMs(20_000).waitUntil("standing", ctx -> standing(ctx));
+            g.step("write down what her client plays", ctx -> ctx.put(CLIENT, Recorder.on("client",
+                    blueprint(ctx), clientSystem(ctx), EsUiTest.playerMover(ctx))));
             g.screenshot("70_ares_idle");
+        });
+        s.server("and what the server plays, on the server's thread", sc -> {
+            var player = sc.player();
+            sc.put(SERVER, Recorder.on("server", EsUiTest.blueprintOf(player), AbilitySystems.of(player),
+                    ESEntityRuntime.drivingMover(player)));
         });
 
         locomotion(s);
@@ -191,6 +214,7 @@ public class AresWitherQueenScenario implements UIScenario {
         interruptions(s);
         block(s);
         walkOutOfTheRecovery(s);
+        toggledSprint(s);
     }
 
     // ---- locomotion ----
@@ -276,6 +300,10 @@ public class AresWitherQueenScenario implements UIScenario {
                     started(ctx, List.of("Light1", "Light2", "Light3", "Light4B")));
             g.check("each queued to its stage's hand-over frame", ctx -> handedOver(ctx, "Light2", 1.05f)
                     && handedOver(ctx, "Light3", 0.80f) && handedOver(ctx, "Light4B", 0.75f));
+            // ⚠️ the check that says a stage handing over did not land her under the next one's feet
+            g.check("each in the air as it came in, on both sides", ctx ->
+                    flew(ctx, List.of("Light1", "Light2", "Light3", "Light4B")));
+            g.check("and on her feet again after", ctx -> onFoot(ctx));
         });
     }
 
@@ -295,6 +323,7 @@ public class AresWitherQueenScenario implements UIScenario {
             g.check("the hold took the fourth stage's other ending", ctx ->
                     started(ctx, List.of("Light1", "Light2", "Light3", "Light4A")));
             g.check("from the third stage's hand-over frame", ctx -> handedOver(ctx, "Light4A", 0.75f));
+            g.check("each in the air as it came in", ctx -> flew(ctx, List.of("Light1", "Light2", "Light3", "Light4A")));
         });
     }
 
@@ -307,57 +336,55 @@ public class AresWitherQueenScenario implements UIScenario {
             watch(g, "the third attack follows", ctx -> position(ctx, "Light3") > 0f);
             settle(g);
             g.check("the double slash, then the third attack", ctx -> started(ctx, List.of("Heavy", "Light3")));
-            g.check("which waited for the slash to be over", ctx -> {
-                Float at = handover(ctx, "Light3");
-                ctx.log("the slash was at " + at + " when the third attack took over");
-                return at != null && at >= 2.45f;
-            });
+            g.check("which waited for the slash to be over", ctx -> waitedFor(ctx, "Light3", 2.45f));
+            g.check("both in the air as they came in", ctx -> flew(ctx, List.of("Heavy", "Light3")));
         });
     }
 
     private static void sprintRows(ScenarioBuilder s) {
         s.group("with sprint held a tap dashes", g -> {
             startRecording(g);
-            g.step("hold sprint", ctx -> ClientKeys.hold(SPRINT, 1f));
+            g.step("hold ctrl", ctx -> Modifier.SPRINT.hold(true));
             tap(g, "tap", ATTACK);
             watch(g, "the dash attack plays", ctx -> position(ctx, "Dash") > 0f);
-            g.step("let go of sprint", ctx -> ClientKeys.hold(SPRINT, 0f));
+            g.step("let go of ctrl", ctx -> Modifier.SPRINT.hold(false));
             settle(g);
             g.check("the dash, and nothing else", ctx -> started(ctx, List.of("Dash")));
         });
         s.group("with sprint held a hold throws the scythe, and a tap after it is the third attack", g -> {
             startRecording(g);
-            g.step("hold sprint", ctx -> ClientKeys.hold(SPRINT, 1f));
+            g.step("hold ctrl", ctx -> Modifier.SPRINT.hold(true));
             hold(g, "hold", ATTACK);
             watch(g, "the scythe flies", ctx -> position(ctx, "Scythe") > 0.3f);
-            g.step("let go of sprint", ctx -> ClientKeys.hold(SPRINT, 0f));
+            g.step("let go of ctrl", ctx -> Modifier.SPRINT.hold(false));
             tap(g, "tap", ATTACK);
             watch(g, "the third attack follows", ctx -> position(ctx, "Light3") > 0f);
             settle(g);
             g.check("the scythe, then the third attack", ctx -> started(ctx, List.of("Scythe", "Light3")));
+            g.check("which waited for the throw to be over", ctx -> waitedFor(ctx, "Light3", 2.43f));
         });
     }
 
     private static void crouchRows(ScenarioBuilder s) {
         s.group("with crouch held a tap fires the small laser — and she does not crouch", g -> {
             startRecording(g);
-            g.step("hold crouch", ctx -> ClientKeys.hold(SNEAK, 1f));
+            g.step("hold shift", ctx -> Modifier.CROUCH.hold(true));
             tap(g, "tap", ATTACK);
             watch(g, "the small laser plays", ctx -> position(ctx, "SmallLaser") > 0f);
             g.check("standing, not crouched", ctx -> {
                 LocalPlayer player = ctx.mc().player;
                 return player != null && !player.isCrouching();
             });
-            g.step("let go of crouch", ctx -> ClientKeys.hold(SNEAK, 0f));
+            g.step("let go of shift", ctx -> Modifier.CROUCH.hold(false));
             settle(g);
             g.check("the small laser, and nothing else", ctx -> started(ctx, List.of("SmallLaser")));
         });
         s.group("with crouch held a hold fires the big laser, and a tap after it is the third attack", g -> {
             startRecording(g);
-            g.step("hold crouch", ctx -> ClientKeys.hold(SNEAK, 1f));
+            g.step("hold shift", ctx -> Modifier.CROUCH.hold(true));
             hold(g, "hold", ATTACK);
             watch(g, "the big laser plays", ctx -> position(ctx, "BigLaser") > 0.5f);
-            g.step("let go of crouch", ctx -> ClientKeys.hold(SNEAK, 0f));
+            g.step("let go of shift", ctx -> Modifier.CROUCH.hold(false));
             tap(g, "tap", ATTACK);
             // ⚠️⚠️ A hitch while the third attack waits, on purpose. A frame this long leaves the body
             // "not drawn recently", so its montages change from the frame's clock to the tick's — and
@@ -375,26 +402,22 @@ public class AresWitherQueenScenario implements UIScenario {
             watch(g, "the third attack follows", ctx -> position(ctx, "Light3") > 0f, 12_000);
             settle(g);
             g.check("the big laser, then the third attack", ctx -> started(ctx, List.of("BigLaser", "Light3")));
-            g.check("which waited for the laser to be over, hitch and all", ctx -> {
-                Float at = handover(ctx, "Light3");
-                ctx.log("the laser was at " + at + " when the third attack took over");
-                return at != null && at >= 5.6f;
-            });
+            g.check("which waited for the laser to be over, hitch and all", ctx -> waitedFor(ctx, "Light3", 5.6f));
         });
     }
 
     private static void skills(ScenarioBuilder s) {
         skill(s, "a tap of the skill key is skill A", null, false, "SkillA");
-        skill(s, "with sprint held it is skill B", SPRINT, false, "SkillB");
-        skill(s, "with crouch held it is skill C", SNEAK, false, "SkillC");
+        skill(s, "with sprint held it is skill B", Modifier.SPRINT, false, "SkillB");
+        skill(s, "with crouch held it is skill C", Modifier.CROUCH, false, "SkillC");
         skill(s, "held, it is the ultimate", null, true, "Ultimate");
     }
 
-    private static void skill(ScenarioBuilder s, String title, @Nullable KeySpec modifier, boolean held, String move) {
+    private static void skill(ScenarioBuilder s, String title, @Nullable Modifier modifier, boolean held, String move) {
         s.group(title, g -> {
             startRecording(g);
             if (modifier != null) {
-                g.step("hold the modifier", ctx -> ClientKeys.hold(modifier, 1f));
+                g.step("hold the modifier", ctx -> modifier.hold(true));
             }
             if (held) {
                 hold(g, "hold G", SKILL);
@@ -404,7 +427,7 @@ public class AresWitherQueenScenario implements UIScenario {
             watch(g, move + " plays", ctx -> position(ctx, move) > 0.5f);
             g.screenshot("77_ares_" + move.toLowerCase());
             if (modifier != null) {
-                g.step("let go of the modifier", ctx -> ClientKeys.hold(modifier, 0f));
+                g.step("let go of the modifier", ctx -> modifier.hold(false));
             }
             settle(g, 15_000);
             g.check(move + ", and nothing else", ctx -> started(ctx, List.of(move)));
@@ -429,22 +452,12 @@ public class AresWitherQueenScenario implements UIScenario {
                 g.settleMs(200);
             }
             tap(g, "tap alt", DODGE);
-            // read on the first frame it is seen: with a direction held, the dodge is walked out of as
-            // soon as its travel is spent, so by a later check it may already be over
-            watch(g, "the dodge plays", ctx -> {
-                String playing = section(ctx, AresWitherQueenExample.DODGE);
-                if (!playing.isEmpty() && ctx.<String>get(DODGE_SECTION).isEmpty()) {
-                    ctx.put(DODGE_SECTION, playing);
-                }
-                return !playing.isEmpty();
-            });
-            g.check("in the " + section + " section", ctx -> {
-                String played = ctx.get(DODGE_SECTION);
-                ctx.log("section " + played);
-                return section.equals(played);
-            });
+            watch(g, "the dodge plays", ctx -> started(ctx, AresWitherQueenExample.DODGE));
             g.step("let go", ctx -> release(ctx));
             settle(g);
+            g.check("the dodge, and nothing else", ctx -> started(ctx, List.of(AresWitherQueenExample.DODGE)));
+            // ⚠️ on both sides: the direction reaches the server only as the event's magnitude
+            g.check("in the " + section + " section, on both sides", ctx -> sections(ctx, AresWitherQueenExample.DODGE, section));
         });
     }
 
@@ -454,26 +467,50 @@ public class AresWitherQueenScenario implements UIScenario {
             tap(g, "tap", ATTACK);
             watch(g, "the first stage swings", ctx -> position(ctx, "Light1") > 0.3f);
             tap(g, "tap alt", DODGE);
-            watch(g, "the dodge takes over", ctx -> position(ctx, AresWitherQueenExample.DODGE) >= 0f);
+            watch(g, "the dodge takes over", ctx -> started(ctx, AresWitherQueenExample.DODGE));
             settle(g);
-            g.check("before the swing's blow was done", ctx -> {
-                Float at = handover(ctx, AresWitherQueenExample.DODGE);
-                ctx.log("the swing was at " + at + " when the dodge took over");
-                return at != null && at < 0.9f;
-            });
+            g.check("the swing, then the dodge", ctx -> started(ctx, List.of("Light1", AresWitherQueenExample.DODGE)));
+            g.check("before the swing's blow was done", ctx -> cutBefore(ctx, AresWitherQueenExample.DODGE, 0.9f));
         });
         s.group("but waits for a skill", g -> {
             startRecording(g);
             tap(g, "tap G", SKILL);
             watch(g, "skill A plays", ctx -> position(ctx, "SkillA") > 0.5f);
             tap(g, "tap alt", DODGE);
-            watch(g, "the dodge follows", ctx -> position(ctx, AresWitherQueenExample.DODGE) >= 0f, 10_000);
+            watch(g, "the dodge follows", ctx -> started(ctx, AresWitherQueenExample.DODGE), 10_000);
             settle(g);
-            g.check("only once the skill was over", ctx -> {
-                Float at = handover(ctx, AresWitherQueenExample.DODGE);
-                ctx.log("skill A was at " + at + " when the dodge took over");
-                return at != null && at >= 4.3f;
-            });
+            g.check("the skill, then the dodge", ctx -> started(ctx, List.of("SkillA", AresWitherQueenExample.DODGE)));
+            g.check("only once the skill was over", ctx -> waitedFor(ctx, AresWitherQueenExample.DODGE, 4.3f));
+        });
+        s.group("a dodge takes back an attack that was still waiting", g -> {
+            startRecording(g);
+            tap(g, "tap", ATTACK);
+            watch(g, "the first stage swings", ctx -> position(ctx, "Light1") > 0.3f);
+            tap(g, "tap again, in its swing", ATTACK);
+            // a tap is heard as the key comes up, on the next update: watched for, not checked at once
+            watch(g, "so the second waits its turn", ctx -> hasTag(ctx, AresMoves.QUEUED));
+            tap(g, "tap alt", DODGE);
+            watch(g, "the dodge takes over", ctx -> started(ctx, AresWitherQueenExample.DODGE));
+            settle(g);
+            g.check("the swing and the dodge — the second stage never came", ctx ->
+                    started(ctx, List.of("Light1", AresWitherQueenExample.DODGE)));
+        });
+        // ⚠️⚠️ The dodge's first frame. Its committed window opens at the first update after its play,
+        // and the cut swing's closes at that same update — first. With nothing held in between, the
+        // skill waiting behind the swing took that gap and cut the dodge before it began
+        s.group("a skill waiting behind an attack comes out after a dodge made meanwhile", g -> {
+            startRecording(g);
+            tap(g, "tap", ATTACK);
+            watch(g, "the first stage swings", ctx -> position(ctx, "Light1") > 0.3f);
+            tap(g, "tap G, in its swing", SKILL);
+            watch(g, "so the skill waits its turn", ctx -> hasTag(ctx, AresMoves.QUEUED));
+            tap(g, "tap alt", DODGE);
+            watch(g, "the skill follows", ctx -> position(ctx, "SkillA") > 0f, 10_000);
+            settle(g, 15_000);
+            g.check("the swing, the dodge, then the skill", ctx ->
+                    started(ctx, List.of("Light1", AresWitherQueenExample.DODGE, "SkillA")));
+            g.check("which let the dodge's committed part play out", ctx -> waitedFor(ctx, "SkillA",
+                    AresMoves.DODGE_COMMITTED_UNTIL.get(AresMoves.DODGE_SECTIONS.indexOf("B")) - 0.02f));
         });
     }
 
@@ -499,8 +536,65 @@ public class AresWitherQueenScenario implements UIScenario {
             });
             g.step("let go of everything", ctx -> release(ctx));
             watch(g, "the block comes down", ctx -> AresMoves.BLOCK_END.equals(section(ctx, AresWitherQueenExample.BLOCK)));
+            g.check("and lowering it is not blocking", ctx -> !hasTag(ctx, AresMoves.BLOCKING));
             settle(g);
             g.check("and is over", ctx -> !hasTag(ctx, AresMoves.BLOCKING) && !hasTag(ctx, AresMoves.ACTING));
+        });
+        s.group("the block cuts an attack", g -> {
+            startRecording(g);
+            tap(g, "tap", ATTACK);
+            watch(g, "the first stage swings", ctx -> position(ctx, "Light1") > 0.3f);
+            g.step("press right click", ctx -> ClientKeys.hold(BLOCK, 1f));
+            watch(g, "the block goes up", ctx -> started(ctx, AresWitherQueenExample.BLOCK));
+            settle(g);
+            g.check("the swing, then the block", ctx -> started(ctx, List.of("Light1", AresWitherQueenExample.BLOCK)));
+            g.check("inside the swing's committed part", ctx -> cutBefore(ctx, AresWitherQueenExample.BLOCK, 1.05f));
+        });
+        s.group("but waits for a skill, and is not blocking while it waits", g -> {
+            startRecording(g);
+            tap(g, "tap G", SKILL);
+            watch(g, "skill A plays", ctx -> position(ctx, "SkillA") > 0.5f);
+            g.step("press right click", ctx -> ClientKeys.hold(BLOCK, 1f));
+            watch(g, "the block is waiting", ctx -> hasTag(ctx, AresMoves.REACTION_WAITING));
+            g.check("and is not up", ctx -> !hasTag(ctx, AresMoves.BLOCKING));
+            watch(g, "the block goes up after it", ctx -> started(ctx, AresWitherQueenExample.BLOCK), 10_000);
+            g.check("and is up", ctx -> hasTag(ctx, AresMoves.BLOCKING));
+            settle(g);
+            g.check("the skill, then the block", ctx -> started(ctx, List.of("SkillA", AresWitherQueenExample.BLOCK)));
+            g.check("only once the skill was over", ctx -> waitedFor(ctx, AresWitherQueenExample.BLOCK, 4.3f));
+        });
+        s.group("a swing out of a held block, and the block comes back up after it", g -> {
+            startRecording(g);
+            g.step("press right click", ctx -> ClientKeys.hold(BLOCK, 1f));
+            watch(g, "the block goes up", ctx -> AresMoves.BLOCK_LOOP.equals(section(ctx, AresWitherQueenExample.BLOCK)));
+            tap(g, "tap, the block still held", ATTACK);
+            watch(g, "the swing cuts it", ctx -> position(ctx, "Light1") > 0f);
+            g.step("keep holding right click", ctx -> ClientKeys.hold(BLOCK, 1f));
+            watch(g, "and when the swing is over the block is up again", ctx -> {
+                Recorder client = ctx.get(CLIENT);
+                return client.starts.equals(List.of(AresWitherQueenExample.BLOCK, "Light1", AresWitherQueenExample.BLOCK));
+            }, 10_000);
+            settle(g);
+            g.check("block, swing, block, on both sides", ctx -> started(ctx, List.of(AresWitherQueenExample.BLOCK,
+                    "Light1", AresWitherQueenExample.BLOCK)));
+        });
+        s.group("pressed again while it comes down, it goes up again — parry and all", g -> {
+            startRecording(g);
+            g.step("press right click", ctx -> ClientKeys.hold(BLOCK, 1f));
+            watch(g, "the block goes up", ctx -> AresMoves.BLOCK_LOOP.equals(section(ctx, AresWitherQueenExample.BLOCK)));
+            g.step("let go", ctx -> ClientKeys.hold(BLOCK, 0f));
+            watch(g, "it comes down", ctx -> AresMoves.BLOCK_END.equals(section(ctx, AresWitherQueenExample.BLOCK)));
+            g.step("press again", ctx -> ClientKeys.hold(BLOCK, 1f));
+            watch(g, "a new block opens", ctx -> {
+                Recorder client = ctx.get(CLIENT);
+                return client.starts.size() == 2
+                        && AresMoves.BLOCK_START.equals(section(ctx, AresWitherQueenExample.BLOCK));
+            });
+            // its window opens at the first update after the play, so watched for
+            watch(g, "with its parry", ctx -> hasTag(ctx, AresMoves.PARRY));
+            settle(g);
+            g.check("two blocks, on both sides", ctx -> started(ctx, List.of(AresWitherQueenExample.BLOCK,
+                    AresWitherQueenExample.BLOCK)));
         });
     }
 
@@ -538,56 +632,175 @@ public class AresWitherQueenScenario implements UIScenario {
         });
     }
 
-    // ---- the recorder ----
-
-    private static void startRecording(ScenarioBuilder g) {
-        g.step("start recording", ctx -> {
-            ctx.put(CLIENT_STARTS, new ArrayList<String>());
-            ctx.put(SERVER_STARTS, new ArrayList<String>());
-            ctx.put(HANDOVER, new HashMap<String, Float>());
-            ctx.put(SEEN, new HashSet<String>());
-            ctx.put(LAST_POSITION, new HashMap<String, Float>());
-            // "" for none: the context holds no nulls
-            ctx.put("c" + LATEST, "");
-            ctx.put("s" + LATEST, "");
-            ctx.put(DODGE_SECTION, "");
+    /**
+     * ⚠️ Vanilla's Sprint set to Toggle: one press of ctrl leaves {@code key.sprint} saying "held" until
+     * the next. The rows are chorded on the key itself, so a tap afterwards is still the first attack —
+     * chorded on vanilla's mapping, as they were first, it was the dash from then on. Last, because it
+     * changes an option; put back at the end.
+     */
+    private static void toggledSprint(ScenarioBuilder s) {
+        s.group("with vanilla's sprint on toggle, one press of ctrl does not make every tap a dash", g -> {
+            startRecording(g);
+            g.step("sprint on toggle, and pressed once", ctx -> {
+                ctx.mc().options.toggleSprint().set(true);
+                ctx.mc().options.keySprint.setDown(true);
+                ctx.mc().options.keySprint.setDown(false);
+            });
+            g.check("so vanilla says it is held", ctx -> ctx.mc().options.keySprint.isDown());
+            tap(g, "tap", ATTACK);
+            watch(g, "a swing plays", ctx -> position(ctx, "Light1") > 0f || position(ctx, "Dash") > 0f);
+            g.step("put sprint back", ctx -> {
+                ctx.mc().options.keySprint.setDown(true);
+                ctx.mc().options.toggleSprint().set(false);
+                ctx.mc().options.keySprint.setDown(false);
+            });
+            settle(g);
+            g.check("the first attack, not the dash", ctx -> started(ctx, List.of("Light1")));
         });
     }
 
+    // ---- the record ----
+
     /**
-     * Notes every move montage that has started since recording began, on the client and on the
-     * server, and for each client start where the one it took over from had got to.
+     * <b>What one side played, written down on that side's own thread</b> — a montage listener on its
+     * player and a tag listener on its ability system, read from the test's thread through structures
+     * made for it.
+     *
+     * <p>⚠️⚠️ The server's copy is only ever walked on the server's thread. This scenario first polled
+     * the server's montage list and tag counts from the test's thread every frame, which iterates
+     * collections the server is changing that same moment — a ConcurrentModificationException or a torn
+     * read, and a flaky red. The hand-over is now also read at the very moment the next move starts,
+     * rather than at the last frame the test happened to look.
      */
-    private static void record(TestContext ctx) {
-        recordOn(ctx, blueprint(ctx), CLIENT_STARTS, "c", true);
-        recordOn(ctx, EsUiTest.blueprintOf(serverPlayer(ctx)), SERVER_STARTS, "s", false);
-        trace(ctx, "client", clientSystem(ctx), blueprint(ctx));
-        Entity server = serverPlayer(ctx);
-        trace(ctx, "server", server == null ? null : AbilitySystems.of(server), EsUiTest.blueprintOf(server));
+    static final class Recorder implements MontageListener {
+        final String side;
+        @Nullable
+        private final MovementComponent mover;
+        /** Every move's montage, in the order they started. */
+        final List<String> starts = new CopyOnWriteArrayList<>();
+        /** Where the montage before had got to when each one started — the hand-over. */
+        final Map<String, Float> handovers = new ConcurrentHashMap<>();
+        /** The section each was in as it finished blending in. */
+        final Map<String, String> sections = new ConcurrentHashMap<>();
+        /** Her movement mode as each finished blending in — by then the mode it asked for is in. */
+        final Map<String, String> modes = new ConcurrentHashMap<>();
+        final List<String> log = new CopyOnWriteArrayList<>();
+        final AtomicInteger playing = new AtomicInteger();
+        volatile boolean acting;
+        /** This side's thread only. */
+        @Nullable
+        private MontageInstance latest;
+
+        private Recorder(String side, @Nullable MovementComponent mover) {
+            this.side = side;
+            this.mover = mover;
+        }
+
+        /** Listens to {@code blueprint}'s montages and {@code system}'s acting tag — call on the thread that owns them. */
+        static Recorder on(String side, AnimationBlueprintComponent blueprint, AbilitySystemComponent system,
+                           @Nullable MovementComponent mover) {
+            Recorder recorder = new Recorder(side, mover);
+            recorder.playing.set(blueprint.montages().instances().size());
+            blueprint.montages().addListener(recorder);
+            GameplayTag acting = GameplayTag.of(AresMoves.ACTING);
+            recorder.acting = system.hasTag(acting);
+            system.addTagListener(acting, EventType.NEW_OR_REMOVED, (tag, now, was) -> recorder.acting = now > 0);
+            if (mover != null) {
+                // in the same list as the starts, so a mode that changes mid-chain says where
+                mover.addMovementModeChangedListener((changed, previous, next) -> {
+                    MontageInstance at = recorder.latest;
+                    recorder.log.add("mode " + previous + " -> " + next + (at == null ? ""
+                            : " in " + move(at) + " at " + String.format("%.3f", at.position())));
+                });
+            }
+            return recorder;
+        }
+
+        void clear() {
+            starts.clear();
+            handovers.clear();
+            sections.clear();
+            modes.clear();
+            log.clear();
+        }
+
+        boolean atRest() {
+            return playing.get() <= 0 && !acting;
+        }
+
+        @Override
+        public void onMontageStarted(MontageInstance instance) {
+            playing.incrementAndGet();
+            String move = move(instance);
+            if (move == null) {
+                return;
+            }
+            MontageInstance before = latest;
+            boolean handing = before != null && before.isValid();
+            if (handing) {
+                handovers.put(move, before.position());
+            }
+            starts.add(move);
+            log.add(move + (handing ? " from " + move(before) + " at " + String.format("%.3f", before.position()) : ""));
+            latest = instance;
+        }
+
+        @Override
+        public void onMontageBlendedIn(MontageInstance instance) {
+            String move = move(instance);
+            if (move == null) {
+                return;
+            }
+            sections.put(move, instance.currentSection());
+            if (mover != null) {
+                modes.put(move, mover.modeId());
+            }
+        }
+
+        @Override
+        public void onMontageEnded(Montage montage, String assetRef, int instanceId, boolean interrupted) {
+            playing.decrementAndGet();
+        }
+
+        @Nullable
+        private static String move(MontageInstance instance) {
+            String name = instance.montage().name();
+            return name.startsWith(AresWitherQueenExample.PREFIX)
+                    ? name.substring(AresWitherQueenExample.PREFIX.length()) : null;
+        }
+    }
+
+    private static void startRecording(ScenarioBuilder g) {
+        g.step("start recording", ctx -> {
+            ctx.<Recorder>get(CLIENT).clear();
+            ctx.<Recorder>get(SERVER).clear();
+        });
+    }
+
+    private static List<Recorder> sides(TestContext ctx) {
+        return List.of(ctx.get(CLIENT), ctx.get(SERVER));
     }
 
     private static final List<String> TRACED = List.of(AresMoves.ACTING, AresMoves.QUEUED, AresMoves.COMMITTED,
-            AresMoves.CHAIN_1, AresMoves.CHAIN_2, AresMoves.CHAIN_3, AresMoves.FLYING);
+            AresMoves.REACTION_WAITING, AresMoves.CHAIN_1, AresMoves.CHAIN_2, AresMoves.CHAIN_3, AresMoves.FLYING,
+            AresMoves.BLOCKING);
 
     /**
-     * One line per change in what a side holds and runs — the tags the table is made of, the moves
-     * running, the montages playing — so a chain that stops says where it stopped and on which side.
+     * One line per change in what the client holds and runs — the tags the table is made of, the moves
+     * running, the montages playing — so a chain that stops says where it stopped. The client only: it
+     * is read on this thread.
      */
-    private static void trace(TestContext ctx, String side, @Nullable AbilitySystemComponent system,
-                              @Nullable AnimationBlueprintComponent blueprint) {
+    private static void trace(TestContext ctx) {
+        AbilitySystemComponent system = clientSystem(ctx);
+        AnimationBlueprintComponent blueprint = blueprint(ctx);
         if (system == null || blueprint == null) {
             return;
         }
-        StringBuilder state = new StringBuilder(side).append(':');
+        StringBuilder state = new StringBuilder("client:");
         for (String tag : TRACED) {
             int count = system.tagCount(GameplayTag.of(tag));
             if (count > 0) {
-                state.append(' ').append(tag.substring(tag.lastIndexOf('.', tag.length() - 3) + 1)).append('=').append(count);
-            }
-        }
-        for (AresMoves.Move move : AresMoves.MOVES) {
-            if (system.tagCount(GameplayTag.of(move.committedTag())) > 0) {
-                state.append(" [").append(move.name()).append(" committed]");
+                state.append(' ').append(tag.substring("state.ares.".length())).append('=').append(count);
             }
         }
         state.append(" | running");
@@ -603,46 +816,11 @@ public class AresWitherQueenScenario implements UIScenario {
             state.append(' ').append(instance.montage().name()).append(instance.isActive() ? "" : "(out)");
             positions.append(' ').append(String.format("%.2f", instance.position()));
         }
-        String key = "es.ares.trace." + side;
+        String key = "es.ares.trace";
         String line = state.toString();
         if (!line.equals(ctx.get(key))) {
             ctx.put(key, line);
             ctx.log(line + " @" + positions);
-        }
-    }
-
-    /**
-     * ⚠️ The hand-over is the position the move before had reached, read on this frame if it is still
-     * in the list and otherwise on the last frame it was: a dodge comes in over 0.05 s, and the swing
-     * it cuts can be gone from the list by the first frame the dodge is seen.
-     */
-    private static void recordOn(TestContext ctx, @Nullable AnimationBlueprintComponent blueprint, String list,
-                                 String side, boolean handovers) {
-        if (blueprint == null) {
-            return;
-        }
-        List<String> starts = ctx.get(list);
-        Set<String> seen = ctx.get(SEEN);
-        Map<String, Float> lastPosition = ctx.get(LAST_POSITION);
-        String latestKey = side + LATEST;
-        for (MontageInstance instance : blueprint.montages().instances()) {
-            String name = instance.montage().name();
-            if (!name.startsWith(AresWitherQueenExample.PREFIX)) {
-                continue;
-            }
-            String key = side + instance.instanceId();
-            if (seen.add(key)) {
-                String move = name.substring(AresWitherQueenExample.PREFIX.length());
-                starts.add(move);
-                String before = ctx.get(latestKey);
-                if (handovers && lastPosition.containsKey(before)) {
-                    Map<String, Float> at = ctx.get(HANDOVER);
-                    at.put(move, lastPosition.get(before));
-                }
-                ctx.put(latestKey, key);
-            }
-            // the list runs oldest first, so the move before is brought up to date before a new one reads it
-            lastPosition.put(key, instance.position());
         }
     }
 
@@ -652,7 +830,7 @@ public class AresWitherQueenScenario implements UIScenario {
 
     private static void watch(ScenarioBuilder g, String label, Predicate<TestContext> until, int timeoutMs) {
         g.timeoutMs(timeoutMs).waitUntil(label, ctx -> {
-            record(ctx);
+            trace(ctx);
             return until.test(ctx);
         });
     }
@@ -669,38 +847,85 @@ public class AresWitherQueenScenario implements UIScenario {
     private static void settle(ScenarioBuilder g, int timeoutMs) {
         g.step("let go of every key", ctx -> release(ctx));
         watch(g, "and she is at rest", ctx -> nothingPlaying(ctx) && !hasTag(ctx, AresMoves.ACTING)
-                && serverAtRest(ctx), timeoutMs);
+                && ctx.<Recorder>get(SERVER).atRest(), timeoutMs);
     }
 
-    private static boolean serverAtRest(TestContext ctx) {
-        Entity server = serverPlayer(ctx);
-        AnimationBlueprintComponent blueprint = EsUiTest.blueprintOf(server);
-        AbilitySystemComponent system = server == null ? null : AbilitySystems.of(server);
-        return (blueprint == null || blueprint.montages().instances().isEmpty())
-                && (system == null || !system.hasTag(GameplayTag.of(AresMoves.ACTING)));
+    /** Whether {@code move} has started on this client since recording began. */
+    private static boolean started(TestContext ctx, String move) {
+        return ctx.<Recorder>get(CLIENT).starts.contains(move);
     }
 
     private static boolean started(TestContext ctx, List<String> wanted) {
-        List<String> client = ctx.get(CLIENT_STARTS);
-        List<String> server = ctx.get(SERVER_STARTS);
-        ctx.log("client " + client + ", server " + server + ", hand-overs " + ctx.get(HANDOVER));
-        return client.equals(wanted) && server.equals(wanted);
-    }
-
-    /** Whether {@code move} took over from the move before it no earlier than {@code frame}, and not much later. */
-    private static boolean handedOver(TestContext ctx, String move, float frame) {
-        Float at = handover(ctx, move);
-        boolean ok = at != null && at >= frame - 0.02f && at <= frame + 0.15f;
-        if (!ok) {
-            ctx.log(move + " took over at " + at + ", wanted " + frame);
+        boolean ok = true;
+        for (Recorder side : sides(ctx)) {
+            ctx.log(side.side + " " + side.starts + ", hand-overs " + side.handovers + " — " + side.log);
+            ok &= side.starts.equals(wanted);
         }
         return ok;
     }
 
-    @Nullable
-    private static Float handover(TestContext ctx, String move) {
-        Map<String, Float> at = ctx.get(HANDOVER);
-        return at.get(move);
+    /** Whether {@code move} took over, on both sides, no earlier than {@code frame} and not much later. */
+    private static boolean handedOver(TestContext ctx, String move, float frame) {
+        return handovers(ctx, move, at -> at >= frame - 0.02f && at <= frame + 0.15f, "at " + frame);
+    }
+
+    /** Whether the move before {@code move} had reached at least {@code frame}, on both sides, when it took over. */
+    private static boolean waitedFor(TestContext ctx, String move, float frame) {
+        return handovers(ctx, move, at -> at >= frame, "no earlier than " + frame);
+    }
+
+    /** Whether {@code move} cut the move before it short of {@code frame}, on both sides. */
+    private static boolean cutBefore(TestContext ctx, String move, float frame) {
+        return handovers(ctx, move, at -> at < frame, "before " + frame);
+    }
+
+    private static boolean handovers(TestContext ctx, String move, Predicate<Float> wanted, String what) {
+        boolean ok = true;
+        for (Recorder side : sides(ctx)) {
+            Float at = side.handovers.get(move);
+            boolean fine = at != null && wanted.test(at);
+            ctx.log(side.side + ": " + move + " took over at " + at + ", wanted " + what);
+            ok &= fine;
+        }
+        return ok;
+    }
+
+    /** Every one of {@code moves} that flies was in flying as it finished blending in, on both sides. */
+    private static boolean flew(TestContext ctx, List<String> moves) {
+        boolean ok = true;
+        for (Recorder side : sides(ctx)) {
+            for (String move : moves) {
+                boolean flies = AresMoves.MOVES.stream().anyMatch(m -> m.name().equals(move) && m.flies());
+                String mode = side.modes.get(move);
+                if (flies && !MovementModes.FLYING.equals(mode)) {
+                    ctx.log(side.side + ": " + move + " came in " + mode + ", not flying");
+                    ok = false;
+                }
+            }
+        }
+        return ok;
+    }
+
+    /** Walking on both sides — the last flier out landed her. Read at rest, so the server has no writer. */
+    private static boolean onFoot(TestContext ctx) {
+        MovementComponent client = EsUiTest.playerMover(ctx);
+        Entity player = serverPlayer(ctx);
+        MovementComponent server = player == null ? null : ESEntityRuntime.drivingMover(player);
+        String clientMode = client == null ? null : client.modeId();
+        String serverMode = server == null ? null : server.modeId();
+        ctx.log("client " + clientMode + ", server " + serverMode);
+        return MovementModes.WALKING.equals(clientMode) && MovementModes.WALKING.equals(serverMode);
+    }
+
+    /** Whether {@code move} was in {@code section} as it came in, on both sides. */
+    private static boolean sections(TestContext ctx, String move, String section) {
+        boolean ok = true;
+        for (Recorder side : sides(ctx)) {
+            String seen = side.sections.get(move);
+            ctx.log(side.side + ": " + move + " in " + seen);
+            ok &= section.equals(seen);
+        }
+        return ok;
     }
 
     // ---- keys ----
@@ -721,21 +946,17 @@ public class AresWitherQueenScenario implements UIScenario {
     /** Pressed, watched every frame until {@code ms} have passed and at least one frame has, released. */
     private static void pressFor(ScenarioBuilder g, String label, KeySpec key, int ms) {
         g.step(label, ctx -> {
-            record(ctx);
             ClientKeys.hold(key, 1f);
             ctx.put(PRESSED_AT, System.nanoTime());
             ctx.put(PRESSED_FRAMES, 0);
         });
         g.timeoutMs(ms + 10_000).waitUntil(label + " :held", ctx -> {
-            record(ctx);
+            trace(ctx);
             int frames = ctx.<Integer>get(PRESSED_FRAMES) + 1;
             ctx.put(PRESSED_FRAMES, frames);
             return frames >= 2 && (System.nanoTime() - ctx.<Long>get(PRESSED_AT)) / 1_000_000L >= ms;
         });
-        g.step(label + " :let go", ctx -> {
-            ClientKeys.hold(key, 0f);
-            record(ctx);
-        });
+        g.step(label + " :let go", ctx -> ClientKeys.hold(key, 0f));
     }
 
     private static void release(TestContext ctx) {
@@ -876,20 +1097,5 @@ public class AresWitherQueenScenario implements UIScenario {
             }
         }
         return clashes;
-    }
-
-    /** Where the committed window on the committed track closes. */
-    private static float committedEnd(Montage montage) {
-        for (int i = 0; i < montage.notifyCount(); i++) {
-            NotifyEvent event = montage.notify(i);
-            if (event.isState() && event.track() == 0) {
-                return event.endTime();
-            }
-        }
-        return -1f;
-    }
-
-    private static boolean near(float actual, float wanted, float tolerance) {
-        return Math.abs(actual - wanted) <= tolerance;
     }
 }

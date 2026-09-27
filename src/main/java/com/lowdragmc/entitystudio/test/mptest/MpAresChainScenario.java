@@ -19,8 +19,10 @@ import net.minecraft.world.entity.player.Player;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -30,7 +32,7 @@ import java.util.Set;
  * whose montage the server replicates to everybody else. So what a second player sees is the whole
  * claim: the four stages of Normal A in order, each one taking over from the one before — decided by
  * tags on the driver's copy and again on the server's — then a skill, then the block going up and,
- * when the key is let go, coming down.
+ * when the key is let go, coming down, then a dodge in the direction the driver's keys said.
  *
  * <p>⭐ And the server's check on the travel. A queued stage starts on the driver at the frame the
  * stage before hands over, and on the server at the same frame of the server's own copy of it; the
@@ -47,6 +49,7 @@ public class MpAresChainScenario implements MPScenario {
     private static final String MOUNT = "body";
     private static final String STARTS = "es.mp.ares.starts";
     private static final String SEEN = "es.mp.ares.seen";
+    private static final String SECTIONS = "es.mp.ares.sections";
 
     @Override
     public void configure(MPScenarioOptions options) {
@@ -77,6 +80,7 @@ public class MpAresChainScenario implements MPScenario {
                 .step("start recording what she plays", ctx -> {
                     ctx.put(STARTS, new ArrayList<String>());
                     ctx.put(SEEN, new HashSet<Integer>());
+                    ctx.put(SECTIONS, new HashMap<String, String>());
                 }));
 
         // third person: her controls are third person only
@@ -141,16 +145,34 @@ public class MpAresChainScenario implements MPScenario {
                 .waitUntil("and is over", ctx -> {
                     record(ctx);
                     return nothingOn(ctx);
+                }));
+
+        // ---- a dodge: which way reached the server only as the event's magnitude ----
+
+        tap(s, "tap alt, no direction held", AresWitherQueenInput.DODGE_KEY);
+        awaitOnWatcher(s, AresWitherQueenExample.DODGE);
+        s.client(EsMpStage.WATCHER, "the watcher sees her dodge back", b -> b
+                // read as the watcher first had it: the dodge is over in 0.7 s, sooner than the next
+                // segment starts
+                .check("in the back section — the one for no direction", ctx -> {
+                    Map<String, String> sections = ctx.get(SECTIONS);
+                    ctx.log("the watcher first saw the dodge in " + sections.get(AresWitherQueenExample.DODGE));
+                    return "B".equals(sections.get(AresWitherQueenExample.DODGE));
+                })
+                .timeoutMs(15_000)
+                .waitUntil("and it plays out", ctx -> {
+                    record(ctx);
+                    return nothingOn(ctx);
                 })
                 .check("everything she played, in order", ctx -> {
                     List<String> starts = ctx.get(STARTS);
                     ctx.log("the watcher saw " + starts);
                     return starts.equals(List.of("Light1", "Light2", "Light3", "Light4B",
-                            "SkillA", AresWitherQueenExample.BLOCK));
+                            "SkillA", AresWitherQueenExample.BLOCK, AresWitherQueenExample.DODGE));
                 }));
 
-        // four stages, a skill and a block, each a montage that owns her travel
-        s.server("the server bore out every travel the driver asked for", sc -> EsMpStage.checkMontageClaims(sc, 6));
+        // four stages, a skill, a block and a dodge, each a montage that owns her travel
+        s.server("the server bore out every travel the driver asked for", sc -> EsMpStage.checkMontageClaims(sc, 7));
 
         s.teardownClient(EsMpStage.DRIVER, "give the keyboard back", b -> b.step("release", EsMpClient::release));
         s.teardownServer("unmount", sc -> EsMpStage.unmount(sc, MOUNT));
@@ -178,7 +200,7 @@ public class MpAresChainScenario implements MPScenario {
                 }));
     }
 
-    /** Notes each move montage the first time this copy has it. */
+    /** Notes each move montage the first time this copy has it, and the section it was in then. */
     private static void record(TestContext ctx) {
         AnimationBlueprintComponent blueprint = blueprintOn(ctx);
         if (blueprint == null) {
@@ -186,10 +208,13 @@ public class MpAresChainScenario implements MPScenario {
         }
         List<String> starts = ctx.get(STARTS);
         Set<Integer> seen = ctx.get(SEEN);
+        Map<String, String> sections = ctx.get(SECTIONS);
         for (MontageInstance instance : blueprint.montages().instances()) {
             String name = instance.montage().name();
             if (name.startsWith(AresWitherQueenExample.PREFIX) && seen.add(instance.instanceId())) {
-                starts.add(name.substring(AresWitherQueenExample.PREFIX.length()));
+                String move = name.substring(AresWitherQueenExample.PREFIX.length());
+                starts.add(move);
+                sections.put(move, instance.currentSection());
             }
         }
     }

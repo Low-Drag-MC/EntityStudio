@@ -47,6 +47,32 @@ import java.util.List;
  *       it is held, a tap continues the chain rather than starting a new one.</li>
  * </ul>
  *
+ * <h2>Who waits for whom</h2>
+ *
+ * <pre>
+ *   state.ares.committed                    every move waits until nothing under it is held
+ *     .attack.&lt;move&gt;   .attack.starting     an attack's — the dodge and the block cut it
+ *     .firm.skill.&lt;move&gt; .firm.skill.starting a skill's — the dodge and the block wait for it
+ *     .firm.dodge.travel .firm.dodge.starting the dodge's — the block waits for it too
+ *     .reaction                             a dodge or a block waiting: a move goes after it
+ *   state.ares.queued                       a move waiting: every other move is refused (first press wins)
+ * </pre>
+ *
+ * <p>⚠️ <b>The {@code starting} tags close a gap of one frame.</b> A committed window that opens at 0
+ * only opens at the first update after the play — one frame on the player's client, one tick on the
+ * server — and in between nothing would be held: a move queued behind the one before would take that
+ * frame and cut the new one on its first. So a move holds its kind's {@code starting} tag from the
+ * moment it is let go until its own window has opened.
+ *
+ * <p>⚠️ <b>And a waiter asks again before it goes.</b> One removal tells every waiter in turn with the
+ * count it had when it happened, as Unreal's does — so when a skill's committed part ends with a dodge
+ * and a move both waiting, the move is told "gone" after the dodge has already put its own tag there.
+ * Every wait here keeps listening and checks the tag is really gone before it plays.
+ *
+ * <p>⚠️ The block holds nothing committed: it is a stance, and a move or a dodge made out of it cuts
+ * it at once. So a move pressed while a block waits behind a skill goes the moment the block rises —
+ * and the key still held raises it again when the move is over ({@link AresWitherQueenInput}).
+ *
  * <p>⭐ The committed window of a stage of the chain ends at the frame the <b>next stage begins
  * from</b>. Measured, not chosen: {@code attacka2}'s first frame is exactly {@code attacka1}'s pose at
  * 1.050 s, {@code attacka3}'s is {@code attacka2}'s at 0.800 s, and {@code attacka4_a}'s is
@@ -93,18 +119,44 @@ public final class AresMoves {
     public static final String ACTING = "state.ares.acting";
     /**
      * <b>A move is waiting for the committed part of another to end</b> — a loose tag the waiting move
-     * holds only while it waits. Every move but the dodge and the block is refused while it is held,
-     * so the first thing pressed during a swing is the thing that follows it.
+     * holds only while it waits. Every move is refused while it is held, so the first thing pressed
+     * during a swing is the thing that follows it. The dodge and the block are not: see
+     * {@link #REACTION_WAITING}.
      */
     public static final String QUEUED = "state.ares.queued";
-    /** Held by a move whose clip rises or falls, which is played in flying — see {@link Move#flies}. */
+    /**
+     * <b>Held by a move that is in the air</b>, from its play to its end — a loose tag each side holds
+     * for itself and tells nobody, so that the move ending last, and only that one, lands her. See
+     * {@link Move#flies}.
+     */
     public static final String FLYING = "state.ares.flying";
     /** Every committed window is under this, so "wait for whatever is committed" is one tag. */
     public static final String COMMITTED = "state.ares.committed";
-    /** A skill's committed windows — what the dodge and the block wait for instead of cutting. */
-    public static final String SKILL_COMMITTED = COMMITTED + ".skill";
+    /** An attack's committed windows — what the dodge and the block cut. */
     public static final String ATTACK_COMMITTED = COMMITTED + ".attack";
-    public static final String DODGE_COMMITTED = COMMITTED + ".dodge";
+    /**
+     * <b>What the dodge and the block wait for instead of cutting</b>: a skill's committed part, and
+     * the dodge's — one tag, so that each of them waits on one thing.
+     */
+    public static final String FIRM_COMMITTED = COMMITTED + ".firm";
+    public static final String SKILL_COMMITTED = FIRM_COMMITTED + ".skill";
+    public static final String DODGE_COMMITTED = FIRM_COMMITTED + ".dodge";
+    /** The dodge's committed windows — the stretch of each direction its travel is spent over. */
+    public static final String DODGE_TRAVEL = DODGE_COMMITTED + ".travel";
+    /**
+     * <b>A dodge or a block waiting behind a skill</b>. Under {@link #COMMITTED}, so a move pressed
+     * meanwhile waits for it too: a reaction goes first.
+     */
+    public static final String REACTION_WAITING = COMMITTED + ".reaction";
+
+    /**
+     * <b>Held from the play until the move's own committed window has opened</b> — see "Who waits for
+     * whom" above. One per kind, beside its windows: under the tag the move's waiters watch, and not
+     * under the move's own window, whose opening is what lets it go.
+     */
+    public static String startingTag(String kindCommitted) {
+        return kindCommitted + ".starting";
+    }
 
     /** The first stage just played: a tap now is the second. */
     public static final String CHAIN_1 = "state.ares.chain.1";
@@ -119,7 +171,10 @@ public final class AresMoves {
     public static final String DODGE_ABILITY = "ability.ares.dodge";
     public static final String BLOCK_ABILITY = "ability.ares.block";
 
-    /** Held for as long as the block is up. */
+    /**
+     * <b>Held for as long as the block is up</b> — a loose tag from the moment it is raised to the
+     * moment the key is let go; not while it waits behind a skill, and not while it comes down.
+     */
     public static final String BLOCKING = "state.ares.blocking";
     /** The opening of the block — the part a blow landing in would be parried rather than blocked. */
     public static final String PARRY = "state.ares.parry";
@@ -128,6 +183,11 @@ public final class AresMoves {
      * How long a chain window stays open past the frame the next stage starts from. Short: a stage
      * started later than that starts from a pose further and further from the one it was drawn to
      * follow, and past it a tap starts a new chain instead.
+     *
+     * <p>⚠️ A chain has one place to wait in, as {@link #QUEUED} says: a press made while the stage
+     * before is itself still waiting is refused. Four taps are four presses each made while the stage
+     * before them plays — and a hold for Normal B's ending made while the third stage still waits is
+     * refused the same way.
      */
     public static final float CHAIN_GRACE = 0.2f;
     /** Where a chain window opens — a tick into the clip, so the window's start is crossed rather than landed on. */
@@ -147,6 +207,11 @@ public final class AresMoves {
         Kind(String abilityTag, String committedTag) {
             this.abilityTag = abilityTag;
             this.committedTag = committedTag;
+        }
+
+        /** What a move of this kind holds between its play and its window — see {@link #startingTag}. */
+        public String startingTag() {
+            return AresMoves.startingTag(committedTag);
         }
     }
 
@@ -210,7 +275,12 @@ public final class AresMoves {
                     List.of(), ANY_CHAIN, true, true, MOVE_BLEND_IN),
             move("Light2", "attacka2", Kind.ATTACK, ATTACK_TAP, 0.80f, CHAIN_2, 0.80f + CHAIN_GRACE,
                     List.of(CHAIN_1), List.of(), true, false, CHAIN_BLEND_IN),
-            move("Light3", "attacka3", Kind.ATTACK, ATTACK_TAP, 0.75f, CHAIN_3, 0.75f + CHAIN_GRACE,
+            // ⚠️ Open a hold's threshold longer than the others: a hold is only known to be one
+            // AresWitherQueenInput.HOLD_SECONDS after the key went down, so without it a hold begun in
+            // the last of the window would arrive after it and be the double slash instead of Normal
+            // B's ending. A tap there gets the same grace
+            move("Light3", "attacka3", Kind.ATTACK, ATTACK_TAP, 0.75f, CHAIN_3,
+                    0.75f + CHAIN_GRACE + AresWitherQueenInput.HOLD_SECONDS,
                     List.of(CHAIN_2), List.of(), true, false, CHAIN_BLEND_IN),
             // Normal A's last blow. ⚠️ attacka4_b begins mid-swing — its first frame is its fastest —
             // from attacka3's pose a little after 0.75 (0.833 is the closest), so this one hands over
