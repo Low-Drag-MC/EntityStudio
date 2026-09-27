@@ -158,6 +158,39 @@ class ClipNotifyWindowTest {
         assertThrows(IllegalArgumentException.class, () -> clip(false, TestNotifies.point(2.5f, "p")));
     }
 
+    /** {@link #reported}, for the first update after the playhead was put at {@code prev}. */
+    private static List<String> reportedPlaced(Clip clip, float prev, float cur) {
+        List<String> out = new ArrayList<>();
+        clip.collectNotifies(prev, cur, clip.loop(), true,
+                (event, at, reachedEnd) -> out.add(event.label() + (event.isState() ? (reachedEnd ? "!" : "+") : "")));
+        return out;
+    }
+
+    /**
+     * ⚠️⚠️ <b>Put somewhere, the playhead takes the point sitting there — and not the window that
+     * closed there.</b> The crossing used to be widened for this by starting it a hair below the
+     * playhead, which took the window too: a montage jumping into a section began and ended, for one
+     * step, the window of the section before it.
+     */
+    @Test
+    void aPlacedCrossingTakesThePointWhereItStartsButNotAWindowThatClosedThere() {
+        Clip clip = clip(false, TestNotifies.state(0.2f, 0.3f, "before"), TestNotifies.point(0.5f, "here"),
+                TestNotifies.state(0.5f, 0.5f, "after"));
+        assertEquals(List.of("here", "after+"), reportedPlaced(clip, 0.5f, 0.6f));
+        assertEquals(List.of("after+"), reported(clip, 0.5f, 0.6f), "moved there, it had crossed both already");
+        assertEquals(List.of("here", "after+"), reportedPlaced(clip, 0.5f, 0.5f), "and put there while paused");
+        // backwards the window before is entered where the playhead was put, and so is reported
+        assertEquals(List.of("before+", "here"), reportedPlaced(clip, 0.5f, 0.4f));
+    }
+
+    /** The lap before a looping clip's start ends on it: its closing window is not reported either. */
+    @Test
+    void aPlacedCrossingOnALoopTakesThePointAtItsStartOnly() {
+        Clip clip = clip(true, TestNotifies.point(0f, "start"), TestNotifies.state(1.5f, 0.5f, "tail"));
+        assertEquals(List.of("start"), reportedPlaced(clip, 0f, 0.1f));
+        assertEquals(List.of(), reported(clip, 0f, 0.1f));
+    }
+
     /** The at-time handed to the collector is the clip-normalised playhead after the update. */
     @Test
     void theReportedTimeIsTheNormalisedPlayhead() {

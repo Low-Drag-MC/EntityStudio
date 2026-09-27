@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -140,6 +141,60 @@ class MontageZeroNotifyTest {
             }
         }
         assertEquals(1, seen, "the notify on the seam is crossed once, by the end of the first section");
+    }
+
+    /**
+     * ⚠️⚠️ <b>A jump into a section does not open the window that closes where it begins.</b> Two
+     * sections back to back with a window over each — the Wither Queen's two parries: started in the
+     * second, the first one's window was begun and ended for one step, because the crossing reached
+     * a hair below the placed playhead for windows as well as points. A hit window, an FX, a tag.
+     */
+    @Test
+    void aJumpIntoASectionDoesNotOpenTheWindowThatClosesWhereItBegins() {
+        Clip clip = MontagePlayerTest.clip("swing", 1f);
+        Montage montage = MontagePlayerTest.montage("sides_m", Montage.DEFAULT_GROUP,
+                List.of(MontagePlayerTest.slot("DefaultSlot", clip)),
+                List.of(new MontageSection("L", 0f), new MontageSection("R", 0.5f)),
+                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""),
+                new MontageBlend(0.25f, AlphaBlendOption.LINEAR, ""), -1f, false,
+                TestNotifies.state(0f, 0.5f, "LeftWindow"),
+                TestNotifies.state(0.5f, 0.5f, "RightWindow"),
+                TestNotifies.point(0.5f, "RightStart"));
+        MontagePlayer player = MontagePlayerTest.player(
+                new MontagePlayerTest.Library().with(clip), new MontagePlayerTest.Recorder());
+        player.play(montage);
+        player.jumpToSection("R", montage);
+
+        MontagePlayerTest.advance(player, 1);
+        List<String> first = queued(player);
+        assertTrue(first.contains("RightWindow"), "its own window opens: " + first);
+        assertTrue(first.contains("RightStart"), "and the point where it was put fires: " + first);
+        assertFalse(first.contains("LeftWindow"), "the window before it stays shut: " + first);
+    }
+
+    /**
+     * The same in the segments' own clips: the one the playhead was put in crosses its start — where
+     * Unreal fires a clip's notify at 0 too, having moved it just after 0
+     * ({@code AnimSequenceBase.cpp:815-818}) — and the one before it is not visited at all.
+     */
+    @Test
+    void aJumpIntoASectionCrossesTheStartOfItsClipAndNotTheEndOfTheOneBefore() {
+        Clip left = MontagePlayerTest.clip("left", 0.5f, TestNotifies.state(0.25f, 0.25f, "LeftClipWindow"),
+                TestNotifies.point(0.5f, "LeftClipEnd"));
+        Clip right = MontagePlayerTest.clip("right", 0.5f, TestNotifies.point(0f, "RightClipStart"));
+        Montage montage = MontagePlayerTest.montage("clips_m", Montage.DEFAULT_GROUP,
+                List.of(MontagePlayerTest.slot("DefaultSlot", left, right)),
+                List.of(new MontageSection("L", 0f), new MontageSection("R", 0.5f)),
+                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""),
+                new MontageBlend(0.25f, AlphaBlendOption.LINEAR, ""), -1f, false);
+        MontagePlayer player = MontagePlayerTest.player(
+                new MontagePlayerTest.Library().with(left, right), new MontagePlayerTest.Recorder());
+        player.play(montage);
+        player.jumpToSection("R", montage);
+
+        MontagePlayerTest.advance(player, 1);
+        List<String> first = queued(player);
+        assertEquals(List.of("RightClipStart"), first);
     }
 
     /** A scrub is a fresh start too: {@code SetPosition} then playing on must cross what is there. */

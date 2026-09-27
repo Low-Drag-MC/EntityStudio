@@ -273,23 +273,46 @@ public final class Clip {
      *       with {@code reachedEnd} once {@code cur} is at or before its <b>start</b>: a window
      *       played backwards ends where it began. Looping: once per lap, later laps first, so the
      *       order is still the order they were crossed in.</li>
-     *   <li>On playback start pass a {@code prevTime} slightly below 0 (e.g. {@code -1e-4f}) so that
-     *       a point at t=0 fires.</li>
+     *   <li>The first update after the playhead was <b>placed</b> — a play, a scrub, a jump to a
+     *       section — passes {@code placed}: see {@link #collectNotifies(float, float, boolean, boolean,
+     *       NotifyCollector)}.</li>
      * </ul>
      *
      * @param loop whether the caller is cycling the clip — the player's word, which may override
      *             {@link #loop()}; a blend space always cycles its samples
      */
     public void collectNotifies(float prevTime, float curTime, boolean loop, NotifyCollector out) {
+        collectNotifies(prevTime, curTime, loop, false, out);
+    }
+
+    /**
+     * How far behind a placed playhead its first crossing reaches for a <b>point</b> — past one
+     * sitting exactly there, and nowhere near anything before it.
+     */
+    public static final float PLACED_REACH = 1e-4f;
+
+    /**
+     * The same, for the first update after the playhead was <b>placed</b> at {@code prevTime} rather
+     * than having moved there.
+     *
+     * <p>A point exactly where a play begins is not inside {@code (prev, cur]}, so a placed crossing
+     * also takes the points at {@code prevTime} itself. <b>Only the points</b>: a window that ends
+     * exactly there closed before the playhead arrived. ⚠️ Passing a {@code prevTime} nudged below the
+     * playhead did both, and a montage jumping into a section opened and closed again, for one step,
+     * every window that ended where that section begins.
+     *
+     * @param placed whether the playhead was put at {@code prevTime} since the last update
+     */
+    public void collectNotifies(float prevTime, float curTime, boolean loop, boolean placed, NotifyCollector out) {
         if (notifies.length == 0) {
             return;
         }
         if (!loop) {
-            collectNonLooping(notifies, prevTime, curTime, duration, out);
+            collectNonLooping(notifies, prevTime, curTime, duration, placed, out);
             return;
         }
         float at = wrap(curTime, duration);
-        if (curTime == prevTime) {
+        if (curTime == prevTime && !placed) {
             for (NotifyEvent notify : notifies) {
                 if (notify.isState() && notify.time() <= at && notify.endTime() > at) {
                     out.accept(notify, at, false);
@@ -298,22 +321,24 @@ public final class Clip {
             return;
         }
         if (curTime < prevTime) {
-            long lapHigh = (long) Math.floor(prevTime / (double) duration);
+            float pointsFrom = placed ? prevTime + PLACED_REACH : prevTime;
+            long lapHigh = (long) Math.floor(pointsFrom / (double) duration);
             long lapLow = (long) Math.floor(curTime / (double) duration);
             for (long lap = lapHigh; lap >= lapLow; lap--) {
                 double base = lap * (double) duration;
                 for (NotifyEvent notify : notifies) {
-                    reportBackwards(notify, base, prevTime, curTime, at, out);
+                    reportBackwards(notify, base, prevTime, pointsFrom, curTime, at, out);
                 }
             }
             return;
         }
-        long lapStart = (long) Math.floor(prevTime / (double) duration);
+        float pointsFrom = placed ? prevTime - PLACED_REACH : prevTime;
+        long lapStart = (long) Math.floor(pointsFrom / (double) duration);
         long lapEnd = (long) Math.floor(curTime / (double) duration);
         for (long lap = lapStart; lap <= lapEnd; lap++) {
             double base = lap * (double) duration;
             for (NotifyEvent notify : notifies) {
-                report(notify, base, prevTime, curTime, at, out);
+                report(notify, base, prevTime, pointsFrom, curTime, at, out);
             }
         }
     }
@@ -325,10 +350,16 @@ public final class Clip {
      */
     public static void collectNonLooping(NotifyEvent[] notifies, float prevTime, float curTime, float end,
                                          NotifyCollector out) {
+        collectNonLooping(notifies, prevTime, curTime, end, false, out);
+    }
+
+    /** The same, {@code placed} as {@link #collectNotifies(float, float, boolean, boolean, NotifyCollector)} says. */
+    public static void collectNonLooping(NotifyEvent[] notifies, float prevTime, float curTime, float end,
+                                         boolean placed, NotifyCollector out) {
         if (notifies.length == 0) {
             return;
         }
-        if (curTime == prevTime) {
+        if (curTime == prevTime && !placed) {
             float at = Math.min(Math.max(curTime, 0f), end);
             for (NotifyEvent notify : notifies) {
                 if (notify.isState() && notify.time() <= at && notify.endTime() > at) {
@@ -344,18 +375,20 @@ public final class Clip {
             if (from <= to) {
                 return;
             }
+            float pointsFrom = placed ? from + PLACED_REACH : from;
             for (NotifyEvent notify : notifies) {
-                reportBackwards(notify, 0.0, from, to, at, out);
+                reportBackwards(notify, 0.0, from, pointsFrom, to, at, out);
             }
             return;
         }
         float to = Math.min(curTime, end);
         float from = prevTime;
-        if (from >= to) {
+        if (from > to || from == to && !placed) {
             return;   // saturated at the end: nothing left to cross
         }
+        float pointsFrom = placed ? from - PLACED_REACH : from;
         for (NotifyEvent notify : notifies) {
-            report(notify, 0.0, from, to, to, out);
+            report(notify, 0.0, from, pointsFrom, to, to, out);
         }
     }
 
@@ -365,11 +398,11 @@ public final class Clip {
      * inclusive, as forward; a state has "reached its end" once the playhead is at or before its
      * start.
      */
-    private static void reportBackwards(NotifyEvent notify, double base, float prev, float cur, float at,
-                                        NotifyCollector out) {
+    private static void reportBackwards(NotifyEvent notify, double base, float prev, float pointsFrom, float cur,
+                                        float at, NotifyCollector out) {
         double start = base + notify.time();
         if (!notify.isState()) {
-            if (start < prev && start >= cur) {
+            if (start < pointsFrom && start >= cur) {
                 out.accept(notify, at, false);
             }
             return;
@@ -380,12 +413,15 @@ public final class Clip {
         }
     }
 
-    /** One notify against one lap's copy of the interval. */
-    private static void report(NotifyEvent notify, double base, float prev, float cur, float at,
+    /**
+     * One notify against one lap's copy of the interval — a point from {@code pointsFrom}, which is
+     * {@code prev} but for a placed crossing, and a window from {@code prev} always.
+     */
+    private static void report(NotifyEvent notify, double base, float prev, float pointsFrom, float cur, float at,
                                NotifyCollector out) {
         double start = base + notify.time();
         if (!notify.isState()) {
-            if (start > prev && start <= cur) {
+            if (start > pointsFrom && start <= cur) {
                 out.accept(notify, at, false);
             }
             return;

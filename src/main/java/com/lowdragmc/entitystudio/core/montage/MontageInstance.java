@@ -499,17 +499,22 @@ public final class MontageInstance {
      *
      * <p>The crossing window is half-open ({@code (prev, cur]}, {@code Clip.collectNotifies}), so a
      * <b>point</b> notify sitting exactly where a play begins is never inside one: the first step
-     * asks {@code (0, 0.05]} and a notify at 0 fails {@code 0 > 0}. The clip players both nudge the
-     * first window's lower bound past the playhead for this ({@code AnimationComponent
-     * .playheadJustSet}, {@code SequencePlayerNode.justReset}); this is the montage's copy of that
-     * rule, and without it an FX or a sound at the very start of a montage — or at the start of any
-     * section a link jumps back to, which is how a montage loops — silently never fired. A
-     * <b>window</b> was never affected: its rule is {@code start <= cur && end > prev}.
+     * asks {@code (0, 0.05]} and a notify at 0 fails {@code 0 > 0}. So the first crossing after a
+     * placement also takes the points at the placed position ({@code Clip.collectNotifies}'s
+     * {@code placed}), as the clip players' does ({@code AnimationComponent.playheadJustSet},
+     * {@code SequencePlayerNode.justReset}) — without it an FX or a sound at the very start of a
+     * montage, or at the start of any section a link jumps back to, silently never fired.
      *
-     * <p>⚠️ Unreal does <b>not</b> do this ({@code FAnimMontageInstance::Advance} hands
-     * {@code PreviousSubStepPosition} straight to {@code HandleEvents}), which is why "put nothing
-     * on frame 0" is folklore there. Ours is deliberate: two of our three players already crossed
-     * their start, so a notify that fired on a clip and not on a montage was our own inconsistency.
+     * <p>⚠️ <b>Points only.</b> A window that ends exactly where the playhead was put closed before
+     * it arrived. This used to nudge the crossing's lower bound below the playhead instead, which
+     * took those windows too: a montage jumping into a section began and ended, for one step, every
+     * window of the section before that closed on the boundary — a hit window, an FX, a tag.
+     *
+     * <p>⚠️ Unreal fires a notify at 0 by moving the notify rather than the playhead (+1e-4,
+     * {@code UAnimSequenceBase::CalculateOffsetForNotify}, {@code AnimSequenceBase.cpp:813-824}),
+     * and one on a section's start it moves <i>before</i> it ({@code AnimMontage.cpp:887-898}), so a
+     * jump to that section does not fire it there. Ours does, on purpose: a loop back to a section's
+     * start plays what sits on it every lap.
      *
      * <p>⚠️⚠️ Set on a section link only when the playhead <b>teleported</b>
      * ({@code position != positionBeforeFiringEvents}). Two adjacent sections share a boundary —
@@ -595,7 +600,7 @@ public final class MontageInstance {
 
                 float positionBeforeFiringEvents = position;
                 if (moved && !interrupted) {
-                    handleEvents(crossFrom(previousSubStepPosition), position, marker);
+                    handleEvents(previousSubStepPosition, position, marker, takePlaced());
                     if (terminated) {
                         return;
                     }
@@ -639,21 +644,15 @@ public final class MontageInstance {
     }
 
     /**
-     * The lower bound of this step's crossing window: the position the step began at, nudged just
-     * past it once when the playhead was <b>placed</b> there rather than having moved there.
+     * Whether this step starts where the playhead was <b>placed</b> rather than moved to.
      *
      * <p>One-shot: the flag is consumed here, so only the first step after a play, a scrub or a
      * teleporting link crosses its own start. See {@link #positionPlaced}.
      */
-    private float crossFrom(float previousSubStepPosition) {
-        if (!positionPlaced) {
-            return previousSubStepPosition;
-        }
+    private boolean takePlaced() {
+        boolean placed = positionPlaced;
         positionPlaced = false;
-        // outwards, in the direction the step came from — a backwards play crosses its start from
-        // above; the collectors take a bound outside the montage (AnimationComponent does the same)
-        return playingForward ? previousSubStepPosition - KINDA_SMALL
-                : previousSubStepPosition + KINDA_SMALL;
+        return placed;
     }
 
     private boolean hasTimeRemaining() {
@@ -732,10 +731,15 @@ public final class MontageInstance {
      * sub-step stopped on — synchronously, right here.
      */
     private void handleEvents(float previousTrackPos, float currentTrackPos, int marker) {
+        handleEvents(previousTrackPos, currentTrackPos, marker, false);
+    }
+
+    /** @param placed whether the playhead was put at {@code previousTrackPos} — see {@link #positionPlaced} */
+    private void handleEvents(float previousTrackPos, float currentTrackPos, int marker, boolean placed) {
         if (interrupted) {
             return;
         }
-        player.collectQueuedNotifies(this, previousTrackPos, currentTrackPos);
+        player.collectQueuedNotifies(this, previousTrackPos, currentTrackPos, placed);
         if (!updateActiveStateBranchingPoints(currentTrackPos)) {
             return;
         }

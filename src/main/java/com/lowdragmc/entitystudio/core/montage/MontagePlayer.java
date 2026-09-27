@@ -864,12 +864,18 @@ public final class MontagePlayer {
     /**
      * {@code HandleEvents}' queued half: the montage's own track over the step, then every
      * relevant slot's segment clips over the same step in their own time.
+     *
+     * @param placed whether the playhead was put at {@code previousTrackPos} rather than moved there:
+     *               the points sitting exactly there are crossed too — on the montage's track, and in
+     *               the clip of the segment it was put in ({@code Clip.collectNotifies})
      */
-    void collectQueuedNotifies(MontageInstance instance, float previousTrackPos, float currentTrackPos) {
+    void collectQueuedNotifies(MontageInstance instance, float previousTrackPos, float currentTrackPos,
+                               boolean placed) {
         Montage montage = instance.montage();
         if (montage.notifyCount() > 0) {
             collectingFor = instance;
-            Clip.collectNonLooping(montage.notifies(), previousTrackPos, currentTrackPos, montage.length(), ownTrack);
+            Clip.collectNonLooping(montage.notifies(), previousTrackPos, currentTrackPos, montage.length(), placed,
+                    ownTrack);
             collectingFor = null;
         }
         for (int s = 0; s < montage.slotTrackCount(); s++) {
@@ -884,9 +890,14 @@ public final class MontagePlayer {
                     continue;
                 }
                 MontageSegment segment = segments.get(i);
-                forEachAnimPiece(segment, previousTrackPos, currentTrackPos, (from, to) ->
-                        notifyQueue.collectFrom(clip, from, to, false, instance.notifyWeight(), true,
-                                instance.instanceId()));
+                // the first piece of the segment the playhead was put in starts where it was put
+                boolean[] placedHere = {placed && segment.startPos() <= previousTrackPos
+                        && previousTrackPos <= segment.endPos()};
+                forEachAnimPiece(segment, previousTrackPos, currentTrackPos, (from, to) -> {
+                    notifyQueue.collectFrom(clip, from, to, false, instance.notifyWeight(), true,
+                            instance.instanceId(), placedHere[0]);
+                    placedHere[0] = false;
+                });
             }
         }
     }

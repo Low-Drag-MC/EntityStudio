@@ -217,8 +217,11 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
         if (clip == null) {
             return;
         }
-        // just-reset: pretend prev is slightly below start so events exactly at the start fire ((prev, cur])
-        float prev = s.justReset ? s.raw - 1e-4f : s.raw;
+        // just-reset: the notifies' first crossing takes the start itself — (prev, cur] would miss a
+        // point there. The exit test and the root motion still read the start as a hair behind it
+        boolean placed = s.justReset;
+        float from = s.raw;
+        float prev = placed ? s.raw - 1e-4f : s.raw;
         s.justReset = false;
         boolean loop = effectiveLoop(instance, clip);
         float raw = s.raw + advance(instance, clip, dt);
@@ -227,7 +230,7 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
         }
         s.prevRaw = prev;
         s.raw = raw;
-        collectNotifies(instance, clip, loop, prev, raw, weight);
+        collectNotifies(instance, clip, loop, from, raw, weight, placed);
         contributeRootMotion(instance, clip, loop, prev, raw, weight);
         contributeCurves(instance, clip, s, weight);
     }
@@ -450,12 +453,12 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
      * default — a follower's do not, unless the notify says otherwise.
      */
     private void collectNotifies(AnimGraphInstance instance, Clip clip, boolean loop, float prev,
-                                 float cur, float weight) {
+                                 float cur, float weight, boolean placed) {
         if (clip.notifyCount() == 0) {
             return;
         }
         boolean leader = syncGroup < 0 || instance.isSyncLeader(syncGroup, clip);
-        instance.notifyQueue().collectFrom(clip, prev, cur, loop, weight, leader, 0);
+        instance.notifyQueue().collectFrom(clip, prev, cur, loop, weight, leader, 0, placed);
     }
 
     // ---- most-relevant-player queries (state machine exit time / Playback Ratio, design doc 06 §6.2)

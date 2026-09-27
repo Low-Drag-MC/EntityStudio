@@ -87,6 +87,15 @@ public final class NotifyQueue implements NotifyCollector {
      */
     public void collectFrom(Clip clip, float prev, float cur, boolean loop, float weight,
                             boolean sourceIsLeader, int montageInstanceId) {
+        collectFrom(clip, prev, cur, loop, weight, sourceIsLeader, montageInstanceId, false);
+    }
+
+    /**
+     * The same for the first update after the playhead was <b>placed</b> at {@code prev} — a play, a
+     * scrub, a jump — which also takes the points sitting exactly there ({@code Clip.collectNotifies}).
+     */
+    public void collectFrom(Clip clip, float prev, float cur, boolean loop, float weight,
+                            boolean sourceIsLeader, int montageInstanceId, boolean placed) {
         if (clip.notifyCount() == 0) {
             return;
         }
@@ -95,7 +104,7 @@ public final class NotifyQueue implements NotifyCollector {
         this.weight = weight;
         this.sourceIsLeader = sourceIsLeader;
         this.montageInstanceId = montageInstanceId;
-        clip.collectNotifies(prev, cur, loop, this);
+        clip.collectNotifies(prev, cur, loop, placed, this);
     }
 
     /** One crossing, from {@link #collectFrom}'s bound source. Public because it is the collector. */

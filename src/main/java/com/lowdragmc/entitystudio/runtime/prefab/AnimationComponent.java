@@ -93,9 +93,9 @@ public class AnimationComponent extends PoseSourceComponent {
      * Whether the next {@link #advance} should treat the playhead as having just arrived.
      *
      * <p>{@code collectNotifies} covers the half-open window {@code (prev, cur]}, so a notify sitting
-     * exactly at the time playback started would never be inside one. Nudging the first window's
-     * lower bound below the playhead is how {@code SequencePlayerNode} handles the same thing
-     * ({@code justReset}), and it is what makes a footstep at t=0 fire when you press play.
+     * exactly at the time playback started would never be inside one. Its {@code placed} crossing
+     * takes the points sitting there too — what {@code SequencePlayerNode} does as well
+     * ({@code justReset}), and what makes a footstep at t=0 fire when you press play.
      */
     private boolean playheadJustSet = true;
 
@@ -361,8 +361,9 @@ public class AnimationComponent extends PoseSourceComponent {
             return false;
         }
         resolveIfLive();   // editing while it plays has to show, see resolveIfLive
-        float previous = playheadJustSet ? time - 1e-4f : time;
+        boolean placed = playheadJustSet;
         playheadJustSet = false;
+        float previous = time;
         time += seconds * speed;
         Clip resolved = resolvedClip;
         if (resolved != null && !resolved.loop() && time >= resolved.duration()) {
@@ -373,7 +374,7 @@ public class AnimationComponent extends PoseSourceComponent {
             // The clip's own rule, not a second copy of it: laps, the (prev, cur] window and the
             // saturating non-looping case are all decided in one place, which is the only way the
             // editor's preview and a graph in the world can agree about when a notify fires.
-            notifyQueue.collectFrom(resolved, previous, time, resolved.loop(), 1f, true, 0);
+            notifyQueue.collectFrom(resolved, previous, time, resolved.loop(), 1f, true, 0, placed);
         }
         applyPose();
         return true;

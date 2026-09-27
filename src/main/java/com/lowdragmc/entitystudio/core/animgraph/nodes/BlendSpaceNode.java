@@ -195,7 +195,9 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
         s.binding.solve(filteredX, filteredY, s.weights);
         s.duration = s.binding.blendedDuration(s.weights);
 
-        float prev = s.justReset ? s.phase - 1e-6f : s.phase;
+        boolean placed = s.justReset;
+        float from = s.phase;
+        float prev = placed ? s.phase - 1e-6f : s.phase;
         s.justReset = false;
         float phase = s.phase;
         if (syncGroup >= 0 && syncRole == SyncRole.CAN_BE_LEADER) {
@@ -215,7 +217,9 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
         }
         s.prevPhase = prev;
         s.phase = phase;
-        collectNotifies(instance, s, weight, prev, phase);
+        // the notifies' first crossing takes the start itself rather than a hair behind it — a
+        // window that ends there is over (Clip.collectNotifies)
+        collectNotifies(instance, s, weight, from, phase, placed);
         contributeRootMotion(instance, s, weight, prev, phase);
         contributeCurves(instance, s, weight, phase);
     }
@@ -290,7 +294,7 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
      * (see {@code reportSyncCandidate}).
      */
     private void collectNotifies(AnimGraphInstance instance, State s, float weight, float prevPhase,
-                                 float phase) {
+                                 float phase, boolean placed) {
         boolean wrapped = phase < prevPhase;
         boolean leader = syncGroup < 0 || instance.isSyncLeader(syncGroup, null);
         for (int i = 0; i < s.weights.length; i++) {
@@ -302,7 +306,7 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
             float to = (wrapped ? phase + 1f : phase) * clip.duration();
             // looping is forced: the blend space owns the playhead and it cycles, whatever the
             // clip's own flag says — the same word contributeRootMotion gives
-            instance.notifyQueue().collectFrom(clip, from, to, true, weight * s.weights[i], leader, 0);
+            instance.notifyQueue().collectFrom(clip, from, to, true, weight * s.weights[i], leader, 0, placed);
         }
     }
 
