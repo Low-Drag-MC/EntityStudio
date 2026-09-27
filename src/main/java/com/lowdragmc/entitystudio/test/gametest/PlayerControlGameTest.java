@@ -402,7 +402,7 @@ public final class PlayerControlGameTest {
         MoveIntent first = forward(7);
         CharacterIntentBlock character = first.block(CharacterIntentBlock.TYPE);
         character.yaw = 137.5f;
-        character.flags = MoveFlags.LOOK | MoveFlags.SPRINT | MoveFlags.PRONE;
+        character.flags = MoveFlags.LOOK | MoveFlags.SPRINT | MoveFlags.PRONE | MoveFlags.TOGGLE_FLY;
 
         MoveBatch sent = new MoveBatch(-123456789, List.of(first, forward(8), forward(9)), 1.5, 2.5, -3.5,
                 -42.25f, "es:falling", 0.375f, -1234567);
@@ -417,8 +417,9 @@ public final class PlayerControlGameTest {
         CharacterIntentBlock arrived = CharacterIntentBlock.of(back.moves().get(0));
         assertEq(helper, "the push survives", 1f, arrived.forward, 1e-5f);
         assertEq(helper, "and the frame it was measured in", 137.5f, arrived.yaw, 1e-3f);
-        assertTrue(helper, "and every button, the last one too",
-                MoveFlags.has(arrived.flags, MoveFlags.PRONE) && MoveFlags.has(arrived.flags, MoveFlags.SPRINT));
+        assertTrue(helper, "and every button, the highest bit too",
+                MoveFlags.has(arrived.flags, MoveFlags.PRONE) && MoveFlags.has(arrived.flags, MoveFlags.SPRINT)
+                        && MoveFlags.has(arrived.flags, MoveFlags.TOGGLE_FLY));
         assertEq(helper, "and the position claim", 1.5f, (float) back.clientX(), 1e-6f);
         assertEq(helper, "and its Z", -3.5f, (float) back.clientZ(), 1e-6f);
         // ⚠️ The three beside the position, because they are what says WHY two sides disagreed, and

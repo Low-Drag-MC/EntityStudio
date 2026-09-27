@@ -716,21 +716,46 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /**
-     * <b>The input blocks this component itself reads</b>, outside any mode — a pre-simulation hook's
-     * jump, say. See {@link MovementMode#inputBlocks()}; empty by default.
+     * <b>The input blocks this component itself reads</b>, outside any mode — a block of its own feature that a
+     * pre-simulation hook reads, say. The character block need not be named: every mover reads it
+     * ({@link #inputBlocksRead()}). See {@link MovementMode#inputBlocks()}; empty by default.
      */
     public List<MoveIntentBlockType<?>> inputBlocks() {
         return List.of();
     }
 
     /**
-     * <b>Every input block this kind of mover reads</b>: its own ({@link #inputBlocks()}) and those of every
-     * mode {@link #buildModes} gives it. What an editor lists a mover's inputs by, and what a script writing
-     * a block nobody here reads is warned with — ours, not Unreal's; see {@link MovementMode#inputBlocks()}.
+     * <b>Every input block this kind of mover reads</b>: the character block, which every mover hands to its
+     * simulation ({@code gatherAndApply}, {@code MoveIntent.applyTo}); its own ({@link #inputBlocks()}); and those
+     * of every mode {@link #buildModes} gives it. What an editor lists a mover's inputs by — ours, not Unreal's; see
+     * {@link MovementMode#inputBlocks()}. A question about the class, asked of a table of its own: a mode added at
+     * run time is in {@link #liveInputBlocksRead()} and not here.
      */
     public final Set<MoveIntentBlockType<?>> inputBlocksRead() {
-        Set<MoveIntentBlockType<?>> read = new LinkedHashSet<>(inputBlocks());
-        ModeTable table = buildModes(new ModeTable());
+        return readBy(buildModes(new ModeTable()));
+    }
+
+    /**
+     * {@link #inputBlocksRead()} for this mover as it is now, with the modes {@link #addMovementMode} gave it —
+     * what a script writing a block this body does not read is warned with.
+     */
+    public final Set<MoveIntentBlockType<?>> liveInputBlocksRead() {
+        Set<MoveIntentBlockType<?>> read = liveInputBlocksRead;
+        if (read == null) {
+            read = readBy(modes());
+            liveInputBlocksRead = read;
+        }
+        return read;
+    }
+
+    /** {@link #liveInputBlocksRead()}, remembered until the table changes. */
+    @Nullable
+    private Set<MoveIntentBlockType<?>> liveInputBlocksRead;
+
+    private Set<MoveIntentBlockType<?>> readBy(ModeTable table) {
+        Set<MoveIntentBlockType<?>> read = new LinkedHashSet<>();
+        read.add(CharacterIntentBlock.TYPE);
+        read.addAll(inputBlocks());
         for (String id : table.ids()) {
             read.addAll(table.get(id).inputBlocks());
         }
@@ -840,6 +865,7 @@ public abstract class MovementComponent extends ESComponent
         }
         java.util.List<MoveTransition> alreadyRunning = table.allTransitions();
         table.put(mode);
+        liveInputBlocksRead = null;
         for (MovementSettingsType<?> type : mode.sharedSettingsClasses()) {
             settings.install(type);
         }
@@ -877,6 +903,7 @@ public abstract class MovementComponent extends ESComponent
         if (removing == null) {
             return false;
         }
+        liveInputBlocksRead = null;
         boolean current = modeId.equals(state.modeId);
         if (current) {
             // where the body goes is decided without the mode, so it cannot be sent back into it
@@ -2360,8 +2387,8 @@ public abstract class MovementComponent extends ESComponent
      *
      * <p>Wholesale rather than bit by bit, because the producers <i>are</i> the statement of what is
      * held this tick: a bit they did not set is a bit nothing is asking for. It used to be four
-     * named calls, which meant a flag claimed from {@link MoveFlags#CUSTOM_0} could be authored,
-     * sent and recorded and then never reach the solver.
+     * named calls, which meant a flag beyond those four could be authored, sent and recorded and
+     * then never reach the solver.
      *
      * <p>{@code commandedFlags} is deliberately unaffected: {@code gatherAndApply} ORs it back in
      * afterwards, so {@code /es hold} and the tests still work on a mover that also has producers.

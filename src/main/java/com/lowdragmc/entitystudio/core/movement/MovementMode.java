@@ -87,9 +87,11 @@ public interface MovementMode {
      * nothing ({@code WalkingMode.cpp:41}), so nothing there can say which inputs a mover responds to. Here
      * a mover class's answer is the union of this over the modes it builds, which is what the editor lists
      * a mover's inputs by and what a script writing a block the target does not read is warned with.
-     * Undeclared costs nothing at run time — the request carries the block either way — only the listing.
+     * Undeclared, the block still reaches the mode — the request carries it either way — but the editor does not
+     * list it under this mover, and a script writing it is told nothing here reads it.
      *
-     * <p>Empty by default: a mode that reads no input is a perfectly good mode (a homing sword).
+     * <p>Empty by default: a mode that reads no input is a perfectly good mode (a homing sword). The character
+     * block need not be named — every mover reads it ({@code MovementComponent.inputBlocksRead}).
      */
     default List<MoveIntentBlockType<?>> inputBlocks() {
         return List.of();

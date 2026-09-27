@@ -11,14 +11,7 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
-import com.lowdragmc.lowdraglib2.gui.ui.data.ScrollerMode;
-import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
-import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.utils.LocalizationUtils;
 import net.minecraft.ChatFormatting;
@@ -69,6 +62,7 @@ public final class MoveInputDocs {
         String[] mover = {ALL_MOVERS};
         List<String> movers = new ArrayList<>();
         movers.add(ALL_MOVERS);
+        // asked here, on the render thread, before the search asks on a thread of its own — see MoverClasses
         for (MoverClasses.MoverClass kind : MoverClasses.all()) {
             movers.add(kind.typeId());
         }
@@ -143,21 +137,14 @@ public final class MoveInputDocs {
     /** One row of the list: the block's name; which movers read it and what it is for, in the tooltip. */
     private static UIElement blockCandidate(String id) {
         MoveIntentBlockType<?> type = MoveIntentBlocks.byId(id);
-        Label row = new Label();
-        row.textStyle(style -> style.textWrap(TextWrap.HOVER_ROLL)
-                .textAlignHorizontal(Horizontal.LEFT)
-                .textAlignVertical(Vertical.CENTER));
-        row.setOverflowVisible(false);
-        row.setText(Component.literal(blockText(id)));
+        List<Component> tooltip = new ArrayList<>(2);
         if (type != null) {
-            List<Component> tooltip = new ArrayList<>(2);
             tooltip.add(readByLine(type).withStyle(ChatFormatting.GRAY));
             if (LocalizationUtils.exist(type.descriptionKey())) {
                 tooltip.add(Component.translatable(type.descriptionKey()));
             }
-            row.style(style -> style.tooltips(tooltip.toArray(Component[]::new)));
         }
-        return row;
+        return DeclarationDocs.row(Component.literal(blockText(id)), tooltip);
     }
 
     // ---- the field checklist ----
@@ -169,7 +156,7 @@ public final class MoveInputDocs {
      * <p>Rebuilds itself when the block changes under it: the Inspector keeps an option's rows while the set of
      * options stays the same, and the block is a value, not a different option.
      *
-     * @param fields what is ticked, as {@link #selection} writes it
+     * @param fields what is ticked, as {@link MoveInputField#qualifiedIds} writes it
      */
     public static Configurator fieldChecklist(Supplier<String> block, Supplier<String> fields,
                                               Consumer<String> setFields) {
@@ -201,7 +188,7 @@ public final class MoveInputDocs {
             }
             for (MoveInputField field : type.fields()) {
                 BooleanConfigurator row = new BooleanConfigurator(field.labelKey(),
-                        () -> selected(type, fields.get()).contains(field),
+                        () -> type.fieldsNamed(fields.get()).contains(field),
                         on -> setFields.accept(toggle(type, fields.get(), field, Boolean.TRUE.equals(on))),
                         false, true);
                 row.setId("es_move_input_field_" + field.id());
@@ -219,68 +206,23 @@ public final class MoveInputDocs {
         }
     }
 
-    // ---- what the node keeps ----
-
-    /**
-     * The fields named in {@code fields} — comma-separated ids, as the node keeps them — that {@code type} has, in
-     * the block's own order. An id the block no longer declares is left out, so a renamed field drops off the node
-     * instead of breaking it.
-     */
-    public static List<MoveInputField> selected(@Nullable MoveIntentBlockType<?> type, @Nullable String fields) {
-        if (type == null || fields == null || fields.isBlank()) {
-            return List.of();
-        }
-        List<String> ids = List.of(fields.split(","));
-        List<MoveInputField> picked = new ArrayList<>();
-        for (MoveInputField field : type.fields()) {
-            if (ids.contains(field.id())) {
-                picked.add(field);
-            }
-        }
-        return picked;
-    }
-
-    /** {@code fields} written back as the node keeps them. */
-    public static String selection(List<MoveInputField> fields) {
-        return String.join(",", fields.stream().map(MoveInputField::id).toList());
-    }
-
+    /** The ticked fields with {@code field} ticked or not, in the block's order whatever order they were ticked in. */
     private static String toggle(MoveIntentBlockType<?> type, String fields, MoveInputField field, boolean on) {
-        List<MoveInputField> picked = new ArrayList<>(selected(type, fields));
+        List<MoveInputField> picked = new ArrayList<>(type.fieldsNamed(fields));
         picked.remove(field);
         if (on) {
             picked.add(field);
         }
-        // back into the block's order, whatever order they were ticked in
         picked.sort((a, b) -> Integer.compare(a.index(), b.index()));
-        return selection(picked);
+        return MoveInputField.qualifiedIds(picked);
     }
 
     // ---- the description ----
 
     /** The block's description in a window of its own, over the editor. */
     public static Dialog show(MoveIntentBlockType<?> type, UIElement from) {
-        Dialog dialog = new Dialog();
-        dialog.setTitle(type.labelKey());
-        dialog.setClickOutsideClose(true);
-        dialog.overlay.layout(layout -> {
-            layout.width(DIALOG_WIDTH);
-            layout.maxWidthPercent(90);
-        });
-        ScrollerView body = new ScrollerView();
-        body.scrollerStyle(style -> style.mode(ScrollerMode.VERTICAL).adaptiveHeight(true));
-        body.layout(layout -> {
-            layout.widthPercent(100);
-            layout.maxHeight(DIALOG_MAX_HEIGHT);
-        });
-        NodeDescriptionUI ui = NodeDescriptionUI.create();
-        write(type, type.fields(), ui);
-        body.addScrollViewChild(ui.build());
-        body.setId("es_move_input_description");
-        dialog.addContent(body);
-        dialog.addButton(new Button().setOnClick(e -> dialog.close()).setText("ldlib.gui.tips.confirm"));
-        dialog.show(from.getModularUI());
-        return dialog;
+        return DeclarationDocs.show(type.labelKey(), "es_move_input_description", DIALOG_WIDTH, DIALOG_MAX_HEIGHT,
+                ui -> write(type, type.fields(), ui), from);
     }
 
     /**
@@ -328,7 +270,8 @@ public final class MoveInputDocs {
         return tips.toArray(Component[]::new);
     }
 
-    private static String mergeKey(MoveInputField.Merge merge) {
+    /** {@code es.move_input.doc.merge.button} and its two siblings — each checked by {@code MoveInputFieldTest}. */
+    public static String mergeKey(MoveInputField.Merge merge) {
         return "es.move_input.doc.merge." + merge.name().toLowerCase(Locale.ROOT);
     }
 

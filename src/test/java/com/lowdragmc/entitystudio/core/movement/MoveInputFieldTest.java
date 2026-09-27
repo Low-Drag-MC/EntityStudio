@@ -176,6 +176,11 @@ class MoveInputFieldTest {
         assertTrue(out.wrote(CharacterIntentBlock.JUMP));
         assertTrue(out.wrote(CharacterIntentBlock.SPRINT));
         assertFalse(out.wrote(CharacterIntentBlock.CROUCH));
+
+        MoveIntentBuilder looked = builder();
+        looked.flag(MoveFlags.LOOK, true);
+        assertTrue(looked.wrote(CharacterIntentBlock.CONTROL_ROTATION),
+                "the look bit is Control Rotation's, however it was raised");
     }
 
     /** What a field reads back is what was written — what a gathered frame hands on. */
@@ -207,14 +212,109 @@ class MoveInputFieldTest {
         assertTrue(out.contributions() > 0, "writing a block of one's own is steering too");
     }
 
-    /** Declaring is strict: one id once, and a button is one boolean. */
+    /** A block whose declarations the tests below make — so that what they declare touches nothing else. */
+    static final class DeclaringBlock implements MoveIntentBlock {
+        static final ESStateSchema<DeclaringBlock> SCHEMA = ESStateSchema.<DeclaringBlock>builder()
+                .f32("unused", ESStateField.NET, b -> b.unused, (b, v) -> b.unused = v)
+                .build();
+        static final MoveIntentBlockType<DeclaringBlock> TYPE =
+                MoveIntentBlocks.register("estest:field_declaring", DeclaringBlock::new, SCHEMA);
+
+        float unused;
+
+        @Override
+        public void copyFrom(MoveIntentBlock other) {
+            unused = ((DeclaringBlock) other).unused;
+        }
+
+        @Override
+        public boolean matches(MoveIntentBlock other) {
+            return Float.compare(unused, ((DeclaringBlock) other).unused) == 0;
+        }
+
+        @Override
+        public void reset() {
+            unused = 0f;
+        }
+    }
+
+    private static MoveInputField declare(String id, MoveInputField.Merge merge, MoveInputField.Pin... pins) {
+        return DeclaringBlock.TYPE.declare(id, merge, List.of(pins), (out, values) -> { },
+                block -> new Object[pins.length]);
+    }
+
+    private static MoveInputField.Pin pin(String id, MoveInputField.ValueType type, Object defaultValue) {
+        return new MoveInputField.Pin(id, type, defaultValue);
+    }
+
+    /**
+     * Declaring is strict, and says so where the declaration is: a different field under an id already taken,
+     * a button that is not one boolean, an id that could not be a pin, a key or an entry of a list, a default
+     * that is not its pin's type, two pins of one name. Each of them, let through, is a pin that writes the wrong
+     * thing or nothing.
+     */
     @Test
     void aBadDeclarationIsRefusedLoudly() {
-        assertThrows(IllegalStateException.class, () -> MoveInputField.button(AbilityBlock.TYPE, "dash",
-                b -> b.dash, (b, v) -> b.dash = v), "a second field under one id would write the first");
-        assertThrows(IllegalStateException.class, () -> AbilityBlock.TYPE.declare("wrong_button",
-                MoveInputField.Merge.BUTTON, List.of(new MoveInputField.Pin("x", MoveInputField.ValueType.FLOAT, 0f)),
-                (b, values) -> { }, block -> new Object[]{0f}));
+        assertThrows(IllegalStateException.class, () -> AbilityBlock.TYPE.declare("dash", MoveInputField.Merge.SET,
+                List.of(pin("dash", MoveInputField.ValueType.FLOAT, 0f)), (out, values) -> { },
+                block -> new Object[]{0f}), "a different field under a taken id would write the first");
+        assertThrows(IllegalStateException.class, () -> declare("wrong_button", MoveInputField.Merge.BUTTON,
+                pin("x", MoveInputField.ValueType.FLOAT, 0f)), "a button is one BOOL");
+        for (String bad : List.of("Jump", "a.b", "a,b", "a/b", "a:b", "", "1st", "trailing ")) {
+            assertThrows(IllegalStateException.class, () -> declare(bad, MoveInputField.Merge.SET,
+                    pin("v", MoveInputField.ValueType.FLOAT, 0f)), "'" + bad + "' as a field id");
+            assertThrows(IllegalStateException.class, () -> declare("pinned_" + bad.length(), MoveInputField.Merge.SET,
+                    pin(bad, MoveInputField.ValueType.FLOAT, 0f), pin("w", MoveInputField.ValueType.FLOAT, 0f)),
+                    "'" + bad + "' as a pin id");
+        }
+        assertThrows(IllegalStateException.class, () -> declare("level", MoveInputField.Merge.SET,
+                pin("level", MoveInputField.ValueType.INT, 1f)), "an INT pin defaulting to a float would be cast later");
+        assertThrows(IllegalStateException.class, () -> declare("twice", MoveInputField.Merge.SET,
+                pin("a", MoveInputField.ValueType.FLOAT, 0f), pin("a", MoveInputField.ValueType.FLOAT, 0f)));
+    }
+
+    /** The same declaration made again — a declaring class initialised twice — is the field made the first time. */
+    @Test
+    void theSameDeclarationTwiceIsOneField() {
+        assertSame(AbilityBlock.DASH, MoveInputField.button(AbilityBlock.TYPE, "dash", b -> b.dash, (b, v) -> b.dash = v));
+    }
+
+    /**
+     * ⚠️ A pin goes by {@code field_pin} outside a field of several, so two fields could give two pins one name — a
+     * field {@code aim} with pins {@code x} and {@code y}, and a field called {@code aim_x}. Refused at the second.
+     */
+    @Test
+    void twoFieldsCannotGiveTwoPinsOneName() {
+        MoveInputField aim = declare("aim", MoveInputField.Merge.SET, pin("x", MoveInputField.ValueType.FLOAT, 0f),
+                pin("y", MoveInputField.ValueType.FLOAT, 0f));
+        assertEquals("aim_x", aim.pinKey(aim.pins().get(0)));
+        assertThrows(IllegalStateException.class, () -> declare("aim_x", MoveInputField.Merge.SET,
+                pin("aim_x", MoveInputField.ValueType.FLOAT, 0f)));
+    }
+
+    /**
+     * A boolean handed over as null presses nothing — a wire that carries no value has not pressed anything. Left
+     * out altogether it is the pin's default, which for a button is pressed: reaching the node means the event fired.
+     */
+    @Test
+    void aNullButtonIsNotAPress() {
+        MoveIntentBuilder out = builder();
+        out.set(CharacterIntentBlock.JUMP, (Object) null);
+        assertFalse(MoveFlags.has(out.flags(), MoveFlags.JUMP));
+        out.set(CharacterIntentBlock.JUMP);
+        assertTrue(MoveFlags.has(out.flags(), MoveFlags.JUMP));
+    }
+
+    /** What the node keeps is qualified ids, and a block reads back only its own of them, in its own order. */
+    @Test
+    void aBlockReadsItsOwnFieldsBackFromQualifiedIds() {
+        String kept = MoveInputField.qualifiedIds(List.of(CharacterIntentBlock.PRONE, CharacterIntentBlock.MOVE,
+                AbilityBlock.DASH));
+        assertEquals(List.of(CharacterIntentBlock.MOVE, CharacterIntentBlock.PRONE),
+                CharacterIntentBlock.TYPE.fieldsNamed(kept), "the character's two, in declaration order");
+        assertEquals(List.of(AbilityBlock.DASH), AbilityBlock.TYPE.fieldsNamed(kept),
+                "and another block's field is not ticked on a block that happens to share its name");
+        assertEquals(List.of(), CharacterIntentBlock.TYPE.fieldsNamed("es:character/no_such_field"));
     }
 
     // ---- what the author is offered ----
@@ -238,29 +338,41 @@ class MoveInputFieldTest {
     }
 
     /**
-     * ⚠️ Every field an author is offered has a name and a meaning in the lang file. The keys are built from ids,
-     * so {@code LangCoverageTest} — which reads literals — cannot see them, and a missing one renders as
-     * {@code es.move_input.es_character.jump} in the checklist.
+     * ⚠️ Every field an author is offered, and every mode a picker lists, has a name in the lang file — and every
+     * field a meaning. The keys are built from ids, so {@code LangCoverageTest} — which reads literals — cannot see
+     * them, and a missing one renders as {@code es.move_input.es_character.jump} in the checklist. Every block this
+     * mod ships, not a list of them: the next one added is covered without anybody remembering to add it here.
      */
     @Test
-    void everyShippedFieldHasANameAndAMeaning() throws Exception {
+    void everyShippedFieldAndModeHasAName() throws Exception {
         JsonObject lang;
         try (var in = getClass().getResourceAsStream("/assets/entitystudio/lang/en_us.json")) {
             assertNotNull(in);
             lang = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
         }
-        MoveIntentBlockType<?> type = CharacterIntentBlock.TYPE;
-        assertTrue(lang.has(type.labelKey()), type.labelKey());
-        assertTrue(lang.has(type.descriptionKey()), type.descriptionKey());
-        for (MoveInputField field : type.fields()) {
-            assertTrue(lang.has(field.labelKey()), field.labelKey());
-            assertTrue(lang.has(field.descriptionKey()), field.descriptionKey());
-            for (MoveInputField.Pin pin : field.pins()) {
-                assertTrue(lang.has(field.pinLabelKey(pin)), field.pinLabelKey(pin));
+        MoveIntentBlocks.bootstrap();
+        int shipped = 0;
+        for (MoveIntentBlockType<?> type : MoveIntentBlocks.authorable()) {
+            if (!type.id().startsWith("es:")) {
+                continue;
+            }
+            shipped++;
+            assertTrue(lang.has(type.labelKey()), type.labelKey());
+            assertTrue(lang.has(type.descriptionKey()), type.descriptionKey());
+            for (MoveInputField field : type.fields()) {
+                assertTrue(lang.has(field.labelKey()), field.labelKey());
+                assertTrue(lang.has(field.descriptionKey()), field.descriptionKey());
+                for (MoveInputField.Pin pin : field.pins()) {
+                    assertTrue(lang.has(field.pinLabelKey(pin)), field.pinLabelKey(pin));
+                }
             }
         }
+        assertTrue(shipped > 0, "the character block, at least, is offered");
+        for (String mode : MovementModes.ids()) {
+            assertTrue(lang.has(MovementModes.labelKey(mode)), MovementModes.labelKey(mode));
+        }
         for (MoveInputField.Merge merge : MoveInputField.Merge.values()) {
-            String key = "es.move_input.doc.merge." + merge.name().toLowerCase(java.util.Locale.ROOT);
+            String key = com.lowdragmc.entitystudio.runtime.script.MoveInputDocs.mergeKey(merge);
             assertTrue(lang.has(key), key);
         }
     }

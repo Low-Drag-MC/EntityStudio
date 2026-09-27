@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.runtime.input.InputValueType;
 import com.lowdragmc.entitystudio.runtime.input.TriggerEvent;
 import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -217,7 +218,7 @@ public final class PlayerScriptGameTest {
         NodeModel moveEvent = event(model, MOVE, 0);
         NodeModel setMove = GraphAuthoring.addMovementInput(model, new Vector2f(320, 0), CharacterIntentBlock.MOVE);
         GraphAuthoring.wire(model, moveEvent, "triggered", setMove, "trigger");
-        GraphAuthoring.wire(model, moveEvent, "value", setMove, CharacterIntentBlock.MOVE.id());
+        GraphAuthoring.wire(model, moveEvent, "value", setMove, EsInputNodes.SetMovementInput.pinId(CharacterIntentBlock.MOVE));
 
         NodeModel jumpEvent = event(model, JUMP, 200);
         NodeModel setJump = GraphAuthoring.addMovementInput(model, new Vector2f(320, 200), CharacterIntentBlock.JUMP);
@@ -269,7 +270,7 @@ public final class PlayerScriptGameTest {
         // quietly dropped
         GraphAuthoring.wire(model, byEvent, "thirdPersonBack", setMove, "trigger");
         GraphAuthoring.wire(model, byEvent, "thirdPersonFront", setMove, "trigger");
-        GraphAuthoring.wire(model, moveEvent, "value", setMove, CharacterIntentBlock.MOVE.id());
+        GraphAuthoring.wire(model, moveEvent, "value", setMove, EsInputNodes.SetMovementInput.pinId(CharacterIntentBlock.MOVE));
 
         // and a second switch with its pin UNWIRED, which reads the machine's own perspective: the two
         // publishers have to agree, and this is where that is asserted
@@ -475,7 +476,7 @@ public final class PlayerScriptGameTest {
         var model = graph.graphModel;
         NodeModel jumpEvent = event(model, JUMP, 0);
         NodeModel set = GraphAuthoring.addMovementInput(model, new Vector2f(320, 0), DashInputs.DASH, DashInputs.AIM);
-        GraphAuthoring.setInputConstant(set, DashInputs.AIM.id(), new org.joml.Vector3f(1f, 2f, 3f));
+        GraphAuthoring.setInputConstant(set, EsInputNodes.SetMovementInput.pinId(DashInputs.AIM), new org.joml.Vector3f(1f, 2f, 3f));
         GraphAuthoring.wire(model, jumpEvent, "triggered", set, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -840,9 +841,9 @@ public final class PlayerScriptGameTest {
      * and by the time the mover pulls, the action's instantaneous event is {@code NONE} - a consumer
      * reading it sees a player who pressed nothing.
      *
-     * <p>What carries it across is {@code PlayerInputComponent.pressedSinceLastTick}: the union of every
-     * button any frame pressed. This is the assertion that union exists, and it is the reason the
-     * per-action latch that used to do the same job one layer down could be deleted.
+     * <p>What carries it across is {@code IntentFrames}: the union of every button any frame since the
+     * last tick pressed. This is the assertion that union exists, and it is the reason the per-action
+     * latch that used to do the same job one layer down could be deleted.
      *
      * <p>⚠️ Every other fixture here holds a key for whole ticks, so nothing else in the suite can
      * tell "reads the last frame" from "reads the union".
@@ -886,9 +887,11 @@ public final class PlayerScriptGameTest {
     /**
      * ⚠️⚠️ <b>The union is taken once. A tick that already read a tap must not read it again.</b>
      *
-     * <p>Without the clear in {@code drainInto}, one press would set {@code JUMP} on every request
-     * for the rest of the session - a character that jumps for ever from one tap, which no test
-     * that only looks at the tick after the press can see.
+     * <p>Without the clear in {@code IntentFrames.drainInto}, one press would set {@code JUMP} on every
+     * request for the rest of the session - a character that jumps for ever from one tap, which no test
+     * that only looks at the tick after the press can see. (A key still held in the last frame is
+     * handed on again by a tick no frame fell in — {@link #aKeyHeldThroughATickWithNoFrameIsStillHeld};
+     * this tap was let go.)
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1080,6 +1083,144 @@ public final class PlayerScriptGameTest {
     }
 
     /**
+     * ⚠️⚠️ <b>…and so does a key: held in the last frame, it is held on a tick no frame fell in.</b>
+     *
+     * <p>The level case above always worked; the buttons did not — what carried them was a union of
+     * the frames since the last tick, and a tick that had no frames had an empty one. Below 20 fps a
+     * held crouch stood up for a tick and went down again.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aKeyHeldThroughATickWithNoFrameIsStillHeld(GameTestHelper helper) {
+        installSource();
+        try {
+            Driver driver = new Driver(JUMP, InputValueType.BOOL);
+            StudioEntity entity = scripted(helper, buildScript());
+            PlayerInputComponent input = ESEntityRuntime.find(entity, PlayerInputComponent.class);
+            if (input == null) {
+                helper.fail("the tree did not build a player input component");
+                return;
+            }
+            driver.frame(InputValue.of(true), 1f / 15f);
+            input.updateFrame(1f / 15f);
+
+            assertTrue(helper, "the tick that had the frame",
+                    MoveFlags.has(taken(input).flags(), MoveFlags.JUMP));
+            assertTrue(helper, "and the one that had none, with the key still held",
+                    MoveFlags.has(taken(input).flags(), MoveFlags.JUMP));
+            driver.frame(null, 1f / 15f);
+            input.updateFrame(1f / 15f);
+            assertTrue(helper, "until a frame lets it go",
+                    !MoveFlags.has(taken(input).flags(), MoveFlags.JUMP));
+            helper.succeed();
+        } finally {
+            uninstallSource();
+        }
+    }
+
+    /**
+     * ⭐ <b>Every character field a script can tick reaches the request</b> — through one node, pins set as
+     * constants, the way an author sets them in the editor. Move and the buttons have tests of their own;
+     * these are the rest, and Control Rotation is the one field whose value is two pins.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void everyFieldAScriptTicksReachesTheRequest(GameTestHelper helper) {
+        installSource();
+        try {
+            say(JUMP, InputValue.of(true), true);
+            StudioEntity entity = scripted(helper, everyFieldScript());
+            PlayerInputComponent input = ESEntityRuntime.find(entity, PlayerInputComponent.class);
+            if (input == null) {
+                helper.fail("the tree did not build a player input component");
+                return;
+            }
+            input.updateFrame(0.05f);
+            var gathered = taken(input);
+            CharacterIntentBlock asked = gathered.peekCharacter();
+            if (asked == null) {
+                helper.fail("nothing character-shaped was asked for");
+                return;
+            }
+            assertEq(helper, "a velocity instead of a push",
+                    com.lowdragmc.entitystudio.core.movement.MoveInputType.VELOCITY, asked.moveInputType);
+            assertEq(helper, "the velocity itself", 3f, asked.velocity.x, 1e-5f);
+            assertEq(helper, "a facing, normalised", 1f, asked.orientationIntent.z, 1e-5f);
+            assertTrue(helper, "which is a decision the component's own policy leaves alone",
+                    gathered.orientationDecided());
+            assertEq(helper, "the control rotation's first pin", 30f, asked.yaw, 1e-4f);
+            assertEq(helper, "and its second", -10f, asked.pitch, 1e-4f);
+            assertTrue(helper, "a flight toggle", MoveFlags.has(asked.flags, MoveFlags.TOGGLE_FLY));
+            assertEq(helper, "and a mode to be put into", MovementModes.FLYING, asked.suggestedMovementMode);
+            helper.succeed();
+        } finally {
+            uninstallSource();
+        }
+    }
+
+    /**
+     * {@code Jump.Triggered -> Set Character Input (Velocity, Orientation Intent, Control Rotation, Toggle Flight,
+     * Suggested Movement Mode)}.
+     */
+    private static CompoundTag everyFieldScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        var model = graph.graphModel;
+        NodeModel jump = event(model, JUMP, 0);
+        NodeModel set = GraphAuthoring.addMovementInput(model, new Vector2f(320, 0), CharacterIntentBlock.VELOCITY,
+                CharacterIntentBlock.ORIENTATION_INTENT, CharacterIntentBlock.CONTROL_ROTATION,
+                CharacterIntentBlock.TOGGLE_FLIGHT, CharacterIntentBlock.SUGGESTED_MOVEMENT_MODE);
+        GraphAuthoring.wire(model, jump, "triggered", set, "trigger");
+        GraphAuthoring.setInputConstant(set, EsInputNodes.SetMovementInput.pinId(CharacterIntentBlock.VELOCITY),
+                new org.joml.Vector3f(3f, 0f, 0f));
+        GraphAuthoring.setInputConstant(set, EsInputNodes.SetMovementInput.pinId(CharacterIntentBlock.ORIENTATION_INTENT),
+                new org.joml.Vector3f(0f, 0f, 2f));
+        var rotation = CharacterIntentBlock.CONTROL_ROTATION;
+        GraphAuthoring.setInputConstant(set, EsInputNodes.SetMovementInput.pinId(rotation, rotation.pins().get(0)), 30f);
+        GraphAuthoring.setInputConstant(set, EsInputNodes.SetMovementInput.pinId(rotation, rotation.pins().get(1)), -10f);
+        GraphAuthoring.setInputConstant(set,
+                EsInputNodes.SetMovementInput.pinId(CharacterIntentBlock.SUGGESTED_MOVEMENT_MODE), MovementModes.FLYING);
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * <b>A block the body's mover reads nothing of is said once; the character block, which every mover reads, is
+     * not.</b> The dash block is read by no mover here; a character mover's modes name the character block, and a
+     * mover that named nothing would still read it, because the base class hands it to the simulation.
+     *
+     * <p>⚠️ Said once per session, so a run where another test wrote the dash block first already has the key;
+     * what this proves beyond the key is what the warning is decided by.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBlockTheMoverDoesNotReadIsSaidAndTheCharacterBlockIsNot(GameTestHelper helper) {
+        installSource();
+        try {
+            DashInputs.TYPE.id();   // registered by now, before the script names it
+            say(JUMP, InputValue.of(true), true);
+            StudioEntity entity = scripted(helper, dashScript());
+            PlayerInputComponent input = ESEntityRuntime.find(entity, PlayerInputComponent.class);
+            if (input == null) {
+                helper.fail("the tree did not build a player input component");
+                return;
+            }
+            input.updateFrame(0.05f);
+            var reads = input.inputBlocksRead();
+            assertTrue(helper, "the mover reads the character block: " + reads,
+                    reads != null && reads.contains(CharacterIntentBlock.TYPE));
+            assertTrue(helper, "and not the dash block", !reads.contains(DashInputs.TYPE));
+            assertTrue(helper, "writing the dash block said so",
+                    com.lowdragmc.entitystudio.core.util.WarnOnce.said(
+                            EsInputNodes.SetMovementInput.unreadKey(DashInputs.TYPE)));
+            assertTrue(helper, "and nothing was said about the character block",
+                    !com.lowdragmc.entitystudio.core.util.WarnOnce.said(
+                            EsInputNodes.SetMovementInput.unreadKey(CharacterIntentBlock.TYPE)));
+            helper.succeed();
+        } finally {
+            uninstallSource();
+        }
+    }
+
+    /**
      * ⚠️⚠️ <b>The five exec pins fire on the five transitions, and only on their own.</b>
      *
      * <p>This is the assertion the node exists for. What it replaced was a pure node with one
@@ -1200,7 +1341,6 @@ public final class PlayerScriptGameTest {
         return entity;
     }
 
-    /** A library holding one prefab and one script — everything this test references. */
     /**
      * Several scripts on one object (design doc 24 §12.3 item 4): one turns Move into movement, the
      * other turns Jump into the jump flag, and both hear their input on the same tick. Switch the
@@ -1372,7 +1512,7 @@ public final class PlayerScriptGameTest {
         NodeModel moveEvent = event(model, MOVE, 0);
         NodeModel setMove = GraphAuthoring.addMovementInput(model, new Vector2f(320, 0), CharacterIntentBlock.MOVE);
         GraphAuthoring.wire(model, moveEvent, "triggered", setMove, "trigger");
-        GraphAuthoring.wire(model, moveEvent, "value", setMove, CharacterIntentBlock.MOVE.id());
+        GraphAuthoring.wire(model, moveEvent, "value", setMove, EsInputNodes.SetMovementInput.pinId(CharacterIntentBlock.MOVE));
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
@@ -1390,6 +1530,7 @@ public final class PlayerScriptGameTest {
         ESAssets.installServer(ESAssets.of(library));
     }
 
+    /** A library holding one prefab and one script — everything this test references. */
     private record ScriptResolver(CompoundTag script, @Nullable CompoundTag second,
                                   @Nullable java.util.function.Consumer<ESObject> reshape) implements AssetSource {
 

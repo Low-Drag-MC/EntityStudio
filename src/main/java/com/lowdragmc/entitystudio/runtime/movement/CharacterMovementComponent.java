@@ -1,10 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
-import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
 import org.joml.Vector3f;
 import com.lowdragmc.entitystudio.core.movement.ModeTable;
-import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
@@ -13,8 +11,6 @@ import com.lowdragmc.entitystudio.core.movement.instant.JumpImpulseEffect;
 import com.lowdragmc.entitystudio.core.movement.layered.MultiJumpMove;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
-
-import java.util.List;
 
 /**
  * <b>Something with legs, a floor, and modes.</b> The level a walking creature is.
@@ -55,12 +51,6 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
     @Override
     protected ModeTable buildModes(ModeTable table) {
         return MovementModes.character(table);
-    }
-
-    /** The jump, which {@link #onPreSimulationTick} handles before any mode runs. */
-    @Override
-    public List<MoveIntentBlockType<?>> inputBlocks() {
-        return List.of(CharacterIntentBlock.TYPE);
     }
 
     // ---- jump, which is the one thing gameplay presses rather than steers ----

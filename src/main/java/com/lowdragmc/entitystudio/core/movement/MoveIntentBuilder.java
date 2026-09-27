@@ -25,7 +25,8 @@ import org.joml.Vector3f;
  *   <tr><td>anything in a {@linkplain #block custom block}</td><td><b>its field's own rule</b></td>
  *       <td>a block declares its fields ({@link MoveInputField}) and each says how it combines;
  *       written through {@link #set}. Written directly through {@link #block}, last writer wins —
- *       Unreal's producers likewise call {@code FindOrAddMutableDataByType} and write in turn</td></tr>
+ *       Unreal's producers likewise call {@code FindOrAddMutableDataByType} and write in turn — but
+ *       only into this gather: see {@link #block}</td></tr>
  * </table>
  *
  * <p>The rows above are the character block's fields' rules ({@link CharacterIntentBlock#MOVE} adds,
@@ -169,6 +170,12 @@ public final class MoveIntentBuilder {
      * still steering: without that, a prefab whose whole input is one button of its own block would be treated
      * as unsteered and its request never applied. Every other write here goes through this, which
      * is what makes {@link #contributions()} a count of all of them.
+     *
+     * <p>⚠️ <b>A direct write reaches the request only when this is the gather itself</b> — the builder handed to a
+     * producer's {@code produceInput}. A builder that frames of input write into and a tick takes later
+     * ({@link IntentFrames}: an input host's {@code intent()} and {@code externalIntent()}) hands on the fields that
+     * were written through {@link #set} or the field methods below, field by field under each one's rule, and
+     * nothing else.
      */
     public <T extends MoveIntentBlock> T block(MoveIntentBlockType<T> type) {
         contributions++;
@@ -178,9 +185,9 @@ public final class MoveIntentBuilder {
     /**
      * The character slice, minted and seeded with the body's facing on first use.
      *
-     * <p>Public because a producer with something to say that these convenience methods do not cover
-     * — a suggested movement mode, say — should reach the same block they write to rather than
-     * inventing a second one.
+     * <p>Public for a producer with something to say that the field methods do not cover, which should reach
+     * the same block they write to rather than inventing a second one — into its own gather only, as
+     * {@link #block} says.
      */
     public CharacterIntentBlock character() {
         boolean fresh = staging.peek(CharacterIntentBlock.TYPE) == null;
@@ -320,13 +327,17 @@ public final class MoveIntentBuilder {
 
     /**
      * Raises the character block's buttons in {@code flag} — the stored form of Jump, Crouch, Sprint and the
-     * rest ({@link MoveFlags}). {@link #set} with one of those fields is the same write.
+     * rest ({@link MoveFlags}). {@link #set} with one of those fields is the same write. {@link MoveFlags#LOOK}
+     * is {@link #look}'s, and raised here it counts as a Control Rotation written with the look as it stands.
      */
     public MoveIntentBuilder flag(int flag, boolean on) {
         CharacterIntentBlock block = character();
         if (on) {
             block.flags |= flag;
             CharacterIntentBlock.buttonsIn(flag, this::markWritten);
+            if ((flag & MoveFlags.LOOK) != 0) {
+                markWritten(CharacterIntentBlock.CONTROL_ROTATION);
+            }
         }
         // deliberately never clears: OR is the combination rule, so a producer that does not want a
         // flag says nothing rather than vetoing a producer that does

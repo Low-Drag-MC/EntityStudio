@@ -71,6 +71,9 @@ public final class MoveFlags {
      */
     public static final int TOGGLE_FLY = 1 << 6;
 
+    /** Every bit that means something — what a request arriving from outside is masked to. */
+    public static final int ALL = JUMP | SNEAK | SPRINT | DESCEND | PRONE | LOOK | TOGGLE_FLY;
+
     private MoveFlags() {
     }
 

@@ -4136,7 +4136,7 @@
   "es.move_input.es_character.control_rotation.yaw": "Yaw",
   "es.move_input.es_character.control_rotation.pitch": "Pitch",
   "es.move_input.es_character.suggested_movement_mode": "Suggested Movement Mode",
-  "es.move_input.es_character.suggested_movement_mode.desc": "A mode to be put into this tick. A request, not a lock: the mode's own rules still decide, and a mode the body does not have is ignored.",
+  "es.move_input.es_character.suggested_movement_mode.desc": "A mode to be put into this tick. A request, not a lock: the mode's own rules still decide, and a mode the body does not have is ignored — and said so in the log, once.",
   "es.move_input.es_character.jump": "Jump",
   "es.move_input.es_character.jump.desc": "Held, not pressed — the simulation takes the edge. Also up while swimming or flying.",
   "es.move_input.es_character.crouch": "Crouch",

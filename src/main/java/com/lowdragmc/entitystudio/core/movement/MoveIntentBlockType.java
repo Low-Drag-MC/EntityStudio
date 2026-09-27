@@ -4,9 +4,11 @@ import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 /**
  * The identity of a {@link MoveIntentBlock} kind — what a producer passes to
@@ -30,14 +32,23 @@ public final class MoveIntentBlockType<T extends MoveIntentBlock> {
     /** A field index is a bit in a {@code long} — see {@code MoveIntentBuilder}'s written set. */
     static final int MAX_FIELDS = 64;
 
+    /**
+     * What a field or pin id may be: lower snake case. It becomes a pin's id, a lang key's last segment and an entry
+     * of a comma-separated list, so a dot, a comma, a slash or a colon would each break one of them.
+     */
+    private static final Pattern ID = Pattern.compile("[a-z][a-z0-9_]*");
+
     private final String id;
     private final Supplier<T> factory;
     private final int index;
     private final ESStateSchema<T> schema;
     private final T defaults;
     private final Class<?> blockClass;
-    private final List<MoveInputField> fields = new ArrayList<>();
-    private final List<MoveInputField> fieldsView = Collections.unmodifiableList(fields);
+    /**
+     * Replaced, never changed: read on the render thread, the server thread and a picker's search thread while a
+     * declaring class may still be adding to it — the type is registered before its fields are declared.
+     */
+    private volatile List<MoveInputField> fields = List.of();
 
     MoveIntentBlockType(String id, Supplier<T> factory, ESStateSchema<T> schema, int index) {
         this.id = id;
@@ -94,7 +105,7 @@ public final class MoveIntentBlockType<T extends MoveIntentBlock> {
      * graph at all.
      */
     public List<MoveInputField> fields() {
-        return fieldsView;
+        return fields;
     }
 
     /** Whether a graph is offered it — whether it declared anything to set. */
@@ -114,30 +125,93 @@ public final class MoveIntentBlockType<T extends MoveIntentBlock> {
     }
 
     /**
+     * The fields of this block that {@code qualifiedIds} names — comma-separated {@link MoveInputField#qualifiedId()}s,
+     * as {@link MoveInputField#qualifiedIds} writes them — in declaration order. An id of another block, or one this
+     * block no longer declares, is passed over.
+     */
+    public List<MoveInputField> fieldsNamed(@Nullable String qualifiedIds) {
+        if (qualifiedIds == null || qualifiedIds.isBlank()) {
+            return List.of();
+        }
+        List<String> ids = List.of(qualifiedIds.split(","));
+        List<MoveInputField> named = new ArrayList<>(ids.size());
+        for (MoveInputField field : fields) {
+            if (ids.contains(field.qualifiedId())) {
+                named.add(field);
+            }
+        }
+        return named;
+    }
+
+    /**
      * <b>Declares one of this block's fields.</b> Called from static initialisers, in the order the fields
      * should be listed — once per field, as a {@code static final} holds the answer. The shapes a block
      * usually needs are one line each: {@link MoveInputField#button} and {@link MoveInputField#value}.
      *
-     * @throws IllegalStateException for a second field under one id, or past {@link #MAX_FIELDS} — loudly,
-     *                               because the alternative is a pin that silently writes another field
+     * <p>The same declaration made again returns the field made the first time, as {@link MoveIntentBlocks#register}
+     * returns the first registration.
+     *
+     * @throws IllegalStateException loudly, for anything that would otherwise be a pin writing the wrong thing or
+     *                               nothing: a second, different field under one id; an id that is not lower snake
+     *                               case; a pin whose outside name ({@link MoveInputField#pinKey}) another field
+     *                               already has; a default that is not its pin's type; a button that is not one
+     *                               BOOL; more than {@link #MAX_FIELDS} fields
      */
     public synchronized MoveInputField declare(String fieldId, MoveInputField.Merge merge,
                                                List<MoveInputField.Pin> pins, MoveInputField.Writer writer,
                                                MoveInputField.Reader reader) {
-        if (field(fieldId) != null) {
-            throw new IllegalStateException(id + " already declares a field '" + fieldId + "'");
+        MoveInputField existing = field(fieldId);
+        if (existing != null) {
+            if (existing.merge() == merge && existing.pins().equals(pins)) {
+                return existing;
+            }
+            throw new IllegalStateException(id + " already declares a different field '" + fieldId + "'");
         }
         if (fields.size() >= MAX_FIELDS) {
             throw new IllegalStateException(id + " declares more than " + MAX_FIELDS + " fields");
         }
+        String where = id + "/" + fieldId;
+        requireId(fieldId, where);
         if (pins.isEmpty() || merge == MoveInputField.Merge.BUTTON
                 && (pins.size() != 1 || pins.get(0).type() != MoveInputField.ValueType.BOOL)) {
-            throw new IllegalStateException(id + "/" + fieldId + ": a field has at least one pin, and a button "
+            throw new IllegalStateException(where + ": a field has at least one pin, and a button "
                     + "exactly one, of type BOOL");
         }
+        Set<String> taken = new HashSet<>();
+        for (MoveInputField other : fields) {
+            for (MoveInputField.Pin pin : other.pins()) {
+                taken.add(other.pinKey(pin));
+            }
+        }
+        Set<String> pinIds = new HashSet<>();
+        for (MoveInputField.Pin pin : pins) {
+            requireId(pin.id(), where);
+            if (!pinIds.add(pin.id())) {
+                throw new IllegalStateException(where + ": two pins called '" + pin.id() + "'");
+            }
+            Object value = pin.defaultValue();
+            if (value != null && !pin.type().javaType().isInstance(value)) {
+                throw new IllegalStateException(where + "/" + pin.id() + ": a " + pin.type() + " pin cannot default "
+                        + "to a " + value.getClass().getSimpleName());
+            }
+            String key = MoveInputField.pinKey(fieldId, pins, pin);
+            if (!taken.add(key)) {
+                throw new IllegalStateException(where + ": a pin would be called '" + key + "', which another field "
+                        + "of " + id + " already is");
+            }
+        }
         MoveInputField field = new MoveInputField(this, fieldId, fields.size(), pins, merge, writer, reader);
-        fields.add(field);
+        List<MoveInputField> grown = new ArrayList<>(fields);
+        grown.add(field);
+        fields = List.copyOf(grown);
         return field;
+    }
+
+    private static void requireId(String id, String where) {
+        if (id == null || !ID.matcher(id).matches()) {
+            throw new IllegalStateException(where + ": '" + id + "' is not an id — lower snake case, as "
+                    + "'move' or 'control_rotation'");
+        }
     }
 
     /** {@code es.move_input.es_character} — the block's name. */

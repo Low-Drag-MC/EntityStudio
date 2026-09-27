@@ -29,8 +29,7 @@ public final class CharacterIntentBlock implements MoveIntentBlock {
      * reproduce a simulation the client already ran, so a field it was not told about is a field the
      * two ends quietly disagree about.
      *
-     * <p>Flags are a {@code varInt}, so the sixteen reserved bits and whatever a third party claimed
-     * above them cost nothing until something sets one.
+     * <p>Flags are a {@code varInt}: the seven bits {@link MoveFlags} names fit in one byte.
      */
     public static final ESStateSchema<CharacterIntentBlock> SCHEMA =
             ESStateSchema.<CharacterIntentBlock>builder()
@@ -296,8 +295,10 @@ public final class CharacterIntentBlock implements MoveIntentBlock {
         yaw = wrapDegrees(finite(yaw));
         pitch = clamp(finite(pitch), 90f);
         sanitiseDirection(orientationIntent);
-        // flags are not masked: an unknown bit is inert, because everything that reads them asks for
-        // one bit by name
+        // the set is closed — no bit is claimed at run time any more — so a bit nothing names is dropped
+        // rather than carried: MoveGraphContext hands the flags to a graph as a float, exact only while
+        // they stay this small
+        flags &= MoveFlags.ALL;
         velocity.set(finite(velocity.x), finite(velocity.y), finite(velocity.z));
         // ⚠️ In double: a finite float past about 1e19 squares to infinity, and the scale that
         // came out of that was zero — a huge velocity silently became none rather than the limit

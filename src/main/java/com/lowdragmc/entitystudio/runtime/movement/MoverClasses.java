@@ -9,9 +9,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * <b>Every kind of mover a prefab can carry, and what each one has</b> — the modes its class builds and the
@@ -23,7 +21,10 @@ import java.util.concurrent.ConcurrentHashMap;
  * component that a Blueprint fills in, {@code MoverComponent.h:208-209}.)
  *
  * <p>Found by asking each registered component type for a sample and keeping the movers, once per set of
- * registered types; a type that cannot be made outside a tree is skipped, and said once.
+ * registered types. A type registered as client-only is not asked — a mover simulates on both sides, so none
+ * is — and a type whose sample cannot be made or described outside a tree is skipped, and said once. The
+ * editor asks first on the render thread ({@code MoveInputDocs}, {@code EsMovementTypeHandles}), so a search
+ * running on a picker's own thread finds the answer already made.
  */
 public final class MoverClasses {
 
@@ -41,7 +42,6 @@ public final class MoverClasses {
 
     private static volatile List<MoverClass> all = List.of();
     private static volatile int knownTypes = -1;
-    private static final Map<Class<?>, MoverClass> BY_CLASS = new ConcurrentHashMap<>();
 
     private MoverClasses() {
     }
@@ -65,14 +65,6 @@ public final class MoverClasses {
         return null;
     }
 
-    /**
-     * What {@code mover}'s class reads and has — from the running component itself, and remembered per class,
-     * since asking builds a mode table.
-     */
-    public static MoverClass of(MovementComponent mover) {
-        return BY_CLASS.computeIfAbsent(mover.getClass(), ignored -> describe(mover.type(), mover.type(), mover));
-    }
-
     private static synchronized void rebuild() {
         int count = ESComponents.count();
         if (knownTypes == count) {
@@ -80,26 +72,22 @@ public final class MoverClasses {
         }
         List<MoverClass> found = new ArrayList<>();
         for (ESComponentType type : ESComponents.all()) {
-            ESComponent sample;
-            try {
-                sample = ESComponents.create(type.id());
-            } catch (RuntimeException refused) {
-                WarnOnce.warn("mover-class-sample:" + type.id(),
-                        "[es] The component type '{}' could not be made outside a tree ({}), so it is not "
-                                + "listed as a mover even if it is one.", type.id(), refused.toString());
+            if (type.isClientOnly()) {
                 continue;
             }
-            if (sample instanceof MovementComponent mover) {
-                MoverClass described = describe(type.id(), type.displayName(), mover);
-                BY_CLASS.putIfAbsent(mover.getClass(), described);
-                found.add(described);
+            try {
+                ESComponent sample = ESComponents.create(type.id());
+                if (sample instanceof MovementComponent mover) {
+                    found.add(new MoverClass(type.id(), type.displayName(), mover.inputBlocksRead(),
+                            mover.declaredModeIds()));
+                }
+            } catch (RuntimeException refused) {
+                WarnOnce.warn("mover-class-sample:" + type.id(),
+                        "The component type '{}' could not be made and asked what it is outside a tree ({}), so "
+                                + "it is not listed as a mover even if it is one.", type.id(), refused.toString());
             }
         }
         all = List.copyOf(found);
         knownTypes = count;
-    }
-
-    private static MoverClass describe(String typeId, String labelKey, MovementComponent mover) {
-        return new MoverClass(typeId, labelKey, mover.inputBlocksRead(), mover.declaredModeIds());
     }
 }

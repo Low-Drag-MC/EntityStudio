@@ -155,7 +155,8 @@ public final class EsMpFixtures {
                 new org.joml.Vector2f(320, 0), com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock.JUMP,
                 com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock.SUGGESTED_MOVEMENT_MODE);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(set,
-                com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock.SUGGESTED_MOVEMENT_MODE.id(),
+                com.lowdragmc.entitystudio.runtime.input.EsInputNodes.SetMovementInput.pinId(
+                        com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock.SUGGESTED_MOVEMENT_MODE),
                 com.lowdragmc.entitystudio.core.movement.MovementModes.FLYING);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, jump, "triggered", set, "trigger");
         return model.serializeNBT(com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry());

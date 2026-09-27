@@ -106,7 +106,7 @@ public final class MoveIntentBlocks {
 
     /**
      * The field {@code "es:character/jump"} names, or null — how a saved graph refers to one from outside
-     * its block.
+     * its block ({@link MoveIntentBlockType#fieldsNamed}).
      */
     @org.jetbrains.annotations.Nullable
     public static MoveInputField field(String qualifiedId) {

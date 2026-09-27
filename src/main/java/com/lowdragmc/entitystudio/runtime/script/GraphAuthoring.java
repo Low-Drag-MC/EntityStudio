@@ -92,7 +92,7 @@ public final class GraphAuthoring {
             }
         }
         setOption(node, EsInputNodes.SetMovementInput.INPUT_OPTION, block.id());
-        setOption(node, EsInputNodes.SetMovementInput.FIELDS_OPTION, MoveInputDocs.selection(List.of(fields)));
+        setOption(node, EsInputNodes.SetMovementInput.FIELDS_OPTION, MoveInputField.qualifiedIds(List.of(fields)));
         return node;
     }
 

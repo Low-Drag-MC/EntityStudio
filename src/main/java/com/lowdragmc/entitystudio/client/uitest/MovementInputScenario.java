@@ -2,16 +2,24 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveInputField;
+import com.lowdragmc.entitystudio.core.movement.MoveIntentBlock;
+import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
+import com.lowdragmc.entitystudio.core.movement.MoveIntentBlocks;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.state.ESStateField;
+import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
+import com.lowdragmc.entitystudio.runtime.movement.MoverClasses;
 import com.lowdragmc.entitystudio.runtime.script.EsMovementNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsMovementTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.MoveInputDocs;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -62,6 +70,37 @@ public class MovementInputScenario implements UIScenario {
     private static final String ASSET = "UiTestMovementInput";
     private static final String CHARACTER = CharacterIntentBlock.TYPE.id();
 
+    /**
+     * A block no mover reads — what the Mover filter has to drop, and what the checklist rebuilds itself for when
+     * the node's input is changed to it. With the character block the only one offered, a filter that filtered
+     * nothing and a checklist that never rebuilt would both pass.
+     */
+    static final class UiTestInputs implements MoveIntentBlock {
+        static final ESStateSchema<UiTestInputs> SCHEMA = ESStateSchema.<UiTestInputs>builder()
+                .bool("wave", ESStateField.NET, b -> b.wave, (b, v) -> b.wave = v)
+                .build();
+        static final MoveIntentBlockType<UiTestInputs> TYPE =
+                MoveIntentBlocks.register("estest:uitest_inputs", UiTestInputs::new, SCHEMA);
+        static final MoveInputField WAVE = MoveInputField.button(TYPE, "wave", b -> b.wave, (b, v) -> b.wave = v);
+
+        boolean wave;
+
+        @Override
+        public void copyFrom(MoveIntentBlock other) {
+            wave = ((UiTestInputs) other).wave;
+        }
+
+        @Override
+        public boolean matches(MoveIntentBlock other) {
+            return wave == ((UiTestInputs) other).wave;
+        }
+
+        @Override
+        public void reset() {
+            wave = false;
+        }
+    }
+
     @Override
     public void configure(ScenarioOptions options) {
         options.tags("entitystudio", "editor", "script").guiScale(2).scenarioTimeoutMs(120_000)
@@ -72,11 +111,16 @@ public class MovementInputScenario implements UIScenario {
     public void define(ScenarioBuilder s) {
         EsUiTest.openEditorWithProject(s);
         s.settleMs(600)
-                .step("create and open a script holding a Set Movement Input and a Queue Next Mode", ctx ->
-                        EsUiTest.addAndOpen(ctx, ScriptResource.INSTANCE, ASSET, fixture()))
+                .step("create and open a script holding a Set Movement Input and a Queue Next Mode", ctx -> {
+                    UiTestInputs.TYPE.id();   // registered before anything lists the blocks
+                    EsUiTest.addAndOpen(ctx, ScriptResource.INSTANCE, ASSET, fixture());
+                })
                 .waitUntil("the graph editor is open on it", ctx -> view(ctx) != null
                         && setModel(ctx) != null && queueModel(ctx) != null);
         EsUiTest.collapseScene(s, MovementInputScenario::view);
+        // every gesture from here on is also asked whether the game logged an error behind it — see the check
+        // after the vector fields for the one that did
+        s.step("collect the errors the game logs from here", ctx -> LoggedErrors.open());
 
         // ⚠️ Into the visible canvas, clear of the Blackboard in its top-left and the Inspector in its top-right:
         // a node under either is drawn under it, and its controls still have bounds a click resolves to
@@ -104,17 +148,27 @@ public class MovementInputScenario implements UIScenario {
                 })
                 .check("a field's name finds its block", ctx -> searchBlocks(ctx, text(CharacterIntentBlock.PRONE
                         .labelKey()).toLowerCase(java.util.Locale.ROOT)).contains(CHARACTER))
+                .check("and a word nothing has finds nothing", ctx -> searchBlocks(ctx, "zqxv").isEmpty())
                 .check("the Mover row offers every mover, and the character's", ctx -> {
                     SelectorConfigurator<?> mover = bodyMoverFilter(ctx);
                     List<?> candidates = mover == null ? List.of() : mover.selector.getCandidates();
                     ctx.log("movers " + candidates);
                     return candidates.contains("") && candidates.contains("character_movement");
                 })
-                .check("narrowed to the character's mover, the list still has its block", ctx -> {
+                .check("with every mover, a block no mover reads is offered too", ctx ->
+                        searchBlocks(ctx, "").contains(UiTestInputs.TYPE.id()))
+                .check("narrowed to the character's mover, the list keeps its block and drops the one it does not read",
+                        ctx -> {
                     SelectorConfigurator<?> mover = bodyMoverFilter(ctx);
                     ctx.require("the Mover row is drawn", mover != null);
                     pick(mover, "character_movement");
-                    return searchBlocks(ctx, "").contains(CHARACTER);
+                    List<String> hits = searchBlocks(ctx, "");
+                    ctx.log("narrowed to the character's mover: " + hits);
+                    return hits.contains(CHARACTER) && !hits.contains(UiTestInputs.TYPE.id());
+                })
+                .check("and widened again, it is back", ctx -> {
+                    pick(bodyMoverFilter(ctx), MoveInputDocs.ALL_MOVERS);
+                    return searchBlocks(ctx, "").contains(UiTestInputs.TYPE.id());
                 })
                 .check("and with nothing ticked the node has no value pins", ctx -> {
                     Map<String, TypeHandle> pins = valuePins(ctx);
@@ -123,6 +177,14 @@ public class MovementInputScenario implements UIScenario {
                 }));
 
         s.group("the Inspector lists the block's own fields", g -> g
+                // ⚠️ The Inspector labels an option's rows with the option's name; an empty name erased this heading
+                .check("under a heading that says so", ctx -> {
+                    ConfiguratorGroup list = checklist(ctx);
+                    String shown = list == null ? "<none>" : list.label.getText().getString();
+                    ctx.log("checklist heading '" + shown + "', displayed " + (list != null && list.label.isDisplayed()));
+                    return list != null && list.label.isDisplayed()
+                            && text("es.move_input.picker.fields").equals(shown);
+                })
                 .check("one row per field", ctx -> {
                     List<BooleanConfigurator> rows = fieldRows(ctx);
                     ctx.log(rows.size() + " rows: " + rows.stream().map(r -> r.getLabel().getString()).toList());
@@ -138,7 +200,7 @@ public class MovementInputScenario implements UIScenario {
         s.check("ticking Jump gives the node a Jump pin, a boolean", ctx -> {
                     Map<String, TypeHandle> pins = valuePins(ctx);
                     ctx.log("value pins " + pins);
-                    return pins.size() == 1 && TypeHandles.BOOL.equals(pins.get("jump"));
+                    return pins.size() == 1 && TypeHandles.BOOL.equals(pins.get(pin(CharacterIntentBlock.JUMP)));
                 })
                 .check("and the title says what it sets", ctx -> title(ctx).equals(text("es.move_input.title.fields",
                         text(CharacterIntentBlock.TYPE.labelKey()), text(CharacterIntentBlock.JUMP.labelKey()))));
@@ -147,48 +209,88 @@ public class MovementInputScenario implements UIScenario {
         s.check("each ticked field is a pin of its own type, two for a field of two values", ctx -> {
             Map<String, TypeHandle> pins = valuePins(ctx);
             ctx.log("value pins " + pins);
-            return TypeHandles.BOOL.equals(pins.get("jump")) && TypeHandles.BOOL.equals(pins.get("crouch"))
-                    && TypeHandles.FLOAT.equals(pins.get("control_rotation_yaw"))
-                    && TypeHandles.FLOAT.equals(pins.get("control_rotation_pitch"));
+            return TypeHandles.BOOL.equals(pins.get(pin(CharacterIntentBlock.JUMP)))
+                    && TypeHandles.BOOL.equals(pins.get(pin(CharacterIntentBlock.CROUCH)))
+                    && TypeHandles.FLOAT.equals(pins.get(ROTATION_YAW))
+                    && TypeHandles.FLOAT.equals(pins.get(ROTATION_PITCH));
         }).screenshot("01_three_fields");
         tick(s, CharacterIntentBlock.JUMP);
         s.check("unticking Jump takes its pin away and leaves the rest", ctx -> {
                     Map<String, TypeHandle> pins = valuePins(ctx);
                     ctx.log("value pins " + pins.keySet() + ", title " + title(ctx));
-                    return !pins.containsKey("jump") && pins.containsKey("crouch") && pins.containsKey("control_rotation_yaw");
+                    return !pins.containsKey(pin(CharacterIntentBlock.JUMP))
+                            && pins.containsKey(pin(CharacterIntentBlock.CROUCH)) && pins.containsKey(ROTATION_YAW);
                 })
-                // Control Rotation is declared before Crouch, and was ticked after it
+                // Control Rotation is declared before Crouch, and was ticked after it. Read as the node keeps it:
+                // read back through the block, any order would come out sorted
                 .check("and the fields are kept in the block's order, whatever order they were ticked in", ctx -> {
                     ctx.log("fields " + fieldsOption(ctx));
-                    return "control_rotation,crouch".equals(fieldsOption(ctx));
+                    return ROTATION_AND_CROUCH.equals(fieldsOption(ctx));
                 });
 
         // ⚠️ What an author hit: unticking a vector field. The node drops the pin and its value at once, and the
         // pin's editor on the canvas ticked once more against the missing value — an exception per component,
         // caught and logged, and nothing on screen or in the model to show for it (fixed in LDLib2 2.2.41.14)
-        s.step("collect the errors the game logs from here", ctx -> LoggedErrors.open());
         tick(s, CharacterIntentBlock.MOVE);
         tick(s, CharacterIntentBlock.VELOCITY);
         tick(s, CharacterIntentBlock.ORIENTATION_INTENT);
         s.check("ticking Move, Velocity and Orientation Intent gives a vector pin each", ctx -> {
             Map<String, TypeHandle> pins = valuePins(ctx);
             ctx.log("value pins " + pins);
-            return KGTypeHandles.VEC2.equals(pins.get("move")) && KGTypeHandles.VEC3.equals(pins.get("velocity"))
-                    && KGTypeHandles.VEC3.equals(pins.get("orientation_intent"));
+            return KGTypeHandles.VEC2.equals(pins.get(pin(CharacterIntentBlock.MOVE)))
+                    && KGTypeHandles.VEC3.equals(pins.get(pin(CharacterIntentBlock.VELOCITY)))
+                    && KGTypeHandles.VEC3.equals(pins.get(pin(CharacterIntentBlock.ORIENTATION_INTENT)));
         });
         tick(s, CharacterIntentBlock.MOVE);
         tick(s, CharacterIntentBlock.VELOCITY);
         tick(s, CharacterIntentBlock.ORIENTATION_INTENT);
         s.check("unticking them takes the three away again", ctx -> {
                     ctx.log("fields " + fieldsOption(ctx));
-                    return "control_rotation,crouch".equals(fieldsOption(ctx));
+                    return ROTATION_AND_CROUCH.equals(fieldsOption(ctx));
                 })
-                .check("and nothing was logged as an error while they came and went", ctx -> {
+                .check("and nothing was logged as an error while any field came and went", ctx -> {
                     LoggedErrors.close();
                     List<String> errors = LoggedErrors.errors();
                     ctx.log(errors.size() + " errors: " + errors);
                     return errors.isEmpty();
                 });
+
+        // The input changed under the checklist: its rows follow the block, and the fields ticked on the other
+        // block tick nothing here — they are kept by qualified id, so a field of the new block that shared a name
+        // would not be ticked by accident — and come back with the block
+        s.group("changing the input changes the checklist, and ticks nothing of the new block", g -> g
+                .step("change the node's input to a block no mover reads", ctx -> setInput(ctx, UiTestInputs.TYPE.id()))
+                .settleMs(300)
+                .check("the checklist is that block's", ctx -> {
+                    List<String> ids = fieldRows(ctx).stream().map(BooleanConfigurator::getId).toList();
+                    ctx.log("rows " + ids);
+                    return ids.equals(List.of("es_move_input_field_" + UiTestInputs.WAVE.id()));
+                })
+                .check("with nothing ticked, and so no value pins", ctx -> {
+                    ctx.log("value pins " + valuePins(ctx).keySet());
+                    return valuePins(ctx).isEmpty() && !fieldRow(ctx, UiTestInputs.WAVE).getValue();
+                })
+                .step("and back to the character's", ctx -> setInput(ctx, CHARACTER))
+                .settleMs(300)
+                .check("whose ticked fields are still ticked", ctx -> {
+                    Map<String, TypeHandle> pins = valuePins(ctx);
+                    ctx.log("value pins " + pins.keySet());
+                    return fieldRows(ctx).size() == CharacterIntentBlock.TYPE.fields().size()
+                            && pins.containsKey(pin(CharacterIntentBlock.CROUCH)) && pins.containsKey(ROTATION_YAW);
+                }));
+
+        // What the library shows beside the node: its own documentation first, then its input's
+        s.check("the node's description has its own documentation and its input's", ctx -> {
+            var node = (com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node) ((ICustomNodeModel) setModel(ctx))
+                    .getNode();
+            List<String> lines = new ArrayList<>();
+            List<Label> labels = new ArrayList<>();
+            collect(com.lowdragmc.kilagraph.graph.util.NodeDescriptions.build(node), Label.class, labels);
+            labels.forEach(label -> lines.add(label.getText().getString()));
+            ctx.log(lines.size() + " lines: " + lines);
+            return lines.contains(text("kg.node.es_set_movement_input.desc.2"))
+                    && lines.contains(text("es.move_input.doc.read_by"));
+        });
 
         // What an author reads about the input: the row's help icon, generated from the declaration
         s.group("the Input row's help icon says what the input is and who reads it", g -> {
@@ -237,8 +339,21 @@ public class MovementInputScenario implements UIScenario {
                     ctx.log("modes for 'fly': " + hits);
                     return hits.contains(MovementModes.FLYING);
                 })
-                .check("and a mode no mover here builds can still be named", ctx ->
-                        searchModes(ctx, "mymod:glide").contains("mymod:glide")));
+                // a word no mode id or name has — only the mover that builds the modes is called that
+                .check("and every mode of a mover by the mover's name", ctx -> {
+                    String mover = text(MoverClasses.byType("character_movement").labelKey())
+                            .toLowerCase(java.util.Locale.ROOT);
+                    List<String> hits = searchModes(ctx, mover);
+                    ctx.log("modes for '" + mover + "': " + hits);
+                    return hits.contains(MovementModes.WALKING) && hits.contains(MovementModes.FLYING);
+                })
+                .check("a mode no mover here builds can still be named", ctx ->
+                        searchModes(ctx, "mymod:glide").contains("mymod:glide"))
+                .check("but only as an id — half of one is not offered as a mode", ctx -> {
+                    List<String> hits = searchModes(ctx, "es:");
+                    ctx.log("modes for 'es:': " + hits);
+                    return !hits.contains("es:") && !searchModes(ctx, ":").contains(":");
+                }));
 
         s.teardown("stop collecting errors", ctx -> LoggedErrors.close());
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
@@ -342,24 +457,44 @@ public class MovementInputScenario implements UIScenario {
         return setModel(ctx).getTitle().getString();
     }
 
+    /** The fields option as the node keeps it — raw, where anything read back through the block comes out sorted. */
     private static String fieldsOption(TestContext ctx) {
-        var node = (EsInputNodes.SetMovementInput) ((ICustomNodeModel) setModel(ctx)).getNode();
-        return com.lowdragmc.entitystudio.runtime.script.MoveInputDocs.selection(node.fields());
+        return optionPort(ctx, EsInputNodes.SetMovementInput.FIELDS_OPTION).getValue() instanceof String kept ? kept : "";
     }
 
-    /** The node's input pins other than its exec and target ones, by id, with their types. */
+    /** Changes the node's input the way its picker does: the option's value, and the change announced. */
+    private static void setInput(TestContext ctx, String blockId) {
+        var port = optionPort(ctx, EsInputNodes.SetMovementInput.INPUT_OPTION);
+        port.setValue(blockId);
+        port.notifyValueChanged();
+    }
+
+    private static com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel optionPort(TestContext ctx, String id) {
+        var option = (com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeOption) setModel(ctx).getNodeOptionById(id);
+        ctx.require("the node has an option '" + id + "'", option != null);
+        return option.getPortModel();
+    }
+
+    private static final String ROTATION_YAW = EsInputNodes.SetMovementInput.pinId(CharacterIntentBlock.CONTROL_ROTATION,
+            CharacterIntentBlock.CONTROL_ROTATION.pins().get(0));
+    private static final String ROTATION_PITCH = EsInputNodes.SetMovementInput.pinId(CharacterIntentBlock.CONTROL_ROTATION,
+            CharacterIntentBlock.CONTROL_ROTATION.pins().get(1));
+    private static final String ROTATION_AND_CROUCH = MoveInputField.qualifiedIds(
+            List.of(CharacterIntentBlock.CONTROL_ROTATION, CharacterIntentBlock.CROUCH));
+
+    /** The pin a one-pin field is written through. */
+    private static String pin(MoveInputField field) {
+        return EsInputNodes.SetMovementInput.pinId(field);
+    }
+
+    /** The node's field pins, by id, with their types — every pin a field put there, and nothing else. */
     private static Map<String, TypeHandle> valuePins(TestContext ctx) {
         Map<String, TypeHandle> pins = new LinkedHashMap<>();
         for (var port : setModel(ctx).getInputPorts()) {
-            String id = port.getPortId();
-            if (!"trigger".equals(id) && !"target".equals(id) && !port.getPortId().startsWith("__")) {
-                pins.put(id, port.getDataTypeHandle());
+            if (port.getPortId().startsWith(EsInputNodes.SetMovementInput.PIN_PREFIX)) {
+                pins.put(port.getPortId(), port.getDataTypeHandle());
             }
         }
-        // the two options are ports too, but hidden ones — drop them
-        pins.remove(EsInputNodes.SetMovementInput.INPUT_OPTION);
-        pins.remove(EsInputNodes.SetMovementInput.FIELDS_OPTION);
-        pins.entrySet().removeIf(entry -> entry.getKey().startsWith("option"));
         return pins;
     }
 
@@ -472,6 +607,19 @@ public class MovementInputScenario implements UIScenario {
         for (BooleanConfigurator row : fieldRows(ctx)) {
             if (("es_move_input_field_" + field.id()).equals(row.getId())) {
                 return row;
+            }
+        }
+        return null;
+    }
+
+    /** The Inspector's Fields checklist. */
+    @Nullable
+    private static ConfiguratorGroup checklist(TestContext ctx) {
+        List<ConfiguratorGroup> groups = new ArrayList<>();
+        collect(view(ctx).getCurrentView().inspector, ConfiguratorGroup.class, groups);
+        for (ConfiguratorGroup group : groups) {
+            if ("es_move_input_fields".equals(group.getId())) {
+                return group;
             }
         }
         return null;

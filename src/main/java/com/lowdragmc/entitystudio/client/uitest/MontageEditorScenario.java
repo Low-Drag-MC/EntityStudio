@@ -2465,7 +2465,26 @@ public class MontageEditorScenario implements UIScenario {
                     ctx.log("off by " + off);
                     return off < 1e-3f;
                 })
-                .step("stop", ctx -> view(ctx).preview().stop()));
+                // the other branch: Loop carries the travel from wherever the body already stands
+                .step("switch to Loop, still paused", ctx ->
+                        view(ctx).state().setRootMotionProcess(RootMotionPreview.Process.LOOP))
+                .settleMs(200)
+                .step("note where the body stands now", ctx -> ctx.put(RISE_FROM,
+                        new Vector3f(view(ctx).preview().driver().owner().transform().localPosition())))
+                .step("scrub half way up it again", ctx ->
+                        view(ctx).timeline().setPlayhead(ctx.<Float>get(RISE_AT) + 0.5f))
+                .settleMs(300)
+                .check("in Loop too the body stands half the rise higher", ctx -> {
+                    Vector3f moved = new Vector3f(view(ctx).preview().driver().owner().transform().localPosition())
+                            .sub(ctx.<Vector3f>get(RISE_FROM));
+                    ctx.log("moved " + moved + " in Loop");
+                    return Math.abs(moved.y - RISE * 0.5f) < 0.01f
+                            && Math.abs(moved.x) < 0.01f && Math.abs(moved.z) < 0.01f;
+                })
+                .step("stop, and back to Loop and Reset", ctx -> {
+                    view(ctx).preview().stop();
+                    view(ctx).state().setRootMotionProcess(RootMotionPreview.Process.LOOP_AND_RESET);
+                }));
 
         s.step("close the tab", ctx -> view(ctx).closeForTest())
                 .settleMs(300)

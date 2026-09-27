@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.core.movement.instant;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 
 /**
  * <b>An impulse, optionally after forcing the body into a mode</b> — Unreal's
@@ -68,7 +69,12 @@ public final class ApplyVelocityEffect extends InstantMoveEffect {
     public boolean apply(MoveState state, Context context) {
         // ⚠️ Only a mode the body has, as JumpImpulseEffect: Unreal's state machine refuses one it
         // does not (MovementModeStateMachine.cpp:841), and written blind it froze the body
-        if (!forceMode.isEmpty() && (context == null || context.hasMode(forceMode))) {
+        boolean known = context == null || context.hasMode(forceMode);
+        if (!forceMode.isEmpty() && !known) {
+            WarnOnce.warn(ChangeModeEffect.UNREGISTERED_MODE, "a body was asked into the movement mode '{}', which "
+                    + "it does not have — ignored. Only the first such mode is reported.", forceMode);
+        }
+        if (!forceMode.isEmpty() && known) {
             // ⚠️ Written straight onto the state rather than asked for as a transition: a
             // transition is evaluated by rules that are about to disagree — the body is still
             // standing on the ground this tick — and the impulse would be applied in the mode the

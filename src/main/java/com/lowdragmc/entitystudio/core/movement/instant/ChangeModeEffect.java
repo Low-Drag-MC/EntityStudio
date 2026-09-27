@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.core.movement.instant;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 
 /**
  * <b>Puts a body into a movement mode</b> — Unreal's {@code QueueNextMode}, on the channel Unreal
@@ -32,6 +33,9 @@ public final class ChangeModeEffect extends InstantMoveEffect {
 
     public static final InstantMoveEffectType<ChangeModeEffect> TYPE =
             InstantMoveEffects.register("es:change_mode", ChangeModeEffect::new);
+
+    /** The {@link WarnOnce} key for a mode a body was asked into and does not have — this effect's and {@link ApplyVelocityEffect}'s. */
+    public static final String UNREGISTERED_MODE = "movement-mode-unregistered";
 
     /** The mode to enter. Blank does nothing. */
     public String modeId = "";
@@ -71,10 +75,13 @@ public final class ChangeModeEffect extends InstantMoveEffect {
             return false;
         }
         if (!context.hasMode(modeId)) {
-            // ⚠️⚠️ Unreal ignores an unregistered mode here and says so; this used to write it, and
-            // the body froze — the solver finds no mode of that name and returns from every tick.
-            // Reachable from the wire now that a request can suggest a mode, which makes it a way
-            // for a client to stop its own body being simulated at all.
+            // ⚠️⚠️ Unreal ignores an unregistered mode here and says so (MovementModeStateMachine.cpp:172);
+            // this used to write it, and the body froze — the solver finds no mode of that name and returns
+            // from every tick. Reachable from the wire now that a request can suggest a mode, which makes it a
+            // way for a client to stop its own body being simulated at all — and why the warning is one key,
+            // not one per id a client could make up.
+            WarnOnce.warn(UNREGISTERED_MODE, "a body was asked into the movement mode '{}', which it does not "
+                    + "have — ignored. Only the first such mode is reported.", modeId);
             return false;
         }
         // asked for rather than arrived at — see MoveState.modeRequested — and so even where the

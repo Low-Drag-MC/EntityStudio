@@ -36,6 +36,14 @@ public final class MovementModes {
     }
 
     /**
+     * A mode's name in the lang file: {@code es:walking} → {@code es.movement_mode.es_walking}. Built from the id,
+     * so another mod's mode gets a key of its own.
+     */
+    public static String labelKey(String id) {
+        return "es.movement_mode." + id.replace(':', '_');
+    }
+
+    /**
      * <b>Everything a vanilla player can do with its legs</b>, onto {@code table} — the modes, and
      * the rules that move between them, placed so that vanilla's precedence holds. Unreal's
      * {@code UCharacterMoverComponent} sets its defaults up in its constructor; this is that, in a

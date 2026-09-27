@@ -25,16 +25,24 @@ import java.util.function.Predicate;
  * <h2>How writes combine</h2>
  *
  * <p>A request is gathered: several handlers write it in one frame, and one simulation tick takes whatever
- * the frames since the last one asked for. Unreal states the same rule per struct, in
- * {@code FMoverDataStructBase::Merge} ({@code FCharacterDefaultInputs::Merge}, {@code MoverDataModelTypes.cpp:151-163}:
- * "Booleans: additive"); here it is stated per field, because it is the field that knows:
+ * the frames since the last one asked for ({@link IntentFrames}). Each field says how its writes combine:
  *
  * <table>
  *   <tr><th>{@link Merge}</th><th>in one frame</th><th>across the frames of a tick</th></tr>
- *   <tr><td>{@link Merge#BUTTON}</td><td>or</td><td>any frame that pressed it — a tap shorter than a tick is not lost</td></tr>
+ *   <tr><td>{@link Merge#BUTTON}</td><td>or</td><td>any frame that pressed it — a tap shorter than a tick is not
+ *       lost, and a key held through a tick no frame fell in is still held</td></tr>
  *   <tr><td>{@link Merge#ADD}</td><td>summed</td><td>the last frame's sum — a push is a level, and summing frames would scale it by the frame rate</td></tr>
  *   <tr><td>{@link Merge#SET}</td><td>the last write</td><td>the last frame's</td></tr>
  * </table>
+ *
+ * <p>⚠️ <b>Not Unreal's {@code FMoverDataStructBase::Merge}</b>, which answers another question: it folds two whole
+ * input commands into one when frames are merged, averaging the push and slerping the rotations
+ * ({@code FCharacterDefaultInputs::Merge}, {@code MoverDataModelTypes.cpp:151-179}). Gathering handlers' writes into
+ * a request is its example character's job, which caches the push per frame and keeps a button until it is released
+ * ({@code MoverExamplesCharacter.cpp:304-340}) — the rules above. Two differences are ours (doc 46 §5): pushes written
+ * in one frame add up, as {@code APawn::AddMovementInput}'s do ({@code Pawn.cpp:820}), where the example's handler
+ * overwrites; and a
+ * velocity beats a push whichever came last ({@link CharacterIntentBlock#VELOCITY}).
  *
  * <p>No Minecraft and no graph types in here: a pin's {@link ValueType} is mapped to a graph type by the
  * node layer, as a modifier kind's field types are.
@@ -73,8 +81,8 @@ public final class MoveInputField {
      * One value a field takes.
      *
      * @param id           the pin's id, unique within the field; a field with one pin names it after itself
-     * @param defaultValue what the pin holds unwired — for a button, {@code true}, because reaching the node at
-     *                     all means the event fired
+     * @param defaultValue what the pin holds unwired, of {@code type}'s {@link ValueType#javaType()} — for a button,
+     *                     {@code true}, because reaching the node at all means the event fired
      */
     public record Pin(String id, ValueType type, Object defaultValue) {
     }
@@ -138,6 +146,11 @@ public final class MoveInputField {
         return block.id() + "/" + id;
     }
 
+    /** {@code fields} as one string, comma-separated qualified ids — what {@link MoveIntentBlockType#fieldsNamed} reads. */
+    public static String qualifiedIds(List<MoveInputField> fields) {
+        return String.join(",", fields.stream().map(MoveInputField::qualifiedId).toList());
+    }
+
     /** {@code es.move_input.es_character.jump}. Built from the ids, so a block another mod registers gets keys too. */
     public String labelKey() {
         return block.labelKey() + "." + id;
@@ -154,10 +167,24 @@ public final class MoveInputField {
     }
 
     /**
+     * What a pin is called outside its field: the field's id for a field with one pin, {@code field_pin} for one
+     * with several — {@code control_rotation_yaw}. Unique within the block; {@link MoveIntentBlockType#declare}
+     * refuses a field whose pins would take a name another field's already have.
+     */
+    public String pinKey(Pin pin) {
+        return pinKey(id, pins, pin);
+    }
+
+    static String pinKey(String fieldId, List<Pin> pins, Pin pin) {
+        return pins.size() == 1 ? fieldId : fieldId + "_" + pin.id();
+    }
+
+    /**
      * Writes it — {@link MoveIntentBuilder#set} is the way in, which also records that it was written.
      *
      * @param values one per {@link #pins()}, each of its pin's {@link ValueType#javaType()}; a missing or
-     *               mistyped one reads as the pin's default
+     *               mistyped one reads as the pin's default, except that a boolean handed over as null is
+     *               false — a wire that carries nothing has not pressed anything
      */
     void write(MoveIntentBuilder out, Object[] values) {
         writer.write(out, normalise(values));
@@ -172,8 +199,8 @@ public final class MoveInputField {
         Object[] out = new Object[pins.size()];
         for (int i = 0; i < out.length; i++) {
             Pin pin = pins.get(i);
-            Object value = values != null && i < values.length ? values[i] : null;
-            out[i] = coerce(pin, value);
+            boolean given = values != null && i < values.length;
+            out[i] = coerce(pin, given ? values[i] : null, given);
         }
         return out;
     }
@@ -182,7 +209,7 @@ public final class MoveInputField {
      * The value as its pin's type, or the pin's default. ⚠️ A vector is copied: what a graph hands over it may
      * go on holding, and a block that kept the reference would change under the next run.
      */
-    private static Object coerce(Pin pin, Object value) {
+    private static Object coerce(Pin pin, Object value, boolean given) {
         Object picked;
         if (pin.type().javaType().isInstance(value)) {
             picked = value;
@@ -190,6 +217,8 @@ public final class MoveInputField {
             picked = number.floatValue();
         } else if (value instanceof Number number && pin.type() == ValueType.INT) {
             picked = number.intValue();
+        } else if (value == null && given && pin.type() == ValueType.BOOL) {
+            picked = Boolean.FALSE;
         } else {
             picked = pin.defaultValue();
         }

@@ -8,7 +8,7 @@ import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
 import com.lowdragmc.entitystudio.runtime.input.TriggerEvent;
 import java.util.Set;
 import java.util.function.Supplier;
-import com.lowdragmc.entitystudio.core.movement.MoveInputField;
+import com.lowdragmc.entitystudio.core.movement.IntentFrames;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
 import com.lowdragmc.entitystudio.core.movement.OrientationPolicy;
@@ -21,7 +21,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
-import com.lowdragmc.entitystudio.runtime.movement.MoverClasses;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
@@ -120,7 +119,7 @@ import org.jetbrains.annotations.Nullable;
  *
  * <h2>Not persisted, not replicated — except the authoring</h2>
  *
- * <p>The script reference and the declared flags are the prefab; what was pressed a tick ago is not.
+ * <p>The script reference is the prefab; what was pressed a tick ago is not.
  * The one place a press has to travel — client to server — has a channel of its own
  * ({@code MovePayloads.Input}) carrying the sanitised, sequenced, redundantly-repeated form a
  * rollback can be indexed by. Replicating the keys as component state as well would be the same
@@ -273,7 +272,7 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      * subclass that produces from Java, with no script, overrides this and does not call super.
      */
     protected void onProduceInput(int simTick, MoveIntentBuilder out) {
-        boolean external = externalCache.touched();
+        boolean external = outside.touched();
         if (!anyScriptListens() && !external) {
             // no script, no opinion — which is what a component nobody has finished configuring
             // should be, rather than a thing that actively asks for zero. Unless somebody else's
@@ -281,12 +280,16 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
             return;
         }
         out.look(controlYaw(), controlPitch());
-        drainInto(out);
+        // Unreal's OnProduceInput spending what the handlers cached: the last frame's levels, every
+        // frame's buttons (IntentFrames)
+        own.drainInto(out);
         if (external) {
             // after the body's own handlers, so a script that reaches in from outside has the
-            // last word on the levels; the buttons union either way
-            drainAll(externalCache, out);
-            externalCache.reset(controlYaw(), controlPitch());
+            // last word on the levels; the buttons union either way. Then forgotten: an outside
+            // write is a statement, not a frame that goes on being true, so what nobody asks again
+            // by the next tick is not asked
+            outside.drainInto(out);
+            outside.clear(controlYaw(), controlPitch());
         }
         // Last, over everything gathered: the facing is read off the push, so it runs after the
         // push is complete — for the same reason it comes last in Unreal's method.
@@ -311,7 +314,7 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
     @Nullable
     public Set<MoveIntentBlockType<?>> inputBlocksRead() {
         MovementComponent mover = steeredMover();
-        return mover == null ? null : MoverClasses.of(mover).reads();
+        return mover == null ? null : mover.liveInputBlocksRead();
     }
 
     /**
@@ -452,72 +455,24 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
     }
 
     /**
-     * <b>Hands the frame cache to the request, once per simulation tick.</b> Unreal's
-     * {@code OnProduceInput}, which does exactly this and nothing else.
-     *
-     * <p>Field by field, each under its own rule ({@link MoveInputField.Merge}), and only the fields
-     * a handler actually wrote — a push of zero and a push nobody made are different statements:
-     *
-     * <ul>
-     *   <li><b>Levels</b> ({@code ADD}, {@code SET}) — the push, the look, the facing, a suggested
-     *       mode. Read from {@link #frameCache}, which holds <b>the last frame's</b> answer. "How far
-     *       is the stick pushed" has one true answer at the moment the tick is taken, and summing
-     *       frames would make it depend on the frame rate.</li>
-     *   <li><b>Buttons</b> ({@code BUTTON}) — read from {@link #pressedSinceLastTick}, the <b>union</b>
-     *       of every frame in the gap. A tap shorter than a tick pressed it on some frame in the
-     *       middle, and losing it would be losing the press.</li>
-     * </ul>
-     *
-     * <p>Unreal splits the same way and for the same reason — {@code CachedMoveInputIntent} is
-     * assigned per frame while {@code bIsJumpPressed} and {@code bIsJumpJustPressed} are separate
-     * fields with their own lifetimes ({@code MoverExamplesCharacter.cpp:307, 332}).
-     *
-     * <p>⭐ Generic over blocks: a field of a block another mod declared is handed on exactly as the
-     * character block's are. This used to be one hand-written line per character field, so a block
-     * a script wrote never reached the request at all.
-     *
-     * <p>⚠️ On a server this drains nothing, and that is right rather than defensive: nothing there
-     * ever runs {@link #updateFrame}, so the cache is empty. What the server acts on arrived over
-     * the wire.
-     */
-    private void drainInto(MoveIntentBuilder out) {
-        frameCache.forEachWritten((field, block) -> {
-            if (field.merge() != MoveInputField.Merge.BUTTON) {
-                out.set(field, field.read(block));
-            }
-        });
-        pressedSinceLastTick.forEachWritten((field, block) -> out.set(field, field.read(block)));
-        pressedSinceLastTick.reset(0f, 0f);
-    }
-
-    /**
-     * Everything one cache wrote into the request, levels and buttons alike — the external cache's
-     * case: nothing resets it between ticks, so its buttons are already the union since the last one.
-     */
-    private static void drainAll(MoveIntentBuilder cache, MoveIntentBuilder out) {
-        cache.forEachWritten((field, block) -> out.set(field, field.read(block)));
-    }
-
-    /**
      * <b>Runs the author's graph — all of it, every frame, whenever an action did something.</b>
      *
      * <p>This is the <b>only</b> place a script runs. An action's events are raised by the
      * evaluation that happens once per rendered frame, so this is simply "the handler runs when the
      * event happens" — there is nothing else for an author to know, and nothing to choose.
      *
-     * <p>What a handler writes goes into {@link #frameCache}, not into the request: the request is
-     * per simulation tick and is assembled from this cache by {@link #drainInto}. That indirection
+     * <p>What a handler writes goes into {@link #own}, not into the request: the request is per
+     * simulation tick and is assembled from those frames by {@link #onProduceInput}. That indirection
      * is Unreal's ({@code CachedMoveInputIntent} written by the Enhanced Input handlers, spent by
      * {@code OnProduceInput}) and it is what lets there be one clock up here.
      *
-     * <p>⚠️ <b>The cache is reset even when nothing fired.</b> Letting go of a key stops the
-     * character because this frame's cache is empty, not because a release handler wrote a zero —
-     * that is the same "the request is a level, rebuilt from nothing" rule as before, moved one
-     * layer out. Which is also why the reset is above the {@code isEmpty} return.
+     * <p>⚠️ <b>A frame begins even when nothing fired.</b> Letting go of a key stops the character
+     * because this frame asked for nothing, not because a release handler wrote a zero — the same
+     * "the request is a level, rebuilt from nothing" rule, moved one layer out.
      *
      * <p>⚠️ <b>A frame that never happens keeps the previous one's answer.</b> Below about 20 fps a
-     * simulation tick can contain no frame at all; the cache still holds the last frame's push, so
-     * the tick reads a held key as held rather than as released.
+     * simulation tick can contain no frame at all; the last frame's push and buttons are still there,
+     * so the tick reads a held key as held rather than as released ({@link IntentFrames}).
      *
      * <p>⚠️⚠️ <b>Only for the body this client is steering</b> — see {@link #steeredHere}, asked
      * first both for correctness and because at most one entity on a client answers yes, which is
@@ -528,7 +483,8 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
         if (!steeredHere() || steeredFrame.isEmpty()) {
             return;
         }
-        frameCache.reset(controlYaw(), controlPitch());
+        inputFrame++;
+        own.beginFrame(controlYaw(), controlPitch());
         frameDeltaSeconds = deltaSeconds;
         steeredFrame.broadcast(this);
         // ⚠️ Here rather than from a frame hook on the controller itself. The handlers above ask
@@ -540,43 +496,29 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
         if (controller != null) {
             controller.updateRotation();
         }
-        // ⚠️ The buttons, taken before the next reset can drop them — and only the buttons. A level
-        // (the look above all: it describes this frame's reference frame) carried across frames would
-        // make one frame's Control Rotation stick until the next tick.
-        frameCache.forEachWritten((field, block) -> {
-            if (field.merge() == MoveInputField.Merge.BUTTON && Boolean.TRUE.equals(field.read(block)[0])) {
-                pressedSinceLastTick.set(field, true);
-            }
-        });
     }
 
     /**
-     * <b>What the author's graph wrote this frame.</b> Unreal's {@code CachedMoveInputIntent}.
-     *
-     * <p>Reset at the top of every frame and read once per simulation tick. It is a
-     * {@link MoveIntentBuilder} rather than a hand-rolled struct so that every node writing into it
-     * is writing the same API it wrote before this indirection existed — the nodes did not change.
+     * <b>What the author's graph wrote, frame by frame since the last tick.</b> Unreal's
+     * {@code CachedMoveInputIntent} and the buttons it keeps beside it — see {@link IntentFrames}.
+     * Every frame writes the same {@link MoveIntentBuilder} API a producer writes a request with, so
+     * a node does not know which of the two it is writing.
      */
-    private final MoveIntentBuilder frameCache = new MoveIntentBuilder();
+    private final IntentFrames own = new IntentFrames();
 
     /**
      * <b>What other objects' scripts asked of this body</b> since the last simulation tick — see
-     * {@link ScriptInputHost#externalIntent()}. Never reset by a frame; taken and emptied by
-     * {@link #produceInput}, so it works the same on a server (a script there steering an entity
-     * it does not ride) as on the steering client.
+     * {@link ScriptInputHost#externalIntent()}. Filed by the frame each write arrived in, taken and
+     * forgotten by {@link #produceInput}, so it works the same on a server (a script there steering an
+     * entity it does not ride) as on the steering client.
      */
-    private final MoveIntentBuilder externalCache = new MoveIntentBuilder();
+    private final IntentFrames outside = new IntentFrames();
 
     /**
-     * Every button pressed on any frame since the last simulation tick took them, of any block.
-     *
-     * <p>⚠️ The one thing that cannot be read off the last frame alone. A press shorter than a tick
-     * happens on some frame in the middle; by the time the tick is taken, that frame's cache has
-     * been reset twice over. This replaces {@code ActionInstance.firedSinceSnapshot}, which was the
-     * same union taken one layer lower — and covered only whether an action <i>fired</i>, not what
-     * the handler decided to do about it.
+     * The frames this client's handlers have run in — what an outside write is filed under. Only the
+     * render thread counts or reads it: a server has no frames ({@link #externalIntent()}).
      */
-    private final MoveIntentBuilder pressedSinceLastTick = new MoveIntentBuilder();
+    private static int inputFrame;
 
     /**
      * The controller of the body these handlers are steering, or null.
@@ -699,18 +641,26 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
     }
 
     /**
-     * ⚠️ <b>The frame cache, not the request.</b> A node writing here is writing what this frame
-     * asked for; {@link #drainInto} turns that into the tick's request. Non-null whenever there is
-     * a host at all, which is what lets every writing node work from one clock.
+     * ⚠️ <b>This frame, not the request.</b> A node writing here is writing what this frame asked
+     * for; {@link #onProduceInput} turns the frames into the tick's request. Non-null whenever there
+     * is a host at all, which is what lets every writing node work from one clock.
      */
     @Override
     public MoveIntentBuilder intent() {
-        return frameCache;
+        return own.current();
     }
 
+    /**
+     * Filed under the frame the write arrives in ({@link IntentFrames#at}): on this client, a write
+     * from a later frame than the last one starts a new frame of outside writes, so a script pushing
+     * this body every frame pushes it as far at 30 fps as at 144. A server has no frames, so what
+     * arrives there between two ticks is one.
+     */
     @Override
     public MoveIntentBuilder externalIntent() {
-        return externalCache;
+        Entity host = hostEntity();
+        boolean client = host != null && host.level().isClientSide();
+        return outside.at(client ? inputFrame : 0, controlYaw(), controlPitch());
     }
 
     @Override

@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -288,21 +289,28 @@ class InstantMoveEffectTest {
      * ignores an unregistered one. Written, it froze the body: the solver finds no mode of that name
      * and returns from every tick — and a request can suggest a mode now, so a client could do it
      * to its own body on purpose.
+     *
+     * <p>And said, as Unreal says it ({@code MovementModeStateMachine.cpp:172}): ignored in silence, a mode
+     * name that does not match is indistinguishable from one that was never asked for.
      */
     @Test
-    void aModeTheBodyDoesNotHaveIsIgnored() {
+    void aModeTheBodyDoesNotHaveIsIgnoredAndSaidSo() {
+        WarnOnce.forget();
         MoveState state = new MoveState();
         state.modeId = "es:walking";
 
         assertFalse(ChangeModeEffect.to("mymod:no_such_mode").apply(state, new Recording()));
         assertEquals("es:walking", state.modeId, "still walking, not in no mode at all");
+        assertTrue(WarnOnce.said(ChangeModeEffect.UNREGISTERED_MODE), "and it said so");
 
+        WarnOnce.forget();
         MoveState pushed = new MoveState();
         pushed.modeId = "es:walking";
         roundTrip(ApplyVelocityEffect.of(0f, 9f, 0f).forcing("mymod:no_such_mode")).apply(pushed, new Recording());
         assertEquals("es:walking", pushed.modeId, "nor by a velocity that forces it");
         assertFalse(pushed.modeRequested);
         assertEquals(9f, pushed.velocity.y, 1e-4f, "which still pushes");
+        assertTrue(WarnOnce.said(ChangeModeEffect.UNREGISTERED_MODE), "and that said so too");
     }
 
     /**

@@ -164,14 +164,17 @@ class CharacterIntentBlockTest {
                 "and nothing NaN may reach a velocity — it never comes back out");
     }
 
-    /** Sanitising leaves the buttons alone — the last one ({@link MoveFlags#PRONE}) as much as the first. */
+    /**
+     * Sanitising keeps every bit {@link MoveFlags} names — the highest ({@link MoveFlags#TOGGLE_FLY}) as much as
+     * the lowest — and drops one it does not: no bit is claimed at run time any more, so an unknown one is a
+     * malformed packet, and the flags reach a graph as a float that is exact only while they stay this small.
+     */
     @Test
-    void theButtonsSurviveSanitising() {
-        CharacterIntentBlock pressed = block(0f, 0f, 0f, 0f, 0f, MoveFlags.PRONE | MoveFlags.SPRINT);
+    void sanitisingKeepsTheButtonsAndDropsAnUnknownBit() {
+        CharacterIntentBlock pressed = block(0f, 0f, 0f, 0f, 0f,
+                MoveFlags.TOGGLE_FLY | MoveFlags.PRONE | MoveFlags.JUMP | (1 << 20));
         pressed.sanitise();
-        assertTrue(pressed.has(MoveFlags.PRONE));
-        assertTrue(pressed.has(MoveFlags.SPRINT));
-        assertFalse(pressed.has(MoveFlags.JUMP));
+        assertEquals(MoveFlags.TOGGLE_FLY | MoveFlags.PRONE | MoveFlags.JUMP, pressed.flags);
     }
 
     /**

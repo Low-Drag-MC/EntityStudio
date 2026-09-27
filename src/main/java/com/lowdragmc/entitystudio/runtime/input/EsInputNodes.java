@@ -25,7 +25,6 @@ import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
-import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.entitystudio.runtime.script.BoundEventEntry;
 import com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EsMovementTypeHandles;
@@ -35,7 +34,6 @@ import com.lowdragmc.entitystudio.runtime.script.MoveInputDocs;
 import com.lowdragmc.entitystudio.runtime.script.ScriptHostedEntry;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.kilagraph.graph.util.NodeDescriptionUI;
-import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import net.minecraft.network.chat.Component;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
@@ -318,7 +316,7 @@ public final class EsInputNodes {
             // This frame's transition, and there is no other question to ask: the handler runs on
             // the frame the action does something, so there is no gap for it to summarise. What
             // survives to the simulation tick is decided one layer up, by what the handler wrote
-            // into the frame cache — see PlayerInputComponent.drainInto.
+            // into the frame cache — see IntentFrames.
             List<String> fired = new ArrayList<>(2);
             // Unreal's order, and it is the useful one: whatever a press sets up runs before
             // whatever the held state does with it
@@ -653,8 +651,9 @@ public final class EsInputNodes {
      *       feature declared. Picked from a list the movers' own declarations narrow — see
      *       {@link MoveInputDocs#blockPicker}.</li>
      *   <li><b>{@code fields}</b> — which of its fields ({@link MoveInputField}), ticked in the Inspector as
-     *       Unreal's Set Members is. Each ticked field is a typed pin; ticked is written, zero included, and
-     *       unticked is left alone.</li>
+     *       Unreal's Set Members is, and kept by qualified id ({@link MoveIntentBlockType#fieldsNamed}). Each
+     *       ticked field is a typed pin ({@link #pinId}); ticked is written, zero included, and unticked is left
+     *       alone.</li>
      * </ul>
      *
      * <p>⭐ <b>Nothing about any one input is written here.</b> The pins, their names, what they mean and how two
@@ -675,6 +674,8 @@ public final class EsInputNodes {
         public static final String FIELDS_OPTION = "fields";
         /** The block a new node starts on — the one every character has. */
         public static final String DEFAULT_INPUT = "es:character";
+        /** What a field's pin id begins with, so that no block's field can take the name of this node's own pins. */
+        public static final String PIN_PREFIX = "field_";
 
         @ExecInputPort
         public ExecutionFlow trigger;
@@ -693,7 +694,16 @@ public final class EsInputNodes {
 
         /** The fields it writes, in the block's order — what is ticked, and still declared. */
         public List<MoveInputField> fields() {
-            return MoveInputDocs.selected(block(), optionValue(FIELDS_OPTION, String.class, ""));
+            return fieldsOf(block(), optionValue(FIELDS_OPTION, String.class, ""));
+        }
+
+        /**
+         * What {@code fields} ticks of {@code type} — {@link MoveIntentBlockType#fieldsNamed}. Kept by qualified id, so
+         * after the input is changed a field of the block it wrote before is left out rather than ticking a field of
+         * the new one that shares its name; a field the block no longer declares drops off rather than breaking the node.
+         */
+        static List<MoveInputField> fieldsOf(@Nullable MoveIntentBlockType<?> type, String fields) {
+            return type == null ? List.of() : type.fieldsNamed(fields);
         }
 
         @Override
@@ -706,9 +716,10 @@ public final class EsInputNodes {
                                     value::setValue))))
                     .build();
             // the checklist reads the block live and rebuilds itself when it changes: picking another block
-            // changes a value, not the set of options, so the Inspector would keep the old rows
+            // changes a value, not the set of options, so the Inspector would keep the old rows. ⚠️ Named: the
+            // Inspector labels an option's rows with the option's name, and an empty one erased the checklist's
             ctx.addOption(FIELDS_OPTION, TypeHandles.STRING)
-                    .withDisplayName(Component.empty())
+                    .withDisplayName(Component.translatable("es.move_input.picker.fields"))
                     .withDefaultValue("")
                     .withConfigurable((value, type) -> IConfigurable.create(group -> group.addConfigurator(
                             MoveInputDocs.fieldChecklist(() -> optionValue(INPUT_OPTION, String.class, DEFAULT_INPUT),
@@ -761,33 +772,30 @@ public final class EsInputNodes {
                     names);
         }
 
-        /** The block's own description under the node's header — what the library panel shows. */
+        /** After the node's own documentation, the block's: what it is for, who reads it, what each field means. */
         @Override
-        @Nullable
-        public UIElement createDescriptionUI() {
+        public void appendDescription(NodeDescriptionUI ui) {
             MoveIntentBlockType<?> type = block();
-            if (type == null) {
-                return super.createDescriptionUI();
+            if (type != null) {
+                List<MoveInputField> picked = fields();
+                MoveInputDocs.write(type, picked.isEmpty() ? type.fields() : picked, ui);
             }
-            NodeDescriptionUI ui = NodeDescriptionUI.create().header(this, GROUP);
-            List<MoveInputField> picked = fields();
-            MoveInputDocs.write(type, picked.isEmpty() ? type.fields() : picked, ui);
-            return ui.build();
         }
 
         @Override
         public void execute(ExecContext ctx) {
-            MoveIntentBlockType<?> type = MoveIntentBlocks.byId(ctx.getOption(INPUT_OPTION, String.class,
-                    DEFAULT_INPUT));
-            List<MoveInputField> picked = MoveInputDocs.selected(type, ctx.getOption(FIELDS_OPTION, String.class, ""));
+            String input = ctx.getOption(INPUT_OPTION, String.class, DEFAULT_INPUT);
+            String ticked = ctx.getOption(FIELDS_OPTION, String.class, "");
+            MoveIntentBlockType<?> type = MoveIntentBlocks.byId(input);
+            List<MoveInputField> picked = fieldsOf(type, ticked);
+            warnIfUnknown(input, type, ticked, picked);
             Aim aim = picked.isEmpty() ? null : aimOf(ctx, "Set Movement Input");
             MoveIntentBuilder intent = aim == null ? null : aim.intent();
             if (intent != null) {
                 for (MoveInputField field : picked) {
                     Object[] values = new Object[field.pins().size()];
                     for (int i = 0; i < values.length; i++) {
-                        MoveInputField.Pin pin = field.pins().get(i);
-                        values[i] = ctx.getInputRaw(pinId(field, pin));
+                        values[i] = ctx.getInputRaw(pinId(field, field.pins().get(i)));
                     }
                     intent.set(field, values);
                 }
@@ -796,9 +804,51 @@ public final class EsInputNodes {
             ctx.flow("next");
         }
 
-        /** A field with one pin names it after itself; one with several, {@code field_pin}. */
+        /**
+         * A field's pin: {@link #PIN_PREFIX} and the name the pin goes by outside its field
+         * ({@link MoveInputField#pinKey}) — {@code field_jump}, {@code field_control_rotation_yaw}.
+         */
         public static String pinId(MoveInputField field, MoveInputField.Pin pin) {
-            return field.pins().size() == 1 ? field.id() : field.id() + "_" + pin.id();
+            return PIN_PREFIX + field.pinKey(pin);
+        }
+
+        /** The pin of a field that has one — what a value is wired into. */
+        public static String pinId(MoveInputField field) {
+            if (field.pins().size() != 1) {
+                throw new IllegalArgumentException(field + " has " + field.pins().size() + " pins — name the one");
+            }
+            return pinId(field, field.pins().get(0));
+        }
+
+        /**
+         * Says once that the saved node names a block nothing here registers, or a field of its block the block no
+         * longer declares — a graph saved against a mod or a version this is not. Either writes nothing, and silence
+         * would make it look like the input was read and ignored.
+         */
+        private static void warnIfUnknown(String input, @Nullable MoveIntentBlockType<?> type, String ticked,
+                                          List<MoveInputField> picked) {
+            if (type == null) {
+                WarnOnce.warn("move-input-block:" + input,
+                        "Set Movement Input writes the input '{}', which nothing here registers — it writes nothing.",
+                        input);
+                return;
+            }
+            String prefix = type.id() + "/";
+            int named = 0;
+            for (String id : ticked.split(",")) {
+                if (id.startsWith(prefix)) {
+                    named++;
+                }
+            }
+            if (named == picked.size()) {
+                return;
+            }
+            for (String id : ticked.split(",")) {
+                if (id.startsWith(prefix) && MoveIntentBlocks.field(id) == null) {
+                    WarnOnce.warn("move-input-field:" + id, "Set Movement Input writes '{}', which {} no longer "
+                            + "declares — that field writes nothing.", id, type.id());
+                }
+            }
         }
 
         private static TypeHandle handleOf(MoveInputField.ValueType type) {
@@ -816,17 +866,22 @@ public final class EsInputNodes {
          * Says once that the body this wrote to has no mover that reads the block — the write still goes into the
          * request, but nothing there acts on it. ⚠️ Ours: Unreal's modes declare nothing, so it cannot tell.
          */
-        private static void warnIfUnread(ScriptInputHost host, @Nullable MoveIntentBlockType<?> type) {
-            if (type == null) {
+        private static void warnIfUnread(ScriptInputHost host, MoveIntentBlockType<?> type) {
+            String key = unreadKey(type);
+            if (WarnOnce.said(key)) {
                 return;
             }
             Set<MoveIntentBlockType<?>> reads = host.inputBlocksRead();
             if (reads != null && !reads.contains(type)) {
-                WarnOnce.warn("move-input-unread:" + type.id(),
-                        "[es] Set Movement Input wrote '{}', and the mover it steers reads nothing from it "
+                WarnOnce.warn(key, "Set Movement Input wrote '{}', and the mover it steers reads nothing from it "
                                 + "(it reads {}) — the request carries it and nothing acts on it.",
                         type.id(), reads.stream().map(MoveIntentBlockType::id).toList());
             }
+        }
+
+        /** The {@link WarnOnce} key {@link #warnIfUnread} says a block under — public so that it can be asserted. */
+        public static String unreadKey(MoveIntentBlockType<?> type) {
+            return "move-input-unread:" + type.id();
         }
     }
 

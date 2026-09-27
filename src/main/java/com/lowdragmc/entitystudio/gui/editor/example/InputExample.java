@@ -437,6 +437,6 @@ public final class InputExample {
 
     /** The pin a one-pin field is written through. */
     static String pin(MoveInputField field) {
-        return EsInputNodes.SetMovementInput.pinId(field, field.pins().get(0));
+        return EsInputNodes.SetMovementInput.pinId(field);
     }
 }

@@ -6,10 +6,6 @@ import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
-import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
-import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
 import com.lowdragmc.lowdraglib2.utils.LocalizationUtils;
@@ -23,6 +19,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 /**
  * <b>A movement mode, as a pin</b> — {@code Suggested Movement Mode}, {@code Queue Next Mode}, {@code Is Movement
@@ -62,13 +59,18 @@ public final class EsMovementTypeHandles {
 
     /**
      * The mode list: every mode a registered kind of mover is built with, then the ones this package ships, by
-     * name; searchable by name, id and the mover that has it. What was typed and matches nothing is offered too, so
-     * a mode added at run time can still be named.
+     * name; searchable by name, id and the mover that has it. A {@code namespace:path} typed that is not one of them
+     * is offered too, so a mode added at run time can still be named.
      */
     public static Configurator modePicker(String label, Supplier<String> current, Consumer<String> set) {
+        // asked here, on the render thread, before the search asks on a thread of its own — see MoverClasses
+        MoverClasses.all();
         return new SearchComponentConfigurator<>(label, current, set, "", true,
                 EsMovementTypeHandles::search, EsMovementTypeHandles::text, EsMovementTypeHandles::candidate);
     }
+
+    /** What a typed mode id has to look like to be offered: a registry id, {@code namespace:path}. */
+    private static final Pattern TYPED_ID = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
 
     /** Each mode id, with the kinds of mover that have it — in the order the movers build them. */
     private static Map<String, List<String>> modes() {
@@ -104,7 +106,7 @@ public final class EsMovementTypeHandles {
             }
         }
         // a mode no mover here builds — one added at run time — named by hand
-        if (!needle.isEmpty() && !exact && needle.contains(":")) {
+        if (!exact && TYPED_ID.matcher(needle).matches()) {
             results.accept(needle);
         }
     }
@@ -114,32 +116,20 @@ public final class EsMovementTypeHandles {
         if (id.isEmpty()) {
             return translated("es.movement_mode.none");
         }
-        String key = labelKey(id);
+        String key = MovementModes.labelKey(id);
         return LocalizationUtils.exist(key) ? translated(key) : id;
     }
 
-    /** {@code es:walking} → {@code es.movement_mode.es_walking}. Built from the id, so another mod's mode gets a key. */
-    public static String labelKey(String id) {
-        return "es.movement_mode." + id.replace(':', '_');
-    }
-
     private static UIElement candidate(String id) {
-        Label row = new Label();
-        row.textStyle(style -> style.textWrap(TextWrap.HOVER_ROLL)
-                .textAlignHorizontal(Horizontal.LEFT)
-                .textAlignVertical(Vertical.CENTER));
-        row.setOverflowVisible(false);
-        row.setText(Component.literal(text(id)));
+        List<Component> tooltip = new ArrayList<>(2);
         if (!id.isEmpty()) {
             List<String> movers = modes().getOrDefault(id, List.of());
-            List<Component> tooltip = new ArrayList<>(2);
             tooltip.add(Component.literal(id).withStyle(ChatFormatting.GRAY));
             tooltip.add(movers.isEmpty() ? Component.translatable("es.movement_mode.no_mover")
                     : Component.translatable("es.movement_mode.of", String.join(", ",
                     movers.stream().map(EsMovementTypeHandles::translated).toList())));
-            row.style(style -> style.tooltips(tooltip.toArray(Component[]::new)));
         }
-        return row;
+        return DeclarationDocs.row(Component.literal(text(id)), tooltip);
     }
 
     private static String translated(String key) {

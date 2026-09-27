@@ -6,14 +6,7 @@ import com.lowdragmc.kilagraph.graph.util.NodeDescriptionUI;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
-import com.lowdragmc.lowdraglib2.gui.ui.data.ScrollerMode;
-import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
-import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.utils.LocalizationUtils;
 import net.minecraft.ChatFormatting;
@@ -96,24 +89,17 @@ public final class ESEventDocs {
      */
     private static UIElement candidate(String id) {
         ESEvent<?, ?> event = ESEvents.byId(id);
-        Label row = new Label();
-        row.textStyle(style -> style.textWrap(TextWrap.HOVER_ROLL)
-                .textAlignHorizontal(Horizontal.LEFT)
-                .textAlignVertical(Vertical.CENTER));
-        row.setOverflowVisible(false);
         if (event == null) {
-            row.setText(Component.translatable(id.isEmpty() ? "es.node.option.event.none" : id));
-            return row;
+            return DeclarationDocs.row(Component.translatable(id.isEmpty() ? "es.node.option.event.none" : id),
+                    List.of());
         }
-        row.setText(Component.translatable(event.label()));
         List<Component> tooltip = new ArrayList<>(2);
         tooltip.add(Component.translatable(event.category()).withStyle(ChatFormatting.GRAY));
         String summary = event.docs() + ".tooltip";
         if (!event.docs().isEmpty() && LocalizationUtils.exist(summary)) {
             tooltip.add(Component.translatable(summary));
         }
-        row.style(style -> style.tooltips(tooltip.toArray(Component[]::new)));
-        return row;
+        return DeclarationDocs.row(Component.translatable(event.label()), tooltip);
     }
 
     private static String text(String key) {
@@ -124,27 +110,8 @@ public final class ESEventDocs {
 
     /** The event's description in a window of its own, over the editor. */
     public static Dialog show(ESEvent<?, ?> event, UIElement from) {
-        Dialog dialog = new Dialog();
-        dialog.setTitle(event.label());
-        dialog.setClickOutsideClose(true);
-        dialog.overlay.layout(layout -> {
-            layout.width(DIALOG_WIDTH);
-            layout.maxWidthPercent(90);
-        });
-        ScrollerView body = new ScrollerView();
-        body.scrollerStyle(style -> style.mode(ScrollerMode.VERTICAL).adaptiveHeight(true));
-        body.layout(layout -> {
-            layout.widthPercent(100);
-            layout.maxHeight(DIALOG_MAX_HEIGHT);
-        });
-        NodeDescriptionUI ui = NodeDescriptionUI.create();
-        write(event, ui);
-        body.addScrollViewChild(ui.build());
-        body.setId("es_event_description");
-        dialog.addContent(body);
-        dialog.addButton(new Button().setOnClick(e -> dialog.close()).setText("ldlib.gui.tips.confirm"));
-        dialog.show(from.getModularUI());
-        return dialog;
+        return DeclarationDocs.show(event.label(), "es_event_description", DIALOG_WIDTH, DIALOG_MAX_HEIGHT,
+                ui -> write(event, ui), from);
     }
 
     /**
