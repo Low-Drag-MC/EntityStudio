@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
+import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
@@ -75,6 +76,7 @@ import static com.lowdragmc.entitystudio.gui.editor.example.SwordCharacterExampl
 import static com.lowdragmc.entitystudio.gui.editor.example.SwordCharacterExample.WARP_TARGET;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addBlock;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addEvent;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addMovementInput;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.port;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setFilter;
@@ -375,8 +377,8 @@ public final class SwordInputExample {
 
         // the built-in controls, wired as InputExample wires them
         NodeModel move = InputExample.event(model, BuiltinInputs.MOVE, 0);
-        NodeModel setMove = addNode(model, EsInputNodes.SetMoveInput.class, new Vector2f(880, 0));
-        wire(model, move, "value", setMove, "move");
+        NodeModel setMove = addMovementInput(model, new Vector2f(880, 0), CharacterIntentBlock.MOVE);
+        wire(model, move, "value", setMove, InputExample.pin(CharacterIntentBlock.MOVE));
         // ⚠️⚠️ Walking out of a recovery: inside a CancelWindow, asking to move stops what is playing.
         // This is the other half of "the recovery is too long" — the light attack cuts in through
         // attackBlock's gate, and a direction cuts in here. Both read the same window and neither
@@ -394,13 +396,10 @@ public final class SwordInputExample {
         // only about what was playing while it was made
         wire(model, cut, "next", setMove, "trigger");
         wire(model, recovering, "falseExec", setMove, "trigger");
-        InputExample.flagEvent(model, BuiltinInputs.JUMP, "JUMP", 180);
-        InputExample.flagEvent(model, BuiltinInputs.SPRINT, "SPRINT", 360);
-        NodeModel sneak = InputExample.event(model, BuiltinInputs.SNEAK, 540);
-        NodeModel setSneak = InputExample.flagNode(model, "SNEAK", 320, 540);
-        NodeModel setDescend = InputExample.flagNode(model, "DESCEND", 500, 540);
-        wire(model, sneak, "triggered", setSneak, "trigger");
-        wire(model, setSneak, "next", setDescend, "trigger");
+        InputExample.inputEvent(model, BuiltinInputs.JUMP, 180, CharacterIntentBlock.JUMP);
+        InputExample.inputEvent(model, BuiltinInputs.SPRINT, 360, CharacterIntentBlock.SPRINT);
+        InputExample.inputEvent(model, BuiltinInputs.SNEAK, 540, CharacterIntentBlock.CROUCH,
+                CharacterIntentBlock.DESCEND);
         NodeModel look = InputExample.event(model, BuiltinInputs.LOOK, 720);
         NodeModel turn = addNode(model, EsInputNodes.AddControlRotation.class, new Vector2f(320, 720));
         wire(model, look, "triggered", turn, "trigger");

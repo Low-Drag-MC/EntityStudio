@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
 import com.lowdragmc.entitystudio.runtime.input.InputValue;
 import com.lowdragmc.entitystudio.runtime.input.InputValueType;
 import com.lowdragmc.entitystudio.runtime.input.TriggerEvent;
+import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
@@ -69,7 +70,7 @@ public final class PlayerScriptGameTest {
 
     private static final String MOVE = "estest:move";
     private static final String JUMP = "estest:jump";
-    private static final String PRONE = com.lowdragmc.entitystudio.core.movement.MoveFlags.PRONE_ID;
+    private static final String PRONE = "estest:prone";
 
     private PlayerScriptGameTest() {
     }
@@ -200,13 +201,13 @@ public final class PlayerScriptGameTest {
      * action means.
      *
      * <pre>
-     *   [Move]  Triggered ─▶ Set Move Input(value)
-     *   [Jump]  Triggered ─▶ Set Flag(JUMP)
-     *   [Prone] Triggered ─▶ Set Custom Flag(es:prone)
+     *   [Move]  Triggered ─▶ Set Character Input (Move ← value)
+     *   [Jump]  Triggered ─▶ Set Character Input (Jump)
+     *   [Prone] Triggered ─▶ Set Character Input (Prone)
      * </pre>
      *
-     * <p>⚠️ <b>No entry node, no Set Look, and no release handlers</b> — and their absence is what
-     * this test is mostly here to prove works. The look is stated by the component every tick; the
+     * <p>⚠️ <b>No entry node, no Control Rotation, and no release handlers</b> — and their absence is
+     * what this test is mostly here to prove works. The look is stated by the component every tick; the
      * request is rebuilt from nothing every tick, so not firing <i>is</i> asking for nothing.
      */
     private static CompoundTag buildScript() {
@@ -214,21 +215,16 @@ public final class PlayerScriptGameTest {
         var model = graph.graphModel;
 
         NodeModel moveEvent = event(model, MOVE, 0);
-        NodeModel setMove = GraphAuthoring.addNode(model, EsInputNodes.SetMoveInput.class,
-                new Vector2f(320, 0));
+        NodeModel setMove = GraphAuthoring.addMovementInput(model, new Vector2f(320, 0), CharacterIntentBlock.MOVE);
         GraphAuthoring.wire(model, moveEvent, "triggered", setMove, "trigger");
-        GraphAuthoring.wire(model, moveEvent, "value", setMove, "move");
+        GraphAuthoring.wire(model, moveEvent, "value", setMove, CharacterIntentBlock.MOVE.id());
 
         NodeModel jumpEvent = event(model, JUMP, 200);
-        NodeModel setJump = GraphAuthoring.addNode(model, EsInputNodes.SetFlag.class,
-                new Vector2f(320, 200));
-        GraphAuthoring.setInputConstant(setJump, "flag", "JUMP");
+        NodeModel setJump = GraphAuthoring.addMovementInput(model, new Vector2f(320, 200), CharacterIntentBlock.JUMP);
         GraphAuthoring.wire(model, jumpEvent, "triggered", setJump, "trigger");
 
         NodeModel proneEvent = event(model, PRONE, 400);
-        NodeModel setProne = GraphAuthoring.addNode(model, EsInputNodes.SetCustomFlag.class,
-                new Vector2f(320, 400));
-        GraphAuthoring.setInputConstant(setProne, "flag", MoveFlags.PRONE_ID);
+        NodeModel setProne = GraphAuthoring.addMovementInput(model, new Vector2f(320, 400), CharacterIntentBlock.PRONE);
         GraphAuthoring.wire(model, proneEvent, "triggered", setProne, "trigger");
 
         return model.serializeNBT(Platform.getFrozenRegistry());
@@ -239,10 +235,10 @@ public final class PlayerScriptGameTest {
      *
      * <pre>
      *   [Move] Triggered ─▶ Switch On View Perspective([Move].perspective)   // the EVENT node's pin
-     *                          Third Person Back  ─┬▶ Set Move Input(value)
+     *                          Third Person Back  ─┬▶ Set Character Input (Move ← value)
      *                          Third Person Front ─┘
      *                          First Person        ─▶ Switch On View Perspective(unwired)
-     *                                                    First Person ─▶ Set Flag(JUMP)
+     *                                                    First Person ─▶ Set Character Input (Jump)
      * </pre>
      *
      * <p>The shape an author draws for "the left button is my light attack from behind the shoulder,
@@ -267,23 +263,20 @@ public final class PlayerScriptGameTest {
                 new Vector2f(320, 0));
         GraphAuthoring.wire(model, moveEvent, "triggered", byEvent, "trigger");
         GraphAuthoring.wire(model, moveEvent, "perspective", byEvent, "perspective");
-        NodeModel setMove = GraphAuthoring.addNode(model, EsInputNodes.SetMoveInput.class,
-                new Vector2f(640, 0));
+        NodeModel setMove = GraphAuthoring.addMovementInput(model, new Vector2f(640, 0), CharacterIntentBlock.MOVE);
         // ⚠️ BOTH detached views into the same statement, which is how "third person" is said with a
         // switch — and the mirror view being a third-person one is the case that would otherwise be
         // quietly dropped
         GraphAuthoring.wire(model, byEvent, "thirdPersonBack", setMove, "trigger");
         GraphAuthoring.wire(model, byEvent, "thirdPersonFront", setMove, "trigger");
-        GraphAuthoring.wire(model, moveEvent, "value", setMove, "move");
+        GraphAuthoring.wire(model, moveEvent, "value", setMove, CharacterIntentBlock.MOVE.id());
 
         // and a second switch with its pin UNWIRED, which reads the machine's own perspective: the two
         // publishers have to agree, and this is where that is asserted
         NodeModel byReader = GraphAuthoring.addNode(model, EsInputNodes.SwitchOnViewPerspective.class,
                 new Vector2f(320, 400));
         GraphAuthoring.wire(model, byEvent, "firstPerson", byReader, "trigger");
-        NodeModel setJump = GraphAuthoring.addNode(model, EsInputNodes.SetFlag.class,
-                new Vector2f(640, 400));
-        GraphAuthoring.setInputConstant(setJump, "flag", "JUMP");
+        NodeModel setJump = GraphAuthoring.addMovementInput(model, new Vector2f(640, 400), CharacterIntentBlock.JUMP);
         GraphAuthoring.wire(model, byReader, "firstPerson", setJump, "trigger");
 
         return model.serializeNBT(Platform.getFrozenRegistry());
@@ -358,38 +351,133 @@ public final class PlayerScriptGameTest {
     }
 
     /**
-     * ⚠️ <b>A flag the prefab declared reaches the solver, under a bit nothing hard-coded.</b>
-     *
-     * <p>This is the answer to "I added a button and there was nowhere to put it". The name lives on
-     * the component, the script sets it by that name, the bit is worked out from the declaration
-     * order, and it arrives in {@code MoveInput.flags} where any mode can read it. Before the
-     * refactor {@code applyTo} passed four named bits and everything else stopped at the mover.
+     * ⚠️ <b>A button a script ticks reaches the solver</b> — Prone, the one that used to be claimed by name from
+     * a pool of spare bits and is now a field of the character block like Jump.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aDeclaredCustomFlagReachesTheSolver(GameTestHelper helper) {
+    public static void aTickedFieldReachesTheSolver(GameTestHelper helper) {
         installSource();
         try {
             say(PRONE, InputValue.of(true), true);
             StudioEntity entity = scripted(helper);
+            MovementComponent mover = ESEntityRuntime.mover(entity);
+            if (mover == null) {
+                helper.fail("the tree did not build");
+                return;
+            }
+            ESGameTestHelpers.frameThenTick(entity);
+            assertTrue(helper, "the request carries it, flags="
+                            + Integer.toBinaryString(mover.consumedInput().flags),
+                    MoveFlags.has(mover.consumedInput().flags, MoveFlags.PRONE));
+            helper.succeed();
+        } finally {
+            uninstallSource();
+        }
+    }
+
+    // ---- a block another feature declares ----
+
+    /**
+     * What a third party's input block looks like: its own buttons and values, declared as fields — Unreal's
+     * {@code FMoverExampleAbilityInputs}. Nothing in the mod knows it, which is the point.
+     */
+    public static final class DashInputs implements com.lowdragmc.entitystudio.core.movement.MoveIntentBlock {
+        static final com.lowdragmc.entitystudio.core.state.ESStateSchema<DashInputs> SCHEMA =
+                com.lowdragmc.entitystudio.core.state.ESStateSchema.<DashInputs>builder()
+                        .bool("dash", com.lowdragmc.entitystudio.core.state.ESStateField.NET, b -> b.dash,
+                                (b, v) -> b.dash = v)
+                        .vec3f("aim", com.lowdragmc.entitystudio.core.state.ESStateField.NET, b -> b.aim)
+                        .build();
+        static final com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType<DashInputs> TYPE =
+                com.lowdragmc.entitystudio.core.movement.MoveIntentBlocks.register("estest:dash", DashInputs::new, SCHEMA);
+        static final com.lowdragmc.entitystudio.core.movement.MoveInputField DASH =
+                com.lowdragmc.entitystudio.core.movement.MoveInputField.button(TYPE, "dash", b -> b.dash,
+                        (b, v) -> b.dash = v);
+        static final com.lowdragmc.entitystudio.core.movement.MoveInputField AIM =
+                com.lowdragmc.entitystudio.core.movement.MoveInputField.value(TYPE, "aim",
+                        com.lowdragmc.entitystudio.core.movement.MoveInputField.ValueType.VECTOR3, new org.joml.Vector3f(),
+                        b -> new org.joml.Vector3f(b.aim), (b, v) -> b.aim.set(v));
+
+        boolean dash;
+        final org.joml.Vector3f aim = new org.joml.Vector3f();
+
+        @Override
+        public void copyFrom(com.lowdragmc.entitystudio.core.movement.MoveIntentBlock other) {
+            DashInputs source = (DashInputs) other;
+            dash = source.dash;
+            aim.set(source.aim);
+        }
+
+        @Override
+        public boolean matches(com.lowdragmc.entitystudio.core.movement.MoveIntentBlock other) {
+            DashInputs source = (DashInputs) other;
+            return dash == source.dash && aim.equals(source.aim);
+        }
+
+        @Override
+        public void reset() {
+            dash = false;
+            aim.zero();
+        }
+    }
+
+    /**
+     * ⭐⭐ <b>A block another feature declared goes from a script to the solver</b>, with no node written for it
+     * and nothing in the mod knowing its name — Unreal's {@code Add Data To Collection} with a project's own
+     * struct. And under each field's own rule: a tap that is over before the tick is taken still presses the
+     * button (every frame's), while the value is the last frame's — which, once the key is up, said nothing.
+     *
+     * <p>⚠️ This could not have passed before the fields existed: the frame cache was handed to the request by
+     * one hand-written line per character field, so a block a script wrote never left the cache.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBlockAnotherFeatureDeclaredReachesTheSolver(GameTestHelper helper) {
+        installSource();
+        try {
+            DashInputs.TYPE.id();   // registered by now, before the script names it
+            say(JUMP, InputValue.of(true), true);
+            StudioEntity entity = scripted(helper, dashScript());
             MovementComponent mover = ESEntityRuntime.mover(entity);
             PlayerInputComponent input = ESEntityRuntime.find(entity, PlayerInputComponent.class);
             if (mover == null || input == null) {
                 helper.fail("the tree did not build");
                 return;
             }
-            int bit = input.customFlagBit(MoveFlags.PRONE_ID);
-            assertTrue(helper, "the name claimed one of the spare bits, got "
-                    + Integer.toBinaryString(bit), bit >= MoveFlags.CUSTOM_0);
-
             ESGameTestHelpers.frameThenTick(entity);
-            assertTrue(helper, "and the request carries it, flags="
-                            + Integer.toBinaryString(mover.consumedInput().flags),
-                    MoveFlags.has(mover.consumedInput().flags, bit));
+            DashInputs arrived = mover.consumedInput().peekIntentBlock(DashInputs.TYPE);
+            assertTrue(helper, "the request carries the block", arrived != null);
+            assertTrue(helper, "its button", arrived.dash);
+            assertTrue(helper, "and its value, got " + arrived.aim, arrived.aim.distance(1f, 2f, 3f) < 1e-5f);
+
+            // a tap inside one tick: down, then up, before anything takes the request
+            Driver driver = new Driver(JUMP, InputValueType.BOOL);
+            float frame = 1f / 240f;
+            driver.frame(InputValue.of(true), frame);
+            input.updateFrame(frame);
+            driver.frame(null, frame);
+            input.updateFrame(frame);
+            DashInputs tapped = taken(input).build(0).peek(DashInputs.TYPE);
+            assertTrue(helper, "the tapped button still arrives — a button is every frame's",
+                    tapped != null && tapped.dash);
+            assertTrue(helper, "and the value is the last frame's, which said nothing, got " + tapped.aim,
+                    tapped.aim.lengthSquared() == 0f);
             helper.succeed();
         } finally {
             uninstallSource();
         }
+    }
+
+    /** {@code [Jump] Triggered ─▶ Set Dash Inputs (Dash, Aim = (1, 2, 3))}. */
+    private static CompoundTag dashScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        var model = graph.graphModel;
+        NodeModel jumpEvent = event(model, JUMP, 0);
+        NodeModel set = GraphAuthoring.addMovementInput(model, new Vector2f(320, 0), DashInputs.DASH, DashInputs.AIM);
+        GraphAuthoring.setInputConstant(set, DashInputs.AIM.id(), new org.joml.Vector3f(1f, 2f, 3f));
+        GraphAuthoring.wire(model, jumpEvent, "triggered", set, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
     /**
@@ -421,9 +509,7 @@ public final class PlayerScriptGameTest {
                 helper.fail("the tree did not build");
                 return;
             }
-            int proneBit = MoveFlags.bit(MoveFlags.PRONE_ID);
-            assertTrue(helper, "prone claimed a bit, or this asserts nothing",
-                    proneBit != MoveFlags.NONE);
+            int proneBit = MoveFlags.PRONE;
 
             // only Move is firing. Prone's event node is in the graph and its handler would set a
             // flag if it ran — so the flag's absence is the filter doing its job
@@ -581,11 +667,6 @@ public final class PlayerScriptGameTest {
         @Override
         public float controlPitch() {
             return 0f;
-        }
-
-        @Override
-        public int customFlagBit(String name) {
-            return MoveFlags.bit(name);
         }
     }
 
@@ -759,8 +840,8 @@ public final class PlayerScriptGameTest {
      * and by the time the mover pulls, the action's instantaneous event is {@code NONE} - a consumer
      * reading it sees a player who pressed nothing.
      *
-     * <p>What carries it across is {@code PlayerInputComponent.accumulatedFlags}: the union of every
-     * flag any frame raised. This is the assertion that union exists, and it is the reason the
+     * <p>What carries it across is {@code PlayerInputComponent.pressedSinceLastTick}: the union of every
+     * button any frame pressed. This is the assertion that union exists, and it is the reason the
      * per-action latch that used to do the same job one layer down could be deleted.
      *
      * <p>⚠️ Every other fixture here holds a key for whole ticks, so nothing else in the suite can
@@ -1089,24 +1170,22 @@ public final class PlayerScriptGameTest {
     /** In Entity#turn's units; it scales by 0.15, so this is 1.5 degrees. */
     private static final float TURN_BY = 10f;
 
-    /** One event node, its five pins wired to five distinguishable flags. */
+    /** One event node, its pins wired to four distinguishable buttons. */
     private static CompoundTag pinScript() {
         EsScriptGraph graph = new EsScriptGraph();
         var model = graph.graphModel;
         NodeModel jump = event(model, JUMP, 0);
-        wireFlag(model, jump, "started", "JUMP", 0);
-        wireFlag(model, jump, "triggered", "SPRINT", 120);
-        wireFlag(model, jump, "completed", "SNEAK", 240);
-        wireFlag(model, jump, "canceled", "DESCEND", 360);
+        wireButton(model, jump, "started", CharacterIntentBlock.JUMP, 0);
+        wireButton(model, jump, "triggered", CharacterIntentBlock.SPRINT, 120);
+        wireButton(model, jump, "completed", CharacterIntentBlock.CROUCH, 240);
+        wireButton(model, jump, "canceled", CharacterIntentBlock.DESCEND, 360);
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
-    private static void wireFlag(
+    private static void wireButton(
             com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl model,
-            NodeModel from, String pin, String flag, float y) {
-        NodeModel set = GraphAuthoring.addNode(model, EsInputNodes.SetFlag.class,
-                new Vector2f(320, y));
-        GraphAuthoring.setInputConstant(set, "flag", flag);
+            NodeModel from, String pin, com.lowdragmc.entitystudio.core.movement.MoveInputField button, float y) {
+        NodeModel set = GraphAuthoring.addMovementInput(model, new Vector2f(320, y), button);
         GraphAuthoring.wire(model, from, pin, set, "trigger");
     }
 
@@ -1269,7 +1348,7 @@ public final class PlayerScriptGameTest {
         }
     }
 
-    /** Tick → Set Flag(JUMP, target = Get Object("controls")) → Set Flag(SPRINT) unwired. */
+    /** Tick → Set Character Input (Jump, target = Get Object("controls")) → Set Character Input (Sprint) unwired. */
     private static CompoundTag tickFlagScript() {
         EsScriptGraph graph = new EsScriptGraph();
         var model = graph.graphModel;
@@ -1278,34 +1357,31 @@ public final class PlayerScriptGameTest {
         NodeModel controls = GraphAuthoring.addNode(model, com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.GetObject.class,
                 new Vector2f(0, 200));
         GraphAuthoring.setInputConstant(controls, "path", "controls");
-        NodeModel jump = GraphAuthoring.addNode(model, EsInputNodes.SetFlag.class, new Vector2f(320, 0));
-        GraphAuthoring.setInputConstant(jump, "flag", "JUMP");
+        NodeModel jump = GraphAuthoring.addMovementInput(model, new Vector2f(320, 0), CharacterIntentBlock.JUMP);
         GraphAuthoring.wire(model, controls, "object", jump, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
         GraphAuthoring.wire(model, tick, "next", jump, "trigger");
-        NodeModel sprint = GraphAuthoring.addNode(model, EsInputNodes.SetFlag.class, new Vector2f(640, 0));
-        GraphAuthoring.setInputConstant(sprint, "flag", "SPRINT");
+        NodeModel sprint = GraphAuthoring.addMovementInput(model, new Vector2f(640, 0), CharacterIntentBlock.SPRINT);
         GraphAuthoring.wire(model, jump, "next", sprint, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
-    /** Move → Set Move Input, nothing else. */
+    /** Move → Set Character Input (Move), nothing else. */
     private static CompoundTag moveOnlyScript() {
         EsScriptGraph graph = new EsScriptGraph();
         var model = graph.graphModel;
         NodeModel moveEvent = event(model, MOVE, 0);
-        NodeModel setMove = GraphAuthoring.addNode(model, EsInputNodes.SetMoveInput.class, new Vector2f(320, 0));
+        NodeModel setMove = GraphAuthoring.addMovementInput(model, new Vector2f(320, 0), CharacterIntentBlock.MOVE);
         GraphAuthoring.wire(model, moveEvent, "triggered", setMove, "trigger");
-        GraphAuthoring.wire(model, moveEvent, "value", setMove, "move");
+        GraphAuthoring.wire(model, moveEvent, "value", setMove, CharacterIntentBlock.MOVE.id());
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
-    /** Jump → Set Flag(JUMP), nothing else. */
+    /** Jump → Set Character Input (Jump), nothing else. */
     private static CompoundTag jumpOnlyScript() {
         EsScriptGraph graph = new EsScriptGraph();
         var model = graph.graphModel;
         NodeModel jumpEvent = event(model, JUMP, 0);
-        NodeModel setJump = GraphAuthoring.addNode(model, EsInputNodes.SetFlag.class, new Vector2f(320, 0));
-        GraphAuthoring.setInputConstant(setJump, "flag", "JUMP");
+        NodeModel setJump = GraphAuthoring.addMovementInput(model, new Vector2f(320, 0), CharacterIntentBlock.JUMP);
         GraphAuthoring.wire(model, jumpEvent, "triggered", setJump, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }

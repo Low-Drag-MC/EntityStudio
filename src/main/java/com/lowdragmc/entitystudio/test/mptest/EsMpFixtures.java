@@ -142,7 +142,7 @@ public final class EsMpFixtures {
         EntityStudio.LOGGER.info("[mptest] wrote {} with script {} ({})", SUGGEST_FLIGHT, ref, file);
     }
 
-    /** {@code Jump.Triggered -> Set Flag(JUMP) -> Suggest Movement Mode(es:flying)}. */
+    /** {@code Jump.Triggered -> Set Character Input (Jump, Suggested Movement Mode = es:flying)}. */
     private static net.minecraft.nbt.CompoundTag suggestFlightScript() {
         var graph = new com.lowdragmc.entitystudio.runtime.script.EsScriptGraph();
         var model = graph.graphModel;
@@ -151,15 +151,13 @@ public final class EsMpFixtures {
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(jump,
                 com.lowdragmc.entitystudio.runtime.input.EsInputNodes.ACTION_OPTION,
                 com.lowdragmc.entitystudio.runtime.input.BuiltinInputs.JUMP);
-        var flag = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.input.EsInputNodes.SetFlag.class, new org.joml.Vector2f(320, 0));
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(flag, "flag", "JUMP");
-        var suggest = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.input.EsInputNodes.SuggestMovementMode.class, new org.joml.Vector2f(560, 0));
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(suggest, "mode",
+        var set = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addMovementInput(model,
+                new org.joml.Vector2f(320, 0), com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock.JUMP,
+                com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock.SUGGESTED_MOVEMENT_MODE);
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(set,
+                com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock.SUGGESTED_MOVEMENT_MODE.id(),
                 com.lowdragmc.entitystudio.core.movement.MovementModes.FLYING);
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, jump, "triggered", flag, "trigger");
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, flag, "next", suggest, "trigger");
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, jump, "triggered", set, "trigger");
         return model.serializeNBT(com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry());
     }
 

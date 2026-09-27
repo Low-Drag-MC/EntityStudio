@@ -851,12 +851,14 @@ public class EsMovementNodes {
         @InputPort
         public boolean additive;
 
-        /** A movement mode to switch to first, or blank to leave the mode alone. */
-        @InputPort
-        public String forceMode = "";
-
         @OutputPort
         public boolean queued;
+
+        /** A movement mode to switch to first, or blank to leave the mode alone — picked, not typed in. */
+        @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            ctx.addInputPort("forceMode", EsMovementTypeHandles.MOVEMENT_MODE).withDefaultValue("").build();
+        }
 
         @Override
         public void execute(ExecContext ctx) {
@@ -899,16 +901,18 @@ public class EsMovementNodes {
         @InputPort
         public Entity target;
 
-        /** The movement mode id — {@code falling}, {@code flying}, or any mode the body has. */
-        @InputPort
-        public String mode = "";
-
         /** On to enter it again even when the body is already in it, running its enter again. */
         @InputPort
         public boolean reenter;
 
         @OutputPort
         public boolean queued;
+
+        /** Which mode — picked from the modes the movers have ({@link EsMovementTypeHandles}), not typed in. */
+        @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            ctx.addInputPort("mode", EsMovementTypeHandles.MOVEMENT_MODE).withDefaultValue("").build();
+        }
 
         @Override
         public void execute(ExecContext ctx) {

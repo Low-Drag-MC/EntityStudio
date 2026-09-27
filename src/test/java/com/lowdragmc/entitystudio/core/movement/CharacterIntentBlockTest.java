@@ -164,21 +164,14 @@ class CharacterIntentBlockTest {
                 "and nothing NaN may reach a velocity — it never comes back out");
     }
 
-    /**
-     * A bit this version does not know is passed through, not stripped.
-     *
-     * <p>{@link MoveFlags#CUSTOM_0} exists so a third-party movement mode can claim one. Masking
-     * arriving flags to the known set would drop exactly that bit, and the mode would simply never
-     * fire for a driven entity while working perfectly for every other driver.
-     */
+    /** Sanitising leaves the buttons alone — the last one ({@link MoveFlags#PRONE}) as much as the first. */
     @Test
-    void anUnknownFlagBitSurvivesSanitising() {
-        CharacterIntentBlock custom =
-                block(0f, 0f, 0f, 0f, 0f, MoveFlags.CUSTOM_0 | MoveFlags.SPRINT);
-        custom.sanitise();
-        assertTrue(custom.has(MoveFlags.CUSTOM_0), "a third-party mode's bit must reach it");
-        assertTrue(custom.has(MoveFlags.SPRINT));
-        assertFalse(custom.has(MoveFlags.JUMP));
+    void theButtonsSurviveSanitising() {
+        CharacterIntentBlock pressed = block(0f, 0f, 0f, 0f, 0f, MoveFlags.PRONE | MoveFlags.SPRINT);
+        pressed.sanitise();
+        assertTrue(pressed.has(MoveFlags.PRONE));
+        assertTrue(pressed.has(MoveFlags.SPRINT));
+        assertFalse(pressed.has(MoveFlags.JUMP));
     }
 
     /**

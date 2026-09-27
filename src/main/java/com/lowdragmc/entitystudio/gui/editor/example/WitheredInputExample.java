@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
+import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
@@ -59,6 +60,7 @@ import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.DOD
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.DODGE_R;
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writeAsset;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addEvent;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addMovementInput;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.port;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setFilter;
@@ -435,9 +437,9 @@ public final class WitheredInputExample {
         Chain chain = chain(model, lightMontage, -700, 1400);
 
         NodeModel move = InputExample.event(model, BuiltinInputs.MOVE, 0);
-        NodeModel setMove = addNode(model, EsInputNodes.SetMoveInput.class, new Vector2f(880, 0));
+        NodeModel setMove = addMovementInput(model, new Vector2f(880, 0), CharacterIntentBlock.MOVE);
         // one wire: the action is Axis2D and the pin takes the pair — X forward, Y strafe
-        wire(model, move, "value", setMove, "move");
+        wire(model, move, "value", setMove, InputExample.pin(CharacterIntentBlock.MOVE));
 
         // ⚠️⚠️ <b>Asking to move inside a CancelWindow stops what is playing.</b> This is the whole
         // of "the dodge has a pause at the end before I can move again": a dodge is travel and then
@@ -461,10 +463,10 @@ public final class WitheredInputExample {
         wire(model, cut, "next", setMove, "trigger");
         wire(model, recovering, "falseExec", setMove, "trigger");
 
-        // Jump: a flag, and nothing else. This character has no jump clip and wants none — the
+        // Jump: the button, and nothing else. This character has no jump clip and wants none — the
         // locomotion blend space keeps playing while it is in the air, which is honest and is what
         // a body with no take-off animation should look like.
-        InputExample.flagEvent(model, BuiltinInputs.JUMP, "JUMP", 420);
+        InputExample.inputEvent(model, BuiltinInputs.JUMP, 420, CharacterIntentBlock.JUMP);
 
         NodeModel look = InputExample.event(model, BuiltinInputs.LOOK, 600);
         NodeModel turn = addNode(model, EsInputNodes.AddControlRotation.class, new Vector2f(320, 600));

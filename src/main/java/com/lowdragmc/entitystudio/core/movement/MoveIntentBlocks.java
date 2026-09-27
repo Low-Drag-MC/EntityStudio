@@ -98,6 +98,23 @@ public final class MoveIntentBlocks {
         return BY_INDEX.get(index);
     }
 
+    /** The kind registered under {@code id}, or null. */
+    @org.jetbrains.annotations.Nullable
+    public static synchronized MoveIntentBlockType<?> byId(String id) {
+        return BY_ID.get(id);
+    }
+
+    /**
+     * The field {@code "es:character/jump"} names, or null — how a saved graph refers to one from outside
+     * its block.
+     */
+    @org.jetbrains.annotations.Nullable
+    public static MoveInputField field(String qualifiedId) {
+        int slash = qualifiedId.lastIndexOf('/');
+        MoveIntentBlockType<?> type = slash <= 0 ? null : byId(qualifiedId.substring(0, slash));
+        return type == null ? null : type.field(qualifiedId.substring(slash + 1));
+    }
+
     /**
      * Every block type, ordered by id.
      *
@@ -108,6 +125,17 @@ public final class MoveIntentBlocks {
      */
     public static synchronized List<MoveIntentBlockType<?>> sorted() {
         return sorted;
+    }
+
+    /** Every kind a graph is offered — one that declared fields ({@link MoveIntentBlockType#authorable()}), by id. */
+    public static synchronized List<MoveIntentBlockType<?>> authorable() {
+        List<MoveIntentBlockType<?>> offered = new ArrayList<>();
+        for (MoveIntentBlockType<?> type : sorted) {
+            if (type.authorable()) {
+                offered.add(type);
+            }
+        }
+        return offered;
     }
 
     /**

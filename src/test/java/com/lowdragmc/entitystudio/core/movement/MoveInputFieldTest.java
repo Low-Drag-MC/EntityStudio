@@ -1,0 +1,267 @@
+package com.lowdragmc.entitystudio.core.movement;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.lowdragmc.entitystudio.core.state.ESStateField;
+import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+import org.joml.Vector2f;
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
+
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * <b>What an author can say through a request, and how each thing combines</b> — the fields a block declares
+ * ({@link MoveInputField}), written through {@link MoveIntentBuilder#set}.
+ *
+ * <p>Each field's rule is a decision that could have gone the other way, so each gets an assertion; so does
+ * the one thing that makes the fields more than a list of names — that a write is <b>recorded</b>, which is what
+ * lets a cache several frames wrote be handed on field by field instead of guessed from its values.
+ */
+class MoveInputFieldTest {
+
+    /** A block this package has never heard of: a third party's own buttons and values. */
+    static final class AbilityBlock implements MoveIntentBlock {
+        static final ESStateSchema<AbilityBlock> SCHEMA = ESStateSchema.<AbilityBlock>builder()
+                .bool("dash", ESStateField.NET, b -> b.dash, (b, v) -> b.dash = v)
+                .f32("charge", ESStateField.NET, b -> b.charge, (b, v) -> b.charge = v)
+                .build();
+        static final MoveIntentBlockType<AbilityBlock> TYPE =
+                MoveIntentBlocks.register("estest:field_ability", AbilityBlock::new, SCHEMA);
+        static final MoveInputField DASH = MoveInputField.button(TYPE, "dash", b -> b.dash, (b, v) -> b.dash = v);
+        static final MoveInputField CHARGE = MoveInputField.value(TYPE, "charge", MoveInputField.ValueType.FLOAT,
+                0f, b -> b.charge, (b, v) -> b.charge = v);
+
+        boolean dash;
+        float charge;
+
+        @Override
+        public void copyFrom(MoveIntentBlock other) {
+            AbilityBlock source = (AbilityBlock) other;
+            dash = source.dash;
+            charge = source.charge;
+        }
+
+        @Override
+        public boolean matches(MoveIntentBlock other) {
+            AbilityBlock source = (AbilityBlock) other;
+            return dash == source.dash && Float.compare(charge, source.charge) == 0;
+        }
+
+        @Override
+        public void reset() {
+            dash = false;
+            charge = 0f;
+        }
+    }
+
+    private static MoveIntentBuilder builder() {
+        MoveIntentBuilder out = new MoveIntentBuilder();
+        out.reset(0f, 0f);
+        return out;
+    }
+
+    // ---- the character block's fields ----
+
+    /** Move adds, as the push always has — two half pushes are one full one, clamped once when built. */
+    @Test
+    void moveAddsUp() {
+        MoveIntentBuilder out = builder();
+        out.set(CharacterIntentBlock.MOVE, new Vector2f(0.3f, 0f));
+        out.set(CharacterIntentBlock.MOVE, new Vector2f(0.4f, 0.5f));
+        assertEquals(0.7f, out.forward(), 1e-5f);
+        assertEquals(0.5f, out.strafe(), 1e-5f);
+    }
+
+    /** A button ors, and never clears: not pressing is said by not saying anything. */
+    @Test
+    void aButtonOrsAndNeverClears() {
+        MoveIntentBuilder out = builder();
+        out.set(CharacterIntentBlock.JUMP, true);
+        out.set(CharacterIntentBlock.JUMP, false);
+        assertTrue(MoveFlags.has(out.flags(), MoveFlags.JUMP), "a later false does not veto an earlier press");
+        out.set(CharacterIntentBlock.CROUCH, false);
+        assertFalse(MoveFlags.has(out.flags(), MoveFlags.SNEAK), "and false alone presses nothing");
+    }
+
+    /** An unwired button pin is true — reaching the node at all means the event fired. */
+    @Test
+    void aButtonWithNoValueIsPressed() {
+        MoveIntentBuilder out = builder();
+        out.set(CharacterIntentBlock.PRONE);
+        assertTrue(MoveFlags.has(out.flags(), MoveFlags.PRONE));
+    }
+
+    /** Each character field lands where the Java call it stands for always put it. */
+    @Test
+    void theCharacterFieldsWriteWhatTheirCallsWrite() {
+        MoveIntentBuilder out = builder();
+        out.set(CharacterIntentBlock.CONTROL_ROTATION, 90f, -10f);
+        assertEquals(90f, out.yaw(), 1e-5f);
+        assertEquals(-10f, out.pitch(), 1e-5f);
+        assertTrue(MoveFlags.has(out.flags(), MoveFlags.LOOK), "a control rotation says somebody is looking");
+
+        out.set(CharacterIntentBlock.SUGGESTED_MOVEMENT_MODE, MovementModes.FLYING);
+        assertEquals(MovementModes.FLYING, out.peekCharacter().suggestedMovementMode);
+
+        out.set(CharacterIntentBlock.VELOCITY, new Vector3f(1f, 2f, 3f));
+        assertEquals(MoveInputType.VELOCITY, out.peekCharacter().moveInputType);
+        assertEquals(new Vector3f(1f, 2f, 3f), out.peekCharacter().velocity);
+
+        for (MoveInputField button : List.of(CharacterIntentBlock.SPRINT, CharacterIntentBlock.DESCEND,
+                CharacterIntentBlock.TOGGLE_FLIGHT)) {
+            out.set(button, true);
+        }
+        int flags = out.flags();
+        assertTrue(MoveFlags.has(flags, MoveFlags.SPRINT) && MoveFlags.has(flags, MoveFlags.DESCEND)
+                && MoveFlags.has(flags, MoveFlags.TOGGLE_FLY));
+    }
+
+    /**
+     * ⚠️ A zero facing is written, and it is "deliberately do not turn" — a different statement from not
+     * writing one, which leaves the producer's policy to decide.
+     */
+    @Test
+    void aZeroFacingIsADecision() {
+        MoveIntentBuilder out = builder();
+        assertFalse(out.orientationDecided());
+        out.set(CharacterIntentBlock.ORIENTATION_INTENT, new Vector3f());
+        assertTrue(out.orientationDecided());
+        assertEquals(0f, out.peekCharacter().orientationIntent.lengthSquared());
+    }
+
+    // ---- what was written ----
+
+    /** The gather records which fields it wrote, in declaration order, and forgets them on reset. */
+    @Test
+    void writesAreRecordedFieldByField() {
+        MoveIntentBuilder out = builder();
+        out.set(CharacterIntentBlock.PRONE, true);
+        out.set(CharacterIntentBlock.MOVE, new Vector2f(1f, 0f));
+        assertTrue(out.wrote(CharacterIntentBlock.MOVE));
+        assertTrue(out.wrote(CharacterIntentBlock.PRONE));
+        assertFalse(out.wrote(CharacterIntentBlock.JUMP));
+
+        List<MoveInputField> seen = new ArrayList<>();
+        out.forEachWritten((field, block) -> seen.add(field));
+        assertEquals(List.of(CharacterIntentBlock.MOVE, CharacterIntentBlock.PRONE), seen,
+                "in the block's own order, whatever order they were written in");
+
+        out.reset(0f, 0f);
+        assertFalse(out.wrote(CharacterIntentBlock.MOVE), "a reset forgets what was written");
+    }
+
+    /**
+     * ⚠️ The Java calls record too — a producer that says "walk forward" through {@code move()} wrote Move as
+     * surely as a node that ticked it, and a cache written that way must be handed on the same way.
+     */
+    @Test
+    void theJavaCallsRecordTheirFields() {
+        MoveIntentBuilder out = builder();
+        out.move(1f, 0f);
+        out.look(10f, 0f);
+        out.flag(MoveFlags.JUMP | MoveFlags.SPRINT, true);
+        assertTrue(out.wrote(CharacterIntentBlock.MOVE));
+        assertTrue(out.wrote(CharacterIntentBlock.CONTROL_ROTATION));
+        assertTrue(out.wrote(CharacterIntentBlock.JUMP));
+        assertTrue(out.wrote(CharacterIntentBlock.SPRINT));
+        assertFalse(out.wrote(CharacterIntentBlock.CROUCH));
+    }
+
+    /** What a field reads back is what was written — what a gathered frame hands on. */
+    @Test
+    void aFieldReadsBackWhatItWrote() {
+        MoveIntentBuilder out = builder();
+        out.set(CharacterIntentBlock.MOVE, new Vector2f(0.25f, -0.5f));
+        out.set(CharacterIntentBlock.CONTROL_ROTATION, 45f, 5f);
+        CharacterIntentBlock block = out.peekCharacter();
+        assertEquals(new Vector2f(0.25f, -0.5f), CharacterIntentBlock.MOVE.read(block)[0]);
+        Object[] look = CharacterIntentBlock.CONTROL_ROTATION.read(block);
+        assertEquals(45f, (Float) look[0], 1e-5f);
+        assertEquals(5f, (Float) look[1], 1e-5f);
+    }
+
+    // ---- a block another feature declares ----
+
+    /** A third party's block is written, recorded and read back exactly as the character block is. */
+    @Test
+    void aBlockAnotherFeatureDeclaredIsWrittenTheSameWay() {
+        MoveIntentBuilder out = builder();
+        out.set(AbilityBlock.DASH, true);
+        out.set(AbilityBlock.CHARGE, 0.5);   // a double from a graph lands in a float field
+        AbilityBlock block = out.build(0).peek(AbilityBlock.TYPE);
+        assertNotNull(block);
+        assertTrue(block.dash);
+        assertEquals(0.5f, block.charge, 1e-6f);
+        assertTrue(out.wrote(AbilityBlock.DASH));
+        assertTrue(out.contributions() > 0, "writing a block of one's own is steering too");
+    }
+
+    /** Declaring is strict: one id once, and a button is one boolean. */
+    @Test
+    void aBadDeclarationIsRefusedLoudly() {
+        assertThrows(IllegalStateException.class, () -> MoveInputField.button(AbilityBlock.TYPE, "dash",
+                b -> b.dash, (b, v) -> b.dash = v), "a second field under one id would write the first");
+        assertThrows(IllegalStateException.class, () -> AbilityBlock.TYPE.declare("wrong_button",
+                MoveInputField.Merge.BUTTON, List.of(new MoveInputField.Pin("x", MoveInputField.ValueType.FLOAT, 0f)),
+                (b, values) -> { }, block -> new Object[]{0f}));
+    }
+
+    // ---- what the author is offered ----
+
+    /** A block that declared fields is offered; one only code writes is not. */
+    @Test
+    void onlyBlocksWithFieldsAreOffered() {
+        List<MoveIntentBlockType<?>> offered = MoveIntentBlocks.authorable();
+        assertTrue(offered.contains(CharacterIntentBlock.TYPE));
+        assertFalse(offered.contains(MontageMoveIntentBlock.TYPE), "the montage block is the animation's to write");
+        assertSame(CharacterIntentBlock.JUMP, MoveIntentBlocks.field("es:character/jump"));
+    }
+
+    /** Every mode a character has declares that it reads the character block — what a mover's inputs are listed by. */
+    @Test
+    void everyCharacterModeSaysItReadsTheCharacterBlock() {
+        ModeTable table = MovementModes.character(new ModeTable());
+        for (String id : table.ids()) {
+            assertTrue(table.get(id).inputBlocks().contains(CharacterIntentBlock.TYPE), id);
+        }
+    }
+
+    /**
+     * ⚠️ Every field an author is offered has a name and a meaning in the lang file. The keys are built from ids,
+     * so {@code LangCoverageTest} — which reads literals — cannot see them, and a missing one renders as
+     * {@code es.move_input.es_character.jump} in the checklist.
+     */
+    @Test
+    void everyShippedFieldHasANameAndAMeaning() throws Exception {
+        JsonObject lang;
+        try (var in = getClass().getResourceAsStream("/assets/entitystudio/lang/en_us.json")) {
+            assertNotNull(in);
+            lang = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
+        }
+        MoveIntentBlockType<?> type = CharacterIntentBlock.TYPE;
+        assertTrue(lang.has(type.labelKey()), type.labelKey());
+        assertTrue(lang.has(type.descriptionKey()), type.descriptionKey());
+        for (MoveInputField field : type.fields()) {
+            assertTrue(lang.has(field.labelKey()), field.labelKey());
+            assertTrue(lang.has(field.descriptionKey()), field.descriptionKey());
+            for (MoveInputField.Pin pin : field.pins()) {
+                assertTrue(lang.has(field.pinLabelKey(pin)), field.pinLabelKey(pin));
+            }
+        }
+        for (MoveInputField.Merge merge : MoveInputField.Merge.values()) {
+            String key = "es.move_input.doc.merge." + merge.name().toLowerCase(java.util.Locale.ROOT);
+            assertTrue(lang.has(key), key);
+        }
+    }
+}

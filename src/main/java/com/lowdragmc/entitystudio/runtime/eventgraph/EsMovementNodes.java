@@ -1,8 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.eventgraph;
 
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementView;
 import com.lowdragmc.entitystudio.runtime.movement.MovementView;
+import com.lowdragmc.entitystudio.runtime.script.EsMovementTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.InputPort;
@@ -460,16 +462,20 @@ public final class EsMovementNodes {
         @InputPort
         public MovementView target;
 
-        @InputPort
-        public String mode = "es:walking";
-
         @OutputPort
         public boolean out;
+
+        /** Which mode — picked from the modes the movers have ({@link EsMovementTypeHandles}), not typed in. */
+        @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            ctx.addInputPort("mode", EsMovementTypeHandles.MOVEMENT_MODE)
+                    .withDefaultValue(MovementModes.WALKING).build();
+        }
 
         @Override
         public void evaluate(EvalContext ctx) {
             MovementView view = target(ctx, target);
-            String wanted = ctx.getInput("mode", String.class, mode);
+            String wanted = ctx.getInput("mode", String.class, MovementModes.WALKING);
             ctx.setOutput("out", view != null && view.modeId().equals(wanted));
         }
     }

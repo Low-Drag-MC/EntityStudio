@@ -402,7 +402,7 @@ public final class PlayerControlGameTest {
         MoveIntent first = forward(7);
         CharacterIntentBlock character = first.block(CharacterIntentBlock.TYPE);
         character.yaw = 137.5f;
-        character.flags = MoveFlags.LOOK | MoveFlags.SPRINT | MoveFlags.CUSTOM_0;
+        character.flags = MoveFlags.LOOK | MoveFlags.SPRINT | MoveFlags.PRONE;
 
         MoveBatch sent = new MoveBatch(-123456789, List.of(first, forward(8), forward(9)), 1.5, 2.5, -3.5,
                 -42.25f, "es:falling", 0.375f, -1234567);
@@ -417,8 +417,8 @@ public final class PlayerControlGameTest {
         CharacterIntentBlock arrived = CharacterIntentBlock.of(back.moves().get(0));
         assertEq(helper, "the push survives", 1f, arrived.forward, 1e-5f);
         assertEq(helper, "and the frame it was measured in", 137.5f, arrived.yaw, 1e-3f);
-        assertTrue(helper, "and a third party's flag bit",
-                MoveFlags.has(arrived.flags, MoveFlags.CUSTOM_0));
+        assertTrue(helper, "and every button, the last one too",
+                MoveFlags.has(arrived.flags, MoveFlags.PRONE) && MoveFlags.has(arrived.flags, MoveFlags.SPRINT));
         assertEq(helper, "and the position claim", 1.5f, (float) back.clientX(), 1e-6f);
         assertEq(helper, "and its Z", -3.5f, (float) back.clientZ(), 1e-6f);
         // ⚠️ The three beside the position, because they are what says WHY two sides disagreed, and
@@ -439,9 +439,8 @@ public final class PlayerControlGameTest {
      * <p>This is the far end of the demonstration the input refactor exists for, and it is the half
      * that cannot be faked: the script that decides to go prone runs on the <b>client</b> and nowhere
      * else, so a server that ends up with a crawling body did it from the request alone. Nothing here
-     * is special-cased for prone — the bit is claimed by name from {@link MoveFlags}, carried by the
-     * character block like any other flag, turned into a stance by {@code CharacterMoveBlock} and
-     * into a speed by {@code WalkingMode}.
+     * is special-cased for prone — the character block's Prone field is a bit in its buttons like any
+     * other, turned into a stance by {@code CharacterMoveBlock} and into a speed by {@code WalkingMode}.
      *
      * <p><b>Two bodies, one request apart.</b> A single body crawling proves nothing on its own: a
      * mover can be slow because the floor is wrong, because it never got going, or because the batch
@@ -455,13 +454,7 @@ public final class PlayerControlGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aStanceTheServerOnlyLearnsFromTheWireReachesTheMode(GameTestHelper helper) {
-        MoveFlags.bootstrap();
-        int prone = MoveFlags.bit(MoveFlags.PRONE_ID);
-        if (prone == MoveFlags.NONE) {
-            helper.fail("es:prone claimed no bit, so this would assert nothing: bootstrap "
-                    + "did not run, and every request would carry an inert zero");
-            return;
-        }
+        int prone = MoveFlags.PRONE;
 
         StudioEntity crawler = drivable(helper, new BlockPos(2, 2, 2));
         StudioEntity walker = drivable(helper, new BlockPos(6, 2, 2));

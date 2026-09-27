@@ -2,7 +2,10 @@ package com.lowdragmc.entitystudio.core.movement;
 
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+import org.joml.Vector2f;
 import org.joml.Vector3f;
+
+import java.util.List;
 
 /**
  * What a thing with legs and a camera asks for — <b>a block like any other</b>.
@@ -55,6 +58,106 @@ public final class CharacterIntentBlock implements MoveIntentBlock {
 
     public static final MoveIntentBlockType<CharacterIntentBlock> TYPE =
             MoveIntentBlocks.register("es:character", CharacterIntentBlock::new, SCHEMA);
+
+    // ---- what an author can say through it ----
+    //
+    // Unreal's FCharacterDefaultInputs, field for field where it has one (MoverDataModelTypes.h:44-83),
+    // and the vanilla player's buttons beside them. Each writes through the builder method that already
+    // carries its rule — the push adds, the look raises LOOK, the facing is decided either way — so a
+    // field and the Java call it stands for cannot disagree.
+
+    /**
+     * A push, forward/strafe −1..1 in the frame the look defines — Unreal's {@code SetDirectionalInput}.
+     * Added up and clamped to the unit disc once, when the request is built.
+     */
+    public static final MoveInputField MOVE = TYPE.declare("move", MoveInputField.Merge.ADD,
+            List.of(new MoveInputField.Pin("move", MoveInputField.ValueType.VECTOR2, new Vector2f())),
+            (out, values) -> {
+                Vector2f push = (Vector2f) values[0];
+                out.move(push.x, push.y);
+            },
+            block -> {
+                CharacterIntentBlock character = TYPE.cast(block);
+                return new Object[]{new Vector2f(character.forward, character.strafe)};
+            });
+
+    /** A velocity in blocks per second, world space — Unreal's {@code SetVelocityInput}. Wins over {@link #MOVE}. */
+    public static final MoveInputField VELOCITY = TYPE.declare("velocity", MoveInputField.Merge.SET,
+            List.of(new MoveInputField.Pin("velocity", MoveInputField.ValueType.VECTOR3, new Vector3f())),
+            (out, values) -> {
+                Vector3f velocity = (Vector3f) values[0];
+                out.moveVelocity(velocity.x, velocity.y, velocity.z);
+            },
+            block -> new Object[]{new Vector3f(TYPE.cast(block).velocity)});
+
+    /** Which way the body should try to face; zero is "deliberately do not turn" — Unreal's {@code OrientationIntent}. */
+    public static final MoveInputField ORIENTATION_INTENT = TYPE.declare("orientation_intent",
+            MoveInputField.Merge.SET,
+            List.of(new MoveInputField.Pin("orientation_intent", MoveInputField.ValueType.VECTOR3, new Vector3f())),
+            (out, values) -> {
+                Vector3f facing = (Vector3f) values[0];
+                out.orientTo(facing.x, facing.y, facing.z);
+            },
+            block -> new Object[]{new Vector3f(TYPE.cast(block).orientationIntent)});
+
+    /**
+     * Where the controller looks, and so the frame {@link #MOVE} is measured in — Unreal's {@code ControlRotation}.
+     * Stated every tick by the input component from the camera; a script sets it only when forward should not
+     * mean "where I am looking".
+     */
+    public static final MoveInputField CONTROL_ROTATION = TYPE.declare("control_rotation", MoveInputField.Merge.SET,
+            List.of(new MoveInputField.Pin("yaw", MoveInputField.ValueType.FLOAT, 0f),
+                    new MoveInputField.Pin("pitch", MoveInputField.ValueType.FLOAT, 0f)),
+            (out, values) -> out.look((Float) values[0], (Float) values[1]),
+            block -> {
+                CharacterIntentBlock character = TYPE.cast(block);
+                return new Object[]{character.yaw, character.pitch};
+            });
+
+    /** A mode to be put into — Unreal's {@code SuggestedMovementMode}. The mode's own rules still decide. */
+    public static final MoveInputField SUGGESTED_MOVEMENT_MODE = TYPE.declare("suggested_movement_mode",
+            MoveInputField.Merge.SET,
+            List.of(new MoveInputField.Pin("suggested_movement_mode", MoveInputField.ValueType.MOVEMENT_MODE, "")),
+            (out, values) -> out.suggestMode((String) values[0]),
+            block -> new Object[]{TYPE.cast(block).suggestedMovementMode});
+
+    /** Held, not pressed — Unreal's {@code bIsJumpPressed}; the edge is taken in the simulation. */
+    public static final MoveInputField JUMP = button("jump", MoveFlags.JUMP);
+    /** Vanilla's sneak: a crouch on the ground. Unreal's {@code bWantsToCrouch}, which it keeps on the component. */
+    public static final MoveInputField CROUCH = button("crouch", MoveFlags.SNEAK);
+    /** The sprint key, by vanilla's rules — held starts a sprint, letting go does not end it. */
+    public static final MoveInputField SPRINT = button("sprint", MoveFlags.SPRINT);
+    /** Downward while swimming or flying — Jump's counterpart there. */
+    public static final MoveInputField DESCEND = button("descend", MoveFlags.DESCEND);
+    /** Flips creative flight on or off: a request for a change, so holding it flips once. */
+    public static final MoveInputField TOGGLE_FLIGHT = button("toggle_flight", MoveFlags.TOGGLE_FLY);
+    /** Lying down — slower than a crouch, and it wins over one. */
+    public static final MoveInputField PRONE = button("prone", MoveFlags.PRONE);
+
+    /** The buttons and the bit each is stored as, for the builder's {@code flag} — see {@link #buttonsIn}. */
+    private static final List<MoveInputField> BUTTONS = List.of(JUMP, CROUCH, SPRINT, DESCEND, TOGGLE_FLIGHT, PRONE);
+    private static final int[] BUTTON_BITS = {MoveFlags.JUMP, MoveFlags.SNEAK, MoveFlags.SPRINT, MoveFlags.DESCEND,
+            MoveFlags.TOGGLE_FLY, MoveFlags.PRONE};
+
+    private static MoveInputField button(String id, int bit) {
+        return TYPE.declare(id, MoveInputField.Merge.BUTTON,
+                List.of(new MoveInputField.Pin(id, MoveInputField.ValueType.BOOL, true)),
+                (out, values) -> {
+                    if (Boolean.TRUE.equals(values[0])) {
+                        out.flag(bit, true);
+                    }
+                },
+                block -> new Object[]{TYPE.cast(block).has(bit)});
+    }
+
+    /** Every button field whose bit is in {@code flags} — what a raw flag write means in fields. */
+    static void buttonsIn(int flags, java.util.function.Consumer<MoveInputField> each) {
+        for (int i = 0; i < BUTTON_BITS.length; i++) {
+            if ((flags & BUTTON_BITS[i]) != 0) {
+                each.accept(BUTTONS.get(i));
+            }
+        }
+    }
 
     /**
      * This request's slice, or the shared defaults when it carries none.
@@ -193,9 +296,8 @@ public final class CharacterIntentBlock implements MoveIntentBlock {
         yaw = wrapDegrees(finite(yaw));
         pitch = clamp(finite(pitch), 90f);
         sanitiseDirection(orientationIntent);
-        // flags are deliberately not masked: unknown bits are inert, because everything that reads
-        // them asks for one bit by name. Masking to the bits this version knows would silently drop
-        // the one a third-party movement mode claimed from MoveFlags.CUSTOM_0.
+        // flags are not masked: an unknown bit is inert, because everything that reads them asks for
+        // one bit by name
         velocity.set(finite(velocity.x), finite(velocity.y), finite(velocity.z));
         // ⚠️ In double: a finite float past about 1e19 squares to infinity, and the scale that
         // came out of that was zero — a huge velocity silently became none rather than the limit

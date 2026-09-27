@@ -364,11 +364,10 @@ public final class MoveIntent {
         Vector3f facing = new Vector3f(character.orientationIntent);
         MovementUtils.rotateYaw(facing, baseYaw);
         mover.setOrientationIntent(MovementUtils.localToWorld(up, facing));
-        // The whole word, absolutely. It used to be four named bits, which meant a flag claimed from
-        // MoveFlags.CUSTOM_0 — the one extension point a third party had — could be authored, sent
-        // and recorded, and then silently never reached the solver. LOOK is masked out because the
-        // call above is already the authoritative statement of it, and the mover rebuilds that bit
-        // from what it was told rather than from what it was passed.
+        // The whole word, absolutely. It used to be four named bits, which meant a button added later
+        // could be authored, sent and recorded, and then silently never reached the solver. LOOK is
+        // masked out because the call above is already the authoritative statement of it, and the
+        // mover rebuilds that bit from what it was told rather than from what it was passed.
         mover.setIntentFlags(character.flags & ~MoveFlags.LOOK);
         mover.setSuggestedMovementMode(character.suggestedMovementMode);
 

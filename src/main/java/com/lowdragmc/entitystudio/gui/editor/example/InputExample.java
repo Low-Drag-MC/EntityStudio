@@ -4,7 +4,8 @@ import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
 import com.lowdragmc.entitystudio.runtime.input.InputMappingDef;
 import com.lowdragmc.entitystudio.runtime.input.InputValueType;
 import com.lowdragmc.entitystudio.runtime.input.triggers.HoldTrigger;
-import com.lowdragmc.entitystudio.core.movement.MoveFlags;
+import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
+import com.lowdragmc.entitystudio.core.movement.MoveInputField;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
@@ -55,16 +56,19 @@ import org.joml.Vector2f;
  * <h2>The script is events, and nothing runs when nothing is pressed</h2>
  *
  * <pre>
- * [Move]   Triggered ─▶ Set Move Input(value)
- * [Jump]   Triggered ─▶ Set Flag(JUMP)
- * [Sprint] Triggered ─▶ Set Flag(SPRINT)
- * [Sneak]  Triggered ─▶ Set Flag(SNEAK) ─▶ Set Flag(DESCEND)
- * [Prone]  Triggered ─▶ Set Custom Flag(es:prone)
+ * [Move]   Triggered ─▶ Set Character Input (Move ← value)
+ * [Jump]   Triggered ─▶ Set Character Input (Jump)
+ * [Sprint] Triggered ─▶ Set Character Input (Sprint)
+ * [Sneak]  Triggered ─▶ Set Character Input (Crouch, Descend)
+ * [Prone]  Triggered ─▶ Set Character Input (Prone)
  * [Look]   Triggered ─▶ Add Control Rotation(value)
  * </pre>
  *
+ * <p>Every write is one {@code Set Movement Input} with the character block's fields ticked — picked from the
+ * block's declared fields, never typed in ({@link CharacterIntentBlock}).
+ *
  * <p>⚠️ <b>There is no release handler and there does not need to be one.</b> The request is rebuilt
- * from nothing every tick, so a flag nobody set this tick is unset and a move nobody asked for is
+ * from nothing every tick, so a button nobody pressed this tick is unset and a move nobody asked for is
  * zero. Letting go of a key stops the character because the event stops firing — not because
  * something wrote a zero.
  *
@@ -213,41 +217,32 @@ public final class InputExample {
         CustomGraphModelImpl model = graph.graphModel;
 
         NodeModel move = event(model, BuiltinInputs.MOVE, 0);
-        NodeModel setMove = GraphAuthoring.addNode(model, EsInputNodes.SetMoveInput.class,
-                new Vector2f(320, 0));
+        NodeModel setMove = GraphAuthoring.addMovementInput(model, new Vector2f(320, 0), CharacterIntentBlock.MOVE);
         GraphAuthoring.wire(model, move, "triggered", setMove, "trigger");
         // one wire, because the action is declared Axis2D and the event's value pin is typed from
         // the asset — X is forward and Y is strafe, which is the convention the swizzles set up
-        GraphAuthoring.wire(model, move, "value", setMove, "move");
+        GraphAuthoring.wire(model, move, "value", setMove, pin(CharacterIntentBlock.MOVE));
 
-        flagEvent(model, BuiltinInputs.JUMP, "JUMP", 180);
-        flagEvent(model, BuiltinInputs.SPRINT, "SPRINT", 360);
+        inputEvent(model, BuiltinInputs.JUMP, 180, CharacterIntentBlock.JUMP);
+        inputEvent(model, BuiltinInputs.SPRINT, 360, CharacterIntentBlock.SPRINT);
 
         // ⚠️ Creative flight is HERE, in the character's own script, and nowhere else. Vanilla's
         // double tap is switched off for a driven player, so a prefab that does not wire this line
         // has no creative flight at all — which is the whole point: a dragon's mover says nothing
-        // about flying by not saying it. The request is an edge (the flag flips a replicated state
+        // about flying by not saying it. The request is an edge (the button flips a replicated state
         // bit), so a Triggered pin is exactly right and a Held one would flicker.
-        flagEvent(model, BuiltinInputs.TOGGLE_FLY, "TOGGLE_FLY", 270);
+        inputEvent(model, BuiltinInputs.TOGGLE_FLY, 270, CharacterIntentBlock.TOGGLE_FLIGHT);
 
-        // ⚠️ ONE event, TWO flags. One key, two requests, and which one a mode reads is the mode's
-        // business: shift is SNEAK to a body on the ground and DESCEND to one that is flying or
-        // swimming. The first version of this script set only SNEAK, so a creative player holding
+        // ⚠️ ONE event, TWO fields. One key, two requests, and which one a mode reads is the mode's
+        // business: shift is Crouch to a body on the ground and Descend to one that is flying or
+        // swimming. The first version of this script set only the crouch, so a creative player holding
         // shift stopped sinking — which no unit test could see, and es_push caught by measuring the
         // descent rate against free fall.
-        NodeModel sneak = event(model, BuiltinInputs.SNEAK, 540);
-        NodeModel setSneak = flagNode(model, "SNEAK", 320, 540);
-        NodeModel setDescend = flagNode(model, "DESCEND", 500, 540);
-        GraphAuthoring.wire(model, sneak, "triggered", setSneak, "trigger");
-        GraphAuthoring.wire(model, setSneak, "next", setDescend, "trigger");
+        inputEvent(model, BuiltinInputs.SNEAK, 540, CharacterIntentBlock.CROUCH, CharacterIntentBlock.DESCEND);
 
-        // The one that is not built in at either end: an authored action, and a flag claimed by name
-        // from MoveFlags. Nothing between here and WalkingMode knows what "prone" is.
-        NodeModel proneEvent = event(model, prone, 720);
-        NodeModel setProne = GraphAuthoring.addNode(model, EsInputNodes.SetCustomFlag.class,
-                new Vector2f(320, 720));
-        GraphAuthoring.setInputConstant(setProne, "flag", MoveFlags.PRONE_ID);
-        GraphAuthoring.wire(model, proneEvent, "triggered", setProne, "trigger");
+        // The one that is not built in at the input end: an authored action, bound raw to C, writing
+        // the character block's Prone.
+        inputEvent(model, prone, 720, CharacterIntentBlock.PRONE);
 
         // The camera, wired exactly like everything above it — same kind of entry node, same
         // Triggered pin, one line. It turns the view every frame and the five above fill a request
@@ -429,16 +424,19 @@ public final class InputExample {
         return node;
     }
 
-    static NodeModel flagNode(CustomGraphModelImpl model, String flag, float x, float y) {
-        NodeModel node = GraphAuthoring.addNode(model, EsInputNodes.SetFlag.class,
-                new Vector2f(x, y));
-        GraphAuthoring.setInputConstant(node, "flag", flag);
-        return node;
+    /**
+     * "While this action is triggering, these fields are set" — one {@code Set Movement Input} with them ticked.
+     * The whole of four of the six.
+     */
+    static NodeModel inputEvent(CustomGraphModelImpl model, String action, float y, MoveInputField... fields) {
+        NodeModel node = event(model, action, y);
+        NodeModel set = GraphAuthoring.addMovementInput(model, new Vector2f(320, y), fields);
+        GraphAuthoring.wire(model, node, "triggered", set, "trigger");
+        return set;
     }
 
-    /** "While this action is triggering, this flag is set." The whole of three of the five. */
-    static void flagEvent(CustomGraphModelImpl model, String action, String flag, float y) {
-        NodeModel node = event(model, action, y);
-        GraphAuthoring.wire(model, node, "triggered", flagNode(model, flag, 320, y), "trigger");
+    /** The pin a one-pin field is written through. */
+    static String pin(MoveInputField field) {
+        return EsInputNodes.SetMovementInput.pinId(field, field.pins().get(0));
     }
 }

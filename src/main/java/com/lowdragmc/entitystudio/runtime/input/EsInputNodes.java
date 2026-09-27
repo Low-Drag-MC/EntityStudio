@@ -15,19 +15,28 @@ import org.joml.Vector3f;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BiConsumer;
-import com.lowdragmc.entitystudio.core.movement.MoveFlags;
+import com.lowdragmc.entitystudio.core.movement.MoveInputField;
+import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
+import com.lowdragmc.entitystudio.core.movement.MoveIntentBlocks;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.entitystudio.runtime.script.BoundEventEntry;
 import com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles;
+import com.lowdragmc.entitystudio.runtime.script.EsMovementTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptEnv;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.MoveInputDocs;
 import com.lowdragmc.entitystudio.runtime.script.ScriptHostedEntry;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
+import com.lowdragmc.kilagraph.graph.util.NodeDescriptionUI;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import net.minecraft.network.chat.Component;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
 import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
@@ -634,14 +643,38 @@ public final class EsInputNodes {
     // ---- writers ----
 
     /**
-     * Adds to the request's analogue push, in the frame the look direction defines.
+     * <b>Set Movement Input</b> — writes fields of one input block into this tick's request. Unreal's
+     * {@code Set Members in <input struct>} followed by {@code Add Data To Collection}
+     * ({@code MoverTypes.h:485-486}), inside a pawn's {@code OnProduceInputInBlueprint}.
      *
-     * <p>Forward is the direction the control rotation faces; strafe is to its left, which is
-     * vanilla's sign. Added rather than assigned, so two statements in one script compose the same
-     * way two producers on one tree do.
+     * <p>Two choices, both options because both decide which pins there are:
+     * <ul>
+     *   <li><b>{@code input}</b> — which block ({@link MoveIntentBlockType}): the character's, or one another
+     *       feature declared. Picked from a list the movers' own declarations narrow — see
+     *       {@link MoveInputDocs#blockPicker}.</li>
+     *   <li><b>{@code fields}</b> — which of its fields ({@link MoveInputField}), ticked in the Inspector as
+     *       Unreal's Set Members is. Each ticked field is a typed pin; ticked is written, zero included, and
+     *       unticked is left alone.</li>
+     * </ul>
+     *
+     * <p>⭐ <b>Nothing about any one input is written here.</b> The pins, their names, what they mean and how two
+     * writes of them combine are the block's declaration — so a block another mod registers with its fields
+     * declared is on this node with no node written for it, the way an event is on the Event node.
+     *
+     * <p>This replaced seven nodes, three of which took a name an author had to know: {@code Set Flag}
+     * ({@code "JUMP"}), {@code Set Custom Flag} ({@code "es:prone"}) and {@code Suggest Movement Mode}
+     * ({@code "es:flying"}) — a typo in any of them did nothing, silently. The other four ({@code Set Move
+     * Input}, {@code Set Velocity Input}, {@code Orient To}, {@code Set Move Reference}) are the character
+     * block's Move, Velocity, Orientation Intent and Control Rotation fields, each writing through the builder
+     * call it always wrote through.
      */
-    @NodeAttribute(name = "es_set_move_input", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class SetMoveInput extends AnnotatedNode {
+    @NodeAttribute(name = "es_set_movement_input", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class SetMovementInput extends AnnotatedNode {
+
+        public static final String INPUT_OPTION = "input";
+        public static final String FIELDS_OPTION = "fields";
+        /** The block a new node starts on — the one every character has. */
+        public static final String DEFAULT_INPUT = "es:character";
 
         @ExecInputPort
         public ExecutionFlow trigger;
@@ -652,156 +685,153 @@ public final class EsInputNodes {
         @InputPort
         public ESTarget target;
 
-        /**
-         * X is forward, Y is strafe — <b>one pin, so a 2D Move action wires straight in</b>.
-         *
-         * <p>It was two floats, which made the primary path (an {@code Axis2D} action's value pin
-         * into this) need a break node between them for no reason. A producer that genuinely has
-         * two separate scalars uses {@code vector_make2}, which is the rarer case and the one that
-         * should carry the extra node.
-         */
-        @InputPort
-        public Vector2f move;
-
-        @Override
-        public void execute(ExecContext ctx) {
-            MoveIntentBuilder intent = intentOf(ctx, "Set Move Input");
-            if (intent != null) {
-                Vector2f value = ctx.getInput("move", Vector2f.class, ZERO_2);
-                intent.move(value.x, value.y);
-            }
-            ctx.flow("next");
+        /** The block this node writes, or null for an id nothing registers. */
+        @Nullable
+        public MoveIntentBlockType<?> block() {
+            return MoveIntentBlocks.byId(optionValue(INPUT_OPTION, String.class, DEFAULT_INPUT));
         }
-    }
 
-    /**
-     * Asks for a <b>velocity</b> this tick rather than a direction — Unreal's
-     * {@code SetVelocityInput} ({@code UMoverDataModelBlueprintLibrary}). A thin wrapper over
-     * {@link MoveIntentBuilder#moveVelocity}; see there for how it combines with Set Move Input
-     * (it wins) and what a zero means (stop).
-     */
-    @NodeAttribute(name = "es_set_velocity_input", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class SetVelocityInput extends AnnotatedNode {
-
-        @ExecInputPort
-        public ExecutionFlow trigger;
-        @ExecOutputPort
-        public ExecutionFlow next;
-
-        @InputPort
-        public ESTarget target;
-
-        /** World space, blocks per second. */
-        @InputPort
-        public Vector3f velocity;
+        /** The fields it writes, in the block's order — what is ticked, and still declared. */
+        public List<MoveInputField> fields() {
+            return MoveInputDocs.selected(block(), optionValue(FIELDS_OPTION, String.class, ""));
+        }
 
         @Override
-        public void execute(ExecContext ctx) {
-            MoveIntentBuilder intent = intentOf(ctx, "Set Velocity Input");
-            if (intent != null) {
-                Vector3f value = ctx.getInput("velocity", Vector3f.class, null);
-                if (value == null) {
-                    intent.moveVelocity(0f, 0f, 0f);
-                } else {
-                    intent.moveVelocity(value.x, value.y, value.z);
+        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
+            ctx.addOption(INPUT_OPTION, TypeHandles.STRING)
+                    .withDisplayName(Component.empty())
+                    .withDefaultValue(DEFAULT_INPUT)
+                    .withConfigurable((value, type) -> IConfigurable.create(group -> group.addConfigurator(
+                            MoveInputDocs.blockPicker(() -> value.getValue() instanceof String id ? id : "",
+                                    value::setValue))))
+                    .build();
+            // the checklist reads the block live and rebuilds itself when it changes: picking another block
+            // changes a value, not the set of options, so the Inspector would keep the old rows
+            ctx.addOption(FIELDS_OPTION, TypeHandles.STRING)
+                    .withDisplayName(Component.empty())
+                    .withDefaultValue("")
+                    .withConfigurable((value, type) -> IConfigurable.create(group -> group.addConfigurator(
+                            MoveInputDocs.fieldChecklist(() -> optionValue(INPUT_OPTION, String.class, DEFAULT_INPUT),
+                                    () -> value.getValue() instanceof String ids ? ids : "", value::setValue))))
+                    .showInInspectorOnly()
+                    .build();
+        }
+
+        /** One pin per value of each ticked field, typed by the declaration, defaulted by it. */
+        @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            for (MoveInputField field : fields()) {
+                for (MoveInputField.Pin pin : field.pins()) {
+                    var port = ctx.addInputPort(pinId(field, pin), handleOf(pin.type()))
+                            .withDisplayName(Component.translatable(field.pinLabelKey(pin)));
+                    Object declared = pin.defaultValue();
+                    if (declared != null) {
+                        port.withDefaultValue(declared instanceof Vector2f vector ? new Vector2f(vector)
+                                : declared instanceof Vector3f vector ? new Vector3f(vector) : declared);
+                    }
+                    port.build();
                 }
             }
-            ctx.flow("next");
+            // the model takes a node's name once, before any option is set — hand it over again
+            var model = getNodeModel();
+            if (model != null) {
+                model.setTitle(getDisplayName());
+            }
         }
-    }
 
-    /**
-     * Asks for the body to be put into a movement mode — Unreal's {@code SuggestedMovementMode}. A
-     * thin wrapper over {@link MoveIntentBuilder#suggestMode}.
-     */
-    @NodeAttribute(name = "es_suggest_movement_mode", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class SuggestMovementMode extends AnnotatedNode {
+        /** "Set Character Input (Jump, Crouch)" — the block, and what this node sets of it. */
+        @Override
+        public Component getDisplayName() {
+            MoveIntentBlockType<?> type = block();
+            if (type == null) {
+                return super.getDisplayName();
+            }
+            List<MoveInputField> picked = fields();
+            if (picked.isEmpty()) {
+                return Component.translatable("es.move_input.title", Component.translatable(type.labelKey()));
+            }
+            var names = Component.empty();
+            for (int i = 0; i < picked.size(); i++) {
+                if (i > 0) {
+                    names.append(", ");
+                }
+                names.append(Component.translatable(picked.get(i).labelKey()));
+            }
+            return Component.translatable("es.move_input.title.fields", Component.translatable(type.labelKey()),
+                    names);
+        }
 
-        @ExecInputPort
-        public ExecutionFlow trigger;
-        @ExecOutputPort
-        public ExecutionFlow next;
-
-        @InputPort
-        public ESTarget target;
-
-        @InputPort
-        public String mode;
+        /** The block's own description under the node's header — what the library panel shows. */
+        @Override
+        @Nullable
+        public UIElement createDescriptionUI() {
+            MoveIntentBlockType<?> type = block();
+            if (type == null) {
+                return super.createDescriptionUI();
+            }
+            NodeDescriptionUI ui = NodeDescriptionUI.create().header(this, GROUP);
+            List<MoveInputField> picked = fields();
+            MoveInputDocs.write(type, picked.isEmpty() ? type.fields() : picked, ui);
+            return ui.build();
+        }
 
         @Override
         public void execute(ExecContext ctx) {
-            MoveIntentBuilder intent = intentOf(ctx, "Suggest Movement Mode");
+            MoveIntentBlockType<?> type = MoveIntentBlocks.byId(ctx.getOption(INPUT_OPTION, String.class,
+                    DEFAULT_INPUT));
+            List<MoveInputField> picked = MoveInputDocs.selected(type, ctx.getOption(FIELDS_OPTION, String.class, ""));
+            Aim aim = picked.isEmpty() ? null : aimOf(ctx, "Set Movement Input");
+            MoveIntentBuilder intent = aim == null ? null : aim.intent();
             if (intent != null) {
-                intent.suggestMode(ctx.getInput("mode", String.class, ""));
+                for (MoveInputField field : picked) {
+                    Object[] values = new Object[field.pins().size()];
+                    for (int i = 0; i < values.length; i++) {
+                        MoveInputField.Pin pin = field.pins().get(i);
+                        values[i] = ctx.getInputRaw(pinId(field, pin));
+                    }
+                    intent.set(field, values);
+                }
+                warnIfUnread(aim.host(), type);
             }
             ctx.flow("next");
         }
+
+        /** A field with one pin names it after itself; one with several, {@code field_pin}. */
+        public static String pinId(MoveInputField field, MoveInputField.Pin pin) {
+            return field.pins().size() == 1 ? field.id() : field.id() + "_" + pin.id();
+        }
+
+        private static TypeHandle handleOf(MoveInputField.ValueType type) {
+            return switch (type) {
+                case BOOL -> TypeHandles.BOOL;
+                case FLOAT -> TypeHandles.FLOAT;
+                case INT -> TypeHandles.INT;
+                case VECTOR2 -> KGTypeHandles.VEC2;
+                case VECTOR3 -> KGTypeHandles.VEC3;
+                case MOVEMENT_MODE -> EsMovementTypeHandles.MOVEMENT_MODE;
+            };
+        }
+
+        /**
+         * Says once that the body this wrote to has no mover that reads the block — the write still goes into the
+         * request, but nothing there acts on it. ⚠️ Ours: Unreal's modes declare nothing, so it cannot tell.
+         */
+        private static void warnIfUnread(ScriptInputHost host, @Nullable MoveIntentBlockType<?> type) {
+            if (type == null) {
+                return;
+            }
+            Set<MoveIntentBlockType<?>> reads = host.inputBlocksRead();
+            if (reads != null && !reads.contains(type)) {
+                WarnOnce.warn("move-input-unread:" + type.id(),
+                        "[es] Set Movement Input wrote '{}', and the mover it steers reads nothing from it "
+                                + "(it reads {}) — the request carries it and nothing acts on it.",
+                        type.id(), reads.stream().map(MoveIntentBlockType::id).toList());
+            }
+        }
     }
 
-    /** The cache a writing node's {@code target} means, or null when there is none to write. */
-    @Nullable
-    private static MoveIntentBuilder intentOf(ExecContext ctx, String node) {
-        Aim aim = aimOf(ctx, node);
-        return aim == null ? null : aim.intent();
-    }
-
-    /** Handed out when a {@code move} pin is unwired. Never mutated — {@code move()} only reads. */
+    /** Handed out when a {@code look} pin is unwired. Never mutated — the node only reads it. */
     private static final Vector2f ZERO_2 = new Vector2f();
-
-    /**
-     * <b>Overrides the frame this tick's {@code forward}/{@code strafe} are measured in.</b>
-     *
-     * <p>A request carries a stick deflection, not a direction: {@code forward = 1} means "push
-     * along <i>some</i> yaw", and this is that yaw. It defaults to the camera —
-     * {@code PlayerInputComponent.produceInput} states it every tick from the host's own angles —
-     * so a graph only needs this when <b>forward should not mean "where I am looking"</b>: a
-     * vehicle whose forward is the nose, a fixed-camera level whose forward is up the screen, an AI
-     * with no camera at all.
-     *
-     * <p>⚠️ <b>It does not move the camera.</b> That is {@link AddControlRotation}. This writes a
-     * number into the request; the view stays exactly where it was, and the character walks
-     * somewhere else.
-     *
-     * <p>⚠️ <b>Chain it off the same event as Set Move Input.</b> The reference frame is only read
-     * when there is a push to rotate ({@code MoveIntent} calls {@code worldPush} only when
-     * {@code forward}/{@code strafe} are non-zero), and this node — like every node — runs only on
-     * the tick its own event fired. Hung off an unrelated event it overrides the frame on that tick
-     * alone, silently.
-     *
-     * <p>⚠️ <b>It also raises {@code MoveFlags.LOOK}</b>, which is what tells everything downstream
-     * "somebody is aiming at this" from "this is just where the body happens to face" — the
-     * body-to-look leash and the aim offset are both gated on it. So overriding the frame also
-     * moves what the body is leashed to.
-     *
-     * <p>⚠️ <b>Called Set Look for one round.</b> Three unrelated things were one word apart: this
-     * (an absolute angle), the {@code es_look} action (a delta), and the {@code look.*} axes (also
-     * a delta, now {@code view.turned_*}).
-     */
-    @NodeAttribute(name = "es_set_move_reference", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class SetMoveReference extends AnnotatedNode {
-
-        @ExecInputPort
-        public ExecutionFlow trigger;
-        @ExecOutputPort
-        public ExecutionFlow next;
-
-        @InputPort
-        public ESTarget target;
-        @InputPort
-        public float yaw;
-        @InputPort
-        public float pitch;
-
-        @Override
-        public void execute(ExecContext ctx) {
-            MoveIntentBuilder intent = intentOf(ctx, "Set Move Reference");
-            if (intent != null) {
-                intent.look(ctx.getInput("yaw", Float.class, 0f),
-                        ctx.getInput("pitch", Float.class, 0f));
-            }
-            ctx.flow("next");
-        }
-    }
 
     /**
      * <b>Turns the view.</b> Unreal's {@code AddYawInput} / {@code AddPitchInput}.
@@ -882,164 +912,4 @@ public final class EsInputNodes {
         }
     }
 
-    /**
-     * Sets this tick's orientation intent — Unreal's {@code FCharacterDefaultInputs::OrientationIntent},
-     * written by a script, overriding the input component's orientation flags for this tick.
-     *
-     * <p>A <b>direction</b>, as Unreal's is, and a <b>zero direction is "deliberately do not turn"</b>
-     * — the same zero the request uses. There was an {@code enabled} pin for that, beside a yaw,
-     * because a yaw has no zero; a direction does, so the pin said nothing the value could not.
-     *
-     * <p>Most scripts should not need this: the input component already turns the body toward its
-     * movement or its camera. It is for the cases that are genuinely different — an AI turning to
-     * watch something, a strafing lock-on.
-     */
-    @NodeAttribute(name = "es_orient_to", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class OrientTo extends AnnotatedNode {
-
-        @ExecInputPort
-        public ExecutionFlow trigger;
-        @ExecOutputPort
-        public ExecutionFlow next;
-
-        @InputPort
-        public ESTarget target;
-        @InputPort
-        public Vector3f direction;
-
-        @Override
-        public void execute(ExecContext ctx) {
-            MoveIntentBuilder intent = intentOf(ctx, "Orient To");
-            if (intent != null) {
-                Vector3f direction = ctx.getInput("direction", Vector3f.class, null);
-                if (direction == null) {
-                    intent.orientToNothing();
-                } else {
-                    intent.orientTo(direction.x, direction.y, direction.z);
-                }
-            }
-            ctx.flow("next");
-        }
-    }
-
-    /**
-     * Sets one of the request's built-in flags.
-     *
-     * <p>⚠️ <b>Never clears.</b> The combination rule across everything that contributes to one
-     * request is OR, so "I do not want to jump" is said by not saying anything — a producer that
-     * could veto would be able to silence another one it has never heard of.
-     *
-     * <p><b>And nothing needs to clear it</b>, which is what makes the event model work: the request
-     * is rebuilt from nothing every tick, so a flag that is not set this tick is simply absent. An
-     * author wires this to {@code Triggered} and writes no release handler at all.
-     */
-    @NodeAttribute(name = "es_set_flag", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class SetFlag extends AnnotatedNode {
-
-        /**
-         * {@code JUMP}, {@code SPRINT}, {@code SNEAK}, {@code DESCEND}, {@code TOGGLE_FLY}.
-         *
-         * <p>⚠️ The last one is the odd one: every other name states what is <b>held</b> this tick,
-         * while {@code TOGGLE_FLY} asks the mover to <b>flip</b> its flight. Wire it to a
-         * {@code Triggered} pin of an action that fires once (the built-in {@code es_toggle_fly} is
-         * a double tap); a key held down would set it every tick and the mover would flip once — the
-         * edge is detected in {@code CharacterMoveBlock} — but the intent would be a lie.
-         */
-        @InputPort
-        public String flag = "JUMP";
-
-        @ExecInputPort
-        public ExecutionFlow trigger;
-        @ExecOutputPort
-        public ExecutionFlow next;
-
-        /** Whose request: an object with an input component under it; unwired, the script's owner. */
-        @InputPort
-        public ESTarget target;
-
-        /**
-         * ⚠️ Defaults to <b>true</b>, because reaching this node at all means the event fired.
-         * Defaulting to false made an unwired node a silent no-op — the author drew "on Triggered,
-         * set JUMP" and got nothing, with the graph looking exactly right.
-         */
-        @InputPort
-        public boolean value = true;
-
-        @Override
-        public void execute(ExecContext ctx) {
-            MoveIntentBuilder intent = intentOf(ctx, "Set Flag");
-            if (intent != null) {
-                int bit = builtInFlag(ctx.getInput("flag", String.class, ""));
-                if (bit != 0) {
-                    intent.flag(bit, ctx.getInput("value", Boolean.class, true));
-                }
-            }
-            ctx.flow("next");
-        }
-    }
-
-    /**
-     * Sets a flag this prefab declared — the data-only half of extending a request.
-     *
-     * <p>The name is looked up in {@link MoveFlags}, where a feature claimed a bit above
-     * {@link MoveFlags#CUSTOM_0} by calling {@code register} from a static initialiser. Both ends of
-     * a connection agree because both registered the same set of names and the bits are handed out
-     * {@linkplain MoveFlags#register in id order} rather than in the order anybody happened to load.
-     *
-     * <p>⚠️ <b>Not a list on this component, which is what the first draft had.</b> That version
-     * numbered the names by their position in a prefab's field, so inserting one in the middle
-     * renumbered every name after it and a world already running decoded a crouch as somebody's aim
-     * flag — and worse, {@code core} could not read it at all, which is the half that has to.
-     *
-     * <p>⚠️ An unregistered name is a no-op rather than an error: renaming a flag should stop the
-     * node doing anything, visibly, and not take the character's movement down with it.
-     */
-    @NodeAttribute(name = "es_set_custom_flag", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class SetCustomFlag extends AnnotatedNode {
-
-        @InputPort
-        public String flag = "";
-
-        @ExecInputPort
-        public ExecutionFlow trigger;
-        @ExecOutputPort
-        public ExecutionFlow next;
-
-        @InputPort
-        public ESTarget target;
-
-        /** True by default — see {@link SetFlag#value}. */
-        @InputPort
-        public boolean value = true;
-
-        @Override
-        public void execute(ExecContext ctx) {
-            Aim aim = aimOf(ctx, "Set Custom Flag");
-            MoveIntentBuilder intent = aim == null ? null : aim.intent();
-            if (intent != null) {
-                // the name is the target's declaration, not this script's: the bit is claimed by
-                // whoever registered it, and the host answering is the one being written
-                int bit = aim.host().customFlagBit(ctx.getInput("flag", String.class, ""));
-                if (bit != 0) {
-                    intent.flag(bit, ctx.getInput("value", Boolean.class, true));
-                }
-            }
-            ctx.flow("next");
-        }
-    }
-
-    // ---- helpers ----
-
-    private static int builtInFlag(String name) {
-        return switch (name) {
-            case "JUMP" -> MoveFlags.JUMP;
-            case "SPRINT" -> MoveFlags.SPRINT;
-            case "SNEAK" -> MoveFlags.SNEAK;
-            case "DESCEND" -> MoveFlags.DESCEND;
-            // an edge rather than a level: it asks the mover to FLIP its flight state, which is why
-            // an author wires it to a Triggered pin and not to a key being held
-            case "TOGGLE_FLY" -> MoveFlags.TOGGLE_FLY;
-            default -> 0;
-        };
-    }
 }

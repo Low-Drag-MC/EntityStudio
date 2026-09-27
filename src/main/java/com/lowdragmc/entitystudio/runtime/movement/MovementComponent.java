@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.movement.MoveInputType;
 import com.lowdragmc.entitystudio.core.movement.MovementBase;
 import com.lowdragmc.entitystudio.core.movement.MoveIntent;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
+import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
 import com.lowdragmc.entitystudio.core.movement.MontageMoveIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.instant.InstantEffectQueue;
 import com.lowdragmc.entitystudio.core.movement.instant.ChangeModeEffect;
@@ -66,8 +67,11 @@ import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -697,6 +701,41 @@ public abstract class MovementComponent extends ESComponent
      * character already had.
      */
     protected abstract ModeTable buildModes(ModeTable table);
+
+    /**
+     * <b>The modes this kind of mover is built with</b>, by id, in the order {@link #buildModes} put them —
+     * from a table of its own, so asking does not build, register or start this mover. What a picker offers
+     * as "the modes this mover has" (the movement-mode pin), which is a question about the class: a prefab
+     * tunes a mode's numbers but not which modes there are. A mode added at run time
+     * ({@link #addMovementMode}) is not here, as it is not known until it is added.
+     */
+    public final List<String> declaredModeIds() {
+        List<String> ids = new ArrayList<>();
+        buildModes(new ModeTable()).ids().forEach(ids::add);
+        return List.copyOf(ids);
+    }
+
+    /**
+     * <b>The input blocks this component itself reads</b>, outside any mode — a pre-simulation hook's
+     * jump, say. See {@link MovementMode#inputBlocks()}; empty by default.
+     */
+    public List<MoveIntentBlockType<?>> inputBlocks() {
+        return List.of();
+    }
+
+    /**
+     * <b>Every input block this kind of mover reads</b>: its own ({@link #inputBlocks()}) and those of every
+     * mode {@link #buildModes} gives it. What an editor lists a mover's inputs by, and what a script writing
+     * a block nobody here reads is warned with — ours, not Unreal's; see {@link MovementMode#inputBlocks()}.
+     */
+    public final Set<MoveIntentBlockType<?>> inputBlocksRead() {
+        Set<MoveIntentBlockType<?>> read = new LinkedHashSet<>(inputBlocks());
+        ModeTable table = buildModes(new ModeTable());
+        for (String id : table.ids()) {
+            read.addAll(table.get(id).inputBlocks());
+        }
+        return Collections.unmodifiableSet(read);
+    }
 
     /**
      * The table, built once.

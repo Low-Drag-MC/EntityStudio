@@ -98,6 +98,7 @@ public class EsEventGraph extends Graph {
         // placeholder of the recorded width, and for a reference that width is zero — so the
         // variable would come back as a nameless zero-wide number instead of a mover.
         com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.init();
+        com.lowdragmc.entitystudio.runtime.script.EsMovementTypeHandles.init();
         EsEventNodes.init();
         if (initialize) {
             ensureFixedEntry();

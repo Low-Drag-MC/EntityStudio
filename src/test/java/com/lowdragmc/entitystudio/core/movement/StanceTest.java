@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.core.movement;
 import com.lowdragmc.entitystudio.core.movement.modes.FallingMode;
 import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
 import org.joml.Vector3f;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -24,19 +23,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class StanceTest {
 
-    /**
-     * ⚠️ The third stance's bit is <b>claimed</b> rather than declared, so nothing here can name it
-     * as a constant. This is the production call, made for the production reason: which bit
-     * {@code es:prone} gets depends on which names are registered, so both ends have to register the
-     * same set before anything decodes a request.
-     */
-    @BeforeAll
-    static void registerFlags() {
-        MoveFlags.bootstrap();
-    }
-
+    /** The third stance's button — the character block's Prone field. */
     private static int prone() {
-        return MoveFlags.bit(MoveFlags.PRONE_ID);
+        return MoveFlags.PRONE;
     }
 
     private static final class FlatWorld implements MoveExecutor {

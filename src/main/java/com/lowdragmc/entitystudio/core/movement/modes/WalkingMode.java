@@ -1,7 +1,9 @@
 package com.lowdragmc.entitystudio.core.movement.modes;
 
+import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
 import com.lowdragmc.entitystudio.core.movement.CommonBlackboard;
+import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
 import com.lowdragmc.entitystudio.core.movement.FloorCheckResult;
 import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
@@ -82,6 +84,12 @@ public class WalkingMode implements MovementMode {
     @Override
     public List<MoveStateBlockType<?>> stateBlocks() {
         return List.of(CharacterMoveBlock.TYPE);
+    }
+
+    /** The push, the facing and the stance buttons. */
+    @Override
+    public List<MoveIntentBlockType<?>> inputBlocks() {
+        return List.of(CharacterIntentBlock.TYPE);
     }
 
     @Override

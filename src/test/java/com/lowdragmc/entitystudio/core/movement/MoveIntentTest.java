@@ -173,18 +173,17 @@ class MoveIntentTest {
     }
 
     /**
-     * ⚠️ <b>Custom flag bits reach the mover.</b>
+     * ⚠️ <b>Every button reaches the mover.</b>
      *
-     * <p>{@link MoveIntent#applyTo} used to set four named flags, so a bit claimed from
-     * {@link MoveFlags#CUSTOM_0} could be authored, recorded and sent and then silently stop at the
-     * mover's door. {@code LOOK} is the deliberate exception — the call above it is the
-     * authoritative statement of that.
+     * <p>{@link MoveIntent#applyTo} used to set four named flags, so a button added later could be
+     * authored, recorded and sent and then silently stop at the mover's door. {@code LOOK} is the
+     * deliberate exception — the call above it is the authoritative statement of that.
      */
     @Test
     void applyingHandsOverEveryFlagAndEveryBlock() {
         MoveIntent intent = new MoveIntent(0);
         CharacterIntentBlock character = intent.block(CharacterIntentBlock.TYPE);
-        character.flags = MoveFlags.SPRINT | MoveFlags.CUSTOM_0 | MoveFlags.LOOK;
+        character.flags = MoveFlags.SPRINT | MoveFlags.PRONE | MoveFlags.LOOK;
         character.yaw = 90f;
         character.forward = 1f;
         intent.block(ParryBlock.TYPE).held = true;
@@ -193,8 +192,8 @@ class MoveIntentTest {
         intent.applyTo(target);
 
         assertTrue(MoveFlags.has(target.flags, MoveFlags.SPRINT));
-        assertTrue(MoveFlags.has(target.flags, MoveFlags.CUSTOM_0),
-                "a third party's bit must survive the last step too");
+        assertTrue(MoveFlags.has(target.flags, MoveFlags.PRONE),
+                "the button added last must survive the last step too");
         assertFalse(MoveFlags.has(target.flags, MoveFlags.LOOK),
                 "LOOK is said by setControlRotation, and saying it twice is two sources of truth");
         assertEquals(90f, target.controlYaw, 1e-5f);

@@ -1,19 +1,20 @@
 package com.lowdragmc.entitystudio.core.movement;
 
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-
 /**
- * The discrete half of a movement intent — "jump is held", "sprint is wanted".
+ * The character block's buttons, as they are stored and sent — "jump is held", "sprint is wanted".
  *
- * <p>A bit field rather than booleans on {@link MoveInput} because the whole input has to be
- * comparable, copyable and eventually sendable in one piece, and because a third party adding a
- * mode needs somewhere to put its own bit without editing this file. Unreal's equivalent is
- * {@code FSavedMove_Character::GetCompressedFlags}, which famously has <b>four</b> spare bits and is
- * one of the most-complained-about limits in the engine; there are 16 here and the field is an
- * {@code int}, not a byte, so running out is not a design people have to plan around.
+ * <p><b>An encoding, not the author's vocabulary.</b> A bit field so the whole character request stays
+ * comparable, copyable and one {@code varInt} on the wire; what an author picks from is
+ * {@link CharacterIntentBlock}'s {@linkplain MoveInputField fields} (Jump, Crouch, Sprint, …), which are
+ * written into these bits. Unreal's {@code FCharacterDefaultInputs} carries its buttons as separate
+ * {@code bool}s and serialises them a bit each; this is the same thing packed by hand.
+ *
+ * <p>⚠️ <b>There used to be sixteen spare bits here that a third party claimed by name</b>
+ * ({@code register("mymod:dash")}), and a {@code Set Custom Flag} node that typed the name in. It gave a
+ * button nobody anticipated a way onto the wire and no way into the author's hands — the name had to be
+ * guessed, a wrong one did nothing, and only Java could read it. A feature with its own buttons now declares
+ * its own {@link MoveIntentBlock} with its own fields ({@link MoveInputField#button}), which is Unreal's
+ * {@code FMoverExampleAbilityInputs}: listed, typed, documented, and not limited to booleans.
  */
 public final class MoveFlags {
 
@@ -25,6 +26,12 @@ public final class MoveFlags {
     public static final int SPRINT = 1 << 2;
     /** Swim/fly downward — the vertical counterpart of {@link #JUMP}. */
     public static final int DESCEND = 1 << 3;
+
+    /**
+     * Lying down — slower than a crouch. A stance anything with legs can be in, so it is the character
+     * block's rather than one prefab's; see {@code CharacterMoveBlock.prone}.
+     */
+    public static final int PRONE = 1 << 4;
 
     /**
      * "Something is actually looking somewhere" — {@code MoveInput.controlYaw} is a controller's
@@ -44,6 +51,8 @@ public final class MoveFlags {
      *
      * <p>In the input rather than read off the component so that a replay reaches the same answer:
      * whether somebody was steering is a fact about the tick being replayed, not about now.
+     *
+     * <p>Not a field an author sets as such: {@code Control Rotation} raises it.
      */
     public static final int LOOK = 1 << 5;
 
@@ -62,12 +71,6 @@ public final class MoveFlags {
      */
     public static final int TOGGLE_FLY = 1 << 6;
 
-    /** First bit a third-party movement mode may claim. Everything below is reserved. */
-    public static final int CUSTOM_0 = 1 << 16;
-
-    /** How many there are. Sixteen, because the reserved half is sixteen wide and this is an int. */
-    public static final int CUSTOM_COUNT = 16;
-
     private MoveFlags() {
     }
 
@@ -78,92 +81,4 @@ public final class MoveFlags {
     public static int with(int flags, int flag, boolean on) {
         return on ? flags | flag : flags & ~flag;
     }
-
-    // ---- the spare bits, by name ----
-
-    private static final Map<String, Integer> CUSTOM = new LinkedHashMap<>();
-    private static List<String> sortedIds = List.of();
-
-    /**
-     * Claims one of the spare bits for a named feature, and answers which one.
-     *
-     * <p>Called once, from a static initialiser, and held in a {@code static final int} — which is
-     * what lets a {@link MovementMode} read it without holding a field, and therefore without
-     * breaking the rule that a mode's every instance field is authored data.
-     *
-     * <p><b>The bit is decided by sorting the ids, not by registration order.</b> Same reason
-     * {@link MoveStateBlocks#sorted()} gives and it matters more here: the bit travels in every
-     * request, so two installations that agree on which features exist must agree on which bit each
-     * one got, however their class loaders happened to order them. Registering twice under one id
-     * answers the same bit rather than claiming a second.
-     *
-     * <p>⚠️ <b>This replaced a per-prefab list of names.</b> That version decided the bit from the
-     * order the names appeared in a component's field, which meant inserting one in the middle
-     * renumbered every name after it — and a world already running would then decode a crouch as
-     * somebody's aim flag. It also could not be read by a movement mode at all, which is the half
-     * that has to read it.
-     *
-     * @throws IllegalStateException when the sixteen spare bits are gone. Loudly, because the
-     *                               alternative is a feature that silently shares a bit with another
-     */
-    public static synchronized int register(String id) {
-        Integer existing = CUSTOM.get(id);
-        if (existing != null) {
-            return existing;
-        }
-        if (CUSTOM.size() >= CUSTOM_COUNT) {
-            throw new IllegalStateException("all " + CUSTOM_COUNT + " spare movement flags are "
-                    + "claimed (" + CUSTOM.keySet() + "); a feature needing more room wants a "
-                    + "MoveIntentBlock, which has none of this limit");
-        }
-        CUSTOM.put(id, 0);
-        List<String> ids = new ArrayList<>(CUSTOM.keySet());
-        ids.sort(null);
-        sortedIds = List.copyOf(ids);
-        for (int i = 0; i < ids.size(); i++) {
-            CUSTOM.put(ids.get(i), CUSTOM_0 << i);
-        }
-        return CUSTOM.get(id);
-    }
-
-    /**
-     * The bit a name claimed, or {@link #NONE} for a name nothing registered.
-     *
-     * <p>Zero rather than an exception: a script naming a flag whose mod is not installed should
-     * stop doing anything, visibly, rather than take the character's movement with it. And zero is
-     * inert — {@code has(flags, 0)} is false and {@code with(flags, 0, true)} is a no-op — so a
-     * caller that does not check gets the harmless answer.
-     */
-    public static synchronized int bit(String id) {
-        return CUSTOM.getOrDefault(id, NONE);
-    }
-
-    /** Every claimed name, in the order that decides the bits. */
-    public static synchronized List<String> customIds() {
-        return sortedIds;
-    }
-
-    /**
-     * <b>Registers every built-in named flag, on both dists, before a packet can arrive.</b>
-     *
-     * <p>⚠️ The third registry in this package with this note, and the reason is the same each time:
-     * a bit decided by which ids are present is only portable if both ends have registered the same
-     * ids. A flag that registers lazily — the first time its mode runs — would shift every other
-     * flag's bit on the machine that has run it and not on the machine that has not, and what
-     * arrives is a crouch decoded as an aim. See {@link MoveStateBlocks#bootstrap()}, which is the
-     * same fix for the same fault, made after it had already happened once.
-     */
-    public static synchronized void bootstrap() {
-        register(PRONE_ID);
-    }
-
-    /**
-     * Lying down — slower than a crouch, and the example's demonstration that a button nobody
-     * anticipated reaches the simulation.
-     *
-     * <p>Shipped rather than left to the example, for the reason {@code CharacterMoveBlock} carries
-     * crouching and sprinting: it is a <b>stance</b> anything with legs can be in, and a stance that
-     * only exists in one prefab cannot be replicated to a watcher or read by an animation graph.
-     */
-    public static final String PRONE_ID = "es:prone";
 }

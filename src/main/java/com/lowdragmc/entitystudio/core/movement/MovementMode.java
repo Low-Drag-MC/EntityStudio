@@ -79,6 +79,22 @@ public interface MovementMode {
         return List.of();
     }
 
+    /**
+     * <b>Which input blocks this mode reads</b> — the character block's push, look and buttons, or a block
+     * of its own feature's ({@link MoveInput#intentBlock}).
+     *
+     * <p>⚠️ <b>Ours, not Unreal's.</b> Its modes read input with {@code FindDataByType} and declare
+     * nothing ({@code WalkingMode.cpp:41}), so nothing there can say which inputs a mover responds to. Here
+     * a mover class's answer is the union of this over the modes it builds, which is what the editor lists
+     * a mover's inputs by and what a script writing a block the target does not read is warned with.
+     * Undeclared costs nothing at run time — the request carries the block either way — only the listing.
+     *
+     * <p>Empty by default: a mode that reads no input is a perfectly good mode (a homing sword).
+     */
+    default List<MoveIntentBlockType<?>> inputBlocks() {
+        return List.of();
+    }
+
     /** Namespaced registry id — {@code "es:walking"}, {@code "mymod:glide"}. Stable across sides. */
     String id();
 

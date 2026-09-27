@@ -1,6 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
+import com.lowdragmc.entitystudio.core.movement.MoveInputField;
+import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
+import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.GraphNodeCreationData;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
@@ -12,6 +15,8 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.wire.WireModel;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
+
+import java.util.List;
 
 /**
  * Building a graph in code, through the same model the editor's own mouse goes through.
@@ -64,6 +69,30 @@ public final class GraphAuthoring {
     public static NodeModel addEvent(CustomGraphModelImpl model, ESEvent<?, ?> event, Vector2f position) {
         NodeModel node = addNode(model, EsDelegateNodes.OnEvent.class, position);
         setOption(node, EsDelegateNodes.EVENT_OPTION, event.id());
+        return node;
+    }
+
+    /**
+     * A {@code Set Movement Input} writing {@code fields} — placed the way the editor places one: the node, its
+     * input block, then the fields ticked, which is what gives it its pins (each named as
+     * {@link EsInputNodes.SetMovementInput#pinId} says).
+     *
+     * @param fields one or more fields of one block
+     */
+    public static NodeModel addMovementInput(CustomGraphModelImpl model, Vector2f position, MoveInputField... fields) {
+        NodeModel node = addNode(model, EsInputNodes.SetMovementInput.class, position);
+        if (fields.length == 0) {
+            return node;
+        }
+        MoveIntentBlockType<?> block = fields[0].block();
+        for (MoveInputField field : fields) {
+            if (field.block() != block) {
+                throw new IllegalArgumentException("one Set Movement Input writes one block: " + field
+                        + " is not a field of " + block.id());
+            }
+        }
+        setOption(node, EsInputNodes.SetMovementInput.INPUT_OPTION, block.id());
+        setOption(node, EsInputNodes.SetMovementInput.FIELDS_OPTION, MoveInputDocs.selection(List.of(fields)));
         return node;
     }
 

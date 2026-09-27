@@ -1,0 +1,240 @@
+package com.lowdragmc.entitystudio.core.movement;
+
+import org.joml.Vector2f;
+import org.joml.Vector3f;
+
+import java.util.List;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
+import java.util.function.Predicate;
+
+/**
+ * <b>One thing a request can say, as an author sees it</b> — a {@code UPROPERTY} on one of Unreal's
+ * input structs ({@code FCharacterDefaultInputs::bIsJumpPressed}, {@code FMoverExampleAbilityInputs::bIsDashJustPressed}).
+ *
+ * <p>A {@link MoveIntentBlock} says how a feature's slice of the request is <i>stored and sent</i>; its
+ * {@link MoveIntentBlockType#schema() schema} is the wire format, where the character block's buttons are
+ * one {@code int} and its facing three floats. A field is the other face of the same block: what an author
+ * picks, what it is called, what it means, what its pins carry, and how two writes of it in one tick combine.
+ * {@code Set Movement Input} is drawn from these and nothing else, so a block another mod registers with its
+ * fields declared is on every graph with no node written for it.
+ *
+ * <p>Declared once, on the block's type ({@link MoveIntentBlockType#declare}), and held in a
+ * {@code static final} beside it — the same place Unreal puts the property: on the struct.
+ *
+ * <h2>How writes combine</h2>
+ *
+ * <p>A request is gathered: several handlers write it in one frame, and one simulation tick takes whatever
+ * the frames since the last one asked for. Unreal states the same rule per struct, in
+ * {@code FMoverDataStructBase::Merge} ({@code FCharacterDefaultInputs::Merge}, {@code MoverDataModelTypes.cpp:151-163}:
+ * "Booleans: additive"); here it is stated per field, because it is the field that knows:
+ *
+ * <table>
+ *   <tr><th>{@link Merge}</th><th>in one frame</th><th>across the frames of a tick</th></tr>
+ *   <tr><td>{@link Merge#BUTTON}</td><td>or</td><td>any frame that pressed it — a tap shorter than a tick is not lost</td></tr>
+ *   <tr><td>{@link Merge#ADD}</td><td>summed</td><td>the last frame's sum — a push is a level, and summing frames would scale it by the frame rate</td></tr>
+ *   <tr><td>{@link Merge#SET}</td><td>the last write</td><td>the last frame's</td></tr>
+ * </table>
+ *
+ * <p>No Minecraft and no graph types in here: a pin's {@link ValueType} is mapped to a graph type by the
+ * node layer, as a modifier kind's field types are.
+ */
+public final class MoveInputField {
+
+    /** What a pin carries. The node layer maps each to a graph type; {@link #javaType()} is what arrives. */
+    public enum ValueType {
+        BOOL(Boolean.class),
+        FLOAT(Float.class),
+        INT(Integer.class),
+        VECTOR2(Vector2f.class),
+        VECTOR3(Vector3f.class),
+        /** A movement mode's id — drawn as a pick of the modes a mover has, not as text. */
+        MOVEMENT_MODE(String.class);
+
+        private final Class<?> javaType;
+
+        ValueType(Class<?> javaType) {
+            this.javaType = javaType;
+        }
+
+        public Class<?> javaType() {
+            return javaType;
+        }
+    }
+
+    /** How two writes of one field in one tick combine — see the class note. */
+    public enum Merge {
+        BUTTON,
+        ADD,
+        SET
+    }
+
+    /**
+     * One value a field takes.
+     *
+     * @param id           the pin's id, unique within the field; a field with one pin names it after itself
+     * @param defaultValue what the pin holds unwired — for a button, {@code true}, because reaching the node at
+     *                     all means the event fired
+     */
+    public record Pin(String id, ValueType type, Object defaultValue) {
+    }
+
+    /** Writes the values into a request being gathered, with the field's own combination rule. */
+    @FunctionalInterface
+    public interface Writer {
+        void write(MoveIntentBuilder out, Object[] values);
+    }
+
+    /** Reads the values back out of a block — what a gathered frame hands on to the tick. */
+    @FunctionalInterface
+    public interface Reader {
+        Object[] read(MoveIntentBlock block);
+    }
+
+    private final MoveIntentBlockType<?> block;
+    private final String id;
+    private final int index;
+    private final List<Pin> pins;
+    private final Merge merge;
+    private final Writer writer;
+    private final Reader reader;
+
+    MoveInputField(MoveIntentBlockType<?> block, String id, int index, List<Pin> pins, Merge merge,
+                   Writer writer, Reader reader) {
+        this.block = block;
+        this.id = id;
+        this.index = index;
+        this.pins = List.copyOf(pins);
+        this.merge = merge;
+        this.writer = writer;
+        this.reader = reader;
+    }
+
+    /** The block this is a field of. */
+    public MoveIntentBlockType<?> block() {
+        return block;
+    }
+
+    /** Stable within its block, and what a saved graph names it by: {@code "jump"}. */
+    public String id() {
+        return id;
+    }
+
+    /** Its position in {@link MoveIntentBlockType#fields()}. */
+    public int index() {
+        return index;
+    }
+
+    public List<Pin> pins() {
+        return pins;
+    }
+
+    public Merge merge() {
+        return merge;
+    }
+
+    /** {@code "es:character/jump"} — a field named from outside its block. */
+    public String qualifiedId() {
+        return block.id() + "/" + id;
+    }
+
+    /** {@code es.move_input.es_character.jump}. Built from the ids, so a block another mod registers gets keys too. */
+    public String labelKey() {
+        return block.labelKey() + "." + id;
+    }
+
+    /** What it means, in the author's terms — the field's own line in the description. */
+    public String descriptionKey() {
+        return labelKey() + ".desc";
+    }
+
+    /** A pin's own label, for a field with more than one: {@code es.move_input.es_character.control_rotation.yaw}. */
+    public String pinLabelKey(Pin pin) {
+        return pins.size() == 1 ? labelKey() : labelKey() + "." + pin.id();
+    }
+
+    /**
+     * Writes it — {@link MoveIntentBuilder#set} is the way in, which also records that it was written.
+     *
+     * @param values one per {@link #pins()}, each of its pin's {@link ValueType#javaType()}; a missing or
+     *               mistyped one reads as the pin's default
+     */
+    void write(MoveIntentBuilder out, Object[] values) {
+        writer.write(out, normalise(values));
+    }
+
+    /** What it holds in {@code block}, one value per pin. */
+    public Object[] read(MoveIntentBlock block) {
+        return reader.read(block);
+    }
+
+    private Object[] normalise(Object[] values) {
+        Object[] out = new Object[pins.size()];
+        for (int i = 0; i < out.length; i++) {
+            Pin pin = pins.get(i);
+            Object value = values != null && i < values.length ? values[i] : null;
+            out[i] = coerce(pin, value);
+        }
+        return out;
+    }
+
+    /**
+     * The value as its pin's type, or the pin's default. ⚠️ A vector is copied: what a graph hands over it may
+     * go on holding, and a block that kept the reference would change under the next run.
+     */
+    private static Object coerce(Pin pin, Object value) {
+        Object picked;
+        if (pin.type().javaType().isInstance(value)) {
+            picked = value;
+        } else if (value instanceof Number number && pin.type() == ValueType.FLOAT) {
+            picked = number.floatValue();
+        } else if (value instanceof Number number && pin.type() == ValueType.INT) {
+            picked = number.intValue();
+        } else {
+            picked = pin.defaultValue();
+        }
+        if (picked instanceof Vector2f vector) {
+            return new Vector2f(vector);
+        }
+        if (picked instanceof Vector3f vector) {
+            return new Vector3f(vector);
+        }
+        return picked;
+    }
+
+    @Override
+    public String toString() {
+        return "MoveInputField(" + qualifiedId() + ")";
+    }
+
+    // ---- the shapes a third party's block needs, so declaring one is a line ----
+
+    /**
+     * A held button — or'd within a frame, kept by any frame of a tick that pressed it. Unreal's
+     * {@code bIsDashJustPressed |= From.bIsDashJustPressed}.
+     */
+    public static <T extends MoveIntentBlock> MoveInputField button(MoveIntentBlockType<T> type, String id,
+                                                                   Predicate<T> get, BiConsumer<T, Boolean> set) {
+        return type.declare(id, Merge.BUTTON, List.of(new Pin(id, ValueType.BOOL, true)),
+                (out, values) -> {
+                    if (Boolean.TRUE.equals(values[0])) {
+                        set.accept(out.block(type), true);
+                    }
+                },
+                block -> new Object[]{get.test(type.cast(block))});
+    }
+
+    /** A value the last write decides — a level: a point to aim at, a mode to be in. */
+    public static <T extends MoveIntentBlock, V> MoveInputField value(MoveIntentBlockType<T> type, String id,
+                                                                     ValueType valueType, V defaultValue,
+                                                                     Function<T, V> get, BiConsumer<T, V> set) {
+        return type.declare(id, Merge.SET, List.of(new Pin(id, valueType, defaultValue)),
+                (out, values) -> set.accept(out.block(type), cast(values[0])),
+                block -> new Object[]{get.apply(type.cast(block))});
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <V> V cast(Object value) {
+        return (V) value;
+    }
+}

@@ -1,7 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.input;
 
+import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.Set;
 
 /**
  * <b>What a script may reach while it authors a request.</b>
@@ -96,12 +99,11 @@ public interface ScriptInputHost {
     float controlPitch();
 
     /**
-     * The {@link com.lowdragmc.entitystudio.core.movement.MoveFlags} bit a declared custom flag
-     * claimed, or 0 when this host declares no such name.
-     *
-     * <p>Zero rather than an exception because a script outlives the component's declaration list:
-     * renaming a flag should make the node stop doing anything, visibly, rather than take the
-     * character's movement down with it.
+     * <b>The input blocks the mover this host steers reads</b> — what {@code Set Movement Input} warns against
+     * when it writes a block nothing there will act on. Null when there is no mover to ask.
      */
-    int customFlagBit(String name);
+    @Nullable
+    default Set<MoveIntentBlockType<?>> inputBlocksRead() {
+        return null;
+    }
 }

@@ -6,11 +6,11 @@ import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
 import com.lowdragmc.entitystudio.runtime.input.ActionInstance;
 import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
 import com.lowdragmc.entitystudio.runtime.input.TriggerEvent;
+import java.util.Set;
 import java.util.function.Supplier;
-import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
-import com.lowdragmc.entitystudio.core.movement.MoveFlags;
+import com.lowdragmc.entitystudio.core.movement.MoveInputField;
+import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
-import com.lowdragmc.entitystudio.core.movement.MoveInputType;
 import com.lowdragmc.entitystudio.core.movement.OrientationPolicy;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.input.ActionSource;
@@ -21,10 +21,10 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
+import com.lowdragmc.entitystudio.runtime.movement.MoverClasses;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Vector3f;
 
 
 /**
@@ -195,22 +195,6 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
                 .companions(InputContextComponent.TYPE, ControllerComponent.TYPE);
     }
 
-    /**
-     * The bit a registered name claimed, or 0 for a name nothing registered.
-     *
-     * <p>⚠️ <b>This used to be a list of names on this component, numbered by their order in it.</b>
-     * That was wrong in two ways at once. Inserting a name in the middle renumbered every name after
-     * it, so a world already running would decode a crouch as somebody's aim flag — and worse,
-     * nothing in {@code core} could read it, which is the half that has to: a movement mode is where
-     * a flag turns into behaviour, and a mode may not hold a lookup. {@link MoveFlags#register} is
-     * the same registry shape every other extension point here uses, and a mode holds its bit in a
-     * {@code static final int}.
-     */
-    @Override
-    public int customFlagBit(String name) {
-        return MoveFlags.bit(name);
-    }
-
     // ---- producing ----
     //
     // ⭐ Three layers, in Unreal's shape (MoverExamplesCharacter.h:60-68, .cpp:138-146):
@@ -300,8 +284,8 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
         drainInto(out);
         if (external) {
             // after the body's own handlers, so a script that reaches in from outside has the
-            // last word on the levels; the flags union either way
-            drain(externalCache, true, out);
+            // last word on the levels; the buttons union either way
+            drainAll(externalCache, out);
             externalCache.reset(controlYaw(), controlPitch());
         }
         // Last, over everything gathered: the facing is read off the push, so it runs after the
@@ -315,14 +299,27 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
         }
     }
 
+    /** The mover this component's requests go to: the one driving its host, else the one above it in the tree. */
+    @Nullable
+    private MovementComponent steeredMover() {
+        Entity host = hostEntity();
+        return host != null ? ESEntityRuntime.drivingMover(host)
+                : owner() == null ? null : owner().getComponentInParent(MovementComponent.class);
+    }
+
+    @Override
+    @Nullable
+    public Set<MoveIntentBlockType<?>> inputBlocksRead() {
+        MovementComponent mover = steeredMover();
+        return mover == null ? null : MoverClasses.of(mover).reads();
+    }
+
     /**
      * Re-expresses the request relative to the movement base the body stands on, if it stands on
      * one — see {@link #useBaseRelativeMovement}.
      */
     private void relativeToMovementBase(MoveIntentBuilder out) {
-        Entity host = hostEntity();
-        MovementComponent mover = host != null ? ESEntityRuntime.drivingMover(host)
-                : owner() == null ? null : owner().getComponentInParent(MovementComponent.class);
+        MovementComponent mover = steeredMover();
         if (mover == null) {
             return;
         }
@@ -458,69 +455,47 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      * <b>Hands the frame cache to the request, once per simulation tick.</b> Unreal's
      * {@code OnProduceInput}, which does exactly this and nothing else.
      *
-     * <p>Two different questions, and they are drained differently:
+     * <p>Field by field, each under its own rule ({@link MoveInputField.Merge}), and only the fields
+     * a handler actually wrote — a push of zero and a push nobody made are different statements:
      *
      * <ul>
-     *   <li><b>Levels</b> — the push, the reference frame, the facing. Read from
-     *       {@link #frameCache}, which holds <b>the last frame's</b> answer. "How far is the stick
-     *       pushed" has one true answer at the moment the tick is taken, and summing frames would
-     *       make it depend on the frame rate.</li>
-     *   <li><b>Edges</b> — the flags. Read from {@link #accumulatedFlags}, the <b>union</b> of every
-     *       frame in the gap. A tap shorter than a tick set a flag on some frame in the middle, and
-     *       losing it would be losing the press.</li>
+     *   <li><b>Levels</b> ({@code ADD}, {@code SET}) — the push, the look, the facing, a suggested
+     *       mode. Read from {@link #frameCache}, which holds <b>the last frame's</b> answer. "How far
+     *       is the stick pushed" has one true answer at the moment the tick is taken, and summing
+     *       frames would make it depend on the frame rate.</li>
+     *   <li><b>Buttons</b> ({@code BUTTON}) — read from {@link #pressedSinceLastTick}, the <b>union</b>
+     *       of every frame in the gap. A tap shorter than a tick pressed it on some frame in the
+     *       middle, and losing it would be losing the press.</li>
      * </ul>
      *
      * <p>Unreal splits the same way and for the same reason — {@code CachedMoveInputIntent} is
      * assigned per frame while {@code bIsJumpPressed} and {@code bIsJumpJustPressed} are separate
      * fields with their own lifetimes ({@code MoverExamplesCharacter.cpp:307, 332}).
      *
+     * <p>⭐ Generic over blocks: a field of a block another mod declared is handed on exactly as the
+     * character block's are. This used to be one hand-written line per character field, so a block
+     * a script wrote never reached the request at all.
+     *
      * <p>⚠️ On a server this drains nothing, and that is right rather than defensive: nothing there
      * ever runs {@link #updateFrame}, so the cache is empty. What the server acts on arrived over
      * the wire.
      */
     private void drainInto(MoveIntentBuilder out) {
-        // the frame cache's edges do not come from here: they are the union in accumulatedFlags
-        drain(frameCache, false, out);
-        if (accumulatedFlags != MoveFlags.NONE) {
-            out.flag(accumulatedFlags, true);
-            accumulatedFlags = MoveFlags.NONE;
-        }
+        frameCache.forEachWritten((field, block) -> {
+            if (field.merge() != MoveInputField.Merge.BUTTON) {
+                out.set(field, field.read(block));
+            }
+        });
+        pressedSinceLastTick.forEachWritten((field, block) -> out.set(field, field.read(block)));
+        pressedSinceLastTick.reset(0f, 0f);
     }
 
     /**
-     * The levels of one cache into the request — and its edges too when {@code withEdges}, which
-     * is the external cache's case: nothing resets it between ticks, so the flags it holds are
-     * already the union since the last one.
+     * Everything one cache wrote into the request, levels and buttons alike — the external cache's
+     * case: nothing resets it between ticks, so its buttons are already the union since the last one.
      */
-    private static void drain(MoveIntentBuilder cache, boolean withEdges, MoveIntentBuilder out) {
-        CharacterIntentBlock cached = cache.peekCharacter();
-        if (cached == null) {
-            return;
-        }
-        if (cached.forward != 0f || cached.strafe != 0f) {
-            out.move(cached.forward, cached.strafe);
-        }
-        if (cached.moveInputType == MoveInputType.VELOCITY) {
-            // a script's Set Velocity Input — a level, like the push, so the last frame's
-            out.moveVelocity(cached.velocity.x, cached.velocity.y, cached.velocity.z);
-        }
-        if (!cached.suggestedMovementMode.isEmpty()) {
-            out.suggestMode(cached.suggestedMovementMode);
-        }
-        if ((cached.flags & MoveFlags.LOOK) != 0) {
-            // a Set Move Reference ran; it overrides the camera stated above
-            out.look(cached.yaw, cached.pitch);
-        }
-        if (cache.orientationDecided()) {
-            // a script's Orient To, either way round — a zero here is "deliberately do not turn",
-            // which the policy below must not overrule
-            Vector3f facing = cached.orientationIntent;
-            out.orientTo(facing.x, facing.y, facing.z);
-        }
-        int edges = cached.flags & ~MoveFlags.LOOK;
-        if (withEdges && edges != MoveFlags.NONE) {
-            out.flag(edges, true);
-        }
+    private static void drainAll(MoveIntentBuilder cache, MoveIntentBuilder out) {
+        cache.forEachWritten((field, block) -> out.set(field, field.read(block)));
     }
 
     /**
@@ -565,11 +540,14 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
         if (controller != null) {
             controller.updateRotation();
         }
-        // ⚠️ The edges, taken before the next reset can drop them, and WITHOUT the bit that
-        // qualifies an angle rather than requesting anything. LOOK is a level — it describes this
-        // frame's reference frame — so carrying it across frames would make one frame's Set Move
-        // Reference stick until the next tick. The same mask MoveIntent.applyTo uses.
-        accumulatedFlags |= frameCache.flags() & ~MoveFlags.LOOK;
+        // ⚠️ The buttons, taken before the next reset can drop them — and only the buttons. A level
+        // (the look above all: it describes this frame's reference frame) carried across frames would
+        // make one frame's Control Rotation stick until the next tick.
+        frameCache.forEachWritten((field, block) -> {
+            if (field.merge() == MoveInputField.Merge.BUTTON && Boolean.TRUE.equals(field.read(block)[0])) {
+                pressedSinceLastTick.set(field, true);
+            }
+        });
     }
 
     /**
@@ -590,7 +568,7 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
     private final MoveIntentBuilder externalCache = new MoveIntentBuilder();
 
     /**
-     * Every flag raised on any frame since the last simulation tick took them.
+     * Every button pressed on any frame since the last simulation tick took them, of any block.
      *
      * <p>⚠️ The one thing that cannot be read off the last frame alone. A press shorter than a tick
      * happens on some frame in the middle; by the time the tick is taken, that frame's cache has
@@ -598,7 +576,7 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      * same union taken one layer lower — and covered only whether an action <i>fired</i>, not what
      * the handler decided to do about it.
      */
-    private int accumulatedFlags = MoveFlags.NONE;
+    private final MoveIntentBuilder pressedSinceLastTick = new MoveIntentBuilder();
 
     /**
      * The controller of the body these handlers are steering, or null.

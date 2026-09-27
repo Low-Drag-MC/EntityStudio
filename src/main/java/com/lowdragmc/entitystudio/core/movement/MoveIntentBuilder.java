@@ -22,10 +22,14 @@ import org.joml.Vector3f;
  *   <tr><td>{@code yaw} / {@code pitch} / {@code orientationIntent}</td><td><b>last writer wins</b>
  *       </td><td>an angle has no addition that means anything. Two producers with an opinion about
  *       where to look is an authoring mistake, not a case to blend</td></tr>
- *   <tr><td>anything in a {@linkplain #block custom block}</td><td><b>last writer wins</b></td>
- *       <td>the block's own fields, written directly. Unreal is the same — producers call
- *       {@code FindOrAddMutableDataByType} on one collection and write into it in turn</td></tr>
+ *   <tr><td>anything in a {@linkplain #block custom block}</td><td><b>its field's own rule</b></td>
+ *       <td>a block declares its fields ({@link MoveInputField}) and each says how it combines;
+ *       written through {@link #set}. Written directly through {@link #block}, last writer wins —
+ *       Unreal's producers likewise call {@code FindOrAddMutableDataByType} and write in turn</td></tr>
  * </table>
+ *
+ * <p>The rows above are the character block's fields' rules ({@link CharacterIntentBlock#MOVE} adds,
+ * its buttons or), stated where the Java calls are too, so the two cannot disagree.
  *
  * <p>Reused across ticks and {@link #reset} before each gather, because this runs once per driven
  * mover per tick and a per-tick allocation at a thousand movers is the kind of garbage that only
@@ -50,15 +54,14 @@ public final class MoveIntentBuilder {
     private int contributions;
 
     /**
-     * Whether a producer said anything about the facing, either way.
+     * <b>Which fields this gather wrote</b>, a {@code long} per block type (by {@link MoveIntentBlockType#index()}),
+     * a bit per field (by {@link MoveInputField#index()}).
      *
-     * <p>Three states, not two: "turn to face this", "deliberately do not turn", and "no opinion,
-     * let the producer's policy decide" — {@code PlayerInputComponent}'s orientation settings, which
-     * it applies after its script has run. Collapsing the last two would make a script that wants
-     * the body to hold still indistinguishable from one that never thought about it, and the policy
-     * would silently turn the body away. The request itself only has two: a direction or zero.
+     * <p>What lets a cache that several frames wrote be handed on field by field under each field's own rule
+     * ({@code PlayerInputComponent}), instead of guessing from the values — a push of zero and a push nobody
+     * made, a facing of zero and a facing nobody asked for, are different statements.
      */
-    private boolean orientationDecided;
+    private long[] written = new long[0];
 
     /** {@link #relativeToBase}'s working vector — this runs per steered mover per tick on a base. */
     private final Vector3f stickScratch = new Vector3f();
@@ -81,7 +84,59 @@ public final class MoveIntentBuilder {
         seedYaw = bodyYaw;
         seedPitch = bodyPitch;
         contributions = 0;
-        orientationDecided = false;
+        java.util.Arrays.fill(written, 0L);
+    }
+
+    // ---- fields: what an author writes ----
+
+    /**
+     * <b>Writes one field</b> — the way every graph node writes a request, and the one way in that records
+     * which fields were written. The field's own rule decides how it combines with what is already here
+     * ({@link MoveInputField.Merge}).
+     *
+     * @param values one per {@link MoveInputField#pins()}; a missing or mistyped one is the pin's default
+     */
+    public MoveIntentBuilder set(MoveInputField field, Object... values) {
+        field.write(this, values);
+        markWritten(field);
+        return this;
+    }
+
+    /** Whether this gather wrote {@code field}. */
+    public boolean wrote(MoveInputField field) {
+        int index = field.block().index();
+        return index < written.length && (written[index] & (1L << field.index())) != 0;
+    }
+
+    /**
+     * Every field this gather wrote, with the block it is in, block by block in registration order and
+     * field by field in declaration order.
+     */
+    public void forEachWritten(java.util.function.BiConsumer<MoveInputField, MoveIntentBlock> action) {
+        for (int i = 0; i < written.length; i++) {
+            long bits = written[i];
+            if (bits == 0L) {
+                continue;
+            }
+            MoveIntentBlockType<?> type = MoveIntentBlocks.byIndex(i);
+            MoveIntentBlock block = staging.peek(type);
+            if (block == null) {
+                continue;
+            }
+            for (int field = 0; field < type.fields().size(); field++) {
+                if ((bits & (1L << field)) != 0) {
+                    action.accept(type.fields().get(field), block);
+                }
+            }
+        }
+    }
+
+    private void markWritten(MoveInputField field) {
+        int index = field.block().index();
+        if (index >= written.length) {
+            written = java.util.Arrays.copyOf(written, Math.max(index + 1, MoveIntentBlocks.count()));
+        }
+        written[index] |= 1L << field.index();
     }
 
     /**
@@ -142,6 +197,7 @@ public final class MoveIntentBuilder {
         CharacterIntentBlock block = character();
         block.forward += forward;
         block.strafe += strafe;
+        markWritten(CharacterIntentBlock.MOVE);
         return this;
     }
 
@@ -159,6 +215,7 @@ public final class MoveIntentBuilder {
         block.yaw = yaw;
         block.pitch = pitch;
         block.flags |= MoveFlags.LOOK;
+        markWritten(CharacterIntentBlock.CONTROL_ROTATION);
         return this;
     }
 
@@ -172,7 +229,7 @@ public final class MoveIntentBuilder {
         // here and not only on receipt, so what the client simulates is bit-for-bit what the server
         // will: see sanitiseDirection for why running it twice is safe
         CharacterIntentBlock.sanitiseDirection(block.orientationIntent);
-        orientationDecided = true;
+        markWritten(CharacterIntentBlock.ORIENTATION_INTENT);
         return this;
     }
 
@@ -181,14 +238,14 @@ public final class MoveIntentBuilder {
         CharacterIntentBlock block = character();
         Orientation.forward(yaw, 0f, block.orientationIntent);
         CharacterIntentBlock.sanitiseDirection(block.orientationIntent);
-        orientationDecided = true;
+        markWritten(CharacterIntentBlock.ORIENTATION_INTENT);
         return this;
     }
 
     /** Deliberately do not turn the body this tick, whatever the producer's policy would say. */
     public MoveIntentBuilder orientToNothing() {
         character().orientationIntent.zero();
-        orientationDecided = true;
+        markWritten(CharacterIntentBlock.ORIENTATION_INTENT);
         return this;
     }
 
@@ -207,6 +264,7 @@ public final class MoveIntentBuilder {
         CharacterIntentBlock block = character();
         block.moveInputType = MoveInputType.VELOCITY;
         block.velocity.set(x, y, z);
+        markWritten(CharacterIntentBlock.VELOCITY);
         return this;
     }
 
@@ -217,6 +275,7 @@ public final class MoveIntentBuilder {
      */
     public MoveIntentBuilder suggestMode(String modeId) {
         character().suggestedMovementMode = modeId == null ? "" : modeId;
+        markWritten(CharacterIntentBlock.SUGGESTED_MOVEMENT_MODE);
         return this;
     }
 
@@ -246,15 +305,28 @@ public final class MoveIntentBuilder {
         return this;
     }
 
-    /** Whether a producer already settled the facing — see {@link #orientationDecided}. */
+    /**
+     * Whether a producer said anything about the facing, either way.
+     *
+     * <p>Three states, not two: "turn to face this", "deliberately do not turn", and "no opinion,
+     * let the producer's policy decide" — {@code PlayerInputComponent}'s orientation settings, which
+     * it applies after its script has run. Collapsing the last two would make a script that wants
+     * the body to hold still indistinguishable from one that never thought about it, and the policy
+     * would silently turn the body away. The request itself only has two: a direction or zero.
+     */
     public boolean orientationDecided() {
-        return orientationDecided;
+        return wrote(CharacterIntentBlock.ORIENTATION_INTENT);
     }
 
+    /**
+     * Raises the character block's buttons in {@code flag} — the stored form of Jump, Crouch, Sprint and the
+     * rest ({@link MoveFlags}). {@link #set} with one of those fields is the same write.
+     */
     public MoveIntentBuilder flag(int flag, boolean on) {
         CharacterIntentBlock block = character();
         if (on) {
             block.flags |= flag;
+            CharacterIntentBlock.buttonsIn(flag, this::markWritten);
         }
         // deliberately never clears: OR is the combination rule, so a producer that does not want a
         // flag says nothing rather than vetoing a producer that does

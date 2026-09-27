@@ -17,9 +17,6 @@ import org.joml.Vector3f;
  */
 public final class CharacterMoveBlock implements MoveStateBlock {
 
-    /** The bit {@link MoveFlags#PRONE_ID} claimed. Static, so no instance field carries it. */
-    private static final int PRONE = MoveFlags.register(MoveFlags.PRONE_ID);
-
     /**
      * <b>Which of these a watcher is told, decided field by field.</b>
      *
@@ -159,13 +156,12 @@ public final class CharacterMoveBlock implements MoveStateBlock {
     public int sprintTriggerTime;
 
     /**
-     * Lying down — a third stance beside {@link #crouching} and {@link #sprinting}.
+     * Lying down — a third stance beside {@link #crouching} and {@link #sprinting}, asked for by the
+     * character block's {@code Prone} field ({@link MoveFlags#PRONE}).
      *
-     * <p>⚠️ <b>Driven by a registered custom flag, not by a hard-coded bit.</b>
-     * {@link MoveFlags#PRONE_ID} claims one of the spare sixteen at bootstrap and this reads
-     * whichever one it got, so a mod that registers its own stance flag alongside gets a different
-     * bit and neither has to know about the other. Reading {@code CUSTOM_0} directly would work
-     * exactly until something else registered first.
+     * <p>It was the one flag claimed by name from a pool of spare bits, to show that a button nobody
+     * anticipated reaches the simulation. It is a stance anything with legs can be in, so it is one of
+     * the character block's own buttons now; a feature with buttons of its own declares a block.
      *
      * <p>A stance rather than a mode, for the reason crouching is one: a prone body is still
      * walking, just slower and lower, and a mode of its own would have to reimplement every rule
@@ -209,7 +205,7 @@ public final class CharacterMoveBlock implements MoveStateBlock {
         }
         flyToggleWasHeld = asked;
 
-        prone = input.has(PRONE);
+        prone = input.has(MoveFlags.PRONE);
         // prone beats crouch
         crouching = !prone && input.has(MoveFlags.SNEAK);
         observeSprint(state, input, env);
