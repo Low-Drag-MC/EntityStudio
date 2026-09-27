@@ -11,6 +11,9 @@ import com.lowdragmc.entitystudio.client.notify.TimedPhotonFxNotify;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
+import com.lowdragmc.entitystudio.core.clip.Track;
+import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.lowdraglib2.math.GradientColor;
 import com.lowdragmc.lowdraglib2.math.HDRColor;
 import com.lowdragmc.photon.client.fx.timeline.property.ColorPropertyType;
@@ -115,6 +118,11 @@ public class MontageEditorScenario implements UIScenario {
     private static final String RM_CLIP_PATH = "rm_clip_path";
     private static final String RM_SEGMENT_AT = "rm_segment_at";
     private static final String RM_HOME = "rm_home";
+    /** §13's clip that only rises: how far, in blocks over its one second. */
+    private static final float RISE = 2f;
+    private static final String RISE_CLIP_PATH = "rise_clip_path";
+    private static final String RISE_AT = "rise_at";
+    private static final String RISE_FROM = "rise_from";
     private static final String ADDED_SLOT_KEY = "added_slot_key";
     /** §5b2's window on the notify lane, and where it stood before each drag. */
     private static final String WINDOW_ID = "window_id";
@@ -2407,6 +2415,58 @@ public class MontageEditorScenario implements UIScenario {
                     });
         });
 
+        // ---- 13. §9's scrub, for HEIGHT. A clip whose source lifts it
+        // (ImportSettings.extractVerticalRootMotion) keeps its height in its root motion, and playing moves
+        // the body up by it (AnimationBlueprintComponent.applyRootMotion). The scrub built its step from
+        // the horizontal part alone, so a dragged playhead stood a flying montage on the floor that played
+        // in the air — and §9 could not see it, because it only asks whether the body moved at all.
+        // Last, because the clip goes on the end and the groups before it place things from the end.
+        s.group("a scrub stands the body as high as playing there would", g -> g
+                .step("stop, and append a clip that only rises, " + RISE + " blocks over a second", ctx -> {
+                    view(ctx).preview().stop();
+                    Track rise = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
+                            new float[]{0f, 1f}, new float[]{0f, 0f, 0f, 0f, RISE, 0f});
+                    Clip clip = new Clip("UiTestMontageRise", 1f, false, new Track[0], Clip.NO_NOTIFIES,
+                            new RootMotionTrack(rise, 1f)).withRootMotionEnabled(true);
+                    var provider = EsUiTest.fileProvider(ClipResource.INSTANCE);
+                    ctx.require("the clip library has a writable provider", provider != null);
+                    IResourcePath path = provider.createSubPath("UiTestMontageRise");
+                    provider.addResource(path, clip);
+                    ctx.put(RISE_CLIP_PATH, path);
+                    MontageDocument doc = doc(ctx);
+                    float at = doc.duration();
+                    doc.addSegment(doc.slots().get(0), path.getPathWithType(), 1f, at);
+                    ctx.put(RISE_AT, at);
+                })
+                .settleMs(300)
+                .step("paused, Loop and Reset, scrub to where it starts", ctx -> {
+                    view(ctx).preview().pause();
+                    view(ctx).state().setRootMotionProcess(RootMotionPreview.Process.LOOP_AND_RESET);
+                    view(ctx).timeline().setPlayhead(ctx.get(RISE_AT));
+                })
+                .settleMs(300)
+                .step("note where the body stands there", ctx -> ctx.put(RISE_FROM,
+                        new Vector3f(view(ctx).preview().driver().owner().transform().localPosition())))
+                .step("scrub half way up it", ctx ->
+                        view(ctx).timeline().setPlayhead(ctx.<Float>get(RISE_AT) + 0.5f))
+                .settleMs(300)
+                .check("the body stands half the rise higher, and no further along", ctx -> {
+                    Vector3f moved = new Vector3f(view(ctx).preview().driver().owner().transform().localPosition())
+                            .sub(ctx.<Vector3f>get(RISE_FROM));
+                    ctx.log("moved " + moved + " scrubbing half way up a rise of " + RISE);
+                    return Math.abs(moved.y - RISE * 0.5f) < 0.01f
+                            && Math.abs(moved.x) < 0.01f && Math.abs(moved.z) < 0.01f;
+                })
+                .step("scrub back to where it starts", ctx -> view(ctx).timeline().setPlayhead(ctx.get(RISE_AT)))
+                .settleMs(300)
+                .check("and it is back down", ctx -> {
+                    float off = new Vector3f(view(ctx).preview().driver().owner().transform().localPosition())
+                            .sub(ctx.<Vector3f>get(RISE_FROM)).length();
+                    ctx.log("off by " + off);
+                    return off < 1e-3f;
+                })
+                .step("stop", ctx -> view(ctx).preview().stop()));
+
         s.step("close the tab", ctx -> view(ctx).closeForTest())
                 .settleMs(300)
                 .check("it is gone", ctx -> EsUiTest.montageView(ctx) == null);
@@ -2433,6 +2493,13 @@ public class MontageEditorScenario implements UIScenario {
         s.teardown("and the travelling clip copy it made for the root motion check", ctx -> {
             var provider = EsUiTest.fileProvider(ClipResource.INSTANCE);
             IResourcePath path = ctx.get(RM_CLIP_PATH, null);
+            if (provider != null && path != null) {
+                provider.removeResource(path);
+            }
+        });
+        s.teardown("and the rising clip it made for the height check", ctx -> {
+            var provider = EsUiTest.fileProvider(ClipResource.INSTANCE);
+            IResourcePath path = ctx.get(RISE_CLIP_PATH, null);
             if (provider != null && path != null) {
                 provider.removeResource(path);
             }

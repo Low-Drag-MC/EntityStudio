@@ -29,9 +29,9 @@ import java.util.function.Function;
  * from here, so scrubbing into the window watches the remaining travel shrink.
  *
  * <p><b>The same arithmetic the preview moves the body with</b> ({@code MontagePreviewPanel.placeHostAt}):
- * the montage's root motion accumulated from the playhead, its horizontal part turned by the body's
+ * the montage's root motion accumulated from the playhead, height included, turned by the body's
  * rotation and added to where the body stands. Reading the travel any other way would draw a path
- * the body then failed to follow.
+ * the body then failed to follow — a lunge that rises drawn along the floor under it.
  *
  * <p>Nothing about a target: the preview is not in a world and has no warping component, so what
  * the windows would warp <i>onto</i> is not knowable here — only what they would warp <i>from</i>.
@@ -111,7 +111,7 @@ public final class PreviewWarpPaths {
         if (time > playhead) {
             MotionWarping.travelScaled(montage, clips, playhead, time, windows, travel, scratch);
         }
-        dest.set(travel[0], 0f, travel[2]).rotate(rotation).add(origin);
+        dest.set(travel[0], travel[1], travel[2]).rotate(rotation).add(origin);
     }
 
     private static void diamond(VertexConsumer lines, PoseStack.Pose pose, Vector3f at, int colour) {

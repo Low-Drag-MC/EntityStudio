@@ -467,6 +467,11 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
      * Stands the body where root motion would have carried it by {@code position}: Ignore keeps it
      * home; Loop and Reset re-derives the travel from the start, as Persona does; Loop carries the
      * difference from wherever the body already stands, so it keeps what it walked.
+     *
+     * <p>⚠️ The whole of the travel, height included, as playing applies it
+     * ({@code AnimationBlueprintComponent.applyRootMotion}). A clip whose source lifts it keeps its
+     * height nowhere but here; built from the horizontal part alone, a scrub stood a flying montage on
+     * the floor that played in the air.
      */
     private void placeHostAt(float position) {
         ESObject current = host;
@@ -480,13 +485,13 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
             resetHost();
         } else if (process == RootMotionPreview.Process.LOOP_AND_RESET) {
             float[] travel = travelBetween(asset, 0f, position);
-            Vector3f step = new Vector3f(travel[0], 0f, travel[2]).rotate(new Quaternionf(hostHomeRotation));
+            Vector3f step = new Vector3f(travel[0], travel[1], travel[2]).rotate(new Quaternionf(hostHomeRotation));
             current.transform().localPosition(new Vector3f(hostHomePosition).add(step));
             current.transform().localRotation(new Quaternionf(hostHomeRotation).rotateY(travel[3]));
         } else {
             float[] travel = travelBetween(asset, lastPlacedPosition, position);
             Quaternionf rotation = new Quaternionf(current.transform().localRotation());
-            Vector3f step = new Vector3f(travel[0], 0f, travel[2]).rotate(rotation);
+            Vector3f step = new Vector3f(travel[0], travel[1], travel[2]).rotate(rotation);
             current.transform().localPosition(new Vector3f(current.transform().localPosition()).add(step));
             current.transform().localRotation(rotation.rotateY(travel[3]));
         }
