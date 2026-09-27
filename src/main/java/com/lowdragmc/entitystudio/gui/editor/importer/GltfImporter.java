@@ -70,11 +70,13 @@ public final class GltfImporter implements ModelImporter {
      * no longer hands the travel-free armature object the job. 8: a file with no skin builds its
      * skeleton from the nodes it animates instead of dropping every clip, and a mesh with no skin
      * that hangs under a joint is bound to that joint instead of standing still at its bind position.
+     * 9: the root motion joint is chosen once for the whole file, not clip by clip — a clip whose root
+     * stands still has no root motion, instead of having a lower joint's sway and turn lifted out of it.
      *
      * <p>Every cache written before the current number holds geometry, bind poses and clips at the
      * wrong scale and has to be built again, which is exactly what bumping this does.
      */
-    public static final int FORMAT_VERSION = 8;
+    public static final int FORMAT_VERSION = 9;
     public static final int MAX_JOINTS = 256;
     private static final int GL_TRIANGLES = 4;
 
@@ -909,16 +911,42 @@ public final class GltfImporter implements ModelImporter {
                         animations.size() + " animations skipped: no skeleton was imported."));
                 return;
             }
+            List<ReadClip> read = new ArrayList<>();
+            java.util.Set<Integer> animated = new java.util.TreeSet<>();
+            java.util.Set<Integer> translated = new java.util.HashSet<>();
             for (AnimationModel animation : animations) {
-                Clip clip = convertAnimation(animation);
+                ReadClip clip = readAnimation(animation, read.size());
                 if (clip != null) {
-                    clips.add(clip);
+                    read.add(clip);
+                    animated.addAll(clip.animatedJoints());
+                    translated.addAll(clip.translatedJoints());
                 }
+            }
+            // ⚠️ ONE joint for the whole file, as Unreal takes every clip's root motion from the skeleton's
+            // root bone (AnimSequence.cpp:2234). It used to be chosen clip by clip, and a clip whose
+            // root stands still then had the next joint down chosen for it: on a rig whose centre of
+            // mass sits under the root, every in-place clip — idle, the walks, a stance, a laser held on
+            // the spot — had that joint's sway and turn lifted out of its pose as travel. Played with root
+            // motion, the body kept facing the camera while the pose lost its turn; the block turned
+            // right, snapped front at its loop and ended facing left. Now such a clip has no root
+            // motion, and its pose is as authored
+            String rootJoint = rootMotionJoint(animated, translated);
+            for (ReadClip clip : read) {
+                // after the bake, so the lifted curve and the pose it was lifted from share one frame
+                RootMotionTrack rootMotion = extractRootMotion(clip.name(), clip.tracks(), rootJoint, clip.duration());
+                clips.add(new Clip(clip.name(), clip.duration(), settings.defaultLoop(),
+                        clip.tracks().toArray(Track[]::new), Clip.NO_NOTIFIES, rootMotion));
             }
         }
 
-        Clip convertAnimation(AnimationModel animation) {
-            String name = uniqueName(nameOf(animation, "clip_" + clips.size()));
+        /** One animation as read, its root motion still in it: lifting that waits for every clip of the file. */
+        private record ReadClip(String name, List<Track> tracks, float duration,
+                                java.util.Set<Integer> animatedJoints, java.util.Set<Integer> translatedJoints) {
+        }
+
+        @Nullable
+        ReadClip readAnimation(AnimationModel animation, int index) {
+            String name = uniqueName(nameOf(animation, "clip_" + index));
             List<Track> tracks = new ArrayList<>();
             float duration = 0;
             // every joint this clip animates, in topological (root-first) order — the root motion
@@ -992,11 +1020,7 @@ public final class GltfImporter implements ModelImporter {
             if (duration <= 0) {
                 duration = 1f / 60f;   // single-pose clip
             }
-            // after the bake, so the lifted curve and the pose it was lifted from share one frame
-            RootMotionTrack rootMotion = extractRootMotion(name, tracks,
-                    rootMotionJoint(animatedJoints, translatedJoints), duration);
-            return new Clip(name, duration, settings.defaultLoop(), tracks.toArray(Track[]::new),
-                    Clip.NO_NOTIFIES, rootMotion);
+            return new ReadClip(name, tracks, duration, animatedJoints, translatedJoints);
         }
 
         /**
@@ -1030,6 +1054,10 @@ public final class GltfImporter implements ModelImporter {
          * {@link #travels}. Exported with <b>Always Sample Animations</b>, that same armature object
          * gets a translation channel of constant zero in <i>every</i> clip, which satisfied the
          * weaker test and put the travel-free node back in charge of every clip rather than some.
+         *
+         * <p>⚠️⚠️ <b>Asked once, of every clip of the file together</b> ({@link #convertAnimations}):
+         * the joint the file moves anywhere, not the joint each clip moves. See there for what asking
+         * it clip by clip did.
          *
          * @param translatedJoints the animated joints whose translation actually changes
          * @return the joint name, or null when no animated joint heads the deform hierarchy

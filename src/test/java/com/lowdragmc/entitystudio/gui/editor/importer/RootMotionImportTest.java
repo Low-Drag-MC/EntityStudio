@@ -397,4 +397,135 @@ class RootMotionImportTest {
         LocalPose pose = poseAt(result, clip, 1f);
         assertEquals(2f, pose.tz(root), EPS, "the walk is still baked into the pose");
     }
+
+    /**
+     * ⭐⭐⭐ <b>One file, one root motion joint — for every clip</b>, as Unreal takes every clip's from
+     * the skeleton's root bone.
+     *
+     * <p>The rig is the wither queen's shape: an unweighted {@code Root} above an unweighted
+     * {@code Hips} — the centre of mass — above what the skin hangs on. The walk moves the root. The
+     * sway leaves the root where it is and moves and turns the hips, as an in-place idle, a stance or
+     * a laser held on the spot does. Chosen clip by clip, the sway's joint was the hips, and its turn
+     * and drift were lifted out of the pose as travel: played with root motion, the body kept facing
+     * the camera and the pose lost the turn — her block turned right, snapped front at its loop and
+     * ended facing left. Chosen for the file, the sway has no root motion and keeps its pose.
+     */
+    @Test
+    void aClipWhoseRootStandsStillHasNoRootMotionAndKeepsItsPose() throws IOException {
+        ImportResult result = new GltfImporter().importModel(writeRootAndSwayGltf().toFile(),
+                new ImportSettings(1f, false, false, true, 0f));
+        assertTrue(result.success(), "issues: " + result.issues());
+        Clip walk = result.clips().stream().filter(c -> c.name().equals("walk")).findFirst().orElseThrow();
+        Clip sway = result.clips().stream().filter(c -> c.name().equals("sway")).findFirst().orElseThrow();
+
+        assertNotNull(walk.rootMotion(), "the walk's root travels: that is the file's root motion joint");
+        assertEquals("Root", walk.rootMotion().jointName());
+        assertNull(sway.rootMotion(), "⚠️ a clip whose root stands still has no root motion — not the hips'");
+
+        int hips = result.skeleton().indexOf("Hips");
+        LocalPose pose = poseAt(result, sway, 1f);
+        assertEquals((float) Math.toRadians(30), yawOf(pose, hips), 1e-3f, "and its turn stays in the pose");
+        assertEquals(0.1f, pose.tx(hips), EPS, "as its drift does");
+    }
+
+    /**
+     * {@code Root → Hips → Leg}, the skin on {@code Leg} alone; "walk" moves the root two units along
+     * Z, "sway" moves the hips 0.1 along X and turns them 30° and never touches the root.
+     */
+    private Path writeRootAndSwayGltf() throws IOException {
+        ByteBuffer buffer = ByteBuffer.allocate(384).order(ByteOrder.LITTLE_ENDIAN);
+        // positions @0
+        buffer.putFloat(0).putFloat(2).putFloat(0);
+        buffer.putFloat(1).putFloat(2).putFloat(0);
+        buffer.putFloat(0).putFloat(3).putFloat(0);
+        // JOINTS_0 @36: every vertex on Leg (joint 2)
+        buffer.put(new byte[]{2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0});
+        // WEIGHTS_0 @48
+        for (int v = 0; v < 3; v++) {
+            buffer.putFloat(1).putFloat(0).putFloat(0).putFloat(0);
+        }
+        // indices @96 (+2 bytes padding)
+        buffer.putShort((short) 0).putShort((short) 1).putShort((short) 2).putShort((short) 0);
+        // inverse binds @104: Root at the origin, Hips at y=1, Leg at y=2 — column-major
+        for (float height : new float[]{0f, 1f, 2f}) {
+            buffer.putFloat(1).putFloat(0).putFloat(0).putFloat(0);
+            buffer.putFloat(0).putFloat(1).putFloat(0).putFloat(0);
+            buffer.putFloat(0).putFloat(0).putFloat(1).putFloat(0);
+            buffer.putFloat(0).putFloat(-height).putFloat(0).putFloat(1);
+        }
+        // times @296
+        buffer.putFloat(0).putFloat(1);
+        // walk: root translation @304
+        buffer.putFloat(0).putFloat(0).putFloat(0);
+        buffer.putFloat(0).putFloat(0).putFloat(2);
+        // sway: hips translation @328, from its rest (0,1,0)
+        buffer.putFloat(0).putFloat(1).putFloat(0);
+        buffer.putFloat(0.1f).putFloat(1).putFloat(0);
+        // sway: hips rotation @352, identity -> 30° about +Y
+        float half = (float) Math.toRadians(30) * 0.5f;
+        buffer.putFloat(0).putFloat(0).putFloat(0).putFloat(1);
+        buffer.putFloat(0).putFloat((float) Math.sin(half)).putFloat(0).putFloat((float) Math.cos(half));
+
+        String b64 = Base64.getEncoder().encodeToString(buffer.array());
+        String json = """
+                {
+                  "asset": {"version": "2.0"},
+                  "scene": 0,
+                  "scenes": [{"nodes": [0, 3]}],
+                  "nodes": [
+                    {"name": "Root", "children": [1]},
+                    {"name": "Hips", "translation": [0, 1, 0], "children": [2]},
+                    {"name": "Leg", "translation": [0, 1, 0]},
+                    {"name": "MeshNode", "mesh": 0, "skin": 0}
+                  ],
+                  "skins": [{"joints": [0, 1, 2], "inverseBindMatrices": 4}],
+                  "meshes": [{"primitives": [{
+                    "attributes": {"POSITION": 0, "JOINTS_0": 1, "WEIGHTS_0": 2},
+                    "indices": 3
+                  }]}],
+                  "animations": [
+                    {"name": "walk",
+                     "channels": [{"sampler": 0, "target": {"node": 0, "path": "translation"}}],
+                     "samplers": [{"input": 5, "interpolation": "LINEAR", "output": 6}]},
+                    {"name": "sway",
+                     "channels": [
+                       {"sampler": 0, "target": {"node": 1, "path": "translation"}},
+                       {"sampler": 1, "target": {"node": 1, "path": "rotation"}}
+                     ],
+                     "samplers": [
+                       {"input": 5, "interpolation": "LINEAR", "output": 7},
+                       {"input": 5, "interpolation": "LINEAR", "output": 8}
+                     ]}
+                  ],
+                  "accessors": [
+                    {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3",
+                     "min": [0, 2, 0], "max": [1, 3, 0]},
+                    {"bufferView": 1, "componentType": 5121, "count": 3, "type": "VEC4"},
+                    {"bufferView": 2, "componentType": 5126, "count": 3, "type": "VEC4"},
+                    {"bufferView": 3, "componentType": 5123, "count": 3, "type": "SCALAR"},
+                    {"bufferView": 4, "componentType": 5126, "count": 3, "type": "MAT4"},
+                    {"bufferView": 5, "componentType": 5126, "count": 2, "type": "SCALAR",
+                     "min": [0], "max": [1]},
+                    {"bufferView": 6, "componentType": 5126, "count": 2, "type": "VEC3"},
+                    {"bufferView": 7, "componentType": 5126, "count": 2, "type": "VEC3"},
+                    {"bufferView": 8, "componentType": 5126, "count": 2, "type": "VEC4"}
+                  ],
+                  "bufferViews": [
+                    {"buffer": 0, "byteOffset": 0, "byteLength": 36},
+                    {"buffer": 0, "byteOffset": 36, "byteLength": 12},
+                    {"buffer": 0, "byteOffset": 48, "byteLength": 48},
+                    {"buffer": 0, "byteOffset": 96, "byteLength": 6},
+                    {"buffer": 0, "byteOffset": 104, "byteLength": 192},
+                    {"buffer": 0, "byteOffset": 296, "byteLength": 8},
+                    {"buffer": 0, "byteOffset": 304, "byteLength": 24},
+                    {"buffer": 0, "byteOffset": 328, "byteLength": 24},
+                    {"buffer": 0, "byteOffset": 352, "byteLength": 32}
+                  ],
+                  "buffers": [{"byteLength": 384, "uri": "data:application/octet-stream;base64,$B64$"}]
+                }
+                """.replace("$B64$", b64);
+        Path file = tempDir.resolve("sway.gltf");
+        Files.writeString(file, json);
+        return file;
+    }
 }
