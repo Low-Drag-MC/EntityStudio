@@ -730,11 +730,6 @@ public final class ActiveEffects {
     }
 
     /**
-     * A magnitude scaled by stack count — Unreal's {@code ComputeStackedModifierMagnitude}
-     * ({@code GameplayEffectTypes.cpp:129}): {@code bias + (magnitude − bias) × stacks}, for every
-     * operator but {@link ModOp#OVERRIDE}, which ignores stacks entirely.
-     */
-    /**
      * A <b>modifier's</b> magnitude, scaled by the stack count only when the effect asks for it —
      * Unreal's {@code bFactorInStackCount}, read in {@code GetModifierMagnitude}.
      *
@@ -747,11 +742,18 @@ public final class ActiveEffects {
         return def != null && !def.factorInStackCount() ? magnitude : stacked(magnitude, op, stacks);
     }
 
+    /**
+     * A magnitude scaled by stack count — Unreal's {@code ComputeStackedModifierMagnitude}
+     * ({@code GameplayEffectTypes.cpp:129-154}): {@code bias + (magnitude − bias) × stacks}, except
+     * {@link ModOp#MULTIPLY_COMPOUND}, which is raised to the count, and {@link ModOp#OVERRIDE}, which ignores it.
+     */
     static float stacked(float magnitude, ModOp op, int stacks) {
-        if (op == ModOp.OVERRIDE || stacks <= 1) {
+        if (op == ModOp.OVERRIDE || stacks == 1) {
             return magnitude;
         }
+        int count = Math.max(0, stacks);
         float bias = op.bias();
-        return bias + (magnitude - bias) * stacks;
+        float single = magnitude - bias;
+        return bias + (op == ModOp.MULTIPLY_COMPOUND ? (float) Math.pow(single, count) : single * count);
     }
 }

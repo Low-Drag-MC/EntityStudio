@@ -174,6 +174,25 @@ class ActiveEffectsTest {
     }
 
     /**
+     * <b>Stacking a compound multiply raises it to the stack count</b> — Unreal's
+     * {@code ComputeStackedModifierMagnitude} ({@code GameplayEffectTypes.cpp:139-149}): three stacks of ×1.1 is
+     * ×1.331, where every other op multiplies what it adds.
+     */
+    @Test
+    void stackingACompoundMultiplyCompoundsIt() {
+        Body body = new Body();
+        body.attributes.setBase(AttributeSets.MOVE_SPEED, 10f);
+        EffectDef frenzy = EffectDef.builder("es:frenzy").lasting(9f)
+                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 5)
+                .modifier(EffectModifier.of(AttributeSets.MOVE_SPEED, ModOp.MULTIPLY_COMPOUND, 1.1f))
+                .build();
+
+        body.effects.apply(EffectSpec.of(frenzy).withStacks(3), 0);
+        assertEquals(13.31f, body.attributes.current(AttributeSets.MOVE_SPEED), EPS,
+                "⚠️ ×1.1³, not ×3.3");
+    }
+
+    /**
      * ⭐⭐⭐ <b>One application worth three stacks</b> — Unreal's {@code Stacks} argument, and the
      * shape that cannot be written as a loop.
      *

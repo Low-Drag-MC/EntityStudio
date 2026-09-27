@@ -74,9 +74,10 @@ public enum ModOp {
      *
      * <p>⚠️⚠️ <b>{@link #MULTIPLY_COMPOUND}'s bias is 0, not 1</b>, even though it is a multiply.
      * It never goes through that sum — it is a plain {@code Π magnitude} — so the table gives it the
-     * add's bias. It still matters: stack count is applied as {@code bias + (magnitude − bias) × n}
-     * for every op but {@link #OVERRIDE} ({@code ComputeStackedModifierMagnitude}, {@code :131}), so
-     * a 1 here would make a stacked compound multiply come out wrong.
+     * add's bias. It still matters: stack count is applied as {@code bias + (magnitude − bias) ^ n}
+     * for it and {@code bias + (magnitude − bias) × n} for every other op but {@link #OVERRIDE}
+     * ({@code ComputeStackedModifierMagnitude}, {@code :129-154}), so a 1 here would make a stacked
+     * compound multiply come out wrong.
      */
     public float bias() {
         return switch (this) {
