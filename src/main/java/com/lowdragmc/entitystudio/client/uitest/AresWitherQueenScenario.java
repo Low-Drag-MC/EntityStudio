@@ -13,9 +13,25 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType;
 import com.lowdragmc.entitystudio.gui.editor.example.AresMoves;
 import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenExample;
 import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenInput;
+import com.lowdragmc.entitystudio.gui.editor.resource.AbilityResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.AbilitySetResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetPickers;
+import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
+import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.TagTableResource;
+import com.lowdragmc.lowdraglib2.editor.resource.FileResourceProvider;
+import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.gui.screens.PauseScreen;
+import net.neoforged.neoforge.client.event.InputEvent;
+import net.neoforged.neoforge.common.NeoForge;
+import org.lwjgl.glfw.GLFW;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -78,6 +94,7 @@ public class AresWitherQueenScenario implements UIScenario {
     private static final KeySpec SPRINT = KeySpec.vanilla("key.sprint");
     private static final KeySpec SNEAK = KeySpec.vanilla("key.sneak");
 
+    private static final String PAUSED_AT = "es.ares.paused_at";
     private static final String PRESSED_AT = "es.ares.pressed_at";
     private static final String PRESSED_FRAMES = "es.ares.pressed_frames";
     /** Well past the hold's threshold. */
@@ -143,6 +160,91 @@ public class AresWitherQueenScenario implements UIScenario {
                     }
                     ctx.log("clashes: " + clashes);
                     return clashes.isEmpty();
+                })
+                // ⚠️ Her own folder, not the library's: every asset she has, and a provider on it for each of
+                // their types — what makes the resource panels list her apart
+                .check("every asset of hers is in her own folder, listed for each of their types", ctx -> {
+                    AresWitherQueenExample.Installed built = built(ctx);
+                    String marker = "/ldlib2/resources/" + built.folder() + "/";
+                    List<String> refs = new ArrayList<>(List.of(built.blueprintRef(), built.walkSpaceRef(),
+                            built.abilitySetRef(), built.tagTableRef(), built.input().contextRef(),
+                            built.input().scriptRef(), built.input().dodgeAction(), built.input().blockAction()));
+                    refs.addAll(built.montages().values());
+                    refs.addAll(built.abilities().values());
+                    refs.addAll(built.input().actions().values());
+                    List<String> outside = refs.stream().filter(ref -> !ref.replace('\\', '/').contains(marker)).toList();
+                    List<String> unlisted = new ArrayList<>();
+                    for (var type : List.<com.lowdragmc.lowdraglib2.editor.resource.Resource<?>>of(
+                            MontageResource.INSTANCE, ClipResource.INSTANCE, BlendSpaceResource.INSTANCE,
+                            AnimationBlueprintResource.INSTANCE, AbilityResource.INSTANCE, AbilitySetResource.INSTANCE,
+                            InputActionResource.INSTANCE, InputContextResource.INSTANCE, ScriptResource.INSTANCE,
+                            TagTableResource.INSTANCE)) {
+                        boolean listed = type.getResourceInstance().getCustomProviders().values().stream()
+                                .flatMap(List::stream)
+                                .anyMatch(provider -> provider instanceof FileResourceProvider<?> files
+                                        && files.resourceLocation.getName().equals(built.folder()));
+                        if (!listed) {
+                            unlisted.add(type.getName());
+                        }
+                    }
+                    ctx.log(refs.size() + " assets; outside her folder " + outside + "; types not listing it " + unlisted);
+                    return outside.isEmpty() && unlisted.isEmpty();
+                })
+                .check("and none of hers is left in the library's own folder", ctx -> {
+                    java.io.File[] left = new java.io.File(ResourceFolders.root(), ResourceFolders.LIBRARY)
+                            .listFiles((dir, name) -> name.startsWith(AresWitherQueenExample.PREFIX));
+                    ctx.log("left in global: " + (left == null ? "[]" : java.util.Arrays.toString(left)));
+                    return left == null || left.length == 0;
+                })
+                .check("her tags are declared, each with what it means", ctx -> {
+                    List<String> undeclared = new ArrayList<>();
+                    for (var entry : AresMoves.tagTable()) {
+                        GameplayTag tag = com.lowdragmc.entitystudio.core.tags.GameplayTags.lookup(entry.name());
+                        if (tag == null || tag.comment().isEmpty()) {
+                            undeclared.add(entry.name());
+                        }
+                    }
+                    var table = AssetLookup.findByRef(TagTableResource.INSTANCE, built(ctx).tagTableRef());
+                    ctx.log(AresMoves.tagTable().size() + " tags; undeclared " + undeclared + "; table "
+                            + (table == null ? "missing" : table.toTable().entries().size() + " rows"));
+                    return undeclared.isEmpty() && table != null
+                            && table.toTable().entries().size() == AresMoves.tagTable().size();
+                })
+                // ⚠️⚠️ The block turned right, snapped front and ended facing left, and the small laser went
+                // off to the right: the importer lifted her centre of mass's sway and turn out of these
+                // in-place clips, because it chose the root motion joint clip by clip and her Root stands
+                // still in them. One joint for the file now — and these carry nothing to lift
+                .check("her in-place moves take no travel and no turn from their pose", ctx -> {
+                    List<String> lifted = new ArrayList<>();
+                    for (String move : List.of(AresWitherQueenExample.BLOCK, "SmallLaser")) {
+                        Montage montage = AssetLookup.findByRef(MontageResource.INSTANCE, built(ctx).montages().get(move));
+                        if (montage == null) {
+                            lifted.add(move + ": no montage");
+                            continue;
+                        }
+                        for (var segment : montage.slotTrack(0).segments()) {
+                            var clip = AssetLookup.findByRef(ClipResource.INSTANCE, segment.clipName());
+                            if (clip == null || !clip.enableRootMotion()) {
+                                lifted.add(move + "/" + segment.clipName() + (clip == null ? " missing" : " does not hold the body"));
+                                continue;
+                            }
+                            // Root's constant channel still makes a track: it must carry nothing
+                            var motion = clip.rootMotion();
+                            if (motion == null) {
+                                continue;
+                            }
+                            float travel = motion.samplePosition(clip.duration(), new org.joml.Vector3f())
+                                    .distance(motion.samplePosition(0f, new org.joml.Vector3f()));
+                            float turn = motion.rotation() == null ? 0f
+                                    : Math.abs(motion.deltaYawBetween(0f, clip.duration(), false));
+                            if (!"Root".equals(motion.jointName()) || travel > 1e-3f || turn > 1e-3f) {
+                                lifted.add(move + "/" + segment.clipName() + " lifts " + travel + " and " + turn
+                                        + " rad from " + motion.jointName());
+                            }
+                        }
+                    }
+                    ctx.log("lifting or loose: " + lifted);
+                    return lifted.isEmpty();
                 })
                 .check("the set grants every one, and only the block from a key", ctx -> {
                     AbilitySetDef set = AssetPickers.find(ESAssetKinds.ABILITY_SET, built(ctx).abilitySetRef());
@@ -214,7 +316,104 @@ public class AresWitherQueenScenario implements UIScenario {
         interruptions(s);
         block(s);
         walkOutOfTheRecovery(s);
+        menus(s);
+        pausing(s);
         toggledSprint(s);
+
+        // ⚠️⚠️ Leave the client as it was found: the scenarios after this one in the same run start from
+        // it. Without this she stayed mounted, far out, under her own camera — and every world scenario
+        // after her timed out waiting for things that never reached a client left like that
+        s.teardown("close any menu", ctx -> ctx.mc().setScreen(null));
+        s.teardown("give the keyboard back", ctx -> release(ctx));
+        s.teardown("sprint off toggle", ctx -> ctx.mc().options.toggleSprint().set(false));
+        s.teardown("back to first person", ctx -> ctx.mc().options.setCameraType(CameraType.FIRST_PERSON));
+        s.teardownServer("take her off", sc -> sc.server().getCommands().performPrefixedCommand(
+                sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                "es unmount @s " + MOUNT));
+    }
+
+    // ---- menus and the pause ----
+
+    /**
+     * ⚠️⚠️ <b>A click in a menu is the menu's.</b> The GLFW callbacks fire for a click on a menu button
+     * exactly as for a click in the world, and every one used to reach the attack: skills went off from
+     * the pause menu and the editor, and the click that closed a menu — still down as it closed — was a
+     * tap once it came up. Posted as the device posts them, press and release: in a headless run the
+     * button's level never goes down, so the edges are all a tap has, and all it needs
+     * ({@code TapTrigger}: a release it did not see held is a tap).
+     */
+    private static void menus(ScenarioBuilder s) {
+        s.group("the same click in the world is an attack — the control for the two below", g -> {
+            startRecording(g);
+            g.step("click", ctx -> click(GLFW.GLFW_MOUSE_BUTTON_LEFT));
+            watch(g, "the first stage plays", ctx -> started(ctx, "Light1"));
+            settle(g);
+            g.check("the first attack, on both sides", ctx -> started(ctx, List.of("Light1")));
+        });
+        s.group("clicks and keys in a menu start nothing", g -> {
+            startRecording(g);
+            g.step("open the pause menu", ctx -> ctx.mc().setScreen(new PauseScreen(true)));
+            g.step("click, and tap the skill and the dodge keys, in it", ctx -> {
+                click(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+                key(GLFW.GLFW_KEY_G);
+                key(GLFW.GLFW_KEY_LEFT_ALT);
+            });
+            g.settleMs(600);
+            g.check("nothing started, nothing waiting", ctx -> ctx.<Recorder>get(CLIENT).starts.isEmpty()
+                    && !hasTag(ctx, AresMoves.ACTING));
+            g.step("close it", ctx -> ctx.mc().setScreen(null));
+        });
+        s.group("nor does the click that closes a menu", g -> {
+            startRecording(g);
+            g.step("open a menu", ctx -> ctx.mc().setScreen(new ChatScreen("")));
+            g.step("press in it", ctx -> NeoForge.EVENT_BUS.post(
+                    new InputEvent.MouseButton.Pre(GLFW.GLFW_MOUSE_BUTTON_LEFT, GLFW.GLFW_PRESS, 0)));
+            g.step("which closes it, the button still down", ctx -> ctx.mc().setScreen(null));
+            g.step("and it comes up in the world", ctx -> NeoForge.EVENT_BUS.post(
+                    new InputEvent.MouseButton.Pre(GLFW.GLFW_MOUSE_BUTTON_LEFT, GLFW.GLFW_RELEASE, 0)));
+            g.settleMs(600);
+            g.check("no attack", ctx -> ctx.<Recorder>get(CLIENT).starts.isEmpty() && !hasTag(ctx, AresMoves.ACTING));
+        });
+    }
+
+    /**
+     * ⚠️⚠️ <b>Paused, she stands still — and finishes the move on her feet.</b> The world's trees used
+     * to advance on real time under the pause menu while the mover and the server stood still: the
+     * montage played on, its windows closed, the abilities waiting on them went on, and the body was
+     * left wherever the frozen half had put it — in the air, for a move that rises.
+     */
+    private static void pausing(ScenarioBuilder s) {
+        s.group("the pause menu freezes her mid-move, and she lands after it", g -> {
+            startRecording(g);
+            tap(g, "tap G", SKILL);
+            watch(g, "skill A, in the air", ctx -> position(ctx, "SkillA") > 1f);
+            g.step("pause", ctx -> ctx.mc().setScreen(new PauseScreen(true)));
+            g.timeoutMs(5_000).waitUntil("the game is paused", ctx -> ctx.mc().isPaused());
+            g.step("note where the move is", ctx -> ctx.put(PAUSED_AT, position(ctx, "SkillA")));
+            g.settleMs(1000);
+            g.check("a second later it has not moved on", ctx -> {
+                float then = ctx.get(PAUSED_AT);
+                float now = position(ctx, "SkillA");
+                ctx.log("skill A at " + then + " when paused, " + now + " a second later");
+                return then > 0f && Math.abs(now - then) < 0.01f;
+            });
+            g.step("unpause", ctx -> ctx.mc().setScreen(null));
+            settle(g, 15_000);
+            g.check("the skill played out, once, on both sides", ctx -> started(ctx, List.of("SkillA")));
+            g.check("and she is on her feet again", ctx -> onFoot(ctx));
+        });
+    }
+
+    /** A left click as GLFW reports one: down and up, through the event the game hears it by. */
+    private static void click(int button) {
+        NeoForge.EVENT_BUS.post(new InputEvent.MouseButton.Pre(button, GLFW.GLFW_PRESS, 0));
+        NeoForge.EVENT_BUS.post(new InputEvent.MouseButton.Pre(button, GLFW.GLFW_RELEASE, 0));
+    }
+
+    /** A key tapped, likewise. */
+    private static void key(int key) {
+        NeoForge.EVENT_BUS.post(new InputEvent.Key(key, 0, GLFW.GLFW_PRESS, 0));
+        NeoForge.EVENT_BUS.post(new InputEvent.Key(key, 0, GLFW.GLFW_RELEASE, 0));
     }
 
     // ---- locomotion ----

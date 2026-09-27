@@ -46,7 +46,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writeAsset;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
@@ -122,22 +121,25 @@ public final class AresWitherQueenInput {
     private record Mapping(String action, InputTrigger trigger, @Nullable String chord) {
     }
 
-    public static Built build(String prefix) {
+    /** Writes her actions, context and script into {@code folder} — see {@code AresWitherQueenExample.install}. */
+    public static Built build(String prefix, String folder) {
         // the rows, by the event each sends — the action is named after it
         Map<String, String> actions = new LinkedHashMap<>();
         for (String event : AresMoves.events()) {
             if (!event.equals(AresMoves.DODGE)) {
-                actions.put(event, action(prefix + actionName(event)));
+                actions.put(event, action(folder, prefix + actionName(event)));
             }
         }
-        String sprinting = action(prefix + "SprintModifier");
-        String crouching = action(prefix + "CrouchModifier");
-        String dodge = action(prefix + "Dodge");
-        String block = action(prefix + "Block");
+        String sprinting = action(folder, prefix + "SprintModifier");
+        String crouching = action(folder, prefix + "CrouchModifier");
+        String dodge = action(folder, prefix + "Dodge");
+        String block = action(folder, prefix + "Block");
 
         InputContextDef context = controls(actions, sprinting, crouching, dodge, block);
-        String contextRef = writeAsset(InputContextResource.INSTANCE, prefix + "Controls", context);
-        String scriptRef = writeAsset(ScriptResource.INSTANCE, prefix + "Input", script(actions, dodge, block));
+        String contextRef = AresWitherQueenExample.write(InputContextResource.INSTANCE, folder, prefix + "Controls",
+                context);
+        String scriptRef = AresWitherQueenExample.write(ScriptResource.INSTANCE, folder, prefix + "Input",
+                script(actions, dodge, block));
         return new Built(contextRef, scriptRef, actions, sprinting, crouching, dodge, block);
     }
 
@@ -151,8 +153,9 @@ public final class AresWitherQueenInput {
         return name.toString();
     }
 
-    private static String action(String name) {
-        return writeAsset(InputActionResource.INSTANCE, name, new InputActionDef().valueType(InputValueType.BOOL));
+    private static String action(String folder, String name) {
+        return AresWitherQueenExample.write(InputActionResource.INSTANCE, folder, name,
+                new InputActionDef().valueType(InputValueType.BOOL));
     }
 
     // ---- the context ----

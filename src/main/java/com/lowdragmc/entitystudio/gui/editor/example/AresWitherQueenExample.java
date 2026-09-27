@@ -46,9 +46,14 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AbilityResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AbilitySetResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.TagTableResource;
+import com.lowdragmc.entitystudio.gui.editor.tags.TagTableDocument;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagTable;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.asset.AbilityCodec;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
@@ -245,13 +250,15 @@ public final class AresWitherQueenExample {
     /** The block's: the dodge's, with no window of its own to open. */
     static final Turn BLOCK_TURN = new Turn(AresMoves.FIRM_COMMITTED, AresMoves.REACTION_WAITING, null);
 
-    /** What {@link #install} wrote. */
+    /** What {@link #install} wrote, and the folder of the library it wrote it into. */
     public record Installed(ResourceLocation prefabRef,
+                            String folder,
                             String blueprintRef,
                             String walkSpaceRef,
                             Map<String, String> montages,
                             Map<String, String> abilities,
                             String abilitySetRef,
+                            String tagTableRef,
                             AresWitherQueenInput.Built input) {
     }
 
@@ -260,7 +267,12 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * Builds the whole character on {@code sourceName} and writes it into the project.
+     * Builds the whole character on {@code sourceName} and writes it into the project — every asset
+     * of hers into a folder of the library's named after the prefab, with a provider on it for each
+     * type ({@link ResourceFolders#folder}), so the resource panels list her apart from everything else.
+     *
+     * <p>⚠️ Her source model's entry stays where it is: it is the file's, not hers, and anything else
+     * made on that model points at it where it is.
      *
      * @throws IllegalStateException when the source is not in the library or lacks a clip this needs —
      *                               every one is load-bearing
@@ -270,46 +282,73 @@ public final class AresWitherQueenExample {
         SourceModel source = registered.model();
         String sourceRef = registered.ref();
         WitheredExample.Clips clips = new WitheredExample.Clips(source.uuid());
+        String folder = prefabName;
 
-        String walkRef = CharacterExample.writeBlendSpace(walkSpace(prefix, clips), prefix + WALK);
+        String walkRef = write(BlendSpaceResource.INSTANCE, folder, prefix + WALK, walkSpace(prefix, clips));
         AnimationBlueprint blueprint = buildBlueprint(sourceRef, walkRef, clips);
-        String blueprintRef = writeAsset(AnimationBlueprintResource.INSTANCE, prefix + MACHINE,
+        String blueprintRef = write(AnimationBlueprintResource.INSTANCE, folder, prefix + MACHINE,
                 AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint));
 
         Map<String, String> montages = new LinkedHashMap<>();
         Map<String, String> abilities = new LinkedHashMap<>();
         List<AbilitySetDef.Entry> rows = new ArrayList<>();
         for (AresMoves.Move move : AresMoves.MOVES) {
-            String montage = writeMoveMontage(prefix, move, clips);
+            String montage = writeMoveMontage(prefix, folder, move, clips);
             montages.put(move.name(), montage);
-            String ability = writeAbility(prefix + move.name(),
+            String ability = writeAbility(folder, prefix + move.name(),
                     moveGraph(montage, moveTurn(move), move.committedTag(), move.flies(), false),
                     moveSettings(move));
             abilities.put(move.name(), ability);
             rows.add(new AbilitySetDef.Entry(ability, AbilitySpec.NO_INPUT));
         }
 
-        String dodgeMontage = writeDodgeMontage(prefix, clips);
+        String dodgeMontage = writeDodgeMontage(prefix, folder, clips);
         montages.put(DODGE, dodgeMontage);
-        String dodge = writeAbility(prefix + DODGE,
+        String dodge = writeAbility(folder, prefix + DODGE,
                 moveGraph(dodgeMontage, DODGE_TURN, AresMoves.DODGE_TRAVEL, false, true),
                 dodgeSettings());
         abilities.put(DODGE, dodge);
         rows.add(new AbilitySetDef.Entry(dodge, AbilitySpec.NO_INPUT));
 
-        String blockMontage = writeBlockMontage(prefix, clips);
+        String blockMontage = writeBlockMontage(prefix, folder, clips);
         montages.put(BLOCK, blockMontage);
-        String block = writeAbility(prefix + BLOCK, blockGraph(blockMontage), blockSettings());
+        String block = writeAbility(folder, prefix + BLOCK, blockGraph(blockMontage), blockSettings());
         abilities.put(BLOCK, block);
         rows.add(new AbilitySetDef.Entry(block, AresMoves.BLOCK_INPUT));
 
-        String setRef = writeAsset(AbilitySetResource.INSTANCE, prefix + "Moves",
+        String setRef = write(AbilitySetResource.INSTANCE, folder, prefix + "Moves",
                 AbilitySetDocument.of(new AbilitySetDef("", rows)));
-        AresWitherQueenInput.Built input = AresWitherQueenInput.build(prefix);
+        AresWitherQueenInput.Built input = AresWitherQueenInput.build(prefix, folder);
+
+        // her vocabulary, declared: what the tag pickers offer and the Tags panel lists, with what each
+        // one means. Applied here as well, so the names are known before the library lists the file
+        GameplayTagTable tags = new GameplayTagTable(AresMoves.tagTable(), List.of());
+        String tagsRef = write(TagTableResource.INSTANCE, folder, prefix + "Tags", TagTableDocument.of(tags));
+        tags.applyTo("example:" + prefabName);
 
         ESObject root = buildPrefab(prefabName, source, blueprintRef, setRef, input);
         ResourceLocation prefabRef = CharacterExample.writePrefab(prefabName, root);
-        return new Installed(prefabRef, blueprintRef, walkRef, montages, abilities, setRef, input);
+        // the folders' listings are read once and kept: a library that has just been written under them
+        // is re-read by whoever asks next
+        AssetLookup.invalidate();
+        return new Installed(prefabRef, folder, blueprintRef, walkRef, montages, abilities, setRef, tagsRef, input);
+    }
+
+    /**
+     * Writes one of her assets into her folder — and takes out of the library's own folder the copy
+     * an earlier version of this example left there under the same name, so the library does not list
+     * her twice. Exactly that name: nothing else in {@code global} is touched.
+     */
+    static <T> String write(com.lowdragmc.lowdraglib2.editor.resource.Resource<T> resource, String folder,
+                            String name, T value) {
+        var library = ResourceFolders.library(resource);
+        if (library != null) {
+            var left = library.createSubPath(name);
+            if (library.hasResource(left)) {
+                library.removeResource(left);
+            }
+        }
+        return CharacterExample.writeAsset(ResourceFolders.folder(resource, folder), name, value);
     }
 
     // ---- the source ----
@@ -666,8 +705,9 @@ public final class AresWitherQueenExample {
      * <b>One move, one clip, two windows</b> — see {@link AresMoves} for what the windows mean and where
      * their times come from.
      */
-    private static String writeMoveMontage(String prefix, AresMoves.Move move, WitheredExample.Clips clips) {
-        String ref = rooted(prefix + move.name() + "Clip", clips.require(move.clip(), move.name()));
+    private static String writeMoveMontage(String prefix, String folder, AresMoves.Move move,
+                                           WitheredExample.Clips clips) {
+        String ref = rooted(folder, prefix + move.name() + "Clip", clips.require(move.clip(), move.name()));
         float duration = WitheredExample.durationOf(ref);
         List<NotifyEvent> notifies = new ArrayList<>();
         notifies.add(tagWindow(0f, Math.min(move.committedUntil(), duration), move.committedTag(),
@@ -683,21 +723,21 @@ public final class AresWitherQueenExample {
                 new MontageBlend(move.blendIn(), AlphaBlendOption.LINEAR, ""),
                 new MontageBlend(MOVE_BLEND_OUT, AlphaBlendOption.CUBIC, ""),
                 -1f, true, "", 0, numbered(notifies));
-        return writeAsset(MontageResource.INSTANCE, prefix + move.name(), montage);
+        return write(MontageResource.INSTANCE, folder, prefix + move.name(), montage);
     }
 
     /**
      * Four sections, one per direction, in {@link AresMoves#DODGE_SECTIONS}'s order; each committed
      * until its travel is spent, so the rest — the body standing back up — can be walked out of.
      */
-    private static String writeDodgeMontage(String prefix, WitheredExample.Clips clips) {
+    private static String writeDodgeMontage(String prefix, String folder, WitheredExample.Clips clips) {
         List<MontageSegment> segments = new ArrayList<>();
         List<MontageSection> sections = new ArrayList<>();
         List<NotifyEvent> notifies = new ArrayList<>();
         float at = 0f;
         for (int i = 0; i < AresMoves.DODGE_SECTIONS.size(); i++) {
             String section = AresMoves.DODGE_SECTIONS.get(i);
-            String ref = rooted(prefix + DODGE + section,
+            String ref = rooted(folder, prefix + DODGE + section,
                     clips.require(AresMoves.DODGE_CLIPS.get(i), DODGE + section));
             float duration = WitheredExample.durationOf(ref);
             segments.add(new MontageSegment(ref, at, duration));
@@ -712,17 +752,17 @@ public final class AresWitherQueenExample {
                 new MontageBlend(DODGE_BLEND_IN, AlphaBlendOption.LINEAR, ""),
                 new MontageBlend(DODGE_BLEND_OUT, AlphaBlendOption.LINEAR, ""),
                 -1f, true, "", 0, numbered(notifies));
-        return writeAsset(MontageResource.INSTANCE, prefix + DODGE, montage);
+        return write(MontageResource.INSTANCE, folder, prefix + DODGE, montage);
     }
 
     /**
      * <b>Start, a loop that links to itself, and an end</b> — Unreal's way of holding a montage for
      * as long as something lasts. Releasing the key jumps to the end, which then plays out.
      */
-    private static String writeBlockMontage(String prefix, WitheredExample.Clips clips) {
-        String start = rooted(prefix + BLOCK + "Start", clips.require("block_start", BLOCK + " start"));
-        String loop = rooted(prefix + BLOCK + "Loop", clips.require("block_loop", BLOCK + " loop"));
-        String end = rooted(prefix + BLOCK + "End", clips.require("block_end", BLOCK + " end"));
+    private static String writeBlockMontage(String prefix, String folder, WitheredExample.Clips clips) {
+        String start = rooted(folder, prefix + BLOCK + "Start", clips.require("block_start", BLOCK + " start"));
+        String loop = rooted(folder, prefix + BLOCK + "Loop", clips.require("block_loop", BLOCK + " loop"));
+        String end = rooted(folder, prefix + BLOCK + "End", clips.require("block_end", BLOCK + " end"));
         float startLength = WitheredExample.durationOf(start);
         float loopLength = WitheredExample.durationOf(loop);
         float endLength = WitheredExample.durationOf(end);
@@ -741,7 +781,7 @@ public final class AresWitherQueenExample {
                 new MontageBlend(BLOCK_BLEND, AlphaBlendOption.LINEAR, ""),
                 new MontageBlend(BLOCK_BLEND, AlphaBlendOption.LINEAR, ""),
                 -1f, true, "", 0, numbered(notifies));
-        return writeAsset(MontageResource.INSTANCE, prefix + BLOCK, montage);
+        return write(MontageResource.INSTANCE, folder, prefix + BLOCK, montage);
     }
 
     /**
@@ -752,12 +792,12 @@ public final class AresWitherQueenExample {
      * and a stance that goes nowhere — the block, the small laser — holds it where it stands against the
      * keys, as Unreal's root-motion montage of an in-place sequence does.
      */
-    private static String rooted(String assetName, String ref) {
+    private static String rooted(String folder, String assetName, String ref) {
         Clip clip = AssetLookup.findByRef(ClipResource.INSTANCE, ref);
         if (clip == null || clip.enableRootMotion()) {
             return ref;
         }
-        return writeAsset(ClipResource.INSTANCE, assetName, clip.withRootMotionEnabled(true));
+        return write(ClipResource.INSTANCE, folder, assetName, clip.withRootMotionEnabled(true));
     }
 
     private static NotifyEvent tagWindow(float start, float length, String tag, int track) {
@@ -775,9 +815,9 @@ public final class AresWitherQueenExample {
 
     // ---- the abilities ----
 
-    private static String writeAbility(String name, CompoundTag graph, AbilitySettings settings) {
+    private static String writeAbility(String folder, String name, CompoundTag graph, AbilitySettings settings) {
         // ⚠️ Through AbilityCodec: an es_ability's payload wraps its graph so the gates sit beside it
-        return writeAsset(AbilityResource.INSTANCE, name, AbilityCodec.write(AbilityDef.of("", graph, settings)));
+        return write(AbilityResource.INSTANCE, folder, name, AbilityCodec.write(AbilityDef.of("", graph, settings)));
     }
 
     /**

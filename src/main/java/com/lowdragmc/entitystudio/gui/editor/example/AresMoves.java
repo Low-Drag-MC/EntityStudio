@@ -338,6 +338,60 @@ public final class AresMoves {
     /** The block's input id — the one grant in the set a key drives directly, because it has to hear the key go up. */
     public static final int BLOCK_INPUT = 1;
 
+    /**
+     * <b>Every tag above, declared</b> — what the example writes as its tag table, so the editor's tag
+     * pickers and the Tags panel list them with what each one means, as Unreal's project tag list does.
+     * A tag used without being declared still works (it is made the first time it is named), and that
+     * is exactly how these were invisible in the editor.
+     */
+    public static List<com.lowdragmc.entitystudio.core.tags.GameplayTagTable.Entry> tagTable() {
+        List<com.lowdragmc.entitystudio.core.tags.GameplayTagTable.Entry> rows = new ArrayList<>();
+        java.util.function.BiConsumer<String, String> row = (name, comment) ->
+                rows.add(new com.lowdragmc.entitystudio.core.tags.GameplayTagTable.Entry(name, comment));
+
+        row.accept(ATTACK_TAP, "The attack key, tapped");
+        row.accept(ATTACK_HOLD, "The attack key, held past the hold threshold");
+        row.accept(SPRINT_ATTACK_TAP, "The attack key tapped with the sprint modifier held");
+        row.accept(SPRINT_ATTACK_HOLD, "The attack key held with the sprint modifier held");
+        row.accept(CROUCH_ATTACK_TAP, "The attack key tapped with the crouch modifier held");
+        row.accept(CROUCH_ATTACK_HOLD, "The attack key held with the crouch modifier held");
+        row.accept(SKILL_TAP, "The skill key, tapped");
+        row.accept(SPRINT_SKILL_TAP, "The skill key tapped with the sprint modifier held");
+        row.accept(CROUCH_SKILL_TAP, "The skill key tapped with the crouch modifier held");
+        row.accept(SKILL_HOLD, "The skill key, held past the hold threshold");
+        row.accept(DODGE, "The dodge; its magnitude is the way: 0 forward, 1 back, 2 left, 3 right");
+        row.accept(MOVE, "The player asks to move, every frame the move keys are held");
+
+        row.accept(ACTING, "A move, the dodge or the block is running, waiting or playing");
+        row.accept(QUEUED, "A move waits its turn; every other move is refused while it does");
+        row.accept(FLYING, "A move that leaves the ground is running; the last one to end lands her");
+        row.accept(COMMITTED, "Something is in the part nothing may cut into; moves wait for all of it");
+        row.accept(ATTACK_COMMITTED, "An attack-key move's committed part: the dodge and the block cut it");
+        row.accept(FIRM_COMMITTED, "What the dodge and the block wait for instead of cutting");
+        row.accept(SKILL_COMMITTED, "A skill's committed part");
+        row.accept(DODGE_COMMITTED, "The dodge's committed part, or its start");
+        row.accept(DODGE_TRAVEL, "The dodge's committed window: the stretch its travel is spent over");
+        row.accept(REACTION_WAITING, "A dodge or a block waits behind a skill; a move goes after it");
+        row.accept(Kind.ATTACK.startingTag(), "An attack is played and its committed window has not opened yet");
+        row.accept(Kind.SKILL.startingTag(), "A skill is played and its committed window has not opened yet");
+        row.accept(startingTag(DODGE_COMMITTED), "The dodge is played and its committed window has not opened yet");
+        row.accept(CHAIN_1, "The first stage just played: a tap now is the second");
+        row.accept(CHAIN_2, "The second stage, or a heavy that continues the chain, just played: a tap now is the third");
+        row.accept(CHAIN_3, "The third stage just played: a tap now is Normal A's last blow, a hold Normal B's");
+        row.accept(BLOCKING, "The block is up");
+        row.accept(PARRY, "The opening of the block: a blow landing now would be parried");
+
+        row.accept(ATTACK_ABILITY, "Every attack-key move");
+        row.accept(SKILL_ABILITY, "Every skill-key move");
+        row.accept(DODGE_ABILITY, "The dodge");
+        row.accept(BLOCK_ABILITY, "The block");
+        for (Move move : MOVES) {
+            row.accept(move.committedTag(), move.name() + " (" + move.clip() + ") is committed");
+            row.accept(move.abilityTag(), move.name() + " (" + move.clip() + ")");
+        }
+        return rows;
+    }
+
     /** Every event the input context can send, for the scenario that presses them. */
     public static List<String> events() {
         List<String> events = new ArrayList<>();
