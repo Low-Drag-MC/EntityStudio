@@ -1613,6 +1613,11 @@ public class AbilityGameTest {
      * ability that ended would sweep the wait up before anything could be observed about it.
      */
     private static CompoundTag waitTagGraph(boolean added) {
+        return waitTagGraph(added, false);
+    }
+
+    /** The same, told whether to stop after its first answer. */
+    private static CompoundTag waitTagGraph(boolean added, boolean onlyOnce) {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
@@ -1620,6 +1625,9 @@ public class AbilityGameTest {
                 ? addNode(model, EsAbilityTaskNodes.WaitTagAdded.class, new Vector2f(200, 0))
                 : addNode(model, EsAbilityTaskNodes.WaitTagRemoved.class, new Vector2f(200, 0));
         setInputConstant(wait, "tag", WAITED_TAG);
+        if (onlyOnce) {
+            setInputConstant(wait, "onlyTriggerOnce", true);
+        }
         wire(model, activate, "next", wait, "trigger");
         NodeModel mark = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(400, 0));
         setInputConstant(mark, EsEffectNodes.EFFECT_PIN, EVENT_MARK_REF);
@@ -1721,6 +1729,41 @@ public class AbilityGameTest {
 
         assertTrue(helper, "it activates", f.system.tryActivateAbility(handle));
         assertEq(helper, "and went straight through the wait", 1f, resumes(f), EPS);
+
+        // ⚠️ and is still listening, as Unreal's Activate stays after it broadcasts
+        f.system.removeLooseTag(GameplayTag.of(WAITED_TAG));
+        f.system.addLooseTag(GameplayTag.of(WAITED_TAG));
+        ticks(f.pig, 2);
+        assertEq(helper, "the tag arriving again answers again", 2f, resumes(f), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>A tag task keeps answering until the ability ends</b> — Unreal's default
+     * ({@code OnlyTriggerOnce = false}) — <b>and answers once when told to</b>.
+     *
+     * <p>On the removal half, so both nodes' reading of the pin is covered: the added half's default is
+     * the test above.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aTagTaskToldOnlyOnceAnswersOnce(GameTestHelper helper) {
+        Fixture f = fixtureWith(helper, waitTagGraph(false, true));
+        ticks(f.pig, 2);
+        f.system.addLooseTag(GameplayTag.of(WAITED_TAG));
+        int handle = f.system.grantAbility(f.ability, 1);
+        assertTrue(helper, "it activates", f.system.tryActivateAbility(handle));
+        int listening = f.system.tagListenerCount();
+
+        f.system.removeLooseTag(GameplayTag.of(WAITED_TAG));
+        ticks(f.pig, 2);
+        assertEq(helper, "the tag leaving answers", 1f, resumes(f), EPS);
+        assertEq(helper, "and the wait let its listener go", listening - 1f, f.system.tagListenerCount(), EPS);
+
+        f.system.addLooseTag(GameplayTag.of(WAITED_TAG));
+        f.system.removeLooseTag(GameplayTag.of(WAITED_TAG));
+        ticks(f.pig, 2);
+        assertEq(helper, "so leaving again answers nothing", 1f, resumes(f), EPS);
         helper.succeed();
     }
 

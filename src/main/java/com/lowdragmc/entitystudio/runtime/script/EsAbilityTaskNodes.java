@@ -87,10 +87,19 @@ public final class EsAbilityTaskNodes {
     /**
      * <b>Waits until a tag is on the body</b> — Unreal's {@code UAbilityTask_WaitGameplayTagAdded}.
      *
-     * <p>⚠️ Fires immediately when the tag is <b>already</b> there, which is Unreal's
-     * {@code bTriggerOnce}/{@code OnlyTriggerOnce} behaviour for this task and the thing an author
-     * means by "wait until stunned" — not "wait until it is applied again". A task that waited for
-     * a change would hang for ever on a body that was already in the state being asked about.
+     * <p>⚠️ Fires immediately when the tag is <b>already</b> there, as Unreal's {@code Activate} does,
+     * and the thing an author means by "wait until stunned" — not "wait until it is applied again". A
+     * task that waited for a change would hang for ever on a body that was already in the state being
+     * asked about.
+     *
+     * <p>⚠️ And then <b>keeps listening</b> unless {@code onlyTriggerOnce}: every later arrival fires
+     * {@code added} again until the ability ends. Unreal's default ({@code OnlyTriggerOnce = false},
+     * {@code AbilityTask_WaitGameplayTag.h:27}), as {@link WaitGameplayEvent}'s is. It used to stop
+     * after the first answer with no way to say otherwise — and "go on only once the tag is really
+     * gone" needs a wait that is still there when a second waiter's move has put the tag back.
+     *
+     * <p>The tag is matched as Unreal matches it ({@code HasMatchingGameplayTag}): waiting on
+     * {@code state.stunned} is answered by {@code state.stunned.heavy}.
      */
     @NodeAttribute(name = "es_task_wait_tag_added", group = GROUP, graphTypes = EsAbilityGraph.class)
     public static class WaitTagAdded extends AnnotatedNode {
@@ -98,6 +107,9 @@ public final class EsAbilityTaskNodes {
 
         @ExecInputPort
         public ExecutionFlow trigger;
+        /** Stop after the first answer — Unreal's {@code OnlyTriggerOnce}, off as Unreal's is. */
+        @InputPort
+        public boolean onlyTriggerOnce = false;
         @ExecOutputPort
         public ExecutionFlow added;
 
@@ -123,7 +135,13 @@ public final class EsAbilityTaskNodes {
     /**
      * <b>Waits until a tag leaves the body</b> — Unreal's
      * {@code UAbilityTask_WaitGameplayTagRemoved}. Fires immediately when it is not there already,
-     * for the reason {@link WaitTagAdded} gives.
+     * and keeps listening unless {@code onlyTriggerOnce}, for the reasons {@link WaitTagAdded} gives.
+     *
+     * <p>⚠️ An answer can be <b>stale</b>, as Unreal's can: one removal tells every waiter in turn with
+     * the count it had when it happened ({@code GatherTagChangeDelegates} captures it,
+     * {@code GameplayEffectTypes.cpp:875}), so a waiter told after another waiter has put the tag back
+     * is still told it is gone. A graph that must not act on that asks {@code Has Tag} again behind
+     * the pin — and a wait that keeps listening is still there for the removal that is real.
      */
     @NodeAttribute(name = "es_task_wait_tag_removed", group = GROUP, graphTypes = EsAbilityGraph.class)
     public static class WaitTagRemoved extends AnnotatedNode {
@@ -131,6 +149,9 @@ public final class EsAbilityTaskNodes {
 
         @ExecInputPort
         public ExecutionFlow trigger;
+        /** Stop after the first answer — Unreal's {@code OnlyTriggerOnce}, off as Unreal's is. */
+        @InputPort
+        public boolean onlyTriggerOnce = false;
         @ExecOutputPort
         public ExecutionFlow removed;
 
@@ -165,12 +186,18 @@ public final class EsAbilityTaskNodes {
             EsAbilityTasks.await(ctx, what, resumer -> null);   // says why, registers nothing
             return;
         }
-        // already in the state being waited for: answer now rather than never
+        Boolean onlyOnce = ctx.getInput("onlyTriggerOnce", Boolean.class, false);
+        boolean once = onlyOnce != null && onlyOnce;
+        // already in the state being waited for: answer now rather than never — and, unless once, go
+        // on listening, as Unreal's Activate does (AbilityTask_WaitGameplayTag.cpp:26-40). The flow is
+        // queued, so the listener below is in place before anything behind the pin runs
         if (system.hasTag(tag) == wantPresent) {
             ctx.flow(pin);
-            return;
+            if (once) {
+                return;
+            }
         }
-        EsAbilityTasks.await(ctx, what, resumer -> {
+        EsAbilityTasks.await(ctx, what, once, resumer -> {
             var registration = system.addTagListener(tag, EventType.NEW_OR_REMOVED,
                     (changed, newCount, oldCount) -> {
                         if ((newCount > 0) == wantPresent) {
