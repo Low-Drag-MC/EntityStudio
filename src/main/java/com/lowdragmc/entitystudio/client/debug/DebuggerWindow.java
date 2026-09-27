@@ -1,9 +1,12 @@
 package com.lowdragmc.entitystudio.client.debug;
 
-import com.lowdragmc.entitystudio.core.debug.AbilityDebugSnapshot;
 import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
-import com.lowdragmc.entitystudio.runtime.debug.AbilityDebugReceiver;
+import com.lowdragmc.entitystudio.runtime.debug.DebugCategories;
+import com.lowdragmc.entitystudio.runtime.debug.DebugCategory;
+import com.lowdragmc.entitystudio.runtime.debug.DebugLine;
+import com.lowdragmc.entitystudio.runtime.debug.DebugReading;
+import com.lowdragmc.entitystudio.runtime.debug.DebugReceiver;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.lowdraglib2.client.window.OsWindow;
 import com.lowdragmc.lowdraglib2.client.window.OsWindowManager;
@@ -37,20 +40,27 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
- * <b>The attribute debugger, in a window of its own.</b>
+ * <b>The debugger, in a window of its own.</b>
  *
  * <pre>
- * ┌──────────────────────────── Attribute Debugger ─── 🧲 ▣ ✕ ┐
- * │ Bodies        │ Details                                   │
- * │  ▸ Dev        │  Attributes                               │
- * │    Pig        │    es:max_health 25 (base 20)             │
- * │    Pig        │        add_base 5 ← GasDemoBuff           │
- * └───────────────┴───────────────────────────────────────────┘
+ * ┌──────────────────────── EntityStudio Debugger ──────────────── 👁 🧲 ▣ ✕ ┐
+ * │ Bodies     │ Ability System                │ Mover                        │
+ * │  ▸ Dev     │  Attributes                   │  Mode  es:walking            │
+ * │    Pig     │    es:max_health 25 (base 20) │  Motion                      │
+ * │    Pig     │        add_base 5 ← GasBuff   │    speed 4.32  max 4.32      │
+ * └────────────┴───────────────────────────────┴──────────────────────────────┘
  * </pre>
+ *
+ * <p>One pane per {@link DebugCategory}, grouped the way the {@code F3 + E} overlay groups them: the
+ * left-hand categories share the middle pane as tabs, the right-hand ones the right pane. A category
+ * a mod registers gets a pane here like the shipped ones, and says in it exactly what it says on the
+ * overlay — both surfaces draw {@link DebugCategory#describe}'s lines.
  *
  * <p>⚠️ <b>A second operating-system window</b> — {@link ModularUIWindow}. It can be dragged to
  * another monitor and pinned above the game, which is the whole reason to have it rather than a
@@ -74,17 +84,16 @@ import java.util.Set;
  * </ul>
  *
  * <p>⚠️ The panes are a {@link SplittableWindow}, the same one every document editor in this project
- * uses — so the split can be dragged, the two panes carry tabs, and it behaves like the rest of the
+ * uses — so the splits can be dragged, the panes carry tabs, and it behaves like the rest of the
  * application instead of like a thing bolted to the side of it.
  *
- * <p>⚠️ Everything shown is the <b>server's</b> reading and is read-only; see
- * {@link AbilityDebugSnapshot} for why it cannot be otherwise, and {@link AbilityDebugLines} for
- * what the lines say — shared with the {@code F3 + E} overlay so the two cannot disagree.
+ * <p>⚠️ Everything shown is the <b>server's</b> reading and is read-only; see {@link DebugCategory}
+ * for why it cannot be otherwise.
  */
 @OnlyIn(Dist.CLIENT)
-public final class AttributeDebuggerWindow extends ModularUIWindow {
+public final class DebuggerWindow extends ModularUIWindow {
 
-    private static final String TITLE = "Attribute Debugger";
+    private static final String TITLE = "EntityStudio Debugger";
     private static final int ROW_HEIGHT = 12;
     private static final int TITLE_BAR_HEIGHT = 16;
     /** So a second window does not land exactly on the first. */
@@ -100,13 +109,15 @@ public final class AttributeDebuggerWindow extends ModularUIWindow {
     private record Placement(int x, int y, int width, int height, boolean alwaysOnTop) {
     }
 
+    /** Wide enough by default for three panes, one of them a mover's. */
     private static Placement lastPlacement = new Placement(Integer.MIN_VALUE, Integer.MIN_VALUE,
-            600, 440, false);
+            880, 500, false);
 
     private final UIElement root;
     private final UIElement titleBar = new UIElement();
     private final UIElement bodyRows = new UIElement();
-    private final UIElement detailRows = new UIElement();
+    /** Each category's rows, in the order the categories were registered. */
+    private final Map<DebugCategory<?>, UIElement> categoryRows = new LinkedHashMap<>();
     /** Our own panes, so nothing can be docked in or dragged out of this window. */
     private final Set<View> panes = new HashSet<>();
 
@@ -116,12 +127,12 @@ public final class AttributeDebuggerWindow extends ModularUIWindow {
     private Toggle followToggle;
     /** What the body list was last built from, so it is only rebuilt when the answer changes. */
     private List<Integer> listedIds = List.of();
-    /** The reading the detail pane was last built from — rebuilt only when a new one arrives. */
+    /** The reading the category panes were last built from — rebuilt only when a new one arrives. */
     @Nullable
-    private AbilityDebugSnapshot shown;
-    /** Whether the detail pane has ever been built — see {@link #update}. */
+    private DebugReading shown;
+    /** Whether the category panes have ever been built — see {@link #update}. */
     private boolean built;
-    /** Which body it was built for. */
+    /** Which body they were built for. */
     private int builtFor;
 
     // ------------------------------------------------------------------------------------ opening
@@ -136,7 +147,7 @@ public final class AttributeDebuggerWindow extends ModularUIWindow {
             return false;
         }
         int offset = CASCADE_STEP * openDebuggers().size();
-        AttributeDebuggerWindow window = new AttributeDebuggerWindow();
+        DebuggerWindow window = new DebuggerWindow();
         Placement at = lastPlacement;
         if (!window.open(offsetBy(at.x(), offset), offsetBy(at.y(), offset),
                 Math.max(MIN_WIDTH, at.width()), Math.max(MIN_HEIGHT, at.height()), false)) {
@@ -151,11 +162,11 @@ public final class AttributeDebuggerWindow extends ModularUIWindow {
         return coordinate == Integer.MIN_VALUE ? coordinate : coordinate + offset;
     }
 
-    /** Every attribute debugger open right now, in the order they were opened. */
-    public static List<AttributeDebuggerWindow> openDebuggers() {
-        List<AttributeDebuggerWindow> windows = new ArrayList<>();
+    /** Every debugger open right now, in the order they were opened. */
+    public static List<DebuggerWindow> openDebuggers() {
+        List<DebuggerWindow> windows = new ArrayList<>();
         for (ModularUIWindow window : ModularUIWindow.openWindows()) {
-            if (window instanceof AttributeDebuggerWindow debugger) {
+            if (window instanceof DebuggerWindow debugger) {
                 windows.add(debugger);
             }
         }
@@ -192,11 +203,11 @@ public final class AttributeDebuggerWindow extends ModularUIWindow {
 
     // ------------------------------------------------------------------------------- construction
 
-    private AttributeDebuggerWindow() {
+    private DebuggerWindow() {
         this(new UIElement().layout(l -> l.widthPercent(100).heightPercent(100)));
     }
 
-    private AttributeDebuggerWindow(UIElement root) {
+    private DebuggerWindow(UIElement root) {
         super(ModularUI.of(UI.of(root, StylesheetManager.INSTANCE.getStylesheet(theme()))), TITLE);
         this.root = root;
         root.layout(l -> l.flexDirection(FlexDirection.COLUMN));
@@ -303,9 +314,10 @@ public final class AttributeDebuggerWindow extends ModularUIWindow {
     }
 
     /**
-     * The two panes, as a {@link SplittableWindow} — the same thing every document editor here uses.
+     * The panes, as a {@link SplittableWindow} — the same thing every document editor here uses: the
+     * body list, then the left-hand categories, then the right-hand ones.
      *
-     * <p>⚠️ A hand-rolled row of two elements is what the first version had, and it is not the same
+     * <p>⚠️ A hand-rolled row of elements is what the first version had, and it is not the same
      * thing: the split cannot be dragged, the panes have no tabs, and it looks nothing like the
      * editor a moment ago.
      */
@@ -315,10 +327,10 @@ public final class AttributeDebuggerWindow extends ModularUIWindow {
             l.widthPercent(100);
             l.flex(1);
         });
-        // nothing from anywhere else may be docked in here, and these two may not leave
+        // nothing from anywhere else may be docked in here, and these may not leave
         windows.setViewFilter(panes::contains);
         var columns = windows
-                .splitStyle(style -> style.percentage(32).minPercentage(15).maxPercentage(70))
+                .splitStyle(style -> style.percentage(22).minPercentage(10).maxPercentage(60))
                 .splitNew(YogaEdge.LEFT);
 
         ScrollerView bodies = new ScrollerView();
@@ -327,13 +339,34 @@ public final class AttributeDebuggerWindow extends ModularUIWindow {
         bodies.addScrollViewChild(bodyRows);
         dock(columns.getFirst().setImmortal(true), pane("es.debugger.bodies", Icons.FILE, bodies));
 
-        ScrollerView details = new ScrollerView();
-        details.layout(l -> l.widthPercent(100).heightPercent(100));
-        detailRows.layout(l -> l.flexDirection(FlexDirection.COLUMN));
-        details.addScrollViewChild(detailRows);
-        dock(columns.getSecond().setImmortal(true), pane("es.debugger.details", Icons.SETTINGS, details));
-
+        List<DebugCategory<?>> left = DebugCategories.on(DebugCategory.Side.LEFT);
+        List<DebugCategory<?>> right = DebugCategories.on(DebugCategory.Side.RIGHT);
+        SplittableWindow leftPanes = columns.getSecond().setImmortal(true);
+        SplittableWindow rightPanes = leftPanes;
+        if (!left.isEmpty() && !right.isEmpty()) {
+            var sides = leftPanes
+                    .splitStyle(style -> style.percentage(50).minPercentage(15).maxPercentage(85))
+                    .splitNew(YogaEdge.LEFT);
+            leftPanes = sides.getFirst().setImmortal(true);
+            rightPanes = sides.getSecond().setImmortal(true);
+        }
+        for (DebugCategory<?> category : left) {
+            dock(leftPanes, categoryPane(category));
+        }
+        for (DebugCategory<?> category : right) {
+            dock(rightPanes, categoryPane(category));
+        }
         return windows;
+    }
+
+    private View categoryPane(DebugCategory<?> category) {
+        ScrollerView scroller = new ScrollerView();
+        scroller.layout(l -> l.widthPercent(100).heightPercent(100));
+        UIElement rows = new UIElement();
+        rows.layout(l -> l.flexDirection(FlexDirection.COLUMN));
+        scroller.addScrollViewChild(rows);
+        categoryRows.put(category, rows);
+        return pane(category.titleKey(), Icons.INFORMATION, scroller);
     }
 
     private static View pane(String name, com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture icon,
@@ -390,13 +423,13 @@ public final class AttributeDebuggerWindow extends ModularUIWindow {
         if (watching != 0) {
             // ⚠️ Re-declared every tick. A window that stopped saying so is a window that has closed
             // or gone away, and the subscription expiring on its own is what makes that need no
-            // bookkeeping — see AbilityDebugReceiver.
-            AbilityDebugReceiver.want(watching);
+            // bookkeeping — see DebugReceiver.
+            DebugReceiver.want(watching);
         }
-        AbilityDebugSnapshot reading = watching == 0 ? null : AbilityDebugReceiver.latest(watching);
+        DebugReading reading = watching == 0 ? null : DebugReceiver.latest(watching);
         // ⚠️⚠️ `built` is not belt and braces. Without it the first update does nothing whenever the
-        // first reading has not arrived — `null != null` is false — so the pane stays empty until
-        // one does, and if the body has no ability system at all it stays empty for ever.
+        // first reading has not arrived — `null != null` is false — so the panes stay empty until
+        // one does, and if the body is never read at all they stay empty for ever.
         //
         // ⚠️ And the watched id, not just the reading: switching between two bodies neither of which
         // has a reading yet is a real change and compares equal on the reading alone.
@@ -404,7 +437,7 @@ public final class AttributeDebuggerWindow extends ModularUIWindow {
             built = true;
             shown = reading;
             builtFor = watching;
-            rebuildDetail(minecraft, watching, reading);
+            rebuildCategories(minecraft, watching, reading);
         }
     }
 
@@ -413,7 +446,7 @@ public final class AttributeDebuggerWindow extends ModularUIWindow {
         if (!followCrosshair) {
             return selected;
         }
-        Entity looked = AttributeOverlay.lookedAt(minecraft);
+        Entity looked = DebugOverlay.lookedAt(minecraft);
         if (looked != null) {
             return looked.getId();
         }
@@ -460,26 +493,36 @@ public final class AttributeDebuggerWindow extends ModularUIWindow {
         }
     }
 
-    private void rebuildDetail(Minecraft minecraft, int watching, @Nullable AbilityDebugSnapshot reading) {
-        detailRows.clearAllChildren();
+    /** Every category's pane, from one reading — so the panes side by side show one moment. */
+    private void rebuildCategories(Minecraft minecraft, int watching, @Nullable DebugReading reading) {
         Entity entity = watching == 0 || minecraft.level == null
                 ? null : minecraft.level.getEntity(watching);
-        if (entity == null) {
-            addLine(new AbilityDebugLines.Line("nothing selected", AbilityDebugLines.DIM));
-            return;
-        }
-        for (AbilityDebugLines.Line line : AbilityDebugLines.describe("",
-                reading, entity.getName().getString())) {
-            addLine(line);
+        for (Map.Entry<DebugCategory<?>, UIElement> pane : categoryRows.entrySet()) {
+            UIElement rows = pane.getValue();
+            rows.clearAllChildren();
+            if (entity == null) {
+                addLine(rows, new DebugLine("nothing selected", DebugLine.DIM));
+                continue;
+            }
+            List<DebugLine> lines = new ArrayList<>();
+            lines.add(new DebugLine(entity.getName().getString(), DebugLine.HEADING));
+            if (reading == null) {
+                lines.add(new DebugLine("  waiting for the server's reading…", DebugLine.DIM));
+            } else {
+                DebugCategories.describe(pane.getKey(), reading, entity, lines);
+            }
+            for (DebugLine line : lines) {
+                addLine(rows, line);
+            }
         }
     }
 
-    private void addLine(AbilityDebugLines.Line line) {
+    private static void addLine(UIElement rows, DebugLine line) {
         Label label = new Label();
         label.setValue(Component.literal(line.text()));
         label.textStyle(style -> style.textColor(line.colour()));
         label.layout(l -> l.height(ROW_HEIGHT));
-        detailRows.addChild(label);
+        rows.addChild(label);
     }
 
     /**
@@ -511,10 +554,14 @@ public final class AttributeDebuggerWindow extends ModularUIWindow {
         update();
     }
 
-    /** The text of the detail pane, joined — so a scenario can assert what it says. */
-    public String detailTextForTests() {
+    /** The text of one category's pane, joined — so a scenario can assert what it says. */
+    public String categoryTextForTests(DebugCategory<?> category) {
+        UIElement rows = categoryRows.get(category);
+        if (rows == null) {
+            return "";
+        }
         StringBuilder text = new StringBuilder();
-        for (UIElement child : detailRows.getChildren()) {
+        for (UIElement child : rows.getChildren()) {
             if (child instanceof Label label && label.getValue() != null) {
                 text.append(label.getValue().getString()).append('\n');
             }
@@ -551,7 +598,7 @@ public final class AttributeDebuggerWindow extends ModularUIWindow {
         return "attached toggles=" + toggles + " buttons=" + buttons;
     }
 
-    /** The panes, for a scenario asserting there really are two of them in a split. */
+    /** The panes: the body list and one per category. */
     public int paneCountForTests() {
         return panes.size();
     }

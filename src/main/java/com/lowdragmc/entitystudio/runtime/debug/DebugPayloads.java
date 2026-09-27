@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.debug;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.debug.AbilityDebugSnapshot;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -11,17 +10,19 @@ import net.minecraft.resources.ResourceLocation;
 import java.util.List;
 
 /**
- * The two messages the attribute debugger is made of: <b>"show me these"</b> and <b>"here they
- * are"</b>.
+ * The two messages the debugger is made of: <b>"show me these"</b> and <b>"here they are"</b>.
  *
  * <p>A subscription rather than a poll: the client says which entities its windows are looking at
  * and stops saying it when they close, and the server pushes a reading of each on a slow tick. The
  * alternative — a request per frame — would put a round trip in front of every number and make the
  * panel lag behind the world it is describing.
+ *
+ * <p>Neither message knows what is in a reading: that is each {@link DebugCategory}'s, carried in a
+ * {@link DebugReading}.
  */
-public final class AbilityDebugPayloads {
+public final class DebugPayloads {
 
-    private AbilityDebugPayloads() {
+    private DebugPayloads() {
     }
 
     /**
@@ -37,7 +38,7 @@ public final class AbilityDebugPayloads {
     public record Watch(List<Integer> entityIds) implements CustomPacketPayload {
 
         public static final Type<Watch> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "ability_debug_watch"));
+                ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "debug_watch"));
 
         public static final StreamCodec<RegistryFriendlyByteBuf, Watch> STREAM_CODEC =
                 StreamCodec.composite(
@@ -51,14 +52,14 @@ public final class AbilityDebugPayloads {
     }
 
     /** <b>"Here is a reading."</b> One entity per message — they arrive as they are taken. */
-    public record Reading(AbilityDebugSnapshot snapshot) implements CustomPacketPayload {
+    public record Reading(DebugReading reading) implements CustomPacketPayload {
 
         public static final Type<Reading> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "ability_debug_reading"));
+                ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "debug_reading"));
 
         public static final StreamCodec<RegistryFriendlyByteBuf, Reading> STREAM_CODEC =
                 StreamCodec.composite(
-                        AbilityDebugSnapshot.STREAM_CODEC, Reading::snapshot,
+                        DebugReading.STREAM_CODEC, Reading::reading,
                         Reading::new);
 
         @Override

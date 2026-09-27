@@ -62,7 +62,8 @@ public class ClientCommands {
     }
 
     /**
-     * {@code /entitystudio_debugger} — the attribute debugger, in a window of its own.
+     * {@code /entitystudio_debugger} — the debugger (ability system, mover, and whatever else is
+     * registered), in a window of its own.
      *
      * <p>⚠️ Says so when it cannot open one. A second operating-system window is not guaranteed
      * (headless, or a platform that refuses), and a command that did nothing would be
@@ -70,7 +71,7 @@ public class ClientCommands {
      */
     private static LiteralArgumentBuilder<CommandSourceStack> debuggerCommand() {
         return createLiteral("entitystudio_debugger").executes(context -> {
-            if (com.lowdragmc.entitystudio.client.debug.AttributeDebuggerWindow.open()) {
+            if (com.lowdragmc.entitystudio.client.debug.DebuggerWindow.open()) {
                 return 1;
             }
             context.getSource().sendFailure(Component.literal(

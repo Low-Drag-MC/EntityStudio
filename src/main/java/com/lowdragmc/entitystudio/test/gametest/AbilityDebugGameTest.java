@@ -11,6 +11,9 @@ import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.debug.AbilityDebug;
+import com.lowdragmc.entitystudio.runtime.debug.AbilityDebugCategory;
+import com.lowdragmc.entitystudio.runtime.debug.DebugCategories;
+import com.lowdragmc.entitystudio.runtime.debug.DebugReading;
 import io.netty.buffer.Unpooled;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -22,7 +25,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 /**
- * <b>The attribute debugger's reading</b> — {@link AbilityDebug} and {@link AbilityDebugSnapshot}.
+ * <b>The debugger's ability-system reading</b> — {@link AbilityDebug} and {@link AbilityDebugSnapshot}.
  *
  * <p>⚠️⚠️ <b>A GameTest and not a unit test, because the whole point is what only the server has.</b>
  * The three things the debugger exists to show — the terms in an aggregator, an effect's clock, a
@@ -172,16 +175,21 @@ public class AbilityDebugGameTest {
         helper.succeed();
     }
 
-    /** A body with nothing on it reads as empty rather than as a failure. */
+    /**
+     * A body with no ability system has no reading — which the category is told, and says in so many
+     * words — and the envelope still names the body, so the panel is not left waiting for ever.
+     */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aBodyWithNoAbilitySystemReadsAsEmpty(GameTestHelper helper) {
+    public static void aBodyWithNoAbilitySystemHasNoReading(GameTestHelper helper) {
         buildFloor(helper);
         var plain = pig(helper, new BlockPos(1, 2, 1));
 
-        AbilityDebugSnapshot snapshot = AbilityDebug.of(plain);
-        assertTrue(helper, "nothing in it", !snapshot.hasAnything());
-        assertEq(helper, "but it still says which body", plain.getId(), snapshot.entityId());
+        assertTrue(helper, "no reading of an ability system that is not there", AbilityDebug.of(plain) == null);
+        DebugReading reading = DebugCategories.collect(plain);
+        assertEq(helper, "but the envelope still says which body", plain.getId(), reading.entityId());
+        assertTrue(helper, "and carries nothing for this category",
+                reading.get(AbilityDebugCategory.INSTANCE) == null);
         helper.succeed();
     }
 

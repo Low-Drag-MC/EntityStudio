@@ -1,6 +1,6 @@
 package com.lowdragmc.entitystudio.mixin.client;
 
-import com.lowdragmc.entitystudio.client.debug.AttributeOverlay;
+import com.lowdragmc.entitystudio.client.debug.DebugOverlay;
 import net.minecraft.client.KeyboardHandler;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -9,8 +9,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * <b>{@code F3 + E} shows the attribute overlay</b> — one more of the combos a Minecraft player
- * already knows to try.
+ * <b>{@code F3 + E} shows the debug overlay</b> — one more of the combos a Minecraft player already
+ * knows to try.
  *
  * <p>⚠️ <b>Here and not on {@code InputEvent.Key}</b>, which is where this project handles every
  * other key. The reason is the last line of {@code handleDebugKeys}: returning true is what makes
@@ -27,9 +27,9 @@ import org.lwjgl.glfw.GLFW;
 public abstract class KeyboardHandlerMixin {
 
     @Inject(method = "handleDebugKeys", at = @At("HEAD"), cancellable = true)
-    private void entitystudio$attributeOverlay(int key, CallbackInfoReturnable<Boolean> cir) {
+    private void entitystudio$debugOverlay(int key, CallbackInfoReturnable<Boolean> cir) {
         if (key == GLFW.GLFW_KEY_E) {
-            AttributeOverlay.toggle();
+            DebugOverlay.toggle();
             cir.setReturnValue(true);
         }
     }

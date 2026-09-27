@@ -33,18 +33,20 @@ public final class AbilityDebug {
     private AbilityDebug() {
     }
 
-    /** A reading of whatever gameplay state {@code entity} has; empty when it has none. */
+    /**
+     * A reading of the ability system on {@code entity} — {@link AbilityDebugCategory}'s half on the
+     * server.
+     *
+     * @return null when the body has no ability system at all, which the panel says in so many words
+     */
+    @Nullable
     public static AbilityDebugSnapshot of(@Nullable Entity entity) {
-        if (entity == null) {
-            return AbilityDebugSnapshot.empty(0, "");
-        }
-        String name = entity.getName().getString();
-        AbilitySystemComponent system = AbilitySystems.of(entity);
+        AbilitySystemComponent system = entity == null ? null : AbilitySystems.of(entity);
         if (system == null) {
-            return AbilityDebugSnapshot.empty(entity.getId(), name);
+            return null;
         }
-        return new AbilityDebugSnapshot(entity.getId(), name,
-                attributes(system), effects(system), abilities(system), tags(system));
+        return new AbilityDebugSnapshot(attributes(system), effects(system), abilities(system),
+                tags(system));
     }
 
     private static List<AbilityDebugSnapshot.Attribute> attributes(AbilitySystemComponent system) {

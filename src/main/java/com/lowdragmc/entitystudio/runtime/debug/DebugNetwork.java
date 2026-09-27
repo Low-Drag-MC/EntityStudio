@@ -18,26 +18,26 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * <b>The server half of the attribute debugger</b>: who is watching what, and the slow tick that
- * answers them.
+ * <b>The server half of the debugger</b>: who is watching what, and the slow tick that answers them
+ * — a {@link DebugReading} of each watched body, every registered {@link DebugCategory} in it.
  *
  * <h2>⚠️⚠️ Gated, because a reading is information</h2>
  *
  * <p>This channel hands a player the <b>authority's</b> view of another body — its cooldowns, what
- * it is about to do, every tag it is carrying. That is a diagnostic in a single-player editor and an
- * advantage on a server, so the subscription is refused unless the asker could have cheated their
- * way to the same information anyway: a singleplayer host, or an operator. Unreal gates its
- * Gameplay Debugger the same way and for the same reason.
+ * it is about to do, every tag it is carrying, what its mover was asked. That is a diagnostic in a
+ * single-player editor and an advantage on a server, so the subscription is refused unless the asker
+ * could have cheated their way to the same information anyway: a singleplayer host, or an operator.
+ * Unreal gates its Gameplay Debugger the same way and for the same reason.
  *
  * <h2>Why a tick and not a request per frame</h2>
  *
- * <p>A reading walks every attribute, every aggregator term, every effect and both tag layers. At
- * frame rate, against a handful of watched entities, that is real work on the server thread for a
- * window that no one can read that fast. {@value #PERIOD_TICKS} ticks is five readings a second,
- * which is faster than an eye and cheap enough to forget about.
+ * <p>A reading walks every attribute, every aggregator term, every effect, both tag layers and a
+ * mover's whole state. At frame rate, against a handful of watched entities, that is real work on the
+ * server thread for a window that no one can read that fast. {@value #PERIOD_TICKS} ticks is five
+ * readings a second, which is faster than an eye and cheap enough to forget about.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID)
-public final class AbilityDebugNetwork {
+public final class DebugNetwork {
 
     /** Four ticks — five readings a second, which is faster than anybody reads a number. */
     public static final int PERIOD_TICKS = 4;
@@ -45,19 +45,19 @@ public final class AbilityDebugNetwork {
     /** Who is watching what. Empty almost always; this costs nothing when nobody is debugging. */
     private static final Map<UUID, List<Integer>> WATCHERS = new LinkedHashMap<>();
 
-    private AbilityDebugNetwork() {
+    private DebugNetwork() {
     }
 
     @SubscribeEvent
     public static void register(RegisterPayloadHandlersEvent event) {
         var registrar = event.registrar("1");
-        registrar.playToServer(AbilityDebugPayloads.Watch.TYPE,
-                AbilityDebugPayloads.Watch.STREAM_CODEC, AbilityDebugNetwork::watch);
-        registrar.playToClient(AbilityDebugPayloads.Reading.TYPE,
-                AbilityDebugPayloads.Reading.STREAM_CODEC, AbilityDebugReceiver::receive);
+        registrar.playToServer(DebugPayloads.Watch.TYPE,
+                DebugPayloads.Watch.STREAM_CODEC, DebugNetwork::watch);
+        registrar.playToClient(DebugPayloads.Reading.TYPE,
+                DebugPayloads.Reading.STREAM_CODEC, DebugReceiver::receive);
     }
 
-    private static void watch(AbilityDebugPayloads.Watch payload, IPayloadContext context) {
+    private static void watch(DebugPayloads.Watch payload, IPayloadContext context) {
         if (!(context.player() instanceof ServerPlayer asker)) {
             return;
         }
@@ -69,7 +69,7 @@ public final class AbilityDebugNetwork {
             // ⚠️ Said to them, not swallowed: somebody who opened the debugger and got an empty
             // window deserves to know it was refused rather than broken.
             asker.sendSystemMessage(net.minecraft.network.chat.Component.literal(
-                    "[es] the attribute debugger needs a singleplayer world or operator permission"));
+                    "[es] the debugger needs a singleplayer world or operator permission"));
             WATCHERS.remove(asker.getUUID());
             return;
         }
@@ -124,7 +124,7 @@ public final class AbilityDebugNetwork {
         if (target == null) {
             return;
         }
-        ESPackets.sendTo(asker, new AbilityDebugPayloads.Reading(AbilityDebug.of(target)));
+        ESPackets.sendTo(asker, new DebugPayloads.Reading(DebugCategories.collect(target)));
     }
 
     /** ⚠️ A player who logs out stops being a watcher, or the map grows for the server's lifetime. */

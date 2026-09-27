@@ -37,15 +37,15 @@ import java.util.List;
  * making this one writable would mean a permission model, a rollback story and an argument with
  * prediction — for a window whose job is to answer "why is this number 17".
  *
- * @param entityId   the entity this reading is of, so a client can match it to what it is looking at
- * @param name       what to call it in a list
+ * <p>Which body it is of is not here: it travels in the envelope every category's reading shares
+ * ({@code DebugReading}).
+ *
  * @param attributes every attribute, with what is acting on it
  * @param effects    every active effect
  * @param abilities  every granted ability
  * @param tags       every tag held, and from which layer
  */
-public record AbilityDebugSnapshot(int entityId, String name,
-                                   List<Attribute> attributes,
+public record AbilityDebugSnapshot(List<Attribute> attributes,
                                    List<Effect> effects,
                                    List<Ability> abilities,
                                    List<Tag> tags) {
@@ -169,8 +169,6 @@ public record AbilityDebugSnapshot(int entityId, String name,
 
     public static final StreamCodec<RegistryFriendlyByteBuf, AbilityDebugSnapshot> STREAM_CODEC =
             StreamCodec.composite(
-                    ByteBufCodecs.VAR_INT, AbilityDebugSnapshot::entityId,
-                    ByteBufCodecs.STRING_UTF8, AbilityDebugSnapshot::name,
                     Attribute.STREAM_CODEC.apply(ByteBufCodecs.list()), AbilityDebugSnapshot::attributes,
                     Effect.STREAM_CODEC.apply(ByteBufCodecs.list()), AbilityDebugSnapshot::effects,
                     Ability.STREAM_CODEC.apply(ByteBufCodecs.list()), AbilityDebugSnapshot::abilities,
@@ -178,16 +176,10 @@ public record AbilityDebugSnapshot(int entityId, String name,
                     AbilityDebugSnapshot::new);
 
     public AbilityDebugSnapshot {
-        name = name == null ? "" : name;
         attributes = attributes == null ? List.of() : List.copyOf(attributes);
         effects = effects == null ? List.of() : List.copyOf(effects);
         abilities = abilities == null ? List.of() : List.copyOf(abilities);
         tags = tags == null ? List.of() : List.copyOf(tags);
-    }
-
-    /** A reading of a body that has no ability system — so the panel can say so rather than blank. */
-    public static AbilityDebugSnapshot empty(int entityId, String name) {
-        return new AbilityDebugSnapshot(entityId, name, List.of(), List.of(), List.of(), List.of());
     }
 
     public boolean hasAnything() {

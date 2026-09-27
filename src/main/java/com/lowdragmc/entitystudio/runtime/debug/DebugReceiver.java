@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.runtime.debug;
 
-import com.lowdragmc.entitystudio.core.debug.AbilityDebugSnapshot;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.jetbrains.annotations.Nullable;
 
@@ -21,10 +20,10 @@ import java.util.Set;
  * <p>⚠️ <b>Not client-side state that gameplay may read.</b> This is a picture of the server taken
  * a moment ago; anything that acted on it would be acting on the past. It is for drawing.
  */
-public final class AbilityDebugReceiver {
+public final class DebugReceiver {
 
     /** entity id → the newest reading of it. */
-    private static final Map<Integer, AbilityDebugSnapshot> LATEST = new LinkedHashMap<>();
+    private static final Map<Integer, DebugReading> LATEST = new LinkedHashMap<>();
     /** What the open surfaces want, together. */
     private static final Set<Integer> WANTED = new LinkedHashSet<>();
     /** What the server was last told, so an unchanged set is not re-sent every frame. */
@@ -34,11 +33,11 @@ public final class AbilityDebugReceiver {
     /** Half a second of nobody looking before the subscription is given up. */
     private static final int IDLE_TICKS_BEFORE_DROP = 10;
 
-    private AbilityDebugReceiver() {
+    private DebugReceiver() {
     }
 
-    static void receive(AbilityDebugPayloads.Reading payload, IPayloadContext context) {
-        context.enqueueWork(() -> accept(payload.snapshot()));
+    static void receive(DebugPayloads.Reading payload, IPayloadContext context) {
+        context.enqueueWork(() -> accept(payload.reading()));
     }
 
     /**
@@ -46,15 +45,15 @@ public final class AbilityDebugReceiver {
      * the subscription dropped arrives after {@link #drainWanted} has cleared these, and kept, it
      * would stay for good: nothing clears an empty subscription a second time.
      */
-    static void accept(AbilityDebugSnapshot snapshot) {
-        if (sent.contains(snapshot.entityId())) {
-            LATEST.put(snapshot.entityId(), snapshot);
+    static void accept(DebugReading reading) {
+        if (sent.contains(reading.entityId())) {
+            LATEST.put(reading.entityId(), reading);
         }
     }
 
     /** The newest reading of one body, or null when none has arrived yet. */
     @Nullable
-    public static AbilityDebugSnapshot latest(int entityId) {
+    public static DebugReading latest(int entityId) {
         return LATEST.get(entityId);
     }
 
@@ -78,7 +77,7 @@ public final class AbilityDebugReceiver {
      * may not reference {@code net.minecraft.client} — {@code ArchitectureGuardTest} enforces it,
      * and it caught the first version of this class doing exactly that. Sending needs
      * {@code Minecraft}; deciding what to send does not. So the decision lives here, on the side
-     * that owns the state, and {@code client.debug.AbilityDebugClient} does the sending.
+     * that owns the state, and {@code client.debug.DebugClient} does the sending.
      *
      * <p>⚠️ Only when it changed. The set is stable while somebody looks at one body, and a message
      * a tick saying the same thing would be the most talkative thing this mod does.
@@ -105,8 +104,8 @@ public final class AbilityDebugReceiver {
         idleTicks = 0;
         List<Integer> wanted = new ArrayList<>(WANTED);
         WANTED.clear();
-        if (wanted.size() > AbilityDebugPayloads.MAX_WATCHED) {
-            wanted = new ArrayList<>(wanted.subList(0, AbilityDebugPayloads.MAX_WATCHED));
+        if (wanted.size() > DebugPayloads.MAX_WATCHED) {
+            wanted = new ArrayList<>(wanted.subList(0, DebugPayloads.MAX_WATCHED));
         }
         if (wanted.equals(sent)) {
             return null;

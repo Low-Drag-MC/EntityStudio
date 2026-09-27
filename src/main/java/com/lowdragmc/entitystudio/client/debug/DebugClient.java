@@ -1,8 +1,8 @@
 package com.lowdragmc.entitystudio.client.debug;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.runtime.debug.AbilityDebugPayloads;
-import com.lowdragmc.entitystudio.runtime.debug.AbilityDebugReceiver;
+import com.lowdragmc.entitystudio.runtime.debug.DebugPayloads;
+import com.lowdragmc.entitystudio.runtime.debug.DebugReceiver;
 import net.minecraft.client.Minecraft;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -17,15 +17,15 @@ import java.util.List;
  * <b>The client's side of the debug subscription</b>: tells the server what the open debug surfaces
  * are looking at.
  *
- * <p>⚠️ Here rather than next to {@link AbilityDebugReceiver}, which holds the state: {@code runtime}
- * may not reference {@code net.minecraft.client} and {@code ArchitectureGuardTest} enforces it — the
- * first version of this lived in {@code runtime.debug} and the guard failed the build, which is the
- * guard doing its job. The receiver decides <i>what</i> to send; this sends it.
+ * <p>⚠️ Here rather than next to {@link DebugReceiver}, which holds the state: {@code runtime} may not
+ * reference {@code net.minecraft.client} and {@code ArchitectureGuardTest} enforces it — the first
+ * version of this lived in {@code runtime.debug} and the guard failed the build, which is the guard
+ * doing its job. The receiver decides <i>what</i> to send; this sends it.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
-public final class AbilityDebugClient {
+public final class DebugClient {
 
-    private AbilityDebugClient() {
+    private DebugClient() {
     }
 
     /**
@@ -38,7 +38,7 @@ public final class AbilityDebugClient {
      */
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
-        List<Integer> watch = AbilityDebugReceiver.drainWanted();
+        List<Integer> watch = DebugReceiver.drainWanted();
         if (watch == null) {
             return;
         }
@@ -47,7 +47,7 @@ public final class AbilityDebugClient {
         if (Minecraft.getInstance().getConnection() == null) {
             return;
         }
-        PacketDistributor.sendToServer(new AbilityDebugPayloads.Watch(watch));
+        PacketDistributor.sendToServer(new DebugPayloads.Watch(watch));
     }
 
     /**
@@ -56,7 +56,7 @@ public final class AbilityDebugClient {
      */
     @SubscribeEvent
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
-        AbilityDebugReceiver.reset();
-        AttributeDebuggerWindow.closeAll();
+        DebugReceiver.reset();
+        DebuggerWindow.closeAll();
     }
 }
