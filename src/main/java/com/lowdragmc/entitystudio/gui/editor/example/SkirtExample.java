@@ -106,10 +106,10 @@ public final class SkirtExample {
     private static final ImportSettings IMPORT = new ImportSettings(
             ESObject.AUTHORED_HEIGHT / AUTHORED_UNITS_TALL,
             false,      // rotateY180 — authored −Z forward
-            true,       // importAnimations — seven clips, see ClipSet.SKIRT
             true,       // defaultLoop — locomotion cycles all loop
             true,       // extractRootMotion — walk on the spot, the mover carries the body
-            0f);        // fitHeight — 0 means "use the scale above"
+            0f);        // fitHeight — 0 means "use the scale above"; everything written, seven clips
+                        // among it (see ClipSet.SKIRT)
 
     /** Where the chains live on the rig: eleven skirt panels of four bones, plus the front sash. */
     public static final List<Chain> CHAINS = List.of(

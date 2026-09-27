@@ -1,28 +1,21 @@
 package com.lowdragmc.entitystudio.gui.editor.importer;
 
-import com.lowdragmc.entitystudio.core.io.AssetNames;
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
-import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
-import com.lowdragmc.entitystudio.runtime.asset.MaterialCodec;
-import com.lowdragmc.entitystudio.runtime.asset.MeshCodec;
-import com.lowdragmc.entitystudio.runtime.asset.SkeletonCodec;
 import com.lowdragmc.lowdraglib2.LDLib2;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.core.HolderLookup;
-import com.lowdragmc.lowdraglib2.Platform;
 
 import java.io.File;
 import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * The derived-resource cache — Unity Library/ analog. Each {@link SourceModel} parses into
@@ -59,10 +52,9 @@ public final class SourceCache {
             // an asset, which in a world is the render thread drawing a character. It is the only
             // stall of its size in the mod and it had no number anywhere.
             long started = System.nanoTime();
-            attach(SkeletonResource.INSTANCE, "skeleton");
-            attach(MeshResource.INSTANCE, "mesh");
-            attach(MaterialResource.INSTANCE, "material");
-            attach(ClipResource.INSTANCE, "animation");
+            for (ImportedKind kind : ImportedKind.values()) {
+                attach(kind.resource(), kind.folder);
+            }
             EntityStudio.LOGGER.info("[studio] asset library built in {} ms",
                     (System.nanoTime() - started) / 1_000_000);
             // prefabs are deliberately NOT here: they are not a browsable resource but the editor's
@@ -223,40 +215,23 @@ public final class SourceCache {
 
     private static List<ImportIssue> parse(ModelImporter importer, SourceModel source, File file,
                                            File dir, String sourceHash, int settingsHash) {
-        ImportResult result = importer.importModel(file, source.settings());
-        if (!result.success()) {
-            return result.issues();
+        ImportResult converted = importer.importModel(file, source.settings());
+        if (!converted.success()) {
+            return converted.issues();
         }
+        String base = ModelImporter.baseName(source.fileName());
+        ImportResult result = source.settings().selection().apply(converted, base);
         try {
-            var provider = Platform.getFrozenRegistry();
-            String base = ModelImporter.baseName(source.fileName());
-            if (result.skeleton() != null) {
-                write(dir, "skeleton", base, SkeletonResource.INSTANCE,
-                        SkeletonCodec.write(result.skeleton()), provider);
-            }
-            for (var mesh : result.meshes()) {
-                write(dir, "mesh", mesh.name(), MeshResource.INSTANCE, MeshCodec.write(mesh), provider);
-            }
-            for (var material : result.materials()) {
-                write(dir, "material", material.name(), MaterialResource.INSTANCE,
-                        MaterialCodec.write(material), provider);
-            }
-            for (var clip : result.clips()) {
-                write(dir, "animation", clip.name(), ClipResource.INSTANCE, ClipCodec.write(clip), provider);
+            for (ImportedKind kind : ImportedKind.values()) {
+                for (var asset : kind.assets(result, base)) {
+                    kind.write(new File(new File(dir, kind.folder), asset.getKey() + kind.extension()),
+                            asset.getValue());
+                }
             }
             File texturesDir = new File(dir, "textures");
             for (var texture : result.textures()) {
                 if (!texturesDir.isDirectory() && !texturesDir.mkdirs()) continue;
-                // The same rule every other asset name goes through. It used to be a lowercasing
-                // ASCII allowlist while the LOOKUP used the raw name — so a texture called
-                // "Merlin" was written as "merlin.png" and asked for as "Merlin.png", which a
-                // case-insensitive filesystem forgives and Linux does not, and a non-ASCII name
-                // was destroyed on the way out and unfindable on the way back.
-                String name = AssetNames.fileSafe(texture.name());
-                if (!name.endsWith(".png") && !name.endsWith(".jpg")) {
-                    name += texture.mimeType().contains("jpeg") ? ".jpg" : ".png";
-                }
-                Files.write(new File(texturesDir, name).toPath(), texture.data());
+                Files.write(new File(texturesDir, texture.fileName()).toPath(), texture.data());
             }
             CompoundTag manifest = new CompoundTag();
             manifest.putString("sourceHash", sourceHash);
@@ -271,13 +246,14 @@ public final class SourceCache {
             for (var mesh : result.meshes()) {
                 // the mesh's OWN slots, in its own order — the importer numbers them per mesh
                 List<String> names = result.meshMaterials().getOrDefault(mesh.name(), List.of());
-                net.minecraft.nbt.ListTag slotNames = new net.minecraft.nbt.ListTag();
+                ListTag slotNames = new ListTag();
                 for (int slot = 0; slot < mesh.materialSlotCount(); slot++) {
-                    slotNames.add(net.minecraft.nbt.StringTag.valueOf(slot < names.size() ? names.get(slot) : ""));
+                    slotNames.add(StringTag.valueOf(slot < names.size() ? names.get(slot) : ""));
                 }
                 bindings.put(mesh.name(), slotNames);
             }
             manifest.put("meshMaterials", bindings);
+            manifest.put("contents", contentsTag(converted, base));
             NbtIo.write(manifest, new File(dir, "manifest.nbt").toPath());
         } catch (Exception e) {
             EntityStudio.LOGGER.error("Failed to write cache for {}", source.fileName(), e);
@@ -286,17 +262,44 @@ public final class SourceCache {
         return result.issues();
     }
 
-    /** Cache files use FileResourceProvider's on-disk wrapper: { type: <resource>, data: <payload> }. */
-    private static void write(File dir, String kind, String name, Resource<?> resource,
-                              Tag payload, HolderLookup.Provider ignored) throws Exception {
-        File kindDir = new File(dir, kind);
-        if (!kindDir.isDirectory() && !kindDir.mkdirs()) {
-            throw new java.io.IOException("cannot create " + kindDir);
+    /**
+     * Everything the file holds, per kind, <b>whether or not the source writes it</b> — so a source's
+     * Inspector can offer back what was left out without converting the model again to find out.
+     */
+    private static CompoundTag contentsTag(ImportResult converted, String baseName) {
+        CompoundTag contents = new CompoundTag();
+        for (ImportedKind kind : ImportedKind.values()) {
+            ListTag names = new ListTag();
+            kind.names(converted, baseName).forEach(name -> names.add(StringTag.valueOf(name)));
+            contents.put(kind.folder, names);
         }
-        CompoundTag wrapper = new CompoundTag();
-        wrapper.putString("type", resource.getName());
-        wrapper.put("data", payload);
-        NbtIo.write(wrapper, new File(kindDir, name + resource.getFileExtension()).toPath());
+        return contents;
+    }
+
+    /**
+     * What the source's file held the last time it was imported, per kind, in import order —
+     * including what its selection leaves out. Empty when the source has not been imported by an
+     * editor that records it.
+     */
+    public static Map<ImportedKind, List<String>> contentsOf(SourceModel source) {
+        Map<ImportedKind, List<String>> contents = new EnumMap<>(ImportedKind.class);
+        try {
+            CompoundTag manifest = NbtIo.read(new File(cacheDir(source.uuid()), "manifest.nbt").toPath());
+            if (manifest == null || !manifest.contains("contents", Tag.TAG_COMPOUND)) {
+                return contents;
+            }
+            CompoundTag tag = manifest.getCompound("contents");
+            for (ImportedKind kind : ImportedKind.values()) {
+                List<String> names = new ArrayList<>();
+                for (Tag name : tag.getList(kind.folder, Tag.TAG_STRING)) {
+                    names.add(name.getAsString());
+                }
+                contents.put(kind, names);
+            }
+        } catch (Exception e) {
+            EntityStudio.LOGGER.debug("no manifest for source {}", source.fileName(), e);
+        }
+        return contents;
     }
 
     private static String hash(File file) {

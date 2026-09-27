@@ -59,7 +59,7 @@ public final class PrefabBuilder {
         // material bindings come from the import manifest (meshes are pure geometry): the
         // renderer's materials are assigned EXPLICITLY here, Unity sharedMaterials semantics
         CompoundTag meshMaterials = readManifestBindings(dir);
-        File[] meshFiles = new File(dir, "mesh").listFiles((d, name) -> name.endsWith(".nbt"));
+        File[] meshFiles = new File(dir, ImportedKind.MESH.folder).listFiles((d, name) -> name.endsWith(".nbt"));
         float height = 0f;
         if (meshFiles != null) {
             for (File meshFile : meshFiles) {
@@ -94,7 +94,11 @@ public final class PrefabBuilder {
                 ListTag slotNames = meshMaterials.getList(meshName, Tag.TAG_STRING);
                 String[] materials = new String[slotNames.size()];
                 for (int slot = 0; slot < materials.length; slot++) {
-                    materials[slot] = materialRef(dir, slotNames.getString(slot));
+                    String material = slotNames.getString(slot);
+                    // a material the source leaves out leaves its slot empty — not a name, which
+                    // would go looking for some other model's material that happens to share it
+                    materials[slot] = source.settings().selection().includes(ImportedKind.MATERIAL, material)
+                            ? materialRef(dir, material) : "";
                 }
                 renderer.setMaterials(materials);
                 modelRoot.addChild(meshObject);
@@ -107,7 +111,7 @@ public final class PrefabBuilder {
 
         // sources with clips get an Animation component on the model root, ready to play — so
         // "import a model" already produces something that moves, before any graph is authored
-        File[] clipFiles = new File(dir, "animation").listFiles((d, name) -> name.endsWith(".nbt"));
+        File[] clipFiles = new File(dir, ImportedKind.ANIMATION.folder).listFiles((d, name) -> name.endsWith(".nbt"));
         if (clipFiles != null && clipFiles.length > 0) {
             var animation = modelRoot.addComponent(new AnimationComponent());
             animation.setClipName(refOf(clipFiles[0]));
@@ -321,7 +325,7 @@ public final class PrefabBuilder {
         if (materialName.isEmpty()) {
             return "";
         }
-        File file = new File(new File(cacheDir, "material"),
+        File file = new File(new File(cacheDir, ImportedKind.MATERIAL.folder),
                 materialName + MaterialResource.INSTANCE.getFileExtension());
         return file.isFile() ? refOf(file) : materialName;
     }
@@ -333,13 +337,13 @@ public final class PrefabBuilder {
 
     /** The skeleton asset this source imported. */
     private static String skeletonRefOf(File cacheDir) {
-        File[] files = new File(cacheDir, "skeleton").listFiles((d, name) -> name.endsWith(".nbt"));
+        File[] files = new File(cacheDir, ImportedKind.SKELETON.folder).listFiles((d, name) -> name.endsWith(".nbt"));
         return files == null || files.length == 0 ? "" : refOf(files[0]);
     }
 
     @Nullable
     private static Skeleton readSkeleton(File cacheDir) {
-        File[] files = new File(cacheDir, "skeleton").listFiles((d, name) -> name.endsWith(".nbt"));
+        File[] files = new File(cacheDir, ImportedKind.SKELETON.folder).listFiles((d, name) -> name.endsWith(".nbt"));
         if (files == null || files.length == 0) {
             return null;
         }

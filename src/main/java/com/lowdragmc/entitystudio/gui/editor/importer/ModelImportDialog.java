@@ -1,0 +1,479 @@
+package com.lowdragmc.entitystudio.gui.editor.importer;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.lowdraglib2.LDLib2;
+import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
+import com.lowdragmc.lowdraglib2.editor.resource.FileResourceProvider;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
+import com.lowdragmc.lowdraglib2.editor.resource.ResourceImportContext;
+import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
+import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import dev.vfyjxf.taffy.style.AlignItems;
+import dev.vfyjxf.taffy.style.FlexDirection;
+import dev.vfyjxf.taffy.style.FlexWrap;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
+
+/**
+ * <b>The import dialog</b>: what a model file holds, a tick for each asset, and whether it comes in
+ * as a source model or as separate assets — the face on {@link ModelImport}.
+ *
+ * <p>Opened wherever a model file can arrive: the Source Model panel's menu and a file dropped on it,
+ * a file dropped on the skeleton, mesh, material or animation panel, and the asset browser's
+ * "import as" entries. Where it was opened decides only how it starts: a drop on the animation panel
+ * starts as separate assets, animations ticked, written where the panel is looking; everything can be
+ * changed before anything is written.
+ *
+ * <p>The file is converted once, when the dialog opens, and what it lists is that conversion: the
+ * names are the ones the assets will be written under.
+ */
+public final class ModelImportDialog {
+
+    /** The two ways a file comes in — see {@link ModelImport}. */
+    public enum Mode {
+        SOURCE, ASSETS
+    }
+
+    /**
+     * How a dialog starts and where what it makes goes.
+     *
+     * @param folder    where separate assets are written unless the author picks another folder
+     * @param preselect what starts ticked; null for what the library's source of this file already
+     *                  writes, or everything
+     * @param addSource adds a new source model to the library; null for the first writable provider
+     * @param onDone    run once when the dialog is finished with and did not call {@code addSource}
+     */
+    public record Request(Mode mode, File folder, @Nullable ImportSelection preselect,
+                          @Nullable BiConsumer<String, SourceModel> addSource, @Nullable Runnable onDone) {
+    }
+
+    private final File file;
+    private final Request request;
+    private final ModelImport.Scan scan;
+    private final Map<ImportedKind, List<String>> contents;
+    /** The library's source of this same file, which a source import can write over. */
+    @Nullable
+    private final Map.Entry<IResourcePath, SourceModel> existing;
+    private final Dialog dialog = new Dialog();
+    private final Inspector inspector = new Inspector();
+    private Mode mode;
+    private File folder;
+    private ModelImport.OnConflict onConflict = ModelImport.OnConflict.KEEP_BOTH;
+    private ImportSettings settings;
+    /** Set by a change that alters which rows exist; they are rebuilt on the next tick. */
+    private boolean rebuild;
+    /** Import was pressed: the dialog closing no longer means it was cancelled. */
+    private boolean confirmed;
+    /** The request has been answered — {@link #end} runs once. */
+    private boolean ended;
+
+    private ModelImportDialog(File file, Request request) {
+        this.file = file;
+        this.request = request;
+        this.mode = request.mode();
+        this.folder = request.folder();
+        this.existing = ModelImport.existingSource(file);
+        ImportSettings start = existing != null ? existing.getValue().settings() : ImportSettings.DEFAULT;
+        this.settings = request.preselect() != null ? start.withSelection(request.preselect()) : start;
+        this.scan = ModelImport.scan(file, settings);
+        this.contents = scan.contents();
+    }
+
+    /** Converts {@code file} and shows the dialog over {@code owner}'s UI. */
+    public static ModelImportDialog open(UIElement owner, File file, Request request) {
+        var opened = new ModelImportDialog(file, request);
+        opened.show(owner.getModularUI());
+        return opened;
+    }
+
+    /**
+     * For a resource type an import produces: a model file dropped on its panel, or imported as it
+     * from the asset browser, opens the dialog on separate assets of that kind, written where the
+     * panel is looking.
+     */
+    public static <T> void importInto(ResourceImportContext<T> context, ImportedKind kind) {
+        open(context.getOwner(), context.getFile(), new Request(Mode.ASSETS, folderOf(context.getProvider()),
+                ImportSelection.only(List.of(kind)), null, context::cancel));
+    }
+
+    /**
+     * A model file dropped on the Source Model panel: a source, added to the provider the panel is
+     * showing when that one can take it, else to the library's own writable one.
+     */
+    public static void importSource(ResourceImportContext<SourceModel> context) {
+        boolean writable = context.getProvider().supportAdd();
+        open(context.getOwner(), context.getFile(), new Request(Mode.SOURCE, folderOf(context.getProvider()),
+                null, writable ? context::complete : null, context::cancel));
+    }
+
+    /**
+     * Model files dropped on the panel of a type an import writes, <b>whichever provider tab is
+     * showing</b>.
+     *
+     * <p>⚠️ LDLib2 turns a drop on a read-only provider away before the resource type is asked, and a
+     * panel opens on its built-in tab, which is read-only — so a model dropped on the animation panel
+     * was refused unless the author had first clicked over to a writable tab. The dialog decides where
+     * the assets go (the tab's own folder when it has one), so there is nothing to refuse.
+     *
+     * @return whether the drop held model files and has been taken
+     */
+    public static boolean acceptDrop(ResourceProviderContainer<?> container, UIEvent event) {
+        if (container.isHeadless() || event.droppedFiles == null) {
+            return false;
+        }
+        List<File> models = event.droppedFiles.stream().filter(ModelImport::canImport).toList();
+        if (models.isEmpty()) {
+            return false;
+        }
+        event.stopPropagation();
+        ResourceProviderContainer.flashDropTarget(container);
+        container.importFiles(models, container);
+        return true;
+    }
+
+    /** The folder a provider writes its files into, or the library's default one. */
+    public static File folderOf(@Nullable IResourceProvider<?> provider) {
+        return provider instanceof FileResourceProvider<?> files ? files.resourceLocation : defaultFolder();
+    }
+
+    /** Where separate assets go when nothing says otherwise: the folder the resource panels write to. */
+    public static File defaultFolder() {
+        var instance = ClipResource.INSTANCE.getResourceInstance();
+        for (var byType : List.of(instance.getCustomProviders(), instance.getBuiltinProviders())) {
+            for (var providers : byType.values()) {
+                for (var provider : providers) {
+                    if (provider instanceof FileResourceProvider<?> files) {
+                        return files.resourceLocation;
+                    }
+                }
+            }
+        }
+        return LDLib2.getAssetsDir();
+    }
+
+    // ------------------------------------------------------------------ the dialog
+
+    private void show(@Nullable ModularUI ui) {
+        dialog.setId("es_import_dialog");
+        dialog.overlay.layout(layout -> {
+            layout.width(380);
+            layout.maxWidthPercent(95);
+        });
+        dialog.titleBar.addChild(ImportReport.wrapped(
+                Component.translatable("es.import.title", file.getName()), Horizontal.CENTER));
+        inspector.setId("es_import_inspector");
+        inspector.layout(layout -> {
+            layout.widthPercent(100);
+            layout.height(300);
+        });
+        dialog.addContent(inspector);
+        Button confirm = new Button();
+        confirm.setText("es.import.confirm");
+        confirm.setId("es_import_confirm");
+        confirm.setOnClick(e -> confirm());
+        confirm.addClass("__confirm-button__");
+        Button cancel = new Button();
+        cancel.setText("ldlib.gui.tips.cancel");
+        cancel.setId("es_import_cancel");
+        cancel.setOnClick(e -> dialog.close());
+        cancel.addClass("__reject-button__");
+        dialog.addButton(confirm);
+        dialog.addButton(cancel);
+        // Escape and Cancel both end here; an import marks itself confirmed before it closes
+        dialog.setOnClose(() -> {
+            if (!confirmed) {
+                end(null);
+            }
+        });
+        dialog.addEventListener(UIEvents.TICK, e -> {
+            if (rebuild) {
+                rebuild = false;
+                inspect();
+            }
+        });
+        dialog.show(ui);
+        inspect();
+    }
+
+    /** The mode, the folder, the conflict, which rows say what: all of it is rebuilt from state. */
+    private void inspect() {
+        inspector.inspect(IConfigurable.create(this::buildRows));
+    }
+
+    private void buildRows(ConfiguratorGroup group) {
+        if (scan.failed()) {
+            group.addConfigurator(text(Component.translatable("es.import.unreadable")));
+            addIssues(group);
+            return;
+        }
+        group.addConfigurator(choice("es.import.mode", "es_import_mode_", List.of(Mode.values()),
+                value -> Component.translatable(value == Mode.SOURCE ? "es.import.mode.source" : "es.import.mode.assets"),
+                () -> mode, value -> {
+                    mode = value;
+                    rebuild = true;
+                }));
+        if (mode == Mode.SOURCE) {
+            group.addConfigurator(text(Component.translatable("es.import.mode.source.tips")));
+            if (existing != null) {
+                group.addConfigurator(text(Component.translatable("es.import.source_exists",
+                        existing.getValue().fileName())));
+                group.addConfigurator(conflictRow("es.import.mode.source.replace"));
+            }
+        } else {
+            group.addConfigurator(text(Component.translatable("es.import.mode.assets.tips")));
+            group.addConfigurator(destinationRow());
+            if (anyConflict()) {
+                group.addConfigurator(conflictRow("es.import.conflict.replace"));
+            }
+        }
+        ImportSettingsEditor.addContentRows(group, () -> settings.selection(),
+                selection -> settings = settings.withSelection(selection), contents, this::rowLabel);
+        ConfiguratorGroup settingsGroup = new ConfiguratorGroup("es.import.settings");
+        settingsGroup.setId("es_import_settings");
+        ImportSettingsEditor.addSettingRows(settingsGroup, () -> settings, value -> settings = value);
+        group.addConfigurator(settingsGroup);
+        addIssues(group);
+    }
+
+    /** An asset's row: its name, and where it lands when that is not simply under its name. */
+    private Component rowLabel(ImportedKind kind, String name) {
+        if (mode != Mode.ASSETS || !new File(folder, name + kind.extension()).exists()) {
+            return Component.literal(name);
+        }
+        if (onConflict == ModelImport.OnConflict.REPLACE) {
+            return Component.translatable("es.import.row.replaces", name);
+        }
+        File renamed = ModelImport.target(folder, kind, name, ModelImport.OnConflict.KEEP_BOTH);
+        String stem = renamed.getName().substring(0, renamed.getName().length() - kind.extension().length());
+        return Component.translatable("es.import.row.renamed", name, stem);
+    }
+
+    private boolean anyConflict() {
+        for (var entry : contents.entrySet()) {
+            for (String name : entry.getValue()) {
+                if (new File(folder, name + entry.getKey().extension()).exists()) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private Configurator conflictRow(String replaceKey) {
+        return choice("es.import.conflict", "es_import_conflict_", List.of(ModelImport.OnConflict.values()),
+                value -> Component.translatable(value == ModelImport.OnConflict.REPLACE
+                        ? replaceKey : "es.import.conflict.keep_both"),
+                () -> onConflict, value -> {
+                    onConflict = value;
+                    rebuild = true;
+                });
+    }
+
+    /** Where separate assets are written, and a button to put them somewhere else. */
+    private Configurator destinationRow() {
+        Configurator row = new Configurator("es.import.destination");
+        row.setId("es_import_destination");
+        row.inlineContainer.layout(layout -> {
+            layout.flexDirection(FlexDirection.ROW);
+            layout.alignItems(AlignItems.CENTER);
+            layout.gapAll(2);
+        });
+        var path = ImportReport.wrapped(Component.literal(FilePath.toGameRelative(folder.getPath())), Horizontal.LEFT);
+        path.layout(layout -> layout.flex(1));
+        Button browse = new Button();
+        browse.setText("...", false);
+        browse.setId("es_import_browse");
+        browse.setOnClick(e -> Dialog.showFileDialog("es.import.destination", LDLib2.getAssetsDir().getParentFile(),
+                true, folder, node -> !node.isFile(), picked -> {
+                    if (picked != null && picked.isDirectory()) {
+                        folder = picked;
+                        rebuild = true;
+                    }
+                }).show(dialog.getModularUI()));
+        row.inlineContainer.addChildren(path, browse);
+        return row;
+    }
+
+    private void addIssues(ConfiguratorGroup group) {
+        List<ImportReport.Line> lines = ImportReport.fold(scan.result().issues());
+        if (lines.isEmpty()) {
+            return;
+        }
+        ConfiguratorGroup issues = new ConfiguratorGroup("es.import.issues");
+        issues.setId("es_import_issues");
+        issues.setCollapse(!scan.failed());
+        for (ImportReport.Line line : lines) {
+            issues.addConfigurator(text(Component.literal(line.text())));
+        }
+        group.addConfigurator(issues);
+    }
+
+    /** Radio buttons: one toggle per option, exactly one on. */
+    private static <T extends Enum<T>> Configurator choice(String nameKey, String idPrefix, List<T> options,
+                                                          Function<T, Component> label, Supplier<T> get,
+                                                          Consumer<T> set) {
+        Configurator row = new Configurator(nameKey);
+        row.inlineContainer.layout(layout -> {
+            layout.flexDirection(FlexDirection.ROW);
+            layout.wrap(FlexWrap.WRAP);
+            layout.gapAll(4);
+        });
+        Toggle.ToggleGroup group = new Toggle.ToggleGroup();
+        for (T option : options) {
+            Toggle toggle = new Toggle();
+            toggle.setText(label.apply(option));
+            // as wide as its words: the label is flex-sized, so in a row of toggles it gets no width
+            // of its own and each option's name is drawn over the next one's
+            toggle.toggleLabel.textStyle(style -> style.adaptiveWidth(true));
+            toggle.setId(idPrefix + option.name().toLowerCase(java.util.Locale.ROOT));
+            toggle.setOn(option == get.get(), false);
+            toggle.setToggleGroup(group);
+            toggle.setOnToggleChanged(on -> {
+                if (on && option != get.get()) {
+                    set.accept(option);
+                }
+            });
+            row.inlineContainer.addChild(toggle);
+        }
+        return row;
+    }
+
+    /** A row of text that wraps to the dialog's width. */
+    private static Configurator text(Component text) {
+        Configurator row = new Configurator();
+        row.inlineContainer.addChild(ImportReport.wrapped(text, Horizontal.LEFT));
+        return row;
+    }
+
+    // ------------------------------------------------------------------ doing it
+
+    private void confirm() {
+        ModularUI ui = dialog.getModularUI();
+        if (scan.failed()) {
+            Dialog.showNotification("es.import.title.failed", "es.import.unreadable", null).show(ui);
+            return;
+        }
+        if (settings.selection().selectsNothingOf(contents)) {
+            Dialog.showNotification("es.import.title.failed", "es.import.nothing_selected", null).show(ui);
+            return;
+        }
+        confirmed = true;
+        dialog.close();
+        if (mode == Mode.SOURCE) {
+            importSource(ui);
+        } else {
+            importAssets(ui);
+        }
+    }
+
+    private void importSource(@Nullable ModularUI ui) {
+        var policy = existing != null ? onConflict : ModelImport.OnConflict.KEEP_BOTH;
+        ModelImport.SourceImport outcome;
+        try {
+            outcome = ModelImport.intoSource(file, settings, policy);
+        } catch (IOException e) {
+            EntityStudio.LOGGER.error("Failed to import {} as a source model", file, e);
+            end(null);
+            ImportReport.show(ui, title(), List.of(Component.translatable("es.import.report.failed")),
+                    List.of(ImportIssue.error("source_copy_failed", String.valueOf(e.getMessage()))));
+            return;
+        }
+        List<Component> summary = new ArrayList<>();
+        if (outcome.failed()) {
+            summary.add(Component.translatable("es.import.report.failed"));
+            end(null);
+        } else if (outcome.replaced() != null) {
+            summary.add(Component.translatable("es.import.report.source_replaced", outcome.name()));
+            end(null);
+        } else {
+            summary.add(Component.translatable("es.import.report.source_added", outcome.name()));
+            var addSource = request.addSource();
+            if (addSource != null) {
+                end(() -> addSource.accept(outcome.name(), outcome.source()));
+            } else {
+                // opened somewhere that does not add sources (a drop on another type's panel): the
+                // library's own writable provider takes it, and the request is still answered
+                SourceModelResource.addToLibrary(outcome.source(), outcome.name());
+                end(null);
+            }
+        }
+        ImportReport.show(ui, title(), summary, outcome.issues());
+    }
+
+    private void importAssets(@Nullable ModularUI ui) {
+        // the scan's conversion is reused unless a setting that changes it was edited since
+        ModelImport.Scan converted = settings.withSelection(ImportSelection.ALL)
+                .equals(scan.settings().withSelection(ImportSelection.ALL)) ? scan : ModelImport.scan(file, settings);
+        List<ImportIssue> issues = new ArrayList<>(converted.result().issues());
+        List<ModelImport.Written> written = converted.failed() ? List.of()
+                : ModelImport.intoFolder(converted, settings.selection(), folder, onConflict, issues);
+        end(null);
+        List<Component> summary = new ArrayList<>();
+        if (written.isEmpty()) {
+            summary.add(Component.translatable("es.import.report.failed"));
+        } else {
+            summary.add(Component.translatable("es.import.report.assets_written",
+                    FilePath.toGameRelative(folder.getPath())));
+            Map<ImportedKind, Integer> counts = new EnumMap<>(ImportedKind.class);
+            written.stream().filter(one -> one.kind() != null)
+                    .forEach(one -> counts.merge(one.kind(), 1, Integer::sum));
+            counts.forEach((kind, count) -> summary.add(Component.literal("  ")
+                    .append(Component.translatable(kind.titleKey())).append(": " + count)));
+            long textures = written.stream().filter(one -> one.kind() == null).count();
+            if (textures > 0) {
+                summary.add(Component.literal("  ").append(Component.translatable("es.import.kind.texture"))
+                        .append(": " + textures));
+            }
+            long replaced = written.stream().filter(ModelImport.Written::replaced).count();
+            if (replaced > 0) {
+                summary.add(Component.translatable("es.import.report.replaced", replaced));
+            }
+        }
+        ImportReport.show(ui, title(), summary, issues);
+    }
+
+    private Component title() {
+        return Component.literal(file.getName());
+    }
+
+    /**
+     * The one way out: {@code added} when a source was made and has to be added, else the
+     * request's {@code onDone}. Runs once — cancelling lands here too, through the dialog closing.
+     */
+    private void end(@Nullable Runnable added) {
+        if (ended) {
+            return;
+        }
+        ended = true;
+        if (added != null) {
+            added.run();
+        } else if (request.onDone() != null) {
+            request.onDone().run();
+        }
+    }
+}

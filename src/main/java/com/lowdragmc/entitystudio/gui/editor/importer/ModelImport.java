@@ -1,0 +1,327 @@
+package com.lowdragmc.entitystudio.gui.editor.importer;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.material.MaterialData;
+import com.lowdragmc.entitystudio.core.material.MaterialParamType;
+import com.lowdragmc.entitystudio.core.material.MaterialValue;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtIo;
+import org.jetbrains.annotations.Nullable;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Function;
+
+/**
+ * <b>Bringing a model file into the project</b> — the Java API the import dialog is a face on.
+ *
+ * <p>Two ways, and they keep different things:
+ * <ul>
+ *   <li>{@link #intoSource} keeps <b>the file</b>. It is copied into the managed {@code sources/}
+ *       folder and parsed into a read-only cache that follows it: change a setting, or the file, and
+ *       the cache is rebuilt. Unity's model import — the file is the asset, its meshes and clips are
+ *       sub-assets.</li>
+ *   <li>{@link #intoFolder} keeps <b>what was in it</b>. Each chosen asset is written as an ordinary
+ *       resource file, editable, and nothing ties it to the file afterwards.</li>
+ * </ul>
+ *
+ * <p>Both write only what an {@link ImportSelection} picks, and both convert the whole file first
+ * ({@link #scan}): what is listed, what is written and what is named are the same conversion.
+ */
+public final class ModelImport {
+
+    private ModelImport() {
+    }
+
+    /** What happens when something is written where an asset of that kind and name already is. */
+    public enum OnConflict {
+        /** Write it beside the other under a free name: {@code Walk} becomes {@code Walk_1}. */
+        KEEP_BOTH,
+        /**
+         * Write over the other. The path stays the same, so everything that references it gets the
+         * new one — for a source model, its identity too (see {@link #intoSource}).
+         */
+        REPLACE
+    }
+
+    /**
+     * A converted file: everything it holds, converted with {@code settings}.
+     *
+     * @param baseName the file's name without its extension — what the skeleton is written under
+     */
+    public record Scan(File file, ImportSettings settings, ImportResult result, String baseName) {
+
+        public boolean failed() {
+            return !result.success();
+        }
+
+        /** Per kind, the name of everything the file holds, in import order. */
+        public Map<ImportedKind, List<String>> contents() {
+            Map<ImportedKind, List<String>> contents = new EnumMap<>(ImportedKind.class);
+            for (ImportedKind kind : ImportedKind.values()) {
+                contents.put(kind, kind.names(result, baseName));
+            }
+            return contents;
+        }
+    }
+
+    /** Whether anything can import {@code file}. */
+    public static boolean canImport(File file) {
+        return file.isFile() && ModelImporter.forFile(file) != null;
+    }
+
+    /** Converts {@code file} with {@code settings}. Never throws; a file nothing reads is a failed scan. */
+    public static Scan scan(File file, ImportSettings settings) {
+        ModelImporter importer = ModelImporter.forFile(file);
+        ImportResult result = importer == null
+                ? ImportResult.failure(List.of(ImportIssue.error("source_format", "Nothing can import " + file.getName() + ".")))
+                : importer.importModel(file, settings);
+        return new Scan(file, settings, result, ModelImporter.baseName(file.getName()));
+    }
+
+    // ------------------------------------------------------------------ separate assets
+
+    /**
+     * One file {@link #intoFolder} wrote.
+     *
+     * @param kind     the asset's kind, or null for a texture written beside a material
+     * @param replaced whether a file was there before and was written over
+     */
+    public record Written(@Nullable ImportedKind kind, String name, File file, boolean replaced) {
+    }
+
+    /**
+     * The file an asset of {@code kind} called {@code name} is written as in {@code folder} — the
+     * name it would be taken under, for a dialog to show before anything is written.
+     */
+    public static File target(File folder, ImportedKind kind, String name, OnConflict onConflict) {
+        return free(folder, name, kind.extension(), onConflict);
+    }
+
+    /**
+     * Writes what {@code selection} picks out of {@code scan} into {@code folder}, each as the resource
+     * file its type reads, and each asset's textures beside it.
+     *
+     * <p>⚠️ <b>A material's textures are bound by path.</b> Inside a source's cache a texture is found
+     * by its name, and the only place names are looked for is the caches: a material written out here
+     * and bound by name would draw untextured. Bound to the file written next to it, it finds exactly
+     * that file wherever it is, and two models that both call their texture {@code texture} stay two
+     * textures. A texture file already there with the same bytes is used as it is instead of written
+     * again, so importing the parts of one model in two goes does not leave copies.
+     *
+     * @param issues what went wrong on the way is added here
+     * @return what was written, in the order it was
+     */
+    public static List<Written> intoFolder(Scan scan, ImportSelection selection, File folder,
+                                           OnConflict onConflict, List<ImportIssue> issues) {
+        List<Written> written = writeAssets(scan, selection, folder, onConflict,
+                file -> new FilePath(file).getPathWithType(), issues);
+        // the libraries answer from what they last read: a file written under a known path, or one
+        // they looked for and did not find a moment ago, is only seen after they forget
+        for (ImportedKind kind : ImportedKind.values()) {
+            kind.resource().getResourceInstance().clearCache();
+        }
+        AssetLookup.invalidate();
+        if (written.stream().anyMatch(Written::replaced)) {
+            // a mesh or a texture that was drawn from these files is cached on the GPU by identity
+            com.lowdragmc.entitystudio.client.render.ESRenderCaches.releaseAll();
+        }
+        return written;
+    }
+
+    /**
+     * {@link #intoFolder}'s files, before the libraries are told about them.
+     *
+     * @param textureRef how a material names a texture file it was written with — a path reference,
+     *                   which only exists inside a running game
+     */
+    static List<Written> writeAssets(Scan scan, ImportSelection selection, File folder, OnConflict onConflict,
+                                     Function<File, String> textureRef, List<ImportIssue> issues) {
+        ImportResult result = selection.apply(scan.result(), scan.baseName());
+        List<Written> written = new ArrayList<>();
+        Map<String, String> textureRefs = new HashMap<>();
+        for (ImportedTexture texture : result.textures()) {
+            try {
+                File file = textureFile(folder, texture, onConflict);
+                boolean existed = file.isFile();
+                if (!existed || !Arrays.equals(Files.readAllBytes(file.toPath()), texture.data())) {
+                    Files.createDirectories(folder.toPath());
+                    Files.write(file.toPath(), texture.data());
+                    written.add(new Written(null, texture.name(), file, existed));
+                }
+                textureRefs.put(texture.name(), textureRef.apply(file));
+            } catch (IOException e) {
+                EntityStudio.LOGGER.error("Failed to write texture {} into {}", texture.name(), folder, e);
+                issues.add(ImportIssue.error("texture_write_failed",
+                        "Cannot write texture '" + texture.name() + "': " + e.getMessage()));
+            }
+        }
+        for (ImportedKind kind : ImportedKind.values()) {
+            for (var asset : kind.assets(result, scan.baseName())) {
+                Object value = asset.getValue() instanceof MaterialData material
+                        ? bindTextures(material, textureRefs) : asset.getValue();
+                File file = target(folder, kind, asset.getKey(), onConflict);
+                boolean replaced = file.exists();
+                try {
+                    kind.write(file, value);
+                    written.add(new Written(kind, asset.getKey(), file, replaced));
+                } catch (IOException e) {
+                    EntityStudio.LOGGER.error("Failed to write {} {} into {}", kind.folder, asset.getKey(), folder, e);
+                    issues.add(ImportIssue.error("asset_write_failed",
+                            "Cannot write " + kind.folder + " '" + asset.getKey() + "': " + e.getMessage()));
+                }
+            }
+        }
+        return written;
+    }
+
+    /** {@code material} with every texture of this import bound to the file it was written as. */
+    private static MaterialData bindTextures(MaterialData material, Map<String, String> textureRefs) {
+        MaterialData bound = material;
+        for (var param : material.params().entrySet()) {
+            MaterialValue value = param.getValue();
+            if (value.type() != MaterialParamType.TEXTURE) {
+                continue;
+            }
+            String ref = textureRefs.get(value.asTexture().ref());
+            if (ref != null) {
+                bound = bound.withParam(param.getKey(), MaterialValue.texture(ref));
+            }
+        }
+        return bound;
+    }
+
+    private static File textureFile(File folder, ImportedTexture texture, OnConflict onConflict) throws IOException {
+        String fileName = texture.fileName();
+        int dot = fileName.lastIndexOf('.');
+        File plain = new File(folder, fileName);
+        // the same picture is not a conflict: use the file that is already there
+        if (plain.isFile() && Arrays.equals(Files.readAllBytes(plain.toPath()), texture.data())) {
+            return plain;
+        }
+        return free(folder, fileName.substring(0, dot), fileName.substring(dot), onConflict);
+    }
+
+    /** {@code name + extension} in {@code folder}, or the first free {@code name_N} when keeping both. */
+    private static File free(File folder, String name, String extension, OnConflict onConflict) {
+        File file = new File(folder, name + extension);
+        if (onConflict == OnConflict.REPLACE) {
+            return file;
+        }
+        for (int n = 1; file.exists(); n++) {
+            file = new File(folder, name + "_" + n + extension);
+        }
+        return file;
+    }
+
+    // ------------------------------------------------------------------ source model
+
+    /**
+     * What {@link #intoSource} did.
+     *
+     * @param name     the name to list the source under — its file's name without the extension
+     * @param replaced the library entry that was written over, or null when the source is new and the
+     *                 caller still has to add it
+     */
+    public record SourceImport(SourceModel source, String name, @Nullable IResourcePath replaced,
+                               List<ImportIssue> issues) {
+
+        public boolean failed() {
+            return issues.stream().anyMatch(issue -> issue.severity() == ImportIssue.Severity.ERROR);
+        }
+    }
+
+    /** The managed {@code sources/} name a picked file is copied in as, before any conflict. */
+    public static String managedName(File picked) {
+        return picked.getName().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_.-]", "_");
+    }
+
+    /** The source in the library whose managed file {@code picked} would be copied over, if any. */
+    @Nullable
+    public static Map.Entry<IResourcePath, SourceModel> existingSource(File picked) {
+        String managed = managedName(picked);
+        for (var entry : AssetLookup.listEntries(SourceModelResource.INSTANCE)) {
+            if (entry.getValue().fileName().equals(managed) && entry.getKey() instanceof FilePath) {
+                return entry;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Copies {@code picked} into the managed {@code sources/} folder and parses it into its cache.
+     *
+     * <p>{@link OnConflict#REPLACE} with a source of that file already in the library writes over it
+     * <b>and keeps its identity</b>: same file name, same uuid, so the cache folder every prefab and
+     * blueprint points into is the one that is rebuilt, and the new file simply takes the old one's
+     * place — Unity's answer when a model is exported over the one in Assets/. The library entry is
+     * rewritten with {@code settings}. Anything else is a new source beside the others, under a free
+     * file name, and the caller adds its entry ({@link SourceImport#replaced} is null).
+     *
+     * <p>A new source that fails to parse is taken out again, file and cache. A replaced one is not
+     * put back: its old file is gone, and the report says why the new one did not import.
+     */
+    public static SourceImport intoSource(File picked, ImportSettings settings, OnConflict onConflict)
+            throws IOException {
+        File dir = SourceCache.sourcesDir();
+        Files.createDirectories(dir.toPath());
+        var existing = onConflict == OnConflict.REPLACE ? existingSource(picked) : null;
+        if (existing != null) {
+            SourceModel old = existing.getValue();
+            File target = new File(dir, old.fileName());
+            if (!target.exists() || !Files.isSameFile(picked.toPath(), target.toPath())) {
+                Files.copy(picked.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            }
+            SourceModel source = new SourceModel(old.fileName(), old.uuid(), settings);
+            writeEntry((FilePath) existing.getKey(), source);
+            List<ImportIssue> issues = SourceCache.ensureParsed(source);
+            return new SourceImport(source, AssetLookup.assetName(existing.getKey().getPathWithType()),
+                    existing.getKey(), issues);
+        }
+        // managed copy: rename-safe, machine-portable, packagable (Unity Assets/ analog)
+        String managed = managedName(picked);
+        String stem = ModelImporter.baseName(managed);
+        String extension = managed.substring(stem.length());
+        File target = new File(dir, managed);
+        for (int counter = 2; target.exists(); counter++) {
+            target = new File(dir, stem + "_" + counter + extension);
+        }
+        Files.copy(picked.toPath(), target.toPath());
+        SourceModel source = new SourceModel(target.getName(), UUID.randomUUID().toString(), settings);
+        List<ImportIssue> issues = SourceCache.ensureParsed(source);
+        SourceImport outcome = new SourceImport(source, ModelImporter.baseName(target.getName()), null, issues);
+        if (outcome.failed()) {
+            SourceCache.remove(source);   // roll back the managed copy + partial cache
+        }
+        return outcome;
+    }
+
+    /** Rewrites a library entry in place, in {@code FileResourceProvider}'s own wrapper. */
+    private static void writeEntry(FilePath path, SourceModel source) throws IOException {
+        var resource = SourceModelResource.INSTANCE;
+        CompoundTag wrapper = new CompoundTag();
+        wrapper.putString("type", resource.getName());
+        var data = resource.serializeResource(source, Platform.getFrozenRegistry());
+        if (data != null) {
+            wrapper.put("data", data);
+        }
+        NbtIo.write(wrapper, path.file.toPath());
+        resource.getResourceInstance().clearCache();
+        AssetLookup.invalidate();
+    }
+}

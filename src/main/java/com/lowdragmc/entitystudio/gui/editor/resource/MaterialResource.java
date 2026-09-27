@@ -2,10 +2,14 @@ package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.client.render.TextureSources;
+import com.lowdragmc.entitystudio.gui.editor.importer.ImportedKind;
+import com.lowdragmc.entitystudio.gui.editor.importer.ModelImport;
+import com.lowdragmc.entitystudio.gui.editor.importer.ModelImportDialog;
 import com.lowdragmc.entitystudio.runtime.asset.MaterialCodec;
 import com.lowdragmc.lowdraglib2.editor.resource.BuiltinResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
+import com.lowdragmc.lowdraglib2.editor.resource.ResourceImportContext;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
@@ -16,6 +20,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.util.Mth;
 import org.jetbrains.annotations.Nullable;
+
+import java.io.File;
 
 /** Project container for {@link MaterialData} assets (.esmat payloads). */
 public class MaterialResource extends Resource<MaterialData> {
@@ -63,6 +69,24 @@ public class MaterialResource extends Resource<MaterialData> {
     @Override
     public ResourceProviderContainer<MaterialData> createResourceProviderContainer(IResourceProvider<MaterialData> provider) {
         return new MaterialAssetContainer(provider);
+    }
+
+    /**
+     * Material files, and model files — whose materials the import dialog writes out, each with its
+     * textures beside it.
+     */
+    @Override
+    public boolean canImportFile(File file) {
+        return super.canImportFile(file) || ModelImport.canImport(file);
+    }
+
+    @Override
+    public void importFile(ResourceImportContext<MaterialData> context) {
+        if (ModelImport.canImport(context.getFile())) {
+            ModelImportDialog.importInto(context, ImportedKind.MATERIAL);
+        } else {
+            super.importFile(context);
+        }
     }
 
     /** The stale-texture case self-heals: a reimport rewrites the cache files and the tile is rebuilt. */

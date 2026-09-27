@@ -40,7 +40,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
  *                    if it gets one. There is no way to tell from the file, so it is a per-source
  *                    setting with an inspector row, and the answer is "whichever way the model
  *                    faces when you look at it"
- * @param importAnimations whether to convert glTF animations into clips
  * @param defaultLoop the loop flag stamped on imported clips (editable per clip afterwards)
  * @param extractRootMotion lift the root joint's horizontal travel and yaw out of each clip into
  *                    its {@code RootMotionTrack}, leaving the animation walking on the spot
@@ -59,47 +58,72 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
  *                    the movement mode's call, as in Unreal: flying follows it, walking puts the
  *                    body back on its floor, falling leaves it to gravity
  *                    ({@code Mover.SkipVerticalAnimRootMotion}).
+ * @param selection   which of the converted assets are written — see {@link ImportSelection}. It
+ *                    replaced an "import animations" switch, which was the same question asked of
+ *                    one kind only
  */
 public record ImportSettings(
         float scale,
         boolean rotateY180,
-        boolean importAnimations,
         boolean defaultLoop,
         boolean extractRootMotion,
         float fitHeight,
-        boolean extractVerticalRootMotion
+        boolean extractVerticalRootMotion,
+        ImportSelection selection
 ) {
     public static final ImportSettings DEFAULT =
-            new ImportSettings(1f, true, true, true, true, ESObject.AUTHORED_HEIGHT, true);
+            new ImportSettings(1f, true, true, true, ESObject.AUTHORED_HEIGHT, true, ImportSelection.ALL);
 
-    /** Everything but {@link #extractVerticalRootMotion}, which is then {@link #DEFAULT}'s. */
-    public ImportSettings(float scale, boolean rotateY180, boolean importAnimations,
-                          boolean defaultLoop, boolean extractRootMotion, float fitHeight) {
-        this(scale, rotateY180, importAnimations, defaultLoop, extractRootMotion, fitHeight, true);
+    /** Everything written, with {@link #DEFAULT}'s vertical root motion. */
+    public ImportSettings(float scale, boolean rotateY180, boolean defaultLoop, boolean extractRootMotion,
+                          float fitHeight) {
+        this(scale, rotateY180, defaultLoop, extractRootMotion, fitHeight, true, ImportSelection.ALL);
     }
 
     /** The same, for a model authored the other way round — see {@link #rotateY180}. */
     public ImportSettings facingAuthoredForward() {
-        return new ImportSettings(scale, false, importAnimations, defaultLoop, extractRootMotion,
-                fitHeight, extractVerticalRootMotion);
+        return withRotateY180(false);
+    }
+
+    /** The same with {@link #rotateY180} set to {@code on}. */
+    public ImportSettings withRotateY180(boolean on) {
+        return new ImportSettings(scale, on, defaultLoop, extractRootMotion, fitHeight,
+                extractVerticalRootMotion, selection);
     }
 
     /** The same with a different {@link #scale} — what {@link #fitHeight} resolves to. */
     public ImportSettings withScale(float scale) {
-        return new ImportSettings(scale, rotateY180, importAnimations, defaultLoop, extractRootMotion,
-                fitHeight, extractVerticalRootMotion);
+        return new ImportSettings(scale, rotateY180, defaultLoop, extractRootMotion, fitHeight,
+                extractVerticalRootMotion, selection);
     }
 
     /** No fitting: {@link #scale} is used exactly as given, which is Unity's and Unreal's default. */
     public ImportSettings withoutFit() {
-        return new ImportSettings(scale, rotateY180, importAnimations, defaultLoop, extractRootMotion,
-                0f, extractVerticalRootMotion);
+        return withFitHeight(0f);
+    }
+
+    /** The same with {@link #defaultLoop} set to {@code on}. */
+    public ImportSettings withDefaultLoop(boolean on) {
+        return new ImportSettings(scale, rotateY180, on, extractRootMotion, fitHeight,
+                extractVerticalRootMotion, selection);
+    }
+
+    /** The same with {@link #extractRootMotion} set to {@code on}. */
+    public ImportSettings withRootMotion(boolean on) {
+        return new ImportSettings(scale, rotateY180, defaultLoop, on, fitHeight,
+                extractVerticalRootMotion, selection);
     }
 
     /** The same with {@link #extractVerticalRootMotion} set to {@code on}. */
     public ImportSettings withVerticalRootMotion(boolean on) {
-        return new ImportSettings(scale, rotateY180, importAnimations, defaultLoop, extractRootMotion,
-                fitHeight, on);
+        return new ImportSettings(scale, rotateY180, defaultLoop, extractRootMotion, fitHeight, on,
+                selection);
+    }
+
+    /** The same, writing what {@code selection} picks. */
+    public ImportSettings withSelection(ImportSelection selection) {
+        return new ImportSettings(scale, rotateY180, defaultLoop, extractRootMotion, fitHeight,
+                extractVerticalRootMotion, selection);
     }
 
     /**
@@ -111,7 +135,7 @@ public record ImportSettings(
      * adopts a folder of files without a user has to say so somewhere, and so does a test.
      */
     public ImportSettings withFitHeight(float fitHeight) {
-        return new ImportSettings(scale, rotateY180, importAnimations, defaultLoop, extractRootMotion,
-                fitHeight, extractVerticalRootMotion);
+        return new ImportSettings(scale, rotateY180, defaultLoop, extractRootMotion, fitHeight,
+                extractVerticalRootMotion, selection);
     }
 }

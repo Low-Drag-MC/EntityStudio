@@ -4,14 +4,20 @@ import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipProviderContainer;
+import com.lowdragmc.entitystudio.gui.editor.importer.ImportedKind;
+import com.lowdragmc.entitystudio.gui.editor.importer.ModelImport;
+import com.lowdragmc.entitystudio.gui.editor.importer.ModelImportDialog;
 import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
+import com.lowdragmc.lowdraglib2.editor.resource.ResourceImportContext;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
+
+import java.io.File;
 
 /**
  * Library container for {@link Clip} assets — {@code .es_animation.nbt} files, whose extension is
@@ -50,5 +56,20 @@ public class ClipResource extends Resource<Clip> {
     @Override
     public ResourceProviderContainer<Clip> createResourceProviderContainer(IResourceProvider<Clip> provider) {
         return new ClipProviderContainer(provider);
+    }
+
+    /** Clip files, and model files — whose animations the import dialog writes out as clips. */
+    @Override
+    public boolean canImportFile(File file) {
+        return super.canImportFile(file) || ModelImport.canImport(file);
+    }
+
+    @Override
+    public void importFile(ResourceImportContext<Clip> context) {
+        if (ModelImport.canImport(context.getFile())) {
+            ModelImportDialog.importInto(context, ImportedKind.ANIMATION);
+        } else {
+            super.importFile(context);
+        }
     }
 }

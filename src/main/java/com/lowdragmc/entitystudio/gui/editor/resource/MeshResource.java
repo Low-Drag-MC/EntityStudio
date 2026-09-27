@@ -2,14 +2,19 @@ package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
+import com.lowdragmc.entitystudio.gui.editor.importer.ImportedKind;
+import com.lowdragmc.entitystudio.gui.editor.importer.ModelImport;
+import com.lowdragmc.entitystudio.gui.editor.importer.ModelImportDialog;
 import com.lowdragmc.entitystudio.runtime.asset.MeshCodec;
 import com.lowdragmc.lowdraglib2.client.scene.FBOWorldSceneRenderer;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
+import com.lowdragmc.lowdraglib2.editor.resource.ResourceImportContext;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.utils.virtuallevel.TrackedDummyWorld;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -20,6 +25,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
+
+import java.io.File;
 
 /** Project container for {@link Mesh} assets (.esmesh payloads). Import-only; no add menu. */
 public class MeshResource extends Resource<Mesh> {
@@ -52,7 +59,15 @@ public class MeshResource extends Resource<Mesh> {
     /** Tiles are live FBO scenes of the mesh (Photon MeshResource pattern), framed once — assets are immutable. */
     @Override
     public ResourceProviderContainer<Mesh> createResourceProviderContainer(IResourceProvider<Mesh> provider) {
-        var container = super.createResourceProviderContainer(provider);
+        var container = new ResourceProviderContainer<>(provider) {
+            /** A model file dropped here opens the import dialog, whichever provider tab is showing. */
+            @Override
+            protected void onFilesDropped(UIEvent event) {
+                if (!ModelImportDialog.acceptDrop(this, event)) {
+                    super.onFilesDropped(event);
+                }
+            }
+        };
         // drag a mesh tile onto a renderer's mesh field (AssetRefConfigurator) to assign it
         container.setOnDragProvider(provider::getResource);
         container.setUiSupplier(path -> {
@@ -76,6 +91,21 @@ public class MeshResource extends Resource<Mesh> {
                     .addEventListener(UIEvents.REMOVED, e -> fboRenderer.releaseResource());
         });
         return container;
+    }
+
+    /** Mesh files, and model files — whose geometry the import dialog writes out as meshes. */
+    @Override
+    public boolean canImportFile(File file) {
+        return super.canImportFile(file) || ModelImport.canImport(file);
+    }
+
+    @Override
+    public void importFile(ResourceImportContext<Mesh> context) {
+        if (ModelImport.canImport(context.getFile())) {
+            ModelImportDialog.importInto(context, ImportedKind.MESH);
+        } else {
+            super.importFile(context);
+        }
     }
 
     /** Frames the camera from the mesh positions' bounding box (Photon's framing math). */

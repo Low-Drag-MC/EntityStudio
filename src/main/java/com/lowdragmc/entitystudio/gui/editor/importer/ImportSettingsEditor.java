@@ -5,12 +5,18 @@ import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import net.minecraft.network.chat.Component;
 
+import java.util.List;
+import java.util.Map;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * <b>The import settings of one source model, as inspector rows.</b>
+ * <b>The import settings of one source model, as inspector rows</b> — and what the import writes,
+ * one row per asset the file holds.
  *
  * <p>They were reachable in every way but the one that matters: persisted per source, hashed into
  * the cache's freshness check ({@code SourceCache.ensureParsed} re-imports when the hash changes),
@@ -24,6 +30,8 @@ import java.util.function.Supplier;
  * setting produced, so a setting the cache does not match is a lie that survives until the file
  * changes. The re-import is the expensive part and it is why these are rows rather than live
  * sliders: each edit costs a parse of the whole model.
+ *
+ * <p>The import dialog builds the same rows, where a change only changes what the dialog will do.
  */
 public final class ImportSettingsEditor {
 
@@ -35,49 +43,98 @@ public final class ImportSettingsEditor {
      *
      * <p>A record, so every row rebuilds the value rather than mutating it — which is what lets the
      * caller treat "the settings changed" as one event with one re-import, instead of five.
+     *
+     * @param contents what the file holds, per kind — a row each; empty when it is not known
      */
-    public static IConfigurable of(Supplier<ImportSettings> settings,
-                                   Consumer<ImportSettings> onChange) {
+    public static IConfigurable of(Supplier<ImportSettings> settings, Consumer<ImportSettings> onChange,
+                                   Map<ImportedKind, List<String>> contents) {
         return IConfigurable.create(group -> {
-            // ⚠️ Above the Scale Factor, because it is the one that is normally used: glTF carries
-            // no unit convention, so "how tall should this be" is a question an author can answer
-            // and "multiply every vertex by 0.024" is not. Zero hands control back to Scale Factor.
-            group.addConfigurator(number("es.import.fit_height", "es.import.fit_height.tips", 0f, 64f,
-                    () -> settings.get().fitHeight(),
-                    value -> onChange.accept(settings.get().withFitHeight(value))));
-            group.addConfigurator(number("es.import.scale", "es.import.scale.tips", 0.0001f, 100f,
-                    () -> settings.get().scale(),
-                    value -> onChange.accept(settings.get().withScale(value))));
-            group.addConfigurator(bool("es.import.rotate_y180", "es.import.rotate_y180.tips",
-                    () -> settings.get().rotateY180(),
-                    value -> onChange.accept(with(settings.get(), value, null, null, null))));
-            group.addConfigurator(bool("es.import.import_animations", "es.import.import_animations.tips",
-                    () -> settings.get().importAnimations(),
-                    value -> onChange.accept(with(settings.get(), null, value, null, null))));
-            group.addConfigurator(bool("es.import.default_loop", "es.import.default_loop.tips",
-                    () -> settings.get().defaultLoop(),
-                    value -> onChange.accept(with(settings.get(), null, null, value, null))));
-            group.addConfigurator(bool("es.import.extract_root_motion", "es.import.extract_root_motion.tips",
-                    () -> settings.get().extractRootMotion(),
-                    value -> onChange.accept(with(settings.get(), null, null, null, value))));
-            group.addConfigurator(bool("es.import.extract_vertical_root_motion",
-                    "es.import.extract_vertical_root_motion.tips",
-                    () -> settings.get().extractVerticalRootMotion(),
-                    value -> onChange.accept(settings.get().withVerticalRootMotion(value))));
+            addSettingRows(group, settings, onChange);
+            addContentRows(group, () -> settings.get().selection(),
+                    selection -> onChange.accept(settings.get().withSelection(selection)),
+                    contents, (kind, name) -> Component.literal(name));
         });
     }
 
-    /** {@code settings} with each non-null flag replaced. */
-    private static ImportSettings with(ImportSettings settings, Boolean rotate, Boolean animations,
-                                       Boolean loop, Boolean rootMotion) {
-        return new ImportSettings(
-                settings.scale(),
-                rotate == null ? settings.rotateY180() : rotate,
-                animations == null ? settings.importAnimations() : animations,
-                loop == null ? settings.defaultLoop() : loop,
-                rootMotion == null ? settings.extractRootMotion() : rootMotion,
-                settings.fitHeight(),
-                settings.extractVerticalRootMotion());
+    /** The conversion settings: size, facing, loop, root motion. */
+    public static void addSettingRows(ConfiguratorGroup group, Supplier<ImportSettings> settings,
+                                      Consumer<ImportSettings> onChange) {
+        // ⚠️ Above the Scale Factor, because it is the one that is normally used: glTF carries
+        // no unit convention, so "how tall should this be" is a question an author can answer
+        // and "multiply every vertex by 0.024" is not. Zero hands control back to Scale Factor.
+        group.addConfigurator(number("es.import.fit_height", "es.import.fit_height.tips", 0f, 64f,
+                () -> settings.get().fitHeight(),
+                value -> onChange.accept(settings.get().withFitHeight(value))));
+        group.addConfigurator(number("es.import.scale", "es.import.scale.tips", 0.0001f, 100f,
+                () -> settings.get().scale(),
+                value -> onChange.accept(settings.get().withScale(value))));
+        group.addConfigurator(bool("es.import.rotate_y180", "es.import.rotate_y180.tips",
+                () -> settings.get().rotateY180(),
+                value -> onChange.accept(settings.get().withRotateY180(value))));
+        group.addConfigurator(bool("es.import.default_loop", "es.import.default_loop.tips",
+                () -> settings.get().defaultLoop(),
+                value -> onChange.accept(settings.get().withDefaultLoop(value))));
+        group.addConfigurator(bool("es.import.extract_root_motion", "es.import.extract_root_motion.tips",
+                () -> settings.get().extractRootMotion(),
+                value -> onChange.accept(settings.get().withRootMotion(value))));
+        group.addConfigurator(bool("es.import.extract_vertical_root_motion",
+                "es.import.extract_vertical_root_motion.tips",
+                () -> settings.get().extractVerticalRootMotion(),
+                value -> onChange.accept(settings.get().withVerticalRootMotion(value))));
+    }
+
+    /**
+     * One group per kind the file has: a switch for the whole kind first, then a row per asset.
+     *
+     * <p>The switch is Unity's <i>Import Animation</i> / <i>Material Creation Mode</i>: off takes out
+     * everything of the kind, including whatever a re-exported file adds later. The rows below take
+     * single assets out — see {@link ImportSelection#withItem} for why emptying them by hand turns the
+     * switch off too.
+     *
+     * @param label what an asset's row reads — its name, or more (the dialog adds where it will land)
+     */
+    public static void addContentRows(ConfiguratorGroup group, Supplier<ImportSelection> selection,
+                                      Consumer<ImportSelection> onChange,
+                                      Map<ImportedKind, List<String>> contents,
+                                      BiFunction<ImportedKind, String, Component> label) {
+        for (ImportedKind kind : ImportedKind.values()) {
+            List<String> names = contents.getOrDefault(kind, List.of());
+            if (names.isEmpty()) {
+                continue;
+            }
+            ConfiguratorGroup kindGroup = new ConfiguratorGroup();
+            kindGroup.setId("es_import_group_" + kind.folder);
+            // "Animations (3/104)", kept current as rows are ticked
+            Supplier<Component> title = () -> Component.translatable(kind.titleKey()).append(" ("
+                    + names.stream().filter(name -> selection.get().includes(kind, name)).count()
+                    + "/" + names.size() + ")");
+            kindGroup.setLabel(title.get());
+            kindGroup.addEventListener(UIEvents.TICK, e -> {
+                Component now = title.get();
+                if (!now.getString().equals(kindGroup.getLabel().getString())) {
+                    kindGroup.setLabel(now);
+                }
+            });
+            kindGroup.setCollapse(kind == ImportedKind.ANIMATION && names.size() > 12);
+            var all = new BooleanConfigurator("es.import.all", () -> selection.get().includesKind(kind),
+                    on -> onChange.accept(selection.get().withKind(kind, on)), true, true);
+            all.setTips("es.import.all.tips");
+            all.setId("es_import_kind_" + kind.folder);
+            kindGroup.addConfigurator(all);
+            for (String name : names) {
+                var row = new BooleanConfigurator("", () -> selection.get().includes(kind, name),
+                        on -> onChange.accept(selection.get().withItem(kind, name, on, names)), true, true);
+                row.setLabel(label.apply(kind, name));
+                row.setId(itemId(kind, name));
+                kindGroup.addConfigurator(row);
+            }
+            group.addConfigurator(kindGroup);
+        }
+    }
+
+    /** The id an asset's row carries, so a scenario can find the row of a named asset. */
+    public static String itemId(ImportedKind kind, String name) {
+        return "es_import_item_" + kind.folder + "_" + name.replaceAll("[^A-Za-z0-9_]", "_");
     }
 
     /** ⚠️ The tips key as a literal at every call — {@code LangCoverageTest} only sees literals. */
@@ -105,9 +162,9 @@ public final class ImportSettingsEditor {
      * the cache's freshness test compares the stored settings hash, so the library must already
      * hold the new record before this asks whether anything changed.
      */
-    public static void apply(SourceModel updated) {
+    public static List<ImportIssue> apply(SourceModel updated) {
         EntityStudio.LOGGER.info("[es] re-importing {} with {}", updated.fileName(),
                 updated.settings());
-        SourceCache.ensureParsed(updated);
+        return SourceCache.ensureParsed(updated);
     }
 }

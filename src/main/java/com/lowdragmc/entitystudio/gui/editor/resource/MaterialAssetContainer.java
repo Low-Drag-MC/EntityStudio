@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.resource;
 import com.google.common.collect.Maps;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
+import com.lowdragmc.entitystudio.gui.editor.importer.ModelImportDialog;
 import com.lowdragmc.entitystudio.gui.editor.input.InputAssetEditorView;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
@@ -10,6 +11,7 @@ import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import net.minecraft.util.Tuple;
 
@@ -44,6 +46,14 @@ public class MaterialAssetContainer extends ResourceProviderContainer<MaterialDa
         }).style(style -> style.backgroundTexture(MaterialResource.previewTexture(provider.getResource(path)))));
         setCanOpen(path -> true);
         setOnEdit((container, path) -> openForEdit(path));
+    }
+
+    /** A model file dropped here opens the import dialog, whichever provider tab is showing. */
+    @Override
+    protected void onFilesDropped(UIEvent event) {
+        if (!ModelImportDialog.acceptDrop(this, event)) {
+            super.onFilesDropped(event);
+        }
     }
 
     /** Opens the material in an editor tab, or brings the one already open to the front. */

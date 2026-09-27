@@ -67,12 +67,14 @@ public final class GltfImporter implements ModelImporter {
      * rather than left on the root joint, so the rig's own numbers are in blocks and a length typed
      * anywhere in the editor means what it says. 7: the root motion joint has to <b>travel</b> rather
      * than merely carry a translation channel ({@link Conversion#travels}), so a fully sampled export
-     * no longer hands the travel-free armature object the job.
+     * no longer hands the travel-free armature object the job. 8: a file with no skin builds its
+     * skeleton from the nodes it animates instead of dropping every clip, and a mesh with no skin
+     * that hangs under a joint is bound to that joint instead of standing still at its bind position.
      *
      * <p>Every cache written before the current number holds geometry, bind poses and clips at the
      * wrong scale and has to be built again, which is exactly what bumping this does.
      */
-    public static final int FORMAT_VERSION = 7;
+    public static final int FORMAT_VERSION = 8;
     public static final int MAX_JOINTS = 256;
     private static final int GL_TRIANGLES = 4;
 
@@ -99,9 +101,9 @@ public final class GltfImporter implements ModelImporter {
         }
         try {
             if (settings.fitHeight() <= 0f) {
-                return new Conversion(model, settings, issues).run();
+                return new Conversion(model, settings, issues, true).run();
             }
-            return new Conversion(model, settings.withScale(fittedScale(model, settings)), issues)
+            return new Conversion(model, settings.withScale(fittedScale(model, settings)), issues, true)
                     .run();
         } catch (Exception e) {
             issues.add(ImportIssue.error("conversion_failed", "Import failed: " + e));
@@ -127,7 +129,9 @@ public final class GltfImporter implements ModelImporter {
      * are in the rig's units and there is nothing to say what those are.
      */
     private static float fittedScale(GltfModel model, ImportSettings settings) {
-        ImportResult probe = new Conversion(model, settings.withScale(1f), new ArrayList<>()).run();
+        // the clips have nothing to say about how tall the model is, and on a rig with a hundred
+        // takes they are most of what a conversion costs
+        ImportResult probe = new Conversion(model, settings.withScale(1f), new ArrayList<>(), false).run();
         if (!probe.success()) {
             return settings.scale();
         }
@@ -147,6 +151,8 @@ public final class GltfImporter implements ModelImporter {
         final GltfModel model;
         final ImportSettings settings;
         final List<ImportIssue> issues;
+        /** False for a conversion that only needs the geometry, see {@link #fittedScale}. */
+        final boolean convertClips;
 
         final Map<NodeModel, NodeModel> parentOf = new IdentityHashMap<>();
         final Map<NodeModel, Matrix4f> globalCache = new IdentityHashMap<>();
@@ -159,6 +165,17 @@ public final class GltfImporter implements ModelImporter {
         String[] jointNames = new String[0];
         boolean[] jointIsRoot = new boolean[0];
         Skeleton skeleton;
+        /**
+         * Whether {@link #skeleton} came from the animated nodes of a file with no skin rather than
+         * from a skin — and so whether a mesh outside it is a scene prop. With a skin, the joints are
+         * what the exporter bound the character to and anything beside them is the scene it was
+         * made in; without one there is no such line to draw, and a static part of a node-animated
+         * model is as much the model as the parts that move.
+         */
+        boolean skeletonFromNodes;
+        /** Model-space bind matrices of {@link #skeleton}'s joints, built on first use. */
+        @Nullable
+        com.lowdragmc.entitystudio.core.skeleton.ModelPose bindModel;
         /**
          * Topological indices of every joint some vertex is weighted to — the deform hierarchy.
          * Filled by {@link #convertMeshes}, read by {@link #rootMotionJoint}: a rig's IK targets,
@@ -182,10 +199,11 @@ public final class GltfImporter implements ModelImporter {
         final List<Clip> clips = new ArrayList<>();
         final Map<String, Integer> usedNames = new HashMap<>();
 
-        Conversion(GltfModel model, ImportSettings settings, List<ImportIssue> issues) {
+        Conversion(GltfModel model, ImportSettings settings, List<ImportIssue> issues, boolean convertClips) {
             this.model = model;
             this.settings = settings;
             this.issues = issues;
+            this.convertClips = convertClips;
             this.bakeRotation = settings.rotateY180()
                     ? new Quaternionf().rotationY((float) Math.PI) : new Quaternionf();
             this.bakeScale = settings.scale();
@@ -200,7 +218,9 @@ public final class GltfImporter implements ModelImporter {
         ImportResult run() {
             convertSkeleton();
             convertMeshes();
-            if (settings.importAnimations()) {
+            // every clip, whatever the source writes: what is written is ImportSelection's business,
+            // and a listing of what the file holds has to see the ones that are left out too
+            if (convertClips) {
                 convertAnimations();
             }
             if (issues.stream().anyMatch(issue -> issue.severity() == ImportIssue.Severity.ERROR)) {
@@ -214,7 +234,7 @@ public final class GltfImporter implements ModelImporter {
         void convertSkeleton() {
             List<SkinModel> skins = model.getSkinModels();
             if (skins.isEmpty()) {
-                issues.add(ImportIssue.info("no_skin", "No skin found — importing as static model."));
+                convertSkeletonFromAnimatedNodes();
                 return;
             }
             if (skins.size() > 1) {
@@ -222,16 +242,65 @@ public final class GltfImporter implements ModelImporter {
                         + " skins found; only the first is imported."));
             }
             skin = skins.get(0);
-            List<NodeModel> joints = skin.getJoints();
-            // ANCESTOR CLOSURE: every ancestor node of a skin joint (e.g. Mixamo's "Armature"
-            // carrying scale 0.01 / rotation) becomes a skeleton joint too. Folding ancestors
-            // into the root joint's bind local is WRONG — animation tracks overwrite that local
-            // with the node's raw values, silently dropping the folded transform (giant/rotated
-            // playback). With the closure, bind locals are each node's OWN local TRS and stay
-            // consistent under animation.
+            buildSkeleton(ancestorClosure(skin.getJoints()));
+        }
+
+        /**
+         * <b>A file with no skin still has a skeleton when it animates nodes</b>: every animated node
+         * and every node above one is a joint.
+         *
+         * <p>⚠️ Without this the skeleton came only from a skin, so an export of an armature and its
+         * takes with no skinned mesh beside it — the usual way to ship animations on their own —
+         * imported as a static model and <b>dropped every clip</b>, with one warning in the report. So
+         * did a model built from rigid parts that the file animates node by node, which is how
+         * Blockbench and most prop animation exports look: no skin, just nodes that move.
+         *
+         * <p>Unity treats every transform as a bone, and this is the same idea cut down to the nodes
+         * the file actually moves. A node nothing animates and nothing animated hangs from is not a
+         * joint; the geometry under it stays where it is, which is where the file put it.
+         */
+        void convertSkeletonFromAnimatedNodes() {
+            Set<NodeModel> animated = new HashSet<>();
+            for (AnimationModel animation : model.getAnimationModels()) {
+                for (AnimationModel.Channel channel : animation.getChannels()) {
+                    String path = channel.getPath();
+                    if (channel.getNodeModel() != null && ("translation".equals(path)
+                            || "rotation".equals(path) || "scale".equals(path))) {
+                        animated.add(channel.getNodeModel());
+                    }
+                }
+            }
+            if (animated.isEmpty()) {
+                issues.add(ImportIssue.info("no_skin", "No skin found — importing as static model."));
+                return;
+            }
+            // in the file's node order, so the joint order does not depend on which clip names a node first
+            List<NodeModel> ordered = new ArrayList<>();
+            for (NodeModel node : model.getNodeModels()) {
+                if (animated.contains(node)) {
+                    ordered.add(node);
+                }
+            }
+            if (buildSkeleton(ancestorClosure(ordered))) {
+                skeletonFromNodes = true;
+                issues.add(ImportIssue.info("skeleton_from_nodes", "No skin found — the skeleton is the "
+                        + animated.size() + " animated nodes and the nodes above them."));
+            }
+        }
+
+        /**
+         * {@code nodes} and every ancestor of each, each chain root first.
+         *
+         * <p>ANCESTOR CLOSURE: every ancestor node of a joint (e.g. Mixamo's "Armature" carrying
+         * scale 0.01 / rotation) becomes a skeleton joint too. Folding ancestors into the root
+         * joint's bind local is WRONG — animation tracks overwrite that local with the node's raw
+         * values, silently dropping the folded transform (giant/rotated playback). With the closure,
+         * bind locals are each node's OWN local TRS and stay consistent under animation.
+         */
+        List<NodeModel> ancestorClosure(List<NodeModel> nodes) {
             List<NodeModel> closure = new ArrayList<>();
             Set<NodeModel> inClosure = new HashSet<>();
-            for (NodeModel joint : joints) {
+            for (NodeModel joint : nodes) {
                 List<NodeModel> chain = new ArrayList<>();
                 for (NodeModel node = joint; node != null && !inClosure.contains(node); node = parentOf.get(node)) {
                     chain.add(node);
@@ -241,9 +310,15 @@ public final class GltfImporter implements ModelImporter {
                     inClosure.add(chain.get(i));
                 }
             }
+            return closure;
+        }
+
+        /** Builds {@link #skeleton} from an ancestor-complete set of nodes; false when it cannot. */
+        boolean buildSkeleton(List<NodeModel> closure) {
+            Set<NodeModel> inClosure = new HashSet<>(closure);
             if (closure.size() > MAX_JOINTS) {
                 issues.add(ImportIssue.error("too_many_joints", closure.size() + " joints > limit " + MAX_JOINTS));
-                return;
+                return false;
             }
             // topological order (direct node parents; closure is ancestor-complete)
             List<NodeModel> ordered = new ArrayList<>(closure.size());
@@ -261,7 +336,7 @@ public final class GltfImporter implements ModelImporter {
                 }
                 if (!progress) {
                     issues.add(ImportIssue.error("joint_cycle", "Joint hierarchy contains a cycle."));
-                    return;
+                    return false;
                 }
             }
             topoJoints = ordered;
@@ -307,6 +382,18 @@ public final class GltfImporter implements ModelImporter {
                 bind.setScale(i, s.x, s.y, s.z);
             }
             skeleton = new Skeleton(jointArray, bind);
+            return true;
+        }
+
+        /** Where a joint of {@link #skeleton} is in the bind pose, in model space — after the bake. */
+        Matrix4f bindMatrix(int joint) {
+            if (bindModel == null) {
+                LocalPose bind = new LocalPose(skeleton.jointCount());
+                skeleton.copyBindPoseTo(bind);
+                bindModel = new com.lowdragmc.entitystudio.core.skeleton.ModelPose(skeleton.jointCount());
+                bindModel.computeFrom(skeleton, bind);
+            }
+            return new Matrix4f(bindModel.matrix(joint));
         }
 
         // ---- meshes -------------------------------------------------------------------
@@ -324,12 +411,15 @@ public final class GltfImporter implements ModelImporter {
                     }
                     // ⚠️ A skeletal file's unskinned meshes are of two kinds, and the difference is
                     // where they hang. One parented under a joint is a rigid attachment — a helmet on
-                    // the head bone — and rides with the character. One beside the armature is the
-                    // scene the animator worked in: the floor, a reference cube, a camera target.
-                    // Blender exports the whole scene, and a character imported with a 15×15 floor
-                    // under its feet is not what anybody asked for. Unreal's skeletal import leaves
-                    // such geometry out; so does this, and says so.
-                    if (skeleton != null && !skinned && !underJoint(node)) {
+                    // the head bone — and rides with the character: it is bound to that joint below.
+                    // One beside the armature is the scene the animator worked in: the floor, a
+                    // reference cube, a camera target. Blender exports the whole scene, and a
+                    // character imported with a 15×15 floor under its feet is not what anybody asked
+                    // for. Unreal's skeletal import leaves such geometry out; so does this, and says
+                    // so — unless the skeleton is the animated nodes of a file with no skin, where
+                    // there is no armature to be beside (see skeletonFromNodes).
+                    NodeModel rigidJoint = skinned ? null : jointAtOrAbove(node);
+                    if (skeleton != null && !skinned && rigidJoint == null && !skeletonFromNodes) {
                         issues.add(ImportIssue.info("scene_prop_skipped", "'"
                                 + nameOf(meshModel, nameOf(node, "mesh")) + "' is neither skinned nor "
                                 + "under a joint — a scene prop, left out of the skeletal import."));
@@ -352,7 +442,8 @@ public final class GltfImporter implements ModelImporter {
                             slotMaterials.add(materials.get(g).name());
                             return slotMaterials.size() - 1;
                         });
-                        SubMesh submesh = convertPrimitive(node, primitive, skinned, local, morphNames);
+                        SubMesh submesh = convertPrimitive(node, primitive, skinned, rigidJoint != null,
+                                local, morphNames);
                         if (submesh != null) {
                             submeshes.add(submesh);
                         }
@@ -370,6 +461,14 @@ public final class GltfImporter implements ModelImporter {
                         }
                         meshes.add(new Mesh(name, table, readInverseBind(table.length),
                                 submeshes.toArray(SubMesh[]::new)));
+                    } else if (rigidJoint != null) {
+                        // a one-joint skin: the vertices are already in model space at the bind pose
+                        // (convertPrimitive baked the node's transform in), so the inverse bind is the
+                        // joint's own bind matrix inverted, and the mesh follows the joint rigidly
+                        int joint = topoIndexOf.get(rigidJoint);
+                        deformJoints.add(joint);
+                        meshes.add(new Mesh(name, new String[]{jointNames[joint]},
+                                new Matrix4f[]{bindMatrix(joint).invert()}, submeshes.toArray(SubMesh[]::new)));
                     } else {
                         meshes.add(new Mesh(name, new String[0], new Matrix4f[0],
                                 submeshes.toArray(SubMesh[]::new)));
@@ -379,17 +478,18 @@ public final class GltfImporter implements ModelImporter {
         }
 
         /**
-         * Whether the node is a skeleton joint or hangs anywhere below one — the armature node
-         * included. A joint may carry a mesh itself (glTF allows it; rigid-part rigs do it), and
-         * that mesh is the character's as much as one parented under the joint.
+         * The nearest skeleton joint at or above the node — the armature node included — or null
+         * when it hangs under none. A joint may carry a mesh itself (glTF allows it; rigid-part rigs
+         * do it), and that mesh is the character's as much as one parented under the joint.
          */
-        boolean underJoint(NodeModel node) {
+        @Nullable
+        NodeModel jointAtOrAbove(NodeModel node) {
             for (NodeModel walk = node; walk != null; walk = parentOf.get(walk)) {
                 if (topoIndexOf.containsKey(walk)) {
-                    return true;
+                    return walk;
                 }
             }
-            return false;
+            return null;
         }
 
         Matrix4f[] readInverseBind(int jointCount) {
@@ -432,9 +532,14 @@ public final class GltfImporter implements ModelImporter {
                     matrix.m32() * bakeScale);
         }
 
-        /** @param slot the primitive's material slot <b>within its mesh</b> — see {@link #convertMeshes} */
-        SubMesh convertPrimitive(NodeModel node, MeshPrimitiveModel primitive, boolean skinned, int slot,
-                                 List<String> names) {
+        /**
+         * @param rigid whether the mesh is bound whole to one joint (see {@link #convertMeshes}): its
+         *              vertices are baked into model space like a static mesh's, and every one of them
+         *              weighs fully on joint 0 of its one-entry table
+         * @param slot  the primitive's material slot <b>within its mesh</b> — see {@link #convertMeshes}
+         */
+        SubMesh convertPrimitive(NodeModel node, MeshPrimitiveModel primitive, boolean skinned, boolean rigid,
+                                 int slot, List<String> names) {
             if (primitive.getMode() != GL_TRIANGLES) {
                 issues.add(ImportIssue.error("non_triangles",
                         "Primitive mode " + primitive.getMode() + " unsupported — export triangulated meshes."));
@@ -528,6 +633,13 @@ public final class GltfImporter implements ModelImporter {
                 // static mesh: bake node transform (and the global orientation/scale bake) into vertices
                 Matrix4f bake = staticBakeMatrix(node);
                 bakeVertices(bake, positions, normals);
+                if (rigid) {
+                    joints = new byte[vertexCount * 4];
+                    weights = new float[vertexCount * 4];
+                    for (int v = 0; v < vertexCount; v++) {
+                        weights[v * 4] = 1f;
+                    }
+                }
             }
             if (skinned && hasBake && bakeScale != 1f) {
                 // ⚠️ A skinned mesh's vertices are in the skin's own space and the node transform
@@ -1196,15 +1308,7 @@ public final class GltfImporter implements ModelImporter {
         Matrix4f rootParentBasis(String rootJoint) {
             int index = skeleton.indexOf(rootJoint);
             int parent = index < 0 ? -1 : skeleton.joint(index).parent();
-            if (parent < 0) {
-                return new Matrix4f();
-            }
-            LocalPose bind = new LocalPose(skeleton.jointCount());
-            skeleton.copyBindPoseTo(bind);
-            com.lowdragmc.entitystudio.core.skeleton.ModelPose model =
-                    new com.lowdragmc.entitystudio.core.skeleton.ModelPose(skeleton.jointCount());
-            model.computeFrom(skeleton, bind);
-            return new Matrix4f(model.matrix(parent));
+            return parent < 0 ? new Matrix4f() : bindMatrix(parent);
         }
 
         /**

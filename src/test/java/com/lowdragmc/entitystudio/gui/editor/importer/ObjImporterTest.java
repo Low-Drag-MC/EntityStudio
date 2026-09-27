@@ -27,7 +27,7 @@ class ObjImporterTest {
     private static final float EPS = 1e-5f;
 
     private static final ImportSettings PLAIN =
-            new ImportSettings(1f, false, false, false, false, 0f);
+            new ImportSettings(1f, false, false, false, 0f);
 
     private static Path write(Path dir, String name, String content) throws IOException {
         Path file = dir.resolve(name);
@@ -167,7 +167,7 @@ class ObjImporterTest {
         write(dir, "thing.mtl", MTL);
 
         ImportResult result = new ObjImporter().importModel(obj.toFile(),
-                new ImportSettings(0.5f, false, false, false, false, 0f));
+                new ImportSettings(0.5f, false, false, false, 0f));
 
         float[] positions = result.meshes().get(0).submesh(0).positions();
         assertEquals(1f, positions[3], EPS,
@@ -183,7 +183,7 @@ class ObjImporterTest {
 
         // the model is four units tall; asked to be two blocks, every Y halves
         ImportResult result = new ObjImporter().importModel(obj.toFile(),
-                new ImportSettings(10f, false, false, false, false, 2f));
+                new ImportSettings(10f, false, false, false, 2f));
 
         float[] positions = result.meshes().get(0).submesh(0).positions();
         float highest = 0f;
@@ -204,7 +204,7 @@ class ObjImporterTest {
                 """);
 
         ImportResult result = new ObjImporter().importModel(obj.toFile(),
-                new ImportSettings(1f, true, false, false, false, 0f));
+                new ImportSettings(1f, true, false, false, 0f));
 
         var submesh = result.meshes().get(0).submesh(0);
         assertEquals(-1f, submesh.positions()[0], EPS, "turned about Y");

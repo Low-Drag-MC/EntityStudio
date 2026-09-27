@@ -4,15 +4,21 @@ import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
+import com.lowdragmc.entitystudio.gui.editor.importer.ImportedKind;
+import com.lowdragmc.entitystudio.gui.editor.importer.ModelImport;
+import com.lowdragmc.entitystudio.gui.editor.importer.ModelImportDialog;
 import com.lowdragmc.entitystudio.gui.editor.skeleton.SkeletonProviderContainer;
 import com.lowdragmc.entitystudio.runtime.asset.SkeletonCodec;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
+import com.lowdragmc.lowdraglib2.editor.resource.ResourceImportContext;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
+
+import java.io.File;
 
 /**
  * Project container for {@link Skeleton} assets.
@@ -50,5 +56,20 @@ public class SkeletonResource extends Resource<Skeleton> {
     @Override
     public ResourceProviderContainer<Skeleton> createResourceProviderContainer(IResourceProvider<Skeleton> provider) {
         return new SkeletonProviderContainer(provider);
+    }
+
+    /** Skeleton files, and model files — whose rig the import dialog writes out as a skeleton. */
+    @Override
+    public boolean canImportFile(File file) {
+        return super.canImportFile(file) || ModelImport.canImport(file);
+    }
+
+    @Override
+    public void importFile(ResourceImportContext<Skeleton> context) {
+        if (ModelImport.canImport(context.getFile())) {
+            ModelImportDialog.importInto(context, ImportedKind.SKELETON);
+        } else {
+            super.importFile(context);
+        }
     }
 }

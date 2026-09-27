@@ -17,7 +17,9 @@ import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.entitystudio.gui.editor.importer.ModelImportDialog;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import net.minecraft.util.Tuple;
 import org.jetbrains.annotations.Nullable;
@@ -72,6 +74,14 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
             layout.heightPercent(100);
         }).style(style -> style.backgroundTexture(ESIcons.ANIMATION_CLIP_BG)));
         setOnMenu(this::appendMenu);
+    }
+
+    /** A model file dropped here opens the import dialog, whichever provider tab is showing. */
+    @Override
+    protected void onFilesDropped(UIEvent event) {
+        if (!ModelImportDialog.acceptDrop(this, event)) {
+            super.onFilesDropped(event);
+        }
     }
 
     // ------------------------------------------------------------------ menu

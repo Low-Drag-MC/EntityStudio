@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.client.render;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.lowdraglib2.LDLib2;
+import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
@@ -16,8 +18,8 @@ import java.util.Map;
 
 /**
  * Texture registry: resolves an imported texture name to a live GPU texture by
- * loading the PNG/JPG that {@code SourceCache} wrote to {@code cache/<uuid>/textures/} and
- * registering it as a {@link DynamicTexture}.
+ * loading the PNG/JPG that {@code SourceCache} wrote to {@code cache/<uuid>/textures/} — or, for a
+ * path reference, the file it names — and registering it as a {@link DynamicTexture}.
  * Falls back to the missing texture (checkerboard) when the file is absent or unreadable.
  */
 public final class ESTextureCache {
@@ -87,7 +89,9 @@ public final class ESTextureCache {
     }
 
     /**
-     * Searches every source cache's textures folder ({@code cache/<uuid>/textures/}).
+     * The file a texture reference names: a path reference ({@code file(...)}) is that file, which is
+     * how a material imported as a separate asset binds the texture written next to it; anything else
+     * is a name, looked up in every source cache's textures folder ({@code cache/<uuid>/textures/}).
      *
      * <p><b>Through the same naming rule the importer wrote with.</b> A material stores the
      * texture's name as it was in the model file; the file on disk is that name made
@@ -101,6 +105,9 @@ public final class ESTextureCache {
      */
     @Nullable
     private static File findTexture(String textureName) {
+        if (IResourcePath.parse(textureName) instanceof FilePath path) {
+            return path.file.isFile() ? path.file : null;
+        }
         File cacheRoot = new File(LDLib2.getAssetsDir(), "entitystudio/cache");
         File[] uuidDirs = cacheRoot.listFiles(File::isDirectory);
         if (uuidDirs == null) return null;

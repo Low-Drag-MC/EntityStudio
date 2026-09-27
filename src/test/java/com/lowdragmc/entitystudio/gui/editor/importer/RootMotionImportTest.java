@@ -146,13 +146,13 @@ class RootMotionImportTest {
     private ImportResult importWith(boolean extract, float restYaw) throws IOException {
         // no bake (keeps the math readable) and no loop: a looping clip sampled at exactly
         // its duration wraps back to key 0, which would silently read as "no travel"
-        return importWith(new ImportSettings(1f, false, true, false, extract, 0f)
+        return importWith(new ImportSettings(1f, false, false, extract, 0f)
                 .withVerticalRootMotion(false), restYaw);
     }
 
     /** The default split: the height lifted as well. */
     private ImportResult lifted() throws IOException {
-        ImportSettings settings = new ImportSettings(1f, false, true, false, true, 0f);
+        ImportSettings settings = new ImportSettings(1f, false, false, true, 0f);
         assertTrue(settings.extractVerticalRootMotion(), "the height is lifted unless a source says not");
         return importWith(settings, 0f);
     }
@@ -215,10 +215,10 @@ class RootMotionImportTest {
     void putBackInThePoseEitherSplitIsTheOriginal() throws IOException {
         float start = 0.5f;
         float restYaw = (float) Math.toRadians(30);
-        ImportResult untouched = importWith(new ImportSettings(1f, false, true, false, false, 0f), restYaw, start);
-        ImportResult level = importWith(new ImportSettings(1f, false, true, false, true, 0f)
+        ImportResult untouched = importWith(new ImportSettings(1f, false, false, false, 0f), restYaw, start);
+        ImportResult level = importWith(new ImportSettings(1f, false, false, true, 0f)
                 .withVerticalRootMotion(false), restYaw, start);
-        ImportResult lifted = importWith(new ImportSettings(1f, false, true, false, true, 0f), restYaw, start);
+        ImportResult lifted = importWith(new ImportSettings(1f, false, false, true, 0f), restYaw, start);
         int root = untouched.skeleton().indexOf("Root");
 
         for (float t = 0f; t <= 1f; t += 0.25f) {

@@ -3,21 +3,21 @@ package com.lowdragmc.entitystudio.gui.editor.resource;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportIssue;
+import com.lowdragmc.entitystudio.gui.editor.importer.ImportReport;
+import com.lowdragmc.entitystudio.gui.editor.importer.ImportSelection;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportSettings;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportSettingsEditor;
+import com.lowdragmc.entitystudio.gui.editor.importer.ImportedKind;
+import com.lowdragmc.entitystudio.gui.editor.importer.ModelImport;
+import com.lowdragmc.entitystudio.gui.editor.importer.ModelImportDialog;
 import com.lowdragmc.entitystudio.gui.editor.importer.ModelImporter;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
-import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
-import com.lowdragmc.entitystudio.runtime.asset.MaterialCodec;
-import com.lowdragmc.entitystudio.runtime.asset.MeshCodec;
-import com.lowdragmc.entitystudio.runtime.asset.SkeletonCodec;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceImportContext;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
-import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
@@ -26,7 +26,6 @@ import com.lowdragmc.lowdraglib2.gui.texture.TextTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
@@ -39,25 +38,23 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.Tag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.function.Function;
 
 /**
- * Source model container — THE import entry point (no menu item): the panel's create menu
- * copies a glb/gltf into the managed {@code sources/} folder, creates the SourceModel with a
- * fresh UUID and parses its sub-resources into {@code cache/<uuid>/} ({@link SourceCache}).
- * Every derived resource shows up read-only in its own type's panel.
+ * Source model container — where a model file becomes a <b>source</b>: the menu picks a glb/gltf/obj,
+ * a file dropped here does the same, and both open the import dialog ({@link ModelImportDialog}),
+ * which copies it into the managed {@code sources/} folder and parses what it picks into
+ * {@code cache/<uuid>/} ({@link SourceCache}). Every derived resource shows up read-only in its own
+ * type's panel. The same dialog can also write a file's contents as separate assets instead.
  */
 public class SourceModelResource extends Resource<SourceModel> {
     public static final SourceModelResource INSTANCE = new SourceModelResource();
@@ -87,11 +84,11 @@ public class SourceModelResource extends Resource<SourceModel> {
         CompoundTag settings = new CompoundTag();
         settings.putFloat("scale", source.settings().scale());
         settings.putBoolean("rotateY180", source.settings().rotateY180());
-        settings.putBoolean("importAnimations", source.settings().importAnimations());
         settings.putBoolean("defaultLoop", source.settings().defaultLoop());
         settings.putBoolean("extractRootMotion", source.settings().extractRootMotion());
         settings.putFloat("fitHeight", source.settings().fitHeight());
         settings.putBoolean("extractVerticalRootMotion", source.settings().extractVerticalRootMotion());
+        settings.put("selection", source.settings().selection().toTag());
         tag.put("settings", settings);
         return tag;
     }
@@ -106,7 +103,6 @@ public class SourceModelResource extends Resource<SourceModel> {
                     new ImportSettings(
                             settings.getFloat("scale"),
                             settings.getBoolean("rotateY180"),
-                            settings.getBoolean("importAnimations"),
                             settings.getBoolean("defaultLoop"),
                             // a missing flag means "not written yet", and the default for this one
                             // is on — reading it as false would quietly disable extraction
@@ -122,7 +118,8 @@ public class SourceModelResource extends Resource<SourceModel> {
                             // re-imported with its height lifted, as a new one would be
                             !settings.contains("extractVerticalRootMotion")
                                     ? ImportSettings.DEFAULT.extractVerticalRootMotion()
-                                    : settings.getBoolean("extractVerticalRootMotion")));
+                                    : settings.getBoolean("extractVerticalRootMotion"),
+                            ImportSelection.fromTag(settings.getCompound("selection"))));
         }
         return SourceModel.create("missing.glb");
     }
@@ -169,36 +166,24 @@ public class SourceModelResource extends Resource<SourceModel> {
                     current[0] = new SourceModel(current[0].fileName(), current[0].uuid(), settings);
                     provider.addResource(path, current[0]);
                     ImportSettingsEditor.apply(current[0]);
-                }));
-    }
-
-    /** A parsed sub-resource kind inside a source cache: folder, panel icon, file suffix, decoder. */
-    private record SubResourceKind(String folder, IGuiTexture icon, String suffix,
-                                   Function<CompoundTag, Object> reader) {
-    }
-
-    private static List<SubResourceKind> subResourceKinds() {
-        return List.of(
-                new SubResourceKind("skeleton", Icons.MODEL, SkeletonResource.INSTANCE.getFileExtension(), SkeletonCodec::read),
-                new SubResourceKind("mesh", Icons.MESH, MeshResource.INSTANCE.getFileExtension(), MeshCodec::read),
-                new SubResourceKind("material", Icons.MATERIAL, MaterialResource.INSTANCE.getFileExtension(), MaterialCodec::read),
-                new SubResourceKind("animation", Icons.FILE, ClipResource.INSTANCE.getFileExtension(), ClipCodec::read));
+                },
+                SourceCache.contentsOf(selected)));
     }
 
     /** One parsed cache file, ready to be shown as a drawer tile and decoded into a drag payload. */
-    private record SubResourceEntry(SubResourceKind kind, File file, String name) {
+    private record SubResourceEntry(ImportedKind kind, File file, String name) {
     }
 
     /** Scans {@code cache/<uuid>/} for parsed sub-resources, in fixed kind order, names sorted. */
     private static List<SubResourceEntry> listSubResources(SourceModel source) {
         List<SubResourceEntry> entries = new ArrayList<>();
         File dir = SourceCache.cacheDir(source.uuid());
-        for (var kind : subResourceKinds()) {
-            File[] files = new File(dir, kind.folder()).listFiles((d, name) -> name.endsWith(".nbt"));
+        for (ImportedKind kind : ImportedKind.values()) {
+            File[] files = new File(dir, kind.folder).listFiles((d, name) -> name.endsWith(".nbt"));
             if (files == null) continue;
             Arrays.sort(files, Comparator.comparing(File::getName));
             for (File file : files) {
-                entries.add(new SubResourceEntry(kind, file, stripSuffix(file.getName(), kind.suffix())));
+                entries.add(new SubResourceEntry(kind, file, stripSuffix(file.getName(), kind.extension())));
             }
         }
         return entries;
@@ -256,6 +241,14 @@ public class SourceModelResource extends Resource<SourceModel> {
                 if (subResources.isEmpty()) return cell;   // nothing parsed -> plain tile, no arrow
                 cell.getChildren().getFirst().addChild(createExpandToggle(key, cell, source));
                 return cell;
+            }
+
+            /** A model file dropped here opens the import dialog, whichever provider tab is showing. */
+            @Override
+            protected void onFilesDropped(UIEvent event) {
+                if (!ModelImportDialog.acceptDrop(this, event)) {
+                    super.onFilesDropped(event);
+                }
             }
 
             /**
@@ -412,8 +405,10 @@ public class SourceModelResource extends Resource<SourceModel> {
             SourceModel source = provider.getResource(path);
             if (source != null) {
                 List<ImportIssue> issues = SourceCache.ensureParsed(source);
-                showReport(c.getEditor(), source.fileName(), issues,
-                        issues.stream().anyMatch(issue -> issue.severity() == ImportIssue.Severity.ERROR));
+                boolean failed = issues.stream().anyMatch(issue -> issue.severity() == ImportIssue.Severity.ERROR);
+                ImportReport.show(c.getModularUI(), Component.literal(source.fileName()),
+                        List.of(Component.translatable(failed ? "es.import.report.failed" : "es.import.report.checked")),
+                        issues);
             }
         });
         return container;
@@ -486,7 +481,7 @@ public class SourceModelResource extends Resource<SourceModel> {
             var icon = new UIElement().layout(layout -> {
                 layout.width(8);
                 layout.height(8);
-            }).style(style -> style.backgroundTexture(entry.kind().icon()));
+            }).style(style -> style.backgroundTexture(entry.kind().resource().getIcon()));
             tile.addChildren(icon, name);
         } else {
             tile.layout(layout -> {
@@ -503,7 +498,7 @@ public class SourceModelResource extends Resource<SourceModel> {
             var icon = new UIElement().layout(layout -> {
                 layout.widthPercent(60);
                 layout.heightPercent(60);
-            }).style(style -> style.backgroundTexture(entry.kind().icon()));
+            }).style(style -> style.backgroundTexture(entry.kind().resource().getIcon()));
             iconBox.addChild(icon);
             name.textStyle(style -> style.textAlignHorizontal(Horizontal.CENTER)
                     .textWrap(TextWrap.HOVER_ROLL).fontSize(5));
@@ -550,101 +545,57 @@ public class SourceModelResource extends Resource<SourceModel> {
             CompoundTag wrapper = NbtIo.read(entry.file().toPath());
             if (wrapper == null) return null;
             // FileResourceProvider's on-disk wrapper: { type: <resource name>, data: <payload> }
-            return entry.kind().reader().apply(wrapper.getCompound("data"));
+            return entry.kind().decode(wrapper.getCompound("data"));
         } catch (Exception e) {
             EntityStudio.LOGGER.error("Failed to decode cached sub-resource {}", entry.file(), e);
             return null;
         }
     }
 
+    /** The panel's menu: pick a file, then the import dialog, adding a new source to this panel. */
     private void showImportDialog(ResourceProviderContainer<SourceModel> container) {
         Dialog.showFileDialog("entitystudio.import_gltf", com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir(), true,
                 Dialog.suffixFilter(ModelImporter.extensions()),
                 file -> {
                     if (file != null && file.isFile()) {
-                        addSource(container, file);
+                        ModelImportDialog.open(container, file, new ModelImportDialog.Request(
+                                ModelImportDialog.Mode.SOURCE, ModelImportDialog.defaultFolder(), null,
+                                (name, source) -> {
+                                    addToLibrary(source, name);
+                                    container.reloadResourceContainer();
+                                }, null));
                     }
-                }).show(container.getEditor());
-    }
-
-    private record ImportOutcome(SourceModel source, String baseName, String managedName,
-                                 List<ImportIssue> issues, boolean failed) {
-    }
-
-    /** Shared import core: managed copy into sources/ + cache parse (+ rollback on failure). */
-    private ImportOutcome importSourceFile(File picked) throws Exception {
-        File dir = SourceCache.sourcesDir();
-        if (!dir.isDirectory() && !dir.mkdirs()) {
-            throw new java.io.IOException("cannot create " + dir);
-        }
-        // managed copy: rename-safe, machine-portable, packagable (Unity Assets/ analog)
-        String managedName = picked.getName().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_.-]", "_");
-        File target = new File(dir, managedName);
-        int counter = 2;
-        while (target.exists()) {
-            managedName = ModelImporter.baseName(picked.getName()) + "_" + counter++
-                    + picked.getName().substring(picked.getName().lastIndexOf('.'));
-            managedName = managedName.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_.-]", "_");
-            target = new File(dir, managedName);
-        }
-        Files.copy(picked.toPath(), target.toPath());
-
-        SourceModel source = SourceModel.create(managedName);
-        List<ImportIssue> issues = SourceCache.ensureParsed(source);
-        boolean failed = issues.stream().anyMatch(issue -> issue.severity() == ImportIssue.Severity.ERROR);
-        if (failed) {
-            SourceCache.remove(source);   // roll back the managed copy + partial cache
-        }
-        return new ImportOutcome(source, ModelImporter.baseName(managedName), managedName, issues, failed);
+                }).show(container.getModularUI());
     }
 
     // ---- external file drop (LDLib2 resource import API): drag a .glb onto the panel ----
 
     @Override
     public boolean canImportFile(File file) {
-        String name = file.getName().toLowerCase(Locale.ROOT);
-        return ModelImporter.isSupported(name);
+        return ModelImport.canImport(file);
     }
 
+    /** A model file dropped here opens the import dialog; a source it makes lands in this panel. */
     @Override
     public void importFile(ResourceImportContext<SourceModel> context) {
-        try {
-            ImportOutcome outcome = importSourceFile(context.getFile());
-            if (outcome.failed()) {
-                context.fail("entitystudio.import.failed");
-            } else {
-                context.complete(outcome.baseName(), outcome.source());
-            }
-            if (context.getEditor() != null) {
-                showReport(context.getEditor(), outcome.managedName(), outcome.issues(), outcome.failed());
-            }
-        } catch (Exception e) {
-            EntityStudio.LOGGER.error("Failed to import dropped source model {}", context.getFile(), e);
-            context.fail("entitystudio.import.failed");
-        }
+        ModelImportDialog.importSource(context);
     }
 
-    private void addSource(ResourceProviderContainer<SourceModel> container, File picked) {
-        try {
-            ImportOutcome outcome = importSourceFile(picked);
-            if (!outcome.failed()) {
-                store(outcome.source(), outcome.baseName());
-                container.reloadResourceContainer();
-            }
-            showReport(container.getEditor(), outcome.managedName(), outcome.issues(), outcome.failed());
-        } catch (Exception e) {
-            EntityStudio.LOGGER.error("Failed to add source model {}", picked, e);
-        }
-    }
-
-    /** Writes into the first writable (file) provider of this resource type, name-controlled. */
-    private void store(SourceModel source, String name) {
-        var instance = getResourceInstance();
+    /**
+     * Adds a source to the library under {@code name}: into the first writable (file) provider of
+     * this resource type, under a free name.
+     */
+    public static void addToLibrary(SourceModel source, String name) {
+        var instance = INSTANCE.getResourceInstance();
         for (var providersByType : List.of(instance.getCustomProviders(), instance.getBuiltinProviders())) {
             for (var providers : providersByType.values()) {
                 for (var writable : providers) {
                     if (!(writable instanceof com.lowdragmc.lowdraglib2.editor.resource.FileResourceProvider<SourceModel>)) continue;
-                    if (writable.addResource(writable.createSubPath(name), source)) {
+                    var path = writable.createSubPath(name);
+                    for (int n = 1; writable.hasResource(path); n++) {
+                        path = writable.createSubPath(name + "_" + n);
+                    }
+                    if (writable.addResource(path, source)) {
                         return;
                     }
                 }
@@ -659,25 +610,5 @@ public class SourceModelResource extends Resource<SourceModel> {
             return fileName.substring(0, fileName.length() - suffix.length());
         }
         return fileName.endsWith(".nbt") ? fileName.substring(0, fileName.length() - 4) : fileName;
-    }
-
-    private static void showReport(Editor editor, String name, List<ImportIssue> issues, boolean failed) {
-        var dialog = new Dialog();
-        dialog.setTitle(name);
-        var list = new UIElement().layout(layout -> {
-            layout.widthPercent(100);
-            layout.gapAll(2);
-        });
-        list.addChild(new Label().setText(failed
-                ? "Import FAILED — nothing was added"
-                : "Imported. Sub-resources are visible (read-only) in each resource panel."));
-        for (ImportIssue issue : issues) {
-            list.addChild(new Label().setText("[%s] %s: %s".formatted(
-                    issue.severity(), issue.code(), issue.message())));
-        }
-        dialog.addContent(list);
-        dialog.addButton(new Button().setOnClick(e -> dialog.close())
-                .setText("ldlib.gui.tips.confirm").addClass("__confirm-button__"));
-        dialog.show(editor);
     }
 }

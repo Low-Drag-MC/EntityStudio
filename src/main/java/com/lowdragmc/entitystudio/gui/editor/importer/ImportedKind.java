@@ -1,0 +1,143 @@
+package com.lowdragmc.entitystudio.gui.editor.importer;
+
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.material.MaterialData;
+import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
+import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
+import com.lowdragmc.entitystudio.runtime.asset.MaterialCodec;
+import com.lowdragmc.entitystudio.runtime.asset.MeshCodec;
+import com.lowdragmc.entitystudio.runtime.asset.SkeletonCodec;
+import com.lowdragmc.lowdraglib2.editor.resource.Resource;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.Tag;
+import org.jetbrains.annotations.Nullable;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The kinds of asset one model import produces, and what the editor does with each: the cache
+ * folder it is parsed into, the resource type that lists it, and how a value becomes the file that
+ * resource type reads.
+ *
+ * <p>The four were written out by hand in each place that needed them — the cache providers
+ * attached at startup, the cache writer, the source panel's drawer — and an import now writes in two
+ * places, a source's cache and a folder of separate assets.
+ */
+public enum ImportedKind {
+    SKELETON("skeleton"),
+    MESH("mesh"),
+    MATERIAL("material"),
+    ANIMATION("animation");
+
+    /** The sub-folder of {@code cache/<uuid>/} this kind is parsed into. */
+    public final String folder;
+
+    ImportedKind(String folder) {
+        this.folder = folder;
+    }
+
+    /** The resource type assets of this kind are listed, opened and dragged as. */
+    public Resource<?> resource() {
+        return switch (this) {
+            case SKELETON -> SkeletonResource.INSTANCE;
+            case MESH -> MeshResource.INSTANCE;
+            case MATERIAL -> MaterialResource.INSTANCE;
+            case ANIMATION -> ClipResource.INSTANCE;
+        };
+    }
+
+    /** {@code .es_animation.nbt} and the like — the resource type's own. */
+    public String extension() {
+        return resource().getFileExtension();
+    }
+
+    /** The heading this kind's assets are listed under. */
+    public String titleKey() {
+        return switch (this) {
+            case SKELETON -> "es.import.kind.skeleton";
+            case MESH -> "es.import.kind.mesh";
+            case MATERIAL -> "es.import.kind.material";
+            case ANIMATION -> "es.import.kind.animation";
+        };
+    }
+
+    @Nullable
+    public static ImportedKind byFolder(String folder) {
+        for (ImportedKind kind : values()) {
+            if (kind.folder.equals(folder)) {
+                return kind;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * What an import holds of this kind, by the name each is written under, in the order it was
+     * converted. The skeleton is the one asset without a name of its own and is written under the
+     * source file's, as the cache always has.
+     */
+    public List<String> names(ImportResult result, String baseName) {
+        return assets(result, baseName).stream().map(Map.Entry::getKey).toList();
+    }
+
+    /** {@link #names} with the assets themselves. */
+    public List<Map.Entry<String, Object>> assets(ImportResult result, String baseName) {
+        List<Map.Entry<String, Object>> assets = new ArrayList<>();
+        switch (this) {
+            case SKELETON -> {
+                if (result.skeleton() != null) {
+                    assets.add(Map.entry(baseName, result.skeleton()));
+                }
+            }
+            case MESH -> result.meshes().forEach(mesh -> assets.add(Map.entry(mesh.name(), mesh)));
+            case MATERIAL -> result.materials().forEach(material -> assets.add(Map.entry(material.name(), material)));
+            case ANIMATION -> result.clips().forEach(clip -> assets.add(Map.entry(clip.name(), clip)));
+        }
+        return assets;
+    }
+
+    /** The payload a resource file of this kind carries under {@code data}. */
+    public Tag encode(Object asset) {
+        return switch (this) {
+            case SKELETON -> SkeletonCodec.write((Skeleton) asset);
+            case MESH -> MeshCodec.write((Mesh) asset);
+            case MATERIAL -> MaterialCodec.write((MaterialData) asset);
+            case ANIMATION -> ClipCodec.write((Clip) asset);
+        };
+    }
+
+    /** The asset in a resource file's {@code data}. */
+    public Object decode(CompoundTag data) {
+        return switch (this) {
+            case SKELETON -> SkeletonCodec.read(data);
+            case MESH -> MeshCodec.read(data);
+            case MATERIAL -> MaterialCodec.read(data);
+            case ANIMATION -> ClipCodec.read(data);
+        };
+    }
+
+    /**
+     * Writes an asset as a resource file in {@code FileResourceProvider}'s on-disk wrapper,
+     * {@code {type, data}}, which every reader in the library takes without knowing who wrote it.
+     */
+    public void write(File file, Object asset) throws IOException {
+        File parent = file.getParentFile();
+        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
+            throw new IOException("cannot create " + parent);
+        }
+        CompoundTag wrapper = new CompoundTag();
+        wrapper.putString("type", resource().getName());
+        wrapper.put("data", encode(asset));
+        NbtIo.write(wrapper, file.toPath());
+    }
+}
