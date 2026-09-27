@@ -106,12 +106,9 @@ public final class MoveGraphContext {
      */
     public static final int ORIENTATION_X = 13;
     /**
-     * {@code MoveInput.flags} as a float — a bit set, tested by a native function rather than by an
-     * instruction.
-     *
-     * <p>Whole rather than one slot per flag because the set is <b>open</b>: {@code MoveFlags} lets
-     * a name claim a bit, so a layout with a slot per flag would be a layout that changes when a
-     * mod adds one. Exact to 2^24, which is far past the bit budget.
+     * {@code MoveInput.flags} as a float — the character block's buttons as a bit set ({@code MoveFlags}),
+     * exact because the highest bit is {@code 1 << 6}, far inside a float's 2^24. A feature with buttons of
+     * its own declares its own input block rather than a bit here.
      */
     public static final int FLAGS = 16;
 
