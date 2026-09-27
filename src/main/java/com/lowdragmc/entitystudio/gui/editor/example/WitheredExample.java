@@ -30,7 +30,8 @@ import com.lowdragmc.entitystudio.gui.editor.resource.EffectResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
-import com.lowdragmc.entitystudio.runtime.camera.FollowCameraComponent;
+import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
+import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
@@ -179,21 +180,22 @@ public final class WitheredExample {
 
     /** The camera: over the right shoulder, close, with a little weight behind the body. */
     public static final float CAMERA_DISTANCE = 3.4f;
+    /** The arm's socket offset across: over the right shoulder. */
     static final float CAMERA_SIDE = 0.55f;
     /**
-     * ⚠️ <b>Zero, and it was 0.45 for one round — which cut the character off at the bottom of the
-     * screen.</b>
+     * The socket offset up. ⚠️ <b>Zero, and it was 0.45 for one round — which cut the character off at
+     * the bottom of the screen.</b>
      *
-     * <p>{@code heightOffset} raises the camera <b>without tilting it down</b>, so every block it
-     * goes up pushes the subject a block further toward the bottom edge. Minecraft puts the camera at
-     * the eyes (about 1.62) and a body 2 blocks tall therefore already hangs below the centre of the
-     * frame; at {@value #CAMERA_DISTANCE} blocks and the default 70° FOV the visible half-height is
-     * about {@code distance · tan 35°}, and 0.45 of lift was enough to put the feet outside it.
+     * <p>It raises the camera <b>without tilting it down</b>, so every block it goes up pushes the
+     * subject a block further toward the bottom edge. Minecraft puts the camera at the eyes (about
+     * 1.62) and a body 2 blocks tall therefore already hangs below the centre of the frame; at
+     * {@value #CAMERA_DISTANCE} blocks and the default 70° FOV the visible half-height is about
+     * {@code distance · tan 35°}, and 0.45 of lift was enough to put the feet outside it.
      *
      * <p>A modern over-the-shoulder camera really is above the shoulder <i>looking down</i>, and the
-     * second half of that is a pitch offset {@link FollowCameraComponent} does not have — it clamps
-     * pitch ({@code pitchMin}/{@code pitchMax}) rather than biasing it. Lifting without tilting is
-     * not an approximation of that shot, it is a different and worse one.
+     * second half of that is the lens's own tilt: the {@code FollowCamera} object's rotation, relative
+     * to the end of the arm it hangs off. Lifting without tilting is not an approximation of that
+     * shot, it is a different and worse one.
      */
     static final float CAMERA_HEIGHT = 0f;
     /**
@@ -1166,15 +1168,21 @@ public final class WitheredExample {
         controls.setContextRef(input.contextRef());
         root.addComponent(controls);
 
-        // ⚠️ The camera is a component on the prefab, like everything else — Unreal hangs its spring
-        // arm and camera on the character the same way. It is only consulted while somebody is
-        // looking through this body, so the same file spawned as an NPC carries it inertly.
-        FollowCameraComponent camera = new FollowCameraComponent();
-        camera.distance = CAMERA_DISTANCE;
-        camera.sideOffset = CAMERA_SIDE;
-        camera.heightOffset = CAMERA_HEIGHT;
-        camera.positionLagSpeed = CAMERA_POSITION_LAG;
-        root.addComponent(camera);
+        // ⚠️ The camera is components on the prefab, like everything else, in Unreal's two parts: a
+        // boom that follows the view and keeps out of walls, and the lens hung off its end
+        // (TP_ThirdPersonCharacter.cpp:39-47). The boom has an object of its own because everything
+        // under it hangs off the end of the arm. Only consulted while somebody is looking through
+        // this body, so the same file spawned as an NPC carries it inertly.
+        ESObject boom = new ESObject("CameraBoom");
+        SpringArmComponent arm = new SpringArmComponent();
+        arm.targetArmLength = CAMERA_DISTANCE;
+        arm.socketOffset.set(CAMERA_SIDE, CAMERA_HEIGHT, 0f);
+        arm.positionLagSpeed = CAMERA_POSITION_LAG;
+        boom.addComponent(arm);
+        ESObject lens = new ESObject("FollowCamera");
+        lens.addComponent(new CameraComponent());
+        boom.addChild(lens);
+        root.addChild(boom);
         return root;
     }
 

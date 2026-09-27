@@ -60,8 +60,8 @@ public class ColliderGizmo implements IComponentGizmo<ColliderComponent> {
      * A box that contains the whole volume, so a click on it selects the object.
      *
      * <p>The bounding box rather than the outline: a wireframe is a few thin lines and would be
-     * unclickable, and what an author aims at is the volume it encloses — the same choice
-     * {@link FollowCameraGizmo} makes about a frustum.
+     * unclickable, and what an author aims at is the volume it encloses. ({@link CameraGizmo} picks
+     * the other way about its frustum: that volume is not the camera, and is metres across.)
      */
     @Override
     public VoxelShape pickShape(ColliderComponent collider) {

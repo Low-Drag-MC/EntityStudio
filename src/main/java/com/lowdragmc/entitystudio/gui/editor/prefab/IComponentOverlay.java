@@ -1,11 +1,9 @@
 package com.lowdragmc.entitystudio.gui.editor.prefab;
 
-import com.lowdragmc.entitystudio.gui.editor.view.PreviewOptionsMenu;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-
-import java.util.List;
+import org.joml.Vector2f;
 
 /**
  * <b>UI a component puts over the viewport while its object is selected</b> — a camera's picture in
@@ -40,18 +38,28 @@ public interface IComponentOverlay<T extends ESComponent> {
      * Builds what goes in the frame, for one component on one object in one viewport.
      *
      * <p>Called when the overlay comes on screen — its object selected, or its frame pinned — and the
-     * element is removed when it goes. The viewport provides the frame around it: the object's name
-     * and the pin. ⚠️ So the content should read the component on every frame rather than copy it
-     * now: it stays up while the author edits.
+     * element is removed when it goes. The viewport provides the frame around it: the object's name,
+     * the pin, the fold, and the edges it is sized from. The content fills whatever size that is.
+     * ⚠️ So it should read the component on every frame rather than copy it now: it stays up while
+     * the author edits.
      */
     UIElement create(T component, ESObject owner, OverlayContext context);
 
     /**
-     * Switches of this overlay's own, listed under its entry in the viewport's Overlays menu next to
-     * the one that shows or hides it. Preferences, like the gizmos' — about how an author works, not
-     * about one prefab.
+     * How big the content is the first time this kind comes up, before the author has sized it —
+     * Unity's {@code Overlay.defaultSize}. After that the viewport remembers what it was sized to.
      */
-    default List<PreviewOptionsMenu.Option> options() {
-        return List.of();
+    default Vector2f defaultSize(OverlayContext context) {
+        return new Vector2f(160f, 90f);
+    }
+
+    /** The least the content can be sized to — Unity's {@code Overlay.minSize}. */
+    default Vector2f minSize() {
+        return new Vector2f(48f, 24f);
+    }
+
+    /** The most — Unity's {@code Overlay.maxSize}. The viewport's own size limits it as well. */
+    default Vector2f maxSize() {
+        return new Vector2f(Float.MAX_VALUE, Float.MAX_VALUE);
     }
 }

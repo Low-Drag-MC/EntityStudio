@@ -20,6 +20,7 @@
     "ThrowableProjectileMixin"
   ],
   "client": [
+    "client.CameraAccessor",
     "client.CameraMixin",
     "client.EntityRenderDispatcherMixin",
     "client.EntityRendererMixin",

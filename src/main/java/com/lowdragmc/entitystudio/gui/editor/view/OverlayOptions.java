@@ -9,12 +9,12 @@ import java.util.List;
 
 /**
  * <b>The viewport's Overlays button</b> — Unity's Overlay menu, and where Unreal's
- * <i>Preview Selected Cameras</i> and <i>Camera Preview Size</i> live for this editor.
+ * <i>Preview Selected Cameras</i> lives for this editor.
  *
  * <p>{@link GizmoOptions}' twin: one entry per kind anything has registered
  * ({@link ComponentOverlays#register}), built from the registry so an add-on's overlay is listed
- * without editing this, each opening its own switches — whether it comes up at all, and whatever the
- * overlay adds.
+ * without editing this, each with the switch that says whether it comes up at all. How big one is
+ * and where it sits is the author's to drag, on the overlay itself ({@link ViewportOverlays}).
  */
 public final class OverlayOptions {
 
@@ -36,12 +36,9 @@ public final class OverlayOptions {
         }
         List<PreviewOptionsMenu.Group> groups = new ArrayList<>(kinds.size());
         for (String kind : kinds) {
-            List<PreviewOptionsMenu.Option> options = new ArrayList<>();
-            options.add(new PreviewOptionsMenu.Option(SHOW,
+            groups.add(new PreviewOptionsMenu.Group(kind, List.of(new PreviewOptionsMenu.Option(SHOW,
                     () -> ComponentOverlays.shown(kind),
-                    on -> ComponentOverlays.setShown(kind, on)));
-            options.addAll(ComponentOverlays.options(kind));
-            groups.add(new PreviewOptionsMenu.Group(kind, options));
+                    on -> ComponentOverlays.setShown(kind, on)))));
         }
         return PreviewOptionsMenu.groupedButton(BUTTON_ID, "es.view.overlays", groups);
     }

@@ -74,7 +74,7 @@ public class ScenePreview extends Scene {
         if (renderer == null || now == null) {
             return;
         }
-        Vector3f eye = new Vector3f(now.position);
+        Vector3f eye = new Vector3f((float) now.position.x, (float) now.position.y, (float) now.position.z);
         renderer.setFov(lensFov(now));
         // ⚠️ The lens's own up, not the world's: that is what carries its roll, and it also keeps a
         // camera looking straight down from asking lookAt for a basis that does not exist.

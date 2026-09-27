@@ -220,10 +220,13 @@ public final class ESTransform implements ITransform, IConfigurable {
         return parentSpace(worldMatrix).mul(localMatrix());
     }
 
-    /** The space this object's local TRS is expressed in: its parent's matrix, or identity. */
+    /**
+     * The space this object's local TRS is expressed in: where its parent hangs its children
+     * ({@link ESObject#childSpace} — the parent's own matrix, or the end of a spring arm), or identity.
+     */
     public Matrix4f parentSpace(Matrix4f dest) {
         ESObject parent = owner.parent();
-        return parent == null ? dest.identity() : dest.set(parent.transform().localToWorld());
+        return parent == null ? dest.identity() : parent.childSpace(dest);
     }
 
     /**

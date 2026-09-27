@@ -1,9 +1,9 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.gui.editor.prefab.CameraGizmo;
 import com.lowdragmc.entitystudio.gui.editor.prefab.ComponentGizmos;
-import com.lowdragmc.entitystudio.gui.editor.prefab.FollowCameraGizmo;
+import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraView;
-import com.lowdragmc.entitystudio.runtime.camera.FollowCameraComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -20,13 +20,13 @@ import org.joml.Vector3f;
  *
  * <p>{@code IComponentGizmo} is the editor's half of the split that {@code IComponentDrawer} starts:
  * that one says how a component looks <i>in the game</i>, this says how it looks <i>to the author</i>
- * and what a click on it hits. A follow camera is its first user and the reason it exists — before
- * it, adding one gave you an object you could drag with nothing on screen to drag.
+ * and what a click on it hits. A camera is its first user and the reason it exists — before it,
+ * adding one gave you an object you could drag with nothing on screen to drag.
  *
  * <h2>⚠️ What this proves and what it does not</h2>
  *
- * <p>{@code FollowCameraGizmoTest} owns the numbers — that the cone is the field of view, that the
- * arm runs backwards. Those are arithmetic and need no window.
+ * <p>{@code CameraGizmoTest} owns the numbers — that the cone is the field of view, that the lens is
+ * drawn where the camera is placed. Those are arithmetic and need no window.
  *
  * <p>What only a real client can say is that any of it is <b>reached</b>: that the registry was
  * populated during client setup, that a camera on a live object resolves to a gizmo, and that the
@@ -60,8 +60,8 @@ public class ComponentGizmoScenario implements UIScenario {
         s.settleMs(600).step("two objects, one of them carrying a camera", ctx -> {
             // ⚠️ Both switches on entry: they are editor preferences, so a run would otherwise start
             // on whatever the last one left behind and the defaults below would be testing a leftover
-            ComponentGizmos.setShown(FollowCameraGizmo.KIND, true);
-            ComponentGizmos.setShowAll(FollowCameraGizmo.KIND, false);
+            ComponentGizmos.setShown(CameraGizmo.KIND, true);
+            ComponentGizmos.setShowAll(CameraGizmo.KIND, false);
             ESObject root = EsUiTest.editor(ctx).prefabRoot();
             ctx.require("the project has a root", root != null);
 
@@ -71,7 +71,7 @@ public class ComponentGizmoScenario implements UIScenario {
 
             ESObject withCamera = new ESObject("CameraHere");
             withCamera.transform().localPosition(ASIDE, ASIDE, 0f);
-            ESComponent camera = ESComponents.create(FollowCameraComponent.TYPE);
+            ESComponent camera = ESComponents.create(CameraComponent.TYPE);
             ctx.require("the camera component type is registered", camera != null);
             withCamera.addComponent(camera);
             root.addChild(withCamera);
@@ -126,12 +126,12 @@ public class ComponentGizmoScenario implements UIScenario {
         // local frame and moved by the object's transform, which is exactly what a ray at the
         // object's world position proves and a ray at the origin would not.
         s.group("clicking the frustum selects its object", g -> {
-            g.step("select something else first, so the check cannot pass by accident", ctx ->
+            g.settleMs(300).step("select something else first, so the check cannot pass by accident", ctx ->
                     EsUiTest.editor(ctx).onObjectSelected(ctx.get(WITHOUT)));
             // ⚠️ …which, by the default rule, also takes the frustum off screen — so the click below
             // would hit nothing. That is the point of the switch and it is asserted first, through
             // the very same path: the proxy, not the registry.
-            g.settleMs(300).check("while Show All is off, a ray at it consumes nothing", ctx -> {
+            g.check("while Show All is off, a ray at it consumes nothing", ctx -> {
                 ESObject target = ctx.get(WITH_CAMERA);
                 var at = lens(target);
                 Ray ray = new Ray(new Vector3f(at.x, at.y + 8f, at.z),
@@ -140,12 +140,12 @@ public class ComponentGizmoScenario implements UIScenario {
                 ctx.require("the object has a proxy in the scene", proxy != null);
                 return !proxy.onMouseClick(ray);
             });
-            g.step("ask for every camera, the way the Gizmos menu does", ctx ->
-                    ComponentGizmos.setShowAll(FollowCameraGizmo.KIND, true));
-            g.settleMs(300).check("a ray at the camera's lens selects the camera's object", ctx -> {
+            g.settleMs(300).step("ask for every camera, the way the Gizmos menu does", ctx ->
+                    ComponentGizmos.setShowAll(CameraGizmo.KIND, true));
+            g.check("a ray at the camera's lens selects the camera's object", ctx -> {
                 ESObject target = ctx.get(WITH_CAMERA);
-                // ⚠️ the lens, where the gizmo is drawn — an arm's length behind the eyes the object
-                // offsets, not the object itself (CameraPreviewScenario checks the object misses)
+                // ⚠️ the lens, where the gizmo is drawn — at the eyes the object offsets, not the
+                // object itself (CameraPreviewScenario checks the object misses)
                 var at = lens(target);
                 // straight down onto the lens, from well above it
                 Ray ray = new Ray(new Vector3f(at.x, at.y + 8f, at.z),
@@ -169,14 +169,14 @@ public class ComponentGizmoScenario implements UIScenario {
         s.teardown("close the editor", ctx -> {
             // the preference is the editor's, not this run's — leaving it on would change what the
             // next scenario's default means
-            ComponentGizmos.setShowAll(FollowCameraGizmo.KIND, false);
+            ComponentGizmos.setShowAll(CameraGizmo.KIND, false);
             ctx.mc().setScreen(null);
         });
     }
 
     /** Where the camera on {@code object} is drawn, in the scene. */
     private static Vector3f lens(ESObject object) {
-        return object.getComponent(FollowCameraComponent.class)
-                .restingView(true, new CameraView()).position;
+        var at = object.getComponent(CameraComponent.class).restView(true, new CameraView()).position;
+        return new Vector3f((float) at.x, (float) at.y, (float) at.z);
     }
 }

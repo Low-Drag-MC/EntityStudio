@@ -1,9 +1,9 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.gui.editor.prefab.CameraGizmo;
 import com.lowdragmc.entitystudio.gui.editor.prefab.ColliderGizmo;
 import com.lowdragmc.entitystudio.gui.editor.prefab.ComponentGizmos;
-import com.lowdragmc.entitystudio.gui.editor.prefab.FollowCameraGizmo;
 import com.lowdragmc.entitystudio.gui.editor.view.GizmoOptions;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
@@ -204,7 +204,7 @@ public class GizmoOptionsScenario implements UIScenario {
             g.check("and the registry agrees", ctx -> {
                 ctx.log("kinds = " + ComponentGizmos.kinds());
                 return ComponentGizmos.kinds().contains(ColliderGizmo.KIND)
-                        && ComponentGizmos.kinds().contains(FollowCameraGizmo.KIND);
+                        && ComponentGizmos.kinds().contains(CameraGizmo.KIND);
             });
             g.screenshot("11_gizmo_menu_open");
         });
@@ -258,7 +258,7 @@ public class GizmoOptionsScenario implements UIScenario {
             });
             // ...while the other kind is untouched, which a switch that turned everything off
             // would fail
-            g.check("cameras are still on", ctx -> ComponentGizmos.shown(FollowCameraGizmo.KIND));
+            g.check("cameras are still on", ctx -> ComponentGizmos.shown(CameraGizmo.KIND));
             g.screenshot("12_colliders_off");
         });
 

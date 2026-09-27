@@ -2,7 +2,8 @@ package com.lowdragmc.entitystudio.client.camera;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
-import com.lowdragmc.entitystudio.runtime.camera.FollowCameraComponent;
+import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
+import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.movement.DrawnFrame;
@@ -94,10 +95,11 @@ public final class GravityView {
         if (frame.follow(up, clock, twist, blendTicks(looking)) && twist != 0f) {
             looking.setYRot(looking.getYRot() + twist);
             looking.yRotO += twist;
-            // what a lagging camera has eased toward was measured in the old frame too
-            FollowCameraComponent camera = ESEntityRuntime.find(looking, FollowCameraComponent.class);
-            if (camera != null) {
-                camera.twistYaw(twist);
+            // what a lagging arm has eased toward was measured in the old frame too
+            CameraComponent camera = ESEntityRuntime.find(looking, CameraComponent.class);
+            SpringArmComponent arm = camera == null ? null : camera.arm();
+            if (arm != null) {
+                arm.twistYaw(twist);
             }
         }
     }

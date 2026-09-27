@@ -30,7 +30,8 @@ import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
-import com.lowdragmc.entitystudio.runtime.camera.FollowCameraComponent;
+import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
+import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers;
@@ -1048,38 +1049,47 @@ public final class EsFixtures {
     }
 
     /**
-     * A prefab whose only content is a {@link FollowCameraComponent}, authored by the caller.
+     * What {@link #createCameraPrefab} built, for the caller to author: the arm's object and the arm,
+     * the lens's object — a child of the arm's, so it hangs off the end — and the lens.
+     */
+    public record CameraRig(ESObject boom, SpringArmComponent arm, ESObject lens, CameraComponent camera) {
+    }
+
+    /**
+     * A prefab whose only content is a camera — the third-person template's two parts, a
+     * {@link SpringArmComponent} on an object of its own and a {@link CameraComponent} on a child of
+     * it — authored by the caller.
      *
      * <p>⚠️ <b>No mover and no input on purpose.</b> The camera layer is a client-side reader of an
      * authored asset and touches nothing else; a fixture that also drove the body would let "the
      * camera moved" pass because the <i>player</i> moved, which is the one way this could look like
      * it works while doing nothing.
      */
-    public static ResourceLocation createCameraPrefab(String name,
-                                                      Consumer<FollowCameraComponent> authored) {
+    public static ResourceLocation createCameraPrefab(String name, Consumer<CameraRig> authored) {
         return createCameraPrefab(name, null, authored);
     }
 
     /**
-     * @param pivot where to hang the object that carries the camera, in the prefab's own space, or
-     *              null to put it on the root — which is where an identity transform leaves it, and
-     *              therefore what "the camera is where vanilla would put it" looks like.
+     * @param pivot where to put the arm's object, in the prefab's own space, or null to leave it where
+     *              it was made — which leaves the arm's pivot on vanilla's eyes, and is therefore what
+     *              "the camera is where vanilla would put it" looks like.
      *              <p>⚠️ A camera-only prefab records no unit height, so
      *              {@code PrefabInstance.hostScale} is 1 and these numbers are blocks. A fixture
      *              that also carried a mesh would be authoring in model units.
      */
     public static ResourceLocation createCameraPrefab(String name, @Nullable Vector3f pivot,
-                                                      Consumer<FollowCameraComponent> authored) {
+                                                      Consumer<CameraRig> authored) {
         ESObject root = new ESObject("CameraOnly");
-        ESObject carrier = root;
+        ESObject boom = new ESObject("CameraBoom");
         if (pivot != null) {
-            carrier = new ESObject("CameraPivot");
-            carrier.transform().localPosition(new Vector3f(pivot));
-            root.addChild(carrier);
+            boom.transform().localPosition(new Vector3f(pivot));
         }
-        FollowCameraComponent camera = new FollowCameraComponent();
-        authored.accept(camera);
-        carrier.addComponent(camera);
+        root.addChild(boom);
+        SpringArmComponent arm = boom.addComponent(new SpringArmComponent());
+        ESObject lens = new ESObject("Camera");
+        boom.addChild(lens);
+        CameraComponent camera = lens.addComponent(new CameraComponent());
+        authored.accept(new CameraRig(boom, arm, lens, camera));
         return writePrefab(name, root);
     }
 

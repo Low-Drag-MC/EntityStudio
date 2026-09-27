@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.prefab;
 
 import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
-import com.lowdragmc.entitystudio.gui.editor.view.PreviewOptionsMenu;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
@@ -98,27 +97,6 @@ public final class ComponentOverlays {
 
     public static void setShown(String kindKey, boolean shown) {
         EditorPrefs.setFlag("overlay." + kindKey, shown);
-    }
-
-    /** The switches the overlays of this kind add to its entry in the menu. */
-    public static List<PreviewOptionsMenu.Option> options(String kindKey) {
-        List<PreviewOptionsMenu.Option> options = new ArrayList<>();
-        Set<String> seen = new LinkedHashSet<>();
-        for (List<Entry> entries : byIndex) {
-            if (entries == null) {
-                continue;
-            }
-            for (Entry entry : entries) {
-                if (entry.kindKey().equals(kindKey)) {
-                    for (PreviewOptionsMenu.Option option : entry.overlay().options()) {
-                        if (seen.add(option.nameKey())) {
-                            options.add(option);
-                        }
-                    }
-                }
-            }
-        }
-        return options;
     }
 
     /**

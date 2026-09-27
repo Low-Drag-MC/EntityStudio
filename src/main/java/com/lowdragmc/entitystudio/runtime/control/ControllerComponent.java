@@ -3,7 +3,7 @@ package com.lowdragmc.entitystudio.runtime.control;
 import com.lowdragmc.entitystudio.core.rpc.ESRpcSchema;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
-import com.lowdragmc.entitystudio.runtime.camera.FollowCameraComponent;
+import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -118,7 +118,7 @@ public class ControllerComponent extends ESComponent {
      * advancing the previous-frame angles the renderer interpolates from. Without the second, an
      * outright cut is drawn as a one-frame pan from wherever the camera used to be.
      *
-     * <p>⚠️ The camera's own pitch limit ({@code FollowCameraComponent}) does <b>not</b> apply here,
+     * <p>⚠️ The camera's own pitch limit ({@code CameraComponent}) does <b>not</b> apply here,
      * for the same reason the lock does not: it is the input's limit, applied in
      * {@link #updateRotation}, which is where Unreal's camera manager gets its say too.
      */
@@ -197,11 +197,11 @@ public class ControllerComponent extends ESComponent {
      *
      * <p>The clamp is Unreal's {@code PlayerCameraManager->ProcessViewRotation}, which is likewise
      * inside {@code UpdateRotation} and likewise the camera's opinion rather than the controller's.
-     * The arithmetic is {@link FollowCameraComponent#allowedPitchDelta}, which is where a test can
+     * The arithmetic is {@link CameraComponent#allowedPitchDelta}, which is where a test can
      * reach it; costs one component lookup on the one body being steered.
      */
     static void turn(Entity host, float yaw, float pitch) {
-        FollowCameraComponent camera = ESEntityRuntime.find(host, FollowCameraComponent.class);
+        CameraComponent camera = ESEntityRuntime.find(host, CameraComponent.class);
         host.turn(yaw, camera == null ? pitch : camera.allowedPitchDelta(host.getXRot(), pitch));
     }
 

@@ -66,6 +66,14 @@ public final class EditorPrefs {
         save();
     }
 
+    /** Forgets a setting: the next read gets its fallback. */
+    public static void remove(String key) {
+        if (tag().contains(key)) {
+            tag().remove(key);
+            save();
+        }
+    }
+
     private static CompoundTag tag() {
         if (loaded == null) {
             loaded = read();

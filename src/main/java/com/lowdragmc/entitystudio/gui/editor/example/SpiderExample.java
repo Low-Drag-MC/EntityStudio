@@ -251,10 +251,16 @@ public final class SpiderExample {
         }
         body.setStepHeight(STEP_HEIGHT, true);
         root.addComponent(body);
-        var camera = new com.lowdragmc.entitystudio.runtime.camera.FollowCameraComponent();
-        camera.distance = CAMERA_DISTANCE;
-        camera.heightOffset = CAMERA_HEIGHT;
-        root.addComponent(camera);
+        // a boom of its own and the lens on its end — the third-person template's two parts
+        var boom = new ESObject("CameraBoom");
+        var arm = new com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent();
+        arm.targetArmLength = CAMERA_DISTANCE;
+        arm.socketOffset.set(0f, CAMERA_HEIGHT, 0f);
+        boom.addComponent(arm);
+        var lens = new ESObject("FollowCamera");
+        lens.addComponent(new com.lowdragmc.entitystudio.runtime.camera.CameraComponent());
+        boom.addChild(lens);
+        root.addChild(boom);
         return CharacterExample.writePrefab(name, root);
     }
 

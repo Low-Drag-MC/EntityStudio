@@ -1,0 +1,430 @@
+package com.lowdragmc.entitystudio.runtime.camera;
+
+import com.lowdragmc.entitystudio.core.movement.Orientation;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.IChildSpace;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3d;
+import org.joml.Vector3f;
+
+/**
+ * <b>A camera boom</b> — Unreal's {@code USpringArmComponent}: an arm that reaches back from a pivot,
+ * follows where the player looks, keeps out of walls, and carries whatever hangs off its end.
+ *
+ * <p>The third-person template puts a {@code CameraBoom} and a {@code FollowCamera} on the character as
+ * two components, the camera attached to the boom ({@code TP_ThirdPersonCharacter.cpp:39-47}). Here
+ * that is two objects: this component on one, a {@link CameraComponent} on a child of it. The child
+ * hangs off the <b>end of the arm</b> ({@link #childSpace}) — so moving or rotating the camera's object
+ * moves or tilts the lens relative to the arm, and the arm still follows the view.
+ *
+ * <h2>Where the arm starts</h2>
+ *
+ * <p>At the eyes Minecraft puts the camera at, moved by this object's translation — so an object
+ * left where it was made is vanilla's pivot, and there is no switch to decide whether the transform
+ * counts. ⚠️ Not Unreal's, whose boom starts where the component is: Minecraft's eyes move when the
+ * body crouches, and the camera going down with them is what a player expects.
+ *
+ * <h2>⚠️ Everything under it hangs off the end</h2>
+ *
+ * <p>As in Unreal, whose spring arm answers every socket name with its end
+ * ({@code SpringArmComponent.cpp:262-287}). So it wants an object of its own, the way the template
+ * gives it a component of its own: on the root it would carry the whole rig off to the end of the arm.
+ *
+ * <h2>First person</h2>
+ *
+ * <p>The arm folds away: vanilla puts a first-person camera at the eyes and nothing about a boom
+ * means anything there. What still applies is where the pivot is and where the arm aims.
+ */
+public class SpringArmComponent extends ESComponent implements IChildSpace {
+
+    public static final String TYPE = "spring_arm";
+
+    /**
+     * <b>How far back the arm reaches</b>, in blocks. Unreal's {@code TargetArmLength}. Vanilla's
+     * third person is 4, and that is the default.
+     */
+    @Configurable(name = "es.spring_arm.length", tips = "es.spring_arm.length.tip")
+    @ConfigNumber(range = {0f, 16f}, wheel = 0.5f)
+    public float targetArmLength = 4f;
+
+    /**
+     * <b>Where the end sits relative to the arm</b>, in blocks, in the arm's own space: +X right, +Y up,
+     * +Z further back. Unreal's {@code SocketOffset} ({@code SpringArmComponent.cpp:187}), the
+     * over-the-shoulder camera — it turns with the arm, and the sweep reaches to it.
+     */
+    @Configurable(name = "es.spring_arm.socket_offset", tips = "es.spring_arm.socket_offset.tip")
+    @ConfigNumber(range = {-8f, 8f}, wheel = 0.25f)
+    public Vector3f socketOffset = new Vector3f();
+
+    /**
+     * <b>Where the pivot sits, without turning with anything</b>, in blocks. Unreal's
+     * {@code TargetOffset} ({@code SpringArmComponent.cpp:130}): world space there, the body's up
+     * frame here — which is the level's unless something has turned the body over (doc 43).
+     */
+    @Configurable(name = "es.spring_arm.target_offset", tips = "es.spring_arm.target_offset.tip")
+    @ConfigNumber(range = {-8f, 8f}, wheel = 0.25f)
+    public Vector3f targetOffset = new Vector3f();
+
+    /**
+     * <b>Whether the arm shortens rather than go through a wall.</b> Unreal's {@code bDoCollisionTest}.
+     * Swept the way vanilla sweeps its own arm ({@code Camera.getMaxZoom}): a small box, against what
+     * can be seen.
+     */
+    @Configurable(name = "es.spring_arm.collision_test", tips = "es.spring_arm.collision_test.tip")
+    public boolean doCollisionTest = true;
+
+    /**
+     * <b>Whether the arm follows where the player looks.</b> Unreal's {@code bUsePawnControlRotation}
+     * ({@code SpringArmComponent.h:57}), which its third-person template turns on
+     * ({@code TP_ThirdPersonCharacter.cpp:42}). Off, the arm points the way its object does: a
+     * fixed angle for a level, a security camera, a shot in a cutscene. The object's −Z is the arm's
+     * look, the way the rig faces, so an unrotated object looks where the body does.
+     */
+    @Configurable(name = "es.spring_arm.follow_view", tips = "es.spring_arm.follow_view.tip")
+    public boolean followViewRotation = true;
+
+    /**
+     * <b>Per axis, whether the view decides it</b> — Unreal's {@code bInheritYaw} / {@code Pitch} /
+     * {@code Roll} ({@code SpringArmComponent.h:61-69}), applied after {@link #followViewRotation} as
+     * Unreal applies them ({@code SpringArmComponent.cpp:70-87}). Inherit Pitch off while following
+     * is the isometric arm: it swings round with the player and keeps the angle it was set at.
+     */
+    @Configurable(name = "es.spring_arm.inherit_yaw", tips = "es.spring_arm.inherit.tip")
+    public boolean inheritYaw = true;
+
+    @Configurable(name = "es.spring_arm.inherit_pitch", tips = "es.spring_arm.inherit.tip")
+    public boolean inheritPitch = true;
+
+    @Configurable(name = "es.spring_arm.inherit_roll", tips = "es.spring_arm.inherit.tip")
+    public boolean inheritRoll = true;
+
+    /**
+     * <b>How fast the arm catches up with where the body is looking</b>, per second. Unreal's
+     * {@code CameraRotationLagSpeed}; <b>0 is instant and is the default</b>, one number where Unreal
+     * has a speed and an enable flag that both say the same thing.
+     *
+     * <p>The catch-up is exponential and does not depend on the frame rate. ⚠️ While it is catching
+     * up the crosshair and what a click hits point different ways, because the game aims from the
+     * body rather than from the camera.
+     */
+    @Configurable(name = "es.spring_arm.rotation_lag", tips = "es.spring_arm.rotation_lag.tip")
+    @ConfigNumber(range = {0f, 100f}, wheel = 0.5f)
+    public float rotationLagSpeed = 0f;
+
+    /**
+     * <b>How fast the pivot catches up with where the body is</b>, per second. Unreal's
+     * {@code CameraLagSpeed} ({@code SpringArmComponent.h:101}); 0 is instant.
+     *
+     * <p>⚠️ <b>The pivot lags, not the camera</b> — Unreal's own comment: "we lag the target, not the
+     * actual camera position, so rotating the camera around does not have lag". The sweep starts from
+     * the lagged pivot, so a lagging arm still shortens against the wall it is really behind.
+     */
+    @Configurable(name = "es.spring_arm.position_lag", tips = "es.spring_arm.position_lag.tip")
+    @ConfigNumber(range = {0f, 100f}, wheel = 0.5f)
+    public float positionLagSpeed = 0f;
+
+    /** How far the pivot may fall behind, in blocks; 0 is no limit. Unreal's {@code CameraLagMaxDistance}. */
+    @Configurable(name = "es.spring_arm.lag_max_distance", tips = "es.spring_arm.lag_max_distance.tip")
+    @ConfigNumber(range = {0f, 16f}, wheel = 0.5f)
+    public float lagMaxDistance = 0f;
+
+    @Override
+    public String type() {
+        return TYPE;
+    }
+
+    // ---- placing the arm ----
+
+    /**
+     * <b>Places the arm for a viewer</b> — Unreal's {@code UpdateDesiredArmLocation}
+     * ({@code SpringArmComponent.cpp:93-225}), in its order: the aim, its lag, the pivot, its lag, the
+     * arm back along the aim, the socket offset, the sweep from the pivot to where the end wants to be.
+     *
+     * <p>{@code dest.pivot} is where the arm starts, {@code dest.position} where it ends and
+     * {@code dest.rotation} which way it looks — the end's frame, in the viewer's space. Folded in
+     * first person: the end is the pivot.
+     *
+     * <p>Only a {@linkplain CameraViewer#live live} placement moves the lag along; any other asks where
+     * the arm would be and leaves it alone.
+     */
+    public CameraView place(CameraViewer viewer, CameraView dest) {
+        Vector3f aimed = aimedRotation(viewer.viewYaw, viewer.viewPitch, viewer.partialTicks, new Vector3f());
+        float yaw = aimed.x;
+        float pitch = aimed.y;
+        float roll = aimed.z;
+        if (viewer.live) {
+            followTowards(yaw, pitch, viewer.lagSeconds);
+            yaw = this.yaw;
+            pitch = this.pitch;
+        }
+        if (viewer.detached && viewer.reversed) {
+            // vanilla turns its own third-person camera round the same way (Camera.setup:64)
+            yaw += 180f;
+            pitch = -pitch;
+            roll = -roll;
+        }
+        CameraView.lensRotation(yaw, pitch, roll, dest.rotation);
+        if (viewer.frame != null) {
+            dest.rotation.premul(viewer.frame);
+        }
+
+        Vector3f offset = pivotOffset(viewer.partialTicks, new Vector3f());
+        Vector3f target = viewer.frame == null ? new Vector3f(targetOffset)
+                : viewer.frame.transform(new Vector3f(targetOffset));
+        dest.pivot.set(viewer.eyeX + offset.x + target.x, viewer.eyeY + offset.y + target.y,
+                viewer.eyeZ + offset.z + target.z);
+        if (viewer.live) {
+            followPivotTowards(dest.pivot, viewer.lagSeconds, dest.pivot);
+        }
+
+        dest.position.set(dest.pivot);
+        dest.fov = 0f;
+        if (!viewer.detached) {
+            return dest;
+        }
+        // back along the aim and across by the socket offset, in the arm's own space: +Z is behind a lens
+        Vector3f reach = dest.rotation.transform(new Vector3f(socketOffset)
+                .add(0f, 0f, targetArmLength * viewer.armScale));
+        dest.position.add(reach.x, reach.y, reach.z);
+        if (doCollisionTest && viewer.sweep != null) {
+            double full = reach.length();
+            if (full > 1e-6) {
+                double clear = viewer.sweep.reach(dest.pivot, dest.position);
+                if (clear < full) {
+                    dest.position.set(dest.pivot).fma(clear / full, new Vector3d(reach));
+                }
+            }
+        }
+        return dest;
+    }
+
+    // ---- what hangs off it ----
+
+    /** The end the game last placed this arm at, in the tree's space; null before it has placed it. */
+    @Nullable
+    private Matrix4f live;
+
+    /**
+     * <b>The end of the arm, as the tree sees it</b> — where every child of this object hangs.
+     *
+     * <p>Where the game last placed the arm, when it is the one being looked through; the arm at rest
+     * in the editor, which has nobody to look through; and otherwise where the arm would be for the
+     * body's own view — a server, or somebody else's body — without the lag or the sweep, which only
+     * the one drawing it keeps.
+     */
+    @Override
+    @Nullable
+    public Matrix4f childSpace(Matrix4f dest) {
+        PrefabInstance tree = tree();
+        if (tree == null || owner() == null) {
+            return null;
+        }
+        Entity host = tree.host();
+        if (host != null && live != null) {
+            return dest.set(live);
+        }
+        CameraViewer viewer = host == null ? CameraComponent.restViewer(tree, true)
+                : CameraComponent.bodyViewer(host, 1f);
+        return endInTree(place(viewer, new CameraView()), 1f, dest);
+    }
+
+    /**
+     * <b>Hangs this arm's children off where it was just placed</b> — Unreal's
+     * {@code UpdateChildTransforms} after a placement ({@code SpringArmComponent.cpp:220-224}).
+     * Called by whoever placed it for the frame being drawn.
+     */
+    public void publish(CameraView placed, float partialTicks) {
+        if (live == null) {
+            live = new Matrix4f();
+        }
+        endInTree(placed, partialTicks, live);
+    }
+
+    /** Forgets the last placement — the arm is no longer the one being looked through. */
+    public void unpublish() {
+        live = null;
+    }
+
+    /**
+     * An arm's end, placed in the viewer's space, as a matrix in the tree's space — carrying the
+     * scale of the arm's object and of the tree, so what hangs off it scales with the rest of the
+     * rig as a child of a spring arm does in Unreal (the socket is composed with the component's
+     * transform, {@code SpringArmComponent.cpp:268-271}).
+     */
+    Matrix4f endInTree(CameraView placed, float partialTicks, Matrix4f dest) {
+        PrefabInstance tree = tree();
+        ESObject object = owner();
+        double ox = placed.position.x;
+        double oy = placed.position.y;
+        double oz = placed.position.z;
+        Matrix4f rig = CameraComponent.rigFromTree(tree, partialTicks, ox, oy, oz, new Matrix4f());
+        float scale = (tree == null ? 1f : tree.hostScale())
+                * (object == null ? 1f : ColliderComponent.uniformScale(object.transform().localToWorld()));
+        // origin at the end itself, so the level-sized numbers cancel before anything is a float
+        return dest.set(rig).invert().mul(new Matrix4f()
+                .translationRotateScale(0f, 0f, 0f, placed.rotation.x, placed.rotation.y,
+                        placed.rotation.z, placed.rotation.w, scale, scale, scale));
+    }
+
+    // ---- where it aims ----
+
+    /**
+     * <b>Where this arm points</b>, in yaw/pitch/roll — Unreal's
+     * {@code USpringArmComponent::GetTargetRotation} ({@code SpringArmComponent.cpp:54-90}) in its
+     * three stages: start from the object's own rotation; if {@link #followViewRotation}, replace it
+     * with the view; per axis, take back what is not inherited. ⚠️ The third stage runs whether or not
+     * the second did, which is what makes "follow the yaw, keep my pitch" expressible at all.
+     *
+     * @param dest receives {@code (yaw, pitch, roll)} in degrees
+     */
+    public Vector3f aimedRotation(float viewYaw, float viewPitch, float partialTicks, Vector3f dest) {
+        if (followViewRotation && inheritYaw && inheritPitch && inheritRoll) {
+            return dest.set(viewYaw, viewPitch, 0f);   // the ordinary case, and no matrices for it
+        }
+        Vector3f own = ownRotation(partialTicks, dest);
+        if (!followViewRotation) {
+            return own;
+        }
+        float yaw = inheritYaw ? viewYaw : own.x;
+        float pitch = inheritPitch ? viewPitch : own.y;
+        float roll = inheritRoll ? 0f : own.z;
+        return dest.set(yaw, pitch, roll);
+    }
+
+    /**
+     * The rotation of this object, as the body's up sees it: its own rotation, the half turn
+     * Minecraft's models are authored against, and the body's orientation.
+     *
+     * <p>⚠️⚠️ <b>And the half turn once more, on the object's side</b>: the arm looks down the
+     * object's −Z, the way the rig faces. {@link Orientation#yawPitchRollOf} reads a rotation's +Z as
+     * forward, so without it an unrotated fixed arm looks straight back at the body.
+     *
+     * <p>⚠️ The body's orientation without its frame (doc 43): the aim is measured against the up of
+     * the body it is behind, and the frame is applied to the whole aim afterwards.
+     */
+    private Vector3f ownRotation(float partialTicks, Vector3f dest) {
+        Quaternionf own = CameraComponent.ownLens(owner(), tree(), partialTicks, new Quaternionf());
+        if (own == null) {
+            return dest.set(0f, 0f, 0f);
+        }
+        return CameraView.lensAngles(own, dest);
+    }
+
+    /**
+     * <b>Where this arm's pivot sits, offset from the eyes</b>, in the viewer's space: this object's
+     * translation in the tree, through the half turn, the tree's scale and the body's orientation —
+     * exactly what the renderer puts a mesh on this object through, so the pivot and the mesh agree.
+     *
+     * <p>⚠️ Recomputed rather than cached: an arm bound to a joint rides the joint, and a bone moving
+     * under a still object has to be seen.
+     */
+    public Vector3f pivotOffset(float partialTicks, Vector3f dest) {
+        return CameraComponent.offsetFromEyes(owner(), tree(), partialTicks, dest);
+    }
+
+    // ---- lag ----
+
+    /** Where the arm aims, once eased; meaningful after a live placement. */
+    private float yaw;
+    private float pitch;
+
+    /**
+     * Whether {@link #yaw}/{@link #pitch} hold anything yet. ⚠️ Without it a lagging arm would spend
+     * its first seconds swinging round from zero, because "catch up" and "have never been anywhere"
+     * are the same state in the fields alone. The first placement jumps; every one after it eases.
+     */
+    private boolean placed;
+
+    public float yaw() {
+        return yaw;
+    }
+
+    public float pitch() {
+        return pitch;
+    }
+
+    /**
+     * <b>Eases toward where the view is</b>, or jumps there with no lag — {@code FMath::QInterpTo}
+     * ({@code UnrealMath.cpp:2752}): a speed at or below zero returns the target, otherwise
+     * interpolate by {@code clamp(speed · dt, 0, 1)}. ⚠️ The yaw the short way round: 179° to −179°
+     * is two degrees, not 358.
+     */
+    public void followTowards(float targetYaw, float targetPitch, float deltaSeconds) {
+        if (rotationLagSpeed <= 0f || !placed) {
+            yaw = targetYaw;
+            pitch = targetPitch;
+            placed = true;
+            return;
+        }
+        float alpha = Math.min(1f, Math.max(0f, rotationLagSpeed * deltaSeconds));
+        yaw = net.minecraft.util.Mth.rotLerp(alpha, yaw, targetYaw);
+        pitch = net.minecraft.util.Mth.lerp(alpha, pitch, targetPitch);
+    }
+
+    /**
+     * <b>Carries the eased aim across a turn of the body's up</b> (doc 43): the view's yaw has just
+     * taken the twist between the old frame and the new ({@code GravityView}), and without the same
+     * twist here a lagging arm would swing through it.
+     */
+    public void twistYaw(float degrees) {
+        if (placed) {
+            yaw += degrees;
+        }
+    }
+
+    /** Where the pivot was left, in the viewer's space, and whether it has been anywhere. */
+    private final Vector3d pivot = new Vector3d();
+    private boolean pivotPlaced;
+    /** Where the body was last time — the teleport test's reference, and only that. */
+    private final Vector3d body = new Vector3d();
+
+    /**
+     * <b>Eases the pivot toward where the body puts it</b> — {@code FMath::VInterpTo}
+     * ({@code UnrealMath.cpp:2584}), then Unreal's distance clamp ({@code SpringArmComponent.cpp:157-164}).
+     *
+     * <p>⚠️ Doubles: a level reaches ±30,000,000, and a pivot lagged in floats jitters out there.
+     *
+     * @param target where the pivot wants to be; may be {@code dest}
+     */
+    public Vector3d followPivotTowards(Vector3d target, float deltaSeconds, Vector3d dest) {
+        boolean teleported = pivotPlaced && target.distanceSquared(body) > SNAP_DISTANCE * SNAP_DISTANCE;
+        body.set(target);
+        if (positionLagSpeed <= 0f || !pivotPlaced || teleported) {
+            pivot.set(target);
+            pivotPlaced = true;
+            return dest.set(pivot);
+        }
+        double alpha = Math.min(1f, Math.max(0f, positionLagSpeed * deltaSeconds));
+        pivot.lerp(target, alpha);
+        if (lagMaxDistance > 0f) {
+            double behind = pivot.distance(target);
+            if (behind > lagMaxDistance) {
+                pivot.sub(target).mul(lagMaxDistance / behind).add(target);
+            }
+        }
+        return dest.set(pivot);
+    }
+
+    /**
+     * ⚠️ <b>Further than anything moves under its own power between two frames</b> — a respawn, a
+     * portal, a pearl, or looking through another body. Minecraft has nothing like Unreal's
+     * {@code ApplyWorldOffset} for it, and without this the pivot flies the whole way through the
+     * terrain between. Measured against where the body was, not where the pivot is: a slow lag
+     * legitimately sits far behind a fast body, and snapping then would pop exactly when it works.
+     */
+    private static final double SNAP_DISTANCE = 16.0;
+
+    @Override
+    public String toString() {
+        return "SpringArmComponent{length=" + targetArmLength + ", socket=" + socketOffset
+                + ", lag=" + rotationLagSpeed + "/" + positionLagSpeed + "}";
+    }
+}

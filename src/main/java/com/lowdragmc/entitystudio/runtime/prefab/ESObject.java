@@ -387,6 +387,21 @@ public class ESObject implements ESTarget {
     }
 
     /**
+     * <b>Where this object's children hang</b>, in the tree's space: its own matrix, unless one of
+     * its components says otherwise ({@link IChildSpace} — a spring arm, whose children sit at the
+     * end of the arm). The first active one that answers decides.
+     */
+    public Matrix4f childSpace(Matrix4f dest) {
+        for (int i = 0; i < components.size(); i++) {
+            if (components.get(i) instanceof IChildSpace provider && components.get(i).isActive()
+                    && provider.childSpace(dest) != null) {
+                return dest;
+            }
+        }
+        return dest.set(transform.localToWorld());
+    }
+
+    /**
      * Attaches a child KEEPING ITS LOCAL TRS — builders set local transforms first and then parent
      * (bind pose construction, deserialization). Interactive reparenting that should preserve world
      * position uses {@link #setParent(ESObject, boolean)} with {@code keepWorldTransform=true}.

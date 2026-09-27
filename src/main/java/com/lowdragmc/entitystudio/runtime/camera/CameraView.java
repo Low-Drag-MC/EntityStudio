@@ -2,32 +2,33 @@ package com.lowdragmc.entitystudio.runtime.camera;
 
 import org.joml.Quaternionf;
 import org.joml.Quaternionfc;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
  * <b>Where a camera is and which way it looks</b> — Unreal's {@code FMinimalViewInfo} (location,
  * rotation, field of view), plus the one thing a spring arm adds to it: where the arm starts.
  *
- * <p>What {@link FollowCameraComponent#desiredView} fills in, and what the editor draws and looks
- * through. Mutable and filled in place, like the {@code dest} arguments everywhere else in the
- * camera layer — it is asked for every frame.
+ * <p>What {@link CameraComponent#view} fills in, and what the editor draws and looks through.
+ * Mutable and filled in place, like the {@code dest} arguments everywhere else in the camera layer —
+ * it is asked for every frame.
  *
- * <p>⚠️ <b>No space of its own.</b> A view is in whatever frame it was computed in: the world for a
- * body in a level, the prefab's own space for the editor. {@link #rotate} is how one is moved into
- * another.
+ * <p>⚠️ <b>No space of its own.</b> A view is in whatever frame it was computed in: the level for a
+ * body in one, the prefab's own space for the editor. {@link #rotate} is how one is turned into
+ * another. Positions are doubles because the level reaches ±30,000,000.
  */
 public final class CameraView {
 
     private static final float DEG_TO_RAD = (float) Math.PI / 180f;
 
     /**
-     * Where the arm starts — the eyes, moved by the camera's object. It is also where the camera
-     * <b>is</b> in first person, which has no arm.
+     * Where the arm starts — the eyes, moved by the arm's object. It is also where the camera
+     * <b>is</b> in first person, where the arm folds away.
      */
-    public final Vector3f pivot = new Vector3f();
+    public final Vector3d pivot = new Vector3d();
 
     /** Where the lens is. */
-    public final Vector3f position = new Vector3f();
+    public final Vector3d position = new Vector3d();
 
     /**
      * The lens's orientation: camera space to this view's space, looking along <b>−Z</b> with +Y up
@@ -36,7 +37,7 @@ public final class CameraView {
      */
     public final Quaternionf rotation = new Quaternionf();
 
-    /** Vertical, in degrees; <b>0 means the player's own</b>, as {@link FollowCameraComponent#fov} does. */
+    /** Vertical, in degrees; <b>0 means the player's own</b>, as {@link CameraComponent#fov} does. */
     public float fov;
 
     /** Which way the lens looks. */
@@ -57,14 +58,6 @@ public final class CameraView {
         return this;
     }
 
-    public CameraView set(CameraView other) {
-        pivot.set(other.pivot);
-        position.set(other.position);
-        rotation.set(other.rotation);
-        fov = other.fov;
-        return this;
-    }
-
     /**
      * <b>The lens Minecraft builds from three angles</b> — {@code Camera.setRotation}
      * ({@code Camera.java:121}), transcribed: {@code rotationYXZ(π − yaw, −pitch, −roll)}.
@@ -77,5 +70,18 @@ public final class CameraView {
     public static Quaternionf lensRotation(float yaw, float pitch, float roll, Quaternionf dest) {
         return dest.rotationYXZ((float) Math.PI - yaw * DEG_TO_RAD, -pitch * DEG_TO_RAD,
                 -roll * DEG_TO_RAD);
+    }
+
+    /**
+     * <b>The three angles Minecraft would need to build {@code lens}</b> — the inverse of
+     * {@link #lensRotation}, for handing a lens composed from matrices back to vanilla's own
+     * {@code setRotation}.
+     *
+     * @param dest receives {@code (yaw, pitch, roll)} in degrees
+     */
+    public static Vector3f lensAngles(Quaternionfc lens, Vector3f dest) {
+        // lens = toQuaternion(yaw, pitch, roll) · Ry(π), so the body-convention rotation is lens · Ry(−π)
+        Quaternionf body = new Quaternionf(lens).rotateY((float) -Math.PI);
+        return com.lowdragmc.entitystudio.core.movement.Orientation.yawPitchRollOf(body, dest);
     }
 }

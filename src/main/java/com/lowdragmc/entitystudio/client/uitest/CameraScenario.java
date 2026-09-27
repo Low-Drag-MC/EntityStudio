@@ -2,8 +2,9 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.camera.ESCameraDriver;
 import com.lowdragmc.entitystudio.client.runtime.ESViewMetrics;
+import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraView;
-import com.lowdragmc.entitystudio.runtime.camera.FollowCameraComponent;
+import com.lowdragmc.entitystudio.runtime.camera.CameraViewer;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -20,6 +21,8 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
+import org.joml.Quaternionfc;
 import org.joml.Vector3f;
 
 /**
@@ -31,9 +34,10 @@ import org.joml.Vector3f;
  *
  * <p>⚠️ <b>Roll is the load-bearing assertion.</b> Minecraft never rolls its own camera — it builds
  * the {@code ComputeCameraAngles} event with a hard-coded zero — so a non-zero {@code getRoll()} can
- * only have come from us. Distance is checked by comparison rather than by value, because
- * {@code Camera.getMaxZoom} shortens the arm against geometry and the absolute number is a property
- * of wherever the player happens to be standing.
+ * only have come from us. Distance is checked by comparison rather than by value, because the arm's
+ * collision sweep ({@code ESCameraDriver.sweep}, vanilla's {@code Camera.getMaxZoom} done our way)
+ * shortens it against geometry and the absolute number is a property of wherever the player happens
+ * to be standing.
  */
 @LDLRegisterClient(name = "es_camera", group = "entitystudio", registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
@@ -93,6 +97,14 @@ public class CameraScenario implements UIScenario {
     private static final float EDITOR_YAW = 30f;
     private static final float EDITOR_PITCH = -12f;
 
+    /**
+     * How the lens's own object is turned relative to the end of its arm: tipped down and a little
+     * to one side — the over-the-shoulder shot that looks down at the body, which a lens that could
+     * only follow the arm had no way to take.
+     */
+    private static final Quaternionfc LENS_TURN = new Quaternionf()
+            .rotationYXZ((float) Math.toRadians(7f), (float) Math.toRadians(-10f), 0f);
+
     @Override
     public void configure(ScenarioOptions options) {
         options.tags("entitystudio", "world", "runtime", "camera")
@@ -104,60 +116,59 @@ public class CameraScenario implements UIScenario {
         EsUiTest.restoreCameraOnTeardown(s);
         EsUiTest.openEditorWithProject(s);
         s.settleMs(600).step("author two camera prefabs, near and far", ctx -> {
-            ctx.put(NEAR_PREFAB, EsFixtures.createCameraPrefab("CamNear", c -> {
-                c.distance = 2f;
-                c.roll = ROLL;
+            ctx.put(NEAR_PREFAB, EsFixtures.createCameraPrefab("CamNear", r -> {
+                r.arm().targetArmLength = 2f;
+                r.camera().roll = ROLL;
             }));
-            ctx.put(FAR_PREFAB, EsFixtures.createCameraPrefab("CamFar", c -> c.distance = 8f));
+            ctx.put(FAR_PREFAB, EsFixtures.createCameraPrefab("CamFar", r -> r.arm().targetArmLength = 8f));
             // speed 1: covers 1 - e^-t of the gap in t seconds, so ~26% in 300 ms and ~95% in 3 s
-            ctx.put(LAG_PREFAB, EsFixtures.createCameraPrefab("CamLag", c -> {
-                c.distance = 4f;
-                c.rotationLagSpeed = 1f;
+            ctx.put(LAG_PREFAB, EsFixtures.createCameraPrefab("CamLag", r -> {
+                r.arm().targetArmLength = 4f;
+                r.arm().rotationLagSpeed = 1f;
             }));
-            ctx.put(SHOULDER_PREFAB, EsFixtures.createCameraPrefab("CamShoulder", c -> {
-                c.distance = 4f;
-                c.sideOffset = SHOULDER;
+            ctx.put(SHOULDER_PREFAB, EsFixtures.createCameraPrefab("CamShoulder", r -> {
+                r.arm().targetArmLength = 4f;
+                r.arm().socketOffset.set(SHOULDER, 0f, 0f);
             }));
             // ⚠️ identical to SHOULDER_PREFAB except for the offset — a control group
             // that also changed the arm length would leave the measurement below with
             // two variables in it, and its front-to-back half would mean nothing.
-            ctx.put(CENTRED_PREFAB, EsFixtures.createCameraPrefab("CamCentred", c -> c.distance = 4f));
-            ctx.put(NARROW_PREFAB, EsFixtures.createCameraPrefab("CamNarrow", c -> {
-                c.distance = 4f;
-                c.fov = NARROW_FOV;
+            ctx.put(CENTRED_PREFAB, EsFixtures.createCameraPrefab("CamCentred", r -> r.arm().targetArmLength = 4f));
+            ctx.put(NARROW_PREFAB, EsFixtures.createCameraPrefab("CamNarrow", r -> {
+                r.arm().targetArmLength = 4f;
+                r.camera().fov = NARROW_FOV;
             }));
-            ctx.put(WIDE_PREFAB, EsFixtures.createCameraPrefab("CamWide", c -> {
-                c.distance = 4f;
-                c.fov = WIDE_FOV;
+            ctx.put(WIDE_PREFAB, EsFixtures.createCameraPrefab("CamWide", r -> {
+                r.arm().targetArmLength = 4f;
+                r.camera().fov = WIDE_FOV;
             }));
             // ⚠️ A zero arm, so the camera lands exactly on its pivot and the pair below measures
-            // the transform and nothing else. Its twin puts the camera on a CHILD object pushed
-            // sideways — sideways rather than up because a vertical offset survives any rotation
-            // mistake, and the point of that pair is that the offset turns with the body.
-            ctx.put(ZERO_PREFAB, EsFixtures.createCameraPrefab("CamZero", c -> c.distance = 0f));
+            // the transform and nothing else. Its twin pushes the arm's object sideways —
+            // sideways rather than up because a vertical offset survives any rotation mistake, and
+            // the point of that pair is that the offset turns with the body.
+            ctx.put(ZERO_PREFAB, EsFixtures.createCameraPrefab("CamZero", r -> r.arm().targetArmLength = 0f));
             ctx.put(PIVOT_PREFAB, EsFixtures.createCameraPrefab("CamPivot",
-                    new Vector3f(PIVOT, 0f, 0f), c -> c.distance = 0f));
-            // ⚠️ On a child object even though it starts at zero: the group that uses it moves that
-            // object, and a camera on the root would have nowhere to be moved to.
-            ctx.put(TRAIL_PREFAB, EsFixtures.createCameraPrefab("CamTrail", new Vector3f(),
-                    c -> {
-                        c.distance = 0f;
-                        c.positionLagSpeed = 1f;
-                    }));
-            // ⚠️ Everything the editor's picture is made of, all at once and none of it zero: an
-            // object offset on all three axes, an arm, both shoulder offsets and a roll. A check that
+                    new Vector3f(PIVOT, 0f, 0f), r -> r.arm().targetArmLength = 0f));
+            ctx.put(TRAIL_PREFAB, EsFixtures.createCameraPrefab("CamTrail", r -> {
+                r.arm().targetArmLength = 0f;
+                r.arm().positionLagSpeed = 1f;
+            }));
+            // ⚠️ Everything the editor's picture is made of, all at once and none of it zero: the
+            // arm's object off on all three axes, an arm, a socket offset on both axes, the lens's
+            // own object moved AND turned relative to the end of the arm, and a roll. A check that
             // left any of them at its default would pass for a picture that ignored it.
             ctx.put(EDITOR_PREFAB, EsFixtures.createCameraPrefab("CamEditor",
-                    new Vector3f(0.6f, 0.4f, -0.3f), c -> {
-                        c.distance = 3f;
-                        c.sideOffset = 0.7f;
-                        c.heightOffset = 0.35f;
-                        c.roll = 8f;
+                    new Vector3f(0.6f, 0.4f, -0.3f), r -> {
+                        r.arm().targetArmLength = 3f;
+                        r.arm().socketOffset.set(0.7f, 0.35f, 0f);
+                        r.lens().transform().localPosition(0.15f, 0.2f, -0.25f);
+                        r.lens().transform().localRotation(new Quaternionf(LENS_TURN));
+                        r.camera().roll = 8f;
                     }));
         }).step("close the editor", ctx -> ctx.mc().setScreen(null));
 
-        // Third person, or the arm length has nothing to act on: Camera.setup only pulls back when
-        // it is detached, and the distance event is not even fired in first person.
+        // Third person, or the arm length has nothing to act on: an arm folds onto its pivot in first
+        // person, as Camera.setup only pulls back when it is detached.
         s.step("stand back so the camera is detached", ctx ->
                 ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK)).settleMs(600);
 
@@ -189,7 +200,7 @@ public class CameraScenario implements UIScenario {
             unmount(g);
             mount(g, FAR_PREFAB);
             g.settleMs(600).step("record it again", ctx -> ctx.put(FAR_DISTANCE, cameraDistance(ctx)));
-            // Compared, not absolute: getMaxZoom shortens the arm against whatever is behind the
+            // Compared, not absolute: the sweep shortens the arm against whatever is behind the
             // player, so the number depends on where they are standing. What cannot depend on that
             // is which of the two is bigger.
             g.check("8 blocks sits further back than 2", ctx -> {
@@ -284,13 +295,13 @@ public class CameraScenario implements UIScenario {
             g.screenshot("98_camera_shoulder");
         });
 
-        // ⚠️ The claim FollowCameraComponent and ESCameraDriver both make in their javadoc and that
-        // nothing was checking: distance and the offsets are third-person only. Camera.setup does
-        // not move the camera at all when it is attached, and the distance event is not even fired
-        // — so a prefab authored for third person must not quietly shove a first-person view around.
+        // ⚠️ The claim SpringArmComponent and ESCameraDriver both make in their javadoc: the arm and
+        // its socket offset are third-person only. Camera.setup does not move the camera at all when
+        // it is attached — so a prefab authored for third person must not quietly shove a
+        // first-person view around. In first person the arm folds onto its pivot.
         s.group("the third-person settings do nothing in first person", g -> {
             unmount(g);
-            mount(g, SHOULDER_PREFAB);   // distance 4, shoulder 2
+            mount(g, SHOULDER_PREFAB);   // arm 4, shoulder 2
             g.step("go back inside the head", ctx ->
                     ctx.mc().options.setCameraType(CameraType.FIRST_PERSON));
             g.settleMs(600).check("the camera is at the eyes, not pulled back or slid sideways",
@@ -306,8 +317,7 @@ public class CameraScenario implements UIScenario {
             g.check("while roll still applies", ctx -> {
                 LocalPlayer player = ctx.mc().player;
                 var camera = player == null ? null
-                        : ESEntityRuntime.find(player,
-                                FollowCameraComponent.class);
+                        : ESEntityRuntime.find(player, CameraComponent.class);
                 if (camera == null) {
                     return false;
                 }
@@ -366,15 +376,14 @@ public class CameraScenario implements UIScenario {
             g.screenshot("99a_camera_fov");
         });
 
-        // ⭐ The camera's arm is anchored by the object carrying it — Unreal's boom is a scene
-        // component and ours is a component on an ESObject, so dragging the object moves the pivot.
+        // ⭐ The arm is anchored by the object carrying it — Unreal's boom is a scene component and
+        // ours is a component on an ESObject, so dragging the object moves the pivot.
         //
-        // ⚠️ distance 0 throughout, and that is what makes this measure anything: with a zero arm
-        // Camera.setup's move() shifts nothing and getMaxZoom can only return 0, so the camera sits
-        // exactly on the pivot. Every other group here has to compare against a control because the
-        // collision trace shortens the arm by however much scenery is behind the player; this one
-        // has no arm to shorten.
-        s.group("the object carrying the camera is what anchors the arm", g -> {
+        // ⚠️ A zero arm throughout, and that is what makes this measure anything: nothing reaches out
+        // and the sweep has nothing to shorten, so the camera sits exactly on the pivot. Every other
+        // group here has to compare against a control because the collision sweep shortens the arm
+        // by however much scenery is behind the player; this one has no arm to shorten.
+        s.group("the object carrying the arm is what anchors it", g -> {
             unmount(g);
             // ⚠️ Head AND body, on the client, because the body is what this group is about and a
             // teleport does not set it — scenarios share a world, so it arrives at whatever the last
@@ -387,9 +396,9 @@ public class CameraScenario implements UIScenario {
                 player.yBodyRotO = 0f;
             });
             mount(g, ZERO_PREFAB);
-            g.settleMs(600).check("with the camera on the root it sits exactly at the eyes", ctx -> {
+            g.settleMs(600).check("with the arm's object where it was made it sits exactly at the eyes", ctx -> {
                 double apart = cameraDistance(ctx);
-                ctx.log("root-mounted camera is " + apart + " from the eyes");
+                ctx.log("camera on an unmoved arm is " + apart + " from the eyes");
                 return apart < 0.05;
             });
 
@@ -483,11 +492,12 @@ public class CameraScenario implements UIScenario {
             g.screenshot("99b_camera_pivot");
         });
 
-        // ⭐⭐⭐ The editor draws this camera, and looks through it, with
-        // FollowCameraComponent.desiredView: one function standing in for everything the game does
-        // across ViewPoint, CameraMixin and Camera.setup. This is where the two are held together —
-        // the gizmo used to disagree with the game about the camera's height, its distance, its
-        // shoulder and, for a fixed camera, which way it faced, and every check above passed.
+        // ⭐⭐⭐ The editor draws this camera, and looks through it, with CameraComponent.view — the
+        // same function the game places it with, asked for a body standing still. This is where the
+        // two are held together: the gizmo used to disagree with the game about the camera's height,
+        // its distance, its shoulder and, for a fixed camera, which way it faced, and every check
+        // above passed. Here it is asked for THIS body's view, not moving, nothing swept, and has to
+        // come out where the game drew the frame.
         //
         // ⚠️ Head turned away from north and tilted, so the aim is not an axis-aligned special case;
         // head and body together, because the pivot follows the body and the aim the view.
@@ -504,13 +514,12 @@ public class CameraScenario implements UIScenario {
                 player.setXRot(EDITOR_PITCH);
                 player.xRotO = EDITOR_PITCH;
             });
-            g.check("the lens is where desiredView puts it, pointing the same way", ctx -> {
+            g.check("the lens is where the camera's view puts it, pointing the same way", ctx -> {
                 LocalPlayer player = ctx.mc().player;
-                FollowCameraComponent camera = ESEntityRuntime.find(player, FollowCameraComponent.class);
+                CameraComponent camera = ESEntityRuntime.find(player, CameraComponent.class);
                 ctx.require("the prefab's camera is on the player", camera != null);
                 Vec3 eyes = player.getEyePosition(1f);
-                CameraView want = camera.desiredView(0f, 0f, 0f, player.getViewYRot(1f),
-                        player.getViewXRot(1f), 1f, true, player.getScale(), new CameraView());
+                CameraView want = camera.view(viewerAtTheEyes(player), new CameraView());
                 // ⚠️ The premise, asserted: vanilla shortens the arm against whatever is behind the
                 // player, and a shortened arm is the game being right, not the picture being wrong
                 var blocked = ctx.mc().level.clip(new net.minecraft.world.level.ClipContext(
@@ -522,12 +531,29 @@ public class CameraScenario implements UIScenario {
                         blocked.getType() == HitResult.Type.MISS);
                 var drawn = ctx.mc().gameRenderer.getMainCamera();
                 Vector3f at = drawn.getPosition().subtract(eyes).toVector3f();
-                float apart = at.distance(want.position);
+                float apart = (float) want.position.distance(at.x, at.y, at.z);
                 float lookOff = (float) Math.toDegrees(drawn.getLookVector().angle(want.forward(new Vector3f())));
                 float upOff = (float) Math.toDegrees(drawn.getUpVector().angle(want.up(new Vector3f())));
                 ctx.log("game camera " + at + " from the eyes, picture " + want.position + " (" + apart
                         + " apart); look " + lookOff + " deg off, up " + upOff + " deg off");
                 return apart < 0.02f && lookOff < 0.5f && upOff < 0.5f;
+            });
+            // ⭐ The half the check above cannot say: that the lens's own turn is IN the picture. The
+            // editor and the game share one function, so a version that dropped the lens's object
+            // from both would agree with itself. The arm aims where the player looks; the lens is
+            // turned off that aim by exactly its object's rotation, and the roll about its own
+            // forward does not move where it points.
+            g.check("and it looks where its own object turns it, not along the arm", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                var drawn = ctx.mc().gameRenderer.getMainCamera();
+                Vector3f aim = Vec3.directionFromRotation(player.getViewXRot(1f), player.getViewYRot(1f))
+                        .toVector3f();
+                float turned = (float) Math.toDegrees(drawn.getLookVector().angle(aim));
+                float authored = (float) Math.toDegrees(LENS_TURN.transform(new Vector3f(0f, 0f, -1f))
+                        .angle(new Vector3f(0f, 0f, -1f)));
+                ctx.log("the drawn look is " + turned + " deg off the arm's aim; the lens was turned "
+                        + authored);
+                return authored > 5f && Math.abs(turned - authored) < 0.5f;
             });
             g.screenshot("99d_camera_as_the_editor_draws_it");
             g.step("level the view again", ctx -> {
@@ -542,10 +568,10 @@ public class CameraScenario implements UIScenario {
         // frame the game draws, with the delta that frame took — a version handed zero every time
         // would pass every unit test and never move.
         //
-        // ⭐ The PIVOT is what moves here, not the player. Teleporting a body brings terrain and a
-        // round trip to the server with it; moving the authored transform is the same jump with
-        // neither, and it is five blocks, which is under the distance at which a jump counts as a
-        // teleport and is snapped to.
+        // ⭐ The PIVOT is what moves here, not the player: the arm's object, which is what the pivot
+        // is offset by. Teleporting a body brings terrain and a round trip to the server with it;
+        // moving the authored transform is the same jump with neither, and it is five blocks, which
+        // is under the distance at which a jump counts as a teleport and is snapped to.
         s.group("a lagging camera trails its pivot and then catches up", g -> {
             unmount(g);
             mount(g, TRAIL_PREFAB);
@@ -554,9 +580,8 @@ public class CameraScenario implements UIScenario {
                 return cameraDistance(ctx) < 0.05;
             });
             g.settleMs(300).step("shove the pivot five blocks sideways", ctx -> {
-                var camera = ESEntityRuntime.find(
-                        ctx.mc().player, FollowCameraComponent.class);
-                camera.owner().transform().localPosition(TRAIL, 0f, 0f);
+                var camera = ESEntityRuntime.find(ctx.mc().player, CameraComponent.class);
+                camera.arm().owner().transform().localPosition(TRAIL, 0f, 0f);
             });
             // at speed 1 the catch-up covers 1 - e^-0.3 = 26% of the gap in that settle
             g.check("a moment later it is on its way but nowhere near", ctx -> {
@@ -696,10 +721,19 @@ public class CameraScenario implements UIScenario {
         });
         g.timeoutMs(15_000).waitUntil("the mount reaches the client", ctx -> {
             LocalPlayer player = ctx.mc().player;
-            return player != null && ESEntityRuntime
-                    .find(player, FollowCameraComponent.class)
-                    != null;
+            return player != null && ESEntityRuntime.find(player, CameraComponent.class) != null;
         });
+    }
+
+    /**
+     * This body's own view as the game hands it over, measured from its eyes — standing still,
+     * nothing swept, nothing eased: what the editor asks of a camera, asked of a real one.
+     */
+    private static CameraViewer viewerAtTheEyes(LocalPlayer player) {
+        CameraViewer viewer = new CameraViewer().eyes(0.0, 0.0, 0.0)
+                .view(player.getViewYRot(1f), player.getViewXRot(1f));
+        viewer.armScale = player.getScale();
+        return viewer;
     }
 
     private static void unmount(ScenarioBuilder g) {
@@ -708,9 +742,7 @@ public class CameraScenario implements UIScenario {
                 "es unmount @s " + MOUNT));
         g.timeoutMs(15_000).waitUntil("the client drops it", ctx -> {
             LocalPlayer player = ctx.mc().player;
-            return player != null && ESEntityRuntime
-                    .find(player, FollowCameraComponent.class)
-                    == null;
+            return player != null && ESEntityRuntime.find(player, CameraComponent.class) == null;
         });
     }
 

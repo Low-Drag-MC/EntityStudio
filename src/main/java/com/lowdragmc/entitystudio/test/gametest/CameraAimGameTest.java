@@ -1,8 +1,9 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraView;
-import com.lowdragmc.entitystudio.runtime.camera.FollowCameraComponent;
+import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import net.minecraft.core.BlockPos;
@@ -11,21 +12,23 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Matrix4f;
 import org.joml.Quaternionf;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
- * <b>Who decides where a follow camera points.</b>
+ * <b>Who decides where a camera points, and where the editor draws it.</b>
  *
- * <p>Unreal splits this into a switch and three axes — {@code bUsePawnControlRotation}, then
- * {@code bInheritYaw/Pitch/Roll} ({@code SpringArmComponent.cpp:54-90}) — and the whole point of
- * having both is that a camera can follow on one axis and not on another. Before they existed, the
- * object's rotation did <b>nothing at all</b>: an author could turn it in the editor and see no
- * change anywhere, which reads as a broken transform rather than as a camera that is not steered
- * that way.
+ * <p>Unreal splits the first into a switch and three axes on the spring arm —
+ * {@code bUsePawnControlRotation}, then {@code bInheritYaw/Pitch/Roll}
+ * ({@code SpringArmComponent.cpp:54-90}) — and the whole point of having both is that an arm can
+ * follow on one axis and not on another. Before they existed, the object's rotation did <b>nothing at
+ * all</b>: an author could turn it in the editor and see no change anywhere, which reads as a broken
+ * transform rather than as a camera that is not steered that way.
  *
  * <p>⚠️ <b>A gametest rather than a unit test</b>, because the answer is composed: the object's
  * rotation is relative to a prefab tree, which is drawn against a half turn, on a body that has its
@@ -43,50 +46,52 @@ public final class CameraAimGameTest {
     private static final float VIEW_YAW = 40f;
     private static final float VIEW_PITCH = -15f;
 
-    /** What the object is turned to, distinct from the view on every axis. */
+    /** What the arm's object is turned to, distinct from the view on every axis. */
     private static final float OBJECT_YAW = -110f;
 
     /**
-     * A camera on an object turned to {@code OBJECT_YAW}, mounted on a pig facing north.
+     * An arm on an object turned to {@code objectYaw}, mounted on a pig facing north.
      *
      * <p>⚠️ The pig's own facing is zeroed so the assertions can name absolute angles. That the
-     * body's orientation is folded in at all is covered by the last test here.
+     * body's orientation is folded in at all is covered by {@link #theBodyTurnsTheArmWithIt}.
      */
-    private static FollowCameraComponent mounted(GameTestHelper helper, float objectYaw) {
-        var pig = ESGameTestHelpers.pig(helper, new BlockPos(2, 2, 2));
+    private static SpringArmComponent mounted(GameTestHelper helper, float objectYaw) {
+        return mounted(helper, ESGameTestHelpers.pig(helper, new BlockPos(2, 2, 2)), objectYaw);
+    }
+
+    private static SpringArmComponent mounted(GameTestHelper helper, net.minecraft.world.entity.LivingEntity pig,
+                                              float objectYaw) {
         pig.setYRot(0f);
         pig.yBodyRot = 0f;
         pig.yBodyRotO = 0f;
 
         ESObject root = new ESObject("CameraRig");
-        ESObject carrier = new ESObject("Camera");
-        carrier.transform().localRotation(
+        ESObject boom = new ESObject("CameraBoom");
+        boom.transform().localRotation(
                 com.lowdragmc.entitystudio.core.movement.Orientation.toQuaternion(
                         objectYaw, 0f, 0f, new Quaternionf()));
-        FollowCameraComponent camera = new FollowCameraComponent();
-        carrier.addComponent(camera);
-        root.addChild(carrier);
+        boom.addComponent(new SpringArmComponent());
+        root.addChild(boom);
 
         var instance = PrefabInstance.in(ESGameTestHelpers.oneTree(root)).host(pig)
                 .instantiate(ResourceLocation.parse("estest:camera_rig"));
         assertTrue(helper, "the tree was built", instance != null);
         // ⚠️⚠️ From the INSTANCE, not the template. `instantiate` deep-copies, so the component
         // built above is on an object nothing owns — its tree() is null, `ownRotation` bails out
-        // with zeroes, and the assertions here pass by looking at a camera the game never sees.
+        // with zeroes, and the assertions here pass by looking at an arm the game never sees.
         // Three of the four tests below were green that way until the fourth one was not.
-        FollowCameraComponent mounted =
-                instance.root().getComponentInChildren(FollowCameraComponent.class);
-        assertTrue(helper, "the instantiated tree carries the camera", mounted != null);
+        SpringArmComponent mounted = instance.root().getComponentInChildren(SpringArmComponent.class);
+        assertTrue(helper, "the instantiated tree carries the arm", mounted != null);
         return mounted;
     }
 
-    /** ⭐ The default: a follow camera looks where the player looks, and the object is ignored. */
+    /** ⭐ The default: an arm looks where the player looks, and its object's rotation is ignored. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void followingTakesTheView(GameTestHelper helper) {
-        FollowCameraComponent camera = mounted(helper, OBJECT_YAW);
+        SpringArmComponent arm = mounted(helper, OBJECT_YAW);
 
-        Vector3f aimed = camera.aimedRotation(VIEW_YAW, VIEW_PITCH, 1f, new Vector3f());
+        Vector3f aimed = arm.aimedRotation(VIEW_YAW, VIEW_PITCH, 1f, new Vector3f());
 
         assertEq(helper, "yaw is the view's", VIEW_YAW, aimed.x, 0.01f);
         assertEq(helper, "pitch is the view's", VIEW_PITCH, aimed.y, 0.01f);
@@ -94,7 +99,7 @@ public final class CameraAimGameTest {
     }
 
     /**
-     * ⭐⭐ The switch: off, and the camera points where its object points.
+     * ⭐⭐ The switch: off, and the arm points where its object points.
      *
      * <p>This is the fixed camera — a shot in a cutscene, a security camera, a level with a set
      * angle. Without it, the only camera expressible was one welded to the player's mouse.
@@ -102,10 +107,10 @@ public final class CameraAimGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void notFollowingTakesTheObject(GameTestHelper helper) {
-        FollowCameraComponent camera = mounted(helper, OBJECT_YAW);
-        camera.followViewRotation = false;
+        SpringArmComponent arm = mounted(helper, OBJECT_YAW);
+        arm.followViewRotation = false;
 
-        Vector3f aimed = camera.aimedRotation(VIEW_YAW, VIEW_PITCH, 1f, new Vector3f());
+        Vector3f aimed = arm.aimedRotation(VIEW_YAW, VIEW_PITCH, 1f, new Vector3f());
 
         assertTrue(helper, "the view is not what came back: " + aimed.x,
                 Math.abs(net.minecraft.util.Mth.wrapDegrees(aimed.x - VIEW_YAW)) > 1f);
@@ -120,10 +125,10 @@ public final class CameraAimGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void anAxisCanBeKeptWhileTheRestFollow(GameTestHelper helper) {
-        FollowCameraComponent camera = mounted(helper, OBJECT_YAW);
-        camera.inheritPitch = false;   // and followViewRotation stays on
+        SpringArmComponent arm = mounted(helper, OBJECT_YAW);
+        arm.inheritPitch = false;   // and followViewRotation stays on
 
-        Vector3f aimed = camera.aimedRotation(VIEW_YAW, VIEW_PITCH, 1f, new Vector3f());
+        Vector3f aimed = arm.aimedRotation(VIEW_YAW, VIEW_PITCH, 1f, new Vector3f());
 
         assertEq(helper, "the yaw still follows", VIEW_YAW, aimed.x, 0.01f);
         assertEq(helper, "but the pitch is the object's, not the view's", 0f, aimed.y, 0.01f);
@@ -139,48 +144,38 @@ public final class CameraAimGameTest {
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void theBodyTurnsTheCameraWithIt(GameTestHelper helper) {
+    public static void theBodyTurnsTheArmWithIt(GameTestHelper helper) {
         var pig = ESGameTestHelpers.pig(helper, new BlockPos(2, 2, 2));
-        ESObject root = new ESObject("CameraRig");
-        FollowCameraComponent camera = new FollowCameraComponent();
-        camera.followViewRotation = false;
-        root.addComponent(camera);
-        var instance = PrefabInstance.in(ESGameTestHelpers.oneTree(root)).host(pig)
-                .instantiate(ResourceLocation.parse("estest:camera_rig"));
-        assertTrue(helper, "the tree was built", instance != null);
-        camera = instance.root().getComponentInChildren(FollowCameraComponent.class);
-        assertTrue(helper, "the instantiated tree carries the camera", camera != null);
+        SpringArmComponent arm = mounted(helper, pig, 0f);
+        arm.followViewRotation = false;
 
-        pig.setYRot(0f);
-        pig.yBodyRot = 0f;
-        pig.yBodyRotO = 0f;
-        float facingNorth = camera.aimedRotation(VIEW_YAW, VIEW_PITCH, 1f, new Vector3f()).x;
+        float facingNorth = arm.aimedRotation(VIEW_YAW, VIEW_PITCH, 1f, new Vector3f()).x;
 
         pig.yBodyRot = 90f;
         pig.yBodyRotO = 90f;
-        float facingEast = camera.aimedRotation(VIEW_YAW, VIEW_PITCH, 1f, new Vector3f()).x;
+        float facingEast = arm.aimedRotation(VIEW_YAW, VIEW_PITCH, 1f, new Vector3f()).x;
 
         float turned = Math.abs(net.minecraft.util.Mth.wrapDegrees(facingEast - facingNorth));
-        assertEq(helper, "the camera turned with the body (" + facingNorth + " -> " + facingEast + ")",
+        assertEq(helper, "the arm turned with the body (" + facingNorth + " -> " + facingEast + ")",
                 90f, turned, 0.5f);
         helper.succeed();
     }
 
     /**
-     * ⚠️⚠️ <b>An unrotated fixed camera looks where the body looks</b>, not back at its face.
+     * ⚠️⚠️ <b>An unrotated fixed arm looks where the body looks</b>, not back at its face.
      *
-     * <p>The lens looks down its object's −Z, the way the rig faces and the way the gizmo draws its
-     * nose. It used to read +Z, which the tests above could not see — every one of them compares two
-     * answers or checks an axis that stays level — while in the game it put a fixed camera in front
-     * of the body, looking at it.
+     * <p>The arm looks down its object's −Z, the way the rig faces and the way the gizmo draws the
+     * lens's nose. It used to read +Z, which the tests above could not see — every one of them
+     * compares two answers or checks an axis that stays level — while in the game it put a fixed
+     * camera in front of the body, looking at it.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void anUnrotatedFixedCameraLooksWhereTheBodyLooks(GameTestHelper helper) {
-        FollowCameraComponent camera = mounted(helper, 0f);
-        camera.followViewRotation = false;
+    public static void anUnrotatedFixedArmLooksWhereTheBodyLooks(GameTestHelper helper) {
+        SpringArmComponent arm = mounted(helper, 0f);
+        arm.followViewRotation = false;
 
-        Vector3f aimed = camera.aimedRotation(VIEW_YAW, VIEW_PITCH, 1f, new Vector3f());
+        Vector3f aimed = arm.aimedRotation(VIEW_YAW, VIEW_PITCH, 1f, new Vector3f());
 
         assertEq(helper, "the body's yaw, which is 0, not its back (" + aimed.x + ")",
                 0f, net.minecraft.util.Mth.wrapDegrees(aimed.x), 0.01f);
@@ -190,20 +185,45 @@ public final class CameraAimGameTest {
 
     // ---- what the editor draws: a body standing still, in the prefab's own space ----
 
-    /** The camera as the editor has it: in a tree that rides nothing. */
-    private static FollowCameraComponent resting(GameTestHelper helper, ESObject root) {
+    /** The tree as the editor has it: one that rides nothing. */
+    private static PrefabInstance resting(GameTestHelper helper, ESObject root) {
         var instance = PrefabInstance.in(ESGameTestHelpers.oneTree(root))
                 .instantiate(ResourceLocation.parse("estest:camera_rest"));
         assertTrue(helper, "the tree was built", instance != null);
-        // ⚠️ From the instance, for the reason mounted() gives
-        FollowCameraComponent camera = instance.root().getComponentInChildren(FollowCameraComponent.class);
+        return instance;
+    }
+
+    /** The camera as the editor has it — from the instance, for the reason mounted() gives. */
+    private static CameraComponent restingCamera(GameTestHelper helper, ESObject root) {
+        CameraComponent camera = resting(helper, root).root().getComponentInChildren(CameraComponent.class);
         assertTrue(helper, "the instantiated tree carries the camera", camera != null);
         return camera;
+    }
+
+    /** The third-person template's rig: an arm on an object of its own, the lens on a child of it. */
+    private static ESObject rig(ESObject root, SpringArmComponent arm, CameraComponent camera) {
+        ESObject boom = new ESObject("CameraBoom");
+        boom.addComponent(arm);
+        ESObject lens = new ESObject("FollowCamera");
+        lens.addComponent(camera);
+        boom.addChild(lens);
+        root.addChild(boom);
+        return boom;
+    }
+
+    private static SpringArmComponent arm(float length) {
+        SpringArmComponent arm = new SpringArmComponent();
+        arm.targetArmLength = length;
+        return arm;
     }
 
     private static void assertNear(GameTestHelper helper, String label, Vector3f expected, Vector3f actual) {
         assertTrue(helper, label + ": expected " + expected + ", got " + actual,
                 expected.distance(actual) < 1e-3f);
+    }
+
+    private static void assertNear(GameTestHelper helper, String label, Vector3f expected, Vector3d actual) {
+        assertNear(helper, label, expected, new Vector3f((float) actual.x, (float) actual.y, (float) actual.z));
     }
 
     /**
@@ -218,11 +238,9 @@ public final class CameraAimGameTest {
     @PrefixGameTestTemplate(false)
     public static void theEditorPutsTheCameraBehindTheHead(GameTestHelper helper) {
         ESObject root = new ESObject("CameraRig");
-        FollowCameraComponent authored = new FollowCameraComponent();
-        authored.distance = 4f;
-        root.addComponent(authored);
+        rig(root, arm(4f), new CameraComponent());
 
-        CameraView view = resting(helper, root).restingView(true, new CameraView());
+        CameraView view = restingCamera(helper, root).restView(true, new CameraView());
 
         float eyes = net.minecraft.world.entity.player.Player.DEFAULT_EYE_HEIGHT;
         assertNear(helper, "the arm starts at the eyes", new Vector3f(0f, eyes, 0f), view.pivot);
@@ -232,32 +250,74 @@ public final class CameraAimGameTest {
     }
 
     /**
-     * ⭐ The object moves the pivot <b>from the eyes</b> — an identity transform is vanilla's camera
-     * — and the shoulder offsets slide the lens across the picture: right is the rig's right, +X.
+     * ⭐ The arm's object moves the pivot <b>from the eyes</b> — an identity transform is vanilla's
+     * camera — and the socket offset slides the lens across the picture: right is the rig's right, +X.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void theObjectAndTheShoulderOffsetsMoveTheRestingCamera(GameTestHelper helper) {
+    public static void theArmsObjectAndSocketOffsetMoveTheRestingCamera(GameTestHelper helper) {
         ESObject root = new ESObject("CameraRig");
-        ESObject carrier = new ESObject("Camera");
-        carrier.transform().localPosition(new Vector3f(1f, 0.5f, 0f));
-        FollowCameraComponent authored = new FollowCameraComponent();
-        authored.distance = 4f;
-        authored.sideOffset = 1f;
-        authored.heightOffset = 0.5f;
-        carrier.addComponent(authored);
-        root.addChild(carrier);
+        SpringArmComponent arm = arm(4f);
+        arm.socketOffset.set(1f, 0.5f, 0f);
+        rig(root, arm, new CameraComponent()).transform().localPosition(new Vector3f(1f, 0.5f, 0f));
 
-        CameraView view = resting(helper, root).restingView(true, new CameraView());
+        CameraView view = restingCamera(helper, root).restView(true, new CameraView());
 
         float eyes = net.minecraft.world.entity.player.Player.DEFAULT_EYE_HEIGHT;
-        assertNear(helper, "the pivot is the object's offset from the eyes",
+        assertNear(helper, "the pivot is the arm's object's offset from the eyes",
                 new Vector3f(1f, eyes + 0.5f, 0f), view.pivot);
         assertNear(helper, "and the lens is across, up and back from it",
                 new Vector3f(2f, eyes + 1f, 4f), view.position);
-        // ⚠️ and in first person there is no arm to slide along
-        CameraView inside = resting(helper, root).restingView(false, new CameraView());
-        assertNear(helper, "first person sits on the pivot", inside.pivot, inside.position);
+        // ⚠️ and in first person the arm folds onto its pivot
+        CameraView inside = restingCamera(helper, root).restView(false, new CameraView());
+        assertTrue(helper, "first person sits on the pivot", inside.pivot.distance(inside.position) < 1e-4);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐⭐ <b>The lens hangs off the end of the arm</b>, and its object's own transform is relative
+     * to that end — Unreal's {@code FollowCamera} attached to {@code CameraBoom}'s socket. Moving the
+     * lens's object moves the lens across the end; turning it tips the shot while the arm keeps
+     * following the view. What a single camera component could not do, and the reason it was split.
+     *
+     * <p>⚠️ And the lens's object <b>is</b> there, as the tree sees it: its world matrix is the end of
+     * the arm times its own transform ({@code SpringArmComponent.childSpace}), which is what anything
+     * else hung off the arm — a light, a mesh — is placed by.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theLensHangsOffTheEndOfTheArm(GameTestHelper helper) {
+        ESObject root = new ESObject("CameraRig");
+        ESObject lens = rig(root, arm(4f), new CameraComponent()).childObjects().get(0);
+        Quaternionf tipped = new Quaternionf().rotationX((float) Math.toRadians(-20f));
+        lens.transform().localPosition(new Vector3f(0f, 0.3f, 0f));
+        lens.transform().localRotation(tipped);
+
+        PrefabInstance tree = resting(helper, root);
+        CameraComponent camera = tree.root().getComponentInChildren(CameraComponent.class);
+        assertTrue(helper, "the instantiated tree carries the camera", camera != null);
+        CameraView view = camera.restView(true, new CameraView());
+
+        float eyes = net.minecraft.world.entity.player.Player.DEFAULT_EYE_HEIGHT;
+        // at rest the end of the arm is square to the prefab, so the lens's transform reads as is
+        assertNear(helper, "the lens is its object's offset from the end of the arm",
+                new Vector3f(0f, eyes + 0.3f, 4f), view.position);
+        assertNear(helper, "and looks where its object is turned: twenty degrees down",
+                tipped.transform(new Vector3f(0f, 0f, -1f)), view.forward(new Vector3f()));
+        assertNear(helper, "the arm still starts at the eyes", new Vector3f(0f, eyes, 0f), view.pivot);
+
+        Matrix4f world = camera.owner().transform().localToWorld();
+        assertNear(helper, "the lens's object is where the camera is",
+                new Vector3f((float) view.position.x, (float) view.position.y, (float) view.position.z),
+                world.getTranslation(new Vector3f()));
+        assertNear(helper, "and faces the same way",
+                view.forward(new Vector3f()),
+                world.getNormalizedRotation(new Quaternionf()).transform(new Vector3f(0f, 0f, -1f)));
+
+        // ⚠️ first person folds the arm, and the lens's own transform with it
+        CameraView inside = camera.restView(false, new CameraView());
+        assertNear(helper, "first person is on the pivot", new Vector3f(0f, eyes, 0f), inside.position);
+        assertNear(helper, "looking along the arm's aim", new Vector3f(0f, 0f, -1f), inside.forward(new Vector3f()));
         helper.succeed();
     }
 
@@ -268,41 +328,49 @@ public final class CameraAimGameTest {
         ESObject root = new ESObject("TallRig");
         root.addComponent(new com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent()
                 .set(com.lowdragmc.entitystudio.core.movement.Stance.STANDING, 0.8f, 2.8f, 2.5f));
-        root.addComponent(new FollowCameraComponent());
+        root.addComponent(new CameraComponent());
 
-        CameraView view = resting(helper, root).restingView(true, new CameraView());
+        CameraView view = restingCamera(helper, root).restView(true, new CameraView());
 
-        assertEq(helper, "the eyes are the body shape's", 2.5f, view.pivot.y, 1e-4f);
+        assertEq(helper, "the eyes are the body shape's", 2.5f, (float) view.pivot.y, 1e-4f);
         helper.succeed();
     }
 
     /**
-     * ⭐ A fixed camera at rest looks down its object's −Z, and the resting pitch obeys the limits:
-     * a camera that may only look down 30..60 does not rest level.
+     * ⭐ A fixed camera at rest looks down its object's −Z — an arm that does not follow the view,
+     * and a camera with no arm that does not either — and the resting pitch obeys the limits: a
+     * camera that may only look down 30..60 does not rest level.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void theRestingCameraPointsWhereTheGameWouldPointIt(GameTestHelper helper) {
-        ESObject root = new ESObject("CameraRig");
-        ESObject carrier = new ESObject("Camera");
         Quaternionf turned = com.lowdragmc.entitystudio.core.movement.Orientation.toQuaternion(
                 70f, 20f, 0f, new Quaternionf());
-        carrier.transform().localRotation(turned);
-        FollowCameraComponent fixed = new FollowCameraComponent();
+        Vector3f down = turned.transform(new Vector3f(0f, 0f, -1f));
+
+        ESObject armRoot = new ESObject("FixedArm");
+        SpringArmComponent fixedArm = arm(4f);
+        fixedArm.followViewRotation = false;
+        rig(armRoot, fixedArm, new CameraComponent()).transform().localRotation(new Quaternionf(turned));
+        assertNear(helper, "a fixed arm looks down its object's -Z, and its lens with it", down,
+                restingCamera(helper, armRoot).restView(true, new CameraView()).forward(new Vector3f()));
+
+        ESObject bareRoot = new ESObject("FixedCamera");
+        ESObject carrier = new ESObject("Camera");
+        carrier.transform().localRotation(new Quaternionf(turned));
+        CameraComponent fixed = new CameraComponent();
         fixed.followViewRotation = false;
         carrier.addComponent(fixed);
-        root.addChild(carrier);
-
-        CameraView view = resting(helper, root).restingView(true, new CameraView());
-        assertNear(helper, "a fixed camera looks down its object's -Z",
-                turned.transform(new Vector3f(0f, 0f, -1f)), view.forward(new Vector3f()));
+        bareRoot.addChild(carrier);
+        assertNear(helper, "and so does a fixed camera with no arm", down,
+                restingCamera(helper, bareRoot).restView(true, new CameraView()).forward(new Vector3f()));
 
         ESObject limitedRoot = new ESObject("TopDown");
-        FollowCameraComponent limited = new FollowCameraComponent();
+        CameraComponent limited = new CameraComponent();
         limited.pitchMin = 30f;
         limited.pitchMax = 60f;
-        limitedRoot.addComponent(limited);
-        Vector3f forward = resting(helper, limitedRoot).restingView(true, new CameraView())
+        rig(limitedRoot, arm(4f), limited);
+        Vector3f forward = restingCamera(helper, limitedRoot).restView(true, new CameraView())
                 .forward(new Vector3f());
         assertEq(helper, "the view rests as low as the limits allow, 30 degrees down",
                 (float) -Math.sin(Math.toRadians(30f)), forward.y, 1e-4f);

@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.prefab;
 
-import com.lowdragmc.entitystudio.runtime.camera.FollowCameraComponent;
+import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
+import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 
 /**
@@ -29,11 +30,13 @@ public final class ESEditorGizmos {
         registered = true;
         // ⚠️ By type object rather than by string, like the drawers: registering against an
         // unregistered id throws here instead of being filed under a name nothing looks up.
-        ComponentGizmos.register(ESComponents.of(FollowCameraComponent.TYPE),
-                FollowCameraGizmo.KIND, new FollowCameraGizmo());
-        // and what it sees, over the viewport while it is selected
-        ComponentOverlays.register(ESComponents.of(FollowCameraComponent.TYPE),
-                FollowCameraOverlay.KIND, new FollowCameraOverlay());
+        ComponentGizmos.register(ESComponents.of(CameraComponent.TYPE),
+                CameraGizmo.KIND, new CameraGizmo());
+        ComponentGizmos.register(ESComponents.of(SpringArmComponent.TYPE),
+                SpringArmGizmo.KIND, new SpringArmGizmo());
+        // and what a camera sees, over the viewport while it is selected
+        ComponentOverlays.register(ESComponents.of(CameraComponent.TYPE),
+                CameraOverlay.KIND, new CameraOverlay());
         // The one component that IS a shape and draws nothing on its own.
         ComponentGizmos.register(
                 ESComponents.of(com.lowdragmc.entitystudio.runtime.collision.ColliderComponent.TYPE),

@@ -109,7 +109,9 @@ public final class ESClientComponents {
         ComponentIcons.register(ESComponents.of(
                 com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent.TYPE), Icons.LEFT_CLICK);
         ComponentIcons.register(ESComponents.of(
-                com.lowdragmc.entitystudio.runtime.camera.FollowCameraComponent.TYPE), Icons.EYE);
+                com.lowdragmc.entitystudio.runtime.camera.CameraComponent.TYPE), Icons.CAMERA);
+        ComponentIcons.register(ESComponents.of(
+                com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent.TYPE), Icons.LINK);
         ComponentIcons.register(ESComponents.of(
                 com.lowdragmc.entitystudio.runtime.script.ScriptComponent.TYPE),
                 Icons.NODE);

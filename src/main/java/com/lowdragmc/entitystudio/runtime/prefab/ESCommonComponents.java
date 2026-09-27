@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
-import com.lowdragmc.entitystudio.runtime.camera.FollowCameraComponent;
+import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
+import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 
 /**
@@ -201,13 +202,17 @@ public final class ESCommonComponents {
                         com.lowdragmc.entitystudio.runtime.script.ScriptComponent::new)
                 .category(ESComponentType.CONTROL)
                 .allowMultiple());
-        // Describes how the camera behaves while you are looking through this prefab. Registered on
-        // both dists for the reason every component here is: a type a dedicated server does not know
-        // is discarded on load, and it would take the whole object under it with it. It does no work
-        // on either side — it is read by client/camera/ESCameraDriver from two vanilla events.
+        // The camera you look through while you look through this prefab, and the arm it can hang off —
+        // Unreal's UCameraComponent and USpringArmComponent. Registered on both dists for the reason
+        // every component here is: a type a dedicated server does not know is discarded on load, and it
+        // would take the whole object under it with it. Read by client/camera/ESCameraDriver.
         shipped(ESComponentType.of(
-                        FollowCameraComponent.TYPE,
-                        FollowCameraComponent::new)
+                        CameraComponent.TYPE,
+                        CameraComponent::new)
+                .category(ESComponentType.RENDERING));
+        shipped(ESComponentType.of(
+                        SpringArmComponent.TYPE,
+                        SpringArmComponent::new)
                 .category(ESComponentType.RENDERING));
         // Declares an input context, and does nothing else — the client reconciles what is declared
         // (see InputContextComponent). allowsMultiple because contexts are additive: a prefab
