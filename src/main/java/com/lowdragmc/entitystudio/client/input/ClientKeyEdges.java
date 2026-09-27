@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.input;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.Minecraft;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -9,7 +10,9 @@ import net.neoforged.neoforge.client.event.InputEvent;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * <b>How many times each key went down and up during the tick.</b>
@@ -26,13 +29,72 @@ import java.util.Map;
  *
  * <p><b>Counted, not latched.</b> Two presses in one tick are two presses: a trigger counting taps
  * has to be able to see them, and a boolean would merge them into one.
+ *
+ * <h2>⚠️ Only while the game has the input</h2>
+ *
+ * <p>A screen — the pause menu, chat, the editor — has the keyboard and mouse while it is up, and a
+ * key it had is not the game's: the callbacks fire for a click on a menu button exactly as for a
+ * click in the world, and counting them turned every click in the pause menu or the editor into an
+ * attack. So nothing is counted while the game lacks the input ({@link #gameHasInput}), and a key
+ * that is down while it does — pressed in the screen, or held when the screen came up — stays the
+ * screen's until it comes up ({@link #heldElsewhere}). That is Unreal's {@code FlushPressedKeys} when
+ * the viewport loses focus ({@code GameViewportClient.cpp:2632}): Enhanced Input ignores a key that
+ * is still held until it is released and pressed again ({@code EnhancedPlayerInput.cpp:1021-1063}).
+ * Vanilla does the same to the mouse: a screen releases its buttons ({@code KeyMapping.releaseAll})
+ * and closing it does not give them back — the click that closes a menu is the menu's.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
 public final class ClientKeyEdges {
 
     private static final Map<InputConstants.Key, int[]> COUNTS = new HashMap<>();
+    /** Keys that went down, or were down, while a screen had the input — until they come up. */
+    private static final Set<InputConstants.Key> HELD_ELSEWHERE = new HashSet<>();
+    /** Whether the game had the input at the last {@link #track()}, so the moment it loses it is seen. */
+    private static boolean hadInput = true;
 
     private ClientKeyEdges() {
+    }
+
+    /**
+     * <b>Whether the game has the keyboard and mouse</b>: no screen and no overlay has them. Vanilla's
+     * own rule — {@code MouseHandler} and {@code KeyboardHandler} hand input to the screen instead of
+     * the key mappings — and, since single player pauses only under a screen, "paused" too.
+     */
+    public static boolean gameHasInput() {
+        Minecraft minecraft = Minecraft.getInstance();
+        // no game at all — a unit test driving the runtime through overrides: no screen can have it
+        return minecraft == null || minecraft.screen == null && minecraft.getOverlay() == null;
+    }
+
+    /** Whether {@code key} is down on a screen's account — see the class note. It reads as up. */
+    public static boolean heldElsewhere(InputConstants.Key key) {
+        return HELD_ELSEWHERE.contains(key);
+    }
+
+    /**
+     * Notices the game losing the input: every key physically down then becomes the screen's. Called
+     * once per frame, before anything samples a key.
+     */
+    public static void track() {
+        boolean hasInput = gameHasInput();
+        if (hadInput && !hasInput) {
+            long window = Minecraft.getInstance().getWindow().getWindow();
+            for (InputConstants.Key key : COUNTS.keySet()) {
+                if (physicallyDown(window, key)) {
+                    HELD_ELSEWHERE.add(key);
+                }
+            }
+        }
+        hadInput = hasInput;
+    }
+
+    /** What the device says, whoever has it. */
+    static boolean physicallyDown(long window, InputConstants.Key key) {
+        return switch (key.getType()) {
+            case KEYSYM -> InputConstants.isKeyDown(window, key.getValue());
+            case MOUSE -> GLFW.glfwGetMouseButton(window, key.getValue()) == GLFW.GLFW_PRESS;
+            case SCANCODE -> false;   // no way to poll one
+        };
     }
 
     @SubscribeEvent
@@ -58,9 +120,20 @@ public final class ClientKeyEdges {
         // typing rate and would turn holding a key into a stream of taps. Repeating on purpose is
         // what PulseTrigger is for, at a rate the author chose.
         int[] counts = COUNTS.computeIfAbsent(key, k -> new int[2]);
+        boolean hasInput = gameHasInput();
         if (action == GLFW.GLFW_PRESS) {
+            if (!hasInput) {
+                HELD_ELSEWHERE.add(key);   // the screen's press, and its release whenever it comes
+                return;
+            }
+            // a press is a transition from up, so whatever held it elsewhere has let it go — even if
+            // that release was never heard
+            HELD_ELSEWHERE.remove(key);
             counts[0]++;
         } else if (action == GLFW.GLFW_RELEASE) {
+            if (HELD_ELSEWHERE.remove(key) || !hasInput) {
+                return;   // coming up from a press the game never had
+            }
             counts[1]++;
         }
     }

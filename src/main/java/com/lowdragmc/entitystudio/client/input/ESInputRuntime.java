@@ -311,6 +311,9 @@ public final class ESInputRuntime {
             rebuild();
         }
         now += deltaSeconds;
+        // a screen that has just taken the input takes the keys that are down with it — see ClientKeyEdges
+        ClientKeyEdges.track();
+        boolean withheld = !ClientKeyEdges.gameHasInput();
         if (live.isEmpty()) {
             ClientKeyEdges.drain();
             return;
@@ -331,7 +334,7 @@ public final class ESInputRuntime {
         }
         context.edges(0, 0);
         for (Bound bound : actions.values()) {
-            bound.runtime().endEvaluation(context, deltaSeconds);
+            bound.runtime().endEvaluation(context, deltaSeconds, withheld);
         }
         ClientKeyEdges.drain();
     }

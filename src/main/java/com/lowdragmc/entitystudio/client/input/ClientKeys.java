@@ -124,20 +124,13 @@ public final class ClientKeys {
         if (key == InputConstants.UNKNOWN) {
             return Sample.NOTHING;
         }
-        Minecraft minecraft = Minecraft.getInstance();
-        long window = minecraft.getWindow().getWindow();
-        boolean down = switch (key.getType()) {
-            case KEYSYM -> InputConstants.isKeyDown(window, key.getValue());
-            case MOUSE -> org.lwjgl.glfw.GLFW.glfwGetMouseButton(window, key.getValue())
-                    == org.lwjgl.glfw.GLFW.GLFW_PRESS;
-            case SCANCODE -> false;   // no way to poll one; the edge counts still work
-        };
-        // ⚠️ Only while the game has the mouse: a raw key answers the OS, which does not know a
-        // chat box is open. A vanilla mapping is filtered by its conflict context; this is the
-        // nearest equivalent, and without it typing "w" into chat walks the character.
-        if (minecraft.screen != null) {
-            down = false;
-        }
+        // ⚠️ Only while the game has the input, and not a key a screen still holds: a raw key answers
+        // the OS, which does not know a chat box is open. A vanilla mapping is filtered by its conflict
+        // context; this is the nearest equivalent, and without it typing "w" into chat walks the
+        // character — and the click that closes a menu, still down as it closes, attacks. The edges
+        // are filtered the same way where they are counted (ClientKeyEdges)
+        boolean down = ClientKeyEdges.gameHasInput() && !ClientKeyEdges.heldElsewhere(key)
+                && ClientKeyEdges.physicallyDown(Minecraft.getInstance().getWindow().getWindow(), key);
         return new Sample(InputValue.of(down ? 1f : 0f),
                 ClientKeyEdges.presses(key), ClientKeyEdges.releases(key));
     }

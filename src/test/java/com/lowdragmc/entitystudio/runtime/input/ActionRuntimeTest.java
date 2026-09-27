@@ -194,6 +194,40 @@ class ActionRuntimeTest {
     }
 
     /**
+     * ⭐ <b>While a screen has the input nothing triggers</b> — Unreal's paused rule, for what pauses a
+     * game here. A tap let go of as a menu opens (the key read as up the moment the screen took it) is
+     * cancelled, not fired: it used to attack. A button that was triggering ends. And the triggers keep
+     * their own state meanwhile, so the same action answers normally once the input is back.
+     */
+    @Test
+    void anActionWithheldFromTheInputNeverTriggersAndEndsWhatWasGoingOn() {
+        TestContext context = new TestContext();
+        com.lowdragmc.entitystudio.runtime.input.triggers.TapTrigger tap =
+                new com.lowdragmc.entitystudio.runtime.input.triggers.TapTrigger();
+        tap.releaseSeconds = 0.3f;
+        ActionRuntime attack = new ActionRuntime(new InputActionDef().valueType(InputValueType.BOOL));
+        Mapping pressed = new Mapping(List.of(tap), List.of(), InputValue.of(1f));
+        Mapping up = new Mapping(List.of(tap), List.of(), InputValue.of(0f));
+
+        assertEquals(TriggerEvent.STARTED, tick(attack, context, pressed).event(), "a tap on its way");
+        attack.beginEvaluation();
+        attack.feed(context, up.triggers, up.modifiers, up.raw, TICK);
+        ActionInstance cut = attack.endEvaluation(context, TICK, true);
+        assertEquals(TriggerEvent.CANCELED, cut.event(), "let go under a menu: cancelled, not fired");
+        assertFalse(cut.fires(TriggerEvent.TRIGGERED));
+
+        tick(attack, context, pressed);
+        assertEquals(TriggerEvent.TRIGGERED, tick(attack, context, up).event(), "and taps again after");
+
+        ActionRuntime block = new ActionRuntime(new InputActionDef().valueType(InputValueType.BOOL));
+        assertEquals(TriggerEvent.TRIGGERED, tick(block, context, Mapping.key(1f)).event());
+        block.beginEvaluation();
+        block.feed(context, List.of(), List.of(), InputValue.of(1f), TICK);
+        assertEquals(TriggerEvent.COMPLETED, block.endEvaluation(context, TICK, true).event(),
+                "held as a screen came up: it ends, as vanilla releases every key");
+    }
+
+    /**
      * The elapsed clocks, and the reason they reset.
      *
      * <p>They answer "how long has this been held", which is what a charged attack reads. Leaving

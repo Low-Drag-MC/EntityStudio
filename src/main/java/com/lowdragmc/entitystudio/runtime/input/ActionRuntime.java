@@ -110,6 +110,23 @@ public final class ActionRuntime {
      * @return the instance, for the caller that is about to read it
      */
     public ActionInstance endEvaluation(TriggerContext context, float deltaSeconds) {
+        return endEvaluation(context, deltaSeconds, false);
+    }
+
+    /**
+     * The same, and with {@code withheld} the game does not have the input — a screen has it — so
+     * nothing triggers: the triggers are still evaluated, so their own state stays true to the keys,
+     * and the answer is then none. Unreal's rule for a paused game
+     * ({@code EnhancedPlayerInput.cpp:697-701}, "We must always call EvaluateTriggers to update any
+     * internal state, even when paused"), for the thing that pauses a game here.
+     *
+     * <p>⚠️ Stricter than Unreal on purpose: Unreal lets an action in progress when the viewport loses
+     * focus fire Triggered once more ({@code bSendTriggeredEventsWhenInputIsFlushed}, on by default,
+     * {@code EnhancedInputDeveloperSettings.cpp:16}) — a tap begun just before a menu opened would go
+     * off as it opened. Vanilla never attacks because a screen came up, and neither does this. An action
+     * that was triggering ends; one that was on its way is cancelled.
+     */
+    public ActionInstance endEvaluation(TriggerContext context, float deltaSeconds, boolean withheld) {
         TriggerState state = TriggerState.NONE;
         InputValue value = new InputValue(0f, 0f, 0f, def.valueType());
 
@@ -131,6 +148,9 @@ public final class ActionRuntime {
                 // the action may qualify further, never less: see the class note
                 state = state.ordinal() <= fromMappings.ordinal() ? state : fromMappings;
             }
+        }
+        if (withheld) {
+            state = TriggerState.NONE;
         }
 
         TriggerEvent.Internal event = TriggerEvent.transition(instance.state(), state);
