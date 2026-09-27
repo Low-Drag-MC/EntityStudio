@@ -121,11 +121,13 @@ public final class MontageInstance {
                 }
                 if (clip == null) {
                     player.clipMissing(montage, track.segments().get(i).clipName());
-                } else if (s == 0 && clip.enableRootMotion()) {
-                    // root motion comes from the first slot track only (AnimMontage.cpp:958). ⚠️ The
-                    // flag alone, as Unreal's is (UAnimSequence::HasRootMotion is bEnableRootMotion,
+                } else if (clip.enableRootMotion()) {
+                    // ⚠️ The flag alone, as Unreal's is (UAnimSequence::HasRootMotion is bEnableRootMotion,
                     // AnimSequence.h:407): a clip whose root never moves but which offers root motion
-                    // makes a montage that holds the body still, which is how a stance is played
+                    // makes a montage that holds the body still, which is how a stance is played.
+                    // ⚠️ And from ANY slot track, as UAnimMontage::HasRootMotion asks every one
+                    // (AnimMontage.cpp:931-941); only the travel is read from the first alone
+                    // (AnimMontage.cpp:958, MontageRootMotion.accumulate)
                     rootMotion = true;
                 }
             }

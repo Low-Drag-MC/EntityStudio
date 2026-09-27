@@ -2142,7 +2142,7 @@
   "es.clip.loop": "Loop",
   "es.clip.loop.tips": "Whether the playhead wraps at the end. A player node can still override this per use.",
   "es.clip.root_motion": "Enable Root Motion",
-  "es.clip.root_motion.tips": "Whether a montage playing this clip moves the owner by its root track. The pose graph's own players follow the blueprint's Root Motion Mode instead.",
+  "es.clip.root_motion.tips": "Whether a montage playing this clip moves the owner by its root track - and owns the owner's movement while it plays, as Unreal's does. A clip whose root never moves (no track) holds the body where it stands, which is how a stance is played. But a clip whose travel was left in its pose - imported with root motion extraction off, or with cubic root keys - is held too while its pose walks away: re-import it with extraction on before ticking this. The pose graph's own players follow the blueprint's Root Motion Mode instead.",
   "es.clip.additive": "Additive",
   "es.clip.additive.tips": "Whether this clip's poses are deltas to add on top of another pose, rather than the pose itself. An additive clip belongs under an Apply Additive node or in an additive montage slot.",
   "es.clip.additive.none": "Not additive",

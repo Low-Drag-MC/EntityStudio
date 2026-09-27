@@ -507,10 +507,10 @@ public class WitheredScenario implements UIScenario {
             });
             g.step("and let the key go, so the dodge is all that moves it", ctx -> release(ctx));
             // ⚠️ The gate AnimationBlueprintComponent asks before it queues a move at all
-            // (`instance.hasRootMotion()`), which is the clip's `enableRootMotion` AND its extracted
-            // track, on the first slot track only. Asked here because "the body did not move" has
-            // two completely different causes — no travel authored, or travel not applied — and the
-            // fix for one is not the fix for the other.
+            // (`instance.hasRootMotion()`), which is a clip's `enableRootMotion` on any slot track — the
+            // travel itself is read from the first track's extracted tracks. Asked here because "the
+            // body did not move" has two completely different causes — no travel authored, or travel
+            // not applied — and the fix for one is not the fix for the other.
             g.timeoutMs(10_000).waitUntil("the montage is up and it says it carries travel", ctx -> {
                 var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
                 var instances = blueprint == null ? null : blueprint.montages().instances();

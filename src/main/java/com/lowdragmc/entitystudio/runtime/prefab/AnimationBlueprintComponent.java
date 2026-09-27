@@ -452,12 +452,15 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             return;
         }
         EntityAnimator current = animator;
-        // ⚠️ Nothing to hand over without a graph: both clocks then dispatch through tickNotifies
+        // ⚠️ Nothing to hand over without a graph: both clocks then dispatch through tickNotifies.
+        // ⚠️ The graph's own dispatcher and no linked one: montage windows are only ever merged into the
+        // root instance's queue, and the player's sink is the root's.
         if (montageClockKnown && current != null) {
+            NotifyDispatcher frame = current.instance().notifyDispatcher();
             if (montagesWereOnTheTick) {
-                tickNotifies.handOver(ref -> ref.montageInstanceId() != 0, current.instance().notifyDispatcher());
+                frame.adoptMontageWindows(tickNotifies, montages);
             } else {
-                current.instance().handMontageNotifyStatesTo(tickNotifies);
+                tickNotifies.adoptMontageWindows(frame, montages);
             }
         }
         montageClockKnown = true;
@@ -493,7 +496,14 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         tickNotifies.setHost(owner());
         tickNotifies.setMontages(montages);
         tickNotifies.setNamedTarget(current != null ? current.instance() : null);
-        tickNotifies.env().setClientSide(false);
+        // ⚠️ The side it is really on, as the frame's is. It was false, from when only a server ran this
+        // clock; a client runs it too, for a body nothing draws — first person — and a sound or an
+        // effect a montage plays there was silently dropped. And now that an open window is handed from
+        // one clock to the other rather than begun again, what its begin decided on this side is what it
+        // keeps: an effect begun here as a server's would have stayed unshown after the hand-over.
+        var tree = owner() == null ? null : owner().tree();
+        var host = tree == null ? null : tree.host();
+        tickNotifies.env().setClientSide(host != null && host.level().isClientSide());
         montages.setNotifySink(tickNotifies);
         montages.notifyQueue().setDedicatedServer(isDedicatedServer());
         montages.advance(deltaSeconds);

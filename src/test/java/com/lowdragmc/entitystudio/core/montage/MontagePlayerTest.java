@@ -837,8 +837,42 @@ class MontagePlayerTest {
         assertFalse(off.instance(off.play(simple(declined, Montage.defaultSections()))).hasRootMotion());
     }
 
+    /**
+     * ⭐ <b>A branching window survives its montage changing clocks</b> — out to the tick's dispatcher
+     * and back, as a client's does when a hitch or F5 leaves the body undrawn: begun once, ended once.
+     * Through {@code adoptMontageWindows}, which is what the component calls, so the window and the
+     * player's sink cannot be moved apart. Moving only the window began it a second time where the
+     * player still sent its branching points, and never ended the one that moved.
+     */
     @Test
-    void rootMotionComesFromTheFirstSlotOnlyAndOnlyFromClipsThatEnableIt() {
+    void aBranchingWindowTakenToTheOtherClockAndBackIsBegunOnceAndEndedOnce() {
+        Clip clip = clip("swing", 2f);
+        NotifyEvent window = TestNotifies.state(0.25f, 1.0f, "Window").withTickType(NotifyTickType.BRANCHING_POINT);
+        MontagePlayer player = new MontagePlayer(new Library().with(clip));
+        var frame = new com.lowdragmc.entitystudio.core.notify.NotifyDispatcher();
+        var tick = new com.lowdragmc.entitystudio.core.notify.NotifyDispatcher();
+        List<String> seen = new ArrayList<>();
+        frame.setMontages(player);
+        tick.setMontages(player);
+        frame.addListener(fire -> seen.add("frame " + fire.phase()));
+        tick.addListener(fire -> seen.add("tick " + fire.phase()));
+        player.setNotifySink(frame);
+        player.play(simple(clip, Montage.defaultSections(), window));
+
+        advance(player, 3);                       // 0.375: inside the window
+        tick.adoptMontageWindows(frame, player);  // the body stopped being drawn
+        advance(player, 3);                       // 0.75
+        frame.adoptMontageWindows(tick, player);  // and is drawn again
+        advance(player, 6);                       // 1.5: past its end
+
+        assertEquals(1, seen.stream().filter(s -> s.endsWith("BEGIN")).count(), "begun once: " + seen);
+        assertEquals(List.of("frame END"), seen.stream().filter(s -> s.endsWith("END")).toList(),
+                "ended once, where it was when it ended: " + seen);
+        assertEquals(0, frame.activeCount() + tick.activeCount());
+    }
+
+    @Test
+    void rootMotionTravelComesFromTheFirstSlotOnlyAndOnlyFromClipsThatEnableIt() {
         Clip moving = rootClip("moving", true);
         Clip still = rootClip("still", false);
         Library library = new Library().with(moving, still);
@@ -858,11 +892,17 @@ class MontagePlayerTest {
         advance(off, 2);
         assertFalse(off.consumeRootMotion(delta));
 
+        // ⚠️ A root-motion clip on a later track makes a root-motion montage — Unreal's HasRootMotion asks
+        // every slot track (AnimMontage.cpp:931-941) — but its travel is read from the first alone
+        // (AnimMontage.cpp:958), so this one holds the body and moves it nowhere
         Montage secondSlotOnly = montage("m", Montage.DEFAULT_GROUP,
                 List.of(slot("DefaultSlot", still), slot("UpperBody", moving)), Montage.defaultSections(),
                 INSTANT, LINEAR_QUARTER, -1f, false);
         MontagePlayer other = player(library, new Recorder());
-        assertFalse(other.instance(other.play(secondSlotOnly)).hasRootMotion());
+        assertTrue(other.instance(other.play(secondSlotOnly)).hasRootMotion());
+        advance(other, 2);
+        assertFalse(other.consumeRootMotion(delta));
+        assertEquals(0f, delta[0], EPS);
     }
 
     /**

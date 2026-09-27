@@ -316,6 +316,21 @@ public final class NotifyDispatcher implements BranchingPointSink {
     }
 
     /**
+     * <b>Makes this the dispatcher a montage player's windows live in</b>: the ones {@code from} holds
+     * for its plays come across as they are ({@link #handOver}), and the player's branching points are
+     * sent here from now on.
+     *
+     * <p>⚠️⚠️ The two move together or not at all. A branching window is opened and closed by the
+     * player calling its sink; moved without re-pointing the sink, the player asks the old dispatcher
+     * whether the window is open, is told no, and begins it a second time there — while the copy that
+     * moved is never ended, and a {@code Montage In Window} counting it answers yes for good.
+     */
+    public void adoptMontageWindows(NotifyDispatcher from, MontagePlayer player) {
+        from.handOver(ref -> ref.montageInstanceId() != 0, this);
+        player.setNotifySink(this);
+    }
+
+    /**
      * Ends every open window now, as cut short — the animation stopped, the instance is going
      * away, the preview was reset. Unreal's {@code EndNotifyStates} ({@code AnimInstance.cpp:2130}).
      */
