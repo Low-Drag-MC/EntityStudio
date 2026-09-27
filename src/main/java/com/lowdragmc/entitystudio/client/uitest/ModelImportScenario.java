@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
@@ -50,8 +51,9 @@ import java.util.Base64;
 import java.util.List;
 
 /**
- * <b>The import dialog, end to end</b>: a model file dropped on the animation, material and source
- * panels, what each writes, and the report after it.
+ * <b>The import dialog, end to end</b>: a model file dropped on the animation, material, mesh and
+ * source panels, what each offers and writes, and the report after it. A type's panel offers that
+ * type alone, as separate assets, with only the settings that reach it; the source panel offers all.
  *
  * <p>The file is written by the scenario and has <b>no skin</b>: a rigid part hanging under a node
  * the two clips turn, the shape a Blockbench export has. Before the node skeleton, such a file
@@ -96,10 +98,14 @@ public class ModelImportScenario implements UIScenario {
         s.settleMs(300).step("drop the file on the clip panel",
                 ctx -> drop(ctx, ClipResource.INSTANCE, EsUiTest.cacheProvider(ClipResource.INSTANCE)));
         s.waitUntil("the import dialog opened, not a read-only refusal", ctx -> ctx.exists("#es_import_dialog"))
-                .check("it starts as separate assets", ctx -> toggleOn(ctx, "#es_import_mode_assets"))
-                .check("with the clips ticked and no other kind", ctx -> rowOn(ctx, "#es_import_kind_animation")
-                        && !rowOn(ctx, "#es_import_kind_mesh") && !rowOn(ctx, "#es_import_kind_material")
-                        && !rowOn(ctx, "#es_import_kind_skeleton"))
+                .check("the clip panel offers no choice between a source model and separate assets",
+                        ctx -> !ctx.exists("#es_import_mode_source") && !ctx.exists("#es_import_mode_assets"))
+                .check("and lists the clips, ticked, and no other kind", ctx -> rowOn(ctx, "#es_import_kind_animation")
+                        && !ctx.exists("#es_import_group_mesh") && !ctx.exists("#es_import_group_material")
+                        && !ctx.exists("#es_import_group_skeleton"))
+                .check("with the settings that reach clips", ctx -> ctx.exists("#es_import_fit_height")
+                        && ctx.exists("#es_import_rotate_y180") && ctx.exists("#es_import_default_loop")
+                        && ctx.exists("#es_import_extract_root_motion"))
                 .check("and both clips of a file with no skin are listed",
                         ctx -> ctx.exists(item(ImportedKind.ANIMATION, WAVE)) && ctx.exists(item(ImportedKind.ANIMATION, SPIN)))
                 .check("the dialog holds its words inside its box", ctx -> fits(ctx, "#es_import_dialog"));
@@ -147,8 +153,9 @@ public class ModelImportScenario implements UIScenario {
         s.settleMs(300).step("drop the file on the material panel",
                 ctx -> drop(ctx, MaterialResource.INSTANCE, EsUiTest.fileProvider(MaterialResource.INSTANCE)));
         s.waitUntil("the dialog opened", ctx -> ctx.exists("#es_import_dialog"))
-                .check("with the materials ticked and no clips", ctx -> rowOn(ctx, "#es_import_kind_material")
-                        && !rowOn(ctx, "#es_import_kind_animation"));
+                .check("only the materials are listed, and no setting, since none reaches a material",
+                        ctx -> rowOn(ctx, "#es_import_kind_material") && !ctx.exists("#es_import_group_animation")
+                                && !ctx.exists("#es_import_mode_source") && !ctx.exists("#es_import_settings"));
         // ⚠️ a dialog closes itself when the focus leaves it, and the folder picker is another dialog
         EsUiTest.clickPoint(s, "open the folder picker", EsUiTest.at("#es_import_browse"));
         s.waitUntil("the folder picker came up", ctx -> ctx.query().type(Dialog.class).count() >= 2)
@@ -177,13 +184,29 @@ public class ModelImportScenario implements UIScenario {
                 })
                 .step("close the report", ctx -> close(ctx, "#es_import_report"));
 
+        // ------------------------------------------------ a mesh: size and facing, nothing about clips
+        s.settleMs(300).step("show the meshes", ctx -> EsUiTest.openResourceType(ctx, MeshResource.INSTANCE));
+        s.settleMs(300).step("drop the file on the mesh panel",
+                ctx -> drop(ctx, MeshResource.INSTANCE, EsUiTest.fileProvider(MeshResource.INSTANCE)));
+        s.waitUntil("the dialog opened", ctx -> ctx.exists("#es_import_dialog"))
+                .check("the meshes are listed with the size and facing, and no clip setting",
+                        ctx -> rowOn(ctx, "#es_import_kind_mesh") && !ctx.exists("#es_import_group_animation")
+                                && ctx.exists("#es_import_fit_height") && ctx.exists("#es_import_rotate_y180")
+                                && !ctx.exists("#es_import_default_loop") && !ctx.exists("#es_import_extract_root_motion"));
+        EsUiTest.clickPoint(s, "cancel", EsUiTest.at("#es_import_cancel"));
+        s.waitUntil("cancelling closed it and wrote nothing", ctx -> !ctx.exists("#es_import_dialog")
+                && !asset(ImportedKind.MESH, HAND).exists());
+
         // ------------------------------------------------ a source model, its clips switched off
         s.settleMs(300).step("show the source models", ctx -> EsUiTest.openResourceType(ctx, SourceModelResource.INSTANCE));
         s.settleMs(300).step("drop the file on the source panel",
                 ctx -> drop(ctx, SourceModelResource.INSTANCE, EsUiTest.fileProvider(SourceModelResource.INSTANCE)));
         s.waitUntil("the dialog opened", ctx -> ctx.exists("#es_import_dialog"))
                 .check("it starts as a source model with everything ticked", ctx -> toggleOn(ctx, "#es_import_mode_source")
-                        && rowOn(ctx, "#es_import_kind_animation") && rowOn(ctx, "#es_import_kind_mesh"));
+                        && rowOn(ctx, "#es_import_kind_animation") && rowOn(ctx, "#es_import_kind_mesh"))
+                .check("and offers every kind and every setting", ctx -> ctx.exists("#es_import_mode_assets")
+                        && ctx.exists("#es_import_group_material") && ctx.exists("#es_import_group_skeleton")
+                        && ctx.exists("#es_import_fit_height") && ctx.exists("#es_import_default_loop"));
         clickToggle(s, "switch the animations off", "#es_import_kind_animation");
         s.waitUntil("the animations are off", ctx -> !rowOn(ctx, "#es_import_kind_animation")
                 && !rowOn(ctx, item(ImportedKind.ANIMATION, WAVE)));

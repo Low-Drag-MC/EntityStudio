@@ -8,8 +8,11 @@ import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import net.minecraft.network.chat.Component;
 
+import java.util.Collections;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -49,28 +52,48 @@ public final class ImportSettingsEditor {
     public static IConfigurable of(Supplier<ImportSettings> settings, Consumer<ImportSettings> onChange,
                                    Map<ImportedKind, List<String>> contents) {
         return IConfigurable.create(group -> {
-            addSettingRows(group, settings, onChange);
+            addSettingRows(group, settings, onChange, EnumSet.allOf(ImportedKind.class));
             addContentRows(group, () -> settings.get().selection(),
                     selection -> onChange.accept(settings.get().withSelection(selection)),
                     contents, (kind, name) -> Component.literal(name));
         });
     }
 
-    /** The conversion settings: size, facing, loop, root motion. */
+    /**
+     * The kinds a size or a facing reaches: everything with positions baked into it — the rig's bind
+     * pose, the vertices, the clips' tracks. A material has none.
+     */
+    private static final Set<ImportedKind> SHAPED =
+            EnumSet.of(ImportedKind.SKELETON, ImportedKind.MESH, ImportedKind.ANIMATION);
+
+    /** Whether any setting changes what an import of {@code kinds} writes. */
+    public static boolean hasSettingsFor(Set<ImportedKind> kinds) {
+        return !Collections.disjoint(SHAPED, kinds);
+    }
+
+    /**
+     * The conversion settings that reach {@code kinds}: size and facing for anything with positions in
+     * it, loop and root motion for clips alone.
+     */
     public static void addSettingRows(ConfiguratorGroup group, Supplier<ImportSettings> settings,
-                                      Consumer<ImportSettings> onChange) {
-        // ⚠️ Above the Scale Factor, because it is the one that is normally used: glTF carries
-        // no unit convention, so "how tall should this be" is a question an author can answer
-        // and "multiply every vertex by 0.024" is not. Zero hands control back to Scale Factor.
-        group.addConfigurator(number("es.import.fit_height", "es.import.fit_height.tips", 0f, 64f,
-                () -> settings.get().fitHeight(),
-                value -> onChange.accept(settings.get().withFitHeight(value))));
-        group.addConfigurator(number("es.import.scale", "es.import.scale.tips", 0.0001f, 100f,
-                () -> settings.get().scale(),
-                value -> onChange.accept(settings.get().withScale(value))));
-        group.addConfigurator(bool("es.import.rotate_y180", "es.import.rotate_y180.tips",
-                () -> settings.get().rotateY180(),
-                value -> onChange.accept(settings.get().withRotateY180(value))));
+                                      Consumer<ImportSettings> onChange, Set<ImportedKind> kinds) {
+        if (!Collections.disjoint(SHAPED, kinds)) {
+            // ⚠️ Above the Scale Factor, because it is the one that is normally used: glTF carries
+            // no unit convention, so "how tall should this be" is a question an author can answer
+            // and "multiply every vertex by 0.024" is not. Zero hands control back to Scale Factor.
+            group.addConfigurator(number("es.import.fit_height", "es.import.fit_height.tips", 0f, 64f,
+                    () -> settings.get().fitHeight(),
+                    value -> onChange.accept(settings.get().withFitHeight(value))));
+            group.addConfigurator(number("es.import.scale", "es.import.scale.tips", 0.0001f, 100f,
+                    () -> settings.get().scale(),
+                    value -> onChange.accept(settings.get().withScale(value))));
+            group.addConfigurator(bool("es.import.rotate_y180", "es.import.rotate_y180.tips",
+                    () -> settings.get().rotateY180(),
+                    value -> onChange.accept(settings.get().withRotateY180(value))));
+        }
+        if (!kinds.contains(ImportedKind.ANIMATION)) {
+            return;
+        }
         group.addConfigurator(bool("es.import.default_loop", "es.import.default_loop.tips",
                 () -> settings.get().defaultLoop(),
                 value -> onChange.accept(settings.get().withDefaultLoop(value))));
@@ -142,6 +165,7 @@ public final class ImportSettingsEditor {
                                             Consumer<Boolean> set) {
         var row = new BooleanConfigurator(key, get, set, get.get(), true);
         row.setTips(tips);
+        row.setId(rowId(key));
         return row;
     }
 
@@ -151,7 +175,13 @@ public final class ImportSettingsEditor {
                 get.get(), true);
         row.setRange(min, max);
         row.setTips(tips);
+        row.setId(rowId(key));
         return row;
+    }
+
+    /** {@code es.import.default_loop} → {@code es_import_default_loop}, so a scenario can find a setting's row. */
+    private static String rowId(String key) {
+        return key.replace('.', '_');
     }
 
     /**

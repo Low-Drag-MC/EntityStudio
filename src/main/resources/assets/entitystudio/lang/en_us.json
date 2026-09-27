@@ -785,6 +785,8 @@
   "es.import.title.failed": "Nothing to import",
   "es.import.unreadable": "This file cannot be imported. The report below says why.",
   "es.import.nothing_selected": "Nothing is ticked. Tick at least one asset to import.",
+  "es.import.empty": "This file holds nothing that can be imported.",
+  "es.import.empty.kind": "This file has no %s.",
   "es.import.mode": "Import As",
   "es.import.mode.source": "Source Model",
   "es.import.mode.assets": "Separate Assets",

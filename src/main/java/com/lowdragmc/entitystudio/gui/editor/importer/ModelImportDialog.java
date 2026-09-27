@@ -32,8 +32,10 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -45,9 +47,9 @@ import java.util.function.Supplier;
  *
  * <p>Opened wherever a model file can arrive: the Source Model panel's menu and a file dropped on it,
  * a file dropped on the skeleton, mesh, material or animation panel, and the asset browser's
- * "import as" entries. Where it was opened decides only how it starts: a drop on the animation panel
- * starts as separate assets, animations ticked, written where the panel is looking; everything can be
- * changed before anything is written.
+ * "import as" entries. From the Source Model panel it offers the whole choice. From one type's panel
+ * it is that type and nothing else ({@link Request#only}): separate assets of that kind, written where
+ * the panel is looking, with only the settings that reach it.
  *
  * <p>The file is converted once, when the dialog opens, and what it lists is that conversion: the
  * names are the ones the assets will be written under.
@@ -67,9 +69,13 @@ public final class ModelImportDialog {
      *                  writes, or everything
      * @param addSource adds a new source model to the library; null for the first writable provider
      * @param onDone    run once when the dialog is finished with and did not call {@code addSource}
+     * @param only      the one kind a resource type's panel imports. Set, the dialog is separate assets
+     *                  of that kind and nothing else: no choice of mode, no other kind's assets, no
+     *                  setting that does not reach that kind. Null for the whole choice
      */
     public record Request(Mode mode, File folder, @Nullable ImportSelection preselect,
-                          @Nullable BiConsumer<String, SourceModel> addSource, @Nullable Runnable onDone) {
+                          @Nullable BiConsumer<String, SourceModel> addSource, @Nullable Runnable onDone,
+                          @Nullable ImportedKind only) {
     }
 
     private final File file;
@@ -95,13 +101,20 @@ public final class ModelImportDialog {
     private ModelImportDialog(File file, Request request) {
         this.file = file;
         this.request = request;
-        this.mode = request.mode();
+        this.mode = request.only() != null ? Mode.ASSETS : request.mode();
         this.folder = request.folder();
         this.existing = ModelImport.existingSource(file);
         ImportSettings start = existing != null ? existing.getValue().settings() : ImportSettings.DEFAULT;
         this.settings = request.preselect() != null ? start.withSelection(request.preselect()) : start;
         this.scan = ModelImport.scan(file, settings);
-        this.contents = scan.contents();
+        Map<ImportedKind, List<String>> all = scan.contents();
+        this.contents = request.only() == null ? all
+                : Map.of(request.only(), all.getOrDefault(request.only(), List.of()));
+    }
+
+    /** The kinds this dialog imports: the one a type's panel asked for, or all of them. */
+    private Set<ImportedKind> kinds() {
+        return request.only() == null ? EnumSet.allOf(ImportedKind.class) : EnumSet.of(request.only());
     }
 
     /** Converts {@code file} and shows the dialog over {@code owner}'s UI. */
@@ -113,12 +126,12 @@ public final class ModelImportDialog {
 
     /**
      * For a resource type an import produces: a model file dropped on its panel, or imported as it
-     * from the asset browser, opens the dialog on separate assets of that kind, written where the
-     * panel is looking.
+     * from the asset browser, imports that kind as separate assets, written where the panel is
+     * looking — and the dialog offers nothing else.
      */
     public static <T> void importInto(ResourceImportContext<T> context, ImportedKind kind) {
         open(context.getOwner(), context.getFile(), new Request(Mode.ASSETS, folderOf(context.getProvider()),
-                ImportSelection.only(List.of(kind)), null, context::cancel));
+                ImportSelection.only(List.of(kind)), null, context::cancel, kind));
     }
 
     /**
@@ -128,7 +141,7 @@ public final class ModelImportDialog {
     public static void importSource(ResourceImportContext<SourceModel> context) {
         boolean writable = context.getProvider().supportAdd();
         open(context.getOwner(), context.getFile(), new Request(Mode.SOURCE, folderOf(context.getProvider()),
-                null, writable ? context::complete : null, context::cancel));
+                null, writable ? context::complete : null, context::cancel, null));
     }
 
     /**
@@ -231,12 +244,14 @@ public final class ModelImportDialog {
             addIssues(group);
             return;
         }
-        group.addConfigurator(choice("es.import.mode", "es_import_mode_", List.of(Mode.values()),
-                value -> Component.translatable(value == Mode.SOURCE ? "es.import.mode.source" : "es.import.mode.assets"),
-                () -> mode, value -> {
-                    mode = value;
-                    rebuild = true;
-                }));
+        if (request.only() == null) {
+            group.addConfigurator(choice("es.import.mode", "es_import_mode_", List.of(Mode.values()),
+                    value -> Component.translatable(value == Mode.SOURCE ? "es.import.mode.source" : "es.import.mode.assets"),
+                    () -> mode, value -> {
+                        mode = value;
+                        rebuild = true;
+                    }));
+        }
         if (mode == Mode.SOURCE) {
             group.addConfigurator(text(Component.translatable("es.import.mode.source.tips")));
             if (existing != null) {
@@ -251,12 +266,18 @@ public final class ModelImportDialog {
                 group.addConfigurator(conflictRow("es.import.conflict.replace"));
             }
         }
+        if (contents.values().stream().allMatch(List::isEmpty)) {
+            group.addConfigurator(text(request.only() == null ? Component.translatable("es.import.empty")
+                    : Component.translatable("es.import.empty.kind", Component.translatable(request.only().titleKey()))));
+        }
         ImportSettingsEditor.addContentRows(group, () -> settings.selection(),
                 selection -> settings = settings.withSelection(selection), contents, this::rowLabel);
-        ConfiguratorGroup settingsGroup = new ConfiguratorGroup("es.import.settings");
-        settingsGroup.setId("es_import_settings");
-        ImportSettingsEditor.addSettingRows(settingsGroup, () -> settings, value -> settings = value);
-        group.addConfigurator(settingsGroup);
+        if (ImportSettingsEditor.hasSettingsFor(kinds())) {
+            ConfiguratorGroup settingsGroup = new ConfiguratorGroup("es.import.settings");
+            settingsGroup.setId("es_import_settings");
+            ImportSettingsEditor.addSettingRows(settingsGroup, () -> settings, value -> settings = value, kinds());
+            group.addConfigurator(settingsGroup);
+        }
         addIssues(group);
     }
 

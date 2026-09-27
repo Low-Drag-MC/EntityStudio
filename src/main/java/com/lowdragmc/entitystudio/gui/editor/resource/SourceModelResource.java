@@ -563,7 +563,7 @@ public class SourceModelResource extends Resource<SourceModel> {
                                 (name, source) -> {
                                     addToLibrary(source, name);
                                     container.reloadResourceContainer();
-                                }, null));
+                                }, null, null));
                     }
                 }).show(container.getModularUI());
     }
