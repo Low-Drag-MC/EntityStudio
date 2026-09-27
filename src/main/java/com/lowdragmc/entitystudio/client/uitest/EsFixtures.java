@@ -1093,6 +1093,23 @@ public final class EsFixtures {
         return writePrefab(name, root);
     }
 
+    /**
+     * A prefab whose only content is a camera with <b>no</b> arm — on the root, or on a child at
+     * {@code at} — authored by the caller: vanilla's own arm in third person, the eyes in first.
+     */
+    public static ResourceLocation createBareCameraPrefab(String name, @Nullable Vector3f at,
+                                                          Consumer<CameraComponent> authored) {
+        ESObject root = new ESObject("CameraOnly");
+        ESObject carrier = root;
+        if (at != null) {
+            carrier = new ESObject("Camera");
+            carrier.transform().localPosition(new Vector3f(at));
+            root.addChild(carrier);
+        }
+        authored.accept(carrier.addComponent(new CameraComponent()));
+        return writePrefab(name, root);
+    }
+
     /** The actions, context and script the player prefab points at. */
     @Nullable
     private static com.lowdragmc.entitystudio.gui.editor.example.InputExample.Built playerControls;

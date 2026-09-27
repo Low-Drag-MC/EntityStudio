@@ -55,6 +55,10 @@ public class CameraScenario implements UIScenario {
     private static final String ZERO_PREFAB = "es.camera_zero_prefab";
     private static final String TRAIL_PREFAB = "es.camera_trail_prefab";
     private static final String EDITOR_PREFAB = "es.camera_editor_prefab";
+    private static final String BARE_PREFAB = "es.camera_bare_prefab";
+    private static final String BARE_EDITOR_PREFAB = "es.camera_bare_editor_prefab";
+    private static final String VANILLA_OFFSET = "es.camera_vanilla_offset";
+    private static final String VANILLA_LOOK = "es.camera_vanilla_look";
     private static final String BASE_MULTIPLE = "es.camera_base_multiple";
     private static final String CENTRED_POS = "es.camera_centred_pos";
     private static final String CUTSCENE_ENTITY = "es.camera_cutscene_entity";
@@ -165,6 +169,13 @@ public class CameraScenario implements UIScenario {
                         r.lens().transform().localRotation(new Quaternionf(LENS_TURN));
                         r.camera().roll = 8f;
                     }));
+            // ⚠️ No arm at all, and nothing else authored: third person must be vanilla's own, to the
+            // hundredth of a block — a camera added for its FOV must not take the player's F5 away
+            ctx.put(BARE_PREFAB, EsFixtures.createBareCameraPrefab("CamBare", null, c -> { }));
+            // …and one that is moved and rolled, for the editor's copy of vanilla's arm to be held to
+            // the game's own, which is vanilla's code rather than ours
+            ctx.put(BARE_EDITOR_PREFAB, EsFixtures.createBareCameraPrefab("CamBareEditor",
+                    new Vector3f(0.3f, 0.25f, -0.2f), c -> c.roll = 6f));
         }).step("close the editor", ctx -> ctx.mc().setScreen(null));
 
         // Third person, or the arm length has nothing to act on: an arm folds onto its pivot in first
@@ -180,6 +191,28 @@ public class CameraScenario implements UIScenario {
                 ctx.log("screen multiple with no prefab: " + ctx.<Float>get(BASE_MULTIPLE));
                 return ctx.<Float>get(BASE_MULTIPLE) > 0f;
             });
+            g.step("remember where vanilla puts its third-person camera", ctx -> {
+                ctx.put(VANILLA_OFFSET, offsetFromEyes(ctx));
+                ctx.put(VANILLA_LOOK, new Vector3f(ctx.mc().gameRenderer.getMainCamera().getLookVector()));
+            });
+        });
+
+        // ⭐⭐ No arm authored = the player's F5 as it was. Measured against vanilla's own camera a
+        // moment ago, from the same eyes: the pull-back, its length and its collision are vanilla's
+        // code, run by Camera.setup, so the two are the same camera or something is in the way of it.
+        s.group("a camera with no arm leaves third person to vanilla", g -> {
+            mount(g, BARE_PREFAB);
+            g.settleMs(600).step("let it take the camera", ctx -> { });
+            g.check("the camera is where vanilla's own was, looking the same way", ctx -> {
+                Vec3 vanilla = ctx.get(VANILLA_OFFSET);
+                Vec3 now = offsetFromEyes(ctx);
+                Vector3f look = new Vector3f(ctx.mc().gameRenderer.getMainCamera().getLookVector());
+                float lookOff = (float) Math.toDegrees(look.angle(ctx.<Vector3f>get(VANILLA_LOOK)));
+                ctx.log("vanilla " + vanilla + " (" + vanilla.length() + " back), now " + now + " ("
+                        + now.length() + " back), look " + lookOff + " deg off");
+                return now.distanceTo(vanilla) < 0.01 && lookOff < 0.5f && vanilla.length() > 1.0;
+            });
+            unmount(g);
         });
 
         s.group("a prefab can roll the view", g -> {
@@ -556,6 +589,33 @@ public class CameraScenario implements UIScenario {
                 return authored > 5f && Math.abs(turned - authored) < 0.5f;
             });
             g.screenshot("99d_camera_as_the_editor_draws_it");
+            // ⭐⭐ A camera with no arm: the game leaves its pull-back to Camera.setup, the editor works it
+            // out itself — two codes for one camera, so they are held together here, moved and rolled
+            unmount(g);
+            mount(g, BARE_EDITOR_PREFAB);
+            g.settleMs(600).step("let it take the camera", ctx -> { });
+            g.check("with no arm, the editor's copy of vanilla's arm is vanilla's", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                CameraComponent camera = ESEntityRuntime.find(player, CameraComponent.class);
+                ctx.require("the prefab's camera is on the player", camera != null && camera.arm() == null);
+                Vec3 eyes = player.getEyePosition(1f);
+                CameraView want = camera.view(viewerAtTheEyes(player), new CameraView());
+                var blocked = ctx.mc().level.clip(new net.minecraft.world.level.ClipContext(
+                        eyes.add(want.pivot.x, want.pivot.y, want.pivot.z),
+                        eyes.add(want.position.x, want.position.y, want.position.z),
+                        net.minecraft.world.level.ClipContext.Block.VISUAL,
+                        net.minecraft.world.level.ClipContext.Fluid.NONE, player));
+                ctx.require("nothing stands between the eyes and the lens",
+                        blocked.getType() == HitResult.Type.MISS);
+                var drawn = ctx.mc().gameRenderer.getMainCamera();
+                Vector3f at = drawn.getPosition().subtract(eyes).toVector3f();
+                float apart = (float) want.position.distance(at.x, at.y, at.z);
+                float lookOff = (float) Math.toDegrees(drawn.getLookVector().angle(want.forward(new Vector3f())));
+                float upOff = (float) Math.toDegrees(drawn.getUpVector().angle(want.up(new Vector3f())));
+                ctx.log("game camera " + at + " from the eyes, editor's " + want.position + " (" + apart
+                        + " apart); look " + lookOff + " deg off, up " + upOff + " deg off");
+                return apart < 0.02f && lookOff < 0.5f && upOff < 0.5f && want.pivot.distance(want.position) > 3.0;
+            });
             g.step("level the view again", ctx -> {
                 LocalPlayer player = ctx.mc().player;
                 player.setXRot(0f);

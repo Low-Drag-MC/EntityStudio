@@ -191,13 +191,26 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
             return dest;
         }
         // back along the aim and across by the socket offset, in the arm's own space: +Z is behind a lens
-        Vector3f reach = dest.rotation.transform(new Vector3f(socketOffset)
-                .add(0f, 0f, targetArmLength * viewer.armScale));
-        dest.position.add(reach.x, reach.y, reach.z);
-        if (doCollisionTest && viewer.sweep != null) {
+        return reachBack(dest, new Vector3f(socketOffset).add(0f, 0f, targetArmLength * viewer.armScale),
+                doCollisionTest ? viewer.sweep : null);
+    }
+
+    /**
+     * <b>Reaches from the pivot to the end</b>: {@code local} turned by the view's rotation, then
+     * shortened to where {@code sweep} says something is in the way — Unreal's sweep from the arm's
+     * origin to where it wants the end ({@code SpringArmComponent.cpp:191-213}), and vanilla's
+     * {@code getMaxZoom} for its own arm.
+     *
+     * @param local the reach in the lens's own space: +X right, +Y up, +Z behind it
+     * @param sweep what may not be reached through, or null for nothing
+     */
+    static CameraView reachBack(CameraView dest, Vector3f local, @Nullable CameraViewer.Sweep sweep) {
+        Vector3f reach = dest.rotation.transform(local);
+        dest.position.set(dest.pivot).add(reach.x, reach.y, reach.z);
+        if (sweep != null) {
             double full = reach.length();
             if (full > 1e-6) {
-                double clear = viewer.sweep.reach(dest.pivot, dest.position);
+                double clear = sweep.reach(dest.pivot, dest.position);
                 if (clear < full) {
                     dest.position.set(dest.pivot).fma(clear / full, new Vector3d(reach));
                 }

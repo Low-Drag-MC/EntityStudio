@@ -28,8 +28,8 @@ import java.util.List;
  *       the game window's shape while selected — Unreal's camera mesh and the frustum it hides behind
  *       a flag ({@code CameraComponent.cpp:166-186}).</li>
  *   <li><b>What it hangs from</b>: on an arm, the arm ({@link SpringArmGizmo}'s drawing) — a lens on
- *       its own says nothing about why it is there. With no arm, a stalk from the object up to the
- *       eyes the object offsets.</li>
+ *       its own says nothing about why it is there. With no arm, vanilla's own arm, drawn the same
+ *       way: from the object up to the eyes it offsets, then four blocks back.</li>
  * </ul>
  *
  * <p>⚠️ It used to be drawn at its object, pointing away from a stalk the arm's length long: the lens
@@ -65,8 +65,9 @@ public class CameraGizmo implements IComponentGizmo<CameraComponent> {
         pose.mulPose(toObject);
         SpringArmComponent arm = camera.arm();
         ESObject armObject = arm == null ? null : arm.owner();
+        // with no arm of its own it hangs off vanilla's, from its object's eyes
         List<Pair<Vector3f, Vector3f>> hanging = armObject != null ? SpringArmGizmo.edges(arm, armObject)
-                : stalk(owner, view);
+                : SpringArmGizmo.edges(owner, view);
         RenderBufferUtils.drawEdges(pose, buffer, hanging, colour);
 
         pose.pushPose();
@@ -81,18 +82,6 @@ public class CameraGizmo implements IComponentGizmo<CameraComponent> {
         }
         pose.popPose();
         pose.popPose();
-    }
-
-    /** A camera with no arm: from its object up to the lens the object offsets from the eyes. */
-    static List<Pair<Vector3f, Vector3f>> stalk(ESObject owner, CameraView view) {
-        Matrix4f object = owner.transform().localToWorld();
-        Vector3f origin = new Vector3f(object.m30(), object.m31(), object.m32());
-        Vector3f lens = new Vector3f((float) view.position.x, (float) view.position.y, (float) view.position.z);
-        List<Pair<Vector3f, Vector3f>> edges = new ArrayList<>(1);
-        if (origin.distanceSquared(lens) > 1e-6f) {
-            edges.add(new Pair<>(origin, lens));
-        }
-        return edges;
     }
 
     /**

@@ -99,23 +99,29 @@ class CameraGizmoTest {
         assertEquals(1 + 3 + 3, edges.size(), "no zero-length arm, just the stalk and the crosses");
     }
 
-    /** A camera with no arm hangs from a stalk: from its object up to the eyes it offsets. */
+    /**
+     * A camera with no arm hangs off vanilla's own, drawn like any arm: from its object up to the eyes,
+     * then four blocks back — where third person puts it with no arm authored.
+     */
     @Test
-    void aCameraWithNoArmHangsFromAStalk() {
+    void aCameraWithNoArmHangsOffVanillasArm() {
         ESObject carrier = new ESObject("Camera");
         CameraComponent camera = carrier.addComponent(new CameraComponent());
         CameraView view = camera.restView(true, new CameraView());
 
-        List<Pair<Vector3f, Vector3f>> stalk = CameraGizmo.stalk(carrier, view);
+        List<Pair<Vector3f, Vector3f>> edges = SpringArmGizmo.edges(carrier, view);
 
-        assertEquals(1, stalk.size());
-        assertClose(new Vector3f(), stalk.get(0).getA(), "from the object");
-        assertClose(new Vector3f(0f, Player.DEFAULT_EYE_HEIGHT, 0f), stalk.get(0).getB(), "to the eyes");
+        float eyes = Player.DEFAULT_EYE_HEIGHT;
+        assertClose(new Vector3f(), edges.get(0).getA(), "from the object");
+        assertClose(new Vector3f(0f, eyes, 0f), edges.get(0).getB(), "up to the eyes");
+        assertClose(new Vector3f(0f, eyes, CameraComponent.VANILLA_ARM_LENGTH), edges.get(1).getB(),
+                "and back along vanilla's arm to the lens");
     }
 
     /**
      * ⚠️⚠️ The pick box is the marker, <b>on the lens</b>: the marker is the thing being clicked, so
-     * the box has its size, and it is wherever the lens is drawn — for a bare camera, a player's eyes.
+     * the box has its size, and it is wherever the lens is drawn — for a bare camera, the end of
+     * vanilla's arm behind a player's eyes.
      */
     @Test
     @DisplayName("the pick box is the marker, where the lens is")
@@ -126,7 +132,8 @@ class CameraGizmoTest {
         var lens = camera.restView(true, new CameraView()).position;
 
         assertEquals(2f * CameraGizmo.MARKER, (float) (bounds.maxX - bounds.minX), 1e-4f);
-        assertEquals(lens.z, bounds.getCenter().z, 1e-4, "on the lens");
+        assertEquals(CameraComponent.VANILLA_ARM_LENGTH, lens.z, 1e-4, "the lens is behind the eyes");
+        assertEquals(lens.z, bounds.getCenter().z, 1e-4, "and the box is on it");
         assertEquals(lens.y, bounds.getCenter().y, 1e-4, "at the eyes' height");
     }
 

@@ -15,6 +15,7 @@ import org.joml.Vector3f;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -31,13 +32,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *     this.setRotation(event angles)                        :56   ours, through the event
  *     this.setPosition(eyes)                                :57   ours: the rig's lens
  *     if (detached) {
- *         if (reverse) this.setRotation(yRot + 180, ...)    :64   skipped: the rig already turned round
- *         this.move(-this.getMaxZoom(distance), 0, 0)       :68   skipped: the rig already reached back
+ *         if (reverse) this.setRotation(yRot + 180, ...)    :64   skipped when the rig has an arm: it turned round
+ *         this.move(-this.getMaxZoom(distance), 0, 0)       :68   skipped when the rig has an arm: it reached back
  *     }
  * </pre>
  *
- * <p>⚠️ Vanilla's pull-back cannot be kept: it moves along the <i>lens</i>, and a lens tilted on the end
- * of an arm does not look along the arm. The rig sweeps its own arm, the way vanilla sweeps its own.
+ * <p>⚠️ Vanilla's pull-back cannot be kept under an arm: it moves along the <i>lens</i>, and a lens
+ * tilted on the end of an arm does not look along the arm. The rig sweeps its own arm, the way vanilla
+ * sweeps its own. A camera with <b>no</b> arm keeps both, so its third person is vanilla's — the
+ * distance event and whatever listens to it included.
  *
  * <p>{@code @WrapOperation} rather than {@code @Redirect} for the reason {@code MouseHandlerMixin}
  * records: a redirect owns the call site outright and the second mod to want it fails to load.
@@ -76,24 +79,27 @@ public abstract class CameraMixin {
         original.call(self, x, y, z);
     }
 
-    /** Third person from the front: the rig turned its arm round already, so vanilla's turn-round is not repeated. */
+    /**
+     * Third person from the front: an arm of the rig's turned round already, so vanilla's turn-round is
+     * not repeated. A camera with no arm keeps it — its third person is vanilla's.
+     */
     @WrapOperation(method = "setup",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setRotation(FFF)V",
                     ordinal = 1))
     private void entitystudio$turnRound(Camera self, float yRot, float xRot, float roll,
                                         Operation<Void> original) {
-        if (ESCameraDriver.viewPointFor(self) == null) {
+        if (!entitystudio$armPlaced(self)) {
             original.call(self, yRot, xRot, roll);
         }
     }
 
-    /** Third person: the rig reached its arm back already, swept against the level. */
+    /** Third person: an arm of the rig's reached back already, swept against the level. */
     @WrapOperation(method = "setup",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;move(FFF)V",
                     ordinal = 0))
     private void entitystudio$pullBack(Camera self, float zoom, float dy, float dx,
                                        Operation<Void> original) {
-        if (ESCameraDriver.viewPointFor(self) == null) {
+        if (!entitystudio$armPlaced(self)) {
             original.call(self, zoom, dy, dx);
         }
     }
@@ -102,7 +108,13 @@ public abstract class CameraMixin {
     @WrapOperation(method = "setup",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;getMaxZoom(F)F"))
     private float entitystudio$sweep(Camera self, float maxZoom, Operation<Float> original) {
-        return ESCameraDriver.viewPointFor(self) == null ? original.call(self, maxZoom) : 0f;
+        return entitystudio$armPlaced(self) ? 0f : original.call(self, maxZoom);
+    }
+
+    @Unique
+    private static boolean entitystudio$armPlaced(Camera self) {
+        ViewPoint pose = ESCameraDriver.viewPointFor(self);
+        return pose != null && pose.armPlaced();
     }
 
     @Shadow

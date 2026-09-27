@@ -46,6 +46,13 @@ public final class CameraViewer {
     /** What an arm may not reach through, or null for nothing. */
     @Nullable
     public Sweep sweep;
+    /**
+     * <b>Minecraft pulls a camera with no arm back itself.</b> True where {@code Camera.setup} is about
+     * to (the game: its turn-round and its pull-back are left to run, so the distance event and every
+     * mod listening to it still apply); false for anyone asking where such a camera ends up — the
+     * editor, a test — for whom the placement does what vanilla would.
+     */
+    public boolean vanillaPullsBack;
 
     /**
      * <b>How far an arm reaches before something is in the way</b> — Unreal's sweep from the arm's

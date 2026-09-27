@@ -21,7 +21,8 @@ import org.joml.Vector3f;
  *   <tr><td>{@code CameraMixin} on {@code setPosition}</td><td>{@code Camera.setup:57}</td>
  *       <td>{@link #x} {@link #y} {@link #z}</td></tr>
  *   <tr><td>{@code CameraMixin} on the pull-back and the turn-round</td><td>{@code Camera.setup:62-68}</td>
- *       <td>nothing: the arm is ours, so vanilla's is skipped</td></tr>
+ *       <td>{@link #armPlaced}: an arm of ours reached back already, so vanilla's is skipped; with no
+ *       arm they run, and third person is vanilla's</td></tr>
  *   <tr><td>{@code ViewportEvent.ComputeFov}</td><td>{@code GameRenderer:1249}, after setup</td>
  *       <td>{@link #fov}</td></tr>
  * </table>
@@ -42,6 +43,7 @@ public final class ViewPoint {
 
     private final CameraView view = new CameraView();
     private final Vector3f angles = new Vector3f();
+    private boolean armPlaced;
 
     /**
      * Places the rig for {@code viewer} and keeps what vanilla needs from it.
@@ -50,6 +52,7 @@ public final class ViewPoint {
      */
     void computeFrom(CameraComponent camera, Camera vanilla, CameraViewer viewer) {
         camera.view(viewer, view);
+        armPlaced = camera.arm() != null;
         // vanilla builds its rotation from three angles and CameraMixin turns it by the body's frame
         // afterwards, so the angles are the lens with that frame taken back off
         Quaternionf local = new Quaternionf(view.rotation);
@@ -98,5 +101,13 @@ public final class ViewPoint {
     /** Degrees, or 0 to leave the player's own field of view alone. */
     public float fov() {
         return view.fov;
+    }
+
+    /**
+     * Whether the camera hangs off an arm, which reached back already — so vanilla's own turn-round
+     * and pull-back are skipped. A camera with no arm is left to them: its third person is vanilla's.
+     */
+    public boolean armPlaced() {
+        return armPlaced;
     }
 }

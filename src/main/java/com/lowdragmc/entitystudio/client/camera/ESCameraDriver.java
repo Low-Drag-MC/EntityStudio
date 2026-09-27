@@ -98,6 +98,8 @@ public final class ESCameraDriver {
         viewer.armScale = entity instanceof LivingEntity living ? living.getScale() : 1f;
         viewer.frame = frame;
         viewer.live = true;
+        // a camera with no arm is pulled back by Camera.setup itself, as with no prefab at all
+        viewer.vanillaPullsBack = true;
         viewer.lagSeconds = sinceLastSetup();
         viewer.sweep = sweep(vanilla.getEntity().level(), entity);
         viewPoint.computeFrom(camera, vanilla, viewer);

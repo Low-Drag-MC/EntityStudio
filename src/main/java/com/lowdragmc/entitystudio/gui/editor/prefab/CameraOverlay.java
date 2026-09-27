@@ -34,9 +34,9 @@ import java.util.Locale;
  * inside it, with bars where the frame is another shape, because that is the picture the camera
  * fills. Two things beyond Unreal's:
  * <ul>
- *   <li><b>Third or first person</b>, for a camera on a spring arm: the arm is a third-person thing
- *       and folds away in first person, and Minecraft plays in both. A camera with no arm is the
- *       same in both and has no switch.</li>
+ *   <li><b>Third or first person</b>: Minecraft plays in both, and an arm is a third-person thing — a
+ *       spring arm folds away in first person, and a camera with no arm hangs off vanilla's own in
+ *       third.</li>
  *   <li>The field of view says whether it is the camera's or the player's own — a camera with no
  *       opinion renders at the player's setting, in the game and here.</li>
  * </ul>
@@ -131,7 +131,6 @@ public class CameraOverlay implements IComponentOverlay<CameraComponent> {
         // player, and the picture has to be that window's shape inside this frame
         float[] fitted = {-1f, -1f};
         String[] said = {""};
-        boolean[] switchable = {true};
         Runnable follow = () -> {
             float aspect = ScenePreview.gameAspect();
             float roomWidth = stage.getSizeWidth();
@@ -147,11 +146,6 @@ public class CameraOverlay implements IComponentOverlay<CameraComponent> {
                         l.height(height);
                     });
                 }
-            }
-            boolean hasArm = camera.arm() != null;
-            if (hasArm != switchable[0]) {
-                switchable[0] = hasArm;
-                perspective.setDisplay(hasArm);
             }
             String caption = caption(camera);
             if (!caption.equals(said[0])) {

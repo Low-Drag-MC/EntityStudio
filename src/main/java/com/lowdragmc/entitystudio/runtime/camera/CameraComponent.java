@@ -37,8 +37,9 @@ import java.util.List;
  *
  * <p><b>With no arm</b> it is at the eyes Minecraft puts the camera at, moved by this object's
  * translation — the first-person template's camera, or a camera on a body something else looks
- * through ({@code ESCameraDriver.viewThrough}). The perspective does not move it: there is no arm to
- * fold or reach.
+ * through ({@code ESCameraDriver.viewThrough}). In third person it hangs off <b>vanilla's own arm</b>
+ * ({@link #vanillaThirdPerson}): no arm authored is Minecraft's F5, so a camera added for its field of
+ * view or its roll changes nothing else. One that must stay on the eyes hangs off an arm of length 0.
  *
  * <h2>Which one is in charge</h2>
  *
@@ -171,8 +172,45 @@ public class CameraComponent extends ESComponent {
             // about the lens's own forward, the axis vanilla's own roll turns it about
             dest.rotation.rotateZ((float) Math.toRadians(-roll));
         }
+        if (arm == null && viewer.detached && !viewer.vanillaPullsBack) {
+            vanillaThirdPerson(viewer, dest);
+        }
         dest.fov = fov;
         return dest;
+    }
+
+    /**
+     * How far back vanilla's own third person reaches, before the body's scale — the 4 in
+     * {@code Camera.setup:68}.
+     */
+    public static final float VANILLA_ARM_LENGTH = 4f;
+
+    /**
+     * <b>Third person for a camera with no arm of its own: vanilla's</b> ({@code Camera.setup:62-68}) —
+     * turned round for the front view ({@code setRotation(yRot + 180, -xRot, -roll)}, on the angles the
+     * lens was handed to vanilla as), then back along the lens by {@link #VANILLA_ARM_LENGTH} times the
+     * body's scale, swept the way vanilla sweeps it. So a camera added for its field of view or its roll
+     * leaves the player's F5 as it was; one that should stay on the eyes hangs off an arm of length 0.
+     *
+     * <p>⚠️ The game does not come here: it leaves the lens on the eyes and lets {@code Camera.setup}
+     * do this itself ({@link CameraViewer#vanillaPullsBack}), so the distance event still fires and a
+     * mod that changes the distance still does. This is the same arithmetic for whoever asks where
+     * the camera ends up; {@code CameraViewTest} holds it to vanilla's own {@code Camera}.
+     */
+    private static void vanillaThirdPerson(CameraViewer viewer, CameraView dest) {
+        if (viewer.reversed) {
+            Quaternionf local = new Quaternionf(dest.rotation);
+            if (viewer.frame != null) {
+                local.premul(new Quaternionf(viewer.frame).conjugate());
+            }
+            Vector3f angles = CameraView.lensAngles(local, new Vector3f());
+            CameraView.lensRotation(angles.x + 180f, -angles.y, -angles.z, dest.rotation);
+            if (viewer.frame != null) {
+                dest.rotation.premul(viewer.frame);
+            }
+        }
+        SpringArmComponent.reachBack(dest, new Vector3f(0f, 0f, VANILLA_ARM_LENGTH * viewer.armScale),
+                viewer.sweep);
     }
 
     /**

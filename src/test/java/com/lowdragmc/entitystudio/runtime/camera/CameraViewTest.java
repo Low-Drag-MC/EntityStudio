@@ -158,16 +158,18 @@ class CameraViewTest {
     }
 
     /**
-     * A camera with no arm is at the eyes, looking where the view does, tipped by its roll about its
-     * own forward — the lens vanilla builds for the same three angles.
+     * A camera with no arm, in first person, is at the eyes, looking where the view does, tipped by its
+     * roll about its own forward — the lens vanilla builds for the same three angles.
      */
     @Test
-    void aCameraWithNoArmIsTheEyesRolled() {
+    void aCameraWithNoArmInFirstPersonIsTheEyesRolled() {
         CameraComponent camera = new CameraComponent();
         camera.roll = 12f;
 
         for (float[] a : ANGLES) {
-            CameraView view = camera.view(new CameraViewer().eyes(1.0, 2.0, 3.0).view(a[0], a[1]), new CameraView());
+            CameraViewer viewer = new CameraViewer().eyes(1.0, 2.0, 3.0).view(a[0], a[1]);
+            viewer.detached = false;
+            CameraView view = camera.view(viewer, new CameraView());
 
             VanillaCamera vanilla = new VanillaCamera();
             vanilla.aim(a[0], a[1], camera.roll);
@@ -177,6 +179,76 @@ class CameraViewTest {
             assertClose(vanilla.getLookVector(), view.forward(new Vector3f()), "forward at " + at);
             assertClose(vanilla.getUpVector(), view.up(new Vector3f()), "up at " + at);
         }
+    }
+
+    /**
+     * ⭐⭐ <b>A camera with no arm, in third person, is vanilla's third person</b> — {@code Camera.setup}
+     * line for line: the lens set from the angles, put on the eyes, then back along it by four blocks
+     * times the body's scale. No arm authored means the player's F5 is left as it was.
+     */
+    @Test
+    void aCameraWithNoArmInThirdPersonIsVanillas() {
+        CameraComponent camera = new CameraComponent();
+        camera.roll = 12f;
+
+        for (float[] a : ANGLES) {
+            CameraViewer viewer = new CameraViewer().eyes(1.0, 2.0, 3.0).view(a[0], a[1]);
+            viewer.armScale = 1.5f;
+            CameraView view = camera.view(viewer, new CameraView());
+
+            VanillaCamera vanilla = new VanillaCamera();
+            vanilla.aim(a[0], a[1], camera.roll);
+            vanilla.place(1, 2, 3);
+            vanilla.arm(-CameraComponent.VANILLA_ARM_LENGTH * 1.5f, 0f, 0f);
+
+            String at = "yaw " + a[0] + ", pitch " + a[1];
+            assertClose(vanilla.getPosition().toVector3f(), view.position, "lens at " + at);
+            assertClose(vanilla.getLookVector(), view.forward(new Vector3f()), "forward at " + at);
+            assertClose(vanilla.getUpVector(), view.up(new Vector3f()), "up at " + at);
+        }
+    }
+
+    /**
+     * ⭐ And from the front: vanilla's turn-round ({@code setRotation(yRot + 180, -xRot, -roll)} on the
+     * angles it was handed), then the same pull-back.
+     */
+    @Test
+    void aCameraWithNoArmFromTheFrontIsVanillas() {
+        CameraComponent camera = new CameraComponent();
+        camera.roll = 12f;
+
+        for (float[] a : ANGLES) {
+            CameraViewer viewer = new CameraViewer().eyes(1.0, 2.0, 3.0).view(a[0], a[1]);
+            viewer.reversed = true;
+            CameraView view = camera.view(viewer, new CameraView());
+
+            VanillaCamera vanilla = new VanillaCamera();
+            vanilla.aim(a[0], a[1], camera.roll);
+            vanilla.place(1, 2, 3);
+            vanilla.aim(vanilla.getYRot() + 180f, -vanilla.getXRot(), -vanilla.getRoll());
+            vanilla.arm(-CameraComponent.VANILLA_ARM_LENGTH, 0f, 0f);
+
+            String at = "yaw " + a[0] + ", pitch " + a[1];
+            assertClose(vanilla.getPosition().toVector3f(), view.position, "lens at " + at);
+            assertClose(vanilla.getLookVector(), view.forward(new Vector3f()), "forward at " + at);
+            assertClose(vanilla.getUpVector(), view.up(new Vector3f()), "up at " + at);
+        }
+    }
+
+    /**
+     * ⚠️ …except where vanilla is about to do it itself: the game leaves the lens on the eyes and lets
+     * {@code Camera.setup} pull it back, so the distance event still fires. Pulling back here too would
+     * put the camera eight blocks out.
+     */
+    @Test
+    void theGameLeavesTheArmLessPullBackToVanilla() {
+        CameraComponent camera = new CameraComponent();
+        CameraViewer viewer = new CameraViewer().eyes(1.0, 2.0, 3.0).view(30f, 10f);
+        viewer.vanillaPullsBack = true;
+
+        CameraView view = camera.view(viewer, new CameraView());
+
+        assertTrue(view.position.distance(1.0, 2.0, 3.0) < 1e-6, "left on the eyes for vanilla to move");
     }
 
     private static void assertClose(Vector3f expected, Vector3f actual, String what) {

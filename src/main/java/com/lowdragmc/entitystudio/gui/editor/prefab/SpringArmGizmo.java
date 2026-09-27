@@ -59,7 +59,15 @@ public class SpringArmGizmo implements IComponentGizmo<SpringArmComponent> {
 
     /** The arm at rest, in the prefab's space: object to pivot, pivot to end, a cross on each. */
     static List<Pair<Vector3f, Vector3f>> edges(SpringArmComponent arm, ESObject owner) {
-        CameraView placed = rest(arm, owner);
+        return edges(owner, rest(arm, owner));
+    }
+
+    /**
+     * An arm as placed, in the prefab's space: from {@code owner}'s origin up to the pivot, back to the
+     * end, a cross on each — whichever arm it is: one of ours, or vanilla's that a camera with no arm
+     * hangs off in third person.
+     */
+    static List<Pair<Vector3f, Vector3f>> edges(ESObject owner, CameraView placed) {
         Matrix4f object = owner.transform().localToWorld();
         Vector3f origin = new Vector3f(object.m30(), object.m31(), object.m32());
         Vector3f pivot = new Vector3f((float) placed.pivot.x, (float) placed.pivot.y, (float) placed.pivot.z);
