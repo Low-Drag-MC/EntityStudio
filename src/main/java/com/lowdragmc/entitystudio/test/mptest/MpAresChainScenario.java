@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.test.mptest;
 
 import com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
+import com.lowdragmc.entitystudio.core.montage.MontageListener;
 import com.lowdragmc.entitystudio.gui.editor.example.AresMoves;
 import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenExample;
 import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenInput;
@@ -18,12 +19,10 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * <b>The Wither Queen's chain, watched from the other machine.</b>
@@ -48,7 +47,6 @@ public class MpAresChainScenario implements MPScenario {
     private static final ResourceLocation QUEEN = PrefabLoader.defaultId(AresWitherQueenExample.PREFAB);
     private static final String MOUNT = "body";
     private static final String STARTS = "es.mp.ares.starts";
-    private static final String SEEN = "es.mp.ares.seen";
     private static final String SECTIONS = "es.mp.ares.sections";
 
     @Override
@@ -78,9 +76,25 @@ public class MpAresChainScenario implements MPScenario {
                 .timeoutMs(25_000)
                 .waitUntil("she has arrived on this client", ctx -> blueprintOn(ctx) != null)
                 .step("start recording what she plays", ctx -> {
-                    ctx.put(STARTS, new ArrayList<String>());
-                    ctx.put(SEEN, new HashSet<Integer>());
-                    ctx.put(SECTIONS, new HashMap<String, String>());
+                    List<String> starts = new CopyOnWriteArrayList<>();
+                    Map<String, String> sections = new ConcurrentHashMap<>();
+                    ctx.put(STARTS, starts);
+                    ctx.put(SECTIONS, sections);
+                    // ⚠️ Heard as each one starts, not polled for. A dodge is on this copy for a few
+                    // frames — played at the server's position when its record arrives, stopped when
+                    // the next says it is over — and a poll that only began after a key press and a
+                    // barrier sometimes found it already gone
+                    blueprintOn(ctx).montages().addListener(new MontageListener() {
+                        @Override
+                        public void onMontageStarted(MontageInstance instance) {
+                            String name = instance.montage().name();
+                            if (name.startsWith(AresWitherQueenExample.PREFIX)) {
+                                String move = name.substring(AresWitherQueenExample.PREFIX.length());
+                                starts.add(move);
+                                sections.put(move, instance.currentSection());
+                            }
+                        }
+                    });
                 }));
 
         // third person: her controls are third person only
@@ -104,10 +118,7 @@ public class MpAresChainScenario implements MPScenario {
         s.client(EsMpStage.WATCHER, "the watcher saw the chain as the driver played it", b -> b
                 .screenshot("90_ares_chain")
                 .timeoutMs(15_000)
-                .waitUntil("and it plays out", ctx -> {
-                    record(ctx);
-                    return nothingOn(ctx);
-                })
+                .waitUntil("and it plays out", MpAresChainScenario::nothingOn)
                 .check("four stages, in order", ctx -> {
                     List<String> starts = ctx.get(STARTS);
                     ctx.log("the watcher saw " + starts);
@@ -120,50 +131,36 @@ public class MpAresChainScenario implements MPScenario {
         awaitOnWatcher(s, "SkillA");
         s.client(EsMpStage.WATCHER, "skill A plays out", b -> b
                 .timeoutMs(15_000)
-                .waitUntil("and ends", ctx -> {
-                    record(ctx);
-                    return nothingOn(ctx);
-                }));
+                .waitUntil("and ends", MpAresChainScenario::nothingOn));
 
         s.client(EsMpStage.DRIVER, "raise the block", b -> b
                 .step("press right click", ctx -> EsMpClient.hold(ctx, AresWitherQueenInput.BLOCK_KEY)));
         s.client(EsMpStage.WATCHER, "the watcher sees the block held up", b -> b
                 .timeoutMs(15_000)
-                .waitUntil("the block is in its loop", ctx -> {
-                    record(ctx);
-                    return AresMoves.BLOCK_LOOP.equals(sectionOn(ctx, AresWitherQueenExample.BLOCK));
-                })
+                .waitUntil("the block is in its loop",
+                        ctx -> AresMoves.BLOCK_LOOP.equals(sectionOn(ctx, AresWitherQueenExample.BLOCK)))
                 .screenshot("91_ares_block"));
         s.client(EsMpStage.DRIVER, "lower it", b -> b.step("let go", EsMpClient::release));
         s.client(EsMpStage.WATCHER, "and lowered, because the server heard the key go up", b -> b
                 .timeoutMs(15_000)
-                .waitUntil("the block plays its end", ctx -> {
-                    record(ctx);
-                    return AresMoves.BLOCK_END.equals(sectionOn(ctx, AresWitherQueenExample.BLOCK));
-                })
+                .waitUntil("the block plays its end",
+                        ctx -> AresMoves.BLOCK_END.equals(sectionOn(ctx, AresWitherQueenExample.BLOCK)))
                 .timeoutMs(15_000)
-                .waitUntil("and is over", ctx -> {
-                    record(ctx);
-                    return nothingOn(ctx);
-                }));
+                .waitUntil("and is over", MpAresChainScenario::nothingOn));
 
         // ---- a dodge: which way reached the server only as the event's magnitude ----
 
         tap(s, "tap alt, no direction held", AresWitherQueenInput.DODGE_KEY);
         awaitOnWatcher(s, AresWitherQueenExample.DODGE);
         s.client(EsMpStage.WATCHER, "the watcher sees her dodge back", b -> b
-                // read as the watcher first had it: the dodge is over in 0.7 s, sooner than the next
-                // segment starts
+                // the section it started in, as the listener heard it
                 .check("in the back section — the one for no direction", ctx -> {
                     Map<String, String> sections = ctx.get(SECTIONS);
                     ctx.log("the watcher first saw the dodge in " + sections.get(AresWitherQueenExample.DODGE));
                     return "B".equals(sections.get(AresWitherQueenExample.DODGE));
                 })
                 .timeoutMs(15_000)
-                .waitUntil("and it plays out", ctx -> {
-                    record(ctx);
-                    return nothingOn(ctx);
-                })
+                .waitUntil("and it plays out", MpAresChainScenario::nothingOn)
                 .check("everything she played, in order", ctx -> {
                     List<String> starts = ctx.get(STARTS);
                     ctx.log("the watcher saw " + starts);
@@ -187,36 +184,15 @@ public class MpAresChainScenario implements MPScenario {
     }
 
     /**
-     * Waits until the watcher sees {@code move} start. ⚠️ On the watcher and by the move rather than a
-     * fixed sleep: the next tap has to land while this move is playing, and "playing" is the watcher's
-     * word for it — the copy that was never told which key was pressed.
+     * Waits until the watcher has seen {@code move} start. ⚠️ On the watcher and by the move rather
+     * than a fixed sleep: the next tap has to land while this move is playing, and the watcher is the
+     * copy that was never told which key was pressed. Read off what its listener heard, so a move
+     * already over by the time this looks still counts.
      */
     private static void awaitOnWatcher(MPScenarioBuilder s, String move) {
         s.client(EsMpStage.WATCHER, "the watcher sees " + move, b -> b
                 .timeoutMs(20_000)
-                .waitUntil(move + " is playing on this copy", ctx -> {
-                    record(ctx);
-                    return activeOn(ctx, AresWitherQueenExample.PREFIX + move) != null;
-                }));
-    }
-
-    /** Notes each move montage the first time this copy has it, and the section it was in then. */
-    private static void record(TestContext ctx) {
-        AnimationBlueprintComponent blueprint = blueprintOn(ctx);
-        if (blueprint == null) {
-            return;
-        }
-        List<String> starts = ctx.get(STARTS);
-        Set<Integer> seen = ctx.get(SEEN);
-        Map<String, String> sections = ctx.get(SECTIONS);
-        for (MontageInstance instance : blueprint.montages().instances()) {
-            String name = instance.montage().name();
-            if (name.startsWith(AresWitherQueenExample.PREFIX) && seen.add(instance.instanceId())) {
-                String move = name.substring(AresWitherQueenExample.PREFIX.length());
-                starts.add(move);
-                sections.put(move, instance.currentSection());
-            }
-        }
+                .waitUntil(move + " has started on this copy", ctx -> ctx.<List<String>>get(STARTS).contains(move)));
     }
 
     /** The driver's animation component as this client has it — the proxy it draws. */

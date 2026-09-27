@@ -70,6 +70,7 @@ public class WitheredScenario implements UIScenario {
     private static final String GROUND_Y = "es.withered.ground_y";
     private static final String PEAK_JUMP = "es.withered.peak_jump";
     private static final String RISE_GROUND = "es.withered.rise_ground";
+    private static final String RISE_STATE = "es.withered.rise_state";
     private static final String RISE_PEAK = "es.withered.rise_peak";
     private static final String RISE_FLEW = "es.withered.rise_flew";
     private static final String RISE_CORRECTIONS = "es.withered.rise_corrections";
@@ -1317,6 +1318,14 @@ public class WitheredScenario implements UIScenario {
             g.timeoutMs(5_000).waitUntil("and it lands and walks again", ctx -> {
                 LocalPlayer player = ctx.mc().player;
                 var mover = EsUiTest.playerMover(ctx);
+                if (player != null && mover != null) {
+                    // what it is waiting on, whenever it changes — a timeout says where it stopped
+                    String state = mover.modeId() + " " + String.format("%.2f", player.getY() - ctx.<Double>get(RISE_GROUND));
+                    if (!state.equals(ctx.get(RISE_STATE))) {
+                        ctx.put(RISE_STATE, state);
+                        ctx.log("mode and height above the ground: " + state);
+                    }
+                }
                 return player != null && mover != null
                         && MovementModes.WALKING.equals(mover.modeId())
                         && Math.abs(player.getY() - ctx.<Double>get(RISE_GROUND)) < 0.05;
