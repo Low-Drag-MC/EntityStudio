@@ -352,8 +352,9 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
         if (motion == null || !instance.rootMotionMode().drivesOwner()) {
             return;
         }
-        // the lifted curve is already in model space, height included when the source lifted it
-        Vector3f delta = motion.deltaBetween(prev, raw, loop, new Vector3f());
+        // in the root's heading, as Unreal extracts it: the owner turns by the yaw too, and a
+        // displacement in the clip's space would be turned twice (RootMotionTrack.localDeltaBetween)
+        Vector3f delta = motion.localDeltaBetween(prev, raw, loop, new Vector3f());
         instance.accumulateRootMotion(weight, delta.x, delta.y, delta.z,
                 motion.deltaYawBetween(prev, raw, loop));
     }

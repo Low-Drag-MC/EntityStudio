@@ -43,7 +43,12 @@ public final class MontageRootMotion {
 
     /**
      * Adds the travel between {@code previousTrackPos} and {@code currentTrackPos} into
-     * {@code out}: {@code [dx, dy, dz, dyaw]}, model space, yaw in radians.
+     * {@code out}: {@code [dx, dy, dz, dyaw]}, yaw in radians, the displacement in the root's heading
+     * where {@code out} began — Unreal's extraction ({@link RootMotionTrack#localDeltaBetween}), each
+     * piece turned by what the pieces before it in {@code out} turned, as
+     * {@code FRootMotionMovementParams::Accumulate} composes them
+     * ({@code InTransform * RootMotionTransform}, {@code AnimationAsset.h:744}). So a body moved by
+     * it in its facing, and turned by it, retraces the root's path however much the clip turns.
      *
      * @return whether the first slot track has any segment that offers root motion at all — not
      *         whether this particular step crossed one
@@ -63,7 +68,7 @@ public final class MontageRootMotion {
             any = true;
             RootMotionTrack track = clip.rootMotion();
             MontagePlayer.forEachAnimPiece(segments.get(i), previousTrackPos, currentTrackPos, (from, to) -> {
-                track.deltaBetween(from, to, false, scratch);
+                track.localDeltaBetween(from, to, false, scratch).rotateY(out[3]);
                 out[0] += scratch.x;
                 out[1] += scratch.y;
                 out[2] += scratch.z;

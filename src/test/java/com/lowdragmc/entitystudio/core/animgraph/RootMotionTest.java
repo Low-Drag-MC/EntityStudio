@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
@@ -97,6 +98,42 @@ public class RootMotionTest {
             total += motion.deltaYawBetween(i * 0.1f, (i + 1) * 0.1f, false);
         }
         assertEquals(Math.PI * 0.9, total, 1e-2, "a 162° turn, accumulated in ten steps");
+    }
+
+    /**
+     * ⭐⭐ <b>A clip that turns as it travels is retraced in its own heading</b>, across the loop's
+     * seam as well. Whatever moves a body moves it by {@link RootMotionTrack#localDeltaBetween} in its
+     * facing and turns it by {@link RootMotionTrack#deltaYawBetween}; that is Unreal's composition
+     * (the extraction is relative, {@code AnimSequence.cpp:1653}), and it lays down the root's own
+     * path, each lap starting where and how the last one ended.
+     */
+    @Test
+    void aTurningLoopIsRetracedInItsOwnHeadingAcrossTheSeam() {
+        // walks 2 along +Z while turning a quarter circle, every lap
+        Track travel = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
+                new float[]{0, 1}, new float[]{0, 0, 0, 0, 0, 2});
+        float half = (float) Math.PI * 0.25f;
+        Track turn = new Track("root", TrackPath.ROTATION, Interpolation.LINEAR, new float[]{0, 1},
+                new float[]{0, 0, 0, 1, 0, (float) Math.sin(half), 0, (float) Math.cos(half)});
+        RootMotionTrack motion = new RootMotionTrack(travel, turn, 1f);
+
+        Vector3f body = new Vector3f();
+        Vector3f arc = new Vector3f();
+        float facing = 0f;
+        for (int i = 0; i < 14; i++) {          // 2.1 laps, in steps that straddle both seams
+            float from = i * 0.15f;
+            float to = from + 0.15f;
+            body.add(motion.localDeltaBetween(from, to, true, new Vector3f()).rotateY(facing));
+            arc.add(motion.deltaBetween(from, to, true, new Vector3f()).rotateY(facing));
+            facing += motion.deltaYawBetween(from, to, true);
+        }
+
+        // lap one along +Z, lap two a quarter turn on along +X, then a tenth of lap three back along −Z
+        assertEquals(2f, body.x, 1e-3f, "" + body);
+        assertEquals(1.8f, body.z, 1e-3f, "" + body);
+        assertEquals(Math.PI + motion.turnAt(0.1f), facing, 1e-3, "two laps' turn and a tenth of one");
+        // ⚠️ the control: the clip's own space turned by the same facing is the arc this replaced
+        assertTrue(arc.distance(body) > 1f, "the clip-space composition bends away: " + arc);
     }
 
     // ---- graph composition

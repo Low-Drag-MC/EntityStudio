@@ -342,8 +342,14 @@ public final class MontageRootMotionMove extends LayeredMove {
             yawDeltaDeg = ctx.yawDeltaDeg;
         }
 
-        // model space → the world: the model's half turn, then the body's facing (the same two
-        // turns the renderer applies to the mesh — PrefabInstance.toHostSpace and the body yaw)
+        // the root's heading → the world: the model's half turn, then the body's facing (the same two
+        // turns the renderer applies to the mesh — PrefabInstance.toHostSpace and the body yaw).
+        // ⚠️ The travel is in the heading the clip has turned the body to so far, not in the clip's
+        // own space (MontageRootMotion.accumulate) — turned by this facing, a lunge through the
+        // clip's own spin used to come out an arc: hf_man's finisher, a turn and a quarter, went
+        // backwards instead of 1.7 blocks forward and never reached what it was swung at
+        // (Unreal: the extraction is relative, AnimSequence.cpp:1653, and ConvertLocalRootMotionToWorld
+        // turns it by the actor's current facing, AnimRootMotionLayeredMove.cpp:90-102).
         out.velocity.set(travel[0], travel[1], travel[2])
                 .mul(modelScale * fadeWeight(dt))
                 .rotateY((float) Math.toRadians(MontageRootMotion.MODEL_HALF_TURN - state.yaw))

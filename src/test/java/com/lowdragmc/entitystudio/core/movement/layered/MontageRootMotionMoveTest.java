@@ -124,7 +124,7 @@ class MontageRootMotionMoveTest {
                 new com.lowdragmc.entitystudio.core.movement.MovementMixer(), out) ? out.mixMode : null;
     }
 
-    /** A clip that travels and also turns — the shape the importer does not produce yet. */
+    /** A clip that travels and also turns, as the importer lifts a root that turns ({@code GltfImporter.extractHeading}). */
     static Clip turning(String name, float x, float yawRadians) {
         Track travel = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
                 new float[]{0f, 1f}, new float[]{0f, 0f, 0f, x, 0f, 0f});
@@ -184,6 +184,56 @@ class MontageRootMotionMoveTest {
         // that lets a player keep steering during an attack would be about a kind of move that
         // never occurs, and would silently do nothing with every assertion above still green.
         assertTrue(out.angularIsRootMotion, "and it came out of a clip");
+    }
+
+    /**
+     * ⭐⭐⭐ <b>A clip that turns as it travels carries the body along the root's own path</b> —
+     * straight, when the root went straight while it turned.
+     *
+     * <p>⚠️ The travel is in the heading the clip has turned the body to so far, as Unreal extracts
+     * it ({@code AnimSequence.cpp:1653}). Taken in the clip's space instead, the facing it is turned
+     * by already holds every degree turned so far, and the lunge comes out an arc — a quarter turn
+     * puts it three blocks from here. That arc was hf_man's finisher going backwards through its spin
+     * and missing what it was swung at.
+     */
+    @Test
+    void aClipThatTurnsAsItTravelsCarriesTheBodyAlongTheRootsOwnPath() {
+        Clip lunge = turning("turning_lunge", 4f, (float) Math.PI * 0.5f);
+        Montage asset = montage(lunge);
+        env.assets = library(asset, lunge);
+        LayeredMoveGroup group = new LayeredMoveGroup();
+        group.add(MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f));
+        state.yaw = 180f;   // facing −z: the model's +x is the world's +x
+
+        for (int i = 0; i < 20; i++) {
+            generate(group, 0.05f);
+            env.position.add(new Vector3f(out.velocity).mul(0.05f));
+            state.yaw += out.angularYaw * 0.05f;
+        }
+
+        assertEquals(4f, env.position.x, 1e-3, "four blocks straight ahead, as the root went: " + env.position);
+        assertEquals(0f, env.position.z, 1e-3, "and not off to one side");
+        assertEquals(90f, state.yaw, 1e-2, "turned the quarter turn the clip turns");
+    }
+
+    /**
+     * And across a segment boundary: travel after a turn is in the heading the turn left — Unreal's
+     * {@code FRootMotionMovementParams::Accumulate} ({@code AnimationAsset.h:744}), which is what a
+     * warp window reading ahead over several segments gets.
+     */
+    @Test
+    void travelAfterATurnIsInTheHeadingTheTurnLeft() {
+        Clip spin = turning("spin", 0f, (float) Math.PI * 0.5f);
+        Clip walk = lunge("walk", 2f, true);
+        float[] travel = new float[4];
+
+        com.lowdragmc.entitystudio.core.montage.MontageRootMotion.accumulate(montage(spin, walk),
+                index -> index == 0 ? spin : walk, 0f, 2f, travel, new Vector3f());
+
+        // the walk's +x, a quarter turn about +y on: the heading the range started in sees it as −z
+        assertEquals(0f, travel[0], EPS);
+        assertEquals(-2f, travel[2], EPS);
+        assertEquals(Math.PI * 0.5, travel[3], 1e-4);
     }
 
     @Test

@@ -727,8 +727,10 @@ public final class MontagePlayer {
     }
 
     /**
-     * Hands out what the instances' sub-steps accumulated since the last call, and clears it.
-     * Model space, unweighted — Unreal applies a montage's root motion at full strength.
+     * Hands out what the instances' sub-steps accumulated since the last call, and clears it: the
+     * displacement in the root's heading where the first sub-step began, and the turn
+     * ({@link MontageRootMotion#accumulate}). Unweighted — Unreal applies a montage's root motion at
+     * full strength.
      *
      * @return whether anything was accumulated
      */

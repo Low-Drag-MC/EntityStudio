@@ -267,8 +267,9 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
             RootMotionTrack motion = clip.rootMotion();
             float duration = clip.duration();
             // looping is forced here: a phase that wrapped means the sample cycled, whatever the
-            // clip's own loop flag says — the blend space is what owns the playhead
-            motion.deltaBetween(prevPhase * duration, to * duration, true, delta);
+            // clip's own loop flag says — the blend space is what owns the playhead. In the root's
+            // heading, as the sequence player takes it (RootMotionTrack.localDeltaBetween).
+            motion.localDeltaBetween(prevPhase * duration, to * duration, true, delta);
             instance.accumulateRootMotion(weight * share, delta.x, delta.y, delta.z,
                     motion.deltaYawBetween(prevPhase * duration, to * duration, true));
         }

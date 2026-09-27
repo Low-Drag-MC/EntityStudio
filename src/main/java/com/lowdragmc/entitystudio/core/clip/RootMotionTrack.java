@@ -13,9 +13,11 @@ import org.joml.Vector3f;
  * <p>With the height lifted (the default) the curve rises and falls, and whoever applies it decides
  * what a body does with the height: a movement mode, as in Unreal.
  *
- * <p>Consumers pull per-frame deltas ({@link #deltaBetween} / {@link #deltaYawBetween}) rather than
- * absolute values, so playback speed and loop wraps are handled once, here. A wrapping frame
- * contributes whole-lap displacement instead of a teleport back to the start.
+ * <p>Consumers pull per-frame deltas rather than absolute values, so playback speed and loop wraps
+ * are handled once, here. A wrapping frame contributes whole-lap displacement instead of a teleport
+ * back to the start. Whatever moves a body pulls {@link #localDeltaBetween} with
+ * {@link #deltaYawBetween} — the displacement in the root's own heading, as Unreal extracts it;
+ * {@link #deltaBetween} is the same in the clip's space, for whoever draws or measures the path.
  *
  * <p><b>The yaw curve is null for a clip that never turns</b>, and only for that. Splitting the
  * heading out is a swing-twist decomposition about the MODEL's up axis, which is not the joint's
@@ -135,6 +137,54 @@ public final class RootMotionTrack {
             dest.add((end.x - start.x) * laps, (end.y - start.y) * laps, (end.z - start.z) * laps);
         }
         return dest;
+    }
+
+    /**
+     * <b>Root displacement over {@code (prevTime, curTime]}, in the root's own heading at
+     * {@code prevTime}</b> — Unreal's {@code UAnimSequence::ExtractRootMotionFromRange}, which answers
+     * the end relative to the start ({@code EndTransform.GetRelativeTransform(StartTransform)},
+     * {@code AnimSequence.cpp:1653}). What a body that turns with the clip has to move by: applied in
+     * its facing and followed by {@link #deltaYawBetween}, step after step, it retraces the root's own
+     * path.
+     *
+     * <p>⚠️ {@link #deltaBetween} is the same displacement in the clip's space, and applied in a facing
+     * the clip has been turning it is turned a second time by every degree turned so far — a lunge
+     * through a spin comes out an arc, and one through a whole turn goes nowhere. Identical to it for
+     * a clip that never turns. The heading is measured from the first key, which the importer left in
+     * the pose ({@link #turnAt}).
+     */
+    public Vector3f localDeltaBetween(float prevTime, float curTime, boolean looping, Vector3f dest) {
+        if (rotation == null) {
+            return deltaBetween(prevTime, curTime, looping, dest);
+        }
+        if (!looping) {
+            return leg(clamp(prevTime), clamp(curTime), dest);
+        }
+        float from = Clip.wrap(prevTime, duration);
+        float to = Clip.wrap(curTime, duration);
+        long laps = laps(prevTime, curTime);
+        if (laps == 0) {
+            return leg(from, to, dest);
+        }
+        // across the seam leg by leg, each in the heading it starts at, turned into the one this step
+        // started at by what the legs before it turned — Unreal's Accumulate over extraction steps
+        float lapEnd = laps > 0 ? duration : 0f;
+        float lapStart = laps > 0 ? 0f : duration;
+        Vector3f total = leg(from, lapEnd, new Vector3f());
+        float turned = wrapAngle(sampleYaw(lapEnd) - sampleYaw(from));
+        Vector3f piece = new Vector3f();
+        for (long lap = 1; lap < Math.abs(laps); lap++) {
+            total.add(leg(lapStart, lapEnd, piece).rotateY(turned));
+            turned += wrapAngle(sampleYaw(lapEnd) - sampleYaw(lapStart));
+        }
+        total.add(leg(lapStart, to, piece).rotateY(turned));
+        return dest.set(total);
+    }
+
+    /** One stretch of the curve within a lap, in the heading the root has at its start. */
+    private Vector3f leg(float from, float to, Vector3f dest) {
+        Vector3f start = samplePosition(from, new Vector3f());
+        return samplePosition(to, dest).sub(start).rotateY(-turnAt(from));
     }
 
     /**
