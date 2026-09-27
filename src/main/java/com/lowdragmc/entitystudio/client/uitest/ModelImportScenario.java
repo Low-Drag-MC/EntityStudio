@@ -100,7 +100,7 @@ public class ModelImportScenario implements UIScenario {
         s.waitUntil("the import dialog opened, not a read-only refusal", ctx -> ctx.exists("#es_import_dialog"))
                 .check("the clip panel offers no choice between a source model and separate assets",
                         ctx -> !ctx.exists("#es_import_mode_source") && !ctx.exists("#es_import_mode_assets"))
-                .check("and lists the clips, ticked, and no other kind", ctx -> rowOn(ctx, "#es_import_kind_animation")
+                .check("and lists the clips, ticked, and no other kind", ctx -> ticked(ctx, "#es_import_kind_animation")
                         && !ctx.exists("#es_import_group_mesh") && !ctx.exists("#es_import_group_material")
                         && !ctx.exists("#es_import_group_skeleton"))
                 .check("with the settings that reach clips", ctx -> ctx.exists("#es_import_fit_height")
@@ -110,8 +110,8 @@ public class ModelImportScenario implements UIScenario {
                         ctx -> ctx.exists(item(ImportedKind.ANIMATION, WAVE)) && ctx.exists(item(ImportedKind.ANIMATION, SPIN)))
                 .check("the dialog holds its words inside its box", ctx -> fits(ctx, "#es_import_dialog"));
         clickToggle(s, "untick Spin", item(ImportedKind.ANIMATION, SPIN));
-        s.waitUntil("Spin is unticked", ctx -> !rowOn(ctx, item(ImportedKind.ANIMATION, SPIN))
-                && rowOn(ctx, item(ImportedKind.ANIMATION, WAVE)));
+        s.waitUntil("Spin is unticked", ctx -> !ticked(ctx, item(ImportedKind.ANIMATION, SPIN))
+                && ticked(ctx, item(ImportedKind.ANIMATION, WAVE)));
         confirm(s);
         s.waitUntil("the report came up", ctx -> ctx.exists("#es_import_report"))
                 .check("Wave is written into the library's folder", ctx -> asset(ImportedKind.ANIMATION, WAVE).isFile())
@@ -154,7 +154,7 @@ public class ModelImportScenario implements UIScenario {
                 ctx -> drop(ctx, MaterialResource.INSTANCE, EsUiTest.fileProvider(MaterialResource.INSTANCE)));
         s.waitUntil("the dialog opened", ctx -> ctx.exists("#es_import_dialog"))
                 .check("only the materials are listed, and no setting, since none reaches a material",
-                        ctx -> rowOn(ctx, "#es_import_kind_material") && !ctx.exists("#es_import_group_animation")
+                        ctx -> ticked(ctx, "#es_import_kind_material") && !ctx.exists("#es_import_group_animation")
                                 && !ctx.exists("#es_import_mode_source") && !ctx.exists("#es_import_settings"));
         // ⚠️ a dialog closes itself when the focus leaves it, and the folder picker is another dialog
         EsUiTest.clickPoint(s, "open the folder picker", EsUiTest.at("#es_import_browse"));
@@ -190,7 +190,7 @@ public class ModelImportScenario implements UIScenario {
                 ctx -> drop(ctx, MeshResource.INSTANCE, EsUiTest.fileProvider(MeshResource.INSTANCE)));
         s.waitUntil("the dialog opened", ctx -> ctx.exists("#es_import_dialog"))
                 .check("the meshes are listed with the size and facing, and no clip setting",
-                        ctx -> rowOn(ctx, "#es_import_kind_mesh") && !ctx.exists("#es_import_group_animation")
+                        ctx -> ticked(ctx, "#es_import_kind_mesh") && !ctx.exists("#es_import_group_animation")
                                 && ctx.exists("#es_import_fit_height") && ctx.exists("#es_import_rotate_y180")
                                 && !ctx.exists("#es_import_default_loop") && !ctx.exists("#es_import_extract_root_motion"));
         EsUiTest.clickPoint(s, "cancel", EsUiTest.at("#es_import_cancel"));
@@ -202,14 +202,14 @@ public class ModelImportScenario implements UIScenario {
         s.settleMs(300).step("drop the file on the source panel",
                 ctx -> drop(ctx, SourceModelResource.INSTANCE, EsUiTest.fileProvider(SourceModelResource.INSTANCE)));
         s.waitUntil("the dialog opened", ctx -> ctx.exists("#es_import_dialog"))
-                .check("it starts as a source model with everything ticked", ctx -> toggleOn(ctx, "#es_import_mode_source")
-                        && rowOn(ctx, "#es_import_kind_animation") && rowOn(ctx, "#es_import_kind_mesh"))
+                .check("it starts as a source model with everything ticked", ctx -> ticked(ctx, "#es_import_mode_source")
+                        && ticked(ctx, "#es_import_kind_animation") && ticked(ctx, "#es_import_kind_mesh"))
                 .check("and offers every kind and every setting", ctx -> ctx.exists("#es_import_mode_assets")
                         && ctx.exists("#es_import_group_material") && ctx.exists("#es_import_group_skeleton")
                         && ctx.exists("#es_import_fit_height") && ctx.exists("#es_import_default_loop"));
         clickToggle(s, "switch the animations off", "#es_import_kind_animation");
-        s.waitUntil("the animations are off", ctx -> !rowOn(ctx, "#es_import_kind_animation")
-                && !rowOn(ctx, item(ImportedKind.ANIMATION, WAVE)));
+        s.waitUntil("the animations are off", ctx -> !ticked(ctx, "#es_import_kind_animation")
+                && !ticked(ctx, item(ImportedKind.ANIMATION, WAVE)));
         confirm(s);
         s.waitUntil("the report came up", ctx -> ctx.exists("#es_import_report"))
                 .check("the source is in the library", ctx -> {
@@ -244,7 +244,7 @@ public class ModelImportScenario implements UIScenario {
 
         s.settleMs(300).step("select the source", ctx -> sourcePanel(ctx).selectResource(ctx.get(SOURCE_PATH), true));
         s.waitUntil("its Inspector lists the clips, left out", ctx -> ctx.exists(item(ImportedKind.ANIMATION, WAVE))
-                        && !rowOn(ctx, item(ImportedKind.ANIMATION, WAVE)))
+                        && !ticked(ctx, item(ImportedKind.ANIMATION, WAVE)))
                 .screenshot("30_source_inspector");
 
         // ------------------------------------------------ a double-click's report fits too
@@ -351,12 +351,9 @@ public class ModelImportScenario implements UIScenario {
         return element instanceof BooleanConfigurator row ? row.toggle : (Toggle) element;
     }
 
-    private static boolean toggleOn(TestContext ctx, String selector) {
+    /** Whether a toggle — a radio option, or a row's check — is there and on. */
+    private static boolean ticked(TestContext ctx, String selector) {
         return ctx.exists(selector) && toggle(ctx, selector).isOn();
-    }
-
-    private static boolean rowOn(TestContext ctx, String selector) {
-        return toggleOn(ctx, selector);
     }
 
     private static String label(TestContext ctx, String selector) {

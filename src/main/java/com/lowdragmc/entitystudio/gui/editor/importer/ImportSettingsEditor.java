@@ -192,9 +192,9 @@ public final class ImportSettingsEditor {
      * the cache's freshness test compares the stored settings hash, so the library must already
      * hold the new record before this asks whether anything changed.
      */
-    public static List<ImportIssue> apply(SourceModel updated) {
+    public static void apply(SourceModel updated) {
         EntityStudio.LOGGER.info("[es] re-importing {} with {}", updated.fileName(),
                 updated.settings());
-        return SourceCache.ensureParsed(updated);
+        SourceCache.ensureParsed(updated);
     }
 }

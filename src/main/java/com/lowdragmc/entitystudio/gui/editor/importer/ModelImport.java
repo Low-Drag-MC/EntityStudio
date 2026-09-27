@@ -157,9 +157,13 @@ public final class ModelImport {
         Map<String, String> textureRefs = new HashMap<>();
         for (ImportedTexture texture : result.textures()) {
             try {
-                File file = textureFile(folder, texture, onConflict);
-                boolean existed = file.isFile();
-                if (!existed || !Arrays.equals(Files.readAllBytes(file.toPath()), texture.data())) {
+                String name = texture.fileName();
+                File file = new File(folder, name);
+                // the same picture is not a conflict: the file already there is used as it is
+                if (!file.isFile() || !Arrays.equals(Files.readAllBytes(file.toPath()), texture.data())) {
+                    int dot = name.lastIndexOf('.');
+                    file = free(folder, name.substring(0, dot), name.substring(dot), onConflict);
+                    boolean existed = file.isFile();
                     Files.createDirectories(folder.toPath());
                     Files.write(file.toPath(), texture.data());
                     written.add(new Written(null, texture.name(), file, existed));
@@ -204,17 +208,6 @@ public final class ModelImport {
             }
         }
         return bound;
-    }
-
-    private static File textureFile(File folder, ImportedTexture texture, OnConflict onConflict) throws IOException {
-        String fileName = texture.fileName();
-        int dot = fileName.lastIndexOf('.');
-        File plain = new File(folder, fileName);
-        // the same picture is not a conflict: use the file that is already there
-        if (plain.isFile() && Arrays.equals(Files.readAllBytes(plain.toPath()), texture.data())) {
-            return plain;
-        }
-        return free(folder, fileName.substring(0, dot), fileName.substring(dot), onConflict);
     }
 
     /** {@code name + extension} in {@code folder}, or the first free {@code name_N} when keeping both. */

@@ -34,6 +34,7 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BiConsumer;
@@ -249,6 +250,9 @@ public final class ModelImportDialog {
                     value -> Component.translatable(value == Mode.SOURCE ? "es.import.mode.source" : "es.import.mode.assets"),
                     () -> mode, value -> {
                         mode = value;
+                        // the two modes' Replace are different acts: the source's rewrites a library
+                        // entry, so a choice made for separate assets must not carry over to it
+                        onConflict = ModelImport.OnConflict.KEEP_BOTH;
                         rebuild = true;
                     }));
         }
@@ -371,7 +375,7 @@ public final class ModelImportDialog {
             // as wide as its words: the label is flex-sized, so in a row of toggles it gets no width
             // of its own and each option's name is drawn over the next one's
             toggle.toggleLabel.textStyle(style -> style.adaptiveWidth(true));
-            toggle.setId(idPrefix + option.name().toLowerCase(java.util.Locale.ROOT));
+            toggle.setId(idPrefix + option.name().toLowerCase(Locale.ROOT));
             toggle.setOn(option == get.get(), false);
             toggle.setToggleGroup(group);
             toggle.setOnToggleChanged(on -> {
