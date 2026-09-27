@@ -314,9 +314,11 @@ public class AresWitherQueenScenario implements UIScenario {
         sprintRows(s);
         crouchRows(s);
         skills(s);
+        ultimateAndAfter(s);
         dodges(s);
         interruptions(s);
         block(s);
+        blockSeam(s);
         parries(s);
         walkOutOfTheRecovery(s);
         menus(s);
@@ -633,6 +635,7 @@ public class AresWitherQueenScenario implements UIScenario {
             }
             settle(g, 15_000);
             g.check(move + ", and nothing else", ctx -> started(ctx, List.of(move)));
+            g.check("and on her feet again", ctx -> onFoot(ctx));
         });
     }
 
@@ -716,7 +719,142 @@ public class AresWitherQueenScenario implements UIScenario {
         });
     }
 
+    // ---- the ultimate ----
+
+    /**
+     * <b>She comes down after the ultimate, whatever was pressed in it</b> — on both sides. Reported
+     * once as "stuck in flight after skillsx, space rises, nothing descends"; not reproduced by any
+     * of these, which are the presses a player makes during a nine-second skill in the air.
+     */
+    private static void ultimateAndAfter(ScenarioBuilder s) {
+        ultimateWith(s, "walked out of mid-air with W", g -> {
+            g.settleMs(2500).step("wait into the hover", ctx -> {
+            });
+            g.settleMs(1500).step("hold W", ctx -> HeldKeys.forward(ctx.mc().player));
+            g.step("let go of W", ctx -> release(ctx));
+        });
+        ultimateWith(s, "an attack tapped during it", g -> {
+            g.settleMs(2000).step("wait", ctx -> {
+            });
+            tap(g, "tap", ATTACK);
+        });
+        ultimateWith(s, "a skill tapped during it", g -> {
+            g.settleMs(2000).step("wait", ctx -> {
+            });
+            tap(g, "tap G", SKILL);
+        });
+        ultimateWith(s, "held again in its recovery", g -> {
+            watch(g, "its committed part is over", ctx -> position(ctx, "Ultimate") > 8.75f, 15_000);
+            hold(g, "hold G again", SKILL);
+        });
+        ultimateWith(s, "a dodge pressed during it", g -> {
+            g.settleMs(2000).step("wait", ctx -> {
+            });
+            tap(g, "tap alt", DODGE);
+        });
+        ultimateWith(s, "right click held through it", g -> {
+            g.settleMs(2000).step("press right click", ctx -> ClientKeys.hold(BLOCK, 1f));
+            watch(g, "the block comes up after it", ctx -> started(ctx, AresWitherQueenExample.BLOCK), 15_000);
+            g.step("let go", ctx -> release(ctx));
+        });
+    }
+
+    private static void ultimateWith(ScenarioBuilder s, String title, java.util.function.Consumer<ScenarioBuilder> during) {
+        s.group("the ultimate, " + title + ": she comes down", g -> {
+            startRecording(g);
+            hold(g, "hold G", SKILL);
+            watch(g, "the ultimate plays", ctx -> position(ctx, "Ultimate") > 0.3f);
+            during.accept(g);
+            settle(g, 30_000);
+            g.check("on her feet on both sides", ctx -> {
+                ctx.log("starts " + ctx.<Recorder>get(CLIENT).starts + " / " + ctx.<Recorder>get(SERVER).starts);
+                return onFoot(ctx);
+            });
+            // not stuck for the rest of the run if she was
+            g.server("put her down if she is not", sc -> {
+                var mover = ESEntityRuntime.drivingMover(sc.player());
+                if (mover != null && MovementModes.FLYING.equals(mover.modeId())) {
+                    mover.queueNextMode(MovementModes.FALLING);
+                }
+            });
+            g.settleMs(1500).step("and land", ctx -> {
+            });
+        });
+    }
+
     // ---- the block ----
+
+    /**
+     * ⚠️⚠️ <b>Where block_start meets block_loop, nothing jumps.</b> The two clips draw the same
+     * body but disagree about her unweighted helper joint, {@code Bone001_All} — 57 degrees apart
+     * there, its children turned back to match — so any blend between the two poses in joint space
+     * swings what hangs off it. Throttled, the skipped frames were exactly such a blend, and the two
+     * skulls on it jumped a tenth of a block out and back: the flicker. Read off the drawn pose,
+     * every frame from the press until the loop is well under way.
+     */
+    private static void blockSeam(ScenarioBuilder s) {
+        s.group("the block's opening runs into its loop without a jump", g -> {
+            startRecording(g);
+            g.step("press right click", ctx -> {
+                ClientKeys.hold(BLOCK, 1f);
+                ctx.put(SKULL_JUMP, 0f);
+                ctx.put(SKULL_FRAMES, 0);
+                ctx.put(SKULLS_AT, new float[0]);
+            });
+            watch(g, "from the press to well into the loop, frame by frame", ctx -> {
+                float[] now = skulls(ctx);
+                float[] before = ctx.get(SKULLS_AT);
+                if (now.length == 6 && before.length == 6) {
+                    float jump = Math.max(dist(now, before, 0), dist(now, before, 3));
+                    ctx.put(SKULL_JUMP, Math.max(ctx.<Float>get(SKULL_JUMP), jump));
+                    ctx.put(SKULL_FRAMES, ctx.<Integer>get(SKULL_FRAMES) + 1);
+                }
+                ctx.put(SKULLS_AT, now);
+                return position(ctx, AresWitherQueenExample.BLOCK) > 0.9f;
+            });
+            // measured on enough frames to have crossed the seam, or it proved nothing
+            g.check("the skulls never moved more than a sixteenth of a block in a frame", ctx -> {
+                float jump = ctx.get(SKULL_JUMP);
+                int frames = ctx.get(SKULL_FRAMES);
+                ctx.log("the most either skull moved in one frame: " + jump + ", over " + frames + " frames");
+                return frames >= 30 && jump < 1f / 16f;
+            });
+            g.step("let go", ctx -> release(ctx));
+            settle(g);
+        });
+    }
+
+    private static final String SKULL_JUMP = "es.ares.skull_jump";
+    private static final String SKULL_FRAMES = "es.ares.skull_frames";
+    private static final String SKULLS_AT = "es.ares.skulls_at";
+
+    /** The two skulls' joints in the drawn pose, model space: x, y, z of each, or nothing. */
+    private static float[] skulls(TestContext ctx) {
+        var blueprint = blueprint(ctx);
+        var skeleton = blueprint == null ? null : blueprint.poseSkeleton();
+        var pose = blueprint == null ? null : blueprint.modelPose();
+        if (skeleton == null || pose == null) {
+            return new float[0];
+        }
+        float[] out = new float[6];
+        int i = 0;
+        for (String bone : List.of("Bone091", "Bone093")) {
+            int joint = skeleton.indexOf(bone);
+            if (joint < 0 || joint >= pose.size()) {
+                return new float[0];
+            }
+            org.joml.Vector3f p = pose.matrix(joint).getTranslation(new org.joml.Vector3f());
+            out[i++] = p.x;
+            out[i++] = p.y;
+            out[i++] = p.z;
+        }
+        return out;
+    }
+
+    private static float dist(float[] a, float[] b, int at) {
+        float dx = a[at] - b[at], dy = a[at + 1] - b[at + 1], dz = a[at + 2] - b[at + 2];
+        return (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
 
     private static void block(ScenarioBuilder s) {
         s.group("the block is up while right click is held, and holds her where she stands", g -> {
