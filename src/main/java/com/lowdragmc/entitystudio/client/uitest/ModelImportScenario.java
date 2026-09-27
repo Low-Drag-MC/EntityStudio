@@ -9,6 +9,8 @@ import com.lowdragmc.entitystudio.gui.editor.importer.ImportedKind;
 import com.lowdragmc.entitystudio.gui.editor.importer.ModelImportDialog;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRig;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
@@ -66,6 +68,7 @@ public class ModelImportScenario implements UIScenario {
     private static final String FILE = "fixture";
     private static final String SOURCE = "source";
     private static final String SOURCE_PATH = "source_path";
+    private static final String OLD_UUID = "old_uuid";
 
     private static final String BASE = "es_import_probe";
     private static final String WAVE = "EsImportWave";
@@ -227,7 +230,65 @@ public class ModelImportScenario implements UIScenario {
                 .check("it holds its words inside its box", ctx -> fits(ctx, "#es_import_report"))
                 .step("close the report", ctx -> close(ctx, "#es_import_report"));
 
+        // ------------------------------------------------ deleted, then imported again under its name
+        //
+        // ⚠️ What a user reported: the source previewed once, was deleted and imported again, and from
+        // then on every preview of it was empty. LDLib2 kept the deleted record cached under its path
+        // (FileResourceProvider.removeResource never cleared the lookup cache), so the new source,
+        // written to the same path, was read as the old one — whose cache folder was gone.
+        s.check("the preview builds the source out of its cache", ModelImportScenario::previewBuilds)
+                .step("delete the source the way the panel does", ctx -> {
+                    ctx.put(OLD_UUID, ((SourceModel) ctx.get(SOURCE)).uuid());
+                    sourcePanel(ctx).removeResource(ctx.get(SOURCE_PATH), false);
+                })
+                .check("its record and its cache are gone", ctx -> !((FilePath) ctx.get(SOURCE_PATH)).file.exists()
+                        && !SourceCache.cacheDir(ctx.get(OLD_UUID)).exists());
+        s.settleMs(300).step("drop the same file on the source panel again",
+                ctx -> drop(ctx, SourceModelResource.INSTANCE, EsUiTest.fileProvider(SourceModelResource.INSTANCE)));
+        s.waitUntil("the dialog opened", ctx -> ctx.exists("#es_import_dialog"));
+        confirm(s);
+        s.waitUntil("the report came up", ctx -> ctx.exists("#es_import_report"))
+                .check("the new source is under the same path, as a new source", ctx -> {
+                    for (var entry : AssetLookup.listEntries(SourceModelResource.INSTANCE)) {
+                        if (entry.getValue().fileName().startsWith(BASE)) {
+                            ctx.put(SOURCE, entry.getValue());
+                            ctx.log("path " + entry.getKey().getPathWithType() + ", uuid " + entry.getValue().uuid()
+                                    + " (the deleted one was " + ctx.get(OLD_UUID) + ")");
+                            return entry.getKey().equals(ctx.get(SOURCE_PATH))
+                                    && !entry.getValue().uuid().equals(ctx.get(OLD_UUID));
+                        }
+                    }
+                    return false;
+                })
+                .check("looked up by that path it is the new one, and the preview builds it", ctx -> {
+                    IResourcePath path = ctx.get(SOURCE_PATH);
+                    SourceModel found = AssetLookup.findByRef(SourceModelResource.INSTANCE, path.getPathWithType());
+                    ctx.log("found by path: " + (found == null ? null : found.uuid()));
+                    return found != null && found.uuid().equals(((SourceModel) ctx.get(SOURCE)).uuid())
+                            && previewBuilds(ctx);
+                })
+                .step("close the report", ctx -> close(ctx, "#es_import_report"));
+
         s.teardown("remove everything the scenario wrote", ctx -> cleanUp());
+    }
+
+    /**
+     * What the clip and montage previews do with a source: look it up by its path and build it out of
+     * its cache. True when that gives a rig from this source's own cache folder.
+     */
+    private static boolean previewBuilds(TestContext ctx) {
+        IResourcePath path = ctx.get(SOURCE_PATH);
+        var built = PreviewRig.build(PreviewSubject.source(path.getPathWithType()), "", () -> false);
+        if (built == null) {
+            ctx.log("the preview built nothing");
+            return false;
+        }
+        try {
+            ctx.log("the preview's rig: " + built.skeletonRef());
+            return built.skeletonRef().contains(((SourceModel) ctx.get(SOURCE)).uuid());
+        } finally {
+            built.tree().destroy();
+        }
     }
 
     // ------------------------------------------------------------------ the gestures
@@ -351,15 +412,15 @@ public class ModelImportScenario implements UIScenario {
         }
     }
 
-    /** Everything a run of this scenario can have written — its files carry the fixture's prefixes. */
+    /**
+     * Everything a run of this scenario can have written — its files carry the fixture's prefixes.
+     *
+     * <p>⚠️ Sources first: their records are among the prefixed files, and a source whose record is
+     * gone can no longer be found to take its managed copy and its cache with it. A run aborted
+     * half way leaves exactly that, so the copies and caches are also swept by name.
+     */
     private static void cleanUp() {
-        File[] leftovers = ModelImportDialog.defaultFolder().listFiles((dir, name) ->
-                name.startsWith("EsImport") || name.startsWith("es_import_"));
-        if (leftovers != null) {
-            for (File file : leftovers) {
-                file.delete();
-            }
-        }
+        AssetLookup.invalidate();
         for (var entry : AssetLookup.listEntries(SourceModelResource.INSTANCE)) {
             if (entry.getValue().fileName().startsWith(BASE)) {
                 SourceCache.remove(entry.getValue());
@@ -368,11 +429,52 @@ public class ModelImportScenario implements UIScenario {
                 }
             }
         }
+        File[] copies = SourceCache.sourcesDir().listFiles((dir, name) -> name.startsWith(BASE));
+        if (copies != null) {
+            for (File file : copies) {
+                file.delete();
+            }
+        }
+        File[] caches = SourceCache.cacheDir(BASE).getParentFile().listFiles(File::isDirectory);
+        if (caches != null) {
+            for (File cache : caches) {
+                if (cachedFileName(cache).startsWith(BASE)) {
+                    deleteTree(cache);
+                }
+            }
+        }
+        File[] leftovers = ModelImportDialog.defaultFolder().listFiles((dir, name) ->
+                name.startsWith("EsImport") || name.startsWith("es_import_"));
+        if (leftovers != null) {
+            for (File file : leftovers) {
+                file.delete();
+            }
+        }
         for (ImportedKind kind : ImportedKind.values()) {
             kind.resource().getResourceInstance().clearCache();
         }
         SourceModelResource.INSTANCE.getResourceInstance().clearCache();
         AssetLookup.invalidate();
+    }
+
+    /** The source file a cache folder was built from, as its manifest records it; empty when unreadable. */
+    private static String cachedFileName(File cache) {
+        try {
+            CompoundTag manifest = NbtIo.read(new File(cache, "manifest.nbt").toPath());
+            return manifest == null ? "" : manifest.getString("fileName");
+        } catch (IOException e) {
+            return "";
+        }
+    }
+
+    private static void deleteTree(File file) {
+        File[] children = file.listFiles();
+        if (children != null) {
+            for (File child : children) {
+                deleteTree(child);
+            }
+        }
+        file.delete();
     }
 
     // ------------------------------------------------------------------ the fixture
