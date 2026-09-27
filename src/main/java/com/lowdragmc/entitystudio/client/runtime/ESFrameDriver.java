@@ -156,14 +156,22 @@ public final class ESFrameDriver {
         long started = com.lowdragmc.entitystudio.runtime.StudioProfiler.begin();
         long now = System.nanoTime();
         boolean parallel = ESAnimParallel.enabled();
+        // ⚠️ The world's trees stand still while the game is paused — advanced by zero, so the pose
+        // is still drawn. A paused world does not tick in Unreal (FTickFunction.bTickEvenWhenPaused,
+        // off by default, EngineBaseTypes.h:209) and vanilla's entities freeze with the game time;
+        // this clock is real time, so without it a montage played on through the pause menu while
+        // the mover and the server stood still — its windows closing, the abilities waiting on them
+        // going on, and the body left wherever the ones that were frozen had put it. The editor's own
+        // trees keep the real frame (frameSeconds): its preview is what the pause is for
+        float worldDelta = minecraft.isPaused() ? 0f : lastDeltaSeconds;
         WORKERS.clear();
         for (ESEntityRuntime handle : ESLevelRuntime.tracked(minecraft.level)) {
             boolean seen = now - handle.lastDrawnNanos() < ESEntityRuntime.SEEN_WINDOW_NANOS;
-            handle.updateFrame(frame, lastDeltaSeconds, seen, parallel ? WORKERS : null);
+            handle.updateFrame(frame, worldDelta, seen, parallel ? WORKERS : null);
         }
         // the prefabs standing by themselves, in the order they were put up: a target actor follows the aim
         // before the reticle it put up after itself turns where it has just been moved
-        ClientLocalPrefabs.frame(lastDeltaSeconds);
+        ClientLocalPrefabs.frame(worldDelta);
         // ⚠️ Started, NOT waited for. The render thread goes on to draw the sky and all the opaque
         // terrain before anything reads a pose; whoever reads one first calls
         // {@link ESAnimParallel#await()}. See there for why letting it walk away is safe.
