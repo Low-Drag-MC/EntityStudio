@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.client.render.TextureSources;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
+import com.lowdragmc.entitystudio.gui.editor.ability.AbilitySetDocument;
 import com.lowdragmc.entitystudio.gui.editor.attributes.AttributeSetDocument;
 import com.lowdragmc.entitystudio.gui.editor.configurator.BlueprintRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ComponentRefConfigurator;
@@ -175,6 +176,8 @@ public final class EditorAssetBridge {
                 (ref, document) -> document.toDef(ref), ref -> Icons.FILE);
         AssetPickers.register(ESAssetKinds.ABILITY, AbilityResource.INSTANCE, CompoundTag.class,
                 AbilityCodec::read, ref -> Icons.NODE);
+        AssetPickers.register(ESAssetKinds.ABILITY_SET, AbilitySetResource.INSTANCE, AbilitySetDocument.class,
+                (ref, document) -> document.toDef(ref), ref -> Icons.FILE);
         AssetPickers.register(ESAssetKinds.ATTRIBUTE_SET, AttributeSetResource.INSTANCE, AttributeSetDocument.class,
                 (ref, document) -> document.toDef(ref), ref -> Icons.FILE);
         AssetPickers.register(ESAssetKinds.CALCULATION, CalculationResource.INSTANCE, ref -> Icons.NODE);

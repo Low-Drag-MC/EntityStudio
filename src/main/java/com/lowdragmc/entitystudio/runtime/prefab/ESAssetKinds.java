@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
+import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.Clip;
@@ -13,6 +14,7 @@ import com.lowdragmc.entitystudio.core.movement.graph.MoveGraphContext;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.animation.ExposedVariables;
 import com.lowdragmc.entitystudio.runtime.asset.AbilityCodec;
+import com.lowdragmc.entitystudio.runtime.asset.AbilitySetCodec;
 import com.lowdragmc.entitystudio.runtime.asset.AttributeSetCodec;
 import com.lowdragmc.entitystudio.runtime.asset.CalculationCodec;
 import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
@@ -72,6 +74,7 @@ public final class ESAssetKinds {
     public static final String UI_ID = "ui";
     public static final String EFFECT_ID = "effect";
     public static final String ABILITY_ID = "ability";
+    public static final String ABILITY_SET_ID = "ability_set";
     public static final String ATTRIBUTE_SET_ID = "attribute_set";
     public static final String CALCULATION_ID = "calculation";
     public static final String TARGETING_PRESET_ID = "targeting_preset";
@@ -131,6 +134,10 @@ public final class ESAssetKinds {
     /** A gameplay ability (doc 33 §4.4): the server decides whether one may run. */
     public static final ESAssetKind<AbilityDef> ABILITY = register(ESAssetKind.builder(ABILITY_ID, AbilityDef.class)
             .file(AbilityCodec.TYPE, AbilityCodec::read).build());
+    /** Abilities granted together, each with the input it is bound to — Unreal's {@code UGameplayAbilitySet}. */
+    public static final ESAssetKind<AbilitySetDef> ABILITY_SET = register(ESAssetKind
+            .builder(ABILITY_SET_ID, AbilitySetDef.class)
+            .file(AbilitySetCodec.TYPE, AbilitySetCodec::read).build());
     /** A group of attributes (doc 33 §4.2) — the authored route; the other is {@code AttributeSets.define}. */
     public static final ESAssetKind<AttributeSetDef> ATTRIBUTE_SET = register(ESAssetKind
             .builder(ATTRIBUTE_SET_ID, AttributeSetDef.class)

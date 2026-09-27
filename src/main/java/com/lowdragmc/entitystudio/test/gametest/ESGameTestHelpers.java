@@ -699,6 +699,12 @@ public final class ESGameTestHelpers {
         return inFrontOf(inner, ESAssetKinds.ABILITY, abilities);
     }
 
+    /** {@code inner}, plus ability sets — what an Ability System's set references resolve through. */
+    public static ESAssets withAbilitySets(ESAssets inner,
+            java.util.function.Function<String, com.lowdragmc.entitystudio.core.ability.AbilitySetDef> sets) {
+        return inFrontOf(inner, ESAssetKinds.ABILITY_SET, sets);
+    }
+
     /** {@code inner}, plus gameplay effects — what an {@code Apply Effect} node resolves through. */
     public static ESAssets withEffects(ESAssets inner,
             java.util.function.Function<String, com.lowdragmc.entitystudio.core.effects.EffectDef> effects) {

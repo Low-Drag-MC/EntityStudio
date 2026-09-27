@@ -2,7 +2,9 @@ package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
+import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
+import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
 import com.lowdragmc.entitystudio.core.ability.PredictionKey;
 import com.lowdragmc.entitystudio.core.ability.PredictionKeyDelegates;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
@@ -14,6 +16,7 @@ import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitInputPressTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitInputReleaseTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitNetSyncTask;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.test.gametest.AbilityCopies.Copy;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -24,6 +27,7 @@ import net.minecraft.world.entity.vehicle.Boat;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -104,6 +108,49 @@ public class AbilityInputGameTest {
         assertEq(helper, "the grants on an input are found by it", 2, body.abilitiesWithInputId(3).size());
         assertTrue(helper, "and no input is no input: -1 finds nothing", body.abilitiesWithInputId(-1).isEmpty());
         helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>An ability set grants each row bound to its input</b> — Unreal's {@code UGameplayAbilitySet::GiveAbilities}:
+     * level 1, the row's input, in order; a row naming nothing the library has is skipped rather than failing the
+     * rest; and only the server grants, so a client's copy of the same tree is given nothing.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void anAbilitySetGrantsEachRowOnItsInput(GameTestHelper helper) {
+        AbilityDef def = charge();
+        AbilitySetDef set = AbilitySetDef.of("estest:input_set",
+                new AbilitySetDef.Entry(CHARGE, 3),
+                new AbilitySetDef.Entry("estest:no_such_ability", 3),
+                new AbilitySetDef.Entry(CHARGE, AbilitySpec.NO_INPUT),
+                new AbilitySetDef.Entry(CHARGE, 3));
+        var library = withAbilitySets(clipLibrary(), ref -> set.id().equals(ref) ? set : null);
+
+        AbilitySystemComponent body = new AbilitySystemComponent();
+        body.setAbilitySetRefs(List.of(set.id()));
+        adopt(library, body);
+        assertEq(helper, "every row the library has was granted, and only those", 3, body.abilities().size());
+        assertEq(helper, "the two on input 3 are found by it", 2, body.abilitiesWithInputId(3).size());
+        assertEq(helper, "the row with no input is on none", AbilitySpec.NO_INPUT, body.abilities().get(1).inputId());
+        assertTrue(helper, "each at level 1, as Unreal's set gives them", body.abilities().stream()
+                .allMatch(spec -> spec.level() == 1 && spec.def().id().equals(def.id())));
+
+        body.abilityLocalInputPressed(3);
+        assertEq(helper, "and the input starts what the set bound to it", 2,
+                (int) body.abilitiesWithInputId(3).stream().filter(AbilitySpec::isActive).count());
+        assertTrue(helper, "and not the grant on no input", !body.abilities().get(1).isActive());
+
+        Copy client = new Copy(true);
+        client.setAbilitySetRefs(List.of(set.id()));
+        adopt(library, client);
+        assertTrue(helper, "a client's copy grants nothing — the server's grants reach it", client.abilities().isEmpty());
+        helper.succeed();
+    }
+
+    private static void adopt(com.lowdragmc.entitystudio.runtime.prefab.ESAssets library, AbilitySystemComponent system) {
+        ESObject root = new ESObject();
+        root.addComponent(system);
+        PrefabInstance.in(library).editor(true).adopt(root);
     }
 
     /**

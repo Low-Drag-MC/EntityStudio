@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.ability;
 
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilityNetSettings;
+import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
 import com.lowdragmc.entitystudio.core.ability.AbilitySystemSettings;
@@ -187,13 +188,23 @@ public class AbilitySystemComponent extends ESComponent
     private static final java.util.Random RANDOM = new java.util.Random();
 
     /**
-     * Which abilities this body is granted when it loads — Unreal's {@code DefaultStartingData}
-     * again, and the thing an {@code es_ability_set} will replace when M4 brings one.
+     * Which abilities this body is granted when it loads, with no input — the grants a script, a
+     * trigger or another ability starts. A grant a key starts comes from {@link #abilitySetRefs}.
      */
     @Configurable(name = "es.ability_system.abilities", tips = "es.ability_system.abilities.tips")
     @ConfigList(canReorder = false)
     @ESAssetRef(ESAssetKinds.ABILITY_ID)
     private List<AssetRef> abilityRefs = new ArrayList<>();
+
+    /**
+     * Which ability sets this body is given when it loads — each row a grant bound to its input.
+     * Unreal leaves calling {@code UGameplayAbilitySet::GiveAbilities} to the game's own code; this is
+     * the field a prefab calls it from.
+     */
+    @Configurable(name = "es.ability_system.ability_sets", tips = "es.ability_system.ability_sets.tips")
+    @ConfigList(canReorder = false)
+    @ESAssetRef(ESAssetKinds.ABILITY_SET_ID)
+    private List<AssetRef> abilitySetRefs = new ArrayList<>();
 
     /** Whether {@link VanillaAttributeBridge} has found a body to bridge to yet. */
     private boolean attributeBridgeInstalled;
@@ -759,6 +770,15 @@ public class AbilitySystemComponent extends ESComponent
             }
             grantAbility(ability, 1);
         }
+        for (String ref : isAuthority() ? abilitySetRefs() : List.<String>of()) {
+            AbilitySetDef set = assets().get(ESAssetKinds.ABILITY_SET, ref);
+            if (set == null) {
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-set-ref-" + ref,
+                        "[es] no ability set asset called '%s' — this body was not given it", ref);
+                continue;
+            }
+            giveAbilities(set);
+        }
         // ⚠️ Once, here, and not inside install(): install is retried until the body is in a world,
         // and a listener added per attempt would push the same delta several times per change.
         attributes.addListener((owner, def, oldValue, newValue) ->
@@ -951,6 +971,37 @@ public class AbilitySystemComponent extends ESComponent
 
     public List<String> abilityRefs() {
         return refs(abilityRefs);
+    }
+
+    /** Which ability sets this body will be given when it loads — for a prefab built in code. */
+    public void setAbilitySetRefs(List<String> refs) {
+        abilitySetRefs = wrap(refs);
+    }
+
+    public List<String> abilitySetRefs() {
+        return refs(abilitySetRefs);
+    }
+
+    /**
+     * <b>Every row of the set granted, at level 1 and bound to its input</b> — Unreal's
+     * {@code UGameplayAbilitySet::GiveAbilities} ({@code GameplayAbilitySet.cpp:22-31}). Server only,
+     * as every grant is.
+     *
+     * <p>⚠️ Here rather than on the set, which is where Unreal has it: the set is a plain record in
+     * {@code core} and cannot see this component. A row whose ability the library does not have is
+     * skipped with a warning, where Unreal skips a row with no class silently.
+     */
+    public void giveAbilities(AbilitySetDef set) {
+        for (AbilitySetDef.Entry entry : set.abilities()) {
+            AbilityDef ability = resolveAbility(entry.ability());
+            if (ability == null) {
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-set-row-" + set.id() + "/" + entry.ability(),
+                        "[es] ability set '%s' names an ability '%s' the library does not have — that row "
+                                + "was not granted", set.id(), entry.ability());
+                continue;
+            }
+            grantAbility(ability, 1, entry.inputId());
+        }
     }
 
     /** Which attribute sets this body will be given — same, for a prefab built in code. */

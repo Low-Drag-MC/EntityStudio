@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor;
 
 import com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing;
 import com.lowdragmc.entitystudio.gui.editor.resource.AbilityResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.AbilitySetResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetPickers;
 import com.lowdragmc.entitystudio.gui.editor.resource.AttributeSetResource;
@@ -108,6 +109,7 @@ public class ESPrefabProject implements IProject {
                 CollisionSettingsResource.INSTANCE,
                 EffectResource.INSTANCE,
                 AbilityResource.INSTANCE,
+                AbilitySetResource.INSTANCE,
                 AttributeSetResource.INSTANCE,
                 CalculationResource.INSTANCE,
                 TargetingPresetResource.INSTANCE,
