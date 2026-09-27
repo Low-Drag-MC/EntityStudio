@@ -3195,6 +3195,8 @@
   "kg.node.es_reticle_face_toward_source.in.faceIn2D": "About the up axis only.",
   "es.ability_system.abilities": "Abilities",
   "es.ability_system.abilities.tips": "Which es_ability assets this body is granted when it loads. Granting the same ability twice gives two separate grants, so that a weapon and a trinket granting the same thing can be taken away independently.",
+  "es.ability_system.replication_mode": "Replication Mode",
+  "es.ability_system.replication_mode.tips": "How much of this body's active effects reach clients. Full: every client is sent every effect and works out its tags and modifiers itself. Mixed: the owner's client is sent the effects, the others are only told which tags they give. Minimal: no client is sent the effects, the others are told the tags - for bodies no player owns, since the owner is told nothing. Both sides read it from this prefab.",
   "es.ability_system.incoming_healing_effect": "Incoming Healing Effect",
   "es.ability_system.incoming_healing_effect.tips": "The es_effect every heal on this body is run through once healing is taken over. Minecraft's amount arrives as the 'healing' set-by-caller and whatever the effect writes to es:healing is what the body gets back. Empty means the built-in one, which passes the amount through unchanged.",
   "es.ability_system.incoming_damage_effect": "Incoming Damage Effect",

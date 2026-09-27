@@ -1,11 +1,13 @@
 package com.lowdragmc.entitystudio.runtime.debug;
 
+import com.lowdragmc.entitystudio.core.ability.TagReplicationState;
 import com.lowdragmc.entitystudio.core.attributes.AttributeContainer;
 import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
 import com.lowdragmc.entitystudio.core.attributes.Aggregator;
 import com.lowdragmc.entitystudio.core.debug.AbilityDebugSnapshot;
 import com.lowdragmc.entitystudio.core.effects.ActiveEffect;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import net.minecraft.world.entity.Entity;
@@ -108,20 +110,19 @@ public final class AbilityDebug {
     }
 
     /**
-     * Both layers, each marked.
+     * Every layer, each marked with whether anyone is told about it.
      *
-     * <p>⚠️ The mark is the point. Effects grant into the <b>local</b> layer, which is not
+     * <p>⚠️ The mark is the point. Under Full, effects grant into the <b>local</b> layer, which is not
      * replicated (doc 33 §12), so a tag a client cannot see is the normal case rather than a fault —
      * and a panel that did not say so would look like it was lying.
      */
     private static List<AbilityDebugSnapshot.Tag> tags(AbilitySystemComponent system) {
         List<AbilityDebugSnapshot.Tag> read = new ArrayList<>();
-        for (GameplayTag tag : system.localTagsForDebug().explicitTags()) {
-            read.add(new AbilityDebugSnapshot.Tag(tag.name(), system.localTagsForDebug().count(tag), false));
-        }
-        for (GameplayTag tag : system.replicatedTagsForDebug().explicitTags()) {
-            read.add(new AbilityDebugSnapshot.Tag(tag.name(),
-                    system.replicatedTagsForDebug().count(tag), true));
+        for (TagReplicationState state : TagReplicationState.values()) {
+            GameplayTagCountContainer layer = system.tagsForDebug(state);
+            for (GameplayTag tag : layer.explicitTags()) {
+                read.add(new AbilityDebugSnapshot.Tag(tag.name(), layer.count(tag), state != TagReplicationState.NONE));
+            }
         }
         read.sort((a, b) -> a.name().compareTo(b.name()));
         return read;
