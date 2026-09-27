@@ -175,19 +175,14 @@ public final class ModelImportDialog {
         return provider instanceof FileResourceProvider<?> files ? files.resourceLocation : defaultFolder();
     }
 
-    /** Where separate assets go when nothing says otherwise: the folder the resource panels write to. */
+    /**
+     * Where separate assets go when nothing says otherwise: the library's own folder. By name, not the
+     * first file provider — that is whichever folder was registered first, an example's own included
+     * ({@code ResourceFolders}).
+     */
     public static File defaultFolder() {
-        var instance = ClipResource.INSTANCE.getResourceInstance();
-        for (var byType : List.of(instance.getCustomProviders(), instance.getBuiltinProviders())) {
-            for (var providers : byType.values()) {
-                for (var provider : providers) {
-                    if (provider instanceof FileResourceProvider<?> files) {
-                        return files.resourceLocation;
-                    }
-                }
-            }
-        }
-        return LDLib2.getAssetsDir();
+        var library = com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders.library(ClipResource.INSTANCE);
+        return library != null ? library.resourceLocation : LDLib2.getAssetsDir();
     }
 
     // ------------------------------------------------------------------ the dialog

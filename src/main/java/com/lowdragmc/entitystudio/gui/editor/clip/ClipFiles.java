@@ -13,7 +13,6 @@ import net.minecraft.nbt.NbtIo;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
-import java.util.List;
 
 /**
  * Reading and writing {@code .es_animation.nbt} files — the one place the clip editor touches disk.
@@ -55,19 +54,10 @@ public final class ClipFiles {
         return libraryRoot();
     }
 
+    /** The library's own folder — by name, see {@code ResourceFolders}. */
     @Nullable
     private static IResourceProvider<Clip> writableProvider() {
-        var instance = ClipResource.INSTANCE.getResourceInstance();
-        for (var byType : List.of(instance.getCustomProviders(), instance.getBuiltinProviders())) {
-            for (var providers : byType.values()) {
-                for (var candidate : providers) {
-                    if (candidate instanceof FileResourceProvider<Clip>) {
-                        return candidate;
-                    }
-                }
-            }
-        }
-        return null;
+        return com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders.library(ClipResource.INSTANCE);
     }
 
     /**

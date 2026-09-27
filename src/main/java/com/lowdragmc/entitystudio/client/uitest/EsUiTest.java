@@ -17,7 +17,6 @@ import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.IPoseSource;
-import com.lowdragmc.lowdraglib2.editor.resource.FileResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
@@ -537,21 +536,14 @@ public final class EsUiTest {
         }
     }
 
-    /** The provider that writes into the managed folder — the one a "create asset" flow uses. */
+    /**
+     * The provider on the library's own folder — where a fixture writes. By name, not "the first file
+     * provider": an example that keeps its assets in a folder of its own registers a provider there,
+     * and every fixture after it would have followed ({@code ResourceFolders}).
+     */
     @Nullable
-    @SuppressWarnings("unchecked")
     public static <T> IResourceProvider<T> fileProvider(Resource<T> resource) {
-        var instance = resource.getResourceInstance();
-        for (var byType : List.of(instance.getCustomProviders(), instance.getBuiltinProviders())) {
-            for (var providers : byType.values()) {
-                for (var candidate : providers) {
-                    if (candidate instanceof FileResourceProvider<?>) {
-                        return (IResourceProvider<T>) candidate;
-                    }
-                }
-            }
-        }
-        return null;
+        return com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders.library(resource);
     }
 
     /**

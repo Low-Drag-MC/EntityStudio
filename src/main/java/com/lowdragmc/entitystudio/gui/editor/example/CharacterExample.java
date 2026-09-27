@@ -51,7 +51,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
-import com.lowdragmc.lowdraglib2.editor.resource.FileResourceProvider;
+import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -1347,17 +1347,7 @@ public final class CharacterExample {
     /** The provider that owns the library's source files, so a corrected one can be written back. */
     @Nullable
     private static com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider<SourceModel> sourceFileProvider() {
-        var instance = SourceModelResource.INSTANCE.getResourceInstance();
-        for (var byType : List.of(instance.getCustomProviders(), instance.getBuiltinProviders())) {
-            for (var providers : byType.values()) {
-                for (var candidate : providers) {
-                    if (candidate instanceof com.lowdragmc.lowdraglib2.editor.resource.FileResourceProvider<?>) {
-                        return candidate;
-                    }
-                }
-            }
-        }
-        return null;
+        return ResourceFolders.library(SourceModelResource.INSTANCE);
     }
 
     static SourceModel findSource(String name) {
@@ -1385,25 +1375,30 @@ public final class CharacterExample {
         return writeAsset(BlendSpaceResource.INSTANCE, name, space);
     }
 
+    /** Writes an asset into the library's own folder — see {@link ResourceFolders#library}. */
     public static <T> String writeAsset(Resource<T> resource, String name, T value) {
-        IResourceProvider<T> provider = fileProvider(resource);
+        IResourceProvider<T> provider = ResourceFolders.library(resource);
         if (provider == null) {
-            throw new IllegalStateException("no writable provider for " + resource.getName());
+            throw new IllegalStateException("no library folder for " + resource.getName());
         }
-        IResourcePath path = provider.createSubPath(name);
-        provider.addResource(path, value);
-        return path.getPathWithType();
+        return writeAsset(provider, name, value);
     }
 
     /**
-     * Writes a prefab through EntityStudio's own provider — the one the editor's {@code +} button
-     * uses — rather than the first writable one.
+     * Writes an asset through {@code provider} — a folder of the library's, see {@link ResourceFolders}.
      *
-     * <p>LDLib2's generic file provider does not store a resource at the path that names it: it
-     * writes a small compound holding the real path and follows that on read, which the client
-     * resolves and the server does not. A reference produced that way points at a pointer, and the
-     * failure is "the server cannot read prefabs".
+     * <p>⚠️ A refused write is an error, not a reference: the provider answers false for a path that
+     * is not its own or a value it cannot store, and handing back the path anyway gave a prefab a
+     * reference to a file that was never written.
      */
+    public static <T> String writeAsset(IResourceProvider<T> provider, String name, T value) {
+        IResourcePath path = provider.createSubPath(name);
+        if (!provider.addResource(path, value)) {
+            throw new IllegalStateException("could not write " + name + " into " + provider.getName());
+        }
+        return path.getPathWithType();
+    }
+
     /** Straight to the file the id names — see {@code PrefabLoader}. */
     static ResourceLocation writePrefab(String name, ESObject root) {
         String path = PrefabLoader.nameFrom(name);
@@ -1418,19 +1413,4 @@ public final class CharacterExample {
         return id;
     }
 
-    @Nullable
-    @SuppressWarnings("unchecked")
-    private static <T> IResourceProvider<T> fileProvider(Resource<T> resource) {
-        var instance = resource.getResourceInstance();
-        for (var byType : List.of(instance.getCustomProviders(), instance.getBuiltinProviders())) {
-            for (var providers : byType.values()) {
-                for (var candidate : providers) {
-                    if (candidate instanceof FileResourceProvider<?>) {
-                        return (IResourceProvider<T>) candidate;
-                    }
-                }
-            }
-        }
-        return null;
-    }
 }
