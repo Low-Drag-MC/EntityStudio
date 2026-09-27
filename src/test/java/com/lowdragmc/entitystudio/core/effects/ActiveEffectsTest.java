@@ -396,9 +396,12 @@ class ActiveEffectsTest {
 
     /**
      * ⚠️⚠️ <b>The three states.</b> An ongoing requirement that stops being met <b>inhibits</b> the
-     * effect: its modifiers come out, its clock stops, and it is still there — with its remaining
-     * duration intact — so that meeting the requirement again brings it back rather than restarting
-     * it. Treating this as removal gives a game where a stun resets every buff's timer.
+     * effect: its modifiers come out and it is still there, so that meeting the requirement again brings
+     * it back rather than restarting it. Treating this as removal gives a game where a stun resets every
+     * buff's timer.
+     *
+     * <p>⚠️ Its clock runs on meanwhile — Unreal's duration timer is not touched by inhibition
+     * ({@code GameplayEffect.cpp:4584-4590}). It used to stop here, which Unreal never did.
      */
     @Test
     void anOngoingRequirementInhibitsRatherThanRemoving() {
@@ -423,13 +426,57 @@ class ActiveEffectsTest {
         assertEquals(1, body.effects.list().size(), "⚠️ but it is still THERE");
 
         body.effects.tick(5f);
-        assertEquals(leftBefore, body.effects.list().getFirst().remainingSeconds(), EPS,
-                "⚠️ and its clock did not run while it was dormant");
+        assertEquals(leftBefore - 6f, body.effects.list().getFirst().remainingSeconds(), EPS,
+                "⚠️ and its clock ran on while it was dormant");
 
         body.tags.remove(STUNNED);
         body.effects.tick(0.1f);
         assertFalse(body.effects.list().getFirst().isInhibited());
         assertEquals(4f, body.attributes.current(AttributeSets.ARMOR), EPS, "back, not reapplied");
+
+        body.tags.add(STUNNED);
+        body.effects.tick(2f);
+        assertTrue(body.effects.list().isEmpty(), "⚠️ and it can run out while dormant");
+        assertEquals(0f, body.attributes.current(AttributeSets.ARMOR), EPS);
+    }
+
+    /**
+     * <b>A dormant periodic effect's clock runs on and its ticks do nothing</b> — Unreal's
+     * {@code InternalExecutePeriodicGameplayEffect} ({@code GameplayEffect.cpp:4765}); on waking,
+     * {@link PeriodInhibitionPolicy} says whether the rhythm starts over ({@code :4641-4656}).
+     */
+    @Test
+    void aDormantPeriodicEffectKeepsItsRhythmOrStartsOverAsItSays() {
+        for (PeriodInhibitionPolicy policy : PeriodInhibitionPolicy.values()) {
+            Body body = new Body();
+            EffectDef poison = EffectDef.builder("es:poison").infinite().every(1f, false)
+                    .periodInhibitionPolicy(policy)
+                    .component(new EffectComponents.TargetTagRequirements(
+                            new GameplayTagRequirements(),
+                            new GameplayTagRequirements(GameplayTagContainer.EMPTY,
+                                    GameplayTagContainer.parse(CURED.name()), GameplayTagQuery.EMPTY),
+                            GameplayTagQuery.EMPTY))
+                    .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)).build();
+            body.effects.apply(EffectSpec.of(poison), 0);
+            body.effects.tick(0.5f);
+
+            body.tags.add(CURED);
+            body.effects.tick(2f);
+            assertEquals(20f, body.health(), EPS, policy + ": a dormant poison bites nobody");
+            assertEquals(0.5f, body.effects.list().getFirst().untilNextTick(), EPS,
+                    policy + ": ⚠️ but its clock ran through the two ticks it skipped");
+
+            body.tags.remove(CURED);
+            body.effects.tick(0.25f);
+            float expected = policy == PeriodInhibitionPolicy.EXECUTE_AND_RESET_PERIOD ? 19f : 20f;
+            assertEquals(expected, body.health(), EPS, policy + ": only one kind bites as it wakes");
+            body.effects.tick(0.3f);
+            expected = policy == PeriodInhibitionPolicy.NEVER_RESET ? 19f : expected;
+            assertEquals(expected, body.health(), EPS, policy + ": the old rhythm is due by now");
+            body.effects.tick(0.75f);
+            expected = policy == PeriodInhibitionPolicy.NEVER_RESET ? 19f : expected - 1f;
+            assertEquals(expected, body.health(), EPS, policy + ": a fresh one, a period after waking");
+        }
     }
 
     /**

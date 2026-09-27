@@ -939,6 +939,8 @@
   "es.effect.period.tips": "How often a lasting effect executes. 0 means it never does - it just holds its modifiers. A damage-over-time is a lasting effect with a period; a strength buff is one without.",
   "es.effect.execute_on_application": "Execute On Application",
   "es.effect.execute_on_application.tips": "Whether a periodic effect fires once immediately instead of waiting out its first period. A poison that does nothing for its first second feels broken.",
+  "es.effect.period_inhibition_policy": "Period Inhibition Policy",
+  "es.effect.period_inhibition_policy.tips": "What a periodic effect's clock does when it stops being inhibited. While inhibited the clock keeps running and its ticks do nothing. NEVER_RESET: the ticks carry on on their old rhythm. RESET_PERIOD: the next tick is a whole period after it wakes. EXECUTE_AND_RESET_PERIOD: it ticks as it wakes, then a whole period later.",
   "es.effect.magnitude_type": "Magnitude From",
   "es.effect.magnitude_type.tips": "Where this line's number comes from. Scalable Float is a constant. Attribute Based reads somebody's stat: coefficient x (Pre Add + attribute) + Post Add. Set By Caller is filled in by whoever applies the effect, by name - that is what makes one Damage effect serve every attack. Custom runs registered code.",
   "es.effect.capture": "Attribute Capture",

@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.effects.ExecutionDef;
 import com.lowdragmc.entitystudio.core.effects.MagnitudeType;
+import com.lowdragmc.entitystudio.core.effects.PeriodInhibitionPolicy;
 import com.lowdragmc.entitystudio.core.effects.ScopedModifier;
 import com.lowdragmc.entitystudio.core.effects.Stacking;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
@@ -59,6 +60,9 @@ public final class EffectCodec {
             tag.put("period", writeMagnitude(effect.period()));
             if (effect.executeOnApplication()) {
                 tag.putBoolean("executeOnApplication", true);
+            }
+            if (effect.periodInhibitionPolicy() != PeriodInhibitionPolicy.NEVER_RESET) {
+                tag.putString("periodInhibitionPolicy", effect.periodInhibitionPolicy().name());
             }
         }
         if (!effect.modifiers().isEmpty()) {
@@ -118,7 +122,8 @@ public final class EffectCodec {
             builder.duration(duration);
         }
         if (tag.contains("period")) {
-            builder.every(0f, tag.getBoolean("executeOnApplication"));
+            builder.every(readMagnitude(tag.getCompound("period")), tag.getBoolean("executeOnApplication"));
+            builder.periodInhibitionPolicy(PeriodInhibitionPolicy.byName(tag.getString("periodInhibitionPolicy")));
         }
 
         List<EffectModifier> modifiers = new ArrayList<>();
@@ -151,19 +156,7 @@ public final class EffectCodec {
             builder.factorInStackCount(!stacking.contains("factorInStackCount")
                     || stacking.getBoolean("factorInStackCount"));
         }
-        EffectDef built = builder.build();
-        // ⚠️ The period's magnitude is set after the builder, because `every` takes a float and the
-        // authored form is a full magnitude — a period that scales with level is a legal thing to want
-        if (tag.contains("period")) {
-            built = new EffectDef(built.id(), built.duration(), built.durationMagnitude(),
-                    readMagnitude(tag.getCompound("period")), built.executeOnApplication(),
-                    built.modifiers(), built.executions(), built.components(),
-                    built.stacking(), built.stackLimit(),
-                    built.stackDuration(), built.stackPeriod(), built.stackExpiration(),
-                    built.overflowEffects(), built.denyOverflowApplication(),
-                    built.factorInStackCount());
-        }
-        return built;
+        return builder.build();
     }
 
     // ---- a modifier -------------------------------------------------------------------------

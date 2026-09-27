@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.core.effects.EffectDuration;
 import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.effects.MagnitudeType;
+import com.lowdragmc.entitystudio.core.effects.PeriodInhibitionPolicy;
 import com.lowdragmc.entitystudio.core.effects.Stacking;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AttributeConfigurator;
@@ -113,6 +114,7 @@ public class EffectDocument implements IConfigurable {
     private float durationSeconds = 5f;
     private float period;
     private boolean executeOnApplication = true;
+    private PeriodInhibitionPolicy periodInhibitionPolicy = PeriodInhibitionPolicy.NEVER_RESET;
     private final List<Row> rows = new ArrayList<>();
     private final List<EffectComponentRow> componentRows = new ArrayList<>();
     /**
@@ -138,6 +140,7 @@ public class EffectDocument implements IConfigurable {
         document.durationSeconds = def.durationMagnitude().value();
         document.period = def.period().value();
         document.executeOnApplication = def.executeOnApplication();
+        document.periodInhibitionPolicy = def.periodInhibitionPolicy();
         for (EffectModifier modifier : def.modifiers()) {
             document.rows.add(new Row(modifier));
         }
@@ -214,7 +217,7 @@ public class EffectDocument implements IConfigurable {
             builder.lasting(durationSeconds);
         }
         if (period > 0f) {
-            builder.every(period, executeOnApplication);
+            builder.every(period, executeOnApplication).periodInhibitionPolicy(periodInhibitionPolicy);
         }
         for (EffectComponentRow row : componentRows) {
             EffectComponent component = row.toComponent();
@@ -269,6 +272,11 @@ public class EffectDocument implements IConfigurable {
         timing.addConfigurators(tipped("es.effect.execute_on_application.tips",
                 new BooleanConfigurator("es.effect.execute_on_application",
                         () -> executeOnApplication, value -> executeOnApplication = value, true, true)));
+        timing.addConfigurators(tipped("es.effect.period_inhibition_policy.tips",
+                new SelectorConfigurator<>("es.effect.period_inhibition_policy",
+                        () -> periodInhibitionPolicy, value -> periodInhibitionPolicy = value,
+                        PeriodInhibitionPolicy.NEVER_RESET, true,
+                        List.of(PeriodInhibitionPolicy.values()), PeriodInhibitionPolicy::name)));
         father.addConfigurators(timing);
 
         ArrayConfiguratorGroup<Row> lines = tipped("es.effect.modifiers.tips",

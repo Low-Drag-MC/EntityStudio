@@ -10,10 +10,12 @@ import com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectExecutionRow;
 import com.lowdragmc.entitystudio.gui.editor.configurator.CalculationConfigurator;
 import com.lowdragmc.entitystudio.core.effects.DamageExecution;
+import com.lowdragmc.entitystudio.core.effects.PeriodInhibitionPolicy;
 import com.lowdragmc.entitystudio.core.effects.VanillaArmorExecution;
 import com.lowdragmc.entitystudio.gui.editor.input.InputAssetEditorView;
 import com.lowdragmc.entitystudio.gui.editor.resource.AttributeSetResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.EffectResource;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -191,6 +193,18 @@ public class EffectEditorScenario implements UIScenario {
             return executions.size() == 1 && DamageExecution.ID.equals(executions.getFirst().calculation());
         });
         s.screenshot("50_execution_added");
+
+        // ---- Unreal's PeriodicInhibitionPolicy, next to the period it is about ----
+        s.check("the timing group offers the period inhibition policy", ctx -> policyRow(ctx) != null);
+        s.step("choose Reset Period in it", ctx ->
+                policyRow(ctx).selector.setValue(PeriodInhibitionPolicy.RESET_PERIOD, true));
+        s.step("and give the effect a period", ctx -> document(ctx).setPeriod(1f));
+        s.settleMs(200);
+        s.check("the effect it builds carries the policy", ctx -> {
+            var policy = document(ctx).toDef("estest:scenario").periodInhibitionPolicy();
+            ctx.log("period inhibition policy built: " + policy);
+            return policy == PeriodInhibitionPolicy.RESET_PERIOD;
+        });
 
         // ⚠️⚠️⚠️ <b>The tips are SHOWN.</b> Seventy-two tip texts for this layer were already sitting
         // in en_us.json and not one of them was ever displayed — {@code setTips} was never called on
@@ -382,6 +396,24 @@ public class EffectEditorScenario implements UIScenario {
         List<Menu<?, ?>> found = new ArrayList<>();
         collect(EsUiTest.editor(ctx).getModularUI().ui.rootElement, Menu.class, found);
         return found;
+    }
+
+    /** The period inhibition policy's row — the one selector whose value is a policy. */
+    @Nullable
+    @SuppressWarnings("unchecked")
+    private static SelectorConfigurator<PeriodInhibitionPolicy> policyRow(TestContext ctx) {
+        UIElement root = view(ctx);
+        if (root == null) {
+            return null;
+        }
+        List<SelectorConfigurator<?>> found = new ArrayList<>();
+        collect(root, SelectorConfigurator.class, found);
+        for (SelectorConfigurator<?> row : found) {
+            if (row.getValue() instanceof PeriodInhibitionPolicy) {
+                return (SelectorConfigurator<PeriodInhibitionPolicy>) row;
+            }
+        }
+        return null;
     }
 
     @Nullable

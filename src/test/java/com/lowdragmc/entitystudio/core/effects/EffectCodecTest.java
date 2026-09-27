@@ -86,6 +86,20 @@ class EffectCodecTest {
                 "⚠️ an older file keeps scaling by the stack count, which is what it did");
     }
 
+    /** The period inhibition policy survives a save, and an older file reads as Unreal's default. */
+    @Test
+    void thePeriodInhibitionPolicySurvivesAndDefaultsToNeverReset() {
+        EffectDef poison = EffectDef.builder("es:poison").lasting(9f).every(1f, false)
+                .periodInhibitionPolicy(PeriodInhibitionPolicy.EXECUTE_AND_RESET_PERIOD)
+                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)).build();
+
+        CompoundTag tag = EffectCodec.write(poison);
+        assertEquals(poison, EffectCodec.read("es:poison", tag));
+
+        tag.remove("periodInhibitionPolicy");
+        assertEquals(PeriodInhibitionPolicy.NEVER_RESET, EffectCodec.read("es:poison", tag).periodInhibitionPolicy());
+    }
+
     /** An effect with no executions must not grow an empty list in its file. */
     @Test
     void anEffectWithoutExecutionsWritesNothingAboutThem() {

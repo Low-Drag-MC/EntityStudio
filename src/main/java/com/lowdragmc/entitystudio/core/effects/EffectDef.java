@@ -46,6 +46,8 @@ import java.util.Locale;
  * @param executeOnApplication ⚠️ whether a periodic effect fires once <b>immediately</b>. Unreal's
  *                          {@code bExecutePeriodicEffectOnApplication}: a damage-over-time that does
  *                          nothing for its first second feels broken, and one that does feels right
+ * @param periodInhibitionPolicy what a periodic effect's clock does when it stops being inhibited — Unreal's
+ *                          {@code PeriodicInhibitionPolicy}
  * @param modifiers         what it does to attributes
  * @param executions        ⚠️ the calculations it runs <b>after</b> the modifiers — the shape for
  *                          anything that reads several attributes and writes one answer. See
@@ -68,6 +70,7 @@ import java.util.Locale;
  */
 public record EffectDef(String id, EffectDuration duration, EffectMagnitude durationMagnitude,
                         EffectMagnitude period, boolean executeOnApplication,
+                        PeriodInhibitionPolicy periodInhibitionPolicy,
                         List<EffectModifier> modifiers, List<ExecutionDef> executions,
                         List<EffectComponent> components,
                         Stacking.Type stacking, int stackLimit,
@@ -96,6 +99,8 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
         duration = duration == null ? EffectDuration.INSTANT : duration;
         durationMagnitude = durationMagnitude == null ? EffectMagnitude.ZERO : durationMagnitude;
         period = period == null ? EffectMagnitude.ZERO : period;
+        periodInhibitionPolicy = periodInhibitionPolicy == null
+                ? PeriodInhibitionPolicy.NEVER_RESET : periodInhibitionPolicy;
         stacking = stacking == null ? Stacking.Type.NONE : stacking;
         stackDuration = stackDuration == null
                 ? Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION : stackDuration;
@@ -178,6 +183,7 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
         private EffectMagnitude durationMagnitude = EffectMagnitude.ZERO;
         private EffectMagnitude period = EffectMagnitude.ZERO;
         private boolean executeOnApplication;
+        private PeriodInhibitionPolicy periodInhibitionPolicy = PeriodInhibitionPolicy.NEVER_RESET;
         private List<EffectModifier> modifiers = new ArrayList<>();
         private final List<ExecutionDef> executions = new ArrayList<>();
         private final List<EffectComponent> components = new ArrayList<>();
@@ -235,6 +241,12 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
         public Builder every(EffectMagnitude magnitude, boolean now) {
             this.period = magnitude == null ? EffectMagnitude.ZERO : magnitude;
             this.executeOnApplication = now;
+            return this;
+        }
+
+        /** Unreal's {@code PeriodicInhibitionPolicy} — see {@link PeriodInhibitionPolicy}. */
+        public Builder periodInhibitionPolicy(PeriodInhibitionPolicy value) {
+            this.periodInhibitionPolicy = value;
             return this;
         }
 
@@ -305,7 +317,8 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
 
         public EffectDef build() {
             return new EffectDef(id, duration, durationMagnitude, period, executeOnApplication,
-                    modifiers, executions, components, stacking, stackLimit, stackDuration, stackPeriod,
+                    periodInhibitionPolicy, modifiers, executions, components, stacking, stackLimit,
+                    stackDuration, stackPeriod,
                     stackExpiration, overflowEffects, denyOverflowApplication, factorInStackCount);
         }
     }

@@ -358,48 +358,27 @@ public final class ActiveEffects {
                 changed |= remove(effect.handle());
                 continue;
             }
+            boolean woke = false;
             if (requirements != null) {
                 boolean shouldBeInhibited = !requirements.ongoingMet(target);
                 if (shouldBeInhibited != effect.isInhibited()) {
                     setInhibited(effect, shouldBeInhibited);
+                    woke = !shouldBeInhibited;
                     changed = true;
                 }
             }
-            if (effect.isInhibited()) {
-                continue;   // dormant: no ticks, no clock
-            }
+            // ⚠️ An inhibited effect's clocks run on, as Unreal's timers do — inhibition touches neither
+            // (GameplayEffect.cpp:4584-4590, 4765). It keeps its place, not its time: a ten-second buff
+            // stunned for four has six left.
 
             // ⚠️ Before the periodic clock, because a live capture feeds a lasting modifier and a
             // periodic effect has none — see refreshLiveModifiers for why this is here at all.
-            if (def.readsLiveAttributes()) {
+            if (!effect.isInhibited() && def.readsLiveAttributes()) {
                 changed |= refreshLiveModifiers(effect);
             }
 
-            if (def.isPeriodic()) {
-                float period = effect.spec().periodSeconds(target.attributes());
-                // ⚠️⚠️⚠️ Said, and skipped — it used to be clamped to a millisecond, which turns
-                // "the period evaluated to nothing" into about a thousand executions a second on a
-                // body that was meant to be bitten once. A period only known at runtime (set by the
-                // caller, read off an attribute) is exactly where that happens: an ability that
-                // forgets one set-by-caller is an ordinary mistake, and the layer has to name it
-                // rather than melt.
-                if (period <= 0f) {
-                    com.lowdragmc.entitystudio.core.util.WarnOnce.warn("period-zero-" + def.id(),
-                            "[es] '%s' declares a period that evaluated to %s, so it cannot tick — "
-                                    + "set it, or make the effect a plain lasting one", def.id(), period);
-                    continue;
-                }
-                effect.setUntilNextTick(effect.untilNextTick() - seconds);
-                // ⚠️ A while rather than an if: a long frame must not silently swallow ticks, which
-                // is what turns a damage-over-time into "less damage when the server is busy"
-                while (effect.untilNextTick() <= 0f) {
-                    execute(effect.spec(), effect.stacks());
-                    for (EffectComponent component : def.components()) {
-                        component.onExecuted(target, effect.spec());
-                    }
-                    effect.setUntilNextTick(effect.untilNextTick() + period);
-                    changed = true;
-                }
+            if (def.isPeriodic() && tickPeriod(effect, seconds, woke)) {
+                changed = true;
             }
 
             if (def.duration() == EffectDuration.HAS_DURATION) {
@@ -411,6 +390,57 @@ public final class ActiveEffects {
             }
         }
         return changed;
+    }
+
+    /**
+     * The periodic clock. It runs while the effect is inhibited and skips the ticks that fall due, as Unreal's
+     * period timer does ({@code InternalExecutePeriodicGameplayEffect}, {@code GameplayEffect.cpp:4765}); on waking,
+     * the effect's {@link PeriodInhibitionPolicy} says whether it starts over ({@code :4641-4656}).
+     *
+     * @return whether it executed
+     */
+    private boolean tickPeriod(ActiveEffect effect, float seconds, boolean woke) {
+        EffectDef def = effect.def();
+        float period = effect.spec().periodSeconds(target.attributes());
+        // ⚠️⚠️⚠️ Said, and skipped — it used to be clamped to a millisecond, which turns
+        // "the period evaluated to nothing" into about a thousand executions a second on a
+        // body that was meant to be bitten once. A period only known at runtime (set by the
+        // caller, read off an attribute) is exactly where that happens: an ability that
+        // forgets one set-by-caller is an ordinary mistake, and the layer has to name it
+        // rather than melt.
+        if (period <= 0f) {
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("period-zero-" + def.id(),
+                    "[es] '%s' declares a period that evaluated to %s, so it cannot tick — "
+                            + "set it, or make the effect a plain lasting one", def.id(), period);
+            return false;
+        }
+        if (woke && def.periodInhibitionPolicy() != PeriodInhibitionPolicy.NEVER_RESET) {
+            boolean now = def.periodInhibitionPolicy() == PeriodInhibitionPolicy.EXECUTE_AND_RESET_PERIOD;
+            if (now) {
+                executePeriod(effect);
+            }
+            effect.setUntilNextTick(period);
+            return now;
+        }
+        boolean executed = false;
+        effect.setUntilNextTick(effect.untilNextTick() - seconds);
+        // ⚠️ A while rather than an if: a long frame must not silently swallow ticks, which
+        // is what turns a damage-over-time into "less damage when the server is busy"
+        while (effect.untilNextTick() <= 0f) {
+            if (!effect.isInhibited()) {
+                executePeriod(effect);
+                executed = true;
+            }
+            effect.setUntilNextTick(effect.untilNextTick() + period);
+        }
+        return executed;
+    }
+
+    private void executePeriod(ActiveEffect effect) {
+        execute(effect.spec(), effect.stacks());
+        for (EffectComponent component : effect.def().components()) {
+            component.onExecuted(target, effect.spec());
+        }
     }
 
     /** What happens when a lasting effect's clock runs out. */
@@ -425,8 +455,11 @@ public final class ActiveEffects {
             case REMOVE_SINGLE_STACK_AND_REFRESH_DURATION -> {
                 effect.setStacks(effect.stacks() - 1);
                 effect.setRemainingSeconds(effect.spec().durationSeconds(target.attributes()));
-                removeModifiers(effect);
-                addModifiers(effect);
+                // an inhibited effect's clock runs out too, and has nothing installed to re-scale
+                if (!effect.isInhibited()) {
+                    removeModifiers(effect);
+                    addModifiers(effect);
+                }
             }
             case REFRESH_DURATION ->
                     effect.setRemainingSeconds(effect.spec().durationSeconds(target.attributes()));
