@@ -33,6 +33,11 @@ import org.joml.Vector3f;
  *
  * <p>So: compute once, at the first seam of the setup, and let the other three read.
  *
+ * <p>⚠️ {@code FollowCameraComponent.desiredView} is the same composition all in one place, without
+ * the lag and without the sweep — what the editor draws and previews. {@code es_camera} checks it
+ * against the camera this produces, so a change here that is not made there shows up as the editor
+ * drawing a camera the game does not have.
+ *
  * <h2>⚠️ How "is this still current" is answered</h2>
  *
  * <p>By identity with the {@link Camera} it was computed for. Every setup of the main camera either

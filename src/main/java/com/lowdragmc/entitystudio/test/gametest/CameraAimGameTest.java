@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.camera.CameraView;
 import com.lowdragmc.entitystudio.runtime.camera.FollowCameraComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -162,6 +163,149 @@ public final class CameraAimGameTest {
         float turned = Math.abs(net.minecraft.util.Mth.wrapDegrees(facingEast - facingNorth));
         assertEq(helper, "the camera turned with the body (" + facingNorth + " -> " + facingEast + ")",
                 90f, turned, 0.5f);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️ <b>An unrotated fixed camera looks where the body looks</b>, not back at its face.
+     *
+     * <p>The lens looks down its object's −Z, the way the rig faces and the way the gizmo draws its
+     * nose. It used to read +Z, which the tests above could not see — every one of them compares two
+     * answers or checks an axis that stays level — while in the game it put a fixed camera in front
+     * of the body, looking at it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anUnrotatedFixedCameraLooksWhereTheBodyLooks(GameTestHelper helper) {
+        FollowCameraComponent camera = mounted(helper, 0f);
+        camera.followViewRotation = false;
+
+        Vector3f aimed = camera.aimedRotation(VIEW_YAW, VIEW_PITCH, 1f, new Vector3f());
+
+        assertEq(helper, "the body's yaw, which is 0, not its back (" + aimed.x + ")",
+                0f, net.minecraft.util.Mth.wrapDegrees(aimed.x), 0.01f);
+        assertEq(helper, "and level", 0f, aimed.y, 0.01f);
+        helper.succeed();
+    }
+
+    // ---- what the editor draws: a body standing still, in the prefab's own space ----
+
+    /** The camera as the editor has it: in a tree that rides nothing. */
+    private static FollowCameraComponent resting(GameTestHelper helper, ESObject root) {
+        var instance = PrefabInstance.in(ESGameTestHelpers.oneTree(root))
+                .instantiate(ResourceLocation.parse("estest:camera_rest"));
+        assertTrue(helper, "the tree was built", instance != null);
+        // ⚠️ From the instance, for the reason mounted() gives
+        FollowCameraComponent camera = instance.root().getComponentInChildren(FollowCameraComponent.class);
+        assertTrue(helper, "the instantiated tree carries the camera", camera != null);
+        return camera;
+    }
+
+    private static void assertNear(GameTestHelper helper, String label, Vector3f expected, Vector3f actual) {
+        assertTrue(helper, label + ": expected " + expected + ", got " + actual,
+                expected.distance(actual) < 1e-3f);
+    }
+
+    /**
+     * ⭐⭐ <b>Behind the head, looking the way the rig faces.</b> The pivot is the eyes — a player's,
+     * for a prefab with no body shape — and the lens is the arm's length behind it. A prefab faces −Z,
+     * so behind is +Z.
+     *
+     * <p>This is the picture the gizmo used to get wrong: it drew the camera at the object, at the
+     * feet, pointing where the arm starts.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theEditorPutsTheCameraBehindTheHead(GameTestHelper helper) {
+        ESObject root = new ESObject("CameraRig");
+        FollowCameraComponent authored = new FollowCameraComponent();
+        authored.distance = 4f;
+        root.addComponent(authored);
+
+        CameraView view = resting(helper, root).restingView(true, new CameraView());
+
+        float eyes = net.minecraft.world.entity.player.Player.DEFAULT_EYE_HEIGHT;
+        assertNear(helper, "the arm starts at the eyes", new Vector3f(0f, eyes, 0f), view.pivot);
+        assertNear(helper, "and the lens is four blocks behind them", new Vector3f(0f, eyes, 4f), view.position);
+        assertNear(helper, "looking the way the rig faces", new Vector3f(0f, 0f, -1f), view.forward(new Vector3f()));
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ The object moves the pivot <b>from the eyes</b> — an identity transform is vanilla's camera
+     * — and the shoulder offsets slide the lens across the picture: right is the rig's right, +X.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theObjectAndTheShoulderOffsetsMoveTheRestingCamera(GameTestHelper helper) {
+        ESObject root = new ESObject("CameraRig");
+        ESObject carrier = new ESObject("Camera");
+        carrier.transform().localPosition(new Vector3f(1f, 0.5f, 0f));
+        FollowCameraComponent authored = new FollowCameraComponent();
+        authored.distance = 4f;
+        authored.sideOffset = 1f;
+        authored.heightOffset = 0.5f;
+        carrier.addComponent(authored);
+        root.addChild(carrier);
+
+        CameraView view = resting(helper, root).restingView(true, new CameraView());
+
+        float eyes = net.minecraft.world.entity.player.Player.DEFAULT_EYE_HEIGHT;
+        assertNear(helper, "the pivot is the object's offset from the eyes",
+                new Vector3f(1f, eyes + 0.5f, 0f), view.pivot);
+        assertNear(helper, "and the lens is across, up and back from it",
+                new Vector3f(2f, eyes + 1f, 4f), view.position);
+        // ⚠️ and in first person there is no arm to slide along
+        CameraView inside = resting(helper, root).restingView(false, new CameraView());
+        assertNear(helper, "first person sits on the pivot", inside.pivot, inside.position);
+        helper.succeed();
+    }
+
+    /** A prefab that shapes its body says where the eyes are, as it does in the game (doc 28). */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theBodyShapeSaysWhereTheEyesAre(GameTestHelper helper) {
+        ESObject root = new ESObject("TallRig");
+        root.addComponent(new com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent()
+                .set(com.lowdragmc.entitystudio.core.movement.Stance.STANDING, 0.8f, 2.8f, 2.5f));
+        root.addComponent(new FollowCameraComponent());
+
+        CameraView view = resting(helper, root).restingView(true, new CameraView());
+
+        assertEq(helper, "the eyes are the body shape's", 2.5f, view.pivot.y, 1e-4f);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ A fixed camera at rest looks down its object's −Z, and the resting pitch obeys the limits:
+     * a camera that may only look down 30..60 does not rest level.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theRestingCameraPointsWhereTheGameWouldPointIt(GameTestHelper helper) {
+        ESObject root = new ESObject("CameraRig");
+        ESObject carrier = new ESObject("Camera");
+        Quaternionf turned = com.lowdragmc.entitystudio.core.movement.Orientation.toQuaternion(
+                70f, 20f, 0f, new Quaternionf());
+        carrier.transform().localRotation(turned);
+        FollowCameraComponent fixed = new FollowCameraComponent();
+        fixed.followViewRotation = false;
+        carrier.addComponent(fixed);
+        root.addChild(carrier);
+
+        CameraView view = resting(helper, root).restingView(true, new CameraView());
+        assertNear(helper, "a fixed camera looks down its object's -Z",
+                turned.transform(new Vector3f(0f, 0f, -1f)), view.forward(new Vector3f()));
+
+        ESObject limitedRoot = new ESObject("TopDown");
+        FollowCameraComponent limited = new FollowCameraComponent();
+        limited.pitchMin = 30f;
+        limited.pitchMax = 60f;
+        limitedRoot.addComponent(limited);
+        Vector3f forward = resting(helper, limitedRoot).restingView(true, new CameraView())
+                .forward(new Vector3f());
+        assertEq(helper, "the view rests as low as the limits allow, 30 degrees down",
+                (float) -Math.sin(Math.toRadians(30f)), forward.y, 1e-4f);
         helper.succeed();
     }
 }

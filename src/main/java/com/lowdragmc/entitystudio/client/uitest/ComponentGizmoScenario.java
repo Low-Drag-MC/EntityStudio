@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.gui.editor.prefab.ComponentGizmos;
 import com.lowdragmc.entitystudio.gui.editor.prefab.FollowCameraGizmo;
+import com.lowdragmc.entitystudio.runtime.camera.CameraView;
 import com.lowdragmc.entitystudio.runtime.camera.FollowCameraComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
@@ -132,7 +133,7 @@ public class ComponentGizmoScenario implements UIScenario {
             // the very same path: the proxy, not the registry.
             g.settleMs(300).check("while Show All is off, a ray at it consumes nothing", ctx -> {
                 ESObject target = ctx.get(WITH_CAMERA);
-                var at = target.transform().localPosition();
+                var at = lens(target);
                 Ray ray = new Ray(new Vector3f(at.x, at.y + 8f, at.z),
                         new Vector3f(at.x, at.y - 8f, at.z));
                 var proxy = EsUiTest.editor(ctx).sceneView.adapter.proxyFor(target);
@@ -141,10 +142,12 @@ public class ComponentGizmoScenario implements UIScenario {
             });
             g.step("ask for every camera, the way the Gizmos menu does", ctx ->
                     ComponentGizmos.setShowAll(FollowCameraGizmo.KIND, true));
-            g.settleMs(300).check("a ray at the camera's pivot selects the camera's object", ctx -> {
+            g.settleMs(300).check("a ray at the camera's lens selects the camera's object", ctx -> {
                 ESObject target = ctx.get(WITH_CAMERA);
-                var at = target.transform().localPosition();
-                // straight down onto the pivot, from well above it
+                // ⚠️ the lens, where the gizmo is drawn — an arm's length behind the eyes the object
+                // offsets, not the object itself (CameraPreviewScenario checks the object misses)
+                var at = lens(target);
+                // straight down onto the lens, from well above it
                 Ray ray = new Ray(new Vector3f(at.x, at.y + 8f, at.z),
                         new Vector3f(at.x, at.y - 8f, at.z));
                 var proxy = EsUiTest.editor(ctx).sceneView.adapter.proxyFor(target);
@@ -169,5 +172,11 @@ public class ComponentGizmoScenario implements UIScenario {
             ComponentGizmos.setShowAll(FollowCameraGizmo.KIND, false);
             ctx.mc().setScreen(null);
         });
+    }
+
+    /** Where the camera on {@code object} is drawn, in the scene. */
+    private static Vector3f lens(ESObject object) {
+        return object.getComponent(FollowCameraComponent.class)
+                .restingView(true, new CameraView()).position;
     }
 }

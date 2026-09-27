@@ -56,6 +56,16 @@ public final class EditorPrefs {
         save();
     }
 
+    public static float number(String key, float fallback) {
+        CompoundTag tag = tag();
+        return tag.contains(key) ? tag.getFloat(key) : fallback;
+    }
+
+    public static void setNumber(String key, float value) {
+        tag().putFloat(key, value);
+        save();
+    }
+
     private static CompoundTag tag() {
         if (loaded == null) {
             loaded = read();

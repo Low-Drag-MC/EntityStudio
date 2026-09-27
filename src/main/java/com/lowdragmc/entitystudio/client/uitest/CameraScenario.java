@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.camera.ESCameraDriver;
 import com.lowdragmc.entitystudio.client.runtime.ESViewMetrics;
+import com.lowdragmc.entitystudio.runtime.camera.CameraView;
 import com.lowdragmc.entitystudio.runtime.camera.FollowCameraComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -49,6 +50,7 @@ public class CameraScenario implements UIScenario {
     private static final String PIVOT_PREFAB = "es.camera_pivot_prefab";
     private static final String ZERO_PREFAB = "es.camera_zero_prefab";
     private static final String TRAIL_PREFAB = "es.camera_trail_prefab";
+    private static final String EDITOR_PREFAB = "es.camera_editor_prefab";
     private static final String BASE_MULTIPLE = "es.camera_base_multiple";
     private static final String CENTRED_POS = "es.camera_centred_pos";
     private static final String CUTSCENE_ENTITY = "es.camera_cutscene_entity";
@@ -86,6 +88,10 @@ public class CameraScenario implements UIScenario {
 
     /** How far the lagging camera's pivot is shoved. ⚠️ Under the 16 that counts as a teleport. */
     private static final float TRAIL = 5f;
+
+    /** Where the player looks while the editor's picture is compared with the game's: off every axis. */
+    private static final float EDITOR_YAW = 30f;
+    private static final float EDITOR_PITCH = -12f;
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -137,6 +143,16 @@ public class CameraScenario implements UIScenario {
                     c -> {
                         c.distance = 0f;
                         c.positionLagSpeed = 1f;
+                    }));
+            // ⚠️ Everything the editor's picture is made of, all at once and none of it zero: an
+            // object offset on all three axes, an arm, both shoulder offsets and a roll. A check that
+            // left any of them at its default would pass for a picture that ignored it.
+            ctx.put(EDITOR_PREFAB, EsFixtures.createCameraPrefab("CamEditor",
+                    new Vector3f(0.6f, 0.4f, -0.3f), c -> {
+                        c.distance = 3f;
+                        c.sideOffset = 0.7f;
+                        c.heightOffset = 0.35f;
+                        c.roll = 8f;
                     }));
         }).step("close the editor", ctx -> ctx.mc().setScreen(null));
 
@@ -465,6 +481,60 @@ public class CameraScenario implements UIScenario {
                         && Math.abs(Math.abs(sideAfter) - PIVOT) < 0.15;
             });
             g.screenshot("99b_camera_pivot");
+        });
+
+        // ⭐⭐⭐ The editor draws this camera, and looks through it, with
+        // FollowCameraComponent.desiredView: one function standing in for everything the game does
+        // across ViewPoint, CameraMixin and Camera.setup. This is where the two are held together —
+        // the gizmo used to disagree with the game about the camera's height, its distance, its
+        // shoulder and, for a fixed camera, which way it faced, and every check above passed.
+        //
+        // ⚠️ Head turned away from north and tilted, so the aim is not an axis-aligned special case;
+        // head and body together, because the pivot follows the body and the aim the view.
+        s.group("the editor's picture of the camera is the camera the game draws", g -> {
+            unmount(g);
+            mount(g, EDITOR_PREFAB);
+            // ⚠️ the settle on the step that turns, so the camera has been set up since — see the lag group
+            g.settleMs(600).step("turn the player and tilt the view", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                player.setYRot(EDITOR_YAW);
+                player.yRotO = EDITOR_YAW;
+                player.yBodyRot = EDITOR_YAW;
+                player.yBodyRotO = EDITOR_YAW;
+                player.setXRot(EDITOR_PITCH);
+                player.xRotO = EDITOR_PITCH;
+            });
+            g.check("the lens is where desiredView puts it, pointing the same way", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                FollowCameraComponent camera = ESEntityRuntime.find(player, FollowCameraComponent.class);
+                ctx.require("the prefab's camera is on the player", camera != null);
+                Vec3 eyes = player.getEyePosition(1f);
+                CameraView want = camera.desiredView(0f, 0f, 0f, player.getViewYRot(1f),
+                        player.getViewXRot(1f), 1f, true, player.getScale(), new CameraView());
+                // ⚠️ The premise, asserted: vanilla shortens the arm against whatever is behind the
+                // player, and a shortened arm is the game being right, not the picture being wrong
+                var blocked = ctx.mc().level.clip(new net.minecraft.world.level.ClipContext(
+                        eyes.add(want.pivot.x, want.pivot.y, want.pivot.z),
+                        eyes.add(want.position.x, want.position.y, want.position.z),
+                        net.minecraft.world.level.ClipContext.Block.VISUAL,
+                        net.minecraft.world.level.ClipContext.Fluid.NONE, player));
+                ctx.require("nothing stands between the pivot and the lens",
+                        blocked.getType() == HitResult.Type.MISS);
+                var drawn = ctx.mc().gameRenderer.getMainCamera();
+                Vector3f at = drawn.getPosition().subtract(eyes).toVector3f();
+                float apart = at.distance(want.position);
+                float lookOff = (float) Math.toDegrees(drawn.getLookVector().angle(want.forward(new Vector3f())));
+                float upOff = (float) Math.toDegrees(drawn.getUpVector().angle(want.up(new Vector3f())));
+                ctx.log("game camera " + at + " from the eyes, picture " + want.position + " (" + apart
+                        + " apart); look " + lookOff + " deg off, up " + upOff + " deg off");
+                return apart < 0.02f && lookOff < 0.5f && upOff < 0.5f;
+            });
+            g.screenshot("99d_camera_as_the_editor_draws_it");
+            g.step("level the view again", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                player.setXRot(0f);
+                player.xRotO = 0f;
+            });
         });
 
         // ⚠️ The end-to-end half of the position lag. CameraLagTest proves the arithmetic is

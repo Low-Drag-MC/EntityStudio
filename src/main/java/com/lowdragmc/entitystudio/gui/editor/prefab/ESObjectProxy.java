@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.gui.editor.prefab;
 
-import com.lowdragmc.entitystudio.client.prefab.PrefabRenderContext;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderWalk;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.ISceneInteractable;
@@ -8,7 +7,6 @@ import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.ISceneRenderi
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.SceneObject;
 import com.lowdragmc.lowdraglib2.math.Ray;
 import com.mojang.blaze3d.vertex.PoseStack;
-import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -98,8 +96,7 @@ public class ESObjectProxy extends SceneObject implements ISceneRendering, IScen
         }
         if (adapter.isRoot(this)) {
             // the whole tree's meshes, once, from here — see the class javadoc
-            PrefabRenderWalk.render(data, new PrefabRenderContext(poseStack, bufferSource,
-                    LightTexture.FULL_BRIGHT, false, EditorVisibility::isHidden));
+            adapter.drawContent(poseStack, bufferSource);
             // and whatever the viewport wants over them — see PrefabSceneAdapter.setOverlay
             adapter.drawOverlay(poseStack, bufferSource);
             // ⚠️ …and every gizmo in the tree, last and with the depth test off. It used to be each
@@ -156,7 +153,7 @@ public class ESObjectProxy extends SceneObject implements ISceneRendering, IScen
     }
 
     /** The largest axis of a matrix's scale — the same rule {@code ColliderComponent} follows. */
-    private static float uniformScale(Matrix4f matrix) {
+    static float uniformScale(Matrix4f matrix) {
         float x = (float) Math.sqrt(matrix.m00() * matrix.m00() + matrix.m01() * matrix.m01()
                 + matrix.m02() * matrix.m02());
         float y = (float) Math.sqrt(matrix.m10() * matrix.m10() + matrix.m11() * matrix.m11()

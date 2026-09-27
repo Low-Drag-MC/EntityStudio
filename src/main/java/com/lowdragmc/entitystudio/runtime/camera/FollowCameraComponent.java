@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.camera;
 
 import com.lowdragmc.entitystudio.core.movement.Orientation;
+import com.lowdragmc.entitystudio.core.movement.Stance;
+import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -8,6 +10,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -232,7 +235,8 @@ public class FollowCameraComponent extends ESComponent {
      *
      * <p>On — the default, and what a follow camera is — the object's own rotation is ignored and
      * the view decides. <b>Off</b>, the camera points wherever the object it is on points: a fixed
-     * angle for a level, a security camera, a shot in a cutscene.
+     * angle for a level, a security camera, a shot in a cutscene. It looks down the object's
+     * <b>−Z</b>, the way the rig it sits in faces, so an unrotated object looks where the body does.
      *
      * <p>⚠️ Until this existed the object's rotation did nothing at all, which made rotating it in
      * the editor look broken rather than deliberate.
@@ -357,10 +361,10 @@ public class FollowCameraComponent extends ESComponent {
      * switch to decide whether the transform counts, which is the kind of switch this layer keeps
      * deleting.
      *
-     * <p>⚠️ <b>Translation only.</b> The arm's rotation comes from the view — Unreal's
-     * {@code bUsePawnControlRotation}, which it sets in the third-person template
-     * ({@code TP_ThirdPersonCharacter.cpp:41}) — so an object's own rotation is deliberately
-     * ignored. A camera that inherited it would stop following the mouse.
+     * <p>⚠️ <b>Translation only.</b> Where the arm points is {@link #aimedRotation}'s business —
+     * the view's by default, Unreal's {@code bUsePawnControlRotation} as its third-person template
+     * sets it ({@code TP_ThirdPersonCharacter.cpp:41}) — and the object's rotation reaches it only
+     * through {@link #followViewRotation} and the per-axis switches.
      *
      * @param partialTicks where between the last tick and this one the frame is being drawn
      */
@@ -430,6 +434,11 @@ public class FollowCameraComponent extends ESComponent {
      * the object's own rotation, the half turn Minecraft's models are authored against, and the
      * body's orientation. ⚠️ All three, or a camera on a turned body points somewhere else.
      *
+     * <p>⚠️⚠️ <b>And the half turn once more, on the object's side</b>: the lens looks down the
+     * object's <b>−Z</b>, the way the rig it sits in faces and the way the editor's gizmo has always
+     * drawn its nose. {@link Orientation#yawPitchRollOf} reads a rotation's <b>+Z</b> as forward, so
+     * without it an unrotated fixed camera looked straight back at the face of the body it was on.
+     *
      * <p>⚠️ <b>The body's orientation without its frame</b> (doc 43): a camera's angles are measured
      * against the up of the body it is behind, like the view's they stand in for, and
      * {@code CameraMixin} turns the camera by that frame afterwards. A world rotation here would be
@@ -442,12 +451,82 @@ public class FollowCameraComponent extends ESComponent {
             return dest.set(0f, 0f, 0f);
         }
         Quaternionf rotation = object.transform().localToWorld().getNormalizedRotation(new Quaternionf());
-        Quaternionf model = new Quaternionf().rotationY((float) Math.toRadians(PrefabInstance.MODEL_HALF_TURN));
+        Quaternionf halfTurn = new Quaternionf().rotationY((float) Math.toRadians(PrefabInstance.MODEL_HALF_TURN));
         Entity host = tree.host();
-        Quaternionf world = host == null ? model.mul(rotation)
-                : IESEntity.of(host).esLocalOrientation(partialTicks, new Quaternionf())
-                        .mul(model).mul(rotation);
+        Quaternionf world = host == null ? new Quaternionf()
+                : IESEntity.of(host).esLocalOrientation(partialTicks, new Quaternionf());
+        world.mul(halfTurn).mul(rotation).mul(halfTurn);
         return Orientation.yawPitchRollOf(world, dest);
+    }
+
+    // ---- the whole view, at once ----
+
+    /**
+     * <b>Where this camera puts the view</b>, before any lag and before the arm is shortened against
+     * the world — Unreal's {@code USpringArmComponent::UpdateDesiredArmLocation} with its three flags
+     * off ({@code SpringArmComponent.cpp:93-225}), which is how it places itself when it is
+     * registered in the editor ({@code :248}).
+     *
+     * <p>The composition the game makes across {@code Camera.setup} and the seams
+     * {@code ViewPoint} feeds: the aim ({@link #aimedRotation}) with the authored {@link #roll} on
+     * top, the pivot ({@code eye} moved by {@link #pivotOffset}), and — detached — vanilla's
+     * {@code move(-zoom, dy, dx)}, which slides the lens back along the arm and across by the
+     * shoulder offsets in camera space. {@code es_camera} holds this to the camera the game draws.
+     *
+     * @param eyeX     where vanilla puts the camera before any arm — the eyes — in this view's frame
+     * @param viewYaw  where the view looks: the body's control rotation, as vanilla hands it over
+     * @param detached third person, where the arm applies. In first person the lens is on the pivot
+     * @param armScale what vanilla multiplies the arm by: the body's scale ({@code Camera.setup:67})
+     */
+    public CameraView desiredView(float eyeX, float eyeY, float eyeZ, float viewYaw, float viewPitch,
+                                  float partialTicks, boolean detached, float armScale, CameraView dest) {
+        Vector3f aimed = aimedRotation(viewYaw, viewPitch, partialTicks, new Vector3f());
+        CameraView.lensRotation(aimed.x, aimed.y, aimed.z + roll, dest.rotation);
+        pivotOffset(partialTicks, dest.pivot).add(eyeX, eyeY, eyeZ);
+        dest.position.set(dest.pivot);
+        if (detached) {
+            // Camera.move(zoom, dy, dx) moves by (dx, dy, -zoom) in camera space, and setup calls it
+            // with zoom = -arm; CameraMixin adds the two offsets to that same call
+            dest.position.add(dest.rotation.transform(
+                    new Vector3f(sideOffset, heightOffset, distance * armScale)));
+        }
+        dest.fov = fov;
+        return dest;
+    }
+
+    /**
+     * <b>Where this camera sits for a body standing still</b> — what the editor draws and looks
+     * through, in the prefab's own space.
+     *
+     * <p>The body stands at the tree's origin with its eyes {@link #restingEyeHeight} up, faces the
+     * way the rig faces, and looks level — as level as {@link #pitchMin}/{@link #pitchMax} let it.
+     * That is Unreal's answer to the same question: with no controller to ask,
+     * {@code APawn::GetViewRotation} is the actor's own rotation ({@code Pawn.cpp:360-381}), so a
+     * spring arm in the editor points along its actor.
+     *
+     * <p>⚠️ The editor's question: for a tree that rides nothing. A tree on a body has a real camera,
+     * and {@link #desiredView} is how to ask about it.
+     */
+    public CameraView restingView(boolean detached, CameraView dest) {
+        float pitch = Math.max(pitchMin, Math.min(pitchMax, 0f));
+        desiredView(0f, restingEyeHeight(), 0f, 0f, pitch, 1f, detached, 1f, dest);
+        // computed in the body's frame, which faces +Z; a prefab is drawn a half turn round from it
+        // (PrefabInstance.toHostSpace), so undoing that turn puts the view in the prefab's space
+        return dest.rotate(new Quaternionf().rotationY(
+                (float) Math.toRadians(-PrefabInstance.MODEL_HALF_TURN)));
+    }
+
+    /**
+     * How high the eyes are on the body {@link #restingView} imagines: the standing eye height of the
+     * prefab's own {@link BodyShapeComponent} — the box the game gives a body the prefab drives — or a
+     * player's ({@code Player.DEFAULT_EYE_HEIGHT}) when the prefab leaves the body its own.
+     */
+    public float restingEyeHeight() {
+        PrefabInstance tree = tree();
+        BodyShapeComponent shape = tree == null ? null
+                : tree.root().getComponentInChildren(BodyShapeComponent.class);
+        return shape != null && shape.isActive() ? shape.shape(Stance.STANDING).eyeHeight
+                : Player.DEFAULT_EYE_HEIGHT;
     }
 
     /** Where the pivot was left last frame, in level space, and whether it has been anywhere. */

@@ -1,10 +1,13 @@
 package com.lowdragmc.entitystudio.gui.editor.prefab;
 
+import com.lowdragmc.entitystudio.client.prefab.PrefabRenderContext;
+import com.lowdragmc.entitystudio.client.prefab.PrefabRenderWalk;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import org.jetbrains.annotations.Nullable;
 
@@ -118,6 +121,18 @@ public class PrefabSceneAdapter {
 
     boolean isSelected(ESObject object) {
         return selected == object;
+    }
+
+    /** What the Hierarchy has selected in this viewport's document, or null. */
+    @Nullable
+    public ESObject selected() {
+        return selected;
+    }
+
+    /** Whether {@code object} is part of the document this viewport shows. */
+    public boolean shows(ESObject object) {
+        ESObject root = root();
+        return root != null && (object == root || object.isDescendantOf(root));
     }
 
     /**
@@ -283,6 +298,22 @@ public class PrefabSceneAdapter {
      */
     public void setOverlay(@Nullable BiConsumer<PoseStack, MultiBufferSource> overlay) {
         this.overlay = overlay;
+    }
+
+    /**
+     * <b>The document's meshes</b>, once, from the tree root — the same walk the world draws an
+     * entity's trees with, and nothing the editor adds for the author.
+     *
+     * <p>The root proxy draws the viewport through this, and anything that shows the same scene from
+     * another camera — a camera's preview — draws it through this too, so the two cannot disagree
+     * about what is in it: hidden in the Hierarchy is hidden in both.
+     */
+    public void drawContent(PoseStack poseStack, MultiBufferSource buffers) {
+        ESObject root = root();
+        if (root != null) {
+            PrefabRenderWalk.render(root, new PrefabRenderContext(poseStack, buffers,
+                    LightTexture.FULL_BRIGHT, false, EditorVisibility::isHidden));
+        }
     }
 
     /**

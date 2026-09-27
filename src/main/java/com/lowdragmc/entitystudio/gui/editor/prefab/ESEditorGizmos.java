@@ -4,7 +4,8 @@ import com.lowdragmc.entitystudio.runtime.camera.FollowCameraComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 
 /**
- * Which component types have something to show the author in the viewport.
+ * Which component types have something to show the author in the viewport — drawn in the scene
+ * ({@link ComponentGizmos}) or put over it ({@link ComponentOverlays}).
  *
  * <p>{@code ESClientComponents} for the editor — and a <b>separate</b> class for the reason
  * {@link IComponentGizmo} gives: {@code client/prefab} may not name anything under {@code gui}, so
@@ -30,6 +31,9 @@ public final class ESEditorGizmos {
         // unregistered id throws here instead of being filed under a name nothing looks up.
         ComponentGizmos.register(ESComponents.of(FollowCameraComponent.TYPE),
                 FollowCameraGizmo.KIND, new FollowCameraGizmo());
+        // and what it sees, over the viewport while it is selected
+        ComponentOverlays.register(ESComponents.of(FollowCameraComponent.TYPE),
+                FollowCameraOverlay.KIND, new FollowCameraOverlay());
         // The one component that IS a shape and draws nothing on its own.
         ComponentGizmos.register(
                 ESComponents.of(com.lowdragmc.entitystudio.runtime.collision.ColliderComponent.TYPE),

@@ -27,6 +27,8 @@ public class PreviewSceneView extends View {
     public final SceneEditor sceneEditor = new SceneEditor();
     public final TrackedDummyWorld level = new TrackedDummyWorld();
     public final PrefabSceneAdapter adapter = new PrefabSceneAdapter(sceneEditor);
+    /** What the selected object's components put over the scene — a camera's preview, say. */
+    public final ViewportOverlays overlays;
     /** The particle scene an FX Player on the previewed prefab plays into. */
     private final PreviewPhotonFx effects;
 
@@ -51,6 +53,12 @@ public class PreviewSceneView extends View {
         if (gizmos != null) {
             sceneEditor.topBar.addChild(gizmos);
         }
+        // the same, for the overlays: its menu IS the registry
+        var overlayOptions = OverlayOptions.button();
+        if (overlayOptions != null) {
+            sceneEditor.topBar.addChild(overlayOptions);
+        }
+        overlays = ViewportOverlays.attachTo(sceneEditor, adapter);
         addChild(sceneEditor);
         // structure changes register scene objects, and the scene registers into the very map it
         // iterates while rendering — so the mirror is reconciled on the UI tick, never mid-frame

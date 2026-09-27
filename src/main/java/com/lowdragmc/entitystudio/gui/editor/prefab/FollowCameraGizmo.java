@@ -1,74 +1,122 @@
 package com.lowdragmc.entitystudio.gui.editor.prefab;
 
+import com.lowdragmc.entitystudio.gui.editor.view.ScenePreview;
+import com.lowdragmc.entitystudio.runtime.camera.CameraView;
 import com.lowdragmc.entitystudio.runtime.camera.FollowCameraComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.client.utils.RenderBufferUtils;
 import com.mojang.blaze3d.vertex.PoseStack;
-import oshi.util.tuples.Pair;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import org.joml.Matrix4f;
 import org.joml.Vector3f;
+import oshi.util.tuples.Pair;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>What a follow camera looks like in the viewport</b>: a frustum, drawn from the object it hangs
- * on, pointing the way the camera would.
+ * <b>What a follow camera looks like in the viewport</b>: the camera, <b>where the game puts it</b>,
+ * and the arm it hangs from.
  *
- * <p>The point is that {@link FollowCameraComponent} is otherwise <i>invisible</i> — an author adds
- * one, drags the object, and has nothing to look at until they leave the editor and press F5. A
- * frustum makes the arm's anchor a thing on screen, which is what makes dragging it mean something.
+ * <p>Drawn from {@link FollowCameraComponent#restingView}, the same composition the game makes of the
+ * component — for a body standing still at the prefab's origin, facing the way the rig faces, which
+ * is what Unreal's editor assumes of a pawn with no controller. So the picture is where the camera
+ * is: the eyes, the object's offset from them, the arm behind, the shoulder offsets across, the
+ * object's own rotation where it owns an axis. The camera preview looks through the same view.
  *
- * <h2>What it draws, and what each part is</h2>
+ * <p>⚠️ It used to be drawn at its object, pointing away from a stalk the arm's length long: the
+ * lens at the pivot rather than at the end of the arm, a block and a half below the eyes the pivot
+ * actually starts from, with no shoulder offset and no roll. It agreed with the game about nothing
+ * but the field of view.
+ *
+ * <h2>What it draws</h2>
  *
  * <ul>
- *   <li><b>The pyramid</b> is the field of view — {@link FollowCameraComponent#fov} when the author
- *       set one, and Minecraft's default otherwise, so an unconfigured camera still looks like a
- *       camera rather than like nothing.</li>
- *   <li><b>The stalk behind it</b> is {@link FollowCameraComponent#distance}, the arm this camera
- *       sits at the end of in third person. It runs backwards from the apex because that is where
- *       the arm goes: the pivot is the object, the camera is behind it.</li>
+ *   <li><b>The arm</b>: from the object up to the eyes it offsets, then back to the lens — Unreal's
+ *       spring arm visualizer draws the same line, component to socket
+ *       ({@code SpringArmComponentVisualizer.cpp:21}). A cross marks the pivot, which is also where
+ *       the first-person camera is.</li>
+ *   <li><b>The lens</b>: a small box with a nose, always; the frustum at the game's field of view
+ *       and the game window's shape, while selected — Unreal's camera mesh and its frustum behind a
+ *       flag ({@code CameraComponent.cpp:166-186}).</li>
  * </ul>
- *
- * <p>⚠️ <b>Pointing along −Z, unrotated.</b> The gizmo is drawn in the object's own space, and the
- * real camera's direction comes from the view rather than from this object
- * ({@code FollowCameraComponent.pivotOffset}: translation only). So this shows <i>where</i> the
- * camera is anchored and <i>how wide</i> it sees, and deliberately does not promise a heading it
- * does not control. A frustum that swung with the object's rotation would be claiming otherwise.
  */
 public class FollowCameraGizmo implements IComponentGizmo<FollowCameraComponent> {
 
     /** The kind's name in the viewport's gizmo menu. */
     public static final String KIND = "es.gizmo.cameras";
 
-    /** Vanilla's own default, for a camera whose author has expressed no opinion about FOV. */
-    private static final float ASSUMED_FOV = 70f;
-    /** How far in front of the pivot the near rectangle is drawn, in blocks. */
+    /** How far in front of the lens the frustum's near rectangle is drawn, in blocks. */
     private static final float DEPTH = 0.75f;
-    /** Half the always-drawn marker, and half the pick box — see {@link #marker}. */
+    /** Half the lens marker, and half the pick box — see {@link #marker}. */
     static final float MARKER = 0.15f;
+    /** Half the cross at the pivot. */
+    private static final float PIVOT_CROSS = 0.08f;
 
     private static final int SELECTED = 0xFFFFC83C;
     private static final int IDLE = 0xFF6E9BD6;
 
     @Override
     public void draw(FollowCameraComponent camera, ESObject owner, GizmoContext context) {
+        // ⚠️ Back to the prefab's space: the pose stack arrives at the object, and the camera is not
+        // at its object — it is at the eyes the object offsets, and then an arm's length behind them
+        Matrix4f toObject = new Matrix4f(owner.transform().localToWorld()).invert();
+        if (!toObject.isFinite()) {
+            return;   // a zero scale has no space to draw in
+        }
+        CameraView view = camera.restingView(true, new CameraView());
+        PoseStack pose = context.poseStack();
         var buffer = context.lines();
         int colour = context.selected() ? SELECTED : IDLE;
+        pose.pushPose();
+        pose.mulPose(toObject);
+        Matrix4f object = owner.transform().localToWorld();
+        RenderBufferUtils.drawEdges(pose, buffer,
+                arm(new Vector3f(object.m30(), object.m31(), object.m32()), view), colour);
+
+        pose.pushPose();
+        pose.translate(view.position.x, view.position.y, view.position.z);
+        pose.mulPose(view.rotation);
         // ⚠️ The marker is drawn whenever this is drawn at all and the frustum only when selected —
-        // the split Unreal makes too, with a camera mesh that is always there and a frustum behind a
-        // flag ({@code CameraComponent.cpp:166-186}). Under Show All a viewport with four cameras in
-        // it would otherwise be four overlapping cones, and the marker is what a click has to find.
-        RenderBufferUtils.drawEdges(context.poseStack(), buffer, marker(), colour);
+        // under Show All a viewport with four cameras in it would otherwise be four overlapping
+        // cones, and the marker is what a click has to find.
+        RenderBufferUtils.drawEdges(pose, buffer, marker(), colour);
         if (context.selected()) {
-            RenderBufferUtils.drawEdges(context.poseStack(), buffer, frustum(camera), colour);
+            RenderBufferUtils.drawEdges(pose, buffer,
+                    frustum(ScenePreview.lensFov(view), ScenePreview.gameAspect()), colour);
         }
+        pose.popPose();
+        pose.popPose();
     }
 
     /**
-     * The always-drawn symbol: a small box with a nose, so which way it faces is legible at a glance.
+     * The arm, in the prefab's space: up from the object to the pivot, back from the pivot to the
+     * lens, and a cross on the pivot.
+     *
+     * <p>⚠️ The first leg is not part of the arm in Unreal, whose boom starts where the component is.
+     * Ours starts at the eyes and the object only offsets it ({@code FollowCameraComponent.pivotOffset}),
+     * and without the leg nothing on screen says so: the arm would float above the object dragging it.
+     */
+    static List<Pair<Vector3f, Vector3f>> arm(Vector3f objectOrigin, CameraView view) {
+        List<Pair<Vector3f, Vector3f>> edges = new ArrayList<>(5);
+        if (objectOrigin.distanceSquared(view.pivot) > 1e-6f) {
+            edges.add(new Pair<>(new Vector3f(objectOrigin), new Vector3f(view.pivot)));
+        }
+        if (view.pivot.distanceSquared(view.position) > 1e-6f) {
+            edges.add(new Pair<>(new Vector3f(view.pivot), new Vector3f(view.position)));
+        }
+        Vector3f p = view.pivot;
+        float r = PIVOT_CROSS;
+        edges.add(new Pair<>(new Vector3f(p.x - r, p.y, p.z), new Vector3f(p.x + r, p.y, p.z)));
+        edges.add(new Pair<>(new Vector3f(p.x, p.y - r, p.z), new Vector3f(p.x, p.y + r, p.z)));
+        edges.add(new Pair<>(new Vector3f(p.x, p.y, p.z - r), new Vector3f(p.x, p.y, p.z + r)));
+        return edges;
+    }
+
+    /**
+     * The always-drawn symbol, in the lens's own space: a small box with a nose down −Z, so which
+     * way it faces is legible at a glance.
      *
      * <p>⚠️ Sized to match {@link #pickShape}, because it <b>is</b> the thing being clicked. A marker
      * drawn smaller than what it picks would take clicks off empty space; larger, and it would look
@@ -94,17 +142,14 @@ public class FollowCameraGizmo implements IComponentGizmo<FollowCameraComponent>
     }
 
     /**
-     * The cone and the arm, drawn only while the object is selected.
+     * The cone, in the lens's own space, drawn only while the object is selected.
      *
-     * <p>⚠️ Separated from the drawing so it can be checked without a window — the numbers are the
-     * part that can be wrong on its own, and "it drew something" is not an assertion about whether
-     * the shape says what the component says.
+     * @param fov    vertical, in degrees — the field of view the game renders this camera at
+     * @param aspect width over height — the game window's, which is the picture the camera fills
      */
-    static List<Pair<Vector3f, Vector3f>> frustum(FollowCameraComponent camera) {
-        float fov = camera.fov > 0f ? camera.fov : ASSUMED_FOV;
-        // half the near rectangle, from the vertical angle; 16:9 across, which is what a screen is
+    static List<Pair<Vector3f, Vector3f>> frustum(float fov, float aspect) {
         float halfHeight = (float) (DEPTH * Math.tan(Math.toRadians(fov) / 2));
-        float halfWidth = halfHeight * 16f / 9f;
+        float halfWidth = halfHeight * aspect;
 
         Vector3f apex = new Vector3f(0f, 0f, 0f);
         Vector3f topLeft = new Vector3f(-halfWidth, halfHeight, -DEPTH);
@@ -112,7 +157,7 @@ public class FollowCameraGizmo implements IComponentGizmo<FollowCameraComponent>
         Vector3f bottomLeft = new Vector3f(-halfWidth, -halfHeight, -DEPTH);
         Vector3f bottomRight = new Vector3f(halfWidth, -halfHeight, -DEPTH);
 
-        List<Pair<Vector3f, Vector3f>> edges = new ArrayList<>(9);
+        List<Pair<Vector3f, Vector3f>> edges = new ArrayList<>(8);
         edges.add(new Pair<>(apex, topLeft));
         edges.add(new Pair<>(apex, topRight));
         edges.add(new Pair<>(apex, bottomLeft));
@@ -121,23 +166,31 @@ public class FollowCameraGizmo implements IComponentGizmo<FollowCameraComponent>
         edges.add(new Pair<>(topRight, bottomRight));
         edges.add(new Pair<>(bottomRight, bottomLeft));
         edges.add(new Pair<>(bottomLeft, topLeft));
-        // ⚠️ Backwards, along +Z. The arm runs from the pivot AWAY from where the camera looks, so
-        // drawing it forwards would put the stalk inside the frustum and read as a lens.
-        if (camera.distance > 0f) {
-            edges.add(new Pair<>(apex, new Vector3f(0f, 0f, camera.distance)));
-        }
         return edges;
     }
 
     /**
-     * A small box at the pivot rather than the frustum's own volume.
+     * A small box <b>on the lens</b> rather than the frustum's own volume, where the lens is drawn.
+     *
+     * <p>⚠️ In the terms {@code ESObjectProxy} reads a pick shape in — relative to the object's
+     * origin and at its scale, which it puts back — so it is worked out from the lens's place in the
+     * prefab rather than from the object's axes.
      *
      * <p>⚠️ The frustum is metres across at a wide FOV and would swallow every click near the
-     * character — including on the character. What an author is aiming at when they click a camera
-     * gizmo is the camera, which is at the apex.
+     * character — including on the character. What an author is aiming at is the camera.
      */
     @Override
     public VoxelShape pickShape(FollowCameraComponent camera) {
-        return Shapes.box(-MARKER, -MARKER, -MARKER, MARKER, MARKER, MARKER);
+        Vector3f at = camera.restingView(true, new CameraView()).position;
+        float scale = 1f;
+        ESObject owner = camera.owner();
+        if (owner != null) {
+            Matrix4f object = owner.transform().localToWorld();
+            at.sub(object.m30(), object.m31(), object.m32());
+            scale = ESObjectProxy.uniformScale(object);
+        }
+        float r = MARKER / scale;
+        at.div(scale);
+        return Shapes.box(at.x - r, at.y - r, at.z - r, at.x + r, at.y + r, at.z + r);
     }
 }
