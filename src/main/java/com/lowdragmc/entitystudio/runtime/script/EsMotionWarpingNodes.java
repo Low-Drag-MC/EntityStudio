@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.core.warp.WarpContext;
 import com.lowdragmc.entitystudio.core.warp.WarpModifier;
 import com.lowdragmc.entitystudio.core.warp.WarpTarget;
 import com.lowdragmc.entitystudio.core.warp.WarpWindow;
+import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
@@ -25,7 +26,6 @@ import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
@@ -82,7 +82,7 @@ public final class EsMotionWarpingNodes {
     }
 
     /** {@code BP_ProcessRootMotion}'s call: the travel in, the answer out — {@code WarpEvents.ON_ROOT_MOTION}. */
-    public static final class RootMotionCall implements com.lowdragmc.entitystudio.runtime.event.ESEvent.Timed {
+    public static final class RootMotionCall implements ESEvent.Timed {
         public final String event;
         public final Vector3f delta;
         public final float yawDeltaDeg;

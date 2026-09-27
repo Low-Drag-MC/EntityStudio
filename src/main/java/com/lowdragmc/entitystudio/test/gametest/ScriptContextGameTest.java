@@ -655,8 +655,8 @@ public final class ScriptContextGameTest {
     }
 
     /**
-     * A Custom Event declares typed parameters — Unreal's user-defined pins — and everything that
-     * enters it passes them by name: Call Custom Event and Set Timer by Event through pins that
+     * A Custom Script Event declares typed parameters — Unreal's user-defined pins — and everything that
+     * enters it passes them by name: Call Custom Script Event and Set Timer by Event through pins that
      * mirror the declaration, Java by map or in declaration order; a parameter nobody passed reads
      * its type's default. The declaration is readable from Java and is what a caller's dropdown
      * lists (design doc 24 §14.6).
@@ -671,7 +671,7 @@ public final class ScriptContextGameTest {
         ESLevelRuntime.tick(entity);   // tick 1: Begin Play calls hit(3, "x") and sets the 0.1 s timer for hit(7, "t")
         ScriptComponent root = scriptOf(helper, entity);
         EsScriptRunner runner = root.runner();
-        assertEq(helper, "Call Custom Event passed damage through the mirrored pin", 3f, floatOf(runner.variable("dmg")), EPS);
+        assertEq(helper, "Call Custom Script Event passed damage through the mirrored pin", 3f, floatOf(runner.variable("dmg")), EPS);
         assertEq(helper, "and the label", "x", runner.variable("lbl"));
         ESLevelRuntime.tick(entity);
         ESLevelRuntime.tick(entity);   // tick 3: 0.1 s
@@ -1391,8 +1391,8 @@ public final class ScriptContextGameTest {
     }
 
     /**
-     * A timer set by event runs the script's Custom Event on the tree's clock, its handle steers
-     * it from the Java side and from the handle nodes, a Custom Event is called from the graph,
+     * A timer set by event runs the script's Custom Script Event on the tree's clock, its handle steers
+     * it from the Java side and from the handle nodes, a Custom Script Event is called from the graph,
      * and Get Time Since Creation counts the tree's ticks (design doc 24 §14.3).
      */
     @GameTest(template = "empty")
@@ -1405,7 +1405,7 @@ public final class ScriptContextGameTest {
         ESLevelRuntime.tick(entity);   // tick 1: Begin Play sets the looping timer and calls the event
         ScriptComponent root = scriptOf(helper, entity);
         EsScriptRunner runner = root.runner();
-        assertTrue(helper, "Call Custom Event ran the entry in the same tick", "yes".equals(runner.variable("greeted")));
+        assertTrue(helper, "Call Custom Script Event ran the entry in the same tick", "yes".equals(runner.variable("greeted")));
         assertEq(helper, "and said it found the event", true, runner.variable("greetOk"));
         assertEq(helper, "calling an event no script declares says so", false, runner.variable("unknownOk"));
         assertTrue(helper, "the timer's handle is a real one: " + runner.variable("handle"),
@@ -1415,7 +1415,7 @@ public final class ScriptContextGameTest {
             ESLevelRuntime.tick(entity);
         }
         // set at tick 1 with a rate of 0.1 s, so due on ticks 3, 5, 7, …, 19: nine firings by tick 20
-        assertEq(helper, "a looping timer by event fired its Custom Event once per rate",
+        assertEq(helper, "a looping timer by event fired its Custom Script Event once per rate",
                 9f, ((Number) runner.variable("pulses")).floatValue(), EPS);
         assertEq(helper, "Is Timer Active reads it as active", true, runner.variable("active"));
         float remaining = ((Number) runner.variable("remaining")).floatValue();
@@ -1447,9 +1447,9 @@ public final class ScriptContextGameTest {
     }
 
     /**
-     * Begin Play → Set Timer by Event("pulse", 0.1, looping) → handle; → Call Custom Event("greet")
-     * → greetOk; → Call Custom Event("nobody") → unknownOk. Custom Event "pulse" → pulses += 1;
-     * Custom Event "greet" → greeted = "yes". Tick → active = Is Timer Active(handle), remaining =
+     * Begin Play → Set Timer by Event("pulse", 0.1, looping) → handle; → Call Custom Script Event("greet")
+     * → greetOk; → Call Custom Script Event("nobody") → unknownOk. Custom Script Event "pulse" → pulses += 1;
+     * Custom Script Event "greet" → greeted = "yes". Tick → active = Is Timer Active(handle), remaining =
      * Get Timer Remaining(handle), since = Get Time Since Creation.
      */
     private static CompoundTag timerScript() {

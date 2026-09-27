@@ -67,7 +67,7 @@ public final class LocalPrefabs {
         }
         Level level = instance.level();
         if (level != null) {
-            ESLevelRuntime.of(level).removePlaced(instance);
+            ESLevelRuntime.removePlaced(level, instance);
         }
         instance.destroy();
     }

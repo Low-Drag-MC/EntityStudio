@@ -71,7 +71,7 @@ public final class ScriptTargets {
      * <b>The primitive</b>: what the pin names, before anything is looked up on it — the object or
      * component wired in, or, unwired, the script's owner. The four calls below are the named answers
      * built on it; a node asks for this directly only when its own traversal rule differs from theirs
-     * and it says so where a reader can see it (today: {@code Call Custom Event}, whose components an
+     * and it says so where a reader can see it (today: {@code Call Custom Script Event}, whose components an
      * object may legitimately have several of).
      */
     @Nullable

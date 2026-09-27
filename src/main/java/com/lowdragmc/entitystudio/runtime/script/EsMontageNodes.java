@@ -5,13 +5,12 @@ import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
+import com.lowdragmc.entitystudio.runtime.animation.MontageEvents;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
@@ -21,25 +20,19 @@ import com.lowdragmc.kilagraph.graph.core.OutputPort;
 import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
-import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
-
 
 /**
  * The montage half of a script's vocabulary (doc 24 §4.8, §4.9.3): the calls that play and steer
- * montages on the prefab's animation blueprint component, and the entries its montage events
- * enter — Unreal's {@code PlayMontage} / {@code Montage_*} calls and {@code OnMontageStarted /
- * BlendingOut / BlendedIn / Ended}, {@code OnMontageSectionChanged} and
- * {@code OnPlayMontageNotifyBegin / End}.
+ * montages on the prefab's animation blueprint component — Unreal's {@code PlayMontage} /
+ * {@code Montage_*} calls. What a montage does is heard through the declared montage events
+ * ({@code MontageEvents}: started, blending out, blended in, ended, section changed, notify begin / end)
+ * on the {@code Event} node, and a play through the {@code Play Montage} node's own pins.
  *
- * <p>One event, one entry node (doc 22 §6.5), not Unreal's one latent node with five exec pins;
- * a run is tied to its montage by the instance id the play call returns (§9-19). The steering
- * calls act on their {@code target} pin (doc 24 §12.3): the object's own
+ * <p>The steering calls act on their {@code target} pin (doc 24 §12.3): the object's own
  * {@link AnimationBlueprintComponent}, else the first below it; unwired, the target is the
- * script's owner, and the entries listen on that same object's montages — so a script hears
- * what it plays on itself, and not what it aims at a weapon.
+ * script's owner.
  */
 public final class EsMontageNodes {
 
@@ -53,16 +46,6 @@ public final class EsMontageNodes {
 
     /** Class-load trigger — {@code EsScriptGraph} calls it so the registry has seen these nodes. */
     public static void init() {
-    }
-
-    /**
-     * The montages of an object: its own animation blueprint component's, else the first one's
-     * below it (a script on the character, the mesh and its blueprint on a child). Null when
-     * there is none anywhere under it.
-     */
-    @Nullable
-    public static MontagePlayer playerOn(@Nullable ESObject object) {
-        return com.lowdragmc.entitystudio.runtime.animation.MontageEvents.playerOn(object);
     }
 
     /**
@@ -628,7 +611,7 @@ public final class EsMontageNodes {
         @Override
         public void evaluate(EvalContext ctx) {
             ScriptContext context = EsScriptEnv.contextOf(ctx);
-            MontagePlayer player = playerOn(ScriptTargets.of(ctx, context, "Montage In Window"));
+            MontagePlayer player = MontageEvents.playerOn(ScriptTargets.of(ctx, context, "Montage In Window"));
             String window = ctx.getInput("window", String.class, "");
             ctx.setOutput("open", player != null && window != null && player.isWindowOpen(window));
         }

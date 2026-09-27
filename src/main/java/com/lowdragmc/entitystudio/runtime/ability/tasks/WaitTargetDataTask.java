@@ -18,7 +18,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.util.StringRepresentable;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 
@@ -389,11 +388,5 @@ public final class WaitTargetDataTask implements AbilityTask {
     @Override
     public boolean isWaitingOnRemotePlayerData() {
         return waitingOnPlayer;
-    }
-
-    /** Where a test reads the actor's spot from — the aim's end, while it is up. */
-    @Nullable
-    public Vec3 aimPoint() {
-        return targetActor == null ? null : targetActor.position();
     }
 }

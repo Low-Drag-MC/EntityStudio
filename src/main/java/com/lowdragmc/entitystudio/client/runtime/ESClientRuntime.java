@@ -51,6 +51,8 @@ public final class ESClientRuntime {
             com.lowdragmc.entitystudio.client.input.ESClientInput.reset();
             // and what a predicting ability queued to search a level that is going away
             com.lowdragmc.entitystudio.runtime.targeting.Targeting.forgetClient();
+            // and what waited on keys that server will never acknowledge now — each holding the old world's bodies
+            com.lowdragmc.entitystudio.core.ability.PredictionKeyDelegates.clear();
         }
 
         /** The client's own targeting queue — a predicting ability's async requests (see {@code Targeting}). */

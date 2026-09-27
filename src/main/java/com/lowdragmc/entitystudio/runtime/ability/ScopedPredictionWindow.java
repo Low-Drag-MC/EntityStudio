@@ -71,6 +71,20 @@ public final class ScopedPredictionWindow implements AutoCloseable {
     }
 
     /**
+     * {@code key} put back in force, on either side, for a run that happens after the window it was asked for in has
+     * closed — a resume queued behind the run that asked for it. Generates nothing and acknowledges nothing: Unreal's
+     * latent pins fire inside the window, synchronously, and this is only what makes a queued one do the same.
+     */
+    public static ScopedPredictionWindow reinstall(@Nullable AbilitySystemComponent system, PredictionKey key) {
+        if (system == null) {
+            return new ScopedPredictionWindow(null, PredictionKey.NONE, false, false);
+        }
+        PredictionKey previous = system.scopedPredictionKey();
+        system.setScopedPredictionKey(key);
+        return new ScopedPredictionWindow(system, previous, true, false);
+    }
+
+    /**
      * ⚠️ The acknowledgement goes out only for a <b>valid client key</b> — Unreal's rule
      * ({@code GameplayPrediction.cpp:510–533}): sending a zero would overwrite a slot the client has not
      * read yet, and a server key would stomp one of the client's with a number it never made.

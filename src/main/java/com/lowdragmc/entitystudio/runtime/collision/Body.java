@@ -17,12 +17,15 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * <b>An entity as the collision layer sees it</b> — its own box, and the volumes it carries
@@ -398,7 +401,7 @@ public final class Body {
             (entity, listener) -> Body.of(entity).onTakeHit(listener::accept), false);
 
     private static ESEvent<Entity, Hit> hitEvent(String id, String label, String docs,
-                                                 java.util.function.BiFunction<Entity, Consumer<? super Hit>, Subscription> subscribe,
+                                                 BiFunction<Entity, Consumer<? super Hit>, Subscription> subscribe,
                                                  boolean withTarget) {
         var builder = ESEvent.builder(id, label, Entity.class, Hit.class)
                 .docs(docs)
@@ -527,7 +530,7 @@ public final class Body {
 
     private static ESEvent.Builder<Entity, DamageEvents.Info> damageEvent(
             String id, String label, String docs,
-            java.util.function.BiFunction<Body, Consumer<DamageEvents.Info>, Subscription> subscribe) {
+            BiFunction<Body, Consumer<DamageEvents.Info>, Subscription> subscribe) {
         return damageParams(ESEvent.builder(id, label, Entity.class, DamageEvents.Info.class)
                 .docs(docs)
                 .category("es.event.category.damage")
@@ -540,7 +543,7 @@ public final class Body {
 
     /** What every damage event hands over, read off its {@link DamageEvents.Info}. */
     private static <P> ESEvent.Builder<Entity, P> damageParams(ESEvent.Builder<Entity, P> builder,
-                                                               java.util.function.Function<P, DamageEvents.Info> info,
+                                                               Function<P, DamageEvents.Info> info,
                                                                boolean withAttacker) {
         builder.param("damageType", String.class, "es.event.param.damage_type", p -> info.apply(p).damageType());
         if (withAttacker) {
@@ -554,7 +557,7 @@ public final class Body {
                 .param("source", DamageSource.class, "es.event.param.damage_source", p -> info.apply(p).source());
     }
 
-    private static Vector3f toVector(net.minecraft.world.phys.Vec3 v) {
+    private static Vector3f toVector(Vec3 v) {
         return new Vector3f((float) v.x, (float) v.y, (float) v.z);
     }
 }

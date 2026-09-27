@@ -452,15 +452,15 @@ public final class WitheredGasExample {
      *
      * <pre>
      *   Activate → Add Mapping Context (targeting) → Wait Target Data (Ground Trace, the player confirms)
-     *     Valid Data → Remove Mapping Context → Commit → Play Montage and Wait
+     *     Valid Data → Commit → Play Montage and Wait
      *                    (blended in) → Wait Target Data (Radius round where it landed, at once) → Apply Effect To Target
      *                    (completed / interrupted) → End
      *     Cancelled  → Cancel
      *   On End → Remove Mapping Context
      * </pre>
      *
-     * <p>The targeting context is Unreal's mapping context pushed at a higher priority for as long as the aiming
-     * lasts: the mouse buttons confirm and cancel rather than swing, and the character's script hands them to the
+     * <p>The targeting context is Unreal's mapping context pushed at a higher priority for as long as the ability
+     * runs: the mouse buttons confirm and cancel rather than swing, and the character's script hands them to the
      * ability system ({@code Input Confirm} / {@code Input Cancel}).
      *
      * <p>⚠️ <b>Both copies run it</b>, the player's and the server's, each doing its part: the player's puts the
@@ -495,12 +495,9 @@ public final class WitheredGasExample {
         wire(model, keysOn, "next", aim, "trigger");
         wire(model, start, "location", aim, "startLocation");
 
-        // put down: the keys go back to the character, and the blast is paid for
-        NodeModel keysOff = addNode(model, EsMappingContextNodes.RemoveMappingContext.class, new Vector2f(1100, -200));
-        wire(model, aim, "validData", keysOff, "trigger");
-        setInputConstant(keysOff, EsMappingContextNodes.CONTEXT_PIN, targetingRef);
+        // put down: the blast is paid for
         NodeModel commit = addNode(model, EsAbilityGraphNodes.Commit.class, new Vector2f(1360, -200));
-        wire(model, keysOff, "next", commit, "trigger");
+        wire(model, aim, "validData", commit, "trigger");
         NodeModel paid = addNode(model, BranchNode.class, new Vector2f(1620, -200));
         wire(model, commit, "next", paid, "in");
         wire(model, commit, "committed", paid, "cond");
@@ -539,8 +536,8 @@ public final class WitheredGasExample {
         NodeModel cancel = addNode(model, EsAbilityGraphNodes.CancelSelf.class, new Vector2f(1100, 150));
         wire(model, aim, "cancelled", cancel, "trigger");
 
-        // ⚠️ However it ends, the keys go back — an ability cancelled from outside never reaches the pins above.
-        // Taken away twice when it was put down is fine: a context removed more times than added is simply gone
+        // ⚠️ The keys go back here and only here, however it ends — an ability cancelled from outside never reaches
+        // the pins above, and the stack counts: a second remove would take away a count somebody else holds
         NodeModel ended = addNode(model, EsAbilityGraphNodes.OnEnd.class, new Vector2f(0, 900));
         NodeModel keysBack = addNode(model, EsMappingContextNodes.RemoveMappingContext.class, new Vector2f(260, 900));
         wire(model, ended, "next", keysBack, "trigger");

@@ -64,14 +64,14 @@ public class RadiusTargetActor extends GameplayAbilityTargetActor {
     @Override
     public void confirmTargetingAndContinue() {
         if (sourceActor != null) {
-            Vec3 origin = startLocation.location();
+            Vec3 origin = startLocation().location();
             broadcastTargetDataReady(makeTargetData(performOverlap(origin)));
         }
     }
 
     /** Unreal's {@code MakeTargetData}: one {@code ActorArray}, its source the start location, not the literal origin. */
     protected TargetDataHandle makeTargetData(List<Entity> actors) {
-        return owningAbility == null ? TargetDataHandle.EMPTY : TargetDataHandle.fromActors(startLocation, actors, false);
+        return owningAbility == null ? TargetDataHandle.EMPTY : TargetDataHandle.fromActors(startLocation(), actors, false);
     }
 
     /**

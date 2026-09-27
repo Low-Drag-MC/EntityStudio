@@ -100,7 +100,7 @@ public class GroundTraceTargetActor extends TraceTargetActor {
     protected HitResult performTrace(Entity source) {
         traced = true;
         Level level = source.level();
-        Vec3 traceStart = startLocation.location();
+        Vec3 traceStart = startLocation().location();
         Vec3 traceEnd = aimWithPlayerController(source, traceStart);
 
         // first where the player is pointing
@@ -138,7 +138,7 @@ public class GroundTraceTargetActor extends TraceTargetActor {
             reticleActor.setLocation(hit.location());
         }
         // "Reset the trace start so the target data uses the correct origin"
-        return from(hit, startLocation.location());
+        return from(hit, startLocation().location());
     }
 
     /**

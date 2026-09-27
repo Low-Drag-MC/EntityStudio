@@ -90,23 +90,4 @@ public final class AbilityReplicatedDataCache {
             event.vectorPayload.zero();
         }
     }
-
-    /** Unreal's {@code ResetAll}: and the waiting too. */
-    void resetAll() {
-        reset();
-        targetSetListeners.clear();
-        targetCancelledListeners.clear();
-        for (ReplicatedEvent event : genericEvents) {
-            event.listeners.clear();
-        }
-    }
-
-    /** How many are waiting on anything here — the leak reading, as the ability system's listener counts. */
-    public int listenerCount() {
-        int count = targetSetListeners.size() + targetCancelledListeners.size();
-        for (ReplicatedEvent event : genericEvents) {
-            count += event.listeners.size();
-        }
-        return count;
-    }
 }

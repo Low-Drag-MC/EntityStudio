@@ -16,7 +16,7 @@ import java.util.List;
  * that a new kind of run should be an entry node and a host rather than a new type. Because an
  * ability is not a new way of entering the character's script — it is a <b>different asset with its
  * own lifetime</b>. One body's six abilities are six files that cannot see each other's variables,
- * each with an activation that starts, waits, can be cancelled and ends; a Custom Event on the
+ * each with an activation that starts, waits, can be cancelled and ends; a Custom Script Event on the
  * character's one script is none of those things. The first cut of this layer did exactly that and
  * the complaint it drew was the right one: what it produced was a pointer to an event name, not an
  * ability.

@@ -15,6 +15,8 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.function.BiFunction;
+import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * <b>A montage player's events, as a script hears them</b> — Unreal's {@code UAnimInstance} delegates
@@ -143,7 +145,7 @@ public final class MontageEvents {
     }
 
     private static ESEvent.Builder<MontagePlayer, Fired> base(String id, String label, String docs,
-                                                             BiFunction<MontagePlayer, java.util.function.Consumer<? super Fired>, MontageListener> adapter) {
+                                                             BiFunction<MontagePlayer, Consumer<? super Fired>, MontageListener> adapter) {
         return ESEvent.builder(id, label, MontagePlayer.class, Fired.class)
                 .docs(docs)
                 .category("es.event.category.montage")
@@ -161,7 +163,7 @@ public final class MontageEvents {
 
     /** The five lifecycle events: filtered by which montage — one asset, one tag, one name, or any. */
     private static ESEvent.Builder<MontagePlayer, Fired> lifecycle(String id, String label, String docs,
-                                                                  java.util.function.Function<java.util.function.Consumer<? super Fired>, MontageListener> adapter) {
+                                                                  Function<Consumer<? super Fired>, MontageListener> adapter) {
         return base(id, label, docs, (player, listener) -> adapter.apply(listener))
                 .filter("filter", "es.node.option.montage_filter", MontageFilterPin.TYPE,
                         (filter, fired) -> MontageFilter.accepts(filter, fired.montage(), fired.assetRef()));
@@ -169,7 +171,7 @@ public final class MontageEvents {
 
     /** The two notify events: filtered by the notify's <b>name</b> and by which montage it is on. */
     private static ESEvent<MontagePlayer, Fired> notify(String id, String label, String docs,
-                                                       BiFunction<MontagePlayer, java.util.function.Consumer<? super Fired>, MontageListener> adapter) {
+                                                       BiFunction<MontagePlayer, Consumer<? super Fired>, MontageListener> adapter) {
         return base(id, label, docs, adapter)
                 .filter("notify", "es.node.option.notify_name", TypeHandles.STRING,
                         (name, fired) -> name.equals(fired.notifyName()))

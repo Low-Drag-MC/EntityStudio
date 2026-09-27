@@ -14,14 +14,19 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.function.BiConsumer;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
+import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
+import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
+import com.lowdragmc.entitystudio.runtime.script.BoundEventEntry;
 import com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptEnv;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.ScriptHostedEntry;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
@@ -204,8 +209,7 @@ public final class EsInputNodes {
      */
     @NodeAttribute(name = "es_input_action", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class InputActionEvent extends AnnotatedNode
-            implements com.lowdragmc.entitystudio.runtime.script.ScriptHostedEntry,
-            com.lowdragmc.entitystudio.runtime.script.BoundEventEntry {
+            implements ScriptHostedEntry, BoundEventEntry {
 
         @Override
         protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
@@ -213,16 +217,15 @@ public final class EsInputNodes {
         }
 
         /**
-         * {@link com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent#ON_INPUT_ACTION}, narrowed to this
+         * {@link PlayerInputComponent#ON_INPUT_ACTION}, narrowed to this
          * node's action — Unreal gives this entry a node type of its own too ({@code K2Node_EnhancedInputAction}).
          * None while no action is picked: an entry naming no action would be asked about the empty id every frame,
          * and a silent action never fires.
          */
         @Override
         @Nullable
-        public com.lowdragmc.entitystudio.runtime.event.ESEvent<?, ?> event() {
-            return actionId().isEmpty() ? null
-                    : com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent.ON_INPUT_ACTION;
+        public ESEvent<?, ?> event() {
+            return actionId().isEmpty() ? null : PlayerInputComponent.ON_INPUT_ACTION;
         }
 
         @Override
@@ -231,8 +234,8 @@ public final class EsInputNodes {
         }
 
         @Override
-        public java.util.Map<String, String> filterOptions() {
-            return java.util.Map.of(ACTION_OPTION, actionId());
+        public Map<String, String> filterOptions() {
+            return Map.of(ACTION_OPTION, actionId());
         }
 
         @ExecOutputPort
@@ -331,7 +334,7 @@ public final class EsInputNodes {
             TriggerEvent.TRIGGERED, TriggerEvent.ONGOING, TriggerEvent.CANCELED,
             TriggerEvent.COMPLETED);
 
-    private static final java.util.Map<TriggerEvent, String> PIN_NAMES = java.util.Map.of(
+    private static final Map<TriggerEvent, String> PIN_NAMES = Map.of(
             TriggerEvent.STARTED, "started",
             TriggerEvent.TRIGGERED, "triggered",
             TriggerEvent.ONGOING, "ongoing",

@@ -516,6 +516,30 @@ public class AbilityGameTest {
     }
 
     /**
+     * ⭐⭐ <b>A body that stops takes its running abilities with it</b> — Unreal's {@code DestroyActiveState}: what a
+     * run put in the world (a target actor, a reticle, a pushed mapping context) is not on the tree and would outlive
+     * it, and its {@code On End} is where the graph takes it back.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anAbilitySystemThatStopsCancelsWhatIsRunning(GameTestHelper helper) {
+        Fixture f = fixture(helper, 0.5f, true);
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(f.ability, 1);
+        f.system.tryActivateAbility(handle);
+        ticks(f.pig, 2);
+        var running = f.system.activation(handle);
+        assertTrue(helper, "it is winding up", running != null && f.system.ability(handle).isActive());
+
+        f.system.setEnabled(false);
+        assertTrue(helper, "switching the system off ended it", running.hasEnded() && !f.system.ability(handle).isActive());
+        assertEq(helper, "its On End ran", 1f, ends(f), EPS);
+        assertEq(helper, "as a cancellation", 1f, cancellations(f), EPS);
+        assertEq(helper, "and its wait went with it", 0, f.system.owner().tree().timers().size());
+        helper.succeed();
+    }
+
+    /**
      * ⚠️ <b>An ability that is already running is refused</b> — Unreal's default, and the reason a
      * mashed key does not restart a swing. This is the assertion a re-entrancy bug fails.
      */

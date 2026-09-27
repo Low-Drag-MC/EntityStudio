@@ -17,7 +17,10 @@ import com.lowdragmc.entitystudio.runtime.targeting.TargetingPreset;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingRequest;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingSourceContext;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
+import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
+import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.kilagraph.graph.core.InputPort;
 import com.lowdragmc.kilagraph.graph.core.OutputPort;
@@ -36,6 +39,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * <b>The target data library</b> — the half of Unreal's {@code UAbilitySystemBlueprintLibrary} that makes,
@@ -575,8 +579,18 @@ public final class EsTargetDataNodes {
         ctx.setOutput("targetData", request == null ? TargetDataHandle.EMPTY : request.toTargetData());
     }
 
-    /** What an async search resumes its node with. */
-    record Targeted(NodeModel node, TargetingRequest request) {
+    /** What an async search resumes its node with — taken once ({@link NodeResume}). */
+    static final class Targeted extends NodeResume {
+        private final TargetingRequest request;
+
+        Targeted(NodeModel node, TargetingRequest request) {
+            super(node);
+            this.request = request;
+        }
+
+        TargetingRequest request() {
+            return request;
+        }
     }
 
     /**
@@ -597,8 +611,8 @@ public final class EsTargetDataNodes {
 
         /** Read by reflection for the pin's constant — the pin itself is defined above. */
         public String preset = "";
-        @com.lowdragmc.kilagraph.graph.core.ExecInputPort
-        public com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow trigger;
+        @ExecInputPort
+        public ExecutionFlow trigger;
         /** The body to search from. Unwired is this script's own — Unreal's {@code DefaultToSelf}. */
         @InputPort
         public Entity sourceActor;
@@ -610,10 +624,10 @@ public final class EsTargetDataNodes {
         /** Unreal's {@code bUseAsyncTargeting}: spread over server ticks, answering later. */
         @InputPort
         public boolean useAsyncTargeting = false;
-        @com.lowdragmc.kilagraph.graph.core.ExecOutputPort
-        public com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow next;
-        @com.lowdragmc.kilagraph.graph.core.ExecOutputPort
-        public com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow targeted;
+        @ExecOutputPort
+        public ExecutionFlow next;
+        @ExecOutputPort
+        public ExecutionFlow targeted;
         @OutputPort
         public List<Entity> targets;
         @OutputPort
@@ -626,7 +640,7 @@ public final class EsTargetDataNodes {
         public void execute(ExecContext ctx) {
             ScriptContext context = EsScriptEnv.contextOf(ctx);
             Targeted done = context == null ? null : context.extra(Targeted.class);
-            if (done != null && done.node() == ctx.getNode()) {
+            if (done != null && done.take(ctx.getNode())) {
                 writeResults(ctx, done.request());
                 ctx.flow("targeted");
                 return;
@@ -643,8 +657,14 @@ public final class EsTargetDataNodes {
             var host = context == null ? null : context.latent();
             if (async != null && async && host != null) {
                 NodeModel node = ctx.getNode();
-                Targeting.startAsync(found, searching, initial == null ? List.of() : initial,
-                        request -> host.resume(node, new Targeted(node, request)));
+                // held by the host until it answers — so the chain it resumes can read what ran before it — and
+                // taken back with the graph
+                AtomicReference<TargetingRequest> started = new AtomicReference<>();
+                Runnable back = host.holdExternalWait(() -> Targeting.remove(started.get()));
+                started.set(Targeting.startAsync(found, searching, initial == null ? List.of() : initial, request -> {
+                    back.run();
+                    host.resume(node, new Targeted(node, request));
+                }));
                 writeResults(ctx, null);
                 ctx.flow("next");
                 return;

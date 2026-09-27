@@ -315,6 +315,21 @@ public final class EsDelegateNodes {
     }
 
     /**
+     * {@link #hostOf}, and none once the host has let go of its bindings — a {@code Bind Event} in {@code End Play}
+     * or {@code On End Ability} would fire into a graph that is gone; said once.
+     */
+    @Nullable
+    private static LatentHost openHostOf(ExecContext ctx, String node) {
+        LatentHost host = hostOf(ctx, node);
+        if (host != null && !host.boundEvents().isOpen()) {
+            WarnOnce.warn("event-node-closed:" + node, "{} ran after its graph let go of what it binds (End Play, "
+                    + "On End Ability) and bound nothing", node);
+            return null;
+        }
+        return host;
+    }
+
+    /**
      * <b>Bind Event</b> — from now on, every firing of the event on the target runs this node again at
      * {@code On Fired}, with the event's values on its pins; {@code Then} goes on at once. The shape of Unreal's
      * ability tasks and async actions, for any declared event. Bound once per source however often this runs, as
@@ -396,12 +411,16 @@ public final class EsDelegateNodes {
                 // the filter pins, read now — a wired one may say something different on every firing
                 if (call.event().accepts(readFilters(ctx, call.event()), call.payload())) {
                     call.event().arguments(call.payload()).forEach(ctx::setOutput);
+                    // the binding that fired, not whichever this node made last — bound on several targets, an
+                    // Unbind Event here lets go of the one that answered
+                    ctx.setOutput(BINDING_PIN, new BoundEvents.Handle(call.event(), List.of(call.source()), node));
+                    ctx.setOutput("bound", true);
                     ctx.flow(ON_FIRED);
                 }
                 return;
             }
             ESEvent<?, ?> event = pickedEvent(ctx, "Bind Event");
-            LatentHost host = hostOf(ctx, "Bind Event");
+            LatentHost host = openHostOf(ctx, "Bind Event");
             List<Object> sources = event == null || host == null ? List.of() : sourcesOf(ctx, event, "Bind Event");
             for (Object source : sources) {
                 host.boundEvents().bind(event, source, node, () -> event.listenUnchecked(source, Map.of(),

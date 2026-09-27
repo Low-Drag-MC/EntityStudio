@@ -14,10 +14,8 @@ import com.lowdragmc.kilagraph.graph.exec.ExecContext;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
-import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.IFieldValueConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
@@ -280,9 +278,20 @@ public final class EsLatentNodes {
         ctx.addOption(CallCustomScriptEvent.EVENT_OPTION, TypeHandles.STRING)
                 .withDisplayName(Component.empty())
                 .withDefaultValue("")
-                .withConfigurable((value, type) -> IConfigurable.create(group -> group.addConfigurator(
-                        eventNameField("es.node.option.event", value,
-                                declaredEvents(scriptRef == null ? "" : scriptRef.get(), graph.get()).keySet()))))
+                .withConfigurable((value, type) -> IConfigurable.create(group -> {
+                    List<String> names = new ArrayList<>(
+                            declaredEvents(scriptRef == null ? "" : scriptRef.get(), graph.get()).keySet());
+                    Supplier<String> current = () -> value.getValue() instanceof String s ? s : "";
+                    if (names.isEmpty()) {
+                        group.addConfigurator(new StringConfigurator("es.node.option.event", current, value::setValue, "", false));
+                    } else {
+                        if (!current.get().isEmpty() && !names.contains(current.get())) {
+                            names.add(current.get());
+                        }
+                        group.addConfigurator(new SelectorConfigurator<>("es.node.option.event", current, value::setValue,
+                                "", false, names, Function.identity()));
+                    }
+                }))
                 .build();
         // storage only, never shown: what the caller mirrors, for a load that cannot yet find the event
         ctx.addOption(CallCustomScriptEvent.MIRROR_OPTION, TypeHandles.STRING)
@@ -290,22 +299,6 @@ public final class EsLatentNodes {
                 .withDefaultValue("")
                 .withoutConfigurator()
                 .build();
-    }
-
-    /**
-     * A custom script event's name, edited: a dropdown of the events declared, a text box while there are none.
-     * A name the declaration no longer has stays visible rather than being switched out from under the author.
-     */
-    static Configurator eventNameField(String label, IFieldValueConfigurable value, Collection<String> declared) {
-        List<String> names = new ArrayList<>(declared);
-        Supplier<String> current = () -> value.getValue() instanceof String s ? s : "";
-        if (names.isEmpty()) {
-            return new StringConfigurator(label, current, value::setValue, "", false);
-        }
-        if (!current.get().isEmpty() && !names.contains(current.get())) {
-            names.add(current.get());
-        }
-        return new SelectorConfigurator<>(label, current, value::setValue, "", false, names, Function.identity());
     }
 
     /**

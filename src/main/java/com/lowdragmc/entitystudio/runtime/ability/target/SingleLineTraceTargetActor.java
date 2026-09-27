@@ -35,7 +35,7 @@ public class SingleLineTraceTargetActor extends TraceTargetActor {
     @Override
     protected HitResult performTrace(Entity source) {
         Level level = source.level();
-        Vec3 traceStart = startLocation.location();
+        Vec3 traceStart = startLocation().location();
         Vec3 traceEnd = aimWithPlayerController(source, traceStart);
         HitResult hit = lineTraceWithFilter(level, traceStart, traceEnd, source);
         if (!hit.blocking()) {

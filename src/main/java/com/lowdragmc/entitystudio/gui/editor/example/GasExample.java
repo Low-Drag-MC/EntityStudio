@@ -303,8 +303,8 @@ public final class GasExample {
      *   [Event Activate Ability] → (Delay castSeconds) → Apply Effect → End Ability
      * </pre>
      *
-     * <p>⚠️⚠️ <b>This is the part that used to live in the character's script</b>, as a Custom Event
-     * block the ability asset named by string. Moving it here is the whole of M4's first change, and
+     * <p>⚠️⚠️ <b>This is the part that used to live in the character's script</b>, as a Custom Script
+     * Event block the ability asset named by string. Moving it here is the whole of M4's first change, and
      * what it buys is visible in this one method: the wait below is an <b>ability's</b> wait, so
      * cancelling the ability sweeps it up, {@code On End Ability} can undo what it started, and the
      * character's script no longer has six abilities' bodies in it reading one another's variables.
@@ -381,7 +381,7 @@ public final class GasExample {
      * </pre>
      *
      * <p>⚠️⚠️ <b>The ability's body is not here, and that is M4.</b> It used to be
-     * {@code Custom Event(Swing) → Apply Effect → End Ability} sitting right here, in the
+     * {@code Custom Script Event(Swing) → Apply Effect → End Ability} sitting right here, in the
      * <i>character's</i> graph, with the ability asset naming it by string. It lives in the ability
      * now ({@link #abilityGraph}). What this file keeps is the only part that is genuinely the
      * character's business: which key asks for which ability.

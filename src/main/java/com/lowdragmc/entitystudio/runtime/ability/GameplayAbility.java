@@ -77,7 +77,7 @@ public interface GameplayAbility {
 
     /**
      * A custom script event called on this run by name — {@code run.callCustomScriptEvent(name, args)}, a
-     * {@code Call Custom Script Event} or a delegate bound to one — which a graph ability answers with its
+     * {@code Call Custom Script Event} or a timer set by event — which a graph ability answers with its
      * {@code Custom Script Event} entry of that name. The arguments are by parameter name.
      *
      * <p>⚠️ A Java ability that parks a timer with {@code run.timers()}, or listens to an event with

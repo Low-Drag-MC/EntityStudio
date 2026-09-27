@@ -33,9 +33,13 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 
@@ -166,6 +170,25 @@ public final class SpawnPrefabGameTest {
             LocalPrefabs.destroy(spawned);
             entity.discard();
         }
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>Taking a tree down never gives its level a runtime back</b> — a level unloading takes its runtime out
+     * first, and a tree it destroys may take another down (a target actor its reticle): asking for the runtime there
+     * made a fresh one for the level going away, and kept that world alive for the rest of the process.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void takingATreeDownMakesNoRuntimeForItsLevel(GameTestHelper helper) {
+        ServerLevel nether = helper.getLevel().getServer().getLevel(Level.NETHER);
+        assertTrue(helper, "the nether is loaded", nether != null);
+        int levels = ESLevelRuntime.activeLevelCount();
+        PrefabInstance tree = PrefabInstance.placedIn(nether, Vec3.ZERO, new Quaternionf())
+                .adopt(new ESObject("never placed"));
+        LocalPrefabs.destroy(tree);
+        assertTrue(helper, "it is gone", tree.isDestroyed());
+        assertEq(helper, "and no level gained a runtime by it", levels, ESLevelRuntime.activeLevelCount());
         helper.succeed();
     }
 }

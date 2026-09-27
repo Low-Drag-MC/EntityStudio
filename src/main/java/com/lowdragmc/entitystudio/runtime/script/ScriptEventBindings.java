@@ -98,16 +98,6 @@ final class ScriptEventBindings {
         groups = byKey.isEmpty() ? List.of() : List.copyOf(byKey.values());
     }
 
-    /** Whether any entry listens to {@code event}. */
-    boolean listensTo(ESEvent<?, ?> event) {
-        for (Group group : groups) {
-            if (group.event() == event) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     /**
      * Subscribes, or looks for the sources again when what they are found from has moved — from the moment the
      * script is switched on and on every tick after, so a source that arrives late, a mount added afterwards, is

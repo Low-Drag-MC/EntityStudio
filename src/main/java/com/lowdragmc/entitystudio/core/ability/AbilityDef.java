@@ -21,7 +21,7 @@ import java.util.Locale;
  * shortest thing that made M1's loop run and was the wrong shape. An ability's graph has its own
  * entry points ({@code Activate Ability}, {@code On End Ability}), its own library (the
  * ability-scoped calls and the tasks), its own variables, and an activation with a lifetime to run
- * on. A Custom Event on a shared script has none of those, and no amount of adding to it produces
+ * on. A Custom Script Event on a shared script has none of those, and no amount of adding to it produces
  * them: six abilities on one character were six blocks in one graph reading one another's
  * variables, and "this ability" had no meaning inside any of them.
  *

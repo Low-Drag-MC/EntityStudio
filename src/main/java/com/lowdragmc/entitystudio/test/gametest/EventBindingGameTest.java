@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.event.ESEventBinding;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.script.EsDelegateNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
@@ -70,6 +71,8 @@ public final class EventBindingGameTest {
     private static final GameplayTag BOUND = GameplayTag.of("test.bound");
     private static final GameplayTag ONCE = GameplayTag.of("test.once");
     private static final GameplayTag AGAIN = GameplayTag.of("test.again");
+    private static final GameplayTag MULTI = GameplayTag.of("test.multi");
+    private static final GameplayTag LATE = GameplayTag.of("test.late");
     private static final GameplayTag WANTED = GameplayTag.of("test.wanted");
     private static final GameplayTag OTHER = GameplayTag.of("test.other");
 
@@ -82,6 +85,9 @@ public final class EventBindingGameTest {
      *                On Fired → onceTag = tag → Unbind Event(Binding ← its own)
      * again      → Bind Event(On Tag Changed, tag = test.again)
      *                On Fired → againTag = tag → that same Bind Event
+     * bindTo     → Bind Event(On Tag Changed, tag = test.multi, Target ← who)
+     *                On Fired → multiFired += 1 → Unbind Event(Binding ← its own)
+     * End Play   → Bind Event(On Tag Changed, tag = test.late)
      * Event(On Tag Changed, tag ← wanted) → entryTag = tag
      * </pre>
      */
@@ -96,13 +102,8 @@ public final class EventBindingGameTest {
         wire(model, arm, "next", bind, "trigger");
         wire(model, bind, "next", setFrom(model, "bound", bind, "bound", 600, 0), "trigger");
 
-        // fired = fired + 1: how many times On Fired ran, whatever the firings said
-        var fired = (VariableDeclarationModelBase) model.createVariable("fired", float.class, 0f, VariableKind.LOCAL);
-        var readFired = model.createVariableNode(fired, new Vector2f(450, 250), null, null);
-        NodeModel add = addNode(model, AddNode.class, new Vector2f(550, 250));
-        model.createWire(GraphAuthoring.port(add, PortIds.in(1), true), readFired.getOutputPort());
-        setInputConstant(add, PortIds.in(2), 1f);
-        NodeModel count = setFrom(model, "fired", add, "out", 600, 150);
+        // how many times On Fired ran, whatever the firings said
+        NodeModel count = increment(model, "fired", 600, 150);
         wire(model, bind, EsDelegateNodes.ON_FIRED, count, "trigger");
         NodeModel heardTag = setFrom(model, "heardTag", bind, "tag", 800, 150);
         wire(model, count, "next", heardTag, "trigger");
@@ -135,6 +136,24 @@ public final class EventBindingGameTest {
         // back into its own node, as binding whatever a firing found would be
         wire(model, againTag, "next", rebind, "trigger");
 
+        // one node bound on whichever ability system the variable names, run once per target
+        NodeModel bindTo = addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 1300));
+        setOption(bindTo, "name", "bindTo");
+        NodeModel multi = bindTagChanged(model, MULTI, 300, 1300);
+        wire(model, bindTo, "next", multi, "trigger");
+        var who = (VariableDeclarationModelBase) model.createVariable("who", ESComponent.class, null, VariableKind.LOCAL);
+        var readWho = model.createVariableNode(who, new Vector2f(100, 1450), null, null);
+        model.createWire(GraphAuthoring.port(multi, "target", true), readWho.getOutputPort());
+        NodeModel multiCount = increment(model, "multiFired", 600, 1350);
+        wire(model, multi, EsDelegateNodes.ON_FIRED, multiCount, "trigger");
+        NodeModel letGo = addNode(model, EsDelegateNodes.UnbindEvent.class, new Vector2f(900, 1350));
+        wire(model, multiCount, "next", letGo, "trigger");
+        wire(model, multi, EsDelegateNodes.BINDING_PIN, letGo, EsDelegateNodes.BINDING_PIN);
+
+        // what End Play binds would outlive the graph
+        NodeModel end = addNode(model, EsScriptNodes.EndPlay.class, new Vector2f(0, 1600));
+        wire(model, end, "next", bindTagChanged(model, LATE, 300, 1600), "trigger");
+
         // an entry whose filter is a variable, read when the firing arrives
         var wanted = (VariableDeclarationModelBase) model.createVariable("wanted", String.class, "", VariableKind.LOCAL);
         wanted.setDataTypeHandle(EsTagTypeHandles.TAG);
@@ -144,6 +163,16 @@ public final class EventBindingGameTest {
         NodeModel entryTag = setFrom(model, "entryTag", entry, "tag", 300, 1000);
         wire(model, entry, "next", entryTag, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /** {@code var = var + 1}, as a Set Var node to chain. */
+    private static NodeModel increment(CustomGraphModelImpl model, String var, float x, float y) {
+        var declared = (VariableDeclarationModelBase) model.createVariable(var, float.class, 0f, VariableKind.LOCAL);
+        var read = model.createVariableNode(declared, new Vector2f(x - 150, y + 100), null, null);
+        NodeModel add = addNode(model, AddNode.class, new Vector2f(x - 50, y + 100));
+        model.createWire(GraphAuthoring.port(add, PortIds.in(1), true), read.getOutputPort());
+        setInputConstant(add, PortIds.in(2), 1f);
+        return setFrom(model, var, add, "out", x, y);
     }
 
     private static NodeModel bindTagChanged(CustomGraphModelImpl model, GameplayTag tag, float x, float y) {
@@ -273,6 +302,58 @@ public final class EventBindingGameTest {
         runner.clearVariable("againTag");
         f.system.addLooseTag(AGAIN);
         assertEq(helper, "still bound for the next firing", AGAIN.name(), runner.variable("againTag"));
+        f.pig.discard();
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>One node on several targets, and On Fired's Binding is the one that fired</b> — run once per target, the
+     * node listens to each, and an Unbind Event in On Fired lets go of the target that answered and of no other. A
+     * binding whose source has gone is let go when the next one is made.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void onFiredLetsGoOfTheBindingThatFired(GameTestHelper helper) {
+        Fixture a = fixture(helper);
+        Fixture b = fixture(helper);
+        EsScriptRunner runner = a.runner();
+        runner.setVariable("who", a.system);
+        a.script.callCustomScriptEvent("bindTo", Map.of());
+        runner.setVariable("who", b.system);
+        a.script.callCustomScriptEvent("bindTo", Map.of());
+
+        a.system.addLooseTag(MULTI);
+        assertEq(helper, "the first target's firing ran On Fired", 1f, floatOf(runner.variable("multiFired")));
+        b.system.addLooseTag(MULTI);
+        assertEq(helper, "and the second's too: its binding was not the one let go", 2f,
+                floatOf(runner.variable("multiFired")));
+        a.system.addLooseTag(MULTI);
+        b.system.addLooseTag(MULTI);
+        assertEq(helper, "each let go of itself when it fired", 2f, floatOf(runner.variable("multiFired")));
+
+        runner.setVariable("who", b.system);
+        a.script.callCustomScriptEvent("bindTo", Map.of());
+        int held = a.script.boundEvents().size();
+        b.pig.discard();
+        frameThenTick(a.pig);
+        runner.setVariable("who", a.system);
+        a.script.callCustomScriptEvent("bindTo", Map.of());
+        assertEq(helper, "the binding on the body that went was let go as the next was made", held,
+                a.script.boundEvents().size());
+        a.pig.discard();
+        helper.succeed();
+    }
+
+    /** ⭐⭐ <b>What End Play binds is refused</b> — the graph is going, and a binding it made would outlive it. */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void endPlayBindsNothing(GameTestHelper helper) {
+        Fixture f = fixture(helper);
+        f.script.setEnabled(false);
+        assertTrue(helper, "switched off, the graph let go of everything, End Play's binding too: "
+                + f.script.boundEvents().size(), f.script.boundEvents().isEmpty() && !f.script.boundEvents().isOpen());
+        f.script.setEnabled(true);
+        assertTrue(helper, "and it takes bindings again once it runs", f.script.boundEvents().isOpen());
         f.pig.discard();
         helper.succeed();
     }

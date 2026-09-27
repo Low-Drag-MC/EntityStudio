@@ -44,14 +44,28 @@ public final class ScriptContext {
     /** ⚠️ See {@link #latent()} — null means "derive it from the component", which is the old rule. */
     @Nullable
     private final LatentHost latentHost;
+    /** See {@link #withScope}. */
+    @Nullable
+    private final RunScope scope;
+
+    /**
+     * What a run is wrapped in: opened as the run starts and closed as it ends — whenever that is, which for a run
+     * queued behind another is later than the context was made.
+     */
+    @FunctionalInterface
+    public interface RunScope {
+        /** @return what closes it */
+        Runnable open();
+    }
 
     private ScriptContext(@Nullable ESObject owner, @Nullable ESComponent component, float deltaSeconds,
-                          @Nullable Object extra, @Nullable LatentHost latentHost) {
+                          @Nullable Object extra, @Nullable LatentHost latentHost, @Nullable RunScope scope) {
         this.owner = owner;
         this.component = component;
         this.deltaSeconds = deltaSeconds;
         this.extra = extra;
         this.latentHost = latentHost;
+        this.scope = scope;
     }
 
     /**
@@ -64,7 +78,7 @@ public final class ScriptContext {
      */
     public static ScriptContext of(@Nullable ESObject owner, @Nullable ESComponent component,
                                    float deltaSeconds, @Nullable Object extra) {
-        return new ScriptContext(owner, component, deltaSeconds, extra, null);
+        return new ScriptContext(owner, component, deltaSeconds, extra, null, null);
     }
 
     /**
@@ -80,13 +94,29 @@ public final class ScriptContext {
     public static ScriptContext of(@Nullable ESObject owner, @Nullable ESComponent component,
                                    float deltaSeconds, @Nullable Object extra,
                                    @Nullable LatentHost latentHost) {
-        return new ScriptContext(owner, component, deltaSeconds, extra, latentHost);
+        return new ScriptContext(owner, component, deltaSeconds, extra, latentHost, null);
     }
 
     /** A context with nothing behind it but the extra — what a test's stub host gets. */
     public static ScriptContext standalone(@Nullable Object extra, float deltaSeconds) {
-        return new ScriptContext(null, null, deltaSeconds, extra, null);
+        return new ScriptContext(null, null, deltaSeconds, extra, null, null);
     }
+
+    /**
+     * The same context, its run wrapped in {@code scope} — an ability's prediction key, put back around a run that
+     * was asked for inside a window and queued until after it closed.
+     */
+    public ScriptContext withScope(RunScope scope) {
+        return new ScriptContext(owner, component, deltaSeconds, extra, latentHost, scope);
+    }
+
+    /** Opens what the run is wrapped in; runs the returned closer when it ends. */
+    public Runnable openScope() {
+        return scope == null ? NO_SCOPE : scope.open();
+    }
+
+    private static final Runnable NO_SCOPE = () -> {
+    };
 
     // ---- what the run is on ----
 

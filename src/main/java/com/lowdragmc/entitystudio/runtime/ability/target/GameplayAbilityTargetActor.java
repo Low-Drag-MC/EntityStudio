@@ -103,8 +103,9 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
         this.startLocation = location == null ? TargetingLocation.literal(Vec3.ZERO) : location;
     }
 
+    /** ⚠️ Read through this, never the field: a spawn pin wired to an unset value writes null past the setter. */
     public TargetingLocation startLocation() {
-        return startLocation;
+        return startLocation == null ? TargetingLocation.literal(Vec3.ZERO) : startLocation;
     }
 
     /** The prefab to show where it aims, and its area scale — Unreal's {@code ReticleClass} / {@code ReticleParams}. */

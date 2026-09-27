@@ -111,8 +111,16 @@ public final class ESLevelRuntime {
         placed.add(instance);
     }
 
-    public void removePlaced(PrefabInstance instance) {
-        placed.remove(instance);
+    /**
+     * Takes a tree off its level's list. ⚠️ A lookup that never makes a runtime: {@link #unload} takes the level's
+     * out of {@link #LEVELS} first, and a tree it destroys may take another down (a target actor its reticle) —
+     * asking {@link #of} here put a fresh runtime back for the level going away, and kept the world alive.
+     */
+    public static void removePlaced(Level level, PrefabInstance instance) {
+        ESLevelRuntime runtime = LEVELS.get(level);
+        if (runtime != null) {
+            runtime.placed.remove(instance);
+        }
     }
 
     /** What stands in {@code level} by itself now — the live list; see {@link #tracked} for why live. */

@@ -870,7 +870,7 @@ public final class ESGameTestHelpers {
         return published instanceof Number number ? number.intValue() : -1;
     }
 
-    /** A Custom Event node declaring one int parameter {@code n} — its pin is {@code p0}. */
+    /** A Custom Script Event node declaring one int parameter {@code n} — its pin is {@code p0}. */
     public static void declareIntParam(com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel event) {
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(event,
                 com.lowdragmc.entitystudio.runtime.script.EventParams.OPTION,

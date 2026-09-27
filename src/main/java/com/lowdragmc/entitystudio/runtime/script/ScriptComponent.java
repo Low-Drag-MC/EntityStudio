@@ -6,7 +6,6 @@ import com.lowdragmc.entitystudio.core.montage.MontageListener;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
 import com.lowdragmc.entitystudio.core.notify.NotifyFire;
 import com.lowdragmc.entitystudio.core.rpc.ESRpcSchema;
-import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
 import com.lowdragmc.entitystudio.core.rpc.RpcInvocation;
 import com.lowdragmc.entitystudio.core.rpc.RpcKind;
@@ -27,7 +26,6 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.constant.Constant;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
 import net.minecraft.core.HolderLookup;
@@ -35,7 +33,6 @@ import net.minecraft.nbt.Tag;
 
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -501,6 +498,7 @@ public class ScriptComponent extends ESComponent implements LatentHost {
      */
     @Override
     public void onEnable() {
+        boundEvents.open();
         if (runsHere()) {
             runner();
             events.refresh(owner);
@@ -526,7 +524,9 @@ public class ScriptComponent extends ESComponent implements LatentHost {
     private void retireRunner() {
         forgetLatentPlays();
         forgetLatentTimers();
-        boundEvents.clear();
+        forgetExternalWaits();
+        // closed before End Play runs: what it binds would fire into a graph that has gone
+        boundEvents.close();
         if (begun) {
             begun = false;
             EsScriptRunner outgoing = runner;
@@ -629,10 +629,9 @@ public class ScriptComponent extends ESComponent implements LatentHost {
     private final Map<MontagePlayer, MontageListener> latentListened = new HashMap<>();
 
     /**
-     * ⚠️ A listener of its own, not the component. The component listens on the <b>owner's</b>
-     * player for the On Montage entry nodes, which must hear that object's montages and nothing
-     * else; a play aimed at a weapon is tracked on the weapon's player, and had the component
-     * itself listened there, the character's entries would have heard the weapon's plays.
+     * ⚠️ A listener of its own per player, apart from the montage {@code Event} entries (which hear the
+     * <b>owner's</b> player through {@code MontageEvents}): a play aimed at a weapon is tracked on the weapon's
+     * player, and comes back to its node from there without the character's entries hearing it.
      */
     private MontageListener latentListenerOn(MontagePlayer player) {
         return new MontageListener() {
@@ -758,13 +757,32 @@ public class ScriptComponent extends ESComponent implements LatentHost {
      * and a bound event's firings take too. Nothing when the component has stopped running scripts:
      * a timer that fires after the graph was retired was cleared with it, and one that fires on a
      * disabled component is dropped rather than run on a graph that was told it stopped.
+     *
+     * <p>⚠️ And nothing for a node of another graph: a wait started by a graph that has since been saved
+     * over comes back to a node the running one does not have.
      */
     @Override
     public void resume(NodeModel node, Object extra) {
         EsScriptRunner active = runner;
-        if (active != null && isActive() && runsHere()) {
+        if (active != null && isActive() && runsHere() && node.getGraphModel() == active.graph().graphModel) {
             active.execute(context(ScriptContext.timeOf(extra), extra), List.of(node));
         }
+    }
+
+    /** What the graph's nodes wait on outside it — an async search — each by what takes it back. */
+    private final List<Runnable> externalWaits = new ArrayList<>(0);
+
+    @Override
+    public Runnable holdExternalWait(Runnable cancel) {
+        externalWaits.add(cancel);
+        return () -> externalWaits.remove(cancel);
+    }
+
+    /** The graph is going: what its nodes wait on outside it is taken back. */
+    private void forgetExternalWaits() {
+        List<Runnable> cancels = List.copyOf(externalWaits);
+        externalWaits.clear();
+        cancels.forEach(Runnable::run);
     }
 
     @Override
@@ -1028,9 +1046,11 @@ public class ScriptComponent extends ESComponent implements LatentHost {
             runnerEpoch++;
             index(runner);
             if (runner != null) {
-                // the chains a Delay, a montage pin or a bound event will resume read their entry's outputs
+                // the chains a Delay, a montage pin, a bound event or an async search will resume read their
+                // entry's outputs
                 runner.retainExecOutputsWhile(() -> !latentTimers.isEmpty() || !latentPlays.isEmpty()
-                        || !boundEvents.isEmpty());
+                        || !boundEvents.isEmpty() || !externalWaits.isEmpty());
+                boundEvents.open();
                 applyOverrides(runner);
                 if (!pendingVariables.isEmpty()) {
                     Map<String, Object> pending = new LinkedHashMap<>(pendingVariables);

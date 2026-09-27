@@ -397,8 +397,8 @@ public class TargetingGameTest {
     private static final String PING = "event.targeting.ping";
 
     /**
-     * {@code Custom Event(search / search_async) → Perform Targeting → Targeted → Apply Effect To Targets(mark)};
-     * {@code Custom Event(send) → Make Gameplay Event Data(ping, 3) → Send Gameplay Event(payload)}.
+     * {@code Custom Script Event(search / search_async) → Perform Targeting → Targeted → Apply Effect To Targets(mark)};
+     * {@code Custom Script Event(send) → Make Gameplay Event Data(ping, 3) → Send Gameplay Event(payload)}.
      */
     private static CompoundTag searchScript() {
         com.lowdragmc.entitystudio.runtime.script.EsScriptGraph graph =

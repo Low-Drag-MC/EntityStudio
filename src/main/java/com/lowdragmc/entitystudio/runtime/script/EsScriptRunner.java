@@ -163,6 +163,7 @@ public final class EsScriptRunner {
     }
 
     private void run(ScriptContext context, List<NodeModel> entries) {
+        Runnable closeScope = context.openScope();
         environment.bind(context);
         try {
             // Every input changed since the last run, so the last run's memo is all stale. One
@@ -179,6 +180,7 @@ public final class EsScriptRunner {
             // and leaving it bound would let the editor's pin-preview evaluation — which runs the
             // same nodes with no run in progress — write into a request nobody is building.
             environment.bind(null);
+            closeScope.run();
         }
     }
 

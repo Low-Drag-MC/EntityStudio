@@ -2,6 +2,10 @@ package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -39,20 +43,48 @@ public final class BoundEvents {
     }
 
     private final List<Binding> bindings = new ArrayList<>(0);
+    private boolean open = true;
 
     /**
      * Binds {@code owner} to the event on the source — or leaves the binding it already has: Unreal's
      * {@code Bind Event} adds a function to a delegate once, however often it runs ({@code AddUnique}).
+     * Nothing while {@link #close closed}.
      *
      * @param subscribe asked only for a binding that is new
      * @return whether it was new
      */
     public boolean bind(ESEvent<?, ?> event, Object source, Object owner, Supplier<Subscription> subscribe) {
-        if (isBound(event, source, owner)) {
+        if (!open || isBound(event, source, owner)) {
             return false;
         }
+        pruneGone();
         bindings.add(new Binding(event, source, owner, subscribe.get()));
         return true;
+    }
+
+    /**
+     * Drops the bindings whose source is gone — an entity removed, a component whose tree was destroyed or that
+     * was taken off its object. In Unreal the binding lives in the source's delegate and goes with it; here the
+     * list would keep pinning it. A source that is neither is never dropped.
+     */
+    private void pruneGone() {
+        for (int i = bindings.size() - 1; i >= 0; i--) {
+            if (gone(bindings.get(i).source())) {
+                bindings.remove(i).subscription().close();
+            }
+        }
+    }
+
+    private static boolean gone(Object source) {
+        if (source instanceof Entity entity) {
+            return entity.isRemoved();
+        }
+        if (source instanceof ESComponent component) {
+            ESObject owner = component.owner();
+            PrefabInstance tree = owner == null ? null : owner.tree();
+            return tree == null || tree.isDestroyed();
+        }
+        return false;
     }
 
     /** Unreal's {@code Unbind Event}: what one {@code Bind Event} run bound, off again. */
@@ -100,11 +132,30 @@ public final class BoundEvents {
         return bindings.isEmpty();
     }
 
-    /** Everything off — the graph is going. */
-    public void clear() {
+    /** How many bindings are held — one per node and source. */
+    public int size() {
+        return bindings.size();
+    }
+
+    /** Whether it takes bindings — false from {@link #close} until {@link #open}. */
+    public boolean isOpen() {
+        return open;
+    }
+
+    /**
+     * Everything off, and nothing more taken until {@link #open}: the graph is going, and what its teardown —
+     * {@code End Play}, {@code On End Ability} — binds would outlive it, firing into a graph that is not there.
+     */
+    public void close() {
+        open = false;
         for (Binding binding : bindings) {
             binding.subscription().close();
         }
         bindings.clear();
+    }
+
+    /** Taking bindings again — a graph starting to run. */
+    public void open() {
+        open = true;
     }
 }

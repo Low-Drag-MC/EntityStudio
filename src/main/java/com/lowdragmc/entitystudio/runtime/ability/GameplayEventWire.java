@@ -69,7 +69,7 @@ public final class GameplayEventWire {
     }
 
     public static GameplayEventData read(CompoundTag in, Level level) {
-        return new GameplayEventData(GameplayTag.of(in.getString("tag")), entity(in, "instigator", level),
+        return new GameplayEventData(tag(in.getString("tag")), entity(in, "instigator", level),
                 entity(in, "target", level), in.getFloat("magnitude"), tags(in.getList("instigatorTags", Tag.TAG_STRING)),
                 tags(in.getList("targetTags", Tag.TAG_STRING)), readContext(in.getCompound("context"), level),
                 in.contains("targetData", Tag.TAG_COMPOUND)
@@ -130,11 +130,17 @@ public final class GameplayEventWire {
         return out;
     }
 
+    /** ⚠️ A client may have written it: a name that is not a tag is no tag, not a thrown handler. */
+    private static GameplayTag tag(String name) {
+        GameplayTag tag = GameplayTag.tryOf(name);
+        return tag == null ? GameplayTag.NONE : tag;
+    }
+
     private static GameplayTagContainer tags(ListTag names) {
-        List<String> out = new ArrayList<>(names.size());
+        List<GameplayTag> out = new ArrayList<>(names.size());
         for (int i = 0; i < names.size(); i++) {
-            out.add(names.getString(i));
+            out.add(tag(names.getString(i)));
         }
-        return out.isEmpty() ? GameplayTagContainer.EMPTY : GameplayTagContainer.ofNames(out);
+        return out.isEmpty() ? GameplayTagContainer.EMPTY : GameplayTagContainer.of(out);
     }
 }

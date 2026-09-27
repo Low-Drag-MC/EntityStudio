@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.WeakHashMap;
+import java.util.function.Supplier;
 
 /**
  * <b>Which montages, as a pin</b> — the value a montage event's filter takes: a dropdown of the four ways to name
@@ -59,7 +60,7 @@ public final class MontageFilterPin {
         // ⚠️⚠️⚠️ A LIVE supplier: the control is built with forceUpdate, so it calls this every screen tick and
         // resets itself to whatever it answers — a kind captured once would un-pick the author's choice on the
         // next frame.
-        java.util.function.Supplier<MontageFilter.Kind> live = () -> {
+        Supplier<MontageFilter.Kind> live = () -> {
             String current = valueOf(value);
             MontageFilter.Kind chosen = CHOSEN.get(value);
             return current.isEmpty() && chosen != null ? chosen : MontageFilter.kindOf(current);

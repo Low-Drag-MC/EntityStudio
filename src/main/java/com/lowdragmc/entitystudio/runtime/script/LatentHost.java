@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -47,8 +48,17 @@ public interface LatentHost {
      * arguments by parameter name — on their pins; what a timer set by event fires. False when the
      * graph declares no such event.
      */
-    boolean callCustomScriptEvent(String name, java.util.Map<String, Object> args);
+    boolean callCustomScriptEvent(String name, Map<String, Object> args);
 
     /** What the graph bound with {@code Bind Event}, whose firings come back through {@link #resume} — let go with the graph. */
     BoundEvents boundEvents();
+
+    /**
+     * A wait a node started on something outside the graph — an async search — that comes back through
+     * {@link #resume}: held until then, so what the chain before the node published stays readable, and let go
+     * with the graph, which runs {@code cancel}.
+     *
+     * @return what the wait runs once it has come back, before it resumes the node
+     */
+    Runnable holdExternalWait(Runnable cancel);
 }

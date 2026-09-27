@@ -590,6 +590,24 @@ public class AbilitySystemComponent extends ESComponent
         attributeBridgeInstalled = VanillaAttributeBridge.install(this);
     }
 
+    /**
+     * <b>Every running ability cancelled as the body stops</b> — Unreal's {@code DestroyActiveState} from
+     * {@code OnComponentDestroyed} ({@code AbilitySystemComponent_Abilities.cpp:117-119, 1386-1400}). What a run
+     * put in the world — a target actor, a reticle, a pushed mapping context — is not on this tree and would
+     * outlive it, and its {@code On End} is where the graph takes it back.
+     *
+     * <p>⚠️ Told nobody: both copies are going, and there is nothing left to answer a request. ⚠️ On
+     * {@code onDisable}, the component's release point, where Unreal waits for destruction — so a body switched
+     * off loses its running abilities too, which a component that no longer ticks could not have kept anyway.
+     */
+    @Override
+    public void onDisable() {
+        for (AbilityActivation run : List.copyOf(activations.values())) {
+            run.end(true, false);
+        }
+        super.onDisable();
+    }
+
     // ---- a hit this body landed (doc 33 §21) --------------------------------------------------
 
     /**

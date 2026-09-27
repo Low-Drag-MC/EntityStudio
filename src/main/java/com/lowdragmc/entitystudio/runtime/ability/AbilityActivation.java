@@ -1,6 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.ability;
 
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
+import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
+import com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy;
+import com.lowdragmc.entitystudio.core.ability.PredictionKey;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
 import com.lowdragmc.entitystudio.runtime.script.BoundEvents;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
@@ -76,7 +79,7 @@ public final class AbilityActivation implements LatentHost {
      * ({@code GameplayAbility.cpp:980}), read by {@code Get Triggering Event}.
      */
     @Nullable
-    private com.lowdragmc.entitystudio.core.ability.GameplayEventData event;
+    private GameplayEventData event;
 
     private boolean ended;
     private boolean cancelled;
@@ -102,8 +105,7 @@ public final class AbilityActivation implements LatentHost {
 
     private ActivationMode mode = ActivationMode.AUTHORITY;
     /** The key this run was started under — what the other side's messages about it name. */
-    private com.lowdragmc.entitystudio.core.ability.PredictionKey activationKey =
-            com.lowdragmc.entitystudio.core.ability.PredictionKey.NONE;
+    private PredictionKey activationKey = PredictionKey.NONE;
     /** Whether the other side's run ending may end this one — Unreal's {@code bCanBeEndedByOtherInstance}. */
     private boolean canBeEndedByOtherInstance;
     /** Whether the other side's run has ended — Unreal's {@code RemoteInstanceEnded}. */
@@ -155,11 +157,11 @@ public final class AbilityActivation implements LatentHost {
 
     /** The event that triggered this, or null when something activated it by name. */
     @Nullable
-    public com.lowdragmc.entitystudio.core.ability.GameplayEventData event() {
+    public GameplayEventData event() {
         return event;
     }
 
-    void setEvent(@Nullable com.lowdragmc.entitystudio.core.ability.GameplayEventData event) {
+    void setEvent(@Nullable GameplayEventData event) {
         this.event = event;
     }
 
@@ -186,7 +188,7 @@ public final class AbilityActivation implements LatentHost {
         return mode;
     }
 
-    public com.lowdragmc.entitystudio.core.ability.PredictionKey activationKey() {
+    public PredictionKey activationKey() {
         return activationKey;
     }
 
@@ -195,7 +197,7 @@ public final class AbilityActivation implements LatentHost {
     }
 
     /** The server's run, or a client's that nobody will answer — started with {@code key}. */
-    void setActivated(ActivationMode mode, com.lowdragmc.entitystudio.core.ability.PredictionKey key,
+    void setActivated(ActivationMode mode, PredictionKey key,
                       boolean endableByOtherInstance) {
         this.mode = mode;
         this.activationKey = key;
@@ -203,7 +205,7 @@ public final class AbilityActivation implements LatentHost {
     }
 
     /** A client's run under {@code key}, not answered yet — Unreal's {@code SetPredicting}, which also makes it endable. */
-    void setPredicting(com.lowdragmc.entitystudio.core.ability.PredictionKey key) {
+    void setPredicting(PredictionKey key) {
         setActivated(ActivationMode.PREDICTING, key, true);
     }
 
@@ -238,8 +240,8 @@ public final class AbilityActivation implements LatentHost {
     public boolean isPredictingClient() {
         var policy = spec.def().settings().net().executionPolicy();
         return !system.isAuthority() && system.isLocallyControlled()
-                && (policy == com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy.LOCAL_PREDICTED
-                || policy == com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy.SERVER_INITIATED);
+                && (policy == NetExecutionPolicy.LOCAL_PREDICTED
+                || policy == NetExecutionPolicy.SERVER_INITIATED);
     }
 
     /**
@@ -263,7 +265,7 @@ public final class AbilityActivation implements LatentHost {
      * @return 0 when there is no mirrored run to agree with
      */
     public int montagePredictionKey() {
-        com.lowdragmc.entitystudio.core.ability.PredictionKey scoped = system.scopedPredictionKey();
+        PredictionKey scoped = system.scopedPredictionKey();
         if (scoped.isLocalClientKey()) {
             return scoped.current();
         }
@@ -271,7 +273,7 @@ public final class AbilityActivation implements LatentHost {
             return activationKey.current();
         }
         boolean mirrored = spec.def().settings().net().executionPolicy()
-                == com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy.SERVER_INITIATED;
+                == NetExecutionPolicy.SERVER_INITIATED;
         return mirrored && activationKey.isServerInitiated() ? -activationKey.current() : 0;
     }
 
@@ -415,8 +417,14 @@ public final class AbilityActivation implements LatentHost {
                 task.cancel();
             }
         }
-        // and what its graph bound with Bind Event: the run is over, there is no graph left to call back into
-        boundEvents.clear();
+        // and what its graph bound with Bind Event, for good — On End binding more would outlive the run —
+        // and what its nodes wait on outside it: there is no graph left to call back into
+        boundEvents.close();
+        if (!externalWaits.isEmpty()) {
+            List<Runnable> cancels = List.copyOf(externalWaits);
+            externalWaits.clear();
+            cancels.forEach(Runnable::run);
+        }
         // ⚠️ Always, even for a body with no teardown: one path beats a test for "does this body
         // have an end", and `ending` being true around a no-op is unobservable.
         ending = true;
@@ -560,12 +568,35 @@ public final class AbilityActivation implements LatentHost {
         return boundEvents;
     }
 
+    /** What this run's nodes wait on outside the graph, each by what takes it back. */
+    private final List<Runnable> externalWaits = new ArrayList<>(0);
+
+    /** Held until the run ends, which keeps every output anyway; taken back then. Refused once ended. */
+    @Override
+    public Runnable holdExternalWait(Runnable cancel) {
+        if (ended) {
+            cancel.run();
+            return () -> {
+            };
+        }
+        externalWaits.add(cancel);
+        return () -> externalWaits.remove(cancel);
+    }
+
     /**
      * The run's context: the body the ability is on, the ability system that granted it, and
      * <b>this</b> as the latent host — which is how every node in the graph reaches the activation.
      */
     ScriptContext context(@Nullable Object extra) {
-        return ScriptContext.of(system.owner(), system, ScriptContext.timeOf(extra), extra, this);
+        // ⚠️ The prediction key in force now, put back around the run whenever it happens: a resume asked for inside
+        // a run of this graph — an instant Wait Target Data, a Target Confirm — is queued behind it, and would run
+        // after the window it was asked in had closed, filed under another key than the server's
+        PredictionKey key = system.scopedPredictionKey();
+        return ScriptContext.of(system.owner(), system, ScriptContext.timeOf(extra), extra, this)
+                .withScope(() -> {
+                    ScopedPredictionWindow window = ScopedPredictionWindow.reinstall(system, key);
+                    return window::close;
+                });
     }
 
     /**

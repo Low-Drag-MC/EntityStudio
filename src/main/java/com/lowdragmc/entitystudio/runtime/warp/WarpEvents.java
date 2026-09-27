@@ -18,11 +18,14 @@ import com.lowdragmc.entitystudio.runtime.script.EsMotionWarpingNodes.RootMotion
 import com.lowdragmc.entitystudio.runtime.script.EsMotionWarpingNodes.WarpEvent;
 import com.lowdragmc.entitystudio.runtime.script.EsMotionWarpingNodes.WarpEventKind;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
+import org.joml.Vector3dc;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 
 /**
  * <b>What a mover's motion warping asks of user code, as events</b>: a window's begin, update and end
@@ -154,8 +157,8 @@ public final class WarpEvents implements MotionWarping.Listener, RootMotionProce
         }
 
         @Override
-        public net.minecraft.network.chat.Component describe() {
-            return net.minecraft.network.chat.Component.translatable("es.event.locator.entity_movers");
+        public Component describe() {
+            return Component.translatable("es.event.locator.entity_movers");
         }
     };
 
@@ -172,7 +175,7 @@ public final class WarpEvents implements MotionWarping.Listener, RootMotionProce
             "es.event.warp.end", "kg.node.es_on_warp_end", events -> events.end);
 
     private static ESEvent<WarpEvents, WarpEvent> windowEvent(String id, String label, String docs,
-                                                             java.util.function.Function<WarpEvents, MulticastDelegate<WarpEvent>> delegate) {
+                                                             Function<WarpEvents, MulticastDelegate<WarpEvent>> delegate) {
         return ESEvent.builder(id, label, WarpEvents.class, WarpEvent.class)
                 .docs(docs)
                 .category("es.event.category.motion_warping")
@@ -233,7 +236,7 @@ public final class WarpEvents implements MotionWarping.Listener, RootMotionProce
                     call.ctx.dx() * call.ctx.dx() + call.ctx.dy() * call.ctx.dy() + call.ctx.dz() * call.ctx.dz()))
             .build();
 
-    private static Vector3f vector(org.joml.Vector3dc v) {
+    private static Vector3f vector(Vector3dc v) {
         return new Vector3f((float) v.x(), (float) v.y(), (float) v.z());
     }
 }
