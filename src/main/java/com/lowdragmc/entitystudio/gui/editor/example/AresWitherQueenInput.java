@@ -1,0 +1,344 @@
+package com.lowdragmc.entitystudio.gui.editor.example;
+
+import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
+import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
+import com.lowdragmc.entitystudio.runtime.input.BuiltinInputs;
+import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
+import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
+import com.lowdragmc.entitystudio.runtime.input.InputBinding;
+import com.lowdragmc.entitystudio.runtime.input.InputCodecs;
+import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
+import com.lowdragmc.entitystudio.runtime.input.InputMappingDef;
+import com.lowdragmc.entitystudio.runtime.input.InputTrigger;
+import com.lowdragmc.entitystudio.runtime.input.InputValueType;
+import com.lowdragmc.entitystudio.runtime.input.KeyCatalogue;
+import com.lowdragmc.entitystudio.runtime.input.KeySpec;
+import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
+import com.lowdragmc.entitystudio.runtime.input.VanillaInteraction;
+import com.lowdragmc.entitystudio.runtime.input.triggers.ChordBlockerTrigger;
+import com.lowdragmc.entitystudio.runtime.input.triggers.ChordTrigger;
+import com.lowdragmc.entitystudio.runtime.input.triggers.HoldTrigger;
+import com.lowdragmc.entitystudio.runtime.input.triggers.PressedTrigger;
+import com.lowdragmc.entitystudio.runtime.input.triggers.TapTrigger;
+import com.lowdragmc.entitystudio.runtime.script.EsAbilityNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsEffectNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterEqualNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.flow.SelectNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.AbsNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes;
+import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writeAsset;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
+
+/**
+ * <b>The Wither Queen's keys</b>: which press is which row of the combo table, and the script that
+ * tells the ability system so.
+ *
+ * <pre>
+ *   left mouse    attack — tapped, or held past {@value #HOLD_SECONDS} s
+ *   G             skill  — the same
+ *   left ctrl     sprint, and the modifier that picks the sprint row
+ *   left shift    the modifier that picks the crouch row — she never crouches
+ *   left alt      dodge, whichever way the move keys point (back with none held)
+ *   right mouse   block, for as long as it is held
+ * </pre>
+ *
+ * <h2>A row of the table is an input action</h2>
+ *
+ * <p>Twelve of them, each a key with a Tap or a Hold trigger, the modifier rows Chorded on the built-in
+ * Sprint or Sneak — Unreal's Enhanced Input, which is where "hold sprint and tap attack" is decided in
+ * that engine too. The script does nothing but pass each one on as its Gameplay Event; which ability
+ * that starts is the abilities' business ({@link AresMoves}). So the server never needs to know which
+ * modifiers were held: the event it is sent already says which row it was.
+ *
+ * <p>⚠️ Tap and Hold <b>share their threshold</b> ({@value #HOLD_SECONDS} s), so every press is exactly
+ * one of them: let go before it and it was a tap, hold to it and it is a hold. A tap therefore fires
+ * as the key comes up, not as it goes down — the cost of one key meaning two moves, and Unreal's too.
+ *
+ * <p>⚠️ <b>The chord blockers are written here</b>, where Unreal adds them itself
+ * ({@code IEnhancedInputSubsystemInterface::InjectChordBlockers}, {@code EnhancedInputSubsystemInterface
+ * .cpp:579-611}: every mapping on the same key <i>after</i> a chorded one is blocked by it). This
+ * runtime does not inject them, so {@link #bindKey} does, in the same order. One difference, kept on
+ * purpose: Unreal's blocker watches the <b>chorded action</b>, this one the <b>modifier</b>. A tap fires
+ * for one frame, and a chord here reads the other action's state from the frame before — so a blocker
+ * watching a one-frame tap would miss it, where the held modifier is there for every frame of the
+ * press. Holding sprint therefore silences the plain row for as long as it is held, which is what the
+ * table asks for anyway.
+ *
+ * <p>⚠️ G, not F: F is vanilla's swap-hands, and nothing here can stop vanilla hearing it.
+ */
+public final class AresWitherQueenInput {
+
+    private AresWitherQueenInput() {
+    }
+
+    public static final String ATTACK_KEY = "key.mouse.left";
+    public static final String SKILL_KEY = "key.keyboard.g";
+    public static final String DODGE_KEY = "key.keyboard.left.alt";
+    public static final String BLOCK_KEY = "key.mouse.right";
+
+    /** Where a tap ends and a hold begins. */
+    public static final float HOLD_SECONDS = 0.3f;
+
+    /** What {@link #build} wrote. */
+    public record Built(String contextRef, String scriptRef, Map<String, String> actions,
+                        String dodgeAction, String blockAction) {
+    }
+
+    /** One mapping on a key: an action, its trigger, and the modifier it is chorded on, if any. */
+    private record Mapping(String action, InputTrigger trigger, @Nullable String chord) {
+    }
+
+    public static Built build(String prefix) {
+        // the rows, by the event each sends — the action is named after it
+        Map<String, String> actions = new LinkedHashMap<>();
+        for (String event : AresMoves.events()) {
+            if (!event.equals(AresMoves.DODGE)) {
+                actions.put(event, action(prefix + actionName(event)));
+            }
+        }
+        String dodge = action(prefix + "Dodge");
+        String block = action(prefix + "Block");
+
+        InputContextDef context = controls(actions, dodge, block);
+        String contextRef = writeAsset(InputContextResource.INSTANCE, prefix + "Controls", context);
+        String scriptRef = writeAsset(ScriptResource.INSTANCE, prefix + "Input", script(actions, dodge, block));
+        return new Built(contextRef, scriptRef, actions, dodge, block);
+    }
+
+    /** {@code event.ares.attack.sprint_tap} → {@code AttackSprintTap}. */
+    static String actionName(String event) {
+        String[] parts = event.substring("event.ares.".length()).split("[._]");
+        StringBuilder name = new StringBuilder();
+        for (String part : parts) {
+            name.append(Character.toUpperCase(part.charAt(0))).append(part.substring(1));
+        }
+        return name.toString();
+    }
+
+    private static String action(String name) {
+        return writeAsset(InputActionResource.INSTANCE, name, new InputActionDef().valueType(InputValueType.BOOL));
+    }
+
+    // ---- the context ----
+
+    private static InputContextDef controls(Map<String, String> actions, String dodge, String block) {
+        // a copy of the built-in controls, keeping the walk, the jump, and the two modifiers: sprint is
+        // still her sprint, and sneak is kept only as the key the crouch row is chorded on — nothing
+        // sets the sneak flag, so she never crouches (she has no crouch to play)
+        InputContextDef context = InputCodecs.readContext(InputCodecs.writeContext(
+                BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS)));
+        context.bindings().removeIf(binding -> !BuiltinInputs.MOVE.equals(binding.actionId())
+                && !BuiltinInputs.JUMP.equals(binding.actionId())
+                && !BuiltinInputs.SPRINT.equals(binding.actionId())
+                && !BuiltinInputs.SNEAK.equals(binding.actionId()));
+        context.perspective(PerspectiveFilter.THIRD_PERSON);
+        context.bind(new InputBinding(KeySpec.axis(KeyCatalogue.MOUSE_X),
+                new InputMappingDef(BuiltinInputs.LOOK)));
+        context.bind(new InputBinding(KeySpec.axis(KeyCatalogue.MOUSE_Y),
+                new InputMappingDef(BuiltinInputs.LOOK).modifier(InputExample.swizzleForLook())));
+
+        bindKey(context, ATTACK_KEY, List.of(
+                new Mapping(actions.get(AresMoves.SPRINT_ATTACK_TAP), tap(), BuiltinInputs.SPRINT),
+                new Mapping(actions.get(AresMoves.SPRINT_ATTACK_HOLD), hold(), BuiltinInputs.SPRINT),
+                new Mapping(actions.get(AresMoves.CROUCH_ATTACK_TAP), tap(), BuiltinInputs.SNEAK),
+                new Mapping(actions.get(AresMoves.CROUCH_ATTACK_HOLD), hold(), BuiltinInputs.SNEAK),
+                new Mapping(actions.get(AresMoves.ATTACK_TAP), tap(), null),
+                new Mapping(actions.get(AresMoves.ATTACK_HOLD), hold(), null)));
+        bindKey(context, SKILL_KEY, List.of(
+                new Mapping(actions.get(AresMoves.SPRINT_SKILL_TAP), tap(), BuiltinInputs.SPRINT),
+                new Mapping(actions.get(AresMoves.CROUCH_SKILL_TAP), tap(), BuiltinInputs.SNEAK),
+                new Mapping(actions.get(AresMoves.SKILL_TAP), tap(), null),
+                new Mapping(actions.get(AresMoves.SKILL_HOLD), hold(), null)));
+        context.bind(new InputBinding(KeySpec.raw(DODGE_KEY), new InputMappingDef(dodge).trigger(new PressedTrigger())));
+        // no trigger: down is triggered, up is completed — the block's whole life
+        context.bind(new InputBinding(KeySpec.raw(BLOCK_KEY), new InputMappingDef(block)));
+
+        // both mouse buttons are hers: every vanilla click is taken, as for the withered character.
+        // Third person only, so F5 gives the world back
+        context.suppressing(VanillaInteraction.values());
+        return context;
+    }
+
+    /**
+     * The mappings of one key, in order: a chorded one carries its chord, and every one after it is
+     * blocked while that chord is held — Unreal's injection rule, spelled out (see the class javadoc).
+     */
+    private static void bindKey(InputContextDef context, String key, List<Mapping> mappings) {
+        List<String> earlierChords = new ArrayList<>();
+        for (Mapping mapping : mappings) {
+            InputMappingDef def = new InputMappingDef(mapping.action()).trigger(mapping.trigger());
+            for (String chord : earlierChords) {
+                if (!chord.equals(mapping.chord())) {
+                    ChordBlockerTrigger blocker = new ChordBlockerTrigger();
+                    blocker.chordAction = chord;
+                    def.trigger(blocker);
+                }
+            }
+            if (mapping.chord() != null) {
+                ChordTrigger chord = new ChordTrigger();
+                chord.chordAction = mapping.chord();
+                def.trigger(chord);
+                if (!earlierChords.contains(mapping.chord())) {
+                    earlierChords.add(mapping.chord());
+                }
+            }
+            context.bind(new InputBinding(KeySpec.raw(key), def));
+        }
+    }
+
+    private static TapTrigger tap() {
+        TapTrigger tap = new TapTrigger();
+        tap.releaseSeconds = HOLD_SECONDS;
+        return tap;
+    }
+
+    private static HoldTrigger hold() {
+        HoldTrigger hold = new HoldTrigger();
+        hold.holdSeconds = HOLD_SECONDS;
+        // once, as the threshold is reached: a held key is one heavy, not one a frame
+        hold.oneShot = true;
+        return hold;
+    }
+
+    // ---- the script ----
+
+    /**
+     * <pre>
+     * [Move] Triggered   ─► Set Movement Input(Move) ─► Send Gameplay Event(event.ares.move)
+     * [Jump] Triggered   ─► Set Movement Input(Jump)
+     * [Sprint] Triggered ─► Set Movement Input(Sprint)
+     * [Look] Triggered   ─► Add Control Rotation
+     * [row]  Triggered   ─► Send Gameplay Event(row)                     × 11
+     * [Dodge] Triggered  ─► Send Gameplay Event(event.ares.dodge, magnitude = which way)
+     * [Block] Started    ─► Press Input ID(1);  Completed ─► Release Input ID(1)
+     * </pre>
+     *
+     * <p>⚠️ No montage in it, no RPC, no state: everything a move does is its ability's.
+     */
+    private static CompoundTag script(Map<String, String> actions, String dodge, String block) {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+
+        NodeModel move = InputExample.event(model, BuiltinInputs.MOVE, 0);
+        NodeModel setMove = GraphAuthoring.addMovementInput(model, new Vector2f(320, 0), CharacterIntentBlock.MOVE);
+        wire(model, move, "triggered", setMove, "trigger");
+        wire(model, move, "value", setMove, InputExample.pin(CharacterIntentBlock.MOVE));
+        // every frame the keys are held: a move in its recovery hears it and ends
+        wire(model, setMove, "next", send(model, AresMoves.MOVE, 640, 0), "trigger");
+
+        InputExample.inputEvent(model, BuiltinInputs.JUMP, 200, CharacterIntentBlock.JUMP);
+        InputExample.inputEvent(model, BuiltinInputs.SPRINT, 320, CharacterIntentBlock.SPRINT);
+        NodeModel look = InputExample.event(model, BuiltinInputs.LOOK, 440);
+        NodeModel turn = addNode(model, EsInputNodes.AddControlRotation.class, new Vector2f(320, 440));
+        wire(model, look, "triggered", turn, "trigger");
+        wire(model, look, "value", turn, "look");
+
+        float y = 600;
+        for (Map.Entry<String, String> row : actions.entrySet()) {
+            NodeModel pressed = InputExample.event(model, row.getValue(), y);
+            wire(model, pressed, "triggered", send(model, row.getKey(), 320, y), "trigger");
+            y += 140;
+        }
+
+        NodeModel dodged = InputExample.event(model, dodge, y);
+        NodeModel toss = send(model, AresMoves.DODGE, 1100, y);
+        wire(model, dodged, "triggered", toss, "trigger");
+        wire(model, dodgeDirection(model, 320, y + 60), "out", toss, "magnitude");
+        y += 600;
+
+        NodeModel held = InputExample.event(model, block, y);
+        NodeModel raise = addNode(model, EsAbilityNodes.PressInputId.class, new Vector2f(320, y));
+        setInputConstant(raise, "inputId", AresMoves.BLOCK_INPUT);
+        wire(model, held, "started", raise, "trigger");
+        NodeModel lower = addNode(model, EsAbilityNodes.ReleaseInputId.class, new Vector2f(320, y + 140));
+        setInputConstant(lower, "inputId", AresMoves.BLOCK_INPUT);
+        wire(model, held, "completed", lower, "trigger");
+
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    private static NodeModel send(CustomGraphModelImpl model, String event, float x, float y) {
+        NodeModel node = addNode(model, EsEffectNodes.SendGameplayEvent.class, new Vector2f(x, y));
+        setInputConstant(node, EsEffectNodes.SendGameplayEvent.TAG_PIN, event);
+        return node;
+    }
+
+    /**
+     * <b>Which way the move keys point, as the dodge's section number</b> — 0 forward, 1 back, 2 left,
+     * 3 right ({@link AresMoves#DODGE_SECTIONS}): the harder-pushed axis picks the pair, its sign the
+     * one of the pair; with nothing held it is back, the one way a player who pressed dodge alone can
+     * be taken to mean. The withered character's picker, counting instead of naming, because a number
+     * is what an event's magnitude carries to the server.
+     */
+    private static NodeModel dodgeDirection(CustomGraphModelImpl model, float x, float y) {
+        NodeModel value = addNode(model, EsInputNodes.GetActionValue.class, new Vector2f(x, y));
+        setOption(value, EsInputNodes.ACTION_OPTION, BuiltinInputs.MOVE);
+        NodeModel split = addNode(model, VectorNodes.Break.class, new Vector2f(x + 200, y + 80));
+        wire(model, value, "value", split, "in");
+        NodeModel moving = addNode(model, GreaterThanNode.class, new Vector2f(x + 200, y - 60));
+        wire(model, value, "magnitude", moving, "a");
+        setInputConstant(moving, "b", WitheredExample.STEERING_THRESHOLD);
+
+        NodeModel absForward = addNode(model, AbsNode.class, new Vector2f(x + 400, y + 40));
+        wire(model, split, "x", absForward, "in");
+        NodeModel absStrafe = addNode(model, AbsNode.class, new Vector2f(x + 400, y + 120));
+        wire(model, split, "y", absStrafe, "in");
+        NodeModel frontBack = addNode(model, GreaterEqualNode.class, new Vector2f(x + 600, y + 80));
+        wire(model, absForward, "out", frontBack, "a");
+        wire(model, absStrafe, "out", frontBack, "b");
+        NodeModel forward = addNode(model, GreaterThanNode.class, new Vector2f(x + 600, y + 200));
+        wire(model, split, "x", forward, "a");
+        setInputConstant(forward, "b", 0f);
+        NodeModel left = addNode(model, GreaterThanNode.class, new Vector2f(x + 600, y + 300));
+        wire(model, split, "y", left, "a");
+        setInputConstant(left, "b", 0f);
+
+        NodeModel axis = numberSelect(model, forward, 0f, 1f, x + 800, y + 200);
+        NodeModel side = numberSelect(model, left, 2f, 3f, x + 800, y + 300);
+        NodeModel pushed = numberSelect(model, frontBack, null, null, x + 1000, y + 80);
+        wire(model, axis, "out", pushed, "ifTrue");
+        wire(model, side, "out", pushed, "ifFalse");
+        NodeModel chosen = numberSelect(model, moving, null, 1f, x + 1200, y);
+        wire(model, pushed, "out", chosen, "ifTrue");
+        return chosen;
+    }
+
+    /**
+     * A {@code Select} over floats. ⚠️ The type option first: both inputs and the output are defined
+     * from it, so a constant written before it lands on a pin of the wrong type.
+     */
+    private static NodeModel numberSelect(CustomGraphModelImpl model, NodeModel cond,
+                                          @Nullable Float ifTrue, @Nullable Float ifFalse, float x, float y) {
+        NodeModel node = addNode(model, SelectNode.class, new Vector2f(x, y));
+        setOption(node, "type", TypeHandles.FLOAT.getIdentification());
+        wire(model, cond, "out", node, "cond");
+        if (ifTrue != null) {
+            setInputConstant(node, "ifTrue", ifTrue);
+        }
+        if (ifFalse != null) {
+            setInputConstant(node, "ifFalse", ifFalse);
+        }
+        return node;
+    }
+}

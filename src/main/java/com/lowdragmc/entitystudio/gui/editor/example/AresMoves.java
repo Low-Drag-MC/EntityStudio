@@ -1,0 +1,282 @@
+package com.lowdragmc.entitystudio.gui.editor.example;
+
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * <b>The Wither Queen's combo table</b> — every move she has, as data: which clip it plays, which
+ * input asks for it, what it needs to have just happened, and what it leaves behind for the next one.
+ *
+ * <pre>
+ *   move                  input                           plays        then
+ *   Normal A              tap attack ×4                   attacka1 → attacka2 → attacka3 → attacka4_b
+ *   Normal B              tap ×3, then hold attack        attacka1 → attacka2 → attacka3 → attacka4_a
+ *   Double slash          hold attack                     skills4      the next tap is attacka3
+ *   Dash attack           tap attack, sprint held         dash
+ *   Scythe throw          hold attack, sprint held        skills1      the next tap is attacka3
+ *   Small laser           tap attack, crouch held         skills6
+ *   Big laser             hold attack, crouch held        skills2      the next tap is attacka3
+ *   Skill A               tap skill                       skills3
+ *   Skill B (summon)      tap skill, sprint held          skills7
+ *   Skill C               tap skill, crouch held          skills5
+ *   Ultimate              hold skill                      skillsx
+ * </pre>
+ *
+ * <h2>How a row becomes a move</h2>
+ *
+ * <p>Each row is one Gameplay Ability started by one Gameplay Event — the input context turns "tap
+ * the attack key with sprint held" into {@link #SPRINT_ATTACK_TAP}, and whichever abilities listen for
+ * that event try to start. Several listen for the same one: every tap asks all four stages of the
+ * chain, and each stage's <b>activation requirements</b> say which of them it is — the second stage
+ * needs {@link #CHAIN_1}, which only the first stage's montage holds, and the first stage needs none
+ * of the three. So the table has no branches in it anywhere: what follows what is which tag a
+ * montage holds and which tag an ability asks for.
+ *
+ * <h2>The two windows every move carries</h2>
+ *
+ * <p>⚠️ On two notify tracks, because they overlap and a track holds windows that do not.
+ *
+ * <ul>
+ *   <li><b>Committed</b> — from the start to {@link Move#committedUntil}, the move's own
+ *       {@code state.ares.committed.*} tag. A move asked for while another is committed <b>waits</b>
+ *       for the tag to go and starts then: the press is taken early and the next move starts at the
+ *       right frame, which is what a queued combo feels like.</li>
+ *   <li><b>Chain</b> — {@link Move#chainTag} over {@link Move#chainFrom}…{@link Move#chainUntil}: while
+ *       it is held, a tap continues the chain rather than starting a new one.</li>
+ * </ul>
+ *
+ * <p>⭐ The committed window of a stage of the chain ends at the frame the <b>next stage begins
+ * from</b>. Measured, not chosen: {@code attacka2}'s first frame is exactly {@code attacka1}'s pose at
+ * 1.050 s, {@code attacka3}'s is {@code attacka2}'s at 0.800 s, and {@code attacka4_a}'s is
+ * {@code attacka3}'s at 0.750 s (by a pose metric over the sixteen body joints and the weapon's two
+ * ends, to within 0.003 of a block). Each of those frames is under a tenth of a second after the
+ * stage's blow, and a tenth either side of it the weapon is already half a block to a block and a
+ * half out — so a queued stage handing over there is seamless, and anywhere else is a cross-fade.
+ * The rest of each clip is the swing coming back to the idle, which is what plays when nothing was
+ * pressed.
+ *
+ * <p>⚠️ The three heavy moves that "continue with the third attack" have no such frame — none of
+ * {@code skills1}, {@code skills2} or {@code skills4} passes anywhere near {@code attacka3}'s first
+ * pose — so they hand over by cross-fade, and their {@link #CHAIN_2} window runs to the end of the
+ * clip: a tap anywhere in them asks for the third stage.
+ */
+public final class AresMoves {
+
+    private AresMoves() {
+    }
+
+    // ---- the events the input context sends — one per way of pressing a key ----
+
+    public static final String ATTACK_TAP = "event.ares.attack.tap";
+    public static final String ATTACK_HOLD = "event.ares.attack.hold";
+    public static final String SPRINT_ATTACK_TAP = "event.ares.attack.sprint_tap";
+    public static final String SPRINT_ATTACK_HOLD = "event.ares.attack.sprint_hold";
+    public static final String CROUCH_ATTACK_TAP = "event.ares.attack.crouch_tap";
+    public static final String CROUCH_ATTACK_HOLD = "event.ares.attack.crouch_hold";
+    public static final String SKILL_TAP = "event.ares.skill.tap";
+    public static final String SPRINT_SKILL_TAP = "event.ares.skill.sprint_tap";
+    public static final String CROUCH_SKILL_TAP = "event.ares.skill.crouch_tap";
+    public static final String SKILL_HOLD = "event.ares.skill.hold";
+    /** The dodge — its magnitude is which way: see {@link #DODGE_SECTIONS}. */
+    public static final String DODGE = "event.ares.dodge";
+    /**
+     * <b>The player is asking to move</b> — sent every frame the move keys are held, and heard by a
+     * move in its recovery, which ends itself: walking out of the tail of a swing.
+     */
+    public static final String MOVE = "event.ares.move";
+
+    // ---- the tags ----
+
+    /** Held by every move while it runs — waiting or playing. */
+    public static final String ACTING = "state.ares.acting";
+    /**
+     * <b>A move is waiting for the committed part of another to end</b> — a loose tag the waiting move
+     * holds only while it waits. Every move but the dodge and the block is refused while it is held,
+     * so the first thing pressed during a swing is the thing that follows it.
+     */
+    public static final String QUEUED = "state.ares.queued";
+    /** Held by a move whose clip rises or falls, which is played in flying — see {@link Move#flies}. */
+    public static final String FLYING = "state.ares.flying";
+    /** Every committed window is under this, so "wait for whatever is committed" is one tag. */
+    public static final String COMMITTED = "state.ares.committed";
+    /** A skill's committed windows — what the dodge and the block wait for instead of cutting. */
+    public static final String SKILL_COMMITTED = COMMITTED + ".skill";
+    public static final String ATTACK_COMMITTED = COMMITTED + ".attack";
+    public static final String DODGE_COMMITTED = COMMITTED + ".dodge";
+
+    /** The first stage just played: a tap now is the second. */
+    public static final String CHAIN_1 = "state.ares.chain.1";
+    /** The second stage — or a heavy that continues the chain — just played: a tap now is the third. */
+    public static final String CHAIN_2 = "state.ares.chain.2";
+    /** The third stage just played: a tap now is Normal A's last blow, a hold Normal B's. */
+    public static final String CHAIN_3 = "state.ares.chain.3";
+    public static final List<String> ANY_CHAIN = List.of(CHAIN_1, CHAIN_2, CHAIN_3);
+
+    public static final String ATTACK_ABILITY = "ability.ares.attack";
+    public static final String SKILL_ABILITY = "ability.ares.skill";
+    public static final String DODGE_ABILITY = "ability.ares.dodge";
+    public static final String BLOCK_ABILITY = "ability.ares.block";
+
+    /** Held for as long as the block is up. */
+    public static final String BLOCKING = "state.ares.blocking";
+    /** The opening of the block — the part a blow landing in would be parried rather than blocked. */
+    public static final String PARRY = "state.ares.parry";
+
+    /**
+     * How long a chain window stays open past the frame the next stage starts from. Short: a stage
+     * started later than that starts from a pose further and further from the one it was drawn to
+     * follow, and past it a tap starts a new chain instead.
+     */
+    public static final float CHAIN_GRACE = 0.2f;
+    /** Where a chain window opens — a tick into the clip, so the window's start is crossed rather than landed on. */
+    public static final float CHAIN_OPEN = 0.02f;
+    /** {@link Move#chainUntil} for a window that runs to the end of the clip. */
+    public static final float TO_THE_END = -1f;
+
+    public enum Kind {
+        /** An attack-key move: the dodge and the block cut it. */
+        ATTACK(ATTACK_ABILITY, ATTACK_COMMITTED),
+        /** A skill-key move: the dodge and the block wait for it. */
+        SKILL(SKILL_ABILITY, SKILL_COMMITTED);
+
+        final String abilityTag;
+        final String committedTag;
+
+        Kind(String abilityTag, String committedTag) {
+            this.abilityTag = abilityTag;
+            this.committedTag = committedTag;
+        }
+    }
+
+    /**
+     * One row.
+     *
+     * @param name           the asset suffix — {@code "Light1"} is {@code <prefix>Light1}
+     * @param clip           the animation, by its name in the file
+     * @param kind           attack key or skill key
+     * @param event          the event that asks for it
+     * @param committedUntil seconds: the end of the part nothing may cut into, which is also where a
+     *                       move queued behind it starts
+     * @param chainTag       what it leaves for the next tap, or null
+     * @param chainFrom      where that window opens
+     * @param chainUntil     where it closes; {@link #TO_THE_END} for the end of the clip
+     * @param requires       tags it cannot start without — a stage of the chain needs the one before it
+     * @param refuses        tags it will not start under, beyond the ones every move refuses
+     * @param flies          whether its clip rises or falls, so that it is played in flying — see
+     *                       {@code WitheredInputExample.flightBlock} for why a mover has to be told
+     * @param restarts       whether pressing it again after its committed part starts it over —
+     *                       Unreal's {@code bRetriggerInstancedAbility}
+     * @param blendIn        how fast it takes the body over; short for a stage that starts from the
+     *                       very pose the one before it hands over at
+     */
+    public record Move(String name, String clip, Kind kind, String event, float committedUntil,
+                       @Nullable String chainTag, float chainFrom, float chainUntil,
+                       List<String> requires, List<String> refuses,
+                       boolean flies, boolean restarts, float blendIn) {
+
+        /** The window this move holds while it is committed — its own, so it can refuse to restart inside it. */
+        public String committedTag() {
+            return kind.committedTag + "." + name.toLowerCase(java.util.Locale.ROOT);
+        }
+
+        public String abilityTag() {
+            return kind.abilityTag + "." + name.toLowerCase(java.util.Locale.ROOT);
+        }
+    }
+
+    private static Move move(String name, String clip, Kind kind, String event, float committedUntil,
+                             @Nullable String chainTag, float chainUntil, List<String> requires,
+                             List<String> refuses, boolean flies, boolean restarts, float blendIn) {
+        return new Move(name, clip, kind, event, committedUntil, chainTag, CHAIN_OPEN, chainUntil,
+                requires, refuses, flies, restarts, blendIn);
+    }
+
+    /** The blend a stage of the chain comes in with: from the pose it was drawn to follow, so it barely has to. */
+    static final float CHAIN_BLEND_IN = 0.12f;
+    /** Everything else's. */
+    static final float MOVE_BLEND_IN = 0.15f;
+
+    /**
+     * <b>The table.</b> Every time is seconds into the move's own clip, measured off the file: the
+     * committed part of a stage ends at the frame the next stage starts from, and the committed part of
+     * anything else ends where its motion has died down (the joints' summed speed under a quarter of its
+     * peak) — the rest being the return to idle.
+     */
+    public static final List<Move> MOVES = List.of(
+            // ---- the chain: every tap asks all four; the tags say which one it is ----
+            move("Light1", "attacka1", Kind.ATTACK, ATTACK_TAP, 1.05f, CHAIN_1, 1.05f + CHAIN_GRACE,
+                    List.of(), ANY_CHAIN, true, true, MOVE_BLEND_IN),
+            move("Light2", "attacka2", Kind.ATTACK, ATTACK_TAP, 0.80f, CHAIN_2, 0.80f + CHAIN_GRACE,
+                    List.of(CHAIN_1), List.of(), true, false, CHAIN_BLEND_IN),
+            move("Light3", "attacka3", Kind.ATTACK, ATTACK_TAP, 0.75f, CHAIN_3, 0.75f + CHAIN_GRACE,
+                    List.of(CHAIN_2), List.of(), true, false, CHAIN_BLEND_IN),
+            // Normal A's last blow. ⚠️ attacka4_b begins mid-swing — its first frame is its fastest —
+            // from attacka3's pose a little after 0.75 (0.833 is the closest), so this one hands over
+            // with a jolt of speed however it is timed; that is the clip, not the blend
+            move("Light4B", "attacka4_b", Kind.ATTACK, ATTACK_TAP, 0.88f, null, 0f,
+                    List.of(CHAIN_3), List.of(), true, false, CHAIN_BLEND_IN),
+            // Normal B's: the same stage, held instead of tapped
+            move("Light4A", "attacka4_a", Kind.ATTACK, ATTACK_HOLD, 7.73f, null, 0f,
+                    List.of(CHAIN_3), List.of(), true, false, CHAIN_BLEND_IN),
+
+            // ---- the attack key held, or with a modifier ----
+            // the double slash: any hold that is not Normal B's — so it refuses the third stage's window
+            move("Heavy", "skills4", Kind.ATTACK, ATTACK_HOLD, 2.50f, CHAIN_2, TO_THE_END,
+                    List.of(), List.of(CHAIN_3), true, true, MOVE_BLEND_IN),
+            move("Dash", "dash", Kind.ATTACK, SPRINT_ATTACK_TAP, 0.80f, null, 0f,
+                    List.of(), List.of(), false, true, MOVE_BLEND_IN),
+            // the scythe flies at 0.70 and is caught at about 1.75
+            move("Scythe", "skills1", Kind.ATTACK, SPRINT_ATTACK_HOLD, 2.48f, CHAIN_2, TO_THE_END,
+                    List.of(), List.of(), true, true, MOVE_BLEND_IN),
+            move("SmallLaser", "skills6", Kind.ATTACK, CROUCH_ATTACK_TAP, 1.57f, null, 0f,
+                    List.of(), List.of(), false, true, MOVE_BLEND_IN),
+            move("BigLaser", "skills2", Kind.ATTACK, CROUCH_ATTACK_HOLD, 5.72f, CHAIN_2, TO_THE_END,
+                    List.of(), List.of(), true, true, MOVE_BLEND_IN),
+
+            // ---- the skill key ----
+            move("SkillA", "skills3", Kind.SKILL, SKILL_TAP, 4.38f, null, 0f,
+                    List.of(), List.of(), true, true, MOVE_BLEND_IN),
+            // the summon: the blow is at 0.82, but it lands from its hop at 2.35
+            move("SkillB", "skills7", Kind.SKILL, SPRINT_SKILL_TAP, 2.35f, null, 0f,
+                    List.of(), List.of(), true, true, MOVE_BLEND_IN),
+            move("SkillC", "skills5", Kind.SKILL, CROUCH_SKILL_TAP, 4.43f, null, 0f,
+                    List.of(), List.of(), false, true, MOVE_BLEND_IN),
+            move("Ultimate", "skillsx", Kind.SKILL, SKILL_HOLD, 8.70f, null, 0f,
+                    List.of(), List.of(), true, true, MOVE_BLEND_IN));
+
+    // ---- the dodge ----
+
+    /** The dodge's four sections, in the order the event's magnitude counts them: 0 forward … 3 right. */
+    public static final List<String> DODGE_SECTIONS = List.of("F", "B", "L", "R");
+    /** Their clips, in the same order. */
+    public static final List<String> DODGE_CLIPS = List.of("dodge_f", "dodge_b", "dodge_l", "dodge_r");
+    /**
+     * <b>Where each dodge's travel is spent</b> — 95% of it — which is its committed part: after it the
+     * body is standing back up, and moving walks out of that.
+     */
+    public static final List<Float> DODGE_COMMITTED_UNTIL = List.of(0.32f, 0.40f, 0.65f, 0.53f);
+
+    // ---- the block ----
+
+    public static final String BLOCK_START = "start";
+    public static final String BLOCK_LOOP = "loop";
+    public static final String BLOCK_END = "end";
+    /** How much of the opening is a parry rather than a block. */
+    public static final float PARRY_SECONDS = 0.25f;
+    /** The block's input id — the one grant in the set a key drives directly, because it has to hear the key go up. */
+    public static final int BLOCK_INPUT = 1;
+
+    /** Every event the input context can send, for the scenario that presses them. */
+    public static List<String> events() {
+        List<String> events = new ArrayList<>();
+        for (Move move : MOVES) {
+            if (!events.contains(move.event())) {
+                events.add(move.event());
+            }
+        }
+        events.add(DODGE);
+        return events;
+    }
+}

@@ -400,7 +400,7 @@ public final class WitheredExample {
         }
     }
 
-    private static float durationOf(String clipRef) {
+    static float durationOf(String clipRef) {
         Clip clip = AssetLookup.findByRef(ClipResource.INSTANCE, clipRef);
         return clip == null || clip.duration() <= 0f ? 1f : clip.duration();
     }

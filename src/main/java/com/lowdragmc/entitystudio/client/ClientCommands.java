@@ -181,6 +181,8 @@ public class ClientCommands {
                 .then(createLiteral("character").executes(context -> install(context.getSource(), Which.CHARACTER)))
                 .then(createLiteral("sword").executes(context -> install(context.getSource(), Which.SWORD)))
                 .then(createLiteral("withered").executes(context -> install(context.getSource(), Which.WITHERED)))
+                .then(createLiteral("ares_wither_queen")
+                        .executes(context -> install(context.getSource(), Which.ARES_WITHER_QUEEN)))
                 .then(createLiteral("ribbon").executes(context -> install(context.getSource(), Which.RIBBON)))
                 .then(createLiteral("skirt").executes(context -> install(context.getSource(), Which.SKIRT)))
                 .then(createLiteral("knockup").executes(context -> install(context.getSource(), Which.KNOCK_UP)))
@@ -201,6 +203,11 @@ public class ClientCommands {
         CHARACTER, SWORD,
         /** The four-way locomotion set — see {@link WitheredExample}. */
         WITHERED,
+        /**
+         * The Wither Queen as a player transformation: every move an ability, the combo table their
+         * tags — see {@code AresWitherQueenExample}.
+         */
+        ARES_WITHER_QUEEN,
         /**
          * The physics ribbon. ⚠️ The only one that needs <b>no imported source</b>: its rig and its mesh
          * are built from code, so it works in an empty project (see {@link RibbonExample}).
@@ -430,6 +437,22 @@ public class ClientCommands {
                         + "shoulder the mouse belongs to the character, so mining, placing, using "
                         + "items and opening things are all off until you press F5 back to first "
                         + "person";
+            } else if (which == Which.ARES_WITHER_QUEEN) {
+                var built = com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenExample.install();
+                prefab = built.prefabRef().toString();
+                next = "press F5 first — third person only. WASD walks four ways (she faces the camera), "
+                        + "ctrl runs. Left click: tap four times for Normal A, tap three times then hold for "
+                        + "Normal B, hold for the double slash; with ctrl held a tap dashes and a hold throws "
+                        + "the scythe, with shift held a tap fires the small laser and a hold the big one. "
+                        + "After the double slash, the scythe or the big laser a tap goes straight to the "
+                        + "third attack. G is the skill: tap for skill A, ctrl+tap for B, shift+tap for C, "
+                        + "hold for the ultimate. Left alt dodges whichever way you are holding, right "
+                        + "click blocks while held. A press during a swing waits for its blow and then "
+                        + "follows it; moving walks out of a swing's recovery. Every move is a Gameplay "
+                        + "Ability in the " + com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenExample.PREFIX
+                        + "Moves ability set — open one in the editor to see its montage and its tags. "
+                        + "⚠️ The mouse is hers behind the shoulder: mining, placing and using items come "
+                        + "back in first person";
             } else if (which == Which.WITHERED_GAS) {
                 var built = WitheredGasExample.install("withered", WitheredSet.WITHERED, "WitheredGas");
                 prefab = built.prefabRef().toString();

@@ -1,0 +1,228 @@
+package com.lowdragmc.entitystudio.test.mptest;
+
+import com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient;
+import com.lowdragmc.entitystudio.core.montage.MontageInstance;
+import com.lowdragmc.entitystudio.gui.editor.example.AresMoves;
+import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenExample;
+import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenInput;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.mp.MPScenario;
+import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.player.Player;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * <b>The Wither Queen's chain, watched from the other machine.</b>
+ *
+ * <p>Every move of hers is a Gameplay Ability the driver's client predicts and the server runs, and
+ * whose montage the server replicates to everybody else. So what a second player sees is the whole
+ * claim: the four stages of Normal A in order, each one taking over from the one before — decided by
+ * tags on the driver's copy and again on the server's — then a skill, then the block going up and,
+ * when the key is let go, coming down.
+ *
+ * <p>⭐ And the server's check on the travel. A queued stage starts on the driver at the frame the
+ * stage before hands over, and on the server at the same frame of the server's own copy of it; the
+ * driver's request to be moved by it has to find the server's play already there, or the server
+ * refuses the travel and the two copies of her part ways.
+ *
+ * <p>⚠️ Seeded: the prefab is written by {@code es_ares_wither_queen} into a library this run copies.
+ */
+@LDLRegister(name = "es_mp_ares_chain", group = "entitystudio", registry = MPScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class MpAresChainScenario implements MPScenario {
+
+    private static final ResourceLocation QUEEN = PrefabLoader.defaultId(AresWitherQueenExample.PREFAB);
+    private static final String MOUNT = "body";
+    private static final String STARTS = "es.mp.ares.starts";
+    private static final String SEEN = "es.mp.ares.seen";
+
+    @Override
+    public void configure(MPScenarioOptions options) {
+        options.clients(EsMpStage.DRIVER, EsMpStage.WATCHER)
+                .tags("entitystudio", "montage", "abilities", "replication")
+                .scenarioTimeoutMs(360_000);
+    }
+
+    @Override
+    public void define(MPScenarioBuilder s) {
+        s.server("stand the watcher off to the side", sc -> EsMpStage.stand(sc, -5, 2, 90f));
+        s.serverSettle(20);
+        s.server("mount the Wither Queen on the driver", sc -> {
+            EsMpStage.resetDriver(sc);
+            EsMpStage.mount(sc, MOUNT, QUEEN, "replace");
+        });
+        s.serverSettle(40);
+
+        s.client(EsMpStage.WATCHER, "the watcher looks at the driver", b -> b
+                // first person: in third its own body stands between its camera and the driver
+                .step("first person, facing them", ctx -> {
+                    EsMpClient.firstPerson(ctx);
+                    EsMpClient.lookAt(ctx, EsMpStage.DRIVER_NAME);
+                })
+                .settleMs(600)
+                .timeoutMs(25_000)
+                .waitUntil("she has arrived on this client", ctx -> blueprintOn(ctx) != null)
+                .step("start recording what she plays", ctx -> {
+                    ctx.put(STARTS, new ArrayList<String>());
+                    ctx.put(SEEN, new HashSet<Integer>());
+                }));
+
+        // third person: her controls are third person only
+        s.client(EsMpStage.DRIVER, "the driver takes the controls", b -> b
+                .step("behind the shoulder", EsMpClient::thirdPerson)
+                .settleMs(400)
+                .timeoutMs(25_000)
+                .waitUntil("its mover is the one predicting", ctx -> EsMpClient.ownMover(ctx) != null));
+
+        // ---- Normal A: each tap made while the stage before is playing, so it queues ----
+
+        tap(s, "tap", AresWitherQueenInput.ATTACK_KEY);
+        awaitOnWatcher(s, "Light1");
+        tap(s, "tap", AresWitherQueenInput.ATTACK_KEY);
+        awaitOnWatcher(s, "Light2");
+        tap(s, "tap", AresWitherQueenInput.ATTACK_KEY);
+        awaitOnWatcher(s, "Light3");
+        tap(s, "tap", AresWitherQueenInput.ATTACK_KEY);
+        awaitOnWatcher(s, "Light4B");
+
+        s.client(EsMpStage.WATCHER, "the watcher saw the chain as the driver played it", b -> b
+                .screenshot("90_ares_chain")
+                .timeoutMs(15_000)
+                .waitUntil("and it plays out", ctx -> {
+                    record(ctx);
+                    return nothingOn(ctx);
+                })
+                .check("four stages, in order", ctx -> {
+                    List<String> starts = ctx.get(STARTS);
+                    ctx.log("the watcher saw " + starts);
+                    return starts.equals(List.of("Light1", "Light2", "Light3", "Light4B"));
+                }));
+
+        // ---- a skill, then the block up and down ----
+
+        tap(s, "tap the skill key", AresWitherQueenInput.SKILL_KEY);
+        awaitOnWatcher(s, "SkillA");
+        s.client(EsMpStage.WATCHER, "skill A plays out", b -> b
+                .timeoutMs(15_000)
+                .waitUntil("and ends", ctx -> {
+                    record(ctx);
+                    return nothingOn(ctx);
+                }));
+
+        s.client(EsMpStage.DRIVER, "raise the block", b -> b
+                .step("press right click", ctx -> EsMpClient.hold(ctx, AresWitherQueenInput.BLOCK_KEY)));
+        s.client(EsMpStage.WATCHER, "the watcher sees the block held up", b -> b
+                .timeoutMs(15_000)
+                .waitUntil("the block is in its loop", ctx -> {
+                    record(ctx);
+                    return AresMoves.BLOCK_LOOP.equals(sectionOn(ctx, AresWitherQueenExample.BLOCK));
+                })
+                .screenshot("91_ares_block"));
+        s.client(EsMpStage.DRIVER, "lower it", b -> b.step("let go", EsMpClient::release));
+        s.client(EsMpStage.WATCHER, "and lowered, because the server heard the key go up", b -> b
+                .timeoutMs(15_000)
+                .waitUntil("the block plays its end", ctx -> {
+                    record(ctx);
+                    return AresMoves.BLOCK_END.equals(sectionOn(ctx, AresWitherQueenExample.BLOCK));
+                })
+                .timeoutMs(15_000)
+                .waitUntil("and is over", ctx -> {
+                    record(ctx);
+                    return nothingOn(ctx);
+                })
+                .check("everything she played, in order", ctx -> {
+                    List<String> starts = ctx.get(STARTS);
+                    ctx.log("the watcher saw " + starts);
+                    return starts.equals(List.of("Light1", "Light2", "Light3", "Light4B",
+                            "SkillA", AresWitherQueenExample.BLOCK));
+                }));
+
+        // four stages, a skill and a block, each a montage that owns her travel
+        s.server("the server bore out every travel the driver asked for", sc -> EsMpStage.checkMontageClaims(sc, 6));
+
+        s.teardownClient(EsMpStage.DRIVER, "give the keyboard back", b -> b.step("release", EsMpClient::release));
+        s.teardownServer("unmount", sc -> EsMpStage.unmount(sc, MOUNT));
+    }
+
+    /** One press and release on the driver: well inside the tap's window, so a tap and never a hold. */
+    private static void tap(MPScenarioBuilder s, String what, String key) {
+        s.client(EsMpStage.DRIVER, what, b -> b
+                .step("press", ctx -> EsMpClient.hold(ctx, key))
+                .settleMs(60)
+                .step("let go", EsMpClient::release));
+    }
+
+    /**
+     * Waits until the watcher sees {@code move} start. ⚠️ On the watcher and by the move rather than a
+     * fixed sleep: the next tap has to land while this move is playing, and "playing" is the watcher's
+     * word for it — the copy that was never told which key was pressed.
+     */
+    private static void awaitOnWatcher(MPScenarioBuilder s, String move) {
+        s.client(EsMpStage.WATCHER, "the watcher sees " + move, b -> b
+                .timeoutMs(20_000)
+                .waitUntil(move + " is playing on this copy", ctx -> {
+                    record(ctx);
+                    return activeOn(ctx, AresWitherQueenExample.PREFIX + move) != null;
+                }));
+    }
+
+    /** Notes each move montage the first time this copy has it. */
+    private static void record(TestContext ctx) {
+        AnimationBlueprintComponent blueprint = blueprintOn(ctx);
+        if (blueprint == null) {
+            return;
+        }
+        List<String> starts = ctx.get(STARTS);
+        Set<Integer> seen = ctx.get(SEEN);
+        for (MontageInstance instance : blueprint.montages().instances()) {
+            String name = instance.montage().name();
+            if (name.startsWith(AresWitherQueenExample.PREFIX) && seen.add(instance.instanceId())) {
+                starts.add(name.substring(AresWitherQueenExample.PREFIX.length()));
+            }
+        }
+    }
+
+    /** The driver's animation component as this client has it — the proxy it draws. */
+    @Nullable
+    private static AnimationBlueprintComponent blueprintOn(TestContext ctx) {
+        Player player = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
+        return player == null ? null : ESEntityRuntime.find(player, AnimationBlueprintComponent.class);
+    }
+
+    /** ⚠️ {@code isActive()}: a montage cut by the next keeps reporting itself while it fades. */
+    @Nullable
+    private static MontageInstance activeOn(TestContext ctx, String montageName) {
+        AnimationBlueprintComponent blueprint = blueprintOn(ctx);
+        if (blueprint == null) {
+            return null;
+        }
+        for (MontageInstance instance : blueprint.montages().instances()) {
+            if (instance.isActive() && montageName.equals(instance.montage().name())) {
+                return instance;
+            }
+        }
+        return null;
+    }
+
+    private static String sectionOn(TestContext ctx, String move) {
+        MontageInstance instance = activeOn(ctx, AresWitherQueenExample.PREFIX + move);
+        return instance == null ? "" : instance.currentSection();
+    }
+
+    private static boolean nothingOn(TestContext ctx) {
+        AnimationBlueprintComponent blueprint = blueprintOn(ctx);
+        return blueprint != null && blueprint.montages().instances().isEmpty();
+    }
+}
