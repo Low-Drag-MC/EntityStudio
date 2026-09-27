@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.runtime.script.EsMovementNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsMovementTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
@@ -162,6 +163,33 @@ public class MovementInputScenario implements UIScenario {
                     return "control_rotation,crouch".equals(fieldsOption(ctx));
                 });
 
+        // ⚠️ What an author hit: unticking a vector field. The node drops the pin and its value at once, and the
+        // pin's editor on the canvas ticked once more against the missing value — an exception per component,
+        // caught and logged, and nothing on screen or in the model to show for it (fixed in LDLib2 2.2.41.14)
+        s.step("collect the errors the game logs from here", ctx -> LoggedErrors.open());
+        tick(s, CharacterIntentBlock.MOVE);
+        tick(s, CharacterIntentBlock.VELOCITY);
+        tick(s, CharacterIntentBlock.ORIENTATION_INTENT);
+        s.check("ticking Move, Velocity and Orientation Intent gives a vector pin each", ctx -> {
+            Map<String, TypeHandle> pins = valuePins(ctx);
+            ctx.log("value pins " + pins);
+            return KGTypeHandles.VEC2.equals(pins.get("move")) && KGTypeHandles.VEC3.equals(pins.get("velocity"))
+                    && KGTypeHandles.VEC3.equals(pins.get("orientation_intent"));
+        });
+        tick(s, CharacterIntentBlock.MOVE);
+        tick(s, CharacterIntentBlock.VELOCITY);
+        tick(s, CharacterIntentBlock.ORIENTATION_INTENT);
+        s.check("unticking them takes the three away again", ctx -> {
+                    ctx.log("fields " + fieldsOption(ctx));
+                    return "control_rotation,crouch".equals(fieldsOption(ctx));
+                })
+                .check("and nothing was logged as an error while they came and went", ctx -> {
+                    LoggedErrors.close();
+                    List<String> errors = LoggedErrors.errors();
+                    ctx.log(errors.size() + " errors: " + errors);
+                    return errors.isEmpty();
+                });
+
         // What an author reads about the input: the row's help icon, generated from the declaration
         s.group("the Input row's help icon says what the input is and who reads it", g -> {
             float[] at = new float[2];
@@ -212,6 +240,7 @@ public class MovementInputScenario implements UIScenario {
                 .check("and a mode no mover here builds can still be named", ctx ->
                         searchModes(ctx, "mymod:glide").contains("mymod:glide")));
 
+        s.teardown("stop collecting errors", ctx -> LoggedErrors.close());
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
         s.teardown("take the script this scenario wrote back out of the library", ctx -> {
             var provider = EsUiTest.fileProvider(ScriptResource.INSTANCE);
