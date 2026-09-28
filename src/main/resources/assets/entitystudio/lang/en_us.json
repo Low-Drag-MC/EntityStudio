@@ -822,6 +822,7 @@
   "es.movement.accelerate_to_velocity_input.tips": "Only for input that asks for a velocity rather than a direction - a path follower, a script steering to a point. On, the body reaches the velocity at its acceleration; off, it has it on the next tick. Either way a body already going faster than asked is brought down to it at once, so it does not slide past where it was steering. Unreal's bUseAccelerationForVelocityMove.",
   "es.player_input.base_relative_movement": "Base Relative Movement",
   "es.player_input.base_relative_movement.tips": "When the body stands on something that moves - a boat, a lift, a turning platform - say where it is asked to go relative to that thing rather than to the world, so the request means the same whenever it is simulated: on the server a round trip later, and again on every replay. Unreal's bUseBaseRelativeMovement.",
+  "es.movement.transitions": "Transitions",
   "es.movement.transition.allow_mode_reentry": "Allow Mode Reentry",
   "es.movement.transition.allow_mode_reentry.tips": "Whether this rule may send the body into the mode it is already in. Off, a rule naming the running mode simply does not match and the rules after it are still asked. On, it fires: the mode is left and entered again, which is how a mode is told to start over. Unreal's bAllowModeReentry.",
   "es.movement.transition.first_substep_only": "First Sub Step Only",

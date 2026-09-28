@@ -5093,7 +5093,7 @@ public abstract class MovementComponent extends ESComponent
     // ---- inspector and NBT for the modes ----
 
     /**
-     * Adds a group per mode and per transition, under this component's own rows.
+     * Adds a group per mode, and one holding a group per transition, under this component's own rows.
      *
      * <p>Both hang off {@link #modes()} rather than off a field, so the annotation parser cannot
      * find them by itself. Thirty lines here is the whole price of a mover's behaviour being
@@ -5110,19 +5110,25 @@ public abstract class MovementComponent extends ESComponent
         for (MovementSettings bundle : settings.all()) {
             addGroup(father, bundle.displayName(), bundle, false);
         }
-        // ⚠️ The rules come up FOLDED. A character carries sixteen of them, each with two flags an
-        // author rarely touches, and open they ran the Inspector a whole screen past the modes —
-        // Unreal's details panel folds an instanced array the same way.
         for (MovementMode mode : table.all()) {
             addGroup(father, mode.id(), mode, false);
-            // a mode's own rules right after it, titled by both, since the same rule may be on
-            // more than one mode — Unreal edits them inside the mode's own details
+        }
+        // ⚠️ The rules in ONE group after the modes, FOLDED, and each rule in it folded too. A
+        // character puts a rule on every mode it may interrupt, each with two flags an author rarely
+        // touches: open they ran the Inspector a whole screen past the modes, and folded, a bar
+        // apiece among the modes still did.
+        ConfiguratorGroup rules = new ConfiguratorGroup("es.movement.transitions", true);
+        for (MovementMode mode : table.all()) {
+            // titled by both, since the same rule may be on more than one mode
             for (MoveTransition transition : table.transitionsOf(mode.id())) {
-                addGroup(father, mode.id() + " > " + transition.id(), transition, true);
+                addGroup(rules, mode.id() + " > " + transition.id(), transition, true);
             }
         }
         for (MoveTransition transition : table.transitions()) {
-            addGroup(father, transition.id(), transition, true);
+            addGroup(rules, transition.id(), transition, true);
+        }
+        if (!rules.getConfigurators().isEmpty()) {
+            father.addConfigurators(rules);
         }
     }
 

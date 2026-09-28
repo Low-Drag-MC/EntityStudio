@@ -75,6 +75,8 @@ public class MovementSettingsScenario implements UIScenario {
      */
     private static final String WALKING_FLUID = "es:walking > es:enter_fluid";
     private static final String WALKING_FLIGHT = "es:walking > es:enter_flight";
+    /** The one group the rules all sit in, below the modes — see {@code en_us.json}. */
+    private static final String RULES = "Transitions";
 
     /** The mover component's own group, as the Inspector titles it. */
     private static final String MOVER_GROUP = "Character Movement";
@@ -142,11 +144,7 @@ public class MovementSettingsScenario implements UIScenario {
         // rows, and "the swim speed is not under the swimming mode" would be vacuously true of a
         // folded one however the numbers were arranged. It is below the fold, so it is scrolled to
         // first and the pane put back after.
-        s.step("scroll to the swimming mode", ctx -> {
-            ConfiguratorGroup swimming = groupTitled(ctx, "es:swimming");
-            ctx.require("the swimming mode has a group, for its tags: " + groupTitles(ctx), swimming != null);
-            ctx.require("in a scroller", EsUiTest.scrollToShow(swimming.label));
-        }).settleMs(300);
+        scrollTo(s, "es:swimming");
         unfold(s, "es:swimming");
         s.check("the swimming mode has its tag and none of the numbers that moved", ctx -> {
                     ctx.log("swimming mode rows: " + rowLabels(ctx, "es:swimming") + ", tags "
@@ -160,11 +158,7 @@ public class MovementSettingsScenario implements UIScenario {
                     return swimming != null && !swimming.isCollapse();
                 });
         fold(s, "es:swimming");
-        s.step("the Inspector back at its top", ctx -> {
-            ConfiguratorGroup top = groupTitled(ctx, MOVER_GROUP);
-            ctx.require("the mover's own group is there", top != null);
-            ctx.require("in a scroller", EsUiTest.scrollToShow(top.label));
-        }).settleMs(300);
+        scrollTo(s, MOVER_GROUP);   // the Inspector back at its top
 
         // ⚠️ One group open at a time, folded again afterwards: the Inspector shares its column
         // with the Hierarchy and five open groups of movement numbers run well past the bottom of
@@ -225,9 +219,6 @@ public class MovementSettingsScenario implements UIScenario {
         fold(s, "es:walking");
 
         // ---- R5: a rule is on the modes it may pull a body out of, which is the priority ----
-        //
-        // ⚠️ After the bundles and walking are folded again, which is what brings walking's rules up
-        // to where a click can reach them.
         s.group("the rules sit on the modes they may interrupt", g -> g
                 .check("walking's fluid rule is a group of its own", ctx ->
                         groupTitled(ctx, WALKING_FLUID) != null)
@@ -250,7 +241,26 @@ public class MovementSettingsScenario implements UIScenario {
                     ConfiguratorGroup flight = groupTitled(ctx, WALKING_FLIGHT);
                     return rule != null && rule.isCollapse() && flight != null
                             && flight.isCollapse();
+                })
+                // ⭐ and folded away TOGETHER: a bar apiece among the modes still ran a screen long.
+                // All of them and nothing else — a rule left loose among the modes, or a mode swept
+                // in with them, passes a check that only looks for walking's. The character has no
+                // global rules, so what is inside is exactly the ones titled by a mode.
+                .check("in one group of their own, which comes up folded too", ctx -> {
+                    ConfiguratorGroup rules = groupTitled(ctx, RULES);
+                    List<String> inside = groupTitlesIn(ctx, RULES);
+                    List<String> placed = groupTitles(ctx).stream()
+                            .filter(title -> title.contains(" > ")).toList();
+                    ctx.log("in '" + RULES + "': " + inside);
+                    return rules != null && rules.isCollapse() && !inside.isEmpty()
+                            && inside.equals(placed);
                 }));
+        // below the modes, so scrolled to — and opened first, since a rule inside a closed group is
+        // laid out at no size, where a click lands on the pane behind it
+        scrollTo(s, RULES);
+        unfold(s, RULES);
+        s.screenshot("es_movement_settings_rules");
+        scrollTo(s, WALKING_FLUID);
         unfold(s, WALKING_FLUID);
         s.check("it has Unreal's two flags, and not the depth — that went with the swim speed",
                         ctx -> {
@@ -287,12 +297,19 @@ public class MovementSettingsScenario implements UIScenario {
                             .getBoolean("firstSubStepOnly");
                 })
                 // a folded-by-default group that a rebuild folds again would shut under the
-                // author's cursor the moment they changed anything in it
+                // author's cursor the moment they changed anything in it — the rules' own group
+                // as much as the rule's
                 .check("and the group stayed open under the cursor", ctx -> {
                     ConfiguratorGroup rule = groupTitled(ctx, WALKING_FLUID);
-                    return rule != null && !rule.isCollapse();
+                    ConfiguratorGroup rules = groupTitled(ctx, RULES);
+                    return rule != null && !rule.isCollapse() && rules != null
+                            && !rules.isCollapse();
                 });
+        // again, because the press may have rebuilt the Inspector, which need not keep its scroll
+        scrollTo(s, WALKING_FLUID);
         fold(s, WALKING_FLUID);
+        fold(s, RULES);
+        scrollTo(s, MOVER_GROUP);
 
         // ⚠️ Through the idempotent helper rather than a bare toggle: a bare one closes the group
         // whenever the previous step left it open, and a closed group's rows are still in the tree
@@ -484,6 +501,16 @@ public class MovementSettingsScenario implements UIScenario {
         }).settleMs(250);
     }
 
+    /** Scrolls the Inspector so the bar of {@code title} sits in the middle of it. */
+    private static void scrollTo(ScenarioBuilder s, String title) {
+        s.step("scroll to '" + title + "'", ctx -> {
+            ConfiguratorGroup group = groupTitled(ctx, title);
+            ctx.require("the group '" + title + "' is in the Inspector: " + groupTitles(ctx),
+                    group != null);
+            ctx.require("in a scroller", EsUiTest.scrollToShow(group.label));
+        }).settleMs(300);
+    }
+
     private static void clickTitle(TestContext ctx, String title) {
         ConfiguratorGroup group = groupTitled(ctx, title);
         ctx.require("the group '" + title + "' is in the Inspector", group != null);
@@ -531,6 +558,19 @@ public class MovementSettingsScenario implements UIScenario {
 
     private static List<String> groupTitles(TestContext ctx) {
         return sections(ctx).stream().map(group -> group.getLabel().getString()).toList();
+    }
+
+    /** The titles of the sections inside the group titled {@code title}, in order. */
+    private static List<String> groupTitlesIn(TestContext ctx, String title) {
+        ConfiguratorGroup group = groupTitled(ctx, title);
+        if (group == null) {
+            return List.of();
+        }
+        List<ConfiguratorGroup> inner = new ArrayList<>();
+        collect(group, ConfiguratorGroup.class, inner);
+        return inner.stream()
+                .filter(found -> found != group && !(found instanceof ArrayConfiguratorGroup<?>))
+                .map(found -> found.getLabel().getString()).toList();
     }
 
     @Nullable
