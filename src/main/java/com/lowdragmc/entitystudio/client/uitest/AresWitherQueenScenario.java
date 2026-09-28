@@ -120,6 +120,16 @@ public class AresWitherQueenScenario implements UIScenario {
     private static final String STRUCK = "es.ares.struck";
     private static final String DIFFICULTY = "es.ares.difficulty";
     private static final String SPAWNING = "es.ares.spawning";
+    private static final String ARROWS = "es.ares.arrows";
+    private static final String ARROW_ANGLES = "es.ares.arrow_angles";
+    private static final String ARROW_COUNTER = "es.ares.arrow_counter";
+    private static final String SKELETON = "es.ares.skeleton";
+    private static final String HEALTH_BEFORE = "es.ares.health_before";
+    private static final String COLD_CLIP = "es.ares.cold_clip";
+    private static final String READ_BEFORE = "es.ares.read_before";
+    private static final String OPEN_MS = "es.ares.open_ms";
+    private static final String OPEN_STARTED = "es.ares.open_started";
+    private static final String HEALTH_AFTER = "es.ares.health_after";
     /** A zombie's blow on normal. */
     private static final float BLOW = 3f;
 
@@ -197,13 +207,17 @@ public class AresWitherQueenScenario implements UIScenario {
                             continue;
                         }
                         int found = 0;
+                        int beams = 0;
                         for (int i = 0; i < montage.notifyCount(); i++) {
                             NotifyEvent event = montage.notify(i);
                             boolean window = event.instance() instanceof AttackNotify;
                             if (window != (event.track() == attackTrack)) {
                                 wrong.add(move.name() + ": " + event.label() + " on track " + event.track());
                             }
-                            if (event.instance() instanceof AttackNotify attack) {
+                            if (event.instance() instanceof AttackNotify attack
+                                    && attack.sourceMode() == AttackNotify.SourceMode.SHAPE) {
+                                beams++;
+                            } else if (event.instance() instanceof AttackNotify attack) {
                                 found++;
                                 if (!AresMoves.WEAPON_COLLIDER.equals(attack.sourceUnder())) {
                                     wrong.add(move.name() + ": sweeps under '" + attack.sourceUnder() + "'");
@@ -212,6 +226,9 @@ public class AresWitherQueenScenario implements UIScenario {
                         }
                         if (found != move.blows().size()) {
                             wrong.add(move.name() + ": " + found + " windows for " + move.blows().size() + " blows");
+                        }
+                        if (beams != (move.beam() == null ? 0 : 1)) {
+                            wrong.add(move.name() + ": " + beams + " beams");
                         }
                         var tracks = montage.notifyTracks();
                         if (tracks.length <= attackTrack || !"Attack".equals(tracks[attackTrack].name())) {
@@ -321,6 +338,61 @@ public class AresWitherQueenScenario implements UIScenario {
                             && keyed.getFirst().inputId() == AresMoves.BLOCK_INPUT
                             && keyed.getFirst().ability().equals(built(ctx).abilities().get(AresWitherQueenExample.BLOCK));
                 })
+                // ⭐ as they were fitted in the editor: the beam over its own box, striking again every half second
+                // with its number on it, and the FX over the same stretch on a track of its own
+                .check("the big laser has its beam and its FX as they were fitted", ctx -> {
+                    Montage montage = AssetLookup.findByRef(MontageResource.INSTANCE, built(ctx).montages().get("BigLaser"));
+                    if (montage == null) {
+                        return false;
+                    }
+                    NotifyEvent beam = null;
+                    NotifyEvent fx = null;
+                    for (int i = 0; i < montage.notifyCount(); i++) {
+                        NotifyEvent event = montage.notify(i);
+                        if (event.instance() instanceof AttackNotify attack && attack.sourceMode() == AttackNotify.SourceMode.SHAPE) {
+                            beam = event;
+                        } else if (event.instance() instanceof com.lowdragmc.entitystudio.client.notify.TimedPhotonFxNotify) {
+                            fx = event;
+                        }
+                    }
+                    if (beam == null || fx == null) {
+                        ctx.log("beam " + beam + ", fx " + fx);
+                        return false;
+                    }
+                    AttackNotify attack = (AttackNotify) beam.instance();
+                    var shown = (com.lowdragmc.entitystudio.client.notify.TimedPhotonFxNotify) fx.instance();
+                    float worth = attack.actions().setByCaller.stream()
+                            .filter(row -> row.tag.equals(com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.DAMAGE_TAG))
+                            .map(row -> row.value).findFirst().orElse(-1f);
+                    ctx.log("beam " + beam.time() + "+" + beam.duration() + " box " + attack.shape().shape.halfExtents
+                            + " at " + attack.shape().offset + " every " + attack.rules().reHitSeconds + " worth " + worth
+                            + "; fx " + shown.fx() + " " + fx.time() + "+" + fx.duration() + " at " + shown.locationOffset()
+                            + " turned " + shown.rotationOffset() + " on '" + montage.notifyTracks()[fx.track()].name() + "'");
+                    return Math.abs(beam.time() - 49f / 30f) < 1e-4f && Math.abs(beam.endTime() - 123f / 30f) < 1e-4f
+                            && Math.abs(attack.shape().shape.halfExtents.z - 6.342624f) < 1e-4f
+                            && Math.abs(attack.shape().offset.z + 7.5775933f) < 1e-4f
+                            && Math.abs(attack.rules().reHitSeconds - AresMoves.BEAM_REHIT_SECONDS) < 1e-6f
+                            && Math.abs(worth - AresMoves.BEAM_DAMAGE) < 1e-6f
+                            && "photon:ares_wither_queen/laser".equals(shown.fx())
+                            && Math.abs(fx.time() - beam.time()) < 1e-4f && Math.abs(fx.endTime() - beam.endTime()) < 1e-4f
+                            && Math.abs(shown.rotationOffset().y - 180f) < 1e-4f
+                            && AresWitherQueenExample.FX_TRACK.equals(montage.notifyTracks()[fx.track()].name());
+                })
+                .check("the summon fires its heal at the swipe, on a track of its own", ctx -> {
+                    Montage montage = AssetLookup.findByRef(MontageResource.INSTANCE, built(ctx).montages().get("SkillB"));
+                    if (montage == null) {
+                        return false;
+                    }
+                    for (int i = 0; i < montage.notifyCount(); i++) {
+                        NotifyEvent event = montage.notify(i);
+                        if (event.instance() instanceof com.lowdragmc.entitystudio.runtime.notify.MontageNotify notify) {
+                            ctx.log(notify.name() + " at " + event.time() + " on '" + montage.notifyTracks()[event.track()].name() + "'");
+                            return AresMoves.HEAL.equals(notify.name()) && Math.abs(event.time() - 0.82f) < 1e-4f
+                                    && AresWitherQueenExample.CAST_TRACK.equals(montage.notifyTracks()[event.track()].name());
+                        }
+                    }
+                    return false;
+                })
                 // a blow the block takes is a jump to its hit, which runs back into the loop, and a lowered block
                 // never runs on into it
                 .check("the block has a hit that leads back into its loop, after an end that leads nowhere", ctx -> {
@@ -351,6 +423,77 @@ public class AresWitherQueenScenario implements UIScenario {
                     ctx.log("not server initiated: " + wrong);
                     return wrong.isEmpty();
                 }));
+
+        // ⚠️⚠️ Reported: "首次打开montage的editor好久，完全就是阻塞了线程". Her montages' clips are in her own
+        // folder, which the library lists last — so a lookup that walks the library to find one reads every
+        // clip in front of it, on the render thread. A clip of the library's own that nothing has read is
+        // the witness: opening her montage must leave it unread
+        s.group("opening her big laser's montage reads the clip it plays, and none of the library's", g -> {
+            g.step("find a clip in the library nothing has read yet", ctx -> {
+                FileResourceProvider<?> library = ResourceFolders.library(ClipResource.INSTANCE);
+                ctx.require("the library has a clip folder", library != null);
+                String cold = null;
+                for (var entry : library) {
+                    if (!library.getContents().containsKey(entry.getKey())) {
+                        cold = entry.getKey().getPathWithType();
+                        break;
+                    }
+                }
+                ctx.require("some clip of the library is unread", cold != null);
+                ctx.put(COLD_CLIP, cold);
+                ctx.put(READ_BEFORE, library.getContents().size());
+            });
+            g.step("open the montage from her folder", ctx -> {
+                var provider = ResourceFolders.folder(MontageResource.INSTANCE, AresWitherQueenExample.FOLDER);
+                ctx.require("her montage panel is there", EsUiTest.openResourceType(ctx, MontageResource.INSTANCE, provider));
+                var panel = EsUiTest.providerContainer(ctx, MontageResource.INSTANCE, provider);
+                ctx.require("and on screen", panel instanceof com.lowdragmc.entitystudio.gui.editor.montage.MontageProviderContainer);
+                long started = System.nanoTime();
+                ctx.put(OPEN_STARTED, started);
+                ((com.lowdragmc.entitystudio.gui.editor.montage.MontageProviderContainer) panel).openForEdit(
+                        com.lowdragmc.lowdraglib2.editor.resource.IResourcePath.parse(built(ctx).montages().get("BigLaser")));
+                ctx.put(OPEN_MS, (System.nanoTime() - started) / 1_000_000L);
+            });
+            g.timeoutMs(30_000).waitUntil("its editor is up, previewing on her rig", ctx -> {
+                var view = EsUiTest.montageView(ctx);
+                boolean ready = view != null && view.preview().skeleton() != null;
+                if (ready) {
+                    ctx.log("previewing " + (System.nanoTime() - ctx.<Long>get(OPEN_STARTED)) / 1_000_000L
+                            + " ms after it was asked for");
+                }
+                return ready;
+            });
+            g.check("and the library's clips are as unread as they were", ctx -> {
+                FileResourceProvider<?> library = ResourceFolders.library(ClipResource.INSTANCE);
+                String cold = ctx.get(COLD_CLIP);
+                boolean unread = library.getContents().keySet().stream()
+                        .noneMatch(path -> path.getPathWithType().equals(cold));
+                ctx.log("opened in " + ctx.<Long>get(OPEN_MS) + " ms; the library's read clips " + ctx.<Integer>get(READ_BEFORE)
+                        + " → " + library.getContents().size() + "; " + cold + (unread ? " still unread" : " read"));
+                return unread;
+            });
+            // ⚠️ And the lookup itself, LDLib2's: asking where a clip that has been read lives must look among
+            // what has been read, not read everything listed in front of it — an asset picker asks it of
+            // every clip picked
+            g.check("and asking where one of her clips lives reads none of the library's either", ctx -> {
+                FileResourceProvider<?> library = ResourceFolders.library(ClipResource.INSTANCE);
+                Montage montage = AssetLookup.findByRef(MontageResource.INSTANCE, built(ctx).montages().get("BigLaser"));
+                String ref = montage.slotTrack(0).segments().getFirst().clipName();
+                var clip = AssetLookup.findByRef(ClipResource.INSTANCE, ref);
+                int before = library.getContents().size();
+                var path = ClipResource.INSTANCE.getResourceInstance().findResourcePath(clip);
+                int after = library.getContents().size();
+                ctx.log(ref + " found at " + (path == null ? null : path.getPathWithType())
+                        + "; the library's read clips " + before + " → " + after);
+                return path != null && path.getPathWithType().equals(ref) && after == before;
+            });
+            g.step("close it", ctx -> {
+                var view = EsUiTest.montageView(ctx);
+                if (view != null && view.getViewContainer() != null) {
+                    view.getViewContainer().removeView(view);
+                }
+            });
+        });
 
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));
         EsUiTest.clearSubjects(s);
@@ -1601,6 +1744,156 @@ public class AresWitherQueenScenario implements UIScenario {
                     waitedFor(ctx, AresWitherQueenExample.BLOCK, AresMoves.BROKEN_SECONDS));
         });
 
+        // ⭐⭐ A real skeleton, drawing its own bow: its arrows are Minecraft's, blamed on it, flying and
+        // landing by themselves — every one that arrives while the block is up is counted, and refused
+        s.group("a skeleton's arrows from in front land nothing on the raised block", g -> {
+            startRecording(g);
+            heal(g);
+            raiseTheBlock(g);
+            g.server("a skeleton ten blocks in front of her, with a bow and a helmet, drawing on her", sc -> {
+                net.minecraft.server.level.ServerPlayer player = sc.player();
+                List<String> arrows = new CopyOnWriteArrayList<>();
+                List<Float> angles = new CopyOnWriteArrayList<>();
+                java.util.function.Consumer<net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent> counter =
+                        event -> {
+                            if (event.getEntity() == player
+                                    && event.getSource().is(net.minecraft.world.damagesource.DamageTypes.ARROW)) {
+                                angles.add(EsDamage.angleFrom(event.getSource(), player));
+                                arrows.add((event.isCanceled() ? "refused" : "landed " + event.getAmount())
+                                        + " (" + guardSaw(player, event.getSource()) + ")");
+                            }
+                        };
+                // last, and told of a refusal, so what it counts is how each one ended
+                NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, true,
+                        net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent.class, counter);
+                sc.put(ARROWS, arrows);
+                sc.put(ARROW_ANGLES, angles);
+                sc.put(ARROW_COUNTER, counter);
+                MovementComponent mover = ESEntityRuntime.drivingMover(player);
+                double yaw = Math.toRadians(mover == null ? player.yBodyRot : mover.yaw());
+                var skeleton = net.minecraft.world.entity.EntityType.SKELETON.create(sc.level());
+                if (skeleton == null) {
+                    throw new IllegalStateException("no skeleton");
+                }
+                // on the ground, wherever she has got to by now: the world here is not flat
+                double x = player.getX() - Math.sin(yaw) * 10, z = player.getZ() + Math.cos(yaw) * 10;
+                int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
+                sc.level().getChunk(bx >> 4, bz >> 4);
+                int y = sc.level().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, bx, bz);
+                skeleton.moveTo(x, y, z, (float) Math.toDegrees(yaw) + 180f, 0f);
+                skeleton.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND,
+                        new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BOW));
+                // the sun would send it looking for shade instead of shooting
+                skeleton.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD,
+                        new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.LEATHER_HELMET));
+                // ⚠️ and kept where it stands: a skeleton circles what it shoots at while it draws — one went from
+                // 14° to 78° off her front in seven seconds — and these are arrows from in front. Too slow to take
+                // a step, it still turns, draws and shoots
+                skeleton.addEffect(new net.minecraft.world.effect.MobEffectInstance(
+                        net.minecraft.world.effect.MobEffects.MOVEMENT_SLOWDOWN,
+                        net.minecraft.world.effect.MobEffectInstance.INFINITE_DURATION, 9, false, false));
+                skeleton.reassessWeaponGoal();
+                sc.level().addFreshEntity(skeleton);
+                skeleton.setTarget(player);
+                sc.put(SKELETON, skeleton.getId());
+                sc.put(HEALTH_BEFORE, player.getHealth());
+            });
+            g.step("keep the block up", ctx -> ClientKeys.hold(BLOCK, 1f));
+            // watched from her client, which traces what it holds meanwhile — the arrows each say what the server's did
+            watch(g, "four of its arrows have reached her", ctx -> ctx.<List<String>>get(ARROWS).size() >= 4, 40_000);
+            g.server("take the skeleton away, and stop counting", sc -> {
+                var skeleton = sc.level().getEntity(sc.<Integer>get(SKELETON));
+                if (skeleton != null) {
+                    skeleton.discard();
+                }
+                NeoForge.EVENT_BUS.unregister(sc.<Object>get(ARROW_COUNTER));
+                sc.put(HEALTH_AFTER, sc.player().getHealth());
+            });
+            g.check("every arrow that reached her was refused, and her health is untouched", ctx -> {
+                List<String> arrows = ctx.get(ARROWS);
+                float before = ctx.get(HEALTH_BEFORE);
+                float after = ctx.get(HEALTH_AFTER);
+                ctx.log("arrows " + arrows + ", health " + before + " → " + after);
+                return arrows.size() >= 4 && arrows.stream().allMatch(arrow -> arrow.startsWith("refused"))
+                        && Math.abs(before - after) < 1e-3f;
+            });
+            // what the check above is about: one that had come round her side would be another question
+            g.check("and every one of them came from in front", ctx ->
+                    ctx.<List<Float>>get(ARROW_ANGLES).stream().allMatch(angle -> Math.abs(angle) < 45f));
+            g.step("let go", ctx -> release(ctx));
+            settle(g);
+        });
+
+        s.group("the summon gives her ten health back", g -> {
+            startRecording(g);
+            // nothing else giving her any back meanwhile: below eighteen food she does not regenerate
+            g.server("hurt her down to five, and hungry enough not to heal", sc -> {
+                sc.player().getFoodData().setFoodLevel(17);
+                sc.player().setHealth(5f);
+            });
+            g.step("hold ctrl", ctx -> Modifier.SPRINT.hold(true));
+            tap(g, "tap G", SKILL);
+            g.step("let go of ctrl", ctx -> Modifier.SPRINT.hold(false));
+            watch(g, "the summon plays past its swipe", ctx -> position(ctx, "SkillB") > 1.0f);
+            g.timeoutMs(5_000).waitUntil("and she has ten more health, here too", ctx ->
+                    ctx.mc().player.getHealth() >= 15f - 0.01f);
+            g.checkServer("exactly ten, on the server", sc -> {
+                sc.log("health " + sc.player().getHealth());
+                return Math.abs(sc.player().getHealth() - 15f) < 0.01f;
+            });
+            settle(g, 12_000);
+            g.check("the summon, and nothing else", ctx -> started(ctx, List.of("SkillB")));
+            g.server("fed and whole again", sc -> {
+                sc.player().getFoodData().setFoodLevel(20);
+                sc.player().setHealth(sc.player().getMaxHealth());
+            });
+        });
+
+        s.group("the big laser strikes what stays in its beam, again and again", g -> {
+            startRecording(g);
+            g.server("a hardy pig four blocks in front of her", sc -> {
+                net.minecraft.server.level.ServerPlayer player = sc.player();
+                MovementComponent mover = ESEntityRuntime.drivingMover(player);
+                double yaw = Math.toRadians(mover == null ? player.yBodyRot : mover.yaw());
+                var pig = net.minecraft.world.entity.EntityType.PIG.create(sc.level());
+                if (pig == null) {
+                    throw new IllegalStateException("no pig");
+                }
+                pig.goalSelector.removeAllGoals(goal -> true);
+                var maxHealth = pig.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH);
+                if (maxHealth != null) {
+                    maxHealth.setBaseValue(60d);
+                }
+                pig.setHealth(60f);
+                pig.moveTo(player.getX() - Math.sin(yaw) * 4, player.getY(), player.getZ() + Math.cos(yaw) * 4, 0f, 0f);
+                sc.level().addFreshEntity(pig);
+                sc.put(PIG, pig.getId());
+                sc.put(PIG_HEALTH, pig.getHealth());
+            });
+            g.timeoutMs(10_000).waitUntil("the pig reaches this client", ctx -> pig(ctx) != null);
+            g.step("hold shift", ctx -> Modifier.CROUCH.hold(true));
+            hold(g, "hold the attack", ATTACK);
+            g.step("let go of shift", ctx -> Modifier.CROUCH.hold(false));
+            watch(g, "the big laser plays past its beam", ctx -> position(ctx, "BigLaser") > 4.3f, 15_000);
+            g.server("read what the beam did to it, and take it away", sc -> {
+                var entity = sc.level().getEntity(sc.<Integer>get(PIG));
+                if (!(entity instanceof net.minecraft.world.entity.LivingEntity pig)) {
+                    throw new IllegalStateException("the pig is gone");
+                }
+                sc.put(PIG_LOST, sc.<Float>get(PIG_HEALTH) - pig.getHealth());
+                pig.discard();
+            });
+            settle(g, 15_000);
+            // the window is 2.47 s long and strikes again every half second: five strikes if it stays in it
+            // all along, and at the very least four
+            g.check("struck again and again, four times its worth or more, and never faster", ctx -> {
+                float lost = ctx.get(PIG_LOST);
+                ctx.log("the pig lost " + lost + ", a strike is " + AresMoves.BEAM_DAMAGE);
+                return lost >= 4 * AresMoves.BEAM_DAMAGE - 0.01f && lost <= 6 * AresMoves.BEAM_DAMAGE + 0.01f;
+            });
+            g.check("the big laser, and nothing else", ctx -> started(ctx, List.of("BigLaser")));
+        });
+
         s.server("the world back as it was, and her healed", sc -> {
             worldBack(sc);
             sc.player().setHealth(sc.player().getMaxHealth());
@@ -1684,10 +1977,45 @@ public class AresWitherQueenScenario implements UIScenario {
         return system != null && system.hasTag(GameplayTag.of(tag));
     }
 
+    /**
+     * What her guard had to go on as a blow arrived — where it came from off her body's facing, what her
+     * server copy held, where her block was — so a blow that landed says which of them let it.
+     */
+    private static String guardSaw(net.minecraft.server.level.ServerPlayer player,
+                                   net.minecraft.world.damagesource.DamageSource source) {
+        AbilitySystemComponent system = AbilitySystems.of(player);
+        MovementComponent mover = ESEntityRuntime.drivingMover(player);
+        MontageInstance block = serverInstance(player, AresWitherQueenExample.BLOCK);
+        var from = EsDamage.sourcePosition(source);
+        StringBuilder running = new StringBuilder();
+        if (system != null) {
+            for (var spec : system.abilities()) {
+                if (spec.isActive()) {
+                    String id = spec.def().id();
+                    running.append(' ').append(id.substring(Math.max(id.lastIndexOf('/'), id.lastIndexOf(':')) + 1));
+                }
+            }
+        }
+        return String.format(java.util.Locale.ROOT,
+                "angle %.1f from %s, body %.1f, mover %.1f, head %.1f, look %.1f, blocking %s, parry %s, block %s,"
+                        + " stamina %.1f, running%s",
+                EsDamage.angleFrom(source, player), from == null ? "nowhere" : from.subtract(player.position()),
+                player.yBodyRot, mover == null ? Float.NaN : mover.yaw(), player.getYHeadRot(), player.getYRot(),
+                system != null && system.hasTag(GameplayTag.of(AresMoves.BLOCKING)),
+                system != null && system.hasTag(GameplayTag.of(AresMoves.PARRY)),
+                block == null ? "not playing" : block.currentSection() + " @ " + block.position(),
+                system == null ? Float.NaN : system.attribute(AttributeSets.STAMINA), running);
+    }
+
     /** Her server copy's playing instance of {@code move}'s montage — the server's thread only. */
     @Nullable
     private static MontageInstance serverInstance(ServerContext sc, String move) {
-        var blueprint = EsUiTest.blueprintOf(sc.player());
+        return serverInstance(sc.player(), move);
+    }
+
+    @Nullable
+    private static MontageInstance serverInstance(net.minecraft.server.level.ServerPlayer player, String move) {
+        var blueprint = EsUiTest.blueprintOf(player);
         if (blueprint == null) {
             return null;
         }

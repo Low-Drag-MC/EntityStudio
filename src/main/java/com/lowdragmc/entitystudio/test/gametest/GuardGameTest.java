@@ -248,6 +248,53 @@ public final class GuardGameTest {
     }
 
     /**
+     * ⭐⭐⭐ <b>A skeleton's arrow is blocked from the front and lands from behind</b> — Minecraft's own arrow,
+     * owned by a skeleton, flying and landing by itself: the damage's source is the arrow, where it is as it
+     * strikes.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aSkeletonsArrowIsBlockedFromTheFrontAndLandsFromBehind(GameTestHelper helper) {
+        Guard guard = guard(helper);
+        var skeleton = helper.spawn(net.minecraft.world.entity.EntityType.SKELETON, new BlockPos(1, 2, 1));
+        skeleton.setNoAi(true);
+        skeleton.setPos(guard.pig().getX(), guard.pig().getY(), guard.pig().getZ() + 8);
+
+        assertEq(helper, "from the front it lands nothing", 0f, shoot(helper, guard, skeleton, 1), 1e-3f);
+        assertEq(helper, "and came from straight ahead", 0f, guard.angle(), 1f);
+        assertTrue(helper, "the rule met it: known", Boolean.TRUE.equals(guard.heard("known")));
+        assertEq(helper, "from behind it lands", 3f, shoot(helper, guard, skeleton, -1), 1e-3f);
+        helper.succeed();
+    }
+
+    /**
+     * A real arrow owned by {@code owner}, two blocks out on the side {@code side} says (+1 in front, −1
+     * behind) and flying at the guard's middle, ticked until it lands; what the guard lost.
+     */
+    private static float shoot(GameTestHelper helper, Guard guard, net.minecraft.world.entity.Entity owner, int side) {
+        Pig pig = guard.pig();
+        float before = pig.getHealth();
+        pig.invulnerableTime = 0;
+        Vec3 at = pig.position().add(0, pig.getBbHeight() * 0.5, 2.0 * side);
+        // the way in cleared, as DamageGameTest.shoot does: a neighbour's barrier can stand where it starts
+        for (double z = Math.min(at.z, pig.getZ()); z <= Math.max(at.z, pig.getZ()); z += 0.5) {
+            BlockPos on = BlockPos.containing(at.x, at.y, z);
+            if (!pig.level().getBlockState(on).isAir()) {
+                pig.level().setBlockAndUpdate(on, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
+            }
+        }
+        var arrow = new net.minecraft.world.entity.projectile.Arrow(pig.level(), at.x, at.y, at.z,
+                new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ARROW), null);
+        arrow.setOwner(owner);
+        arrow.setDeltaMovement(0, 0, -1.5 * side);
+        for (int i = 0; i < 4 && !arrow.isRemoved() && pig.getHealth() == before; i++) {
+            arrow.tick();
+        }
+        arrow.discard();
+        return before - pig.getHealth();
+    }
+
+    /**
      * ⭐⭐ <b>A blocked blow throws its striker back</b>, away from the guard along the ground — Minecraft's own
      * knockback, so a pig with none of ours moves.
      */
