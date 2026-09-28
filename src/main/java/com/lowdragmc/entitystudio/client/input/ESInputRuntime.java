@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.runtime.input.TriggerContext;
 import com.lowdragmc.entitystudio.runtime.input.TriggerState;
 import com.lowdragmc.entitystudio.runtime.input.InputBinding;
 import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
+import com.lowdragmc.entitystudio.runtime.input.InputValueType;
 import com.lowdragmc.entitystudio.runtime.input.KeyCatalogue;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.input.VanillaInteraction;
@@ -19,10 +20,12 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -91,6 +94,19 @@ public final class ESInputRuntime {
     /** Reused so a rebuild does not throw away a hold that is halfway done. */
     private final Map<InputBinding, Live> liveByBinding = new HashMap<>();
 
+    /**
+     * Bindings that went live while their key was already down, deaf to it until it comes up — Unreal's
+     * {@code FEnhancedActionKeyMapping::bShouldBeIgnored}. By identity: a live binding is a record of chains.
+     */
+    private final Set<Live> heldOver = Collections.newSetFromMap(new IdentityHashMap<>());
+
+    /**
+     * Whether the next rebuild leaves the keys already down alone — Unreal's
+     * {@code bIgnoreAllPressedKeysUntilReleaseOnRebuild}: on, unless a push or pop since the last rebuild said
+     * otherwise, and on again after it.
+     */
+    private boolean ignoreHeldOnRebuild = true;
+
     private boolean dirty;
     private float now;
 
@@ -140,6 +156,14 @@ public final class ESInputRuntime {
      * @return whether the context is now active — false means the asset could not be resolved
      */
     public boolean push(String ref) {
+        return push(ref, true);
+    }
+
+    /**
+     * The same, and whether a key already down as it takes effect waits to come up before it means anything —
+     * see {@link #pop(String, boolean)}.
+     */
+    public boolean push(String ref, boolean ignoreHeldKeys) {
         if (ref == null || ref.isEmpty()) {
             return false;
         }
@@ -155,12 +179,26 @@ public final class ESInputRuntime {
             return false;
         }
         pushed.put(ref, new Pushed(def, 1));
-        dirty = true;
+        changed(ignoreHeldKeys);
         return true;
     }
 
     /** Removes one claim on a context; the context goes when the last one does. */
     public void pop(String ref) {
+        pop(ref, true);
+    }
+
+    /**
+     * The same, and whether a key already down as the change takes effect waits to come up first.
+     *
+     * @param ignoreHeldKeys Unreal's {@code FModifyContextOptions::bIgnoreAllPressedKeysUntilRelease}, on by
+     *                       default there too: an on/off action a key newly means is deaf to that key until it has
+     *                       been let go — so the click that put an aim down does not swing once the aim's keys are
+     *                       gone and the click is the attack's again. Off, a key held through the change acts at
+     *                       once. Every push and pop that changes the stack before the next rebuild has to want it
+     *                       for it to be off
+     */
+    public void pop(String ref, boolean ignoreHeldKeys) {
         Pushed existing = pushed.get(ref);
         if (existing == null) {
             return;
@@ -170,6 +208,15 @@ public final class ESInputRuntime {
             return;
         }
         pushed.remove(ref);
+        changed(ignoreHeldKeys);
+    }
+
+    /**
+     * The stack changed: rebuilt before it is next read — Unreal's {@code RequestRebuildControlMappings}, whose
+     * options pile up until the rebuild takes them.
+     */
+    private void changed(boolean ignoreHeldKeys) {
+        ignoreHeldOnRebuild &= ignoreHeldKeys;
         dirty = true;
     }
 
@@ -195,6 +242,8 @@ public final class ESInputRuntime {
         pushed.clear();
         actions.clear();
         liveByBinding.clear();
+        heldOver.clear();
+        ignoreHeldOnRebuild = true;
         live = List.of();
         consumesMouse = false;
         suppressed.clear();
@@ -328,7 +377,17 @@ public final class ESInputRuntime {
                 continue;
             }
             ClientKeys.Sample sample = ClientKeys.sample(binding.key());
-            context.edges(sample.presses(), sample.releases());
+            int releases = sample.releases();
+            if (!heldOver.isEmpty() && heldOver.contains(binding)) {
+                if (releases == 0 && sample.value().isNonZero()) {
+                    continue;   // still the press it went live under
+                }
+                // up at last — Unreal clears it on the release itself (EnhancedPlayerInput.cpp:309-324), and
+                // that release is not one this binding saw the press of
+                heldOver.remove(binding);
+                releases = Math.max(0, releases - 1);
+            }
+            context.edges(sample.presses(), releases);
             bound.runtime().feed(context, binding.triggers(), binding.modifiers(), sample.value(),
                     deltaSeconds);
         }
@@ -391,9 +450,17 @@ public final class ESInputRuntime {
      * do this by hand ({@code UInputTrigger::OnTriggerReinstanced}); here it falls out of the
      * definitions being immutable and shared, so a binding from a context that is still pushed is
      * literally the same object and keeps the same instanced chain.
+     *
+     * <p>⭐ <b>A binding that was not live before starts afresh</b>, and if its key is already down and its
+     * action is on/off, it is deaf to that key until it comes up ({@link #heldOver}) — Unreal's new mapping
+     * under {@code bIgnoreAllPressedKeysUntilRelease} ({@code EnhancedInputSubsystemInterface.cpp:1170-1184}).
+     * Without it, the left click that confirmed an aim came back as a swing on its way up: the aim's context
+     * went, the attack's binding under it went live with the button still down, and its tap saw the release.
      */
     private void rebuild() {
         dirty = false;
+        Set<Live> wasLive = Collections.newSetFromMap(new IdentityHashMap<>());
+        wasLive.addAll(live);
         // the reference travels with the definition: it is the only name a context has, and the one
         // an author can act on when the warning below names it
         List<Map.Entry<String, Pushed>> ordered = new ArrayList<>(pushed.entrySet());
@@ -432,10 +499,25 @@ public final class ESInputRuntime {
                     continue;
                 }
                 wantedActions.add(binding.actionId());
-                built.add(liveByBinding.computeIfAbsent(binding, ESInputRuntime::instantiate));
+                Live kept = liveByBinding.get(binding);
+                if (kept == null || !wasLive.contains(kept)) {
+                    // new to the list, or back after being masked: a chain from where it left off would
+                    // answer for presses it never saw
+                    kept = instantiate(binding);
+                    liveByBinding.put(binding, kept);
+                    if (ignoreHeldOnRebuild && action.valueType() == InputValueType.BOOL
+                            && ClientKeys.sample(key).value().isNonZero()) {
+                        heldOver.add(kept);
+                    }
+                }
+                built.add(kept);
             }
             claimedKeys.addAll(claimedHere);
         }
+        ignoreHeldOnRebuild = true;
+        Set<Live> isLive = Collections.newSetFromMap(new IdentityHashMap<>());
+        isLive.addAll(built);
+        heldOver.retainAll(isLive);
         live = List.copyOf(built);
         consumesMouse = false;
         for (int i = 0; i < live.size(); i++) {

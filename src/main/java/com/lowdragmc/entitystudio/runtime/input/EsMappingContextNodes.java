@@ -8,12 +8,13 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
 import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
+import com.lowdragmc.kilagraph.graph.core.InputPort;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 
-import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 
 /**
  * <b>Changing what the keys mean, for a while</b> — Unreal's {@code Add Mapping Context} and
@@ -42,14 +43,23 @@ public final class EsMappingContextNodes {
                 .build();
     }
 
-    /** The context, when this is the machine whose player steers the script's body. */
-    private static void locally(ExecContext ctx, Consumer<String> request) {
+    /**
+     * The context and {@link #IGNORE_HELD_PIN}, when this is the machine whose player steers the script's body.
+     */
+    private static void locally(ExecContext ctx, BiConsumer<String, Boolean> request) {
         ScriptContext script = EsScriptEnv.contextOf(ctx);
         String ref = ctx.getInput(CONTEXT_PIN, String.class, "");
         if (script != null && script.isClient() && script.isLocallyControlled() && ref != null && !ref.isEmpty()) {
-            request.accept(ref);
+            Boolean ignore = ctx.getInput(IGNORE_HELD_PIN, Boolean.class, true);
+            request.accept(ref, ignore == null || ignore);
         }
     }
+
+    /**
+     * Unreal's {@code FModifyContextOptions::bIgnoreAllPressedKeysUntilRelease}, on by default there too: a key
+     * already down as the change takes effect means nothing to an on/off action it newly binds until let go.
+     */
+    public static final String IGNORE_HELD_PIN = "ignoreAllPressedKeysUntilRelease";
 
     /** Unreal's {@code AddMappingContext}: the context's keys mean what it says, above lower-priority ones. */
     @NodeAttribute(name = "es_add_mapping_context", group = GROUP, graphTypes = EsScriptGraph.class)
@@ -58,6 +68,9 @@ public final class EsMappingContextNodes {
         public ExecutionFlow trigger;
         @ExecOutputPort
         public ExecutionFlow next;
+        /** See {@link #IGNORE_HELD_PIN}. */
+        @InputPort
+        public boolean ignoreAllPressedKeysUntilRelease = true;
 
         @Override
         protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
@@ -78,6 +91,9 @@ public final class EsMappingContextNodes {
         public ExecutionFlow trigger;
         @ExecOutputPort
         public ExecutionFlow next;
+        /** See {@link #IGNORE_HELD_PIN}. */
+        @InputPort
+        public boolean ignoreAllPressedKeysUntilRelease = true;
 
         @Override
         protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {

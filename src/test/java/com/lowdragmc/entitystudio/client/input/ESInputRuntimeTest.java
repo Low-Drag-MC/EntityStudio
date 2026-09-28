@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.runtime.input.InputMappingDef;
 import com.lowdragmc.entitystudio.runtime.input.TriggerEvent;
 import com.lowdragmc.entitystudio.runtime.input.TriggerState;
 import com.lowdragmc.entitystudio.runtime.input.triggers.HoldTrigger;
+import com.lowdragmc.entitystudio.runtime.input.triggers.TapTrigger;
 import com.lowdragmc.entitystudio.runtime.input.InputBinding;
 import com.lowdragmc.entitystudio.runtime.input.InputCodecs;
 import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
@@ -162,11 +163,15 @@ class ESInputRuntimeTest {
         library.action(JUMP, new InputActionDef());
         library.context(ON_FOOT, new InputContextDef()
                 .bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
-        ClientKeys.hold(SPACE, 1f);
+        ClientKeys.hold(SPACE, 0f);
 
         assertTrue(runtime.push(ON_FOOT), "the asset resolves, so the push takes");
         assertTrue(runtime.push(ON_FOOT), "and something else wants it too");
         assertEquals(2, runtime.pushCount(ON_FOOT));
+        runtime.advance(TICK);
+        // pressed once it is bound: one already down would wait to be let go
+        // (aKeyHeldOverTheChangeMeansNothingToWhatItNewlyBindsUntilLetGo)
+        ClientKeys.hold(SPACE, 1f);
         runtime.advance(TICK);
         assertEquals(TriggerState.TRIGGERED, runtime.state(JUMP).state(), "the key is bound");
 
@@ -206,8 +211,10 @@ class ESInputRuntimeTest {
         library.action(JUMP, new InputActionDef());
         library.context(ON_FOOT, new InputContextDef()
                 .bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
-        ClientKeys.hold(SPACE, 1f);
+        ClientKeys.hold(SPACE, 0f);
         runtime.push(ON_FOOT);
+        runtime.advance(TICK);
+        ClientKeys.hold(SPACE, 1f);
         runtime.advance(TICK);
 
         assertFalse(runtime.push("estest:not_in_this_library"), "it could not be resolved");
@@ -241,9 +248,12 @@ class ESInputRuntimeTest {
         library.context(PRONE_CTX, new InputContextDef()
                 .bind(new InputBinding(C, new InputMappingDef(PRONE).trigger(hold(0.22f)))));
 
+        ClientKeys.hold(W, 0f);
+        ClientKeys.hold(C, 0f);
+        runtime.push(WALK_CTX);
+        runtime.advance(TICK);
         ClientKeys.hold(W, 1f);
         ClientKeys.hold(C, 1f);
-        runtime.push(WALK_CTX);
         for (int i = 0; i < 20; i++) {
             runtime.advance(TICK);
         }
@@ -254,9 +264,15 @@ class ESInputRuntimeTest {
 
         runtime.push(PRONE_CTX);
         runtime.advance(TICK);
+        assertEquals(TriggerState.NONE, runtime.state(PRONE).state(),
+                "a second of held key before the context arrived counts for nothing — not even from "
+                        + "the moment it arrived: it waits to be let go");
+        ClientKeys.hold(C, 0f);
+        runtime.advance(TICK);
+        ClientKeys.hold(C, 1f);
+        runtime.advance(TICK);
         assertEquals(TriggerState.ONGOING, runtime.state(PRONE).state(),
-                "the hold starts when the context arrives — a second of held key before that "
-                        + "counted for nothing");
+                "the hold starts with a press of its own");
         for (int i = 0; i < 4; i++) {
             runtime.advance(TICK);
         }
@@ -300,12 +316,14 @@ class ESInputRuntimeTest {
                 .bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
         library.context(MOUNTED, new InputContextDef().priority(10)
                 .bind(new InputBinding(SPACE, new InputMappingDef(DISMOUNT))));
-        ClientKeys.hold(SPACE, 1f);
+        ClientKeys.hold(SPACE, 0f);
 
         // pushed in the "wrong" order on purpose: the answer is decided by the authored priority,
         // not by which happened to be pushed first
         runtime.push(ON_FOOT);
         runtime.push(MOUNTED);
+        runtime.advance(TICK);
+        ClientKeys.hold(SPACE, 1f);
         runtime.advance(TICK);
 
         assertEquals(TriggerState.TRIGGERED, runtime.state(DISMOUNT).state(),
@@ -314,11 +332,86 @@ class ESInputRuntimeTest {
                 "and the context underneath does not see it at all");
 
         runtime.pop(MOUNTED);
+        ClientKeys.hold(SPACE, 0f);
+        runtime.advance(TICK);
+        ClientKeys.hold(SPACE, 1f);
         runtime.advance(TICK);
         assertEquals(TriggerState.TRIGGERED, runtime.state(JUMP).state(),
                 "the key comes back when the overlay goes");
         assertEquals(TriggerState.NONE, runtime.state(DISMOUNT).state(),
                 "and the overlay's action stops answering");
+    }
+
+    // ---- a key already down as the bindings change ----
+
+    /**
+     * ⭐⭐ <b>The click that put an aim down is not also a swing.</b> An overlay binds the left button to confirm,
+     * over a context binding it to a tapped attack; the confirm takes the overlay away with the button still
+     * down, and the attack's binding goes live under a press it never saw. Unreal's answer
+     * ({@code FModifyContextOptions::bIgnoreAllPressedKeysUntilRelease}, on by default,
+     * {@code EnhancedInputSubsystemInterface.cpp:1170-1184}): a key already down means nothing to an on/off
+     * action it newly binds until it has been let go. Before it, the release that ended the confirm was a tap.
+     */
+    @Test
+    void aKeyHeldOverTheChangeMeansNothingToWhatItNewlyBindsUntilLetGo() {
+        library.action(JUMP, new InputActionDef());
+        library.action(DISMOUNT, new InputActionDef());
+        library.context(ON_FOOT, new InputContextDef().priority(0)
+                .bind(new InputBinding(SPACE, new InputMappingDef(JUMP).trigger(tap(0.3f)))));
+        library.context(MOUNTED, new InputContextDef().priority(10)
+                .bind(new InputBinding(SPACE, new InputMappingDef(DISMOUNT))));
+        ClientKeys.hold(SPACE, 0f);
+        runtime.push(ON_FOOT);
+        runtime.push(MOUNTED);
+        runtime.advance(TICK);
+
+        ClientKeys.hold(SPACE, 1f);
+        runtime.advance(TICK);
+        assertEquals(TriggerState.TRIGGERED, runtime.state(DISMOUNT).state(), "the overlay's confirm");
+        runtime.pop(MOUNTED);
+        runtime.advance(TICK);
+        assertEquals(TriggerState.NONE, runtime.state(JUMP).state(),
+                "held through the overlay going, the key means nothing to the binding under it");
+
+        ClientKeys.hold(SPACE, 0f);
+        runtime.advance(TICK);
+        assertEquals(TriggerState.NONE, runtime.state(JUMP).state(),
+                "and letting it go well inside a tap is not a tap — the swing that followed every confirm");
+
+        ClientKeys.hold(SPACE, 1f);
+        runtime.advance(TICK);
+        ClientKeys.hold(SPACE, 0f);
+        runtime.advance(TICK);
+        assertEquals(TriggerState.TRIGGERED, runtime.state(JUMP).state(), "a press of its own after that is");
+    }
+
+    /**
+     * The same option, off — {@code push(ref, false)}, Unreal's {@code bIgnoreAllPressedKeysUntilRelease = false}:
+     * a key held through the change acts at once. And only on/off actions wait at all: an axis held as a context
+     * arrives — a walk key as a vehicle's context comes up — goes on meaning what it means.
+     */
+    @Test
+    void withTheOptionOffOrOnAnAxisAHeldKeyActsAtOnce() {
+        library.action(JUMP, new InputActionDef());
+        library.action(WALK, new InputActionDef().valueType(InputValueType.AXIS1));
+        library.context(ON_FOOT, new InputContextDef()
+                .bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
+        library.context(WALK_CTX, new InputContextDef()
+                .bind(new InputBinding(W, new InputMappingDef(WALK))));
+        ClientKeys.hold(SPACE, 1f);
+        ClientKeys.hold(W, 1f);
+
+        runtime.push(ON_FOOT, false);
+        runtime.push(WALK_CTX);
+        runtime.advance(TICK);
+        assertEquals(TriggerState.TRIGGERED, runtime.state(JUMP).state(), "the option off: held, and acting");
+        assertEquals(TriggerState.TRIGGERED, runtime.state(WALK).state(), "an axis never waits");
+
+        runtime.pop(ON_FOOT);
+        runtime.advance(TICK);
+        runtime.push(ON_FOOT);
+        runtime.advance(TICK);
+        assertEquals(TriggerState.NONE, runtime.state(JUMP).state(), "and on, which is the default, it waits");
     }
 
     /**
@@ -335,9 +428,11 @@ class ESInputRuntimeTest {
         library.context(ON_FOOT, new InputContextDef()
                 .bind(new InputBinding(SPACE, new InputMappingDef(JUMP)))
                 .bind(new InputBinding(SPACE, new InputMappingDef(DISMOUNT))));
-        ClientKeys.hold(SPACE, 1f);
+        ClientKeys.hold(SPACE, 0f);
 
         runtime.push(ON_FOOT);
+        runtime.advance(TICK);
+        ClientKeys.hold(SPACE, 1f);
         runtime.advance(TICK);
 
         assertEquals(TriggerState.TRIGGERED, runtime.state(JUMP).state());
@@ -354,10 +449,11 @@ class ESInputRuntimeTest {
      * and vanilla's left button inside the head". Without the filter being applied at rebuild time the
      * binding is live in both, and the author's only recourse is a branch in every handler.
      *
-     * <p>⚠️ Asserted in both directions with the key <b>physically held the whole time</b>, so what is
-     * being measured is the arrangement rather than the press: a runtime that ignored the filter would
-     * fire in first person, and one that never rebuilt on a perspective change would stay silent after
-     * the switch.
+     * <p>⚠️ Asserted in both directions with the key <b>physically held</b>, so what is being measured is the
+     * arrangement rather than the press: a runtime that ignored the filter would fire in first person, and one
+     * that never rebuilt on a perspective change would stay silent after the switch and the press after it.
+     * Held <i>through</i> the switch it waits to be let go, as any key already down does when a binding goes
+     * live ({@link #aKeyHeldOverTheChangeMeansNothingToWhatItNewlyBindsUntilLetGo}).
      */
     @Test
     void aContextIsOnlyLiveInThePerspectiveItWasFilteredTo() {
@@ -376,13 +472,20 @@ class ESInputRuntimeTest {
 
         runtime.perspective(ViewPerspective.THIRD_PERSON_BACK);
         runtime.advance(TICK);
+        assertTrue(runtime.isActive(), "the camera behind the body, it is live");
+        assertEquals(TriggerState.NONE, runtime.state(DISMOUNT).state(),
+                "and the key held through the switch waits to be let go");
+        ClientKeys.hold(SPACE, 0f);
+        runtime.advance(TICK);
+        ClientKeys.hold(SPACE, 1f);
+        runtime.advance(TICK);
         assertEquals(TriggerState.TRIGGERED, runtime.state(DISMOUNT).state(),
-                "and the same held key fires the moment the camera goes behind the body");
+                "and pressed again, it fires");
 
         runtime.perspective(ViewPerspective.THIRD_PERSON_FRONT);
         runtime.advance(TICK);
         assertEquals(TriggerState.TRIGGERED, runtime.state(DISMOUNT).state(),
-                "the mirror view is a third-person one too");
+                "the mirror view is a third-person one too — still the same binding, so still firing");
 
         runtime.perspective(ViewPerspective.FIRST_PERSON);
         runtime.advance(TICK);
@@ -408,11 +511,13 @@ class ESInputRuntimeTest {
         library.context(MOUNTED, new InputContextDef().priority(10)
                 .perspective(PerspectiveFilter.THIRD_PERSON)
                 .bind(new InputBinding(SPACE, new InputMappingDef(DISMOUNT))));
-        ClientKeys.hold(SPACE, 1f);
+        ClientKeys.hold(SPACE, 0f);
 
         runtime.perspective(ViewPerspective.FIRST_PERSON);
         runtime.push(ON_FOOT);
         runtime.push(MOUNTED);
+        runtime.advance(TICK);
+        ClientKeys.hold(SPACE, 1f);
         runtime.advance(TICK);
         assertEquals(TriggerState.TRIGGERED, runtime.state(JUMP).state(),
                 "the low-priority context that IS live owns the key");
@@ -420,6 +525,9 @@ class ESInputRuntimeTest {
                 "and the higher-priority one is not there at all");
 
         runtime.perspective(ViewPerspective.THIRD_PERSON_BACK);
+        ClientKeys.hold(SPACE, 0f);
+        runtime.advance(TICK);
+        ClientKeys.hold(SPACE, 1f);
         runtime.advance(TICK);
         assertEquals(TriggerState.TRIGGERED, runtime.state(DISMOUNT).state(),
                 "in the other perspective the overlay is live and takes the key");
@@ -483,6 +591,9 @@ class ESInputRuntimeTest {
         library.context(MOUNTED, new InputContextDef()
                 .suppressing(VanillaInteraction.USE_BLOCK)
                 .bind(new InputBinding(W, new InputMappingDef(DISMOUNT))));
+        // at rest rather than left alone: a rebuild asks whether each new binding's key is down already
+        ClientKeys.hold(SPACE, 0f);
+        ClientKeys.hold(W, 0f);
 
         runtime.push(ON_FOOT);
         runtime.push(MOUNTED);
@@ -503,6 +614,7 @@ class ESInputRuntimeTest {
         library.context(ON_FOOT, new InputContextDef()
                 .suppressing(VanillaInteraction.BREAK_BLOCK)
                 .bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
+        ClientKeys.hold(SPACE, 0f);
         runtime.perspective(ViewPerspective.THIRD_PERSON_BACK);
         runtime.push(ON_FOOT);
         assertTrue(runtime.suppresses(VanillaInteraction.BREAK_BLOCK));
@@ -549,9 +661,11 @@ class ESInputRuntimeTest {
         library.context(WALK_CTX, new InputContextDef()
                 .bind(new InputBinding(W, new InputMappingDef(WALK))));
 
-        ClientKeys.hold(C, 1f);
-        ClientKeys.hold(W, 1f);
+        ClientKeys.hold(C, 0f);
+        ClientKeys.hold(W, 0f);
         runtime.push(PRONE_CTX);
+        runtime.advance(TICK);
+        ClientKeys.hold(C, 1f);
         runtime.advance(TICK);
         runtime.advance(TICK);
         assertEquals(TriggerState.ONGOING, runtime.state(PRONE).state(),
@@ -559,6 +673,8 @@ class ESInputRuntimeTest {
 
         runtime.push(WALK_CTX);          // a second prefab arrives; the binding list is rebuilt
         runtime.advance(TICK);
+        // pressed after it arrived — one held through its arrival would wait to be let go
+        ClientKeys.hold(W, 1f);
         runtime.advance(TICK);
         // ⚠️ Without this the test would pass against a runtime that ignored the second push
         // entirely — there would be no rebuild to survive, and the assertion below would be
@@ -588,9 +704,11 @@ class ESInputRuntimeTest {
         library.action(JUMP, new InputActionDef());
         library.context(ON_FOOT, new InputContextDef()
                 .bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
-        ClientKeys.hold(SPACE, 1f);
-        ClientKeys.hold(C, 1f);
+        ClientKeys.hold(SPACE, 0f);
+        ClientKeys.hold(C, 0f);
         runtime.push(ON_FOOT);
+        runtime.advance(TICK);
+        ClientKeys.hold(SPACE, 1f);
         runtime.advance(TICK);
         assertEquals(TriggerState.TRIGGERED, runtime.state(JUMP).state());
 
@@ -598,8 +716,12 @@ class ESInputRuntimeTest {
         library.context(ON_FOOT, new InputContextDef()
                 .bind(new InputBinding(C, new InputMappingDef(JUMP))));
         runtime.advance(TICK);
+        assertEquals(TriggerState.NONE, runtime.state(JUMP).state(),
+                "the old key, still held, does nothing any more");
+        ClientKeys.hold(C, 1f);
+        runtime.advance(TICK);
         assertEquals(TriggerState.TRIGGERED, runtime.state(JUMP).state(),
-                "still firing, now from the key it was moved to");
+                "firing again, now from the key it was moved to");
 
         // ⚠️ Held at zero rather than un-overridden. Removing the override hands the key back to a
         // device that does not exist here, and the NPE that produces says "Minecraft is null" —
@@ -644,9 +766,12 @@ class ESInputRuntimeTest {
         library.context(PRONE_CTX, new InputContextDef()
                 .bind(new InputBinding(C, new InputMappingDef(PRONE).trigger(hold(0.25f))))
                 .bind(new InputBinding(W, new InputMappingDef(WALK))));
+        ClientKeys.hold(C, 0f);
+        ClientKeys.hold(W, 0f);
+        runtime.push(PRONE_CTX);
+        runtime.advance(TICK);
         ClientKeys.hold(C, 1f);
         ClientKeys.hold(W, 1f);
-        runtime.push(PRONE_CTX);
 
         // 0.40 s: past the binding's hold, short of the action's, so both timers are demonstrably
         // running and exactly one has finished. That is the only window in which losing either is
@@ -673,8 +798,10 @@ class ESInputRuntimeTest {
         library.action(PRONE, new InputActionDef());
         library.context(PRONE_CTX, new InputContextDef()
                 .bind(new InputBinding(C, new InputMappingDef(PRONE))));
-        ClientKeys.hold(C, 1f);
+        ClientKeys.hold(C, 0f);
         runtime.push(PRONE_CTX);
+        runtime.advance(TICK);
+        ClientKeys.hold(C, 1f);
         runtime.advance(TICK);
         assertEquals(TriggerState.TRIGGERED, runtime.state(PRONE).state(), "no trigger: bare value");
 
@@ -690,6 +817,12 @@ class ESInputRuntimeTest {
     private static HoldTrigger hold(float seconds) {
         HoldTrigger trigger = new HoldTrigger();
         trigger.holdSeconds = seconds;
+        return trigger;
+    }
+
+    private static TapTrigger tap(float seconds) {
+        TapTrigger trigger = new TapTrigger();
+        trigger.releaseSeconds = seconds;
         return trigger;
     }
 

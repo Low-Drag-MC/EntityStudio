@@ -241,6 +241,8 @@ public final class ESClientInput {
      * what it put there.
      */
     private static void reconcileContexts(@Nullable LocalPlayer player) {
+        // taken every time, so a graph's add and remove in one tick do not leave their option for the next change
+        boolean ignoreHeldKeys = MappingContexts.takeIgnoreHeldKeys();
         WANTED.clear();
         if (player != null) {
             SCRATCH.clear();
@@ -269,13 +271,13 @@ public final class ESClientInput {
         for (Map.Entry<String, Integer> entry : HELD.entrySet()) {
             int wanted = WANTED.getOrDefault(entry.getKey(), 0);
             for (int i = wanted; i < entry.getValue(); i++) {
-                runtime.pop(entry.getKey());
+                runtime.pop(entry.getKey(), ignoreHeldKeys);
             }
         }
         for (Map.Entry<String, Integer> entry : WANTED.entrySet()) {
             int held = HELD.getOrDefault(entry.getKey(), 0);
             for (int i = held; i < entry.getValue(); i++) {
-                runtime.push(entry.getKey());
+                runtime.push(entry.getKey(), ignoreHeldKeys);
             }
         }
         HELD.clear();
