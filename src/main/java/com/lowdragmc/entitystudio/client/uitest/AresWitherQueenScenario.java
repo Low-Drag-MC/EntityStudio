@@ -94,6 +94,7 @@ public class AresWitherQueenScenario implements UIScenario {
     private static final KeySpec SPRINT = KeySpec.vanilla("key.sprint");
     private static final KeySpec SNEAK = KeySpec.vanilla("key.sneak");
 
+    private static final String FACING_BEFORE = "es.ares.facing_before";
     private static final String PAUSED_AT = "es.ares.paused_at";
     private static final String PRESSED_AT = "es.ares.pressed_at";
     private static final String PRESSED_FRAMES = "es.ares.pressed_frames";
@@ -315,6 +316,7 @@ public class AresWitherQueenScenario implements UIScenario {
         crouchRows(s);
         skills(s);
         ultimateAndAfter(s);
+        steering(s);
         dodges(s);
         interruptions(s);
         block(s);
@@ -780,6 +782,75 @@ public class AresWitherQueenScenario implements UIScenario {
             g.settleMs(1500).step("and land", ctx -> {
             });
         });
+    }
+
+    // ---- steering ----
+
+    /**
+     * ⭐ <b>The ultimate is hers to aim, not the camera's</b>: she faces the camera, her mover lets it
+     * turn every other move as it carries her ({@code allowTurnDuringRootMotion}), and the ultimate's
+     * play is locked ({@code RootMotionTurn.LOCKED} on its Play Montage And Wait). Against skill A, the
+     * same camera turn at the same point of a move that is steered — without it, "she did not turn" is
+     * also what a test whose turn never reached her reports.
+     *
+     * <p>⚠️ The camera <b>and</b> a movement key: {@code orientRotationToMovement} is off on her, which
+     * is "face where the camera looks <i>while moving</i>" — held D alone turned her by exactly
+     * nothing under skill A, and so did the camera alone. The report was "WASD" for this reason.
+     */
+    private static void steering(ScenarioBuilder s) {
+        steered(s, "skill A turns with the camera", false, "SkillA", true);
+        steered(s, "the ultimate does not", true, "Ultimate", false);
+    }
+
+    private static void steered(ScenarioBuilder s, String title, boolean held, String move, boolean turns) {
+        s.group(title, g -> {
+            startRecording(g);
+            if (held) {
+                hold(g, "hold G", SKILL);
+            } else {
+                tap(g, "tap G", SKILL);
+            }
+            watch(g, move + " plays", ctx -> position(ctx, move) > 0.5f);
+            g.step("note her facing, turn the camera a quarter and hold W", ctx -> {
+                ctx.put(FACING_BEFORE, facings(ctx));
+                ctx.mc().player.setYRot(ctx.mc().player.getYRot() + 90f);
+                HeldKeys.forward(ctx.mc().player);
+            });
+            g.settleMs(1000).step("let go", ctx -> release(ctx));
+            g.check(turns ? "she turned, on both sides" : "she did not turn, on either side", ctx -> {
+                float[] before = ctx.get(FACING_BEFORE);
+                float[] after = facings(ctx);
+                boolean ok = true;
+                for (int side = 0; side < 2; side++) {
+                    float turned = Math.abs(net.minecraft.util.Mth.wrapDegrees(after[side] - before[side]));
+                    ctx.log((side == 0 ? "client" : "server") + " turned " + turned + "° under " + move);
+                    ok &= turns ? turned > 20f : turned < 1f;
+                }
+                return ok;
+            });
+            // ⚠️ The camera stays where it was turned, and a step forward once the move is over faces
+            // her to it — the dodges after this read their sections against it. Standing, she is only
+            // dragged to the edge of her leash (65° off, after the locked ultimate), and turned back
+            // she was left a quarter off it.
+            settle(g, 30_000);
+            g.step("a step forward", ctx -> HeldKeys.forward(ctx.mc().player));
+            g.settleMs(400).step("let go", ctx -> release(ctx));
+            settle(g);
+            g.check("and on her feet again, facing the camera", ctx -> {
+                float[] now = facings(ctx);
+                float off = Math.abs(net.minecraft.util.Mth.wrapDegrees(now[0] - ctx.mc().player.getYRot()));
+                ctx.log("her facing is " + off + "° off the camera");
+                return onFoot(ctx) && off < 10f;
+            });
+        });
+    }
+
+    /** Her facing on the client and on the server, in that order. */
+    private static float[] facings(TestContext ctx) {
+        MovementComponent client = EsUiTest.playerMover(ctx);
+        Entity player = serverPlayer(ctx);
+        MovementComponent server = player == null ? null : ESEntityRuntime.drivingMover(player);
+        return new float[]{client == null ? Float.NaN : client.yaw(), server == null ? Float.NaN : server.yaw()};
     }
 
     // ---- the block ----

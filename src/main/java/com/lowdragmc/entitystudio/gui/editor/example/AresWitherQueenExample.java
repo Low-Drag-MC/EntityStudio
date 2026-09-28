@@ -20,6 +20,7 @@ import com.lowdragmc.entitystudio.core.montage.MontageSection;
 import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
@@ -314,7 +315,7 @@ public final class AresWitherQueenExample {
             String montage = writeMoveMontage(prefix, folder, move, clips);
             montages.put(move.name(), montage);
             String ability = writeAbility(folder, prefix + move.name(),
-                    moveGraph(montage, moveTurn(move), move.committedTag(), move.flies(), false),
+                    moveGraph(montage, moveTurn(move), move.committedTag(), move.flies(), false, move.turning()),
                     moveSettings(move));
             abilities.put(move.name(), ability);
             rows.add(new AbilitySetDef.Entry(ability, AbilitySpec.NO_INPUT));
@@ -323,7 +324,7 @@ public final class AresWitherQueenExample {
         String dodgeMontage = writeDodgeMontage(prefix, folder, clips);
         montages.put(DODGE, dodgeMontage);
         String dodge = writeAbility(folder, prefix + DODGE,
-                moveGraph(dodgeMontage, DODGE_TURN, AresMoves.DODGE_TRAVEL, false, true),
+                moveGraph(dodgeMontage, DODGE_TURN, AresMoves.DODGE_TRAVEL, false, true, RootMotionTurn.MOVER_SETTING),
                 dodgeSettings());
         abilities.put(DODGE, dodge);
         rows.add(new AbilitySetDef.Entry(dodge, AbilitySpec.NO_INPUT));
@@ -337,7 +338,8 @@ public final class AresWitherQueenExample {
         String parryMontage = writeParryMontage(prefix, folder, clips);
         montages.put(PARRY, parryMontage);
         String parry = writeAbility(folder, prefix + PARRY,
-                moveGraph(parryMontage, PARRY_TURN, AresMoves.PARRY_SWING, false, true), parrySettings());
+                moveGraph(parryMontage, PARRY_TURN, AresMoves.PARRY_SWING, false, true, RootMotionTurn.MOVER_SETTING),
+                parrySettings());
         abilities.put(PARRY, parry);
         rows.add(new AbilitySetDef.Entry(parry, AbilitySpec.NO_INPUT));
 
@@ -994,8 +996,11 @@ public final class AresWitherQueenExample {
      * @param window the tag of its committed window — the one whose opening lets its {@code starting}
      *               tag go and whose closing lets moving walk out of the recovery
      * @param dodge  whether the section comes from the triggering event's magnitude
+     * @param turning whether the camera and the keys may still turn her while it plays — on its play,
+     *               {@link AresMoves.Move#turning}
      */
-    private static CompoundTag moveGraph(String montageRef, Turn turn, String window, boolean flies, boolean dodge) {
+    private static CompoundTag moveGraph(String montageRef, Turn turn, String window, boolean flies, boolean dodge,
+                                         RootMotionTurn turning) {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         Map<String, VariableDeclarationModelBase> flags = flags(model, QUEUED_VAR, STARTING_VAR, FLYING_VAR);
@@ -1005,6 +1010,9 @@ public final class AresWitherQueenExample {
 
         NodeModel play = InputExample.montageNode(model, EsAbilityTaskNodes.PlayMontageAndWait.class,
                 montageRef, 3120, 0);
+        if (turning != RootMotionTurn.MOVER_SETTING) {
+            setInputConstant(play, "turnDuringRootMotion", turning);
+        }
         NodeModel ready;
         if (flies) {
             NodeModel lift = looseTag(model, EsTagNodes.AddLooseTag.class, AresMoves.FLYING, 480, -240);

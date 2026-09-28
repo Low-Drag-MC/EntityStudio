@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -236,11 +237,20 @@ public final class AresMoves {
      *                       Unreal's {@code bRetriggerInstancedAbility}
      * @param blendIn        how fast it takes the body over; short for a stage that starts from the
      *                       very pose the one before it hands over at
+     * @param turning        whether the camera and the keys may still turn her while it carries her —
+     *                       her mover lets them ({@code allowTurnDuringRootMotion}), so every attack can
+     *                       be aimed as it swings, and a move that must not be says so on its play
      */
     public record Move(String name, String clip, Kind kind, String event, float committedUntil,
                        @Nullable String chainTag, float chainFrom, float chainUntil,
                        List<String> requires, List<String> refuses,
-                       boolean flies, boolean restarts, float blendIn) {
+                       boolean flies, boolean restarts, float blendIn, RootMotionTurn turning) {
+
+        /** The same move, played with {@code turning}. */
+        public Move turning(RootMotionTurn turning) {
+            return new Move(name, clip, kind, event, committedUntil, chainTag, chainFrom, chainUntil,
+                    requires, refuses, flies, restarts, blendIn, turning);
+        }
 
         /** The window this move holds while it is committed — its own, so it can refuse to restart inside it. */
         public String committedTag() {
@@ -256,7 +266,7 @@ public final class AresMoves {
                              @Nullable String chainTag, float chainUntil, List<String> requires,
                              List<String> refuses, boolean flies, boolean restarts, float blendIn) {
         return new Move(name, clip, kind, event, committedUntil, chainTag, CHAIN_OPEN, chainUntil,
-                requires, refuses, flies, restarts, blendIn);
+                requires, refuses, flies, restarts, blendIn, RootMotionTurn.MOVER_SETTING);
     }
 
     /** The blend a stage of the chain comes in with: from the pose it was drawn to follow, so it barely has to. */
@@ -314,8 +324,9 @@ public final class AresMoves {
                     List.of(), List.of(), true, true, MOVE_BLEND_IN),
             move("SkillC", "skills5", Kind.SKILL, CROUCH_SKILL_TAP, 4.43f, null, 0f,
                     List.of(), List.of(), false, true, MOVE_BLEND_IN),
+            // ⚠️ Locked: eight seconds of her own choreography, which the camera does not get to aim
             move("Ultimate", "skillsx", Kind.SKILL, SKILL_HOLD, 8.70f, null, 0f,
-                    List.of(), List.of(), true, true, MOVE_BLEND_IN));
+                    List.of(), List.of(), true, true, MOVE_BLEND_IN).turning(RootMotionTurn.LOCKED));
 
     // ---- the dodge ----
 
