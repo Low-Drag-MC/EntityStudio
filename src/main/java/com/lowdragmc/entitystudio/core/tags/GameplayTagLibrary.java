@@ -286,9 +286,11 @@ public final class GameplayTagLibrary {
     }
 
     /**
-     * A container holding the tags of the list.
+     * A container holding the tags of the list — each once, and the empty tag not at all.
      *
      * @param gameplayTags the tags
+     * @implNote ⚠️ Stricter than Unreal's: a container here is a set, where {@code CreateFromArray} appends the list
+     * as it is, repeats and None included ({@code GameplayTagContainer.h:276-283}).
      */
     @ScriptCallable(pure = true)
     public static GameplayTagContainer makeGameplayTagContainerFromArray(List<GameplayTag> gameplayTags) {

@@ -77,7 +77,8 @@ public final class TagNodesGameTest {
 
         // Tick -> has = Has Tag(state.uncancelable); stateCount = Get Tag Count(state);
         //         owned = Get Owned Tags; queryOk = Tag Query(allOf(any(state), any(boss.phase)));
-        //         matches = Tag Matches(state.uncancelable, state); hasAll = Has All Tags(state, boss)
+        //         matches = Matches Tag(state.uncancelable, state) — the tag library's, Unreal's MatchesTag;
+        //         hasAll = Has All Tags(state, boss)
         NodeModel tick = addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 300));
         NodeModel has = addNode(model, EsTagNodes.HasTag.class, new Vector2f(200, 450));
         setInputConstant(has, EsTagNodes.TAG_PIN, UNCANCELABLE.name());

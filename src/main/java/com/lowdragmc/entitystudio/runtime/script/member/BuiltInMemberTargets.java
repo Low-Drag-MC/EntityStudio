@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.movement.MovementSettingsTypes;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionLease;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
@@ -79,9 +80,10 @@ public final class BuiltInMemberTargets {
         MemberTargets.register(WarpEvents.ConditionCall.class,
                 MemberTargets.fromRun(context -> context.extra(WarpEvents.ConditionCall.class), false));
         // what steers a body is found from the body — wired, else the one the hit this run answers struck, else the
-        // run's own — on every call, as the movement nodes aim: steering changes hands with what is mounted
+        // run's own — on every call, as the movement nodes aim: steering changes hands with what is mounted. A rider
+        // keeps theirs, as the input and /es lock find it: the view is still theirs to aim, and to lock
         MemberTargets.register(ControllerComponent.class, MemberTargets.drivingBody(
-                (body, owner) -> DrivenEntities.drivingController(body),
+                (body, owner) -> ESEntityRuntime.drivingController(body),
                 "add a Controller component to the prefab (Player Input brings one)"));
         // the mover driving a body, the same way: a knock-up, a cleanse, a question about the air are all asked of
         // "that body", and which mover drives it is its mounts' business
@@ -94,6 +96,6 @@ public final class BuiltInMemberTargets {
             MovementComponent mover = DrivenEntities.drivingMover(body);
             MovementSettingsType<?> type = mover == null ? null : MovementSettingsTypes.byClass(owner);
             return type == null ? null : mover.settings().get(type);
-        }, "its mover has no modes that use these settings"));
+        }, "add a movement component to the prefab, with a mode that uses these settings"));
     }
 }

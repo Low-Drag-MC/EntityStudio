@@ -15,7 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * {@link GameplayTagLibrary}: each function answering as Unreal's {@code UBlueprintGameplayTagLibrary} does
  * ({@code BlueprintGameplayTagLibrary.cpp}) — the hierarchy one way only, the empty-argument rules, the empty tag
- * matching nothing, and the three that change a container handing back a new one.
+ * matching nothing — but where it says otherwise: the three that change a container hand back a new one, and a
+ * container made from a list is a set.
  */
 class GameplayTagLibraryTest {
 
@@ -134,7 +135,9 @@ class GameplayTagLibraryTest {
     void containersAreMadeAndTakenApart() {
         GameplayTagContainer tags = held(ARMED, HEAVY);
         assertSame(tags, makeLiteralGameplayTagContainer(tags));
-        assertEquals(tags, makeGameplayTagContainerFromArray(List.of(ARMED, HEAVY, ARMED)));
+        assertEquals(tags, makeGameplayTagContainerFromArray(List.of(ARMED, HEAVY, ARMED, GameplayTag.NONE)),
+                "each tag once and no empty one: a container here is a set, where Unreal's CreateFromArray appends "
+                        + "the list as it is");
         assertEquals(held(ARMED), makeGameplayTagContainerFromTag(ARMED));
         assertEquals(held(), makeGameplayTagContainerFromTag(GameplayTag.NONE), "the empty tag makes an empty one");
         assertEquals(List.of(HEAVY, ARMED), breakGameplayTagContainer(held(HEAVY, ARMED)), "in the order they went in");

@@ -762,7 +762,7 @@ public final class ESCommands {
                 : controller.clientIgnoreMoveInput(locked);
         source.sendSuccess(() -> Component.literal(sent
                 ? (look ? "look" : "move") + " input ignored: " + locked + " (sent to your client)"
-                : "nothing owns that body, so there is no client to tell"), false);
+                : "the lock could not be sent to your client"), false);
         return sent ? 1 : 0;
     }
 

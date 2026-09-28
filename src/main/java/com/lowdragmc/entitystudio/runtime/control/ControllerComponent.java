@@ -331,18 +331,20 @@ public class ControllerComponent extends ESComponent {
      * Takes a lock on walking, or gives one back, <b>on the machine that makes the walk</b> — Unreal's
      * {@code ClientIgnoreMoveInput}, and what gameplay on the server wants: a player's walk is made on their own
      * machine and only replayed on the server, so a lock taken on the server's copy stops nothing. Sent to the
-     * player who owns the body; run here when this is that player's machine; and for a body no player owns — an
-     * AI, whose walk is made where it runs — taken here.
+     * player steering the body — the player it is, or the one driving it; run here when this is that player's
+     * machine; and for a body no player steers — an AI, a tamed animal whose owner is not riding it, whose walk is
+     * made where it runs — taken here.
      *
      * @param ignore true takes a lock, false gives one back
      * @return whether it was taken or sent — false on another player's machine, where there is nothing to do
-     * @implNote Routed by {@code RpcKind.CLIENT}. Before a body with no owner was taken here, it was dropped with a
-     * warning and the Set Input Lock node made the choice instead; Unreal's is on {@code APlayerController} alone and
-     * not {@code BlueprintCallable}, so its callers make it.
+     * @implNote Routed by {@code RpcKind.CLIENT}, to the owning player — who, for a body a player steers, is that
+     * player. Before a body no player steers was taken here, it was dropped with a warning and the Set Input Lock
+     * node made the choice instead; Unreal's is on {@code APlayerController} alone and not {@code BlueprintCallable},
+     * so its callers make it.
      */
     @ScriptCallable
     public boolean clientIgnoreMoveInput(boolean ignore) {
-        if (!ownedByAPlayer()) {
+        if (!steeredByAPlayer()) {
             setIgnoreMoveInput(ignore);
             return true;
         }
@@ -351,14 +353,14 @@ public class ControllerComponent extends ESComponent {
 
     /**
      * The view's half of Client Ignore Move Input — Unreal's {@code ClientIgnoreLookInput}: the lock taken where the
-     * view is turned, the owning player's machine, or here for a body no player owns.
+     * view is turned, the steering player's machine, or here for a body no player steers.
      *
      * @param ignore true takes a lock, false gives one back
      * @return whether it was taken or sent — false on another player's machine
      */
     @ScriptCallable
     public boolean clientIgnoreLookInput(boolean ignore) {
-        if (!ownedByAPlayer()) {
+        if (!steeredByAPlayer()) {
             setIgnoreLookInput(ignore);
             return true;
         }
@@ -366,26 +368,29 @@ public class ControllerComponent extends ESComponent {
     }
 
     /**
-     * Releases every lock, on walking and on the view, where they are held — the owning player's machine, or here
-     * for a body no player owns. Not in Unreal, where the way out of a camera locked twice is a console command that
-     * already runs on the machine with the problem; here a command runs on the server, and this is what reaches the
-     * stuck player.
+     * Releases every lock, on walking and on the view, where they are held — the steering player's machine, or here
+     * for a body no player steers. Not in Unreal, where the way out of a camera locked twice is a console command
+     * that already runs on the machine with the problem; here a command runs on the server, and this is what reaches
+     * the stuck player.
      *
      * @return whether it was released or sent — false on another player's machine
      */
     @ScriptCallable
     public boolean clientResetIgnoreInputFlags() {
-        if (!ownedByAPlayer()) {
+        if (!steeredByAPlayer()) {
             resetIgnoreInputFlags();
             return true;
         }
         return rpc("reset_ignore");
     }
 
-    /** Whether a player owns the body this steers — whose machine, then, makes its input. */
-    private boolean ownedByAPlayer() {
+    /**
+     * Whether a player steers the body this is on — whose machine, then, makes its input. Not whether one owns it: a
+     * tamed wolf's owner may make its server calls, but its walk is its AI's, on the server.
+     */
+    private boolean steeredByAPlayer() {
         Entity host = hostEntity();
-        return host != null && ESEntityRuntime.owningPlayer(host) != null;
+        return host != null && ESEntityRuntime.controllingPlayer(host) != null;
     }
 
     @Override

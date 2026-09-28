@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.ChannelResponse;
+import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
+import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
@@ -61,6 +63,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeOption;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -696,6 +699,74 @@ public final class ScriptMembersGameTest {
         assertEq(helper, "a Break given nothing hands out a zero, not nothing", "", run.read("nothingName"));
         assertEq(helper, "for a number too", 0, run.read("nothingCount"));
         assertTrue(helper, "and the script never gave up", !run.runner().hasFailed());
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ A hit is made by Make Hit Result — Unreal's {@code MakeHitResult}, the struct's own Make in place of its
+     * constructor — and its Break shows the volume met, Unreal's Hit Component. What was met says the rest: a body's
+     * object type is its profile's, a volume's its own, a block's the world's, with its face off the impact normal.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aHitIsMadeAndTakenApart(GameTestHelper helper) {
+        CustomGraphModelImpl model = new EsScriptGraph().graphModel;
+        NodeModel make = GraphAuthoring.addFunction(model, HitResult.class, "makeHitResult", new Vector2f());
+        assertEq(helper, "titled as Unreal's is", "Make Hit Result", make.getTitle().getString());
+        assertEq(helper, "Unreal's pins, in its order, and the block ours has",
+                List.of("blocking", "startPenetrating", "time", "distance", "location", "impactPoint", "normal",
+                        "impactNormal", "actor", "component", "blockPos", "traceStart", "traceEnd"), inputs(make));
+        assertEq(helper, "its normals start up, as Unreal's start along its up", new Vector3f(0f, 1f, 0f),
+                constant(make, "impactNormal"));
+        NodeModel split = GraphAuthoring.addBreak(model, HitResult.class, new Vector2f());
+        assertTrue(helper, "the Break shows the volume met: " + outputs(split), outputs(split).contains("component"));
+        List<Member> offered = new ArrayList<>();
+        ScriptMembers.byCategory(EsScriptGraph.class).values().forEach(offered::addAll);
+        assertTrue(helper, "the menu offers the Make", offered.contains(ScriptMembers.of(HitResult.class)
+                .function("makeHitResult")));
+
+        CompoundTag script = script(chain -> {
+            NodeModel self = chain.pure(ScriptContext.class, "getHostEntity");
+            NodeModel made = chain.pure(HitResult.class, "makeHitResult");
+            GraphAuthoring.setInputConstant(made, "blocking", true);
+            GraphAuthoring.setInputConstant(made, "time", 0.25f);
+            GraphAuthoring.setInputConstant(made, "location", new Vector3f(1f, 2f, 3f));
+            GraphAuthoring.wire(chain.model, self, MemberNodes.RESULT, made, "actor");
+            NodeModel apart = GraphAuthoring.addBreak(chain.model, HitResult.class, new Vector2f(chain.x, 400));
+            GraphAuthoring.wire(chain.model, made, MemberNodes.RESULT, apart, MemberNodes.STRUCT);
+            chain.keep("actor", apart, "actor");
+            chain.keep("type", apart, "objectType");
+            chain.keep("isBody", apart, "isBody");
+            chain.keep("blocking", apart, "blocking");
+            chain.keep("time", apart, "time");
+            chain.keep("location", apart, "location");
+            chain.keep("normal", apart, "impactNormal");
+            chain.keep("component", apart, "component");
+        });
+        Run run = run(helper, script);
+        assertTrue(helper, "the body it was given is the one met", run.read("actor") != null
+                && run.read("actor") == run.root().hostEntity());
+        assertEq(helper, "a body's object type is its profile's", Body.profileOf(run.root().hostEntity()).objectType(),
+                run.read("type"));
+        assertEq(helper, "met as its own box", true, run.read("isBody"));
+        assertEq(helper, "what was given went in and came out", true, run.read("blocking"));
+        assertEq(helper, "the time too", 0.25f, run.read("time"));
+        assertEq(helper, "and the place", new Vector3f(1f, 2f, 3f), run.read("location"));
+        assertEq(helper, "the normal nobody gave is up", new Vector3f(0f, 1f, 0f), run.read("normal"));
+        assertTrue(helper, "and no volume was met", run.read("component") == null);
+        assertTrue(helper, "the script never gave up", !run.runner().hasFailed());
+
+        // the same Make from Java: a block, and a volume
+        Vector3f zero = new Vector3f();
+        HitResult block = HitResult.make(true, false, 1f, 0f, zero, zero, new Vector3f(0f, 1f, 0f),
+                new Vector3f(-1f, 0f, 0f), null, null, new BlockPos(4, 5, 6), zero, zero);
+        assertEq(helper, "a block's object type is the world's", CollisionChannels.WORLD_ID, block.objectType());
+        assertEq(helper, "and its face is the one the impact normal leaves by", Direction.WEST, block.face());
+        assertTrue(helper, "a block, not a body", block.isBlock() && !block.isBody());
+        ColliderComponent blade = ColliderComponent.attackVolume(EsShape.sphere(1f));
+        HitResult volume = HitResult.make(true, false, 1f, 0f, zero, zero, zero, zero, null, blade, null, zero, zero);
+        assertEq(helper, "a volume's object type is its own", CollisionChannels.ATTACK_ID, volume.objectType());
+        assertTrue(helper, "and no face", volume.face() == null);
         helper.succeed();
     }
 

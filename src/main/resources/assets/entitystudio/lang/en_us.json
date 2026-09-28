@@ -905,7 +905,7 @@
   "es.movement.modifier.es_scaled_turn": "Scaled Turn",
   "es.movement.modifier.es_speed_cap": "Speed Cap",
   "es.movement.modifier.gameplay_tags": "Gameplay Tags",
-  "es.movement.modifier.gameplay_tags.tips": "The tags this modifier gives the body while it runs: what Cancel Features With Tag matches, what Mover Has Tag finds, and what tells two of a kind apart. Two slows with different tags both apply; two with the same tags do not stack, and the second is dropped. Leave it empty to be cancellable only by the handle the queue node handed back.",
+  "es.movement.modifier.gameplay_tags.tips": "The tags this modifier gives the body while it runs: what Cancel Features With Tag matches, what Has Gameplay Tag finds (Mover Has Tag, in an animation blueprint), and what tells two of a kind apart. Two slows with different tags both apply; two with the same tags do not stack, and the second is dropped. Leave it empty to be cancellable only by the handle the queue node handed back.",
   "es.movement.mode.gameplay_tags": "Gameplay Tags",
   "es.movement.mode.gameplay_tags.tips": "The tags this mode gives the body while it runs - what 'is it on the ground', 'is it in the air' are asked with (Unreal's Gameplay Tags on a movement mode). A mode of your own that carries mover.is_in_air is in the air to every animation, ability and script that asks.",
   "es.movement.modifier.speed_scale": "Speed Scale",

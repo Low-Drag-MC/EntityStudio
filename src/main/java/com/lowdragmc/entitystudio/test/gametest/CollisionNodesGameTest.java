@@ -104,7 +104,8 @@ public final class CollisionNodesGameTest {
         NodeModel previous = traceHit;
         float x = 1500;
         for (String[] kept : new String[][]{{"tracedType", "objectType"}, {"tracedStart", "traceStart"},
-                {"tracedImpactNormal", "impactNormal"}, {"tracedBone", "bone"}, {"tracedBlock", "blockPos"}}) {
+                {"tracedImpactNormal", "impactNormal"}, {"tracedBone", "bone"}, {"tracedBlock", "blockPos"},
+                {"tracedComponent", "component"}}) {
             NodeModel set = setFrom(model, kept[0], broken, kept[1], x, 0);
             GraphAuthoring.wire(model, previous, "next", set, "trigger");
             previous = set;
@@ -229,6 +230,10 @@ public final class CollisionNodesGameTest {
                 runner.variable("tracedImpactNormal") instanceof Vector3f up && up.y > 0.9f);
         assertEq(helper, "on no bone — the volume's object is bound to no joint", "", runner.variable("tracedBone"));
         assertTrue(helper, "and no block", runner.variable("tracedBlock") == null);
+        assertTrue(helper, "the volume met is the victim's hurt volume, Unreal's Hit Component: "
+                        + runner.variable("tracedComponent"),
+                runner.variable("tracedComponent") instanceof ColliderComponent met && met.host() != null
+                        && met.host() != running.attacker() && CollisionChannels.HURT_ID.equals(met.objectType()));
         // ⭐ the node's debug pins reach the query: its way drawn in the colour it was given, split
         // where the victim stopped it
         assertTrue(helper, "the trace drew its way in, in its trace colour",

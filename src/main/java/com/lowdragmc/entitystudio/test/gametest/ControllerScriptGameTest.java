@@ -5,7 +5,9 @@ import com.lowdragmc.entitystudio.runtime.combat.AttackInfo;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
@@ -21,6 +23,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.animal.Wolf;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -68,9 +73,13 @@ public final class ControllerScriptGameTest {
 
     /** Runs Begin Play on {@code entity}'s tree, answering {@code hit} when there is one. */
     private static EsScriptRunner run(StudioEntity entity, CompoundTag script, @Nullable Hit hit) {
+        return run(entity.movement().owner(), script, hit);
+    }
+
+    /** Runs Begin Play on the tree {@code owner} is in. */
+    private static EsScriptRunner run(ESObject owner, CompoundTag script, @Nullable Hit hit) {
         EsScriptRunner runner = EsScriptRunner.of(script);
-        runner.execute(ScriptContext.of(entity.movement().owner(), null, 0.05f, hit),
-                runner.graph().entriesOf(EsScriptNodes.BeginPlay.class));
+        runner.execute(ScriptContext.of(owner, null, 0.05f, hit), runner.graph().entriesOf(EsScriptNodes.BeginPlay.class));
         return runner;
     }
 
@@ -145,6 +154,69 @@ public final class ControllerScriptGameTest {
             return reset;
         }), null);
         assertTrue(helper, "Reset Ignore Input Flags frees it however many were taken", !steering.isMoveInputIgnored());
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>A body a player owns but does not steer is locked here too</b> — a tamed wolf: its owner may make its
+     * server calls, but its walk is its AI's, made on the server, so a lock sent to the owner's machine would stop
+     * nothing. Only a body a player steers — the player, or what they drive — is locked on theirs.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aLockOnABodyAPlayerOwnsButDoesNotSteerIsTakenHere(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        var owner = helper.makeMockServerPlayerInLevel();
+        Wolf wolf = helper.spawn(EntityType.WOLF, new BlockPos(1, 2, 1));
+        wolf.tame(owner);
+        ESObject tree = MoverPrefabs.give(wolf).owner();
+        ControllerComponent steering = MoverPrefabs.controller(wolf);
+        assertTrue(helper, "the wolf has a controller", steering != null);
+        assertEq(helper, "and is owned by the player", owner, ESEntityRuntime.owningPlayer(wolf));
+        assertTrue(helper, "who does not steer it", ESEntityRuntime.controllingPlayer(wolf) == null);
+        EsScriptRunner runner = run(tree, beginPlay((model, begin) -> {
+            NodeModel lock = controller(model, "clientIgnoreMoveInput", 300, 0);
+            GraphAuthoring.setInputConstant(lock, "ignore", true);
+            then(model, begin, lock);
+            NodeModel look = controller(model, "clientIgnoreLookInput", 500, 0);
+            GraphAuthoring.setInputConstant(look, "ignore", true);
+            then(model, lock, look);
+            return look;
+        }), null);
+        assertTrue(helper, "its walk is locked where its AI makes it", steering.isMoveInputIgnored());
+        assertTrue(helper, "and its view", steering.isLookInputIgnored());
+        assertTrue(helper, "the script never gave up", !runner.hasFailed());
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>A rider keeps their controller</b> — the view is still theirs to aim, read and lock while something else
+     * carries them, as the input and {@code /es lock} find it: a graph on a body riding a pig aims its view and locks
+     * it, rather than being told it has no controller.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aRiderKeepsTheirController(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity rider = body(helper, new BlockPos(1, 2, 1));
+        Pig pig = helper.spawn(EntityType.PIG, new BlockPos(3, 2, 1));
+        assertTrue(helper, "the body rides the pig", rider.startRiding(pig, true) && rider.isPassenger());
+        CompoundTag script = beginPlay((model, begin) -> {
+            NodeModel aim = controller(model, "setControlRotation", 300, 0);
+            GraphAuthoring.setInputConstant(aim, "newRotation", new Vector3f(20f, 90f, 0f));
+            then(model, begin, aim);
+            NodeModel read = controller(model, "getControlRotation", 500, 200);
+            NodeModel keep = setFrom(model, "aim", read, MemberNodes.RESULT, 600, 0);
+            then(model, aim, keep);
+            NodeModel lock = controller(model, "setIgnoreLookInput", 800, 0);
+            GraphAuthoring.setInputConstant(lock, "newLookInput", true);
+            then(model, keep, lock);
+            return lock;
+        });
+        EsScriptRunner runner = run(rider, script, null);
+        assertEq(helper, "the rider's view was aimed and read back", new Vector3f(20f, 90f, 0f), runner.variable("aim"));
+        assertTrue(helper, "and locked, on the rider's own controller", MoverPrefabs.controller(rider).isLookInputIgnored());
+        assertTrue(helper, "the script never gave up", !runner.hasFailed());
         helper.succeed();
     }
 

@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import javax.tools.Diagnostic;
 import javax.tools.DiagnosticCollector;
@@ -223,6 +224,34 @@ class ScriptMemberProcessorTest {
                 "no element for ?, Object, a raw collection or a map:\n" + table);
     }
 
+    /**
+     * ⭐ A collection of something the table beside the class cannot name — a private record — still compiles: the
+     * element is left unsaid and the argument is cast to its erasure, so the private class is never written.
+     */
+    @Test
+    void aCollectionOfAPrivateClassIsNotNamed() throws IOException {
+        Compiled compiled = compileMembers("""
+                private record Secret(int x) {
+                }
+
+                @ScriptCallable
+                public java.util.List<Secret> secrets() {
+                    return java.util.List.of();
+                }
+
+                @ScriptCallable
+                public void keep(java.util.List<Secret> secrets) {
+                }
+                """);
+        assertEquals(List.of(), compiled.errors(), "the class and its table compile");
+        String table = compiled.generated().get("demo/Case_ScriptMembers.java");
+        assertNotNull(table, compiled.generated().keySet().toString());
+        assertTrue(!table.contains("Secret.class") && !table.contains("demo.Case.Secret"),
+                "the private record is named nowhere in the table:\n" + table);
+        assertTrue(table.contains(".invoker((self, call) -> ((demo.Case) self).keep((java.util.List) call.get(0)))"),
+                table);
+    }
+
     // ---- what it refuses ----
 
     static Stream<Arguments> refused() {
@@ -262,7 +291,16 @@ class ScriptMemberProcessorTest {
                 Arguments.of("@ScriptProperty @ScriptCallable public int a() { return 0; }", "not both"),
                 Arguments.of("@ScriptProperty public static int a() { return 0; }", "read off an instance"),
                 Arguments.of("@ScriptProperty public int a() { return 0; } @ScriptProperty public int a;",
-                        "are called 'a'"));
+                        "are called 'a'"),
+                Arguments.of("private record Secret(int x) {} @ScriptCallable public Secret a() { return null; }",
+                        "cannot name Secret"),
+                Arguments.of("private static class Secret {} @ScriptProperty public java.util.List<Secret> xs; "
+                        + "@ScriptCallable public void a(Secret s) {}", "cannot name Secret"),
+                Arguments.of("@com.lowdragmc.entitystudio.core.script.ScriptStruct "
+                        + "public record S(@ScriptProperty int struct) {}", "cannot be called 'struct'"),
+                Arguments.of("@com.lowdragmc.entitystudio.core.script.ScriptStruct "
+                        + "public record S(@ScriptProperty @ScriptPin(kind = \"color\") int argb) {}",
+                        "a component's kind is its property's"));
     }
 
     /** ⭐ What a script could not use is refused at compile time, with what to do instead — not left out at run time. */
@@ -333,25 +371,105 @@ class ScriptMemberProcessorTest {
                 + "(java.lang.String) call.get(1), call.getFloat(2))))"), "through the canonical constructor:\n" + table);
     }
 
-    /** A struct with a component a script cannot see cannot be made by one — Unreal makes from what it shows. */
+    /**
+     * ⭐ A Make's pins are the struct's properties as its Break shows them — the property's name and kind, not the
+     * Java component's — so a Break wires straight back into a Make. A constructor written out keeps the component's
+     * {@code @ScriptPin} on its accessor, which is read then; and a component may be called what a function's
+     * parameter may not, as a Make has no target and no flow.
+     */
     @Test
-    void aStructWithAHiddenComponentIsNotMade() throws IOException {
-        Compiled compiled = compile("demo.Pair", """
+    void aStructsMakeFollowsItsProperties() throws IOException {
+        Compiled compiled = compile("demo.Tint", """
+                package demo;
+
+                import com.lowdragmc.entitystudio.core.script.ScriptPin;
+                import com.lowdragmc.entitystudio.core.script.ScriptProperty;
+                import com.lowdragmc.entitystudio.core.script.ScriptStruct;
+
+                /**
+                 * A colour for something.
+                 *
+                 * @param argb   the colour
+                 * @param target what it colours
+                 */
+                @ScriptStruct
+                public record Tint(@ScriptProperty(name = "colour", kind = "color") @ScriptPin(defaultValue = "0xFFFFFFFF")
+                                   int argb, @ScriptProperty String target) {
+
+                    public Tint(int argb, String target) {
+                        this.argb = argb;
+                        this.target = target;
+                    }
+                }
+                """);
+        assertEquals(List.of(), compiled.errors(), "the record and its table compile");
+        String table = compiled.generated().get("demo/Tint_ScriptMembers.java");
+        assertNotNull(table, String.valueOf(compiled.generated().keySet()));
+        assertTrue(table.contains("sink.property(\"colour\", int.class)"), "its Break shows the property:\n" + table);
+        assertTrue(table.contains(".param(\"colour\", int.class)\n                .paramDoc(\"the colour\")\n"
+                        + "                .paramKind(\"color\")\n                .paramDefault(\"0xFFFFFFFF\")"),
+                "the Make's pin is the property, and the @ScriptPin comes off the accessor:\n" + table);
+        assertTrue(table.contains(".param(\"target\", java.lang.String.class)"), "'target' is no Make's pin:\n" + table);
+    }
+
+    static Stream<Arguments> unmade() {
+        return Stream.of(
+                Arguments.of("@ScriptProperty java.util.ArrayList<String> names",
+                        "a component no wire can be made into"),
+                Arguments.of("@ScriptProperty int returnValue", "a component by the result's name"),
+                Arguments.of("@ScriptProperty int shown, int hidden", "a component a script cannot see"));
+    }
+
+    /**
+     * ⭐ What only a Make could not have leaves the Make out, and the struct keeps its Break — not refused as a whole.
+     * A component a script cannot see is one: a record has no default to leave it at, as Unreal leaves a member its
+     * Make does not show.
+     */
+    @ParameterizedTest
+    @MethodSource("unmade")
+    void whatAMakeCannotHaveLeavesItOut(String components, String why) throws IOException {
+        Compiled compiled = compile("demo.Parts", """
                 package demo;
 
                 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
                 import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 
-                /** Two numbers, one of them private to Java. */
                 @ScriptStruct
-                public record Pair(@ScriptProperty int shown, int hidden) {
+                public record Parts(%s) {
+                }
+                """.formatted(components));
+        assertEquals(List.of(), compiled.errors(), why + ": the record and its table compile");
+        String table = compiled.generated().get("demo/Parts_ScriptMembers.java");
+        assertNotNull(table, why + ": " + compiled.generated().keySet());
+        assertTrue(table.contains("sink.property("), why + ": its Break stands:\n" + table);
+        assertTrue(!table.contains("makeParts"), why + ": no Make:\n" + table);
+    }
+
+    /** A struct's own static {@code make<Name>} is its Make, in place of the one its constructor would be — HasNativeMake. */
+    @Test
+    void aStructsOwnMakeStandsInstead() throws IOException {
+        Compiled compiled = compile("demo.Box", """
+                package demo;
+
+                import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+                import com.lowdragmc.entitystudio.core.script.ScriptProperty;
+                import com.lowdragmc.entitystudio.core.script.ScriptStruct;
+
+                @ScriptStruct
+                public record Box(@ScriptProperty float size) {
+
+                    /** A box twice as big as asked. */
+                    @ScriptCallable(pure = true)
+                    public static Box makeBox(float size) {
+                        return new Box(size * 2);
+                    }
                 }
                 """);
-        assertEquals(List.of(), compiled.errors());
-        String table = compiled.generated().get("demo/Pair_ScriptMembers.java");
-        assertNotNull(table);
-        assertTrue(table.contains("sink.property(\"shown\""), table);
-        assertTrue(!table.contains("makePair"), "no Make:\n" + table);
+        assertEquals(List.of(), compiled.errors(), "the record and its table compile");
+        String table = compiled.generated().get("demo/Box_ScriptMembers.java");
+        assertNotNull(table, String.valueOf(compiled.generated().keySet()));
+        assertEquals(1, table.split("sink.function\\(\"makeBox\"\\)", -1).length - 1, "one Make:\n" + table);
+        assertTrue(table.contains("demo.Box.makeBox(call.getFloat(0))"), "and it is the record's own:\n" + table);
     }
 
     /** A struct with nothing to take apart is refused. */
@@ -370,27 +488,33 @@ class ScriptMemberProcessorTest {
                 String.valueOf(compiled.errors()));
     }
 
-    /** An override of a script-callable method is reached through the one it overrides, not listed twice. */
-    @Test
-    void anOverrideIsNotAnnotatedAgain() throws IOException {
+    /**
+     * An override of a script function, or of a method read as a script property, is reached through the one it
+     * overrides — not listed twice.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"@ScriptCallable", "@ScriptProperty"})
+    void anOverrideIsNotAnnotatedAgain(String annotation) throws IOException {
         Compiled compiled = compile("demo.Base", "package demo;\n\n" + IMPORTS + """
 
                 public class Base {
                     /** Once. */
-                    @ScriptCallable
-                    public void a() {
+                    %1$s
+                    public int a() {
+                        return 0;
                     }
                 }
 
                 class Derived extends Base {
                     /** Twice. */
-                    @ScriptCallable
+                    %1$s
                     @Override
-                    public void a() {
+                    public int a() {
+                        return 1;
                     }
                 }
-                """);
-        assertTrue(compiled.errors().stream().anyMatch(error -> error.contains("already script-callable")),
+                """.formatted(annotation));
+        assertTrue(compiled.errors().stream().anyMatch(error -> error.contains("do not annotate it again")),
                 String.valueOf(compiled.errors()));
     }
 

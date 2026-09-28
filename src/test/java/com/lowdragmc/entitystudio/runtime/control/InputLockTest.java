@@ -107,17 +107,12 @@ class InputLockTest {
 
     /**
      * <b>The client calls land on the same counters</b> — {@code ClientIgnoreLookInput} is
-     * {@code SetIgnoreLookInput} with a wire in front of it, and this is the "without a wire" half.
-     *
-     * <p>⚠️ Reachable here because a component with no entity behind it is the standalone case and
-     * {@code ESRpc} runs every kind locally there ("the editor, a test's stub"). So this covers the
-     * declaration, the argument decode and the dispatch — everything except the hop, which is
-     * {@code ESRpc}'s own and tested with it. {@code ControllerGameTest} pins that the declared kind
-     * really is {@code CLIENT}, because nothing here could tell.
+     * {@code SetIgnoreLookInput} with a wire in front of it, and this is the "without a wire" half: a
+     * controller on no body is steered by no player, so each is taken where it is called, never sent.
      */
     @Test
     void theClientCallsTakeTheSameLocks() {
-        assertTrue(controller.clientIgnoreLookInput(true), "ran, with nothing to send it to");
+        assertTrue(controller.clientIgnoreLookInput(true), "taken, with no player to send it to");
         assertTrue(controller.isLookInputIgnored());
 
         controller.clientIgnoreMoveInput(true);
@@ -126,6 +121,36 @@ class InputLockTest {
         controller.clientResetIgnoreInputFlags();
         assertFalse(controller.isLookInputIgnored());
         assertFalse(controller.isMoveInputIgnored());
+    }
+
+    /**
+     * <b>What the client calls send lands on the right counter</b> — each remote call by the name the client calls
+     * send it under, each onto its own lock. The calls above never send on a body no player steers, so the
+     * declarations are reached here directly.
+     *
+     * <p>⚠️ Reachable because a component with no entity behind it is the standalone case and {@code ESRpc} runs
+     * every kind locally there ("the editor, a test's stub"). So this covers the declaration, the argument decode
+     * and the dispatch — everything except the hop, which is {@code ESRpc}'s own and tested with it.
+     * {@code ControllerGameTest} pins that the declared kind really is {@code CLIENT}, because nothing here could
+     * tell.
+     */
+    @Test
+    void eachRemoteCallTakesItsOwnLock() {
+        assertTrue(controller.rpc("ignore_move", true), "ran, with nothing to send it to");
+        assertTrue(controller.isMoveInputIgnored(), "ignore_move is the walk's");
+        assertFalse(controller.isLookInputIgnored(), "and not the view's");
+
+        controller.rpc("ignore_look", true);
+        assertTrue(controller.isLookInputIgnored(), "ignore_look is the view's");
+
+        controller.rpc("ignore_move", false);
+        assertFalse(controller.isMoveInputIgnored(), "false gives one back");
+        assertTrue(controller.isLookInputIgnored(), "the view's only");
+
+        controller.rpc("ignore_move", true);
+        controller.rpc("reset_ignore");
+        assertFalse(controller.isLookInputIgnored(), "reset_ignore frees the view");
+        assertFalse(controller.isMoveInputIgnored(), "and the walk");
     }
 
     /**

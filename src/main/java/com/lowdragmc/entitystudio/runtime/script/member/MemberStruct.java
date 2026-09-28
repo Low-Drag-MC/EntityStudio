@@ -31,10 +31,4 @@ public record MemberStruct(Class<?> owner, String category, String doc, PinType 
     public List<String> formerNames() {
         return List.of();
     }
-
-    /** The function that makes one, or null for a struct a script cannot make. */
-    @org.jetbrains.annotations.Nullable
-    public MemberFunction make() {
-        return ScriptMembers.of(owner).function("make" + owner.getSimpleName());
-    }
 }

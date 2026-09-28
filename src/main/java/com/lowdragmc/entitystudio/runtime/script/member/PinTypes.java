@@ -391,10 +391,6 @@ public final class PinTypes {
         return true;
     }
 
-    private static boolean isVector(Class<?> type) {
-        return concreteVector(type) != null;
-    }
-
     /**
      * The vector class a type's values are made as — itself, or for one of JOML's read-only views
      * ({@code Vector3fc}), the vector it views: a Java API that takes a {@code Vector3fc} takes any vector, and is

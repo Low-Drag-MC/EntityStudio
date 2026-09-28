@@ -1,7 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.collision;
 
+import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
@@ -45,11 +47,13 @@ import java.util.List;
  * @param myVolume         the volume that asked, for a query made with a volume's own shape
  * @implNote From a script (doc 47) it is taken apart by one Break node, Unreal's {@code BreakHitResult}: the
  * components a pin can carry as themselves, and the rest — the places, which are doubles here — as the methods
- * below them. There is no Make: a script does not make up a hit.
+ * below them. It is made by {@link #make}, Unreal's {@code MakeHitResult}, rather than by its constructor: the face
+ * and the object type are read off what was met there.
  */
 @ScriptStruct
 @ScriptClass(category = "es_collision")
-public record HitResult(@ScriptProperty(name = "actor") @Nullable Entity entity, @Nullable ColliderComponent volume,
+public record HitResult(@ScriptProperty(name = "actor") @Nullable Entity entity,
+                        @ScriptProperty(name = "component") @Nullable ColliderComponent volume,
                         @ScriptProperty @Nullable BlockPos blockPos, @Nullable Direction face,
                         @ScriptProperty String objectType,
                         Vec3 location, Vec3 impactPoint, @ScriptProperty Vector3f normal,
@@ -79,10 +83,45 @@ public record HitResult(@ScriptProperty(name = "actor") @Nullable Entity entity,
     public static HitResult found(Entity entity, @Nullable ColliderComponent volume, Vec3 from,
                                   @Nullable ColliderComponent myVolume, boolean blocking) {
         Vec3 at = entity.position();
-        String type = volume != null ? volume.objectType()
-                : com.lowdragmc.entitystudio.core.collision.CollisionChannels.BODY_ID;
+        String type = volume != null ? volume.objectType() : CollisionChannels.BODY_ID;
         return new HitResult(entity, volume, null, null, type, at, at, new Vector3f(), 1f, at.distanceTo(from),
                 from, at, blocking, false, myVolume);
+    }
+
+    /**
+     * <b>A hit put together by a script</b> — Unreal's {@code MakeHitResult}, the struct's own Make
+     * ({@code GameplayStatics.h:1101}): for what takes a hit when nothing was struck. The object type is read off
+     * what was met, as a query's is — the volume's, the body's profile's, the world's for a block — and a block's
+     * face off the impact normal. The volume that asked is none.
+     *
+     * @param blocking         whether it stops the query — Unreal's Blocking Hit
+     * @param startPenetrating whether the shape started inside it — Unreal's Initial Overlap
+     * @param time             how far along the query, 0 to 1
+     * @param distance         from the start to the location, in blocks
+     * @param location         where the travelling shape stopped
+     * @param impactPoint      where the two touched
+     * @param normal           for a sweep, from the contact towards the travelling shape's middle
+     * @param impactNormal     out of the surface of what was met
+     * @param actor            the entity met; none for a block
+     * @param component        the volume met; none for a body or a block
+     * @param blockPos         the block met; none otherwise
+     * @param traceStart       where the query started
+     * @param traceEnd         where it was going
+     */
+    @ScriptCallable(name = "makeHitResult", pure = true)
+    public static HitResult make(boolean blocking, boolean startPenetrating, float time, float distance,
+                                 Vector3f location, Vector3f impactPoint,
+                                 @ScriptPin(defaultValue = "0, 1, 0") Vector3f normal,
+                                 @ScriptPin(defaultValue = "0, 1, 0") Vector3f impactNormal, @Nullable Entity actor,
+                                 @Nullable ColliderComponent component, @Nullable BlockPos blockPos,
+                                 Vector3f traceStart, Vector3f traceEnd) {
+        String type = component != null ? component.objectType()
+                : actor != null ? Body.profileOf(actor).objectType()
+                : blockPos != null ? CollisionChannels.WORLD_ID : "";
+        Direction face = blockPos == null ? null : Direction.getNearest(impactNormal.x, impactNormal.y, impactNormal.z);
+        return new HitResult(actor, component, blockPos, face, type, place(location), place(impactPoint),
+                new Vector3f(normal), new Vector3f(impactNormal), time, distance, place(traceStart), place(traceEnd),
+                blocking, startPenetrating, null);
     }
 
     /** Whether what was met is an entity's own box rather than one of its parts. */
@@ -153,6 +192,10 @@ public record HitResult(@ScriptProperty(name = "actor") @Nullable Entity entity,
 
     private static Vector3f vector(Vec3 v) {
         return new Vector3f((float) v.x, (float) v.y, (float) v.z);
+    }
+
+    private static Vec3 place(Vector3f v) {
+        return new Vec3(v.x, v.y, v.z);
     }
 
     /**

@@ -119,6 +119,9 @@ public final class MoverScriptGameTest {
      * ⭐⭐ <b>A graph overrides gravity and up, from the next tick, and reads them back</b> — Unreal's
      * {@code SetGravityOverride} and {@code SetUpDirectionOverride} with their getters; an up left unwired on the node
      * is the node's own default, straight up.
+     *
+     * <p>⚠️ Gravity pulls along -x here, so the up it implies is +x: an up read back as straight up can only be the
+     * node's default, and one given on the node, along z, is neither of them.
      */
     @GameTest(template = "empty", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
@@ -129,7 +132,7 @@ public final class MoverScriptGameTest {
         run(helper, entity, beginPlay((model, begin) -> {
             NodeModel gravity = mover(model, "setGravityOverride", 300, 0);
             GraphAuthoring.setInputConstant(gravity, "overrideGravity", true);
-            GraphAuthoring.setInputConstant(gravity, "gravityAcceleration", new Vector3f(0f, -2f, 0f));
+            GraphAuthoring.setInputConstant(gravity, "gravityAcceleration", new Vector3f(-2f, 0f, 0f));
             then(model, begin, gravity);
             NodeModel up = mover(model, "setUpDirectionOverride", 500, 0);
             GraphAuthoring.setInputConstant(up, "overrideUpDirection", true);
@@ -146,19 +149,20 @@ public final class MoverScriptGameTest {
             then(model, up, setFrom(model, "up", up, MemberNodes.RESULT, 600, 0));
         });
         EsScriptRunner runner = run(helper, entity, read, null);
-        assertEq(helper, "the gravity the graph gave it", new Vector3f(0f, -2f, 0f), runner.variable("gravity"));
-        assertEq(helper, "and the up it left to the node's default", new Vector3f(0f, 1f, 0f), runner.variable("up"));
-        assertEq(helper, "which the mover holds", -2f, entity.movement().gravityAcceleration(new Vector3f()).y, EPS);
+        assertEq(helper, "the gravity the graph gave it", new Vector3f(-2f, 0f, 0f), runner.variable("gravity"));
+        assertEq(helper, "and the up it left to the node's default — not the +x its gravity implies",
+                new Vector3f(0f, 1f, 0f), runner.variable("up"));
+        assertEq(helper, "which the mover holds", -2f, entity.movement().gravityAcceleration(new Vector3f()).x, EPS);
 
         run(helper, entity, beginPlay((model, begin) -> {
             NodeModel up = mover(model, "setUpDirectionOverride", 300, 0);
             GraphAuthoring.setInputConstant(up, "overrideUpDirection", true);
-            GraphAuthoring.setInputConstant(up, "upDirection", new Vector3f(2f, 0f, 0f));
+            GraphAuthoring.setInputConstant(up, "upDirection", new Vector3f(0f, 0f, 3f));
             then(model, begin, up);
         }), null);
         ESGameTestHelpers.tick(entity);
         runner = run(helper, entity, read, null);
-        assertEq(helper, "an up given on the node is taken, one block long", new Vector3f(1f, 0f, 0f),
+        assertEq(helper, "an up given on the node is taken, one block long", new Vector3f(0f, 0f, 1f),
                 runner.variable("up"));
         entity.discard();
         helper.succeed();
