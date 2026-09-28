@@ -252,6 +252,12 @@ public final class ESCommonComponents {
                         com.lowdragmc.entitystudio.runtime.ability.target.RadiusTargetActor.TYPE,
                         com.lowdragmc.entitystudio.runtime.ability.target.RadiusTargetActor::new)
                 .category(ESComponentType.GAMEPLAY));
+        // A push or a pull on everything within a radius — Unreal's URadialForceComponent. Both sides: the
+        // server's copy pushes, a client's is the same prefab drawing its effects.
+        shipped(ESComponentType.of(
+                        com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent.TYPE,
+                        com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent::new)
+                .category(ESComponentType.MOVEMENT));
         // The warp targets a body carries and the conditions on them (doc 34): the server's are
         // replicated, a client's own are its prediction. Read by the mover before every solve.
         shipped(ESComponentType.of(

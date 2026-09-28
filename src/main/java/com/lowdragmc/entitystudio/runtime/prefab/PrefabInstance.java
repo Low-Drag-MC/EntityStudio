@@ -512,6 +512,23 @@ public final class PrefabInstance {
     }
 
     /**
+     * <b>Who a placed tree was spawned for</b> — Unreal's actor {@code Instigator}, the spawn's
+     * {@code FActorSpawnParameters::Instigator}: the body responsible for what it does. Null when nobody said, and
+     * for a mounted tree, whose body is its host.
+     */
+    @Nullable
+    public Entity instigator() {
+        return instigator;
+    }
+
+    public void setInstigator(@Nullable Entity instigator) {
+        this.instigator = instigator;
+    }
+
+    @Nullable
+    private Entity instigator;
+
+    /**
      * The library this tree may ask about assets.
      *
      * <p>Never null and never global. A server tree gets the server's, which loads no client-only

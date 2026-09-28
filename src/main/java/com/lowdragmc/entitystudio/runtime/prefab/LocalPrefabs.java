@@ -60,7 +60,10 @@ public final class LocalPrefabs {
         return instance;
     }
 
-    /** Takes it out of the world and frees its tree; safe to call twice. */
+    /**
+     * Takes it out of the world and frees its tree; safe to call twice. One the server sent to its clients
+     * ({@link ReplicatedPrefabs}) is taken down there too.
+     */
     public static void destroy(@Nullable PrefabInstance instance) {
         if (instance == null || instance.isDestroyed()) {
             return;
@@ -69,6 +72,7 @@ public final class LocalPrefabs {
         if (level != null) {
             ESLevelRuntime.removePlaced(level, instance);
         }
+        ReplicatedPrefabs.destroyed(instance);
         instance.destroy();
     }
 

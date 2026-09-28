@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.prefab.ReplicatedPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.SpawnParameters;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
@@ -18,6 +19,8 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionF
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
@@ -26,6 +29,7 @@ import org.joml.Vector3f;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * <b>Putting a prefab into the world by itself, and taking it away</b> — Unreal's {@code Spawn Actor from Class}
@@ -48,9 +52,11 @@ public final class EsSpawnNodes {
      * prefab picked as the class, standing where it is told, with the class's spawn parameters as the pins under
      * it — set before its {@code Begin Play}, which runs before the node goes on.
      *
-     * <p>⚠️ On the machine that runs the node, and only there — Unreal's actor that does not replicate. A
-     * script runs on the server and on every client that has its body, so a spawn from one puts up a copy on
-     * each; gate it on the side that should have one.
+     * <p>⚠️ On the machine that runs the node — Unreal's actor that does not replicate. A script runs on the
+     * server and on every client that has its body, so a spawn from one puts up a copy on each; gate it on the
+     * side that should have one. With {@code Replicates}, a spawn on the server is also sent to every player
+     * near it, who puts up a copy of their own ({@link ReplicatedPrefabs}) — Unreal's actor that replicates, and
+     * as there, a spawn on a client stays on that client.
      */
     @NodeAttribute(name = "es_spawn_prefab", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class SpawnPrefab extends AnnotatedNode implements SpawnClassPins.Spawner {
@@ -64,11 +70,18 @@ public final class EsSpawnNodes {
         /** Pitch, yaw and roll in degrees, in the level — the three {@code Set World Rotation} takes. */
         @InputPort
         public Vector3f rotation = new Vector3f();
+        /** Spawned on the server, the clients near it are sent a copy — Unreal's {@code bReplicates}. */
+        @InputPort
+        public boolean replicates;
+        /** Who it is spawned for — Unreal's {@code Instigator} pin; unwired, nobody. */
+        @InputPort
+        public Entity instigator;
         /** Its root; nothing when the class could not be spawned here. */
         @OutputPort
         public ESObject spawned;
 
-        private static final Set<String> TAKEN = Set.of("trigger", "next", "location", "rotation", "spawned");
+        private static final Set<String> TAKEN = Set.of("trigger", "next", "location", "rotation", "replicates",
+                "instigator", "spawned");
 
         @Override
         public String classRef() {
@@ -110,8 +123,16 @@ public final class EsSpawnNodes {
                 // built as Set World Rotation builds it, so a Get Transform's reading round-trips
                 Quaternionf inLevel = new Quaternionf().rotationYXZ((float) Math.toRadians(turn.y),
                         (float) Math.toRadians(turn.x), (float) Math.toRadians(turn.z));
-                made = LocalPrefabs.spawn(level, prefabClass, new Vec3(at.x, at.y, at.z), inLevel,
-                        tree -> SpawnParameters.apply(tree, values));
+                Boolean replicated = ctx.getInput("replicates", Boolean.class, false);
+                Entity instigator = ctx.getInput("instigator", Entity.class, null);
+                Consumer<PrefabInstance> beforeBeginPlay = tree -> {
+                    tree.setInstigator(instigator);
+                    SpawnParameters.apply(tree, values);
+                };
+                made = replicated != null && replicated && level instanceof ServerLevel server
+                        ? ReplicatedPrefabs.spawn(server, prefabClass, new Vec3(at.x, at.y, at.z), inLevel,
+                                beforeBeginPlay)
+                        : LocalPrefabs.spawn(level, prefabClass, new Vec3(at.x, at.y, at.z), inLevel, beforeBeginPlay);
             }
             ctx.setOutput("spawned", made == null ? null : made.root());
             ctx.flow("next");
