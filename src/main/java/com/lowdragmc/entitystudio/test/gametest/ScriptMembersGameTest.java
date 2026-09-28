@@ -47,6 +47,7 @@ import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberProperty;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberStruct;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberTargets;
+import com.lowdragmc.entitystudio.runtime.script.member.PinType;
 import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpings;
@@ -74,7 +75,9 @@ import org.joml.Vector4f;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
@@ -269,6 +272,50 @@ public final class ScriptMembersGameTest {
         public static String whereAmI(ScriptContext context, String suffix) {
             ESObject owner = context.owner();
             return (owner == null ? "nowhere" : owner.name()) + suffix;
+        }
+
+        /**
+         * The tags' names, joined — each element of a list of tags read as a tag.
+         *
+         * @param tags the tags
+         */
+        @ScriptCallable(pure = true)
+        public static String tagNames(List<GameplayTag> tags) {
+            StringBuilder out = new StringBuilder();
+            for (GameplayTag tag : tags) {
+                out.append(out.isEmpty() ? "" : ",").append(tag.name());
+            }
+            return out.toString();
+        }
+
+        /** Two tags as a list — each onto a wire as a tag pin carries one. */
+        @ScriptCallable(pure = true)
+        public static List<GameplayTag> twoTags() {
+            return List.of(GameplayTag.of("test.members.a"), GameplayTag.of("test.members.b"));
+        }
+
+        /**
+         * How many different tags there are — a set made of whatever list came.
+         *
+         * @param tags the tags
+         */
+        @ScriptCallable(pure = true)
+        public static int distinctTags(Set<GameplayTag> tags) {
+            return tags.size();
+        }
+
+        /**
+         * How many of the list are objects — an element that is not one is none.
+         *
+         * @param objects the objects
+         */
+        @ScriptCallable(pure = true)
+        public static int objectCount(List<ESObject> objects) {
+            int count = 0;
+            for (ESObject object : objects) {
+                count += object != null ? 1 : 0;
+            }
+            return count;
         }
     }
 
@@ -684,6 +731,50 @@ public final class ScriptMembersGameTest {
         });
         Run run = run(helper, script);
         assertEq(helper, "the call was handed the run it was made in", run.root().name() + "!", run.read("where"));
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ A collection's elements cross as their own pins carry them — Unreal's array pin is typed by its element: a
+     * list of tags goes onto a wire as their names and a list of names is taken as tags, a set is made where a set is
+     * taken, and an element that cannot be read is null in its place. One that already holds the right kind goes in
+     * as it is, not made again.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    @SuppressWarnings("unchecked")
+    public static void aCollectionsElementsCrossAsTheirPinsCarryThem(GameTestHelper helper) {
+        GameplayTag a = GameplayTag.of("test.members.a");
+        GameplayTag b = GameplayTag.of("test.members.b");
+        ScriptMembers.ClassMembers fixture = ScriptMembers.of(Fixture.class);
+        PinType names = fixture.function("tagNames").params().getFirst().pin();
+        assertEq(helper, "names wired in are taken as tags", List.of(a, b), names.java(List.of(a.name(), b.name())));
+        List<GameplayTag> tags = List.of(a, b);
+        assertTrue(helper, "tags already are: the list itself, not a copy", names.java(tags) == tags);
+        assertEq(helper, "a result's tags go onto a wire as their names", List.of(a.name(), b.name()),
+                fixture.function("twoTags").result().pin().pin(tags));
+        PinType distinct = fixture.function("distinctTags").params().getFirst().pin();
+        Object set = distinct.java(List.of(a.name(), b.name(), a.name()));
+        assertTrue(helper, "a set is made where a set is taken: " + set, set instanceof Set<?> made
+                && made.equals(Set.of(a, b)));
+        PinType objects = fixture.function("objectCount").params().getFirst().pin();
+        ESObject object = new ESObject("some");
+        List<Object> read = (List<Object>) objects.java(Arrays.asList(object, "not one", null));
+        assertEq(helper, "one that cannot be read is null in its place", Arrays.asList(object, null, null), read);
+
+        CompoundTag script = script(chain -> {
+            NodeModel two = chain.pure(Fixture.class, "twoTags");
+            NodeModel joined = chain.pure(Fixture.class, "tagNames");
+            GraphAuthoring.wire(chain.model, two, MemberNodes.RESULT, joined, "tags");
+            chain.keep("joined", joined, MemberNodes.RESULT);
+            chain.keep("list", two, MemberNodes.RESULT);
+        });
+        Run run = run(helper, script);
+        assertEq(helper, "a list of tags crossed a wire and was read as tags again", "test.members.a,test.members.b",
+                run.read("joined"));
+        assertEq(helper, "on the wire, their names — as a tag pin carries one", List.of(a.name(), b.name()),
+                run.read("list"));
+        assertTrue(helper, "and the script never gave up", !run.runner().hasFailed());
         helper.succeed();
     }
 

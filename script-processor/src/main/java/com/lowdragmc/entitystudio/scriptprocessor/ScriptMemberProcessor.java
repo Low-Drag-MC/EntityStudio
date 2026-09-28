@@ -21,7 +21,9 @@ import javax.lang.model.util.ElementFilter;
 import javax.tools.Diagnostic;
 import java.io.IOException;
 import java.io.Writer;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -256,6 +258,7 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                 if (isGeneric(type)) {
                     call.append("\n                .paramGeneric(").append(literal(pretty(type))).append(")");
                 }
+                appendElement(call, "paramElement", type);
                 String paramDoc = doc.params().getOrDefault(pinName, "");
                 if (!paramDoc.isEmpty()) {
                     call.append("\n                .paramDoc(").append(literal(paramDoc)).append(")");
@@ -282,6 +285,7 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                 if (isGeneric(returned)) {
                     call.append("\n                .returnGeneric(").append(literal(pretty(returned))).append(")");
                 }
+                appendElement(call, "returnElement", returned);
                 appendIf(call, "returnDoc", doc.returns());
                 AnnotationMirror pin = mirror(method, PIN);
                 if (pin != null) {
@@ -396,6 +400,7 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             if (isGeneric(type)) {
                 declaration.append("\n                .generic(").append(literal(pretty(type))).append(")");
             }
+            appendElement(declaration, "element", type);
             if (readOnly) {
                 declaration.append("\n                .readOnly()");
             }
@@ -460,6 +465,7 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             if (isGeneric(type)) {
                 declaration.append("\n                .generic(").append(literal(pretty(type))).append(")");
             }
+            appendElement(declaration, "element", type);
             declaration.append("\n                .readOnly()");
             appendIf(declaration, "kind", string(annotation, "kind"));
             appendCommon(declaration, annotation, doc.body().isEmpty() ? doc.returns() : doc.body());
@@ -534,6 +540,7 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                 if (isGeneric(type)) {
                     call.append("\n                .paramGeneric(").append(literal(pretty(type))).append(")");
                 }
+                appendElement(call, "paramElement", type);
                 appendIf(call, "paramDoc", doc.params().getOrDefault(pinName, ""));
                 AnnotationMirror pin = mirror(parameter, PIN);
                 if (pin != null) {
@@ -623,6 +630,53 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             if (value != null && !value.isEmpty()) {
                 out.append("\n                .").append(call).append('(').append(literal(value)).append(')');
             }
+        }
+
+        /** What a collection holds, for the runtime to convert each element by: {@code .paramElement(GameplayTag.class)}. */
+        private void appendElement(StringBuilder out, String call, TypeMirror type) {
+            TypeMirror element = elementOf(type);
+            if (element != null) {
+                out.append("\n                .").append(call).append('(').append(erasure(element)).append(".class)");
+            }
+        }
+
+        /**
+         * What a collection holds — {@code GameplayTag} for a {@code List<GameplayTag>}, an {@code ArrayList} of them or a
+         * {@code List<? extends GameplayTag>}; null for anything but a collection, or one whose declaration does not say.
+         * Read off the {@code Iterable} it is, so a collection class with type parameters of its own reads right. An
+         * {@code Iterable} that is not a {@code Collection} has a pin of its own and holds nothing the runtime converts.
+         */
+        private TypeMirror elementOf(TypeMirror type) {
+            if (!(type instanceof DeclaredType declared) || declared.getTypeArguments().isEmpty()) {
+                return null;
+            }
+            var types = processingEnv.getTypeUtils();
+            var elements = processingEnv.getElementUtils();
+            TypeElement iterable = elements.getTypeElement("java.lang.Iterable");
+            TypeElement collection = elements.getTypeElement("java.util.Collection");
+            if (iterable == null || collection == null
+                    || !types.isAssignable(types.erasure(type), types.erasure(collection.asType()))
+                    && !types.isSameType(types.erasure(type), types.erasure(iterable.asType()))) {
+                return null;
+            }
+            Deque<TypeMirror> open = new ArrayDeque<>(List.of(type));
+            while (!open.isEmpty()) {
+                TypeMirror next = open.poll();
+                if (next instanceof DeclaredType at && at.asElement().equals(iterable)) {
+                    if (at.getTypeArguments().size() != 1) {
+                        return null;
+                    }
+                    TypeMirror argument = at.getTypeArguments().getFirst();
+                    if (argument instanceof WildcardType wildcard) {
+                        argument = wildcard.getExtendsBound();
+                    }
+                    return argument instanceof DeclaredType held
+                            && !((TypeElement) held.asElement()).getQualifiedName().contentEquals("java.lang.Object")
+                            ? held : null;
+                }
+                open.addAll(types.directSupertypes(next));
+            }
+            return null;
         }
 
         /** Whether a pin can carry the type; says why at {@code where} when it cannot. */

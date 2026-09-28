@@ -243,7 +243,7 @@ public final class ScriptMembers {
         MemberStruct struct = null;
         if (table.struct()) {
             try {
-                struct = new MemberStruct(owner, sink.categoryOf(""), table.doc(), pinOf(owner, "", "the struct"),
+                struct = new MemberStruct(owner, sink.categoryOf(""), table.doc(), pinOf(owner, "", null, "the struct"),
                         List.copyOf(sink.properties));
             } catch (IllegalArgumentException e) {
                 sink.reject(MemberStruct.BREAK, e.getMessage());
@@ -358,6 +358,8 @@ public final class ScriptMembers {
         @Nullable
         private Class<?> returnType;
         private String returnGeneric = "";
+        @Nullable
+        private Class<?> returnElement;
         private String returnDoc = "";
         private String returnName = "";
         private String returnKind = "";
@@ -435,6 +437,12 @@ public final class ScriptMembers {
         }
 
         @Override
+        public Function paramElement(Class<?> type) {
+            last().element = type;
+            return this;
+        }
+
+        @Override
         public Function paramDoc(String doc) {
             last().doc = doc;
             return this;
@@ -477,6 +485,12 @@ public final class ScriptMembers {
         }
 
         @Override
+        public Function returnElement(Class<?> type) {
+            returnElement = type;
+            return this;
+        }
+
+        @Override
         public Function returnDoc(String doc) {
             returnDoc = doc;
             return this;
@@ -508,11 +522,11 @@ public final class ScriptMembers {
                                 + "for @ScriptPin to describe");
                     }
                     built.add(new MemberParam(param.name, param.type, param.generic, param.doc, param.label,
-                            pinOf(param.type, param.kind, "parameter " + param.name), param.defaultValue,
-                            param.defaultToSelf));
+                            pinOf(param.type, param.kind, param.element, "parameter " + param.name),
+                            param.defaultValue, param.defaultToSelf));
                 }
                 MemberResult result = returnType == null ? null : new MemberResult(returnType, returnGeneric,
-                        returnDoc, returnName, pinOf(returnType, returnKind, "its result"));
+                        returnDoc, returnName, pinOf(returnType, returnKind, returnElement, "its result"));
                 sink.functions.add(new MemberFunction(sink.owner, name, sink.categoryOf(category), keywords, former,
                         doc, isStatic, pure, each, side, List.copyOf(built), result, invoker));
             } catch (IllegalArgumentException e) {
@@ -525,6 +539,8 @@ public final class ScriptMembers {
         final String name;
         final Class<?> type;
         String generic = "";
+        @Nullable
+        Class<?> element;
         String doc = "";
         String label = "";
         String kind = "";
@@ -542,6 +558,8 @@ public final class ScriptMembers {
         private final String name;
         private final Class<?> type;
         private String generic = "";
+        @Nullable
+        private Class<?> element;
         private boolean readOnly;
         private String category = "";
         private List<String> keywords = List.of();
@@ -563,6 +581,12 @@ public final class ScriptMembers {
         @Override
         public Property generic(String type) {
             generic = type;
+            return this;
+        }
+
+        @Override
+        public Property element(Class<?> type) {
+            element = type;
             return this;
         }
 
@@ -628,7 +652,7 @@ public final class ScriptMembers {
                 if (getter == null) {
                     throw new IllegalArgumentException("no way to read it");
                 }
-                PinType pin = pinOf(type, kind, "its value");
+                PinType pin = pinOf(type, kind, element, "its value");
                 List<MemberParam> argument = List.of(new MemberParam(MemberNodes.VALUE, type, generic, doc, "", pin,
                         "", false));
                 sink.properties.add(new MemberProperty(sink.owner, name, sink.categoryOf(category), keywords, former,
@@ -639,9 +663,11 @@ public final class ScriptMembers {
         }
     }
 
-    private static PinType pinOf(Class<?> type, String kind, String what) {
+    /** @param element what a collection holds, when its declaration says; a kind speaks for the whole type */
+    private static PinType pinOf(Class<?> type, String kind, @Nullable Class<?> element, String what) {
         try {
-            return PinTypes.resolve(type, kind);
+            return element != null && kind.isEmpty() && PinTypes.isCollection(type)
+                    ? PinTypes.collectionOf(type, element) : PinTypes.resolve(type, kind);
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException(what + ": " + e.getMessage(), e);
         }

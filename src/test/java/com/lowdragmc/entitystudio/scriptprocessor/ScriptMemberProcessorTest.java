@@ -179,6 +179,50 @@ class ScriptMemberProcessorTest {
                 "a void call hands nothing back:\n" + bulb);
     }
 
+    /**
+     * ⭐ A collection says what it holds, so the runtime can convert each element the way a pin of its type does —
+     * read off the {@code Iterable} it is, so a collection class's own type parameters do not mislead it; one whose
+     * declaration does not say, or says {@code Object}, and anything that is not a collection, say nothing.
+     */
+    @Test
+    void aCollectionSaysWhatItHolds() throws IOException {
+        Compiled compiled = compileMembers("""
+                public static class Bag<K> extends java.util.ArrayList<String> {
+                }
+
+                @ScriptProperty
+                public java.util.List<Integer> counts;
+
+                @ScriptCallable
+                public void take(java.util.Set<? extends Number> numbers, Iterable<java.util.UUID> ids,
+                        java.util.List<?> anything, java.util.List<Object> objects, java.util.Collection raw,
+                        java.util.List<java.util.List<String>> nested) {
+                }
+
+                @ScriptCallable
+                public Bag<Integer> bag() {
+                    return new Bag<>();
+                }
+
+                @ScriptCallable
+                public java.util.Map<String, Integer> table() {
+                    return java.util.Map.of();
+                }
+                """);
+        assertEquals(List.of(), compiled.errors(), "the class and its table compile");
+        String table = compiled.generated().get("demo/Case_ScriptMembers.java");
+        assertNotNull(table, compiled.generated().keySet().toString());
+        assertTrue(table.contains(".element(java.lang.Integer.class)"), "a property's list:\n" + table);
+        assertTrue(table.contains(".param(\"numbers\", java.util.Set.class)\n                .paramGeneric(\"Set<Number>\")"
+                + "\n                .paramElement(java.lang.Number.class)"), "an upper bound is what it holds:\n" + table);
+        assertTrue(table.contains(".paramElement(java.util.UUID.class)"), "an Iterable says it too:\n" + table);
+        assertTrue(table.contains(".paramElement(java.util.List.class)"), "a list of lists holds lists:\n" + table);
+        assertTrue(table.contains(".returnElement(java.lang.String.class)"),
+                "a collection class holds what the Iterable it is holds, not its own K:\n" + table);
+        assertEquals(4, table.split("Element\\(").length - 1,
+                "no element for ?, Object, a raw collection or a map:\n" + table);
+    }
+
     // ---- what it refuses ----
 
     static Stream<Arguments> refused() {

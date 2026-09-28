@@ -64,6 +64,7 @@ public final class PinTypes {
     private static final Map<String, Kind> KINDS = new ConcurrentHashMap<>();
     private static final Map<Class<?>, PinType> EXACT = new ConcurrentHashMap<>();
     private static final Map<Class<?>, PinType> RESOLVED = new ConcurrentHashMap<>();
+    private static final Map<List<Class<?>>, PinType> COLLECTIONS = new ConcurrentHashMap<>();
     /** One handle per component class — a {@code ColliderComponent} pin rather than a bare {@code ESComponent} one. */
     private static final Map<Class<?>, TypeHandle> COMPONENT_HANDLES = new ConcurrentHashMap<>();
 
@@ -104,6 +105,7 @@ public final class PinTypes {
     public static void register(Class<?> type, PinType pin) {
         EXACT.put(type, pin);
         RESOLVED.clear();
+        COLLECTIONS.clear();
     }
 
     /**
@@ -127,6 +129,41 @@ public final class PinTypes {
         if (cached == null) {
             cached = byClass(type);
             RESOLVED.put(type, cached);
+        }
+        return cached;
+    }
+
+    /** Whether values of the type ride a list pin — what a {@code Collection} is; any other {@code Iterable} has its own. */
+    public static boolean isCollection(Class<?> type) {
+        return Collection.class.isAssignableFrom(type) || type == Iterable.class;
+    }
+
+    /**
+     * The pin for a collection of {@code element}s — a {@code List<GameplayTag>}: a list pin as any collection's, each
+     * element converted the way a pin of its type converts one, both ways. A tag pin carries the tag's name, so a list
+     * of tags goes onto a wire as a list of names, and a list of names wired in is taken as tags — as Unreal's array
+     * pin is typed by its element ({@code FEdGraphPinType} {@code PinCategory} with {@code ContainerType} Array,
+     * {@code EdGraphPin.h:82}, {@code :101}). An element that cannot be read as one is null, as a pin of its type would
+     * give; the rest keep their places.
+     *
+     * @throws IllegalArgumentException saying why, when the element cannot be a pin
+     */
+    public static PinType collectionOf(Class<?> type, Class<?> element) {
+        if (!isCollection(type)) {
+            throw new IllegalArgumentException(type.getSimpleName() + " is not a collection");
+        }
+        List<Class<?>> key = List.of(type, element);
+        PinType cached = COLLECTIONS.get(key);
+        if (cached == null) {
+            PinType each;
+            try {
+                each = resolve(element, "");
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("its elements: " + e.getMessage(), e);
+            }
+            cached = new PinType(KGTypeHandles.LIST, value -> collectionFor(type, element, each, value),
+                    value -> value instanceof Iterable<?> items ? listOf(items, each) : value);
+            COLLECTIONS.put(key, cached);
         }
         return cached;
     }
@@ -156,7 +193,7 @@ public final class PinTypes {
             throw new IllegalArgumentException("Vec3 is not a pin: graphs carry Vector3f (KilaGraph refuses Vec3 on "
                     + "purpose, InfoContextNode) — take or return a Vector3f");
         }
-        if (Collection.class.isAssignableFrom(type) || type == Iterable.class) {
+        if (isCollection(type)) {
             return new PinType(KGTypeHandles.LIST, value -> collectionFor(type, value),
                     value -> value instanceof Iterable<?> items ? listOf(items) : value);
         }
@@ -283,6 +320,15 @@ public final class PinTypes {
         return out;
     }
 
+    /** Each element as a pin of its type puts it on a wire. */
+    private static List<Object> listOf(Iterable<?> items, PinType each) {
+        List<Object> out = new ArrayList<>();
+        for (Object item : items) {
+            out.add(each.pin(item));
+        }
+        return out;
+    }
+
     private static Object collectionFor(Class<?> type, Object value) {
         if (!(value instanceof Iterable<?> items)) {
             return null;
@@ -296,6 +342,30 @@ public final class PinTypes {
             return out;
         }
         return listOf(items);
+    }
+
+    /** A collection of {@code element}s: as it came when it already is one, else each element read as its pin reads one. */
+    private static Object collectionFor(Class<?> type, Class<?> element, PinType each, Object value) {
+        if (!(value instanceof Iterable<?> items)) {
+            return null;
+        }
+        if (type.isInstance(value) && holdsOnly(items, element)) {
+            return value;
+        }
+        Collection<Object> out = Set.class.isAssignableFrom(type) ? new LinkedHashSet<>() : new ArrayList<>();
+        for (Object item : items) {
+            out.add(each.java(item));
+        }
+        return out;
+    }
+
+    private static boolean holdsOnly(Iterable<?> items, Class<?> element) {
+        for (Object item : items) {
+            if (item != null && !element.isInstance(item)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean isVector(Class<?> type) {

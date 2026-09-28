@@ -41,6 +41,9 @@ public interface ScriptMemberSink {
         /** Its full generic type as written, when that says more than the class does: {@code List<Entity>}. */
         Function paramGeneric(String type);
 
+        /** A collection's element type — {@code GameplayTag} for a {@code List<GameplayTag>}: each element is read as one. */
+        Function paramElement(Class<?> type);
+
         Function paramDoc(String doc);
 
         Function paramName(String displayName);
@@ -55,6 +58,9 @@ public interface ScriptMemberSink {
 
         Function returnGeneric(String type);
 
+        /** A collection result's element type: each element goes onto the wire as a pin of it carries it. */
+        Function returnElement(Class<?> type);
+
         Function returnDoc(String doc);
 
         Function returnName(String displayName);
@@ -68,6 +74,9 @@ public interface ScriptMemberSink {
     interface Property {
 
         Property generic(String type);
+
+        /** A collection property's element type, as {@link Function#paramElement}. */
+        Property element(Class<?> type);
 
         Property readOnly();
 
