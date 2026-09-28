@@ -215,9 +215,9 @@ public final class WarpEvents implements MotionWarping.Listener, RootMotionProce
             .build();
 
     /**
-     * {@code BP_Check}: a {@code Switch Off Script Condition} of this event being judged, with the body and the
-     * location it measures against. {@code Set Warp Condition} says whether it holds; not reaching it means it
-     * does not.
+     * {@code BP_Check}: a switch-off condition {@code Create Switch Off Script Condition} made with this event being
+     * judged, with the body and the location it measures against. {@code Set Warp Condition} says whether it holds;
+     * not reaching it means it does not.
      */
     public static final ESEvent<WarpEvents, ConditionCall> ON_WARP_CONDITION = ESEvent
             .builder("entitystudio:warp/condition", "es.event.warp.condition", WarpEvents.class, ConditionCall.class)

@@ -399,6 +399,58 @@ public final class MemberTargets {
     };
 
     /**
+     * A component the body has one of, found by its own search rather than below the object — from wherever on the
+     * body the script is, as a weapon's script reaches its wearer's: a motion warping component, an ability system.
+     * The pin is the component's own and takes an object, or a component of any kind, of the tree; unwired, the
+     * search starts from the script's owner.
+     *
+     * @param find   the search, from an object or a component of one; null for none
+     * @param advice what to do about a body that has none, said once with the member's name
+     */
+    public static Rule searched(Function<ESTarget, Object> find, String advice) {
+        return new Rule() {
+            @Override
+            public TypeHandle pin(Class<?> owner) {
+                return PinTypes.componentHandle(owner);
+            }
+
+            @Override
+            @Nullable
+            public Object target(@Nullable Object wired, @Nullable ScriptContext context, Class<?> owner,
+                                 TargetCache cache) {
+                if (owner.isInstance(wired)) {
+                    return wired;
+                }
+                ESTarget from = wired == null ? context == null ? null : context.owner()
+                        : wired instanceof ESTarget target ? target : null;
+                Object found = from == null ? null : find.apply(from);
+                return owner.isInstance(found) ? found : null;
+            }
+
+            @Override
+            public boolean takesTreeReferences() {
+                return true;
+            }
+
+            @Override
+            public void warnNone(@Nullable Object wired, ScriptContext context, Class<?> owner, String what) {
+                if (wired instanceof ESTarget target && target.targetObject() == null) {
+                    ScriptTargets.warnOrphan(what, context);
+                    return;
+                }
+                String where = ScriptTargets.ownerName(context);
+                WarnOnce.warn("target-none:" + what + ":" + where, "{} on '{}' asked a body with no {} — {}", what,
+                        where, owner.getSimpleName(), advice);
+            }
+
+            @Override
+            public Component describe(Class<?> owner, boolean each) {
+                return Component.translatable("es.node.member.target.searched", owner.getSimpleName());
+            }
+        };
+    }
+
+    /**
      * A value of the class itself; unwired means none.
      *
      * @param quiet for a value that is legitimately missing — an FX playback on a server

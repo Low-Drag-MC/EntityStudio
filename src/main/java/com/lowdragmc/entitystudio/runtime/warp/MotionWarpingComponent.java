@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.warp;
 
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
@@ -44,7 +46,11 @@ import java.util.List;
  * re-reads that entity before every solve ({@link #resolveInto}), on the side doing the solving;
  * the switch-off conditions are judged in the same pass, and their effects land on the targets
  * here, so a {@code CancelWarping} on the server removes the target for every watcher.
+ *
+ * <p>From a script (doc 47) the body's own is the target, found from wherever on the body the script is
+ * ({@link MotionWarpings#of}); a body without one says so, once.
  */
+@ScriptClass(category = "es_motion_warping")
 public class MotionWarpingComponent extends ESComponent {
 
     public static final String TYPE = "motion_warping";
@@ -89,11 +95,48 @@ public class MotionWarpingComponent extends ESComponent {
     }
 
     /**
-     * A target that is an entity, or a bone of it — Unreal's {@code AddOrUpdateWarpTargetFromComponent}.
+     * Puts a warp target of this name on the body at a fixed place, with no particular facing — Unreal's
+     * {@code AddOrUpdateWarpTargetFromLocation}. Replaces one already there.
      *
-     * @param follow whether to keep re-reading it while the warp runs; false reads it once, at the
-     *               next solve
+     * @param name     the warp target's name, as a warp notify names it
+     * @param location where, in the level
+     * @return false when refused: an empty name, or the body carries as many targets as it can
      */
+    @ScriptCallable(name = "addOrUpdateWarpTargetFromLocation")
+    public boolean addOrUpdateWarpTargetFromLocation(String name, Vector3f location) {
+        return addOrUpdateWarpTargetFromLocation(name, location.x, location.y, location.z);
+    }
+
+    /**
+     * Puts a warp target of this name on the body at a fixed place, facing Yaw — Unreal's
+     * {@code AddOrUpdateWarpTargetFromLocationAndRotation}. Replaces one already there.
+     *
+     * @param name     the warp target's name, as a warp notify names it
+     * @param location where, in the level
+     * @param yaw      the body yaw, in degrees, the body ends up facing there
+     * @return false when refused: an empty name, or the body carries as many targets as it can
+     * @implNote A yaw where Unreal takes a whole rotation: a warp here turns the body about the vertical only.
+     */
+    @ScriptCallable(name = "addOrUpdateWarpTargetFromLocationAndYaw")
+    public boolean addOrUpdateWarpTargetFromLocationAndYaw(String name, Vector3f location, float yaw) {
+        return addOrUpdateWarpTargetFromLocationAndYaw(name, location.x, location.y, location.z, yaw);
+    }
+
+    /**
+     * Puts a warp target of this name on the body at an entity, or at a bone of it — Unreal's
+     * {@code AddOrUpdateWarpTargetFromComponent}. Replaces one already there.
+     *
+     * @param name           the warp target's name, as a warp notify names it
+     * @param entity         the entity to warp to
+     * @param bone           a bone of it to warp to; empty for the entity itself
+     * @param follow         whether to keep re-reading it while the warp runs; off reads it once, at the next solve
+     * @param direction      how the offset is read: the entity's own facing, the line from the entity to the body — a
+     *                       positive forward then stops short of it — or the world's axes
+     * @param offset         {@code x} forward, {@code y} up, {@code z} right, per the direction
+     * @param rotationOffset degrees added to the facing
+     * @return false when refused: an empty name, no entity, or the body carries as many targets as it can
+     */
+    @ScriptCallable(name = "addOrUpdateWarpTargetFromEntity")
     public boolean addOrUpdateWarpTargetFromEntity(String name, @Nullable Entity entity, String bone, boolean follow,
                                                    OffsetDirection direction, Vector3f offset, float rotationOffset) {
         if (!named(name)) {
@@ -108,7 +151,13 @@ public class MotionWarpingComponent extends ESComponent {
                 rotationOffset));
     }
 
-    /** @return whether one of that name was there; its conditions go with it */
+    /**
+     * Removes the warp target of this name — Unreal's {@code RemoveWarpTarget} — and its switch-off conditions.
+     *
+     * @param name the warp target's name
+     * @return whether there was one
+     */
+    @ScriptCallable
     public boolean removeWarpTarget(String name) {
         boolean removed = targets.remove(name);
         conditions.remove(name);
@@ -118,7 +167,36 @@ public class MotionWarpingComponent extends ESComponent {
         return removed;
     }
 
+    /**
+     * Removes the warp targets of these names — Unreal's {@code RemoveWarpTargets} — and their switch-off conditions.
+     *
+     * @param names the warp targets' names
+     * @return how many there were
+     */
+    @ScriptCallable
+    public int removeWarpTargets(List<String> names) {
+        int removed = 0;
+        for (String name : names) {
+            if (name == null) {
+                continue;
+            }
+            if (targets.remove(name)) {
+                removed++;
+            }
+            conditions.remove(name);
+        }
+        if (removed > 0) {
+            changed();
+        }
+        return removed;
+    }
 
+    /**
+     * Removes every warp target and switch-off condition on the body — Unreal's {@code RemoveAllWarpTargets}.
+     *
+     * @return how many targets there were
+     */
+    @ScriptCallable
     public int removeAllWarpTargets() {
         int removed = targets.removeAll();
         conditions.clear();
@@ -128,7 +206,15 @@ public class MotionWarpingComponent extends ESComponent {
         return removed;
     }
 
+    /**
+     * The warp target of this name as it stands — Unreal's {@code FindWarpTarget}: read its place, facing and whether
+     * it follows off the target itself; nothing when there is none.
+     *
+     * @param name the warp target's name
+     * @return the target, or nothing
+     */
     @Nullable
+    @ScriptCallable(pure = true)
     public WarpTarget findWarpTarget(String name) {
         return targets.find(name);
     }
@@ -140,6 +226,14 @@ public class MotionWarpingComponent extends ESComponent {
 
     // ---- switch-off conditions: Unreal's AddSwitchOffCondition / RemoveSwitchOffConditions ----
 
+    /**
+     * Attaches a switch-off condition to the warp target of this name — Unreal's {@code AddSwitchOffCondition}.
+     * Judged every tick while the body solves; its effect lands on the target.
+     *
+     * @param targetName the warp target's name
+     * @param condition  what to judge — one of the Create Switch Off … Condition functions'
+     */
+    @ScriptCallable
     public void addSwitchOffCondition(String targetName, @Nullable SwitchOffCondition condition) {
         if (condition == null || !named(targetName)) {
             return;
@@ -147,6 +241,13 @@ public class MotionWarpingComponent extends ESComponent {
         conditions.add(targetName, condition);
     }
 
+    /**
+     * Drops every switch-off condition attached to the warp target of this name.
+     *
+     * @param targetName the warp target's name
+     * @return whether there were any
+     */
+    @ScriptCallable
     public boolean removeSwitchOffConditions(String targetName) {
         return conditions.remove(targetName);
     }

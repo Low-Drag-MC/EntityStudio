@@ -23,9 +23,10 @@ import com.lowdragmc.entitystudio.runtime.script.EsCombatNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsMovementNodes;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsMotionWarpingNodes;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
+import com.lowdragmc.entitystudio.runtime.warp.MotionWarpings;
 import com.lowdragmc.entitystudio.core.warp.DistanceCondition;
 import com.lowdragmc.entitystudio.core.warp.OffsetDirection;
 import com.lowdragmc.entitystudio.core.warp.SwitchOffEffect;
@@ -545,28 +546,31 @@ public final class SwordInputExample {
         setInputConstant(nearest, "livingOnly", true);
 
         // 1: whatever the last swing was aimed at is let go of, its conditions with it
-        NodeModel drop = addNode(model, EsMotionWarpingNodes.RemoveWarpTarget.class, new Vector2f(x + 260, y));
-        setInputConstant(drop, EsMotionWarpingNodes.NAME_PIN, WARP_TARGET);
+        NodeModel drop = addFunction(model, MotionWarpingComponent.class, "removeWarpTarget", new Vector2f(x + 260, y));
+        setInputConstant(drop, "name", WARP_TARGET);
         wire(model, sequence, PortIds.out(1), drop, "trigger");
 
         // 2: something is near — it is the target, followed, the lunge stopping short of it; and
         // let go of if it gets away
         NodeModel near = branch(model, sequence, PortIds.out(2), nearest, "found", x + 260, y + 130);
-        NodeModel add = addNode(model, EsMotionWarpingNodes.AddWarpTargetFromEntity.class, new Vector2f(x + 520, y + 130));
-        setInputConstant(add, EsMotionWarpingNodes.NAME_PIN, WARP_TARGET);
+        NodeModel add = addFunction(model, MotionWarpingComponent.class, "addOrUpdateWarpTargetFromEntity",
+                new Vector2f(x + 520, y + 130));
+        setInputConstant(add, "name", WARP_TARGET);
         setInputConstant(add, "follow", true);
-        setInputConstant(add, "direction", OffsetDirection.TARGET_TO_OWNER.name());
+        setInputConstant(add, "direction", OffsetDirection.TARGET_TO_OWNER);
         setInputConstant(add, "offset", new Vector3f(LUNGE_STOP_SHORT, 0f, 0f));
         wire(model, nearest, "out", add, "entity");
         wire(model, near, "trueExec", add, "trigger");
-        NodeModel tooFar = addNode(model, EsMotionWarpingNodes.DistanceConditionNode.class, new Vector2f(x + 520, y + 420));
-        setInputConstant(tooFar, "effect", SwitchOffEffect.CANCEL_WARPING.name());
-        setInputConstant(tooFar, "op", DistanceCondition.Op.GREATER_THAN.name());
-        setInputConstant(tooFar, "axes", DistanceCondition.Axes.IGNORE_VERTICAL.name());
+        NodeModel tooFar = addFunction(model, MotionWarpings.class, "createSwitchOffDistanceCondition",
+                new Vector2f(x + 520, y + 420));
+        setInputConstant(tooFar, "effect", SwitchOffEffect.CANCEL_WARPING);
+        setInputConstant(tooFar, "operator", DistanceCondition.Op.GREATER_THAN);
+        setInputConstant(tooFar, "axes", DistanceCondition.Axes.IGNORE_VERTICAL);
         setInputConstant(tooFar, "distance", LUNGE_GIVE_UP);
-        NodeModel giveUp = addNode(model, EsMotionWarpingNodes.AddSwitchOffCondition.class, new Vector2f(x + 860, y + 130));
-        setInputConstant(giveUp, EsMotionWarpingNodes.NAME_PIN, WARP_TARGET);
-        wire(model, tooFar, "condition", giveUp, "condition");
+        NodeModel giveUp = addFunction(model, MotionWarpingComponent.class, "addSwitchOffCondition",
+                new Vector2f(x + 860, y + 130));
+        setInputConstant(giveUp, "targetName", WARP_TARGET);
+        wire(model, tooFar, MemberNodes.RESULT, giveUp, "condition");
         wire(model, add, "next", giveUp, "trigger");
         return sequence;
     }

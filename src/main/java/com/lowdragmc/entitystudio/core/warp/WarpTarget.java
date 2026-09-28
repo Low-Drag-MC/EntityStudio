@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.warp;
 
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import org.joml.Vector3f;
@@ -59,6 +61,7 @@ import java.util.Objects;
  * @param cachedOffset     the lateral (and, when a side offset exists, forward) offset frozen at
  *                         first resolution for {@link OffsetDirection#TARGET_TO_OWNER}; null until then
  */
+@ScriptClass(category = "es_motion_warping")
 public record WarpTarget(String name, double x, double y, double z, float yaw,
                          boolean follow, int entityId, String bone,
                          OffsetDirection offsetDirection, Vector3f locationOffset, float rotationOffset,
@@ -132,9 +135,23 @@ public record WarpTarget(String name, double x, double y, double z, float yaw,
                 rotationOffset, warpingPaused, rootMotionPaused, cachedOffset);
     }
 
-    /** Whether this target still asks the world where it is. */
+    /** Whether this target follows an entity, re-read every tick while the warp runs. */
+    @ScriptCallable(name = "isWarpTargetFollowing", pure = true)
     public boolean isFollowing() {
         return follow && entityId > 0;
+    }
+
+    /** Where this target is right now, in the level — after its offsets; a following one as it was last read. */
+    @ScriptCallable(name = "getWarpTargetLocation", pure = true)
+    public Vector3f location() {
+        return new Vector3f((float) x, (float) y, (float) z);
+    }
+
+    /** Which way a body warped to this target ends up facing, as a body yaw in degrees — after its offsets. */
+    @Override
+    @ScriptCallable(name = "getWarpTargetYaw", pure = true)
+    public float yaw() {
+        return yaw;
     }
 
     /** Whether the entity's transform has ever been read into this target; a fixed one always has. */
