@@ -107,4 +107,11 @@ public final class ESComponents {
         return TYPES.size();
     }
 
+    /**
+     * Whether {@code candidate} is of the kind {@code typeId} names — <b>the</b> definition of a script's component
+     * kind pin, where empty names any kind.
+     */
+    public static boolean isOfType(@Nullable ESComponent candidate, @Nullable String typeId) {
+        return candidate != null && (typeId == null || typeId.isEmpty() || typeId.equals(candidate.type()));
+    }
 }

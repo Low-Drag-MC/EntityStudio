@@ -90,7 +90,6 @@ public class EsScriptGraph extends BlueprintGraph {
     public EsScriptGraph() {
         EsInputNodes.init();
         EsScriptNodes.init();
-        EsPrefabNodes.init();
         EsMontageNodes.init();
         EsAnimVariableNodes.init();
         EsLatentNodes.init();

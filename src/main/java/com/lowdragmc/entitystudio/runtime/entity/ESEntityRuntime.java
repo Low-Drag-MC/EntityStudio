@@ -1,7 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.entity;
 
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESUpdateList;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -422,6 +425,71 @@ public final class ESEntityRuntime {
     public static PrefabInstance instance(Entity entity, String mountId) {
         ESEntityRuntime runtime = of(entity);
         return runtime == null ? null : runtime.instance(mountId);
+    }
+
+    // ---- from a script: across from an entity to its trees (doc 47) ----
+
+    /**
+     * The prefabs mounted on an entity, as their roots in mount order — the way in from anything the world nodes
+     * found: an entity in a radius, under the crosshair, the nearest player. Get Mount Id says which mount a root is.
+     *
+     * @param entity whose
+     * @param mount  a mount's id — {@code body}; empty for every one
+     * @return the roots; none for an entity carrying no prefab, which is most entities and not a mistake
+     */
+    @ScriptCallable(name = "getEntityPrefabs", pure = true, category = "es_script")
+    public static List<ESObject> prefabRoots(@ScriptPin(defaultToSelf = true) @Nullable Entity entity, String mount) {
+        List<ESObject> roots = new ArrayList<>();
+        ESEntityRuntime runtime = entity == null ? null : of(entity);
+        if (runtime != null) {
+            for (Map.Entry<String, PrefabInstance> entry : runtime.instances.entrySet()) {
+                if (mount == null || mount.isEmpty() || mount.equals(entry.getKey())) {
+                    roots.add(entry.getValue().root());
+                }
+            }
+        }
+        return roots;
+    }
+
+    /**
+     * A component of a kind anywhere on an entity — every mount of it, a driving one first: the question "which one
+     * describes this entity", Unreal's {@code GetComponentByClass} on the actor.
+     *
+     * @param entity whose
+     * @param type   the kind, as the Add Component menu lists it; empty for any
+     * @return the component, or nothing
+     */
+    @Nullable
+    @ScriptCallable(name = "findComponentOnEntity", pure = true, category = "es_script")
+    public static ESComponent findComponentOfType(@ScriptPin(defaultToSelf = true) @Nullable Entity entity,
+                                                  @ScriptPin(kind = "component_type") String type) {
+        ESEntityRuntime runtime = entity == null ? null : of(entity);
+        // ⚠️ find, not findAll: the ranking — a driving mount first — lives in find, and taking findAll's first took
+        // mount order instead, so an observing prefab attached before the driving one answered for the entity
+        return runtime == null ? null
+                : runtime.find(ESComponent.class, candidate -> ESComponents.isOfType(candidate, type));
+    }
+
+    /**
+     * Every component of a kind on an entity, across its mounts — Unreal's {@code GetComponentsByClass} on the actor.
+     *
+     * @param entity whose
+     * @param type   the kind, as the Add Component menu lists it; empty for every component
+     * @return the components
+     */
+    @ScriptCallable(name = "findComponentsOnEntity", pure = true, category = "es_script")
+    public static List<ESComponent> findComponentsOfType(@ScriptPin(defaultToSelf = true) @Nullable Entity entity,
+                                                         @ScriptPin(kind = "component_type") String type) {
+        List<ESComponent> found = new ArrayList<>();
+        ESEntityRuntime runtime = entity == null ? null : of(entity);
+        if (runtime != null) {
+            for (ESComponent candidate : runtime.findAll(ESComponent.class, new ArrayList<>())) {
+                if (ESComponents.isOfType(candidate, type)) {
+                    found.add(candidate);
+                }
+            }
+        }
+        return found;
     }
 
     // ---- keeping the trees in step with what the entity declares ----

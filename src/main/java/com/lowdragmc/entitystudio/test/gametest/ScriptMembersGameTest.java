@@ -19,6 +19,7 @@ import com.lowdragmc.entitystudio.runtime.collision.CollisionLease;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.collision.OverlapResult;
 import com.lowdragmc.entitystudio.runtime.debug.DebugDraw;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlayer;
@@ -421,8 +422,8 @@ public final class ScriptMembersGameTest {
             ScriptContext.class, ESObject.class, ESTransform.class, ESComponent.class, BoundEvents.class,
             ActionSource.class, MotionWarpingComponent.class, WarpTarget.class, MotionWarpings.class,
             WarpEvents.RootMotionCall.class, WarpEvents.ConditionCall.class, FxPlaybacks.class,
-            WorldReticleComponent.class, HitResult.class, OverlapResult.class, DebugDraw.class, Fixture.class,
-            Parcel.class);
+            WorldReticleComponent.class, HitResult.class, OverlapResult.class, DebugDraw.class,
+            ESEntityRuntime.class, Fixture.class, Parcel.class);
 
     /**
      * ⭐ Every table is found, nothing in it was refused a pin, and everything in it says what it does — the doc
@@ -741,18 +742,19 @@ public final class ScriptMembersGameTest {
     public static void theTargetIsWhatIsWiredAndEachReachesAll(GameTestHelper helper) {
         WarnOnce.forget();
         CompoundTag script = script(chain -> {
-            NodeModel arm = GraphAuthoring.addNode(chain.model, EsScriptNodes.GetObject.class, new Vector2f(0, 300));
+            NodeModel arm = GraphAuthoring.addFunction(chain.model, ESObject.class, "findObject", new Vector2f(0, 300));
             GraphAuthoring.setInputConstant(arm, "path", "arm");
             NodeModel bumpArm = chain.call("bump");
-            GraphAuthoring.wire(chain.model, arm, "object", bumpArm, ScriptTargets.PORT);
+            GraphAuthoring.wire(chain.model, arm, MemberNodes.RESULT, bumpArm, ScriptTargets.PORT);
             NodeModel add = chain.call("add");
             GraphAuthoring.setInputConstant(add, "amount", 10);
-            NodeModel nowhere = GraphAuthoring.addNode(chain.model, EsScriptNodes.GetObject.class, new Vector2f(0, 500));
+            NodeModel nowhere = GraphAuthoring.addFunction(chain.model, ESObject.class, "findObject",
+                    new Vector2f(0, 500));
             GraphAuthoring.setInputConstant(nowhere, "path", "no_such_object");
             NodeModel bumpNowhere = chain.call("bump");
-            GraphAuthoring.wire(chain.model, nowhere, "object", bumpNowhere, ScriptTargets.PORT);
+            GraphAuthoring.wire(chain.model, nowhere, MemberNodes.RESULT, bumpNowhere, ScriptTargets.PORT);
             NodeModel nobodyIsOwner = chain.pure(Fixture.class, "isOwner");
-            GraphAuthoring.wire(chain.model, nowhere, "object", nobodyIsOwner, "object");
+            GraphAuthoring.wire(chain.model, nowhere, MemberNodes.RESULT, nobodyIsOwner, "object");
             chain.keep("nobodyIsOwner", nobodyIsOwner, MemberNodes.RESULT);
             chain.keep("collider", chain.pure(ColliderComponent.class, "isCollisionEnabled"), MemberNodes.RESULT);
             chain.keep("profile", chain.pure(ColliderComponent.class, "getCollisionProfileName"), MemberNodes.RESULT);

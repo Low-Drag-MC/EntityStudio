@@ -1488,17 +1488,18 @@ public final class PlayerScriptGameTest {
         }
     }
 
-    /** Tick → Set Character Input (Jump, target = Get Object("controls")) → Set Character Input (Sprint) unwired. */
+    /** Tick → Set Character Input (Jump, target = Find Object("controls")) → Set Character Input (Sprint) unwired. */
     private static CompoundTag tickFlagScript() {
         EsScriptGraph graph = new EsScriptGraph();
         var model = graph.graphModel;
         NodeModel tick = GraphAuthoring.addNode(model, com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.Tick.class,
                 new Vector2f(0, 0));
-        NodeModel controls = GraphAuthoring.addNode(model, com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.GetObject.class,
-                new Vector2f(0, 200));
+        NodeModel controls = GraphAuthoring.addFunction(model, com.lowdragmc.entitystudio.runtime.prefab.ESObject.class,
+                "findObject", new Vector2f(0, 200));
         GraphAuthoring.setInputConstant(controls, "path", "controls");
         NodeModel jump = GraphAuthoring.addMovementInput(model, new Vector2f(320, 0), CharacterIntentBlock.JUMP);
-        GraphAuthoring.wire(model, controls, "object", jump, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
+        GraphAuthoring.wire(model, controls, com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT, jump,
+                com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
         GraphAuthoring.wire(model, tick, "next", jump, "trigger");
         NodeModel sprint = GraphAuthoring.addMovementInput(model, new Vector2f(640, 0), CharacterIntentBlock.SPRINT);
         GraphAuthoring.wire(model, jump, "next", sprint, "trigger");

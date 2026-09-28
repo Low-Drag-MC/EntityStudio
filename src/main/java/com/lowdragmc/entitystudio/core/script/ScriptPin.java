@@ -21,9 +21,10 @@ public @interface ScriptPin {
 
     /**
      * What kind of value it is when the Java type does not say: {@code "color"} for an ARGB {@code int}
-     * (the pin is a 0..1 colour), {@code "asset:<kind>"} for an asset reference — {@code "asset:montage"}.
-     * A mod registers its own kinds with the runtime; an unknown one keeps the member out of the menu and
-     * says why.
+     * (the pin is a 0..1 colour), {@code "asset:<kind>"} for an asset reference — {@code "asset:montage"} —,
+     * {@code "component_type"} for a component's type id and {@code "event"} for a declared event's, each a
+     * {@code String} picked from a list. A mod registers its own kinds with the runtime; an unknown one keeps the
+     * member out of the menu and says why.
      */
     String kind() default "";
 

@@ -24,7 +24,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
-import com.lowdragmc.entitystudio.runtime.script.EsPrefabNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
@@ -33,6 +32,7 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.list.ListSizeNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode;
 import com.lowdragmc.kilagraph.graph.core.PortIds;
@@ -171,6 +171,20 @@ public final class ScriptContextGameTest {
         GraphAuthoring.setOption(set, "varName", var);
         GraphAuthoring.wire(model, from, port, set, "value");
         return set;
+    }
+
+    /** Whether a member's result is something — its {@code out}: a function has no ok of its own, as Unreal's have none. */
+    private static NodeModel some(CustomGraphModelImpl model, NodeModel member, float x, float y) {
+        NodeModel check = GraphAuthoring.addNode(model, NotNullNode.class, new Vector2f(x, y));
+        GraphAuthoring.wire(model, member, MemberNodes.RESULT, check, "in");
+        return check;
+    }
+
+    /** How many a member's list result holds — its {@code size}. */
+    private static NodeModel howMany(CustomGraphModelImpl model, NodeModel member, float x, float y) {
+        NodeModel size = GraphAuthoring.addNode(model, ListSizeNode.class, new Vector2f(x, y));
+        GraphAuthoring.wire(model, member, MemberNodes.RESULT, size, "list");
+        return size;
     }
 
     // ---- an entity wearing the script ----
@@ -1067,7 +1081,7 @@ public final class ScriptContextGameTest {
         CustomGraphModelImpl model = graph.graphModel;
         // on Tick, not Begin Play: the root ticks before the brain has resolved its own script
         NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 0));
-        NodeModel brain = GraphAuthoring.addNode(model, EsScriptNodes.GetObject.class, new Vector2f(0, 150));
+        NodeModel brain = GraphAuthoring.addFunction(model, ESObject.class, "findObject", new Vector2f(0, 150));
         GraphAuthoring.setInputConstant(brain, "path", "brain");
         NodeModel call = GraphAuthoring.addNode(model,
                 com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomScriptEvent.class, new Vector2f(200, 0));
@@ -1078,7 +1092,7 @@ public final class ScriptContextGameTest {
                 TypeHandles.FLOAT.equals(call.getInputsById().get("p0").getDataTypeHandle()));
         assertEq(helper, "labelled by its name", "x", call.getInputsById().get("p0").getDisplayName().getString());
         GraphAuthoring.setInputConstant(call, "p0", 4f);
-        GraphAuthoring.wire(model, brain, "object", call, ScriptTargets.PORT);
+        GraphAuthoring.wire(model, brain, MemberNodes.RESULT, call, ScriptTargets.PORT);
         GraphAuthoring.wire(model, begin, "next", call, "trigger");
         GraphAuthoring.wire(model, call, "next", setFrom(model, "pokeOk", call, "ok", 400, 0), "trigger");
         installServer(new Library(model.serializeNBT(Platform.getFrozenRegistry()), null, null, brainTag));
@@ -1307,38 +1321,42 @@ public final class ScriptContextGameTest {
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel tick = GraphAuthoring.addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 0));
 
-        NodeModel all = GraphAuthoring.addNode(model, EsPrefabNodes.GetEntityPrefab.class, new Vector2f(0, 150));
+        NodeModel all = GraphAuthoring.addFunction(model, ESEntityRuntime.class, "getEntityPrefabs",
+                new Vector2f(0, 150));
         NodeModel host = GraphAuthoring.addFunction(model, ScriptContext.class, "getHostEntity", new Vector2f(0, 250));
-        NodeModel wired = GraphAuthoring.addNode(model, EsPrefabNodes.GetEntityPrefab.class, new Vector2f(0, 350));
+        NodeModel wired = GraphAuthoring.addFunction(model, ESEntityRuntime.class, "getEntityPrefabs",
+                new Vector2f(0, 350));
         GraphAuthoring.wire(model, host, MemberNodes.RESULT, wired, "entity");
-        NodeModel named = GraphAuthoring.addNode(model, EsPrefabNodes.GetEntityPrefab.class, new Vector2f(0, 450));
+        NodeModel named = GraphAuthoring.addFunction(model, ESEntityRuntime.class, "getEntityPrefabs",
+                new Vector2f(0, 450));
         GraphAuthoring.setInputConstant(named, "mount", MOUNT);
         NodeModel ownMount = GraphAuthoring.addFunction(model, ESObject.class, "getMountId", new Vector2f(0, 550));
         NodeModel ownPrefab = GraphAuthoring.addFunction(model, ESObject.class, "getPrefabId", new Vector2f(0, 600));
-        NodeModel find = GraphAuthoring.addNode(model, EsPrefabNodes.FindComponentOnEntity.class, new Vector2f(0, 650));
-        GraphAuthoring.setInputConstant(find, EsScriptNodes.TYPE_PIN, ScriptComponent.TYPE);
-        NodeModel findAll = GraphAuthoring.addNode(model, EsPrefabNodes.FindComponentsOnEntity.class,
+        NodeModel find = GraphAuthoring.addFunction(model, ESEntityRuntime.class, "findComponentOnEntity",
+                new Vector2f(0, 650));
+        GraphAuthoring.setInputConstant(find, "type", ScriptComponent.TYPE);
+        NodeModel findAll = GraphAuthoring.addFunction(model, ESEntityRuntime.class, "findComponentsOnEntity",
                 new Vector2f(0, 750));
-        GraphAuthoring.setInputConstant(findAll, EsScriptNodes.TYPE_PIN, ScriptComponent.TYPE);
+        GraphAuthoring.setInputConstant(findAll, "type", ScriptComponent.TYPE);
 
-        NodeModel a = setFrom(model, "mountCount", all, "count", 400, 0);
+        NodeModel a = setFrom(model, "mountCount", howMany(model, all, 200, 150), "size", 400, 0);
         GraphAuthoring.wire(model, tick, "next", a, "trigger");
-        NodeModel b = setFrom(model, "wiredCount", wired, "count", 700, 0);
+        NodeModel b = setFrom(model, "wiredCount", howMany(model, wired, 200, 350), "size", 700, 0);
         GraphAuthoring.wire(model, a, "next", b, "trigger");
-        NodeModel c = setFrom(model, "namedCount", named, "count", 1000, 0);
+        NodeModel c = setFrom(model, "namedCount", howMany(model, named, 200, 450), "size", 1000, 0);
         GraphAuthoring.wire(model, b, "next", c, "trigger");
         NodeModel d = setFrom(model, "ownMount", ownMount, MemberNodes.RESULT, 1300, 0);
         GraphAuthoring.wire(model, c, "next", d, "trigger");
         NodeModel e = setFrom(model, "ownPrefab", ownPrefab, MemberNodes.RESULT, 1600, 0);
         GraphAuthoring.wire(model, d, "next", e, "trigger");
-        NodeModel f = setFrom(model, "foundScript", find, "ok", 1900, 0);
+        NodeModel f = setFrom(model, "foundScript", some(model, find, 200, 650), "out", 1900, 0);
         GraphAuthoring.wire(model, e, "next", f, "trigger");
-        NodeModel g = setFrom(model, "scriptCount", findAll, "count", 2200, 0);
+        NodeModel g = setFrom(model, "scriptCount", howMany(model, findAll, 200, 750), "size", 2200, 0);
         GraphAuthoring.wire(model, f, "next", g, "trigger");
         // which mount the found one is on — the observable that tells "ranked by who drives" apart
         // from "whichever mount came first". See aComponentSearchAcrossAnEntityPrefersTheDrivingMount.
         NodeModel whose = GraphAuthoring.addFunction(model, ESObject.class, "getMountId", new Vector2f(0, 850));
-        GraphAuthoring.wire(model, find, "component", whose, ScriptTargets.PORT);
+        GraphAuthoring.wire(model, find, MemberNodes.RESULT, whose, ScriptTargets.PORT);
         NodeModel h = setFrom(model, "foundMount", whose, MemberNodes.RESULT, 2500, 0);
         GraphAuthoring.wire(model, g, "next", h, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
@@ -1362,16 +1380,16 @@ public final class ScriptContextGameTest {
         ESObject brain = root.owner().findByName("brain");
         ESLevelRuntime.tick(entity);
         EsScriptRunner runner = root.runner();
-        assertEq(helper, "Get ESObject walks a path: brain/hand", true, runner.variable("pathOk"));
+        assertEq(helper, "Find Object walks a path: brain/hand", true, runner.variable("pathOk"));
         assertEq(helper, "and a bare name finds a grandchild", true, runner.variable("bareOk"));
         assertEq(helper, "a wrong path finds nothing", false, runner.variable("wrongOk"));
-        assertEq(helper, "Get ESObjects with no name lists every object below the root", 2f,
+        assertEq(helper, "Find Objects with no name lists every object below the root", 2f,
                 ((Number) runner.variable("allBelow")).floatValue(), EPS);
-        // ⚠️ From itself counts when it carries the name asked for — the rule Get ESObject already
-        // had (findByName answers the root first) and which Get ESObjects was silently missing, so
+        // ⚠️ From itself counts when it carries the name asked for — the rule Find Object already
+        // had (findByName answers the root first) and which Find Objects was silently missing, so
         // a search for the object you are standing on came back empty. The empty name above still
         // means "what is below me", and the root is not in that answer; these two are the pair.
-        assertEq(helper, "Get ESObjects named after the root itself finds it, and only it", 1f,
+        assertEq(helper, "Find Objects named after the root itself finds it, and only it", 1f,
                 ((Number) runner.variable("rootCount")).floatValue(), EPS);
         assertTrue(helper, "and the root is the object it hands back, first: " + runner.variable("rootNamed"),
                 runner.variable("rootNamed") instanceof java.util.List<?> named
@@ -1379,27 +1397,27 @@ public final class ScriptContextGameTest {
         assertEq(helper, "while a name nothing carries finds nothing — From is counted for its name, "
                         + "not for being From", 0f,
                 ((Number) runner.variable("noneCount")).floatValue(), EPS);
-        assertEq(helper, "Get ESComponent index 1 is the brain's second script component",
+        assertEq(helper, "Get Component index 1 is the brain's second script component",
                 brain.components().stream().filter(c -> c instanceof ScriptComponent).toList().get(1),
                 runner.variable("secondScript"));
         // ⚠️ An empty type means "any kind", so the index counts EVERY component rather than every
         // component of one type. The root carries the mover first and this script second, so index
         // 1 with no type is the script — and the same index with the script's type would be
         // nothing. A tree whose components were all one kind could not tell those apart.
-        assertEq(helper, "Get ESComponent with an empty type counts every kind: index 1 on the root "
+        assertEq(helper, "Get Component with an empty type counts every kind: index 1 on the root "
                         + "is the script sitting behind the mover — " + root.owner().components(),
                 root, runner.variable("anySecond"));
         assertEq(helper, "and the SAME index with the script's type finds nothing, because the root "
                         + "has only one of those: the type really is a filter",
                 false, runner.variable("typedSecondOk"));
-        assertEq(helper, "Get ESComponents counts both", 2f, ((Number) runner.variable("scriptCount")).floatValue(), EPS);
+        assertEq(helper, "Get Components counts both", 2f, ((Number) runner.variable("scriptCount")).floatValue(), EPS);
         assertEq(helper, "index 2 is nothing", false, runner.variable("thirdOk"));
-        assertEq(helper, "Is ESComponent Enabled reads the switch", true, runner.variable("firstEnabled"));
-        assertEq(helper, "Get ESComponent Owner is the brain", brain, runner.variable("ownerOfSecond"));
+        assertEq(helper, "Is Component Enabled reads the switch", true, runner.variable("firstEnabled"));
+        assertEq(helper, "Get Component Owner is the brain", brain, runner.variable("ownerOfSecond"));
 
         ((ScriptComponent) runner.variable("secondScript")).setEnabled(false);
         ESLevelRuntime.tick(entity);
-        assertEq(helper, "switched off, Is ESComponent Enabled says so", false, runner.variable("secondEnabled"));
+        assertEq(helper, "switched off, Is Component Enabled says so", false, runner.variable("secondEnabled"));
         helper.succeed();
     }
 
@@ -1574,70 +1592,72 @@ public final class ScriptContextGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel tick = GraphAuthoring.addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 0));
-        NodeModel path = GraphAuthoring.addNode(model, EsScriptNodes.GetObject.class, new Vector2f(0, 150));
+        NodeModel path = GraphAuthoring.addFunction(model, ESObject.class, "findObject", new Vector2f(0, 150));
         GraphAuthoring.setInputConstant(path, "path", "brain/hand");
-        NodeModel bare = GraphAuthoring.addNode(model, EsScriptNodes.GetObject.class, new Vector2f(0, 250));
+        NodeModel bare = GraphAuthoring.addFunction(model, ESObject.class, "findObject", new Vector2f(0, 250));
         GraphAuthoring.setInputConstant(bare, "path", "hand");
-        NodeModel wrong = GraphAuthoring.addNode(model, EsScriptNodes.GetObject.class, new Vector2f(0, 350));
+        NodeModel wrong = GraphAuthoring.addFunction(model, ESObject.class, "findObject", new Vector2f(0, 350));
         GraphAuthoring.setInputConstant(wrong, "path", "hand/brain");
-        NodeModel all = GraphAuthoring.addNode(model, EsScriptNodes.GetObjects.class, new Vector2f(0, 450));
-        // the same node asked for the name the root itself carries: From counts when it matches
-        NodeModel rootNamed = GraphAuthoring.addNode(model, EsScriptNodes.GetObjects.class, new Vector2f(0, 480));
+        NodeModel all = GraphAuthoring.addFunction(model, ESObject.class, "findObjects", new Vector2f(0, 450));
+        // the same function asked for the name the root itself carries: the object searched from counts when it
+        // matches
+        NodeModel rootNamed = GraphAuthoring.addFunction(model, ESObject.class, "findObjects", new Vector2f(0, 480));
         GraphAuthoring.setInputConstant(rootNamed, "name", "Root");
-        // ⚠️ …and asked for one nothing in the tree carries, so "From itself counts" cannot be read
-        // as "From itself always counts": without the name test that rule would answer this one too
-        NodeModel noneNamed = GraphAuthoring.addNode(model, EsScriptNodes.GetObjects.class, new Vector2f(0, 500));
+        // ⚠️ …and asked for one nothing in the tree carries, so "it counts itself" cannot be read as "it always
+        // counts itself": without the name test that rule would answer this one too
+        NodeModel noneNamed = GraphAuthoring.addFunction(model, ESObject.class, "findObjects", new Vector2f(0, 500));
         GraphAuthoring.setInputConstant(noneNamed, "name", "NoSuchObject");
-        // and one Get ESComponent left with NO type, which means any kind — so its index counts the
+        // and one Get Component left with NO type, which means any kind — so its index counts the
         // mover as well as the script, and index 1 on the root is the script behind it
-        NodeModel anySecond = GraphAuthoring.addNode(model, EsScriptNodes.GetComponent.class, new Vector2f(300, 480));
+        NodeModel anySecond = GraphAuthoring.addFunction(model, ESObject.class, "getComponent", new Vector2f(300, 480));
         GraphAuthoring.setInputConstant(anySecond, "index", 1);
         // ⚠️ …and the same index WITH the script's type, which must find nothing: the root carries
         // one script and one mover, so this is the reading that says the type is a filter at all.
-        // Without it, a componentsOf that ignored its type argument would answer every check here.
-        NodeModel typedSecond = GraphAuthoring.addNode(model, EsScriptNodes.GetComponent.class, new Vector2f(300, 500));
-        GraphAuthoring.setInputConstant(typedSecond, EsScriptNodes.TYPE_PIN, ScriptComponent.TYPE);
+        // Without it, a search that ignored its type argument would answer every check here.
+        NodeModel typedSecond = GraphAuthoring.addFunction(model, ESObject.class, "getComponent",
+                new Vector2f(300, 500));
+        GraphAuthoring.setInputConstant(typedSecond, "type", ScriptComponent.TYPE);
         GraphAuthoring.setInputConstant(typedSecond, "index", 1);
-        NodeModel brain = GraphAuthoring.addNode(model, EsScriptNodes.GetObject.class, new Vector2f(0, 550));
+        NodeModel brain = GraphAuthoring.addFunction(model, ESObject.class, "findObject", new Vector2f(0, 550));
         GraphAuthoring.setInputConstant(brain, "path", "brain");
-        NodeModel second = GraphAuthoring.addNode(model, EsScriptNodes.GetComponent.class, new Vector2f(300, 550));
-        GraphAuthoring.setInputConstant(second, EsScriptNodes.TYPE_PIN, ScriptComponent.TYPE);
+        NodeModel second = GraphAuthoring.addFunction(model, ESObject.class, "getComponent", new Vector2f(300, 550));
+        GraphAuthoring.setInputConstant(second, "type", ScriptComponent.TYPE);
         GraphAuthoring.setInputConstant(second, "index", 1);
-        GraphAuthoring.wire(model, brain, "object", second, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
-        NodeModel third = GraphAuthoring.addNode(model, EsScriptNodes.GetComponent.class, new Vector2f(300, 650));
-        GraphAuthoring.setInputConstant(third, EsScriptNodes.TYPE_PIN, ScriptComponent.TYPE);
+        GraphAuthoring.wire(model, brain, MemberNodes.RESULT, second, ScriptTargets.PORT);
+        NodeModel third = GraphAuthoring.addFunction(model, ESObject.class, "getComponent", new Vector2f(300, 650));
+        GraphAuthoring.setInputConstant(third, "type", ScriptComponent.TYPE);
         GraphAuthoring.setInputConstant(third, "index", 2);
-        GraphAuthoring.wire(model, brain, "object", third, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
-        NodeModel first = GraphAuthoring.addNode(model, EsScriptNodes.GetComponent.class, new Vector2f(300, 750));
-        GraphAuthoring.setInputConstant(first, EsScriptNodes.TYPE_PIN, ScriptComponent.TYPE);
-        GraphAuthoring.wire(model, brain, "object", first, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
-        NodeModel scripts = GraphAuthoring.addNode(model, EsScriptNodes.GetComponents.class, new Vector2f(300, 850));
-        GraphAuthoring.setInputConstant(scripts, EsScriptNodes.TYPE_PIN, ScriptComponent.TYPE);
-        GraphAuthoring.wire(model, brain, "object", scripts, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
+        GraphAuthoring.wire(model, brain, MemberNodes.RESULT, third, ScriptTargets.PORT);
+        NodeModel first = GraphAuthoring.addFunction(model, ESObject.class, "getComponent", new Vector2f(300, 750));
+        GraphAuthoring.setInputConstant(first, "type", ScriptComponent.TYPE);
+        GraphAuthoring.wire(model, brain, MemberNodes.RESULT, first, ScriptTargets.PORT);
+        NodeModel scripts = GraphAuthoring.addFunction(model, ESObject.class, "getComponents", new Vector2f(300, 850));
+        GraphAuthoring.setInputConstant(scripts, "type", ScriptComponent.TYPE);
+        GraphAuthoring.wire(model, brain, MemberNodes.RESULT, scripts, ScriptTargets.PORT);
         NodeModel firstEnabled = GraphAuthoring.addFunction(model, ESComponent.class, "isComponentEnabled",
                 new Vector2f(600, 750));
-        GraphAuthoring.wire(model, first, "component", firstEnabled, ScriptTargets.PORT);
+        GraphAuthoring.wire(model, first, MemberNodes.RESULT, firstEnabled, ScriptTargets.PORT);
         NodeModel secondEnabled = GraphAuthoring.addFunction(model, ESComponent.class, "isComponentEnabled",
                 new Vector2f(600, 550));
-        GraphAuthoring.wire(model, second, "component", secondEnabled, ScriptTargets.PORT);
+        GraphAuthoring.wire(model, second, MemberNodes.RESULT, secondEnabled, ScriptTargets.PORT);
         NodeModel ownerOfSecond = GraphAuthoring.addFunction(model, ESComponent.class, "getComponentOwner",
                 new Vector2f(600, 600));
-        GraphAuthoring.wire(model, second, "component", ownerOfSecond, ScriptTargets.PORT);
+        GraphAuthoring.wire(model, second, MemberNodes.RESULT, ownerOfSecond, ScriptTargets.PORT);
 
-        NodeModel chain = setFrom(model, "pathOk", path, "ok", 300, 0);
+        NodeModel chain = setFrom(model, "pathOk", some(model, path, 150, 150), "out", 300, 0);
         GraphAuthoring.wire(model, tick, "next", chain, "trigger");
         NodeModel[] steps = {
-                setFrom(model, "bareOk", bare, "ok", 500, 0),
-                setFrom(model, "wrongOk", wrong, "ok", 700, 0),
-                setFrom(model, "allBelow", all, "count", 900, 0),
-                setFrom(model, "rootCount", rootNamed, "count", 950, 0),
-                setFrom(model, "rootNamed", rootNamed, "objects", 1000, 0),
-                setFrom(model, "noneCount", noneNamed, "count", 1020, 0),
-                setFrom(model, "anySecond", anySecond, "component", 1050, 0),
-                setFrom(model, "typedSecondOk", typedSecond, "ok", 1070, 0),
-                setFrom(model, "secondScript", second, "component", 1100, 0),
-                setFrom(model, "scriptCount", scripts, "count", 1300, 0),
-                setFrom(model, "thirdOk", third, "ok", 1500, 0),
+                setFrom(model, "bareOk", some(model, bare, 150, 250), "out", 500, 0),
+                setFrom(model, "wrongOk", some(model, wrong, 150, 350), "out", 700, 0),
+                setFrom(model, "allBelow", howMany(model, all, 150, 450), "size", 900, 0),
+                setFrom(model, "rootCount", howMany(model, rootNamed, 150, 480), "size", 950, 0),
+                setFrom(model, "rootNamed", rootNamed, MemberNodes.RESULT, 1000, 0),
+                setFrom(model, "noneCount", howMany(model, noneNamed, 150, 500), "size", 1020, 0),
+                setFrom(model, "anySecond", anySecond, MemberNodes.RESULT, 1050, 0),
+                setFrom(model, "typedSecondOk", some(model, typedSecond, 450, 500), "out", 1070, 0),
+                setFrom(model, "secondScript", second, MemberNodes.RESULT, 1100, 0),
+                setFrom(model, "scriptCount", howMany(model, scripts, 450, 850), "size", 1300, 0),
+                setFrom(model, "thirdOk", some(model, third, 450, 650), "out", 1500, 0),
                 setFrom(model, "firstEnabled", firstEnabled, MemberNodes.RESULT, 1700, 0),
                 setFrom(model, "secondEnabled", secondEnabled, MemberNodes.RESULT, 1900, 0),
                 setFrom(model, "ownerOfSecond", ownerOfSecond, MemberNodes.RESULT, 2100, 0),
@@ -1666,7 +1686,7 @@ public final class ScriptContextGameTest {
                 com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
         switchOff.setScope(com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope.EXPOSED);
         NodeModel tick = GraphAuthoring.addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 0));
-        NodeModel brain = GraphAuthoring.addNode(model, EsScriptNodes.GetObject.class, new Vector2f(0, 200));
+        NodeModel brain = GraphAuthoring.addFunction(model, ESObject.class, "findObject", new Vector2f(0, 200));
         GraphAuthoring.setInputConstant(brain, "path", "brain");
         // 9, for the two pins that stay untyped (a private name, a script that does not declare speed)
         NodeModel nine = GraphAuthoring.addNode(model, AddNode.class, new Vector2f(0, 500));
@@ -1680,12 +1700,12 @@ public final class ScriptContextGameTest {
                     + GraphAuthoring.port(setSpeed, "value", true).getDataTypeHandle());
         }
         GraphAuthoring.setInputConstant(setSpeed, "value", 7f);
-        GraphAuthoring.wire(model, brain, "object", setSpeed, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
+        GraphAuthoring.wire(model, brain, MemberNodes.RESULT,setSpeed, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
         GraphAuthoring.wire(model, tick, "next", setSpeed, "trigger");
         NodeModel setHidden = GraphAuthoring.addNode(model, EsScriptNodes.SetScriptVariable.class, new Vector2f(600, 0));
         GraphAuthoring.setOption(setHidden, EsScriptNodes.SCRIPT_OPTION, Library.BRAIN_REF);
         GraphAuthoring.setOption(setHidden, EsScriptNodes.VARIABLE_OPTION, "hidden");
-        GraphAuthoring.wire(model, brain, "object", setHidden, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
+        GraphAuthoring.wire(model, brain, MemberNodes.RESULT,setHidden, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
         GraphAuthoring.wire(model, nine, "out", setHidden, "value");
         GraphAuthoring.wire(model, setSpeed, "next", setHidden, "trigger");
         NodeModel setHiddenOk = setFrom(model, "hiddenOk", setHidden, "ok", 900, 0);
@@ -1694,7 +1714,7 @@ public final class ScriptContextGameTest {
         NodeModel setWrong = GraphAuthoring.addNode(model, EsScriptNodes.SetScriptVariable.class, new Vector2f(600, 350));
         GraphAuthoring.setOption(setWrong, EsScriptNodes.SCRIPT_OPTION, SCRIPT_REF);
         GraphAuthoring.setOption(setWrong, EsScriptNodes.VARIABLE_OPTION, "speed");
-        GraphAuthoring.wire(model, brain, "object", setWrong, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
+        GraphAuthoring.wire(model, brain, MemberNodes.RESULT,setWrong, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
         GraphAuthoring.wire(model, nine, "out", setWrong, "value");
         GraphAuthoring.wire(model, setHiddenOk, "next", setWrong, "trigger");
         NodeModel setCastOk = setFrom(model, "castOk", setWrong, "ok", 900, 350);
@@ -1705,7 +1725,7 @@ public final class ScriptContextGameTest {
         if (!TypeHandles.FLOAT.equals(GraphAuthoring.port(peek, "value", false).getDataTypeHandle())) {
             throw new IllegalStateException("naming the brain's script did not type Get Script Variable's value pin");
         }
-        GraphAuthoring.wire(model, brain, "object", peek, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
+        GraphAuthoring.wire(model, brain, MemberNodes.RESULT,peek, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
         NodeModel setPeek = setFrom(model, "peek", peek, "value", 1200, 0);
         GraphAuthoring.wire(model, setCastOk, "next", setPeek, "trigger");
         // switchOff ? Set Component Enabled(Get Component(brain, "script"), false)
@@ -1714,13 +1734,13 @@ public final class ScriptContextGameTest {
                 new Vector2f(1500, 0));
         model.createWire(GraphAuthoring.port(branch, "cond", true), readSwitch.getOutputPort());
         GraphAuthoring.wire(model, setPeek, "next", branch, "in");
-        NodeModel getScript = GraphAuthoring.addNode(model, EsScriptNodes.GetComponent.class, new Vector2f(1500, 350));
-        GraphAuthoring.setInputConstant(getScript, EsScriptNodes.TYPE_PIN, ScriptComponent.TYPE);
-        GraphAuthoring.wire(model, brain, "object", getScript, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
+        NodeModel getScript = GraphAuthoring.addFunction(model, ESObject.class, "getComponent", new Vector2f(1500, 350));
+        GraphAuthoring.setInputConstant(getScript, "type", ScriptComponent.TYPE);
+        GraphAuthoring.wire(model, brain, MemberNodes.RESULT,getScript, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
         NodeModel off = GraphAuthoring.addFunction(model, ESComponent.class, "setComponentEnabled",
                 new Vector2f(1800, 0));
         GraphAuthoring.setInputConstant(off, "enabled", false);
-        GraphAuthoring.wire(model, getScript, "component", off, ScriptTargets.PORT);
+        GraphAuthoring.wire(model, getScript, MemberNodes.RESULT, off, ScriptTargets.PORT);
         GraphAuthoring.wire(model, branch, "trueExec", off, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }

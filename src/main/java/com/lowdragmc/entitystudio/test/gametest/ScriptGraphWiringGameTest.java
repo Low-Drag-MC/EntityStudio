@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EventParams;
@@ -128,28 +129,30 @@ public final class ScriptGraphWiringGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel owner = GraphAuthoring.addFunction(model, ScriptContext.class, "getOwner", new Vector2f(0, 0));
-        NodeModel object = GraphAuthoring.addNode(model, EsScriptNodes.GetObject.class, new Vector2f(0, 120));
-        NodeModel component = GraphAuthoring.addNode(model, EsScriptNodes.GetComponent.class, new Vector2f(0, 240));
+        NodeModel object = GraphAuthoring.addFunction(model, ESObject.class, "findObject", new Vector2f(0, 120));
+        NodeModel component = GraphAuthoring.addFunction(model, ESObject.class, "getComponent", new Vector2f(0, 240));
         NodeModel host = GraphAuthoring.addFunction(model, ScriptContext.class, "getHostEntity", new Vector2f(0, 360));
         NodeModel play = GraphAuthoring.addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(300, 0));
         PortModel target = GraphAuthoring.port(play, ScriptTargets.PORT, true);
         if (!EsScriptTypeHandles.TARGET.equals(target.getDataTypeHandle())) {
             helper.fail("the target pin is not typed ES Target but " + target.getDataTypeHandle());
         }
-        if (!EsScriptTypeHandles.COMPONENT.equals(GraphAuthoring.port(component, "component", false).getDataTypeHandle())) {
+        if (!EsScriptTypeHandles.COMPONENT.equals(GraphAuthoring.port(component, MemberNodes.RESULT, false)
+                .getDataTypeHandle())) {
             helper.fail("Get Component's output is not typed Component");
         }
         PortModel ownerOut = GraphAuthoring.port(owner, MemberNodes.RESULT, false);
         assertAccepts(helper, model, target, ownerOut, "Get Owner into a target pin");
-        assertAccepts(helper, model, target, GraphAuthoring.port(object, "object", false), "Get Object into a target pin");
-        assertAccepts(helper, model, target, GraphAuthoring.port(component, "component", false),
-                "Get ESComponent into a target pin");
-        assertAccepts(helper, model, GraphAuthoring.port(object, "from", true), ownerOut,
-                "Get Owner into Get Object's From");
-        assertAccepts(helper, model, GraphAuthoring.port(object, "from", true),
-                GraphAuthoring.port(component, "component", false), "Get ESComponent into Get Object's From");
+        assertAccepts(helper, model, target, GraphAuthoring.port(object, MemberNodes.RESULT, false),
+                "Find Object into a target pin");
+        assertAccepts(helper, model, target, GraphAuthoring.port(component, MemberNodes.RESULT, false),
+                "Get Component into a target pin");
+        assertAccepts(helper, model, GraphAuthoring.port(object, ScriptTargets.PORT, true), ownerOut,
+                "Get Owner into Find Object's target");
+        assertAccepts(helper, model, GraphAuthoring.port(object, ScriptTargets.PORT, true),
+                GraphAuthoring.port(component, MemberNodes.RESULT, false), "Get Component into Find Object's target");
         assertAccepts(helper, model, GraphAuthoring.port(component, ScriptTargets.PORT, true),
-                GraphAuthoring.port(object, "object", false), "Get Object into Get Component's target");
+                GraphAuthoring.port(object, MemberNodes.RESULT, false), "Find Object into Get Component's target");
         assertRefuses(helper, model, target, GraphAuthoring.port(host, MemberNodes.RESULT, false),
                 "an entity into a target pin");
         // and the other direction still refuses: a target is not narrow enough to BE a component — not even on a

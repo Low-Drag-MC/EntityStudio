@@ -54,11 +54,11 @@ import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsTargetDataNodes;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.SpawnClassPins;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.string.MatchesNode;
 import com.lowdragmc.lowdraglib2.Platform;
@@ -480,11 +480,11 @@ public final class WitheredGasExample {
         wire(model, activate, "next", keysOn, "trigger");
         setInputConstant(keysOn, "mappingContext", targetingRef);
 
-        NodeModel aimFrom = addNode(model, EsScriptNodes.GetObject.class, new Vector2f(260, 300));
+        NodeModel aimFrom = addFunction(model, ESObject.class, "findObject", new Vector2f(260, 300));
         setInputConstant(aimFrom, "path", AIM_ORIGIN);
         NodeModel start = addNode(model, EsTargetDataNodes.MakeTargetingLocation.class, new Vector2f(520, 300));
         setInputConstant(start, "locationType", TargetingLocation.Kind.OBJECT);
-        wire(model, aimFrom, "object", start, "sourceObject");
+        wire(model, aimFrom, MemberNodes.RESULT, start, "sourceObject");
 
         NodeModel aim = addNode(model, EsAbilityTaskNodes.WaitTargetData.class, new Vector2f(780, 0));
         setOption(aim, SpawnClassPins.CLASS_OPTION, TargetActorClasses.GROUND_TRACE.toString());
@@ -667,20 +667,20 @@ public final class WitheredGasExample {
         wire(model, changed, "next", which, "in");
         wire(model, changed, "valid", which, "cond");
         // the ring is on a child object: the target is it, found by name
-        NodeModel ringObject = addNode(model, EsScriptNodes.GetObject.class, new Vector2f(300, 560));
+        NodeModel ringObject = addFunction(model, ESObject.class, "findObject", new Vector2f(300, 560));
         setInputConstant(ringObject, "path", "Ring");
         // a renderer's Set Color Parameter Value On Materials — a script function of the renderer (doc 47)
         NodeModel green = addFunction(model, MeshRendererBase.class, "setColorParameterValueOnMaterials",
                 new Vector2f(600, 200));
         setInputConstant(green, "parameterName", TINT_PARAMETER);
         setInputConstant(green, "parameterValue", new Vector4f(VALID_TINT));
-        wire(model, ringObject, "object", green, "target");
+        wire(model, ringObject, MemberNodes.RESULT, green, "target");
         wire(model, which, "trueExec", green, "trigger");
         NodeModel red = addFunction(model, MeshRendererBase.class, "setColorParameterValueOnMaterials",
                 new Vector2f(600, 420));
         setInputConstant(red, "parameterName", TINT_PARAMETER);
         setInputConstant(red, "parameterValue", new Vector4f(INVALID_TINT));
-        wire(model, ringObject, "object", red, "target");
+        wire(model, ringObject, MemberNodes.RESULT, red, "target");
         wire(model, which, "falseExec", red, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }

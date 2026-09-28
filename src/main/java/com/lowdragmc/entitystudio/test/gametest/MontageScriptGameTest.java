@@ -18,6 +18,7 @@ import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
@@ -603,32 +604,33 @@ public final class MontageScriptGameTest {
     }
 
     /**
-     * Begin Play → Play Montage(target = Get ESComponent(Get Object("weapon"), animation_blueprint))
-     * → viaComponent, then Play Montage(target = Get ESComponent(unwired owner, script)) → viaScript.
+     * Begin Play → Play Montage(target = Get Component(Find Object("weapon"), animation_blueprint))
+     * → viaComponent, then Play Montage(target = Get Component(unwired owner, script)) → viaScript.
      */
     private static CompoundTag componentAimedScript() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
         NodeModel owner = GraphAuthoring.addFunction(model, ScriptContext.class, "getOwner", new Vector2f(-300, 150));
-        NodeModel weapon = addNode(model, EsScriptNodes.GetObject.class, new Vector2f(0, 150));
+        NodeModel weapon = GraphAuthoring.addFunction(model, ESObject.class, "findObject", new Vector2f(0, 150));
         setInputConstant(weapon, "path", "weapon");
-        wire(model, owner, MemberNodes.RESULT, weapon, "from");
-        NodeModel weaponBlueprint = addNode(model, EsScriptNodes.GetComponent.class, new Vector2f(300, 150));
-        setInputConstant(weaponBlueprint, EsScriptNodes.TYPE_PIN, "animation_blueprint");
-        wire(model, weapon, "object", weaponBlueprint, ScriptTargets.PORT);
+        wire(model, owner, MemberNodes.RESULT, weapon, ScriptTargets.PORT);
+        NodeModel weaponBlueprint = GraphAuthoring.addFunction(model, ESObject.class, "getComponent",
+                new Vector2f(300, 150));
+        setInputConstant(weaponBlueprint, "type", "animation_blueprint");
+        wire(model, weapon, MemberNodes.RESULT, weaponBlueprint, ScriptTargets.PORT);
         NodeModel play = addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(600, 0));
         setInputConstant(play, "montage", MONTAGE_REF);
-        wire(model, weaponBlueprint, "component", play, ScriptTargets.PORT);
+        wire(model, weaponBlueprint, MemberNodes.RESULT, play, ScriptTargets.PORT);
         wire(model, begin, "next", play, "trigger");
         NodeModel setVia = setFrom(model, "viaComponent", play, "instanceId", 900, 0);
         wire(model, play, "next", setVia, "trigger");
         // the owner's own script component: not a blueprint, so the object it is on answers
-        NodeModel ownScript = addNode(model, EsScriptNodes.GetComponent.class, new Vector2f(900, 150));
-        setInputConstant(ownScript, EsScriptNodes.TYPE_PIN, ScriptComponent.TYPE);
+        NodeModel ownScript = GraphAuthoring.addFunction(model, ESObject.class, "getComponent", new Vector2f(900, 150));
+        setInputConstant(ownScript, "type", ScriptComponent.TYPE);
         NodeModel viaScript = addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(1200, 0));
         setInputConstant(viaScript, "montage", MONTAGE_REF);
-        wire(model, ownScript, "component", viaScript, ScriptTargets.PORT);
+        wire(model, ownScript, MemberNodes.RESULT, viaScript, ScriptTargets.PORT);
         wire(model, setVia, "next", viaScript, "trigger");
         NodeModel setViaScript = setFrom(model, "viaScript", viaScript, "instanceId", 1500, 0);
         wire(model, viaScript, "next", setViaScript, "trigger");
@@ -695,32 +697,34 @@ public final class MontageScriptGameTest {
     }
 
     /**
-     * The character's script. Begin Play → Play Montage aimed at Get Object(from = Get Owner,
-     * "weapon"), then at Get Object("nobody"); On Montage Started → started; Tick →
+     * The character's script. Begin Play → Play Montage aimed at Find Object(target = Get Owner,
+     * "weapon"), then at Find Object("nobody"); On Montage Started → started; Tick →
      * weaponPlaying = Montage Is Playing(target = weapon), ownPlaying = Montage Is Playing
-     * (unwired), weaponHasBlueprint = Get Component(target = weapon, animation blueprint).ok.
+     * (unwired), weaponHasBlueprint = whether Get Component(target = weapon, animation blueprint) found one.
      */
     private static CompoundTag aimedScript() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
         NodeModel owner = GraphAuthoring.addFunction(model, ScriptContext.class, "getOwner", new Vector2f(-300, 150));
-        NodeModel weapon = addNode(model, EsScriptNodes.GetObject.class, new Vector2f(0, 150));
+        NodeModel weapon = GraphAuthoring.addFunction(model, ESObject.class, "findObject", new Vector2f(0, 150));
         setInputConstant(weapon, "path", "weapon");
-        wire(model, owner, MemberNodes.RESULT, weapon, "from");
+        wire(model, owner, MemberNodes.RESULT, weapon, ScriptTargets.PORT);
         NodeModel play = addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(300, 0));
         setInputConstant(play, "montage", MONTAGE_REF);
-        wire(model, weapon, "object", play, ScriptTargets.PORT);
+        wire(model, weapon, MemberNodes.RESULT, play, ScriptTargets.PORT);
         wire(model, begin, "next", play, "trigger");
         NodeModel setPlayed = setFrom(model, "played", play, "instanceId", 600, 0);
         wire(model, play, "next", setPlayed, "trigger");
-        NodeModel nobody = addNode(model, EsScriptNodes.GetObject.class, new Vector2f(600, 150));
+        NodeModel nobody = GraphAuthoring.addFunction(model, ESObject.class, "findObject", new Vector2f(600, 150));
         setInputConstant(nobody, "path", "nobody");
         NodeModel miss = addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(900, 0));
         setInputConstant(miss, "montage", MONTAGE_REF);
-        wire(model, nobody, "object", miss, ScriptTargets.PORT);
+        wire(model, nobody, MemberNodes.RESULT, miss, ScriptTargets.PORT);
         wire(model, setPlayed, "next", miss, "trigger");
-        NodeModel setFound = setFrom(model, "found", nobody, "ok", 1200, 150);
+        NodeModel nobodyFound = addNode(model, NotNullNode.class, new Vector2f(900, 250));
+        wire(model, nobody, MemberNodes.RESULT, nobodyFound, "in");
+        NodeModel setFound = setFrom(model, "found", nobodyFound, "out", 1200, 150);
         wire(model, miss, "next", setFound, "trigger");
         NodeModel setMissing = setFrom(model, "missing", miss, "instanceId", 1500, 0);
         wire(model, setFound, "next", setMissing, "trigger");
@@ -729,16 +733,19 @@ public final class MontageScriptGameTest {
         // Tick: the pure nodes, aimed and unaimed
         NodeModel tick = addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 600));
         NodeModel weaponPlaying = addNode(model, EsMontageNodes.MontageIsPlaying.class, new Vector2f(200, 750));
-        wire(model, weapon, "object", weaponPlaying, ScriptTargets.PORT);
+        wire(model, weapon, MemberNodes.RESULT, weaponPlaying, ScriptTargets.PORT);
         NodeModel setWeaponPlaying = setFrom(model, "weaponPlaying", weaponPlaying, "playing", 300, 600);
         wire(model, tick, "next", setWeaponPlaying, "trigger");
         NodeModel ownPlaying = addNode(model, EsMontageNodes.MontageIsPlaying.class, new Vector2f(500, 750));
         NodeModel setOwnPlaying = setFrom(model, "ownPlaying", ownPlaying, "playing", 600, 600);
         wire(model, setWeaponPlaying, "next", setOwnPlaying, "trigger");
-        NodeModel weaponBlueprint = addNode(model, EsScriptNodes.GetComponent.class, new Vector2f(800, 750));
-        setInputConstant(weaponBlueprint, EsScriptNodes.TYPE_PIN, "animation_blueprint");
-        wire(model, weapon, "object", weaponBlueprint, ScriptTargets.PORT);
-        NodeModel setHas = setFrom(model, "weaponHasBlueprint", weaponBlueprint, "ok", 900, 600);
+        NodeModel weaponBlueprint = GraphAuthoring.addFunction(model, ESObject.class, "getComponent",
+                new Vector2f(800, 750));
+        setInputConstant(weaponBlueprint, "type", "animation_blueprint");
+        wire(model, weapon, MemberNodes.RESULT, weaponBlueprint, ScriptTargets.PORT);
+        NodeModel hasBlueprint = addNode(model, NotNullNode.class, new Vector2f(900, 750));
+        wire(model, weaponBlueprint, MemberNodes.RESULT, hasBlueprint, "in");
+        NodeModel setHas = setFrom(model, "weaponHasBlueprint", hasBlueprint, "out", 900, 600);
         wire(model, setOwnPlaying, "next", setHas, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }

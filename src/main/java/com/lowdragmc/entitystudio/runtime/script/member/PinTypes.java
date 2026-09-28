@@ -70,6 +70,9 @@ public final class PinTypes {
     static {
         registerKind("color", PinTypes::color);
         registerKind("asset", PinTypes::asset);
+        registerKind("component_type", (type, argument) -> named(type, EsScriptTypeHandles.COMPONENT_TYPE,
+                "a kind of component"));
+        registerKind("event", (type, argument) -> named(type, EsScriptTypeHandles.EVENT, "a declared event"));
 
         // ⚠️ onto the wire as each one's own text — write(), which its parse reads back — and not toString(): a
         // container's is "[a, b]" for a log, and parsed it loses its first and last tag
@@ -181,6 +184,17 @@ public final class PinTypes {
     }
 
     // ---- the built-in kinds ----
+
+    /**
+     * A {@code String} that names one of a list — {@code "component_type"}: a component's type id, picked from the
+     * Add Component menu's list; {@code "event"}: a declared event's id. The pin is the list's own; empty names none.
+     */
+    private static PinType named(Class<?> type, TypeHandle handle, String what) {
+        if (type != String.class) {
+            throw new IllegalArgumentException(what + " is named by a String, not a " + type.getSimpleName());
+        }
+        return new PinType(handle, Object::toString, value -> value);
+    }
 
     /** An ARGB {@code int} — {@code @ConfigColor} — as a 0..1 colour, the way Unreal's {@code FLinearColor} pins are. */
     private static PinType color(Class<?> type, String argument) {

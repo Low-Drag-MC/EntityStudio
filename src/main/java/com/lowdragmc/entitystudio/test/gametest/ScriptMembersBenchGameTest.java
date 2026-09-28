@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
@@ -121,10 +122,10 @@ public final class ScriptMembersBenchGameTest {
 
     /**
      * Loading a saved graph into a runner, the way a prefab's script component does when its entity spawns: an empty
-     * graph first, which every other is measured against; then hand-written nodes; then member nodes.
+     * graph first, which every other is measured against; then a hand-written node; then member nodes.
      */
     private static Result[] measureLoads(GameTestHelper helper) {
-        String[] labels = {"empty", "multiply", "getObject", "twice", "bump", "setDrawSize", "setCounter"};
+        String[] labels = {"empty", "multiply", "findObject", "twice", "bump", "setDrawSize", "setCounter"};
         CompoundTag[] graphs = {
                 graph(0, model -> null),
                 graph(LOAD_NODES, model -> {
@@ -133,7 +134,7 @@ public final class ScriptMembersBenchGameTest {
                     return node;
                 }),
                 graph(LOAD_NODES, model -> {
-                    NodeModel node = GraphAuthoring.addNode(model, EsScriptNodes.GetObject.class, new Vector2f());
+                    NodeModel node = GraphAuthoring.addFunction(model, ESObject.class, "findObject", new Vector2f());
                     GraphAuthoring.setInputConstant(node, "path", "arm");
                     return node;
                 }),

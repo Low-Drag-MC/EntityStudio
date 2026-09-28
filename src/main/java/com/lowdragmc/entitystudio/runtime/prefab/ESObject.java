@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabBaker;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabLink;
@@ -771,6 +772,73 @@ public class ESObject implements ESTarget {
         return null;
     }
 
+    /**
+     * An object of the tree by path, from this one down — Unity's {@code Transform.Find}: {@code arm/hand/sword} walks
+     * the children by name, one segment a level, and pins one object down when a name is shared; a single name
+     * searches the whole subtree — this one first, then its children, depth first, so a grandchild counts — and takes
+     * the first match. Several matches are Find Objects' business.
+     *
+     * @param path the object's name as the Hierarchy shows it, or a path of names from here down: {@code brain/hand}
+     * @return the object; nothing when nothing matches — and a call given an empty target does nothing, so a missing
+     *         child fails quietly rather than acting on the wrong object
+     */
+    @Nullable
+    @ScriptCallable(name = "findObject", pure = true)
+    public ESObject findByPath(String path) {
+        if (path == null || path.isEmpty()) {
+            return null;
+        }
+        if (path.indexOf('/') < 0) {
+            return findByName(path);
+        }
+        ESObject at = this;
+        for (String segment : path.split("/")) {
+            if (segment.isEmpty()) {
+                continue;
+            }
+            ESObject next = null;
+            for (ESObject child : at.children) {
+                if (segment.equals(child.name)) {
+                    next = child;
+                    break;
+                }
+            }
+            if (next == null) {
+                return null;
+            }
+            at = next;
+        }
+        return at == this ? null : at;
+    }
+
+    /**
+     * Every object with that name, this one and those below it, in hierarchy order — for a name shared on purpose
+     * (every socket, every hitbox). Feed it to the list nodes, or to For Each.
+     *
+     * @param name the name; empty lists every object below this one
+     * @return the objects, depth first
+     */
+    @ScriptCallable(name = "findObjects", pure = true)
+    public List<ESObject> findAllByName(String name) {
+        List<ESObject> found = new ArrayList<>();
+        String wanted = name == null ? "" : name;
+        // this one counts when it has the name, as Find Object's search answers it first; an empty name lists below
+        if (!wanted.isEmpty() && wanted.equals(this.name)) {
+            found.add(this);
+        }
+        collectByName(wanted, found);
+        return found;
+    }
+
+    private void collectByName(String wanted, List<ESObject> out) {
+        for (ESObject child : children) {
+            if (wanted.isEmpty() || wanted.equals(child.name)) {
+                out.add(child);
+            }
+            child.collectByName(wanted, out);
+        }
+    }
+
     // ---- transform ----
 
     /**
@@ -973,6 +1041,59 @@ public class ESObject implements ESTarget {
             }
         }
         return null;
+    }
+
+    /**
+     * A component of a kind on this object — Unreal's {@code GetComponentByClass}. This object's own only: a component
+     * on a child is the child's. Get Component In Parent looks up, Get Components lists them all.
+     *
+     * @param type  the kind, as the Add Component menu lists it; empty for any kind, so Index counts every component
+     * @param index which one, when the object has several of the kind (a second script component) — 0 is the first in
+     *              the Inspector's order; past the last gives nothing
+     * @return the component, or nothing
+     */
+    @Nullable
+    @ScriptCallable(name = "getComponent", pure = true)
+    public ESComponent componentOfType(@ScriptPin(kind = "component_type") String type, int index) {
+        int seen = 0;
+        for (ESComponent candidate : components) {
+            if (ESComponents.isOfType(candidate, type) && seen++ == index) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Every component of a kind on this object, in the order they sit on it — Unreal's {@code GetComponentsByClass}.
+     *
+     * @param type the kind, as the Add Component menu lists it; empty for every component of the object
+     * @return the components
+     */
+    @ScriptCallable(name = "getComponents", pure = true)
+    public List<ESComponent> componentsOfType(@ScriptPin(kind = "component_type") String type) {
+        List<ESComponent> found = new ArrayList<>();
+        for (ESComponent candidate : components) {
+            if (ESComponents.isOfType(candidate, type)) {
+                found.add(candidate);
+            }
+        }
+        return found;
+    }
+
+    /**
+     * The nearest component of a kind on this object or an ancestor — Unity's {@code GetComponentInParent}: the
+     * other direction from Get Component, and the one that finds the character's mover from a bone. A nested prefab is
+     * no wall: from inside a sword nested in a hand, it finds the sword's own if it carries one, and the character's if
+     * it does not.
+     *
+     * @param type the kind, as the Add Component menu lists it; empty for any
+     * @return the component, or nothing
+     */
+    @Nullable
+    @ScriptCallable(name = "getComponentInParent", pure = true)
+    public ESComponent componentInParentOfType(@ScriptPin(kind = "component_type") String type) {
+        return getComponentInParent(ESComponent.class, candidate -> ESComponents.isOfType(candidate, type));
     }
 
     /**
