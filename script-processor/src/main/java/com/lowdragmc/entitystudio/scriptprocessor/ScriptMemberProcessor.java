@@ -23,7 +23,9 @@ import java.io.IOException;
 import java.io.Writer;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -55,6 +57,12 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
     /** Read for a property's kind when {@code @ScriptProperty} names none. */
     private static final String CONFIG_COLOR = "com.lowdragmc.lowdraglib2.configurator.annotation.ConfigColor";
     private static final String ASSET_REF = "com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef";
+    /** What a {@code defaultToSelf} parameter can be: the script's owner object, or the body it runs on. */
+    private static final List<String> SELVES = List.of("com.lowdragmc.entitystudio.runtime.prefab.ESObject",
+            "net.minecraft.world.entity.Entity");
+    /** The collections a wire's list can be handed over as — the runtime makes a list or a set, nothing else. */
+    private static final Set<String> TAKEN_COLLECTIONS = Set.of("java.lang.Iterable", "java.util.Collection",
+            "java.util.List", "java.util.Set");
 
     /** The node's own pins: a parameter by one of these names would collide with them. */
     static final Set<String> RESERVED = Set.of("trigger", "next", "target", "returnValue");
@@ -71,7 +79,7 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
 
     @Override
     public boolean process(Set<? extends TypeElement> annotations, RoundEnvironment round) {
-        Set<TypeElement> owners = new java.util.LinkedHashSet<>();
+        Set<TypeElement> owners = new LinkedHashSet<>();
         for (TypeElement annotation : annotations) {
             for (Element element : round.getElementsAnnotatedWith(annotation)) {
                 if (element.getEnclosingElement() instanceof TypeElement owner) {
@@ -187,9 +195,6 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             if (each) {
                 call.append("\n                .each()");
             }
-            if (bool(callable, "threadSafe")) {
-                call.append("\n                .threadSafe()");
-            }
             String side = enumName(callable, "side");
             if (!side.isEmpty() && !side.equals("BOTH")) {
                 call.append("\n                .side(").append(SIDE).append('.').append(side).append(")");
@@ -206,7 +211,7 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                     error(parameter, "a parameter cannot be called '" + pinName + "': that is one of the node's own "
                             + "pins (" + String.join(", ", RESERVED) + ") — rename it");
                 }
-                if (!checkType(parameter, type)) {
+                if (!checkType(parameter, type) || !checkTaken(parameter, type)) {
                     continue;
                 }
                 call.append("\n                .param(").append(literal(pinName)).append(", ")
@@ -223,17 +228,15 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                     appendIf(call, "paramName", string(pin, "name"));
                     appendIf(call, "paramKind", string(pin, "kind"));
                     appendIf(call, "paramDefault", string(pin, "defaultValue"));
-                    if (bool(pin, "advanced")) {
-                        call.append("\n                .paramAdvanced()");
-                    }
                     if (bool(pin, "defaultToSelf")) {
-                        if (type.getKind().isPrimitive()) {
-                            error(parameter, "defaultToSelf is for an object or an entity, not a " + type);
+                        if (!canBeSelf(type)) {
+                            error(parameter, "defaultToSelf is for a parameter the script's self can be — an object "
+                                    + "of the tree or an entity, or a type of theirs — not a " + type);
                         }
                         call.append("\n                .paramDefaultToSelf()");
                     }
                 }
-                arguments.add(argument(type, i));
+                arguments.add(argument("call", type, i));
             }
 
             TypeMirror returned = method.getReturnType();
@@ -254,12 +257,8 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
 
             String target = isStatic ? ownerName : "((" + ownerName + ") self)";
             String invocation = target + "." + method.getSimpleName() + "(" + String.join(", ", arguments) + ")";
-            call.append("\n                .invoker((self, args) -> ");
-            if (isVoid) {
-                call.append("{\n                    ").append(invocation).append(";\n                    return null;\n                });\n");
-            } else {
-                call.append(invocation).append(");\n");
-            }
+            call.append("\n                .invoker((self, call) -> ")
+                    .append(isVoid ? invocation : returning("call", returned, invocation)).append(");\n");
             body.append(call);
         }
 
@@ -308,7 +307,7 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             if (!propertyNames.add(name)) {
                 error(field, "two script properties on " + owner.getSimpleName() + " are called '" + name + "'");
             }
-            if (!checkType(field, type)) {
+            if (!checkType(field, type) || !readOnly && !checkTaken(field, type)) {
                 return;
             }
             if (getter.isEmpty() && isPrivate) {
@@ -350,15 +349,15 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             appendIf(declaration, "kind", kind);
             appendCommon(declaration, annotation, doc.body());
             String self = "((" + ownerName + ") self)";
-            declaration.append("\n                .getter(self -> ").append(self).append('.')
-                    .append(getter.isEmpty() ? field.getSimpleName() : getter + "()").append(")");
+            String read = self + "." + (getter.isEmpty() ? field.getSimpleName() : getter + "()");
+            declaration.append("\n                .getter((self, out) -> ").append(returning("out", type, read)).append(")");
             if (!readOnly) {
-                String value = "(" + boxed(type) + ") value";
+                String value = argument("in", type, 0);
                 if (!setter.isEmpty()) {
-                    declaration.append("\n                .setter((self, value) -> ").append(self).append('.')
+                    declaration.append("\n                .setter((self, in) -> ").append(self).append('.')
                             .append(setter).append('(').append(value).append("))");
                 } else {
-                    declaration.append("\n                .fieldSetter((self, value) -> ").append(self).append('.')
+                    declaration.append("\n                .fieldSetter((self, in) -> ").append(self).append('.')
                             .append(field.getSimpleName()).append(" = ").append(value).append(")");
                 }
             }
@@ -366,7 +365,11 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             body.append(declaration);
         }
 
-        /** A named getter or setter exists, is not private, and fits the field. */
+        /**
+         * A named getter or setter exists, fits the field, and can be called from beside the class — public, or
+         * declared in the class's own package: one inherited as protected from another package is the subclass's to
+         * call, not the table's.
+         */
         private void checkAccessor(VariableElement field, String name, TypeMirror type, boolean getter) {
             var types = processingEnv.getTypeUtils();
             for (ExecutableElement method : ElementFilter.methodsIn(
@@ -374,6 +377,13 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                 if (!method.getSimpleName().contentEquals(name) || method.getModifiers().contains(Modifier.PRIVATE)
                         || method.getModifiers().contains(Modifier.STATIC)) {
                     continue;
+                }
+                if (!method.getModifiers().contains(Modifier.PUBLIC)
+                        && !packageOf(method).equals(packageOf(owner))) {
+                    error(field, name + " is not public and is declared in another package ("
+                            + method.getEnclosingElement().getSimpleName() + "), so the generated table beside "
+                            + owner.getSimpleName() + " cannot call it — make it public, or name another");
+                    return;
                 }
                 if (getter && method.getParameters().isEmpty()
                         && types.isSameType(types.erasure(method.getReturnType()), types.erasure(type))) {
@@ -422,6 +432,49 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                 return false;
             }
             return true;
+        }
+
+        /**
+         * Whether a value a wire brings can be handed over as the type — what a parameter, or a property's setter,
+         * takes. A list arrives as a list or a set the runtime makes, so a collection is taken as one of the
+         * interfaces, never a class of its own: a {@code LinkedList} parameter would be a cast that fails at run time.
+         * What the runtime treats as a list is a {@code Collection} ({@code PinTypes}); an {@code Iterable} that is
+         * not one — a tag container — rides on a pin of its own.
+         */
+        private boolean checkTaken(Element where, TypeMirror type) {
+            if (!(type instanceof DeclaredType declared)) {
+                return true;
+            }
+            var types = processingEnv.getTypeUtils();
+            TypeElement collection = processingEnv.getElementUtils().getTypeElement("java.util.Collection");
+            String name = ((TypeElement) declared.asElement()).getQualifiedName().toString();
+            if (collection != null && types.isAssignable(types.erasure(type), types.erasure(collection.asType()))
+                    && !TAKEN_COLLECTIONS.contains(name)) {
+                error(where, "a script takes a collection as a List, Set, Collection or Iterable — a "
+                        + declared.asElement().getSimpleName() + " is not what a wire's list can be made into");
+                return false;
+            }
+            return true;
+        }
+
+        /** Whether the script's self — its owner object, or its body — can be a value of {@code type}. */
+        private boolean canBeSelf(TypeMirror type) {
+            if (type.getKind().isPrimitive()) {
+                return false;
+            }
+            var types = processingEnv.getTypeUtils();
+            boolean known = false;
+            for (String self : SELVES) {
+                TypeElement element = processingEnv.getElementUtils().getTypeElement(self);
+                if (element != null) {
+                    known = true;
+                    if (types.isAssignable(types.erasure(element.asType()), types.erasure(type))) {
+                        return true;
+                    }
+                }
+            }
+            // without either class on the classpath there is nothing to check against; the runtime says it then
+            return !known;
         }
 
         private boolean mentionsTypeVariable(TypeMirror type) {
@@ -526,7 +579,7 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                 }
                 yield wildcard.getSuperBound() != null ? "? super " + source(wildcard.getSuperBound()) : "?";
             }
-            default -> type.getKind().isPrimitive() ? type.getKind().name().toLowerCase(java.util.Locale.ROOT)
+            default -> type.getKind().isPrimitive() ? type.getKind().name().toLowerCase(Locale.ROOT)
                     : type.toString();
         };
     }
@@ -534,7 +587,7 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
     /** The type as a class literal writes it. */
     static String erasure(TypeMirror type) {
         if (type.getKind().isPrimitive()) {
-            return type.getKind().name().toLowerCase(java.util.Locale.ROOT);
+            return type.getKind().name().toLowerCase(Locale.ROOT);
         }
         if (type instanceof DeclaredType declared) {
             return ((TypeElement) declared.asElement()).getQualifiedName().toString();
@@ -556,39 +609,39 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                 WildcardType wildcard = (WildcardType) type;
                 yield wildcard.getExtendsBound() != null ? pretty(wildcard.getExtendsBound()) : "?";
             }
-            default -> type.getKind().isPrimitive() ? type.getKind().name().toLowerCase(java.util.Locale.ROOT)
+            default -> type.getKind().isPrimitive() ? type.getKind().name().toLowerCase(Locale.ROOT)
                     : type.toString();
         };
     }
 
-    /** What a setter's {@code Object} is cast to before it goes into a field or a parameter of this type. */
-    private static String boxed(TypeMirror type) {
-        return switch (type.getKind()) {
-            case BOOLEAN -> "java.lang.Boolean";
-            case BYTE -> "java.lang.Byte";
-            case SHORT -> "java.lang.Short";
-            case CHAR -> "java.lang.Character";
-            case INT -> "java.lang.Integer";
-            case LONG -> "java.lang.Long";
-            case FLOAT -> "java.lang.Float";
-            case DOUBLE -> "java.lang.Double";
-            default -> source(type);
+    /** Argument {@code index} of {@code call}, read as the parameter's type — a primitive through its own getter. */
+    private static String argument(String call, TypeMirror type, int index) {
+        String getter = switch (type.getKind()) {
+            case BOOLEAN -> "getBoolean";
+            case BYTE -> "getByte";
+            case SHORT -> "getShort";
+            case CHAR -> "getChar";
+            case INT -> "getInt";
+            case LONG -> "getLong";
+            case FLOAT -> "getFloat";
+            case DOUBLE -> "getDouble";
+            default -> null;
         };
+        return getter != null ? call + "." + getter + "(" + index + ")"
+                : "(" + source(type) + ") " + call + ".get(" + index + ")";
     }
 
-    /** Argument {@code index}, read as the parameter's type. */
-    private static String argument(TypeMirror type, int index) {
-        return switch (type.getKind()) {
-            case BOOLEAN -> "args.getBoolean(" + index + ")";
-            case BYTE -> "args.getByte(" + index + ")";
-            case SHORT -> "args.getShort(" + index + ")";
-            case CHAR -> "args.getChar(" + index + ")";
-            case INT -> "args.getInt(" + index + ")";
-            case LONG -> "args.getLong(" + index + ")";
-            case FLOAT -> "args.getFloat(" + index + ")";
-            case DOUBLE -> "args.getDouble(" + index + ")";
-            default -> "(" + source(type) + ") args.get(" + index + ")";
+    /** {@code value}, a value of {@code type}, handed to {@code call} as the result — a primitive through its own lane. */
+    private static String returning(String call, TypeMirror type, String value) {
+        String lane = switch (type.getKind()) {
+            case BOOLEAN -> "returnBoolean";
+            case BYTE, SHORT, INT -> "returnInt";
+            case LONG -> "returnLong";
+            case FLOAT -> "returnFloat";
+            case DOUBLE -> "returnDouble";
+            default -> "returnValue";
         };
+        return call + "." + lane + "(" + value + ")";
     }
 
     // ---- annotation values, by name ----

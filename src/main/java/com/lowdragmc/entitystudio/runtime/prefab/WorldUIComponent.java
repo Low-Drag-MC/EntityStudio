@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
@@ -410,11 +411,12 @@ public class WorldUIComponent extends ESComponent {
      * Maps the canvas onto another registered shape, by id — Unreal's {@code SetGeometryMode}. The same kind
      * keeps its settings, as choosing it again in the Inspector does.
      *
-     * @param mode {@code plane}, {@code cylinder}, {@code none}, or a mod's
+     * @param mode {@code plane}, {@code cylinder}, {@code none}, or a mod's — {@code plane} until set, as Unreal's
+     *             enum pin starts on its first entry
      * @return false for an id nothing registered, which changes nothing
      */
     @ScriptCallable
-    public boolean setGeometryMode(String mode) {
+    public boolean setGeometryMode(@ScriptPin(defaultValue = WorldUIGeometry.Plane.ID) String mode) {
         WorldUIGeometry made = WorldUIGeometries.create(mode == null ? "" : mode);
         if (made == null) {
             return false;
@@ -508,7 +510,7 @@ public class WorldUIComponent extends ESComponent {
     }
 
     /**
-     * <b>Shows an interface built elsewhere</b> in place of the one {@link #template()} names —
+     * <b>Shows an interface built elsewhere</b> in place of the one the component's reference names —
      * Unreal's {@code SetWidget}. The reference itself is left alone, as Unreal leaves
      * {@code WidgetClass}.
      *
@@ -534,7 +536,7 @@ public class WorldUIComponent extends ESComponent {
 
     /**
      * Whether the interface was drawn on the last frame — Unreal's {@code IsWidgetVisible}, for a
-     * world widget. The frustum, {@link #maxDrawDistance()} and the entity being tracked at all are
+     * world widget. The frustum, Max Draw Distance and the entity being tracked at all are
      * already in the answer, so a script can skip work nobody would see. Always false on a server.
      */
     @ScriptCallable(pure = true)
@@ -546,9 +548,8 @@ public class WorldUIComponent extends ESComponent {
     /**
      * The width of the canvas the interface is laid out at — Unreal's {@code GetCurrentDrawSize}.
      *
-     * <p>{@link #drawWidth()} unless {@link #drawAtDesiredSize()} has measured the interface at
-     * something else; and {@code drawWidth()} too while nothing has laid it out yet, which is also
-     * what Unreal answers before its first draw.
+     * <p>The Draw Width unless Draw At Desired Size has measured the interface at something else; and the
+     * Draw Width too while nothing has laid it out yet, which is also what Unreal answers before its first draw.
      */
     @ScriptCallable(name = "getCurrentDrawWidth", pure = true)
     public int currentDrawWidth() {
@@ -556,7 +557,7 @@ public class WorldUIComponent extends ESComponent {
         return size == null ? drawWidth : size[0];
     }
 
-    /** The height of the canvas the interface is laid out at — the other half of {@link #currentDrawWidth()}. */
+    /** The height of the canvas the interface is laid out at — the other half of Get Current Draw Width. */
     @ScriptCallable(name = "getCurrentDrawHeight", pure = true)
     public int currentDrawHeight() {
         int[] size = currentDrawSize();

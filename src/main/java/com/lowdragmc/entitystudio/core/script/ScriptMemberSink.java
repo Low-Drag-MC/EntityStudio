@@ -24,8 +24,6 @@ public interface ScriptMemberSink {
 
         Function each();
 
-        Function threadSafe();
-
         Function side(ScriptSide side);
 
         Function category(String category);
@@ -50,8 +48,6 @@ public interface ScriptMemberSink {
         Function paramKind(String kind);
 
         Function paramDefault(String value);
-
-        Function paramAdvanced();
 
         Function paramDefaultToSelf();
 

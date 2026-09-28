@@ -45,10 +45,13 @@ import java.util.List;
  * feeding the pin from a node whose name is the question, which is the only way an author can see
  * which way the answer came.
  *
- * <p>⚠️ Not cached, and each call is a subtree walk pruned by {@code hasComponentsInSubtree()}. It is
+ * <p>The script member nodes (doc 47) follow the same rules — {@code MemberTargets}' component rule is this search,
+ * and says what it could not find through the warnings below — and remember what they found, per node, keyed on
+ * the tree's structure epoch ({@code MemberTargets.TargetCache}), since the answer changes when a component is added.
+ *
+ * <p>⚠️ Here it is not cached, and each call is a subtree walk pruned by {@code hasComponentsInSubtree()}. It is
  * the cost of one pin read on one node execution, not of anything per bone; doc 24 §13.2 lists the
- * memo as an open performance item, and a memo here has to be keyed on the tree's structure epoch
- * because the answer changes when a component is added.
+ * memo as an open performance item for these nodes.
  */
 public final class ScriptTargets {
 
@@ -169,10 +172,7 @@ public final class ScriptTargets {
             return context == null ? null : context.owner();
         }
         if (arrived == null) {
-            // keyed on the owner too: two prefabs with the same unset reference each get told
-            String owner = ownerName(context);
-            ESRpc.warnOnce("target-null:" + what + ":" + owner,
-                    "{}'s target on '{}' is wired but nothing arrived on it — the call was dropped", what, owner);
+            warnNothingArrived(what, context);
         }
         return arrived;
     }
@@ -184,12 +184,35 @@ public final class ScriptTargets {
         }
         ESObject object = aimed.targetObject();
         if (object == null) {
-            // a component that is in nothing: reachable through a reference to one that was removed
-            ESRpc.warnOnce("target-orphan:" + what + ":" + ownerName(context),
-                    "{}'s target on '{}' is a component that is not on any object — the call was dropped",
-                    what, ownerName(context));
+            warnOrphan(what, context);
         }
         return object;
+    }
+
+    // ---- what is said when a target is not there: one sentence each, for these nodes and the member nodes ----
+
+    /** A target pin wired, and nothing arrived on it. Keyed on the owner too: two prefabs with the same unset reference each get told. */
+    public static void warnNothingArrived(String what, @Nullable ScriptContext context) {
+        String owner = ownerName(context);
+        ESRpc.warnOnce("target-null:" + what + ":" + owner,
+                "{}'s target on '{}' is wired but nothing arrived on it — the call was dropped", what, owner);
+    }
+
+    /** A component that is in nothing: reachable through a reference to one that was removed. */
+    public static void warnOrphan(String what, @Nullable ScriptContext context) {
+        String owner = ownerName(context);
+        ESRpc.warnOnce("target-orphan:" + what + ":" + owner,
+                "{}'s target on '{}' is a component that is not on any object — the call was dropped", what, owner);
+    }
+
+    /**
+     * No component of the kind at or below the object aimed at. ⚠️ The message names all three things, because every
+     * pair of them is a different mistake: the wrong node, the wrong object, or a prefab that is missing a component.
+     */
+    public static void warnNoComponent(String what, Class<?> needed, ESObject object) {
+        ESRpc.warnOnce("target-no-component:" + what + ":" + needed.getSimpleName() + ":" + object.name(),
+                "{} was aimed at '{}', which has no {} at or below it — the call was dropped",
+                what, object.name(), needed.getSimpleName());
     }
 
     @Nullable
@@ -208,11 +231,7 @@ public final class ScriptTargets {
         }
         T found = object.getComponentInChildren(needed);
         if (found == null) {
-            // ⚠️ The message names all three things, because every pair of them is a different
-            // mistake: the wrong node, the wrong object, or a prefab that is missing a component.
-            ESRpc.warnOnce("target-no-component:" + what + ":" + needed.getSimpleName() + ":" + object.name(),
-                    "{} was aimed at '{}', which has no {} at or below it — the call was dropped",
-                    what, object.name(), needed.getSimpleName());
+            warnNoComponent(what, needed, object);
         }
         return found;
     }
@@ -235,14 +254,13 @@ public final class ScriptTargets {
             // ⚠️ Said for the plural too. "None of them" is the same authoring mistake as "not the
             // one", and a morph weight set on a prefab with no renderer under it used to be the one
             // failure in this family with neither a warning nor an output to read.
-            ESRpc.warnOnce("target-no-component:" + what + ":" + needed.getSimpleName() + ":" + object.name(),
-                    "{} was aimed at '{}', which has no {} at or below it — the call was dropped",
-                    what, object.name(), needed.getSimpleName());
+            warnNoComponent(what, needed, object);
         }
         return into;
     }
 
-    private static String ownerName(@Nullable ScriptContext context) {
+    /** The script's owner object by name, for a warning; {@code ?} off a tree. */
+    public static String ownerName(@Nullable ScriptContext context) {
         return context == null || context.owner() == null ? "?" : context.owner().name();
     }
 

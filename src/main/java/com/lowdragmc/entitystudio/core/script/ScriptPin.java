@@ -27,11 +27,12 @@ public @interface ScriptPin {
      */
     String kind() default "";
 
-    /** The pin's value until something is typed or wired, as text: {@code "1"}, {@code "true"}, an enum constant's name. */
+    /**
+     * The pin's value until something is typed or wired, as text — Unreal's C++ default argument: {@code "1"},
+     * {@code "true"}, {@code "0xFFFF0000"} for an ARGB colour, {@code "1, 1, 1"} for a vector, an enum constant's or a
+     * tag's name.
+     */
     String defaultValue() default "";
-
-    /** Folded away under the node's arrow until asked for — Unreal's {@code AdvancedDisplay}. */
-    boolean advanced() default false;
 
     /**
      * Left unwired, the script's own object — Unreal's {@code DefaultToSelf}. For a parameter that takes

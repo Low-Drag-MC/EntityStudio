@@ -163,15 +163,20 @@ class ScriptMemberProcessorTest {
         assertTrue(table.contains(".returnDoc(\"what it was before\")"), table);
         assertTrue(table.contains(".doc(\"Switches it " + "\\" + "u2014 on or not.\\n\\nA second paragraph.\")"),
                 "the javadoc as text, markup out, paragraphs kept, non-ASCII escaped:\n" + table);
-        assertTrue(table.contains(".invoker((self, args) -> ((demo.Lamp) self).light(args.getBoolean(0)))"), table);
+        assertTrue(table.contains(".invoker((self, call) -> call.returnBoolean(((demo.Lamp) self).light(call.getBoolean(0))))"),
+                "a primitive goes in and comes back through its own lane, never boxed:\n" + table);
+        assertTrue(table.contains(".invoker((self, call) -> call.returnValue(((demo.Lamp) self).colours()))"), table);
         assertTrue(table.contains(".returnGeneric(\"List<String>\")"), "a generic result says its arguments:\n" + table);
-        assertTrue(table.contains(".getter(self -> ((demo.Lamp) self).name())"), table);
-        assertTrue(table.contains(".setter((self, value) -> ((demo.Lamp) self).rename((java.lang.String) value))"),
+        assertTrue(table.contains(".getter((self, out) -> out.returnValue(((demo.Lamp) self).name()))"), table);
+        assertTrue(table.contains(".setter((self, in) -> ((demo.Lamp) self).rename((java.lang.String) in.get(0)))"),
                 table);
-        assertTrue(table.contains(".fieldSetter((self, value) -> ((demo.Lamp) self).brightness = (java.lang.Float) value)"),
+        assertTrue(table.contains(".getter((self, out) -> out.returnFloat(((demo.Lamp) self).brightness))"), table);
+        assertTrue(table.contains(".fieldSetter((self, in) -> ((demo.Lamp) self).brightness = in.getFloat(0))"),
                 "a public field with no setter is written straight in:\n" + table);
-        assertNotNull(compiled.generated().get("demo/Lamp_Bulb_ScriptMembers.java"),
-                "a nested class's table is named by its binary name, $ as _");
+        String bulb = compiled.generated().get("demo/Lamp_Bulb_ScriptMembers.java");
+        assertNotNull(bulb, "a nested class's table is named by its binary name, $ as _");
+        assertTrue(bulb.contains(".invoker((self, call) -> ((demo.Lamp.Bulb) self).fit())"),
+                "a void call hands nothing back:\n" + bulb);
     }
 
     // ---- what it refuses ----
@@ -190,7 +195,13 @@ class ScriptMemberProcessorTest {
                 Arguments.of("@ScriptCallable public void a() throws java.io.IOException {}", "checked exception"),
                 Arguments.of("@ScriptCallable @ScriptPin(name = \"x\") public void a() {}", "describes its return value"),
                 Arguments.of("@ScriptCallable public void a(@ScriptPin(defaultToSelf = true) int x) {}",
-                        "defaultToSelf is for an object"),
+                        "defaultToSelf is for a parameter the script's self can be"),
+                Arguments.of("@ScriptCallable public void a(@ScriptPin(defaultToSelf = true) String x) {}",
+                        "defaultToSelf is for a parameter the script's self can be"),
+                Arguments.of("@ScriptCallable public void a(java.util.LinkedList<String> xs) {}",
+                        "is not what a wire's list can be made into"),
+                Arguments.of("@ScriptProperty(getter = \"clone\", readOnly = true) public Object x;",
+                        "clone is not public and is declared in another package"),
                 Arguments.of("@ScriptProperty private int x;", "read through its getter"),
                 Arguments.of("@ScriptProperty public final int x = 1;", "needs @ScriptProperty(setter"),
                 Arguments.of("@ScriptProperty public static int x;", "not a static one"),

@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.fx;
 
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
 
 /**
  * <b>One playing FX, as both sides may speak of it.</b>
@@ -35,18 +36,18 @@ public interface FxHandle {
 
     /**
      * How fast it plays: 1 normal, 0.5 half speed, 0 frozen. Scales both the particles and the FX's
-     * own timeline ({@code FXRuntime.setRate}); above 1 it costs the extra simulated time and
-     * nothing else.
+     * own timeline; above 1 it costs the extra simulated time and nothing else.
      *
-     * <p>Write-only, deliberately: nothing asks a handle how fast it is going — a notify knows what
-     * it asked for and a script has its own number — so a getter here would be an interface method
-     * with no caller and two test doubles to implement. What the FX <b>actually</b> holds is a
-     * different question, and {@code PhotonFxInstance.appliedRate} is where a test asks it.
-     *
-     * @param rate 1 normal, 0.5 half speed, 0 frozen
+     * @param rate 1 normal, 0.5 half speed, 0 frozen — 1 until set, as Niagara's {@code SetCustomTimeDilation}
+     *             starts
+     * @implNote {@code FXRuntime.setRate}. The pin's 1 is Unreal's C++ default ({@code NiagaraComponent.h:335}).
+     * Write-only, deliberately: nothing asks a handle how fast it is going — a notify knows what it asked for and a
+     * script has its own number — so a getter here would be an interface method with no caller and two test doubles
+     * to implement. What the FX <b>actually</b> holds is a different question, and
+     * {@code PhotonFxInstance.appliedRate} is where a test asks it.
      */
     @ScriptCallable(name = "setFXPlayRate")
-    void setPlayRate(float rate);
+    void setPlayRate(@ScriptPin(defaultValue = "1") float rate);
 
     /**
      * Overrides one of the FX's runtime slots: {@code object} is an object's name in the FX editor,
@@ -56,8 +57,8 @@ public interface FxHandle {
     boolean set(String object, String path, Object value);
 
     /**
-     * Writes a number into one of the FX's runtime slots — Unreal's {@code Set Float Parameter}: {@link #set} for
-     * the one value type a script types in most.
+     * Writes a number into one of the FX's runtime slots — Unreal's {@code Set Float Parameter}; false when there is
+     * no such object or slot.
      *
      * @param object an object's name in the FX editor
      * @param path   the slot's key, the dotted one the FX timeline uses ({@code physics.friction})

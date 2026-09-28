@@ -308,7 +308,6 @@ public class EsScriptGraph extends BlueprintGraph {
             "declare the call's parameters on its entry and wire them one per pin — an rpc no longer "
                     + "carries an untyped compound";
 
-    // the FX player's old `component` pin is carried over to `target` by the player's member redirect
     private static final List<RetiredPin> RETIRED = List.of(
             new RetiredPin(NODES + "CallServerRpc", "args", RPC_ADVICE),
             new RetiredPin(NODES + "CallClientRpc", "args", RPC_ADVICE),

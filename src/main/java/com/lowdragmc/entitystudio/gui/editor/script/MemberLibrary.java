@@ -82,7 +82,11 @@ final class MemberLibrary {
         return out;
     }
 
-    /** The folder for {@code category} — {@code a/b} is a folder in a folder — made when the tree has none yet. */
+    /**
+     * The folder for {@code category} — {@code a/b} is a folder in a folder — made when the tree has none yet.
+     * ⚠️ Found by the path LDLib2 gives the hand-written nodes' folders ({@code ItemLibrary.getNodeGroupPath}, which
+     * is private): the two must stay the same, or a member lands in a second folder of the same name.
+     */
     private static TreeNode<ItemLibraryItem, Void> folder(TreeNode<ItemLibraryItem, Void> root, String category) {
         TreeNode<ItemLibraryItem, Void> at = root;
         StringBuilder path = new StringBuilder();

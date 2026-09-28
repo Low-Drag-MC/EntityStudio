@@ -17,6 +17,7 @@ import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
@@ -70,18 +71,22 @@ public final class PinTypes {
         registerKind("color", PinTypes::color);
         registerKind("asset", PinTypes::asset);
 
-        register(GameplayTag.class, new PinType(EsTagTypeHandles.TAG, GameplayTag.class,
-                value -> value instanceof GameplayTag tag ? tag : tagOf(value.toString()), Object::toString));
-        register(GameplayTagContainer.class, new PinType(EsTagTypeHandles.TAG_CONTAINER, GameplayTagContainer.class,
+        // ⚠️ onto the wire as each one's own text — write(), which its parse reads back — and not toString(): a
+        // container's is "[a, b]" for a log, and parsed it loses its first and last tag
+        register(GameplayTag.class, new PinType(EsTagTypeHandles.TAG,
+                value -> value instanceof GameplayTag tag ? tag : tagOf(value.toString()),
+                value -> ((GameplayTag) value).name()));
+        register(GameplayTagContainer.class, new PinType(EsTagTypeHandles.TAG_CONTAINER,
                 value -> value instanceof GameplayTagContainer container ? container
-                        : GameplayTagContainer.parse(value.toString()), Object::toString));
-        register(GameplayTagQuery.class, new PinType(EsTagTypeHandles.TAG_QUERY, GameplayTagQuery.class,
+                        : GameplayTagContainer.parse(value.toString()),
+                value -> ((GameplayTagContainer) value).write()));
+        register(GameplayTagQuery.class, new PinType(EsTagTypeHandles.TAG_QUERY,
                 value -> value instanceof GameplayTagQuery query ? query : GameplayTagQuery.tryParse(value.toString()),
-                Object::toString));
+                value -> ((GameplayTagQuery) value).write()));
         register(ESObject.class, objectPin(ESObject.class));
         register(ESComponent.class, identity(EsScriptTypeHandles.COMPONENT, ESComponent.class));
         register(ESTarget.class, identity(EsScriptTypeHandles.TARGET, ESTarget.class));
-        register(Object.class, new PinType(TypeHandles.UNKNOWN, Object.class, value -> value, value -> value));
+        register(Object.class, new PinType(TypeHandles.UNKNOWN, value -> value, value -> value));
     }
 
     private PinTypes() {
@@ -130,7 +135,7 @@ public final class PinTypes {
         }
         return COMPONENT_HANDLES.computeIfAbsent(type, key -> {
             TypeHandle handle = TypeHandleHelpers.fromType(key);
-            TypeHandleHelpers.setCustomColor(handle, 0xFF8FD18F);
+            TypeHandleHelpers.setCustomColor(handle, EsScriptTypeHandles.COMPONENT_COLOR);
             return handle;
         });
     }
@@ -139,7 +144,7 @@ public final class PinTypes {
         Class<?> boxed = box(type);
         PinType exact = EXACT.get(boxed);
         if (exact != null) {
-            return type.isPrimitive() ? new PinType(exact.handle(), type, exact.toJava(), exact.toPin()) : exact;
+            return exact;
         }
         if (type.isArray()) {
             throw new IllegalArgumentException("arrays are not pins — take or return a List");
@@ -149,30 +154,27 @@ public final class PinTypes {
                     + "purpose, InfoContextNode) — take or return a Vector3f");
         }
         if (Collection.class.isAssignableFrom(type) || type == Iterable.class) {
-            return new PinType(KGTypeHandles.LIST, type, value -> collectionFor(type, value),
+            return new PinType(KGTypeHandles.LIST, value -> collectionFor(type, value),
                     value -> value instanceof Iterable<?> items ? listOf(items) : value);
-        }
-        if (ESComponent.class.isAssignableFrom(type)) {
-            return new PinType(componentHandle(type), type, value -> componentOf(type, value), value -> value);
         }
         if (ESObject.class.isAssignableFrom(type)) {
             return objectPin(type);
         }
+        // what the editor lets a wire bring (MemberTargets.acceptsTreeReference) is what is converted: an object, or
+        // a component of any kind, means the first of this kind at or below it — a component class, or an interface
+        // one registers a component rule for (an FX player)
+        if (ESComponent.class.isAssignableFrom(type) || MemberTargets.ruleFor(type).takesTreeReferences()) {
+            return new PinType(componentHandle(type), value -> componentOf(type, value), value -> value);
+        }
         if (type.isEnum()) {
-            TypeHandle handle = KGTypeHandles.handleFor(type);
-            if (handle.getDefaultValue() == null && type.getEnumConstants().length > 0) {
-                // ⚠️ an enum pin with no default shows its first choice and hands over null — KilaGraph's
-                // own note on DIRECTION; so the first choice is what it hands over
-                Object first = type.getEnumConstants()[0];
-                TypeHandleHelpers.setCustomDefaultValue(handle, () -> first);
-            }
-            return new PinType(handle, type, value -> enumOf(type, value), value -> value);
+            return new PinType(KGTypeHandles.handleFor(type), value -> enumOf(type, value), value -> value);
         }
         if (isVector(type)) {
-            return new PinType(KGTypeHandles.handleFor(type), type, value -> vectorOf(type, value), value -> value);
+            return new PinType(KGTypeHandles.handleFor(type), value -> vectorOf(type, value), value -> value);
         }
         TypeHandle handle = KGTypeHandles.handleFor(boxed);
-        return new PinType(handle, type, value -> EvalContext.coerce(value, boxed), value -> value);
+        // a primitive with nothing to convert rides the graph's unboxed lanes both ways
+        return new PinType(handle, value -> EvalContext.coerce(value, boxed), value -> value, type.isPrimitive());
     }
 
     // ---- the built-in kinds ----
@@ -182,7 +184,7 @@ public final class PinTypes {
         if (type != int.class && type != Integer.class) {
             throw new IllegalArgumentException("a colour is an ARGB int, not a " + type.getSimpleName());
         }
-        return new PinType(KGTypeHandles.VEC4, type, PinTypes::argb, value -> {
+        return new PinType(KGTypeHandles.VEC4, PinTypes::argb, value -> {
             int argb = ((Number) value).intValue();
             return new Vector4f((argb >> 16 & 0xFF) / 255f, (argb >> 8 & 0xFF) / 255f, (argb & 0xFF) / 255f,
                     (argb >>> 24) / 255f);
@@ -208,7 +210,7 @@ public final class PinTypes {
             throw new IllegalArgumentException("an asset reference is a String or an AssetRef, not a "
                     + type.getSimpleName());
         }
-        return new PinType(EsAssetTypeHandles.of(kind), type,
+        return new PinType(EsAssetTypeHandles.of(kind),
                 value -> type == AssetRef.class ? (value instanceof AssetRef ref ? ref : AssetRef.of(value.toString()))
                         : value.toString(),
                 Object::toString);
@@ -217,12 +219,12 @@ public final class PinTypes {
     // ---- conversions ----
 
     private static PinType identity(TypeHandle handle, Class<?> type) {
-        return new PinType(handle, type, value -> type.isInstance(value) ? value : null, value -> value);
+        return new PinType(handle, value -> type.isInstance(value) ? value : null, value -> value);
     }
 
     /** An object parameter: a component of the tree wired in means the object it sits on, as an object target's does. */
     private static PinType objectPin(Class<?> type) {
-        return new PinType(EsScriptTypeHandles.OBJECT, type, value -> {
+        return new PinType(EsScriptTypeHandles.OBJECT, value -> {
             Object object = value instanceof ESTarget target ? target.targetObject() : value;
             return type.isInstance(object) ? object : null;
         }, value -> value);
@@ -283,9 +285,28 @@ public final class PinTypes {
         return type == Vector2f.class || type == Vector3f.class || type == Vector4f.class || type == Quaternionf.class;
     }
 
+    /** {@code "1, 2, 3"} or {@code "(1,2,3)"} as four channels, the missing ones as a narrower vector's; null for anything else. */
+    @Nullable
+    private static float[] components(String text) {
+        String[] parts = text.replace("(", "").replace(")", "").split(",");
+        if (parts.length < 2 || parts.length > 4) {
+            return null;
+        }
+        float[] c = {0f, 0f, 0f, 1f};
+        try {
+            for (int i = 0; i < parts.length; i++) {
+                c[i] = Float.parseFloat(parts[i].strip());
+            }
+        } catch (NumberFormatException e) {
+            return null;
+        }
+        return c;
+    }
+
     /**
      * Any vector as the width the member takes — a wire between widths is allowed ({@code KGGraphModel}), so
      * the conversion has to be too: a narrower one is zero-filled, a wider one cut, alpha and w default to 1.
+     * Text is read as its numbers, {@code "1, 1, 1"} — a {@code @ScriptPin(defaultValue)}.
      */
     private static Object vectorOf(Class<?> type, Object value) {
         if (type.isInstance(value)) {
@@ -296,6 +317,7 @@ public final class PinTypes {
             case Vector3f v -> new float[]{v.x, v.y, v.z, 1f};
             case Vector4f v -> new float[]{v.x, v.y, v.z, v.w};
             case Quaternionf q -> new float[]{q.x, q.y, q.z, q.w};
+            case String text -> components(text);
             default -> null;
         };
         if (c == null) {
@@ -320,32 +342,71 @@ public final class PinTypes {
         return (Class<?>) TypeHandleHelpers.convertType(type);
     }
 
-    /** What an argument nobody gave is, for a primitive parameter; null for anything else. */
+    /**
+     * A type's zero — what an argument nobody gave is, and what a call that was not made hands back: Unreal's zeroed
+     * parameters and outputs. A primitive's zero, an empty string, an enum's first entry, an empty list or set, a
+     * vector of zeros; null for any other object. Made once per type — but a vector, which a graph may change in
+     * place, is made each time.
+     */
+    @Nullable
     static Object zero(Class<?> type) {
-        if (type == boolean.class) {
-            return false;
+        if (!type.isPrimitive()) {
+            return isVector(type) ? zeroVector(type) : ZEROS.get(type);
         }
-        if (type == char.class) {
-            return '\0';
+        if (type == boolean.class) {
+            return Boolean.FALSE;
         }
         if (type == float.class) {
-            return 0f;
+            return ZERO_FLOAT;
         }
         if (type == double.class) {
-            return 0d;
+            return ZERO_DOUBLE;
         }
         if (type == long.class) {
-            return 0L;
+            return ZERO_LONG;
         }
         if (type == int.class) {
-            return 0;
+            return ZERO_INT;
         }
         if (type == short.class) {
-            return (short) 0;
+            return ZERO_SHORT;
         }
-        if (type == byte.class) {
-            return (byte) 0;
+        return type == byte.class ? ZERO_BYTE : ZERO_CHAR;
+    }
+
+    private static final Object ZERO_FLOAT = 0f;
+    private static final Object ZERO_DOUBLE = 0d;
+    private static final Object ZERO_LONG = 0L;
+    private static final Object ZERO_INT = 0;
+    private static final Object ZERO_SHORT = (short) 0;
+    private static final Object ZERO_BYTE = (byte) 0;
+    private static final Object ZERO_CHAR = '\0';
+
+    private static final ClassValue<Object> ZEROS = new ClassValue<>() {
+        @Override
+        @Nullable
+        protected Object computeValue(Class<?> type) {
+            if (type == String.class) {
+                return "";
+            }
+            if (type.isEnum()) {
+                Object[] constants = type.getEnumConstants();
+                return constants.length == 0 ? null : constants[0];
+            }
+            if (type == Set.class) {
+                return Set.of();
+            }
+            return type == List.class || type == Collection.class || type == Iterable.class ? List.of() : null;
         }
-        return null;
+    };
+
+    private static Object zeroVector(Class<?> type) {
+        if (type == Vector2f.class) {
+            return new Vector2f();
+        }
+        if (type == Vector3f.class) {
+            return new Vector3f();
+        }
+        return type == Vector4f.class ? new Vector4f() : new Quaternionf();
     }
 }

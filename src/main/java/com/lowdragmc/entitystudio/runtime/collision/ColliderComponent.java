@@ -94,7 +94,12 @@ import java.util.function.Supplier;
  * <h2>From a script</h2>
  *
  * <p>Every {@code @ScriptCallable} below is a node (doc 47), named as Unreal's primitive-component function
- * it is — the script name is also what a saved graph stores, so it does not follow a Java rename.
+ * it is. The script name is what a saved graph stores: where it is pinned with {@code name}, a Java rename leaves
+ * the node alone; where it is the Java name, a rename renames the node — keep the old one in {@code formerNames}.
+ *
+ * <p>⚠️ A member's javadoc is what a script author reads (doc 47): it names other members by their node titles, and
+ * keeps what only a Java reader needs — sources, design-doc sections — under {@code @implNote}, which the build
+ * leaves out.
  */
 @ScriptClass(category = "es_collision")
 public class ColliderComponent extends ESComponent {
@@ -376,13 +381,14 @@ public class ColliderComponent extends ESComponent {
 
     /**
      * Puts this volume on a profile — Unreal's {@code SetCollisionProfileName}: its switch, type and
-     * table become the profile's, and the switch is written like {@link #setCollisionEnabled}'s, so it
+     * table become the profile's, and the switch is written like Set Collision Enabled's, so it
      * wins over an open lease. A profile nothing registered changes no value and makes the volume
-     * Custom, as there ({@code LoadProfileData} → {@code InvalidateCollisionProfileName},
-     * {@code BodyInstance.cpp:4508–4512}) — kept as a name, it would read back as a preset that applied
-     * nothing. A blank name is no profile at all, and changes nothing.
+     * Custom, as there — kept as a name, it would read back as a preset that applied nothing. A blank
+     * name is no profile at all, and changes nothing.
      *
      * @param profile the profile's id, {@code hurt_box} say
+     * @implNote Unreal's unregistered profile: {@code LoadProfileData} → {@code InvalidateCollisionProfileName},
+     * {@code BodyInstance.cpp:4508–4512}.
      */
     @ScriptCallable(name = "setCollisionProfileName")
     public void setProfile(String profile) {
@@ -534,7 +540,7 @@ public class ColliderComponent extends ESComponent {
 
     /**
      * <b>Whether this volume is on right now</b>: open leases turn it on unless somebody wrote the
-     * switch while they were open; otherwise it is the switch. See {@link #lease()}.
+     * switch while they were open; otherwise it is the switch. See Borrow Collision.
      */
     @ScriptCallable(pure = true)
     public boolean isCollisionEnabled() {
@@ -544,7 +550,7 @@ public class ColliderComponent extends ESComponent {
     /**
      * Turns this volume on or off — Unreal's {@code SetCollisionEnabled}. At runtime this is the
      * switch, and it wins over any open lease from now on. A change makes the volume Custom, as in
-     * Unreal; borrowing ({@link #lease()}) does not, because it writes nothing.
+     * Unreal; borrowing (Borrow Collision) does not, because it writes nothing.
      *
      * <p>⚠️ Off is immediate — out of the world, every overlap ended — because an attack already
      * sweeping this tick must not still find it. On waits for the next placement, which is the only
@@ -575,12 +581,13 @@ public class ColliderComponent extends ESComponent {
     }
 
     /**
-     * <b>Borrows the switch</b> (doc 41 §4.3): while any lease is open the volume is on; the last one
+     * <b>Borrows the switch</b>: while any lease is open the volume is on; the last one
      * closed leaves the switch as it was — or as somebody wrote it meanwhile. What an attack window
      * does to the blades it swings, so two windows swinging one blade cannot switch each other off.
      * Keep the lease and return it: a lease never returned is a volume left on.
      *
      * @return what {@code Return Collision} takes
+     * @implNote doc 41 §4.3.
      */
     @ScriptCallable(name = "borrowCollision")
     public CollisionLease lease() {
@@ -725,7 +732,7 @@ public class ColliderComponent extends ESComponent {
      * the component's overlaps. A pair already open with it ends. Not saved: who to ignore is a
      * decision of the running game, as it is there.
      *
-     * <p>⚠️ Two differences from Unreal, both on purpose (doc 41 §16.1): the pair ends now, where Unreal
+     * <p>⚠️ Two differences from Unreal, both on purpose: the pair ends now, where Unreal
      * leaves it until this component next updates its overlaps; and a pair is refused when <i>either</i> side
      * ignores the other, where Unreal asks only the side updating — so there a pair one side ignores ends on
      * that side's update and begins again on the other's.
@@ -735,6 +742,7 @@ public class ColliderComponent extends ESComponent {
      *
      * @param actor        the body to leave out, or see again
      * @param shouldIgnore false takes it back
+     * @implNote The two differences: doc 41 §16.1.
      */
     @ScriptCallable(name = "ignoreActorWhenMoving")
     public void ignoreWhenOverlapping(Entity actor, @ScriptPin(defaultValue = "true") boolean shouldIgnore) {
@@ -756,7 +764,7 @@ public class ColliderComponent extends ESComponent {
         }
     }
 
-    /** The entities {@link #ignoreWhenOverlapping} leaves out — Unreal's {@code GetMoveIgnoreActors}. */
+    /** The entities Ignore Actor When Moving leaves out — Unreal's {@code GetMoveIgnoreActors}. */
     @ScriptCallable(name = "getMoveIgnoreActors", pure = true)
     public List<Entity> ignoredWhenOverlapping() {
         pruneIgnored();
@@ -771,7 +779,7 @@ public class ColliderComponent extends ESComponent {
 
     /**
      * <b>Leaves one other volume out of this volume's own queries</b> — Unreal's {@code IgnoreComponentWhenMoving}:
-     * as {@link #ignoreWhenOverlapping}, for one part of a body rather than all of it. A pair already open
+     * as Ignore Actor When Moving, for one part of a body rather than all of it. A pair already open
      * with it ends. Not saved. Should Ignore starts ticked on a script node, as Ignore Actor When Moving's does.
      *
      * @param component    the volume to leave out, or see again — an overlap's Other Comp, a Get ESComponent
@@ -798,7 +806,7 @@ public class ColliderComponent extends ESComponent {
         }
     }
 
-    /** The volumes {@link #ignoreVolumeWhenOverlapping} leaves out — Unreal's {@code GetMoveIgnoreComponents}. */
+    /** The volumes Ignore Component When Moving leaves out — Unreal's {@code GetMoveIgnoreComponents}. */
     @ScriptCallable(name = "getMoveIgnoreComponents", pure = true)
     public List<ColliderComponent> ignoredVolumesWhenOverlapping() {
         pruneIgnored();

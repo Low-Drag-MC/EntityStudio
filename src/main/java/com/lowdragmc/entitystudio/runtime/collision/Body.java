@@ -78,7 +78,7 @@ public final class Body {
 
     /**
      * Whether the entity takes part in collision — Unreal's {@code GetActorEnableCollision}. Its own switch,
-     * which {@link #setCollisionEnabled} writes.
+     * which Set Actor Enable Collision writes.
      */
     @ScriptCallable(name = "getActorEnableCollision", pure = true)
     public boolean isCollisionEnabled() {
@@ -113,8 +113,10 @@ public final class Body {
      * the pairs it is in end on the spot, as a volume's own switch ends its pairs. Its own volumes keep
      * their own switches.
      *
-     * <p>⚠️ Unreal ends them at each side's next overlap update instead ({@code PrimitiveComponent.cpp:
-     * 4667–4680}); ours are ended at once for the same reason {@link #setCollisionEnabled} ends them.
+     * <p>⚠️ Unreal ends them at each side's next overlap update instead; ours are ended at once for the same
+     * reason Set Actor Enable Collision ends them.
+     *
+     * @implNote Unreal's: {@code PrimitiveComponent.cpp:4667–4680}.
      */
     @ScriptCallable(name = "getBodyGenerateOverlapEvents", pure = true)
     public boolean isGeneratingOverlapEvents() {
@@ -161,7 +163,7 @@ public final class Body {
     }
 
     /**
-     * The entities this one overlaps, as its {@link #onBeginOverlap} listeners were told — Unreal's
+     * The entities this one overlaps, as its begin-overlap events told — Unreal's
      * {@code AActor::GetOverlappingActors}. Never itself.
      */
     @ScriptCallable(name = "getOverlappingActors", pure = true)

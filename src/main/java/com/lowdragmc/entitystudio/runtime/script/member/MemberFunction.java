@@ -13,16 +13,21 @@ import java.util.List;
  */
 public record MemberFunction(Class<?> owner, String name, String category, List<String> keywords,
                              List<String> formerNames, String doc,
-                             boolean isStatic, boolean pure, boolean each, boolean threadSafe, ScriptSide side,
+                             boolean isStatic, boolean pure, boolean each, ScriptSide side,
                              List<MemberParam> params, @Nullable MemberResult result,
                              ScriptInvoker invoker) implements Member {
 
-    /** One parameter, in order. */
+    /**
+     * One parameter, in order.
+     *
+     * @param generic its type as written when that says more than the class — {@code List<Entity>} — for the
+     *                description, since a list pin's own type does not say what is in it; else empty
+     */
     public record MemberParam(String name, Class<?> type, String generic, String doc, String label, PinType pin,
-                              String defaultValue, boolean advanced, boolean defaultToSelf) {
+                              String defaultValue, boolean defaultToSelf) {
     }
 
-    /** What it returns. */
+    /** What it returns; {@code generic} as a parameter's. */
     public record MemberResult(Class<?> type, String generic, String doc, String label, PinType pin) {
     }
 }

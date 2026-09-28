@@ -10,22 +10,35 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
 /**
  * <b>What a member's node says</b>, all of it read off the member: the title is its name in words, a pin's
  * label its parameter's name, the description its javadoc — Unreal's display name and tooltip, which UHT
- * reads off the header the same way ({@code FName::NameToDisplayString}; {@code UhtFunction.cpp:1226} for
+ * reads off the header the same way ({@code FName::NameToDisplayString}; {@code Types/UhtFunction.cs:1226} for
  * a parameter's {@code @param}).
  *
- * <p>Any of it can be overridden in a language file, which is also how it is translated: the title under
- * {@code es.member.<owner>.<name>}, the summary under {@code ….tooltip}.
+ * <p>The title and the hover can be overridden in a language file, which is also how they are translated: the
+ * title under {@code es.member.<owner>.<name>}, the hover under {@code ….tooltip}. The description and the pins'
+ * text are the javadoc's own.
  */
 public final class MemberDocs {
 
     private MemberDocs() {
     }
 
-    /** {@code setCollisionEnabled} → {@code Set Collision Enabled}; {@code setFXRate} → {@code Set FX Rate}. */
+    /**
+     * {@code setCollisionEnabled} → {@code Set Collision Enabled}; {@code setFXRate} → {@code Set FX Rate}. Once per
+     * name: every member node asks when it is defined, which is every graph a spawning entity loads.
+     */
     public static String words(String name) {
+        return WORDS.computeIfAbsent(name, MemberDocs::split);
+    }
+
+    private static final Map<String, String> WORDS = new ConcurrentHashMap<>();
+
+    private static String split(String name) {
         StringBuilder out = new StringBuilder(name.length() + 8);
         for (int i = 0; i < name.length(); i++) {
             char c = name.charAt(i);
@@ -83,8 +96,14 @@ public final class MemberDocs {
                 : Component.translatableWithFallback(result.label(), result.label());
     }
 
-    /** The first sentence of a doc — what the node's hover says. */
+    /** The first sentence of a doc — what the node's hover says. Once per doc, as {@link #words}. */
     public static String summary(String doc) {
+        return SUMMARIES.computeIfAbsent(doc, MemberDocs::firstSentence);
+    }
+
+    private static final Map<String, String> SUMMARIES = new ConcurrentHashMap<>();
+
+    private static String firstSentence(String doc) {
         String first = doc.split("\n\n", 2)[0];
         for (int i = 0; i < first.length() - 1; i++) {
             if (first.charAt(i) == '.' && Character.isWhitespace(first.charAt(i + 1))) {
@@ -122,11 +141,11 @@ public final class MemberDocs {
         switch (member) {
             case MemberFunction function -> {
                 for (MemberParam param : function.params()) {
-                    ui.entry(label(param), param.pin().handle(), Component.literal(param.doc()));
+                    ui.entry(label(param), param.pin().handle(), entryText(param.generic(), param.doc()));
                 }
                 if (function.result() != null) {
                     ui.entry(label(function.result()), function.result().pin().handle(),
-                            Component.literal(function.result().doc()));
+                            entryText(function.result().generic(), function.result().doc()));
                 }
                 if (function.side() != ScriptSide.BOTH) {
                     ui.section("kg.desc.section.notes");
@@ -135,9 +154,21 @@ public final class MemberDocs {
                 }
             }
             case MemberProperty property -> ui.entry(Component.translatable("es.node.member.value"),
-                    property.pin().handle(), Component.literal(summary(property.doc())));
+                    property.pin().handle(), entryText(property.generic(), summary(property.doc())));
         }
         ui.paragraph(Component.translatable("es.node.member.declared_on", member.owner().getName()));
         return ui.build();
+    }
+
+    /**
+     * A pin's line: its doc, after its type as written when the pin's own type does not say it all — a list pin
+     * is just a list, and {@code List<Entity>} is what an author wires it by. Unreal's pin tooltips name the
+     * element type the same way ("Array of Actor Object References").
+     */
+    private static Component entryText(String generic, String doc) {
+        if (generic.isEmpty()) {
+            return Component.literal(doc);
+        }
+        return Component.literal(doc.isEmpty() ? generic : generic + " — " + doc);
     }
 }

@@ -24,10 +24,10 @@ import java.util.List;
  * <b>Spawning effects and finding them again on a body</b> — Unreal's {@code Spawn System Attached}, and the
  * lookups by notify and by tag.
  *
- * <p>An FX Player component's {@code Play} / {@code Stop} and a playback's {@code Stop}, {@code Restart},
- * {@code Set Play Rate} and {@code Set Float} are the {@code FxPlayer} and {@code FxHandle} script functions
- * (doc 47). These four stay nodes because each first finds the side's {@link FxPlayback} and the target's tree —
- * a service lookup the member nodes do not do yet.
+ * <p>An FX Player component's {@code Play FX} / {@code Stop FX} and a playback's {@code Stop FX Instance},
+ * {@code Restart FX Instance}, {@code Set FX Play Rate} and {@code Set FX Float} are the {@code FxPlayer} and
+ * {@code FxHandle} script functions (doc 47); these four are hand-written still, until their turn in the move to
+ * script members.
  *
  * <p>Every one of these is common code and runs on every copy of the entity, and every one of them does
  * <b>nothing on a server</b>: the side that draws installs an {@link FxPlayback} ({@link FxPlaybacks#current()}),

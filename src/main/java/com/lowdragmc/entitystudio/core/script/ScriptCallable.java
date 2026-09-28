@@ -66,10 +66,4 @@ public @interface ScriptCallable {
 
     /** More words the menu's search finds it by. */
     String[] keywords() default {};
-
-    /**
-     * Safe to call off the game thread — Unreal's {@code BlueprintThreadSafe}. Only graphs that run on a
-     * worker thread care; a prefab script does not.
-     */
-    boolean threadSafe() default false;
 }

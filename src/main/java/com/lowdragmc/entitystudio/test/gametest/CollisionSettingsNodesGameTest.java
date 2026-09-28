@@ -47,8 +47,8 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
 
 /**
  * <b>A volume's settings and a body's switches, from a graph</b> — Unreal's primitive-component
- * collision functions and its actor-level ones, each a thin node over the Java a mod would call
- * (doc 41 §4.5). What is asserted is the Java side of each write, and what the reading node says
+ * collision functions and its actor-level ones, each the script member of the Java a mod would call
+ * (doc 41 §4.5, doc 47). What is asserted is the Java side of each write, and what the reading node says
  * back: a node wired to nothing would pass a test of its pins alone.
  *
  * <p>One body carrying a script and a trigger, and a pig standing inside it.

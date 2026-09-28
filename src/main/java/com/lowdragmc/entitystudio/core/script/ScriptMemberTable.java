@@ -36,7 +36,11 @@ public interface ScriptMemberTable {
     /** Hands every member to {@code sink}, in declaration order. */
     void declare(ScriptMemberSink sink);
 
-    /** The name of the table generated for {@code owner}'s binary name — the one rule the build and the runtime share. */
+    /**
+     * The name of the table generated for {@code owner}'s binary name. ⚠️ The processor writes the same rule down
+     * again ({@code ScriptMemberProcessor}'s {@code SUFFIX} and {@code tableName}) — it runs before this class can be
+     * loaded — so the two change together.
+     */
     static String nameFor(String ownerBinaryName) {
         return ownerBinaryName.replace('$', '_') + SUFFIX;
     }

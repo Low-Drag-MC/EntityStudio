@@ -6,12 +6,13 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
+import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.List;
+import java.util.ArrayList;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
@@ -42,8 +43,14 @@ import java.util.function.Function;
  * no pin at all ({@link #fromRun} — a tree's timers, Unreal's {@code WorldContext}), one that rides on another
  * type's pin ({@link #adapted} — a body is picked by its entity), one that is legitimately absent on a
  * server and says nothing when it is ({@link Rule#quiet}).
+ *
+ * <p>⚠️ Asked on every call, so a rule answers out of the node's {@link TargetCache} where it can: the component
+ * under an object is looked for once per change of that object's structure, not once per call.
  */
 public final class MemberTargets {
+
+    /** No targets. */
+    static final Object[] NONE = new Object[0];
 
     /** How to find what a member is called on. */
     public interface Rule {
@@ -52,11 +59,23 @@ public final class MemberTargets {
         @Nullable
         TypeHandle pin(Class<?> owner);
 
-        /** Unwired — or no pin — as the run means it. Adds nothing when there is nothing. */
-        void unwired(@Nullable ScriptContext context, Class<?> owner, boolean each, List<Object> into);
+        /**
+         * What a call on {@code owner} is made on, or null for nothing. {@code wired} is what arrived on the pin — null
+         * when there is no pin or it is unwired, which means the run's own; a wired pin that brought nothing never
+         * gets this far.
+         */
+        @Nullable
+        Object target(@Nullable Object wired, @Nullable ScriptContext context, Class<?> owner, TargetCache cache);
 
-        /** What a wired value means. {@code value} is never null here. */
-        void wired(Object value, @Nullable ScriptContext context, Class<?> owner, boolean each, List<Object> into);
+        /**
+         * Everything an {@code each} member is called on — the one target, unless the rule knows of several. The
+         * array is not changed afterwards: a call made through it may run this same node again.
+         */
+        default Object[] targets(@Nullable Object wired, @Nullable ScriptContext context, Class<?> owner,
+                                 TargetCache cache) {
+            Object one = target(wired, context, owner, cache);
+            return one == null ? NONE : cache.one(one);
+        }
 
         /** Whether an object, or a component of any kind, of the tree may be wired into the pin. */
         default boolean takesTreeReferences() {
@@ -77,6 +96,98 @@ public final class MemberTargets {
         default Component describe(Class<?> owner, boolean each) {
             return Component.translatable(ownWhenUnwired() ? "es.node.member.target.own" : "es.node.member.target.plain",
                     owner.getSimpleName());
+        }
+
+        /**
+         * Says once that a call on {@code owner} found nothing to be made on — never asked of a {@link #quiet} rule.
+         *
+         * @param wired what arrived on the pin, as {@link #target} was given it
+         * @param what  the member's name, as the warning says it
+         */
+        default void warnNone(@Nullable Object wired, ScriptContext context, Class<?> owner, String what) {
+            String where = ScriptTargets.ownerName(context);
+            WarnOnce.warn("target-none:" + what + ":" + where, "{} on '{}' found no {} to act on — the call was dropped",
+                    what, where, owner.getSimpleName());
+        }
+    }
+
+    /**
+     * <b>What a node found last time</b>, kept for its next call — one per member node, so a script calling a
+     * component's method every tick does not search the tree every tick.
+     *
+     * <p>A component found under an object stays found while the object's structure does:
+     * {@code ESObject.structureEpoch} is bumped, on the object and every ancestor, by every add, remove, reorder and
+     * reparent below it — the same number the ticking list and the replication slots are rebuilt on. An adapted
+     * value stays while its source is the same object.
+     *
+     * <p>⚠️ What the node was last aimed at is held until it is aimed elsewhere or its runner goes with its tree —
+     * one of each per node, never more: an entity a script last aimed at stays reachable from here after it is
+     * removed, for that long and no longer.
+     */
+    public static final class TargetCache {
+        @Nullable
+        private ESObject oneAt;
+        @Nullable
+        private Class<?> oneType;
+        private int oneEpoch;
+        @Nullable
+        private Object one;
+        @Nullable
+        private ESObject allAt;
+        @Nullable
+        private Class<?> allType;
+        private int allEpoch;
+        private Object[] all = NONE;
+        @Nullable
+        private Object single;
+        private Object[] singleArray = NONE;
+        @Nullable
+        private Object adaptedFrom;
+        @Nullable
+        private Object adapted;
+
+        /** The first {@code type} at or below {@code object}, or null. */
+        @Nullable
+        public Object componentBelow(ESObject object, Class<?> type) {
+            int epoch = object.structureEpoch();
+            if (object != oneAt || type != oneType || epoch != oneEpoch) {
+                one = object.getComponentInChildren(type);
+                oneAt = object;
+                oneType = type;
+                oneEpoch = epoch;
+            }
+            return one;
+        }
+
+        /** Every {@code type} at or below {@code object}, in tree order. */
+        public Object[] componentsBelow(ESObject object, Class<?> type) {
+            int epoch = object.structureEpoch();
+            if (object != allAt || type != allType || epoch != allEpoch) {
+                all = object.getComponentsInChildren(type, new ArrayList<>()).toArray();
+                allAt = object;
+                allType = type;
+                allEpoch = epoch;
+            }
+            return all;
+        }
+
+        /** {@code value} as the only target. */
+        public Object[] one(Object value) {
+            if (value != single) {
+                singleArray = new Object[]{value};
+                single = value;
+            }
+            return singleArray;
+        }
+
+        /** What {@code adapter} makes of {@code source}, made again only for another source. */
+        @Nullable
+        public Object adapt(Object source, Function<Object, Object> adapter) {
+            if (source != adaptedFrom) {
+                adapted = adapter.apply(source);
+                adaptedFrom = source;
+            }
+            return adapted;
         }
     }
 
@@ -177,18 +288,43 @@ public final class MemberTargets {
         }
 
         @Override
-        public void unwired(@Nullable ScriptContext context, Class<?> owner, boolean each, List<Object> into) {
-            if (context != null && context.owner() != null) {
-                search(context.owner(), owner, each, into);
+        @Nullable
+        public Object target(@Nullable Object wired, @Nullable ScriptContext context, Class<?> owner,
+                             TargetCache cache) {
+            if (owner.isInstance(wired)) {
+                return wired;
             }
+            ESObject at = searchedFrom(wired, context);
+            return at == null ? null : cache.componentBelow(at, owner);
         }
 
         @Override
-        public void wired(Object value, @Nullable ScriptContext context, Class<?> owner, boolean each, List<Object> into) {
-            if (owner.isInstance(value)) {
-                into.add(value);
-            } else if (value instanceof ESTarget target && target.targetObject() != null) {
-                search(target.targetObject(), owner, each, into);
+        public Object[] targets(@Nullable Object wired, @Nullable ScriptContext context, Class<?> owner,
+                                TargetCache cache) {
+            if (owner.isInstance(wired)) {
+                return cache.one(wired);
+            }
+            ESObject at = searchedFrom(wired, context);
+            return at == null ? NONE : cache.componentsBelow(at, owner);
+        }
+
+        /** Unwired, the script's owner; wired, the object a reference names. */
+        @Nullable
+        private static ESObject searchedFrom(@Nullable Object wired, @Nullable ScriptContext context) {
+            if (wired == null) {
+                return context == null ? null : context.owner();
+            }
+            return wired instanceof ESTarget target ? target.targetObject() : null;
+        }
+
+        /** The hand-written nodes' sentences ({@code ScriptTargets}): a removed component, or none of the kind below. */
+        @Override
+        public void warnNone(@Nullable Object wired, ScriptContext context, Class<?> owner, String what) {
+            ESObject at = searchedFrom(wired, context);
+            if (at != null) {
+                ScriptTargets.warnNoComponent(what, owner, at);
+            } else if (wired instanceof ESTarget) {
+                ScriptTargets.warnOrphan(what, context);
             }
         }
 
@@ -202,19 +338,6 @@ public final class MemberTargets {
             return Component.translatable(each ? "es.node.member.target.each" : "es.node.member.target.component",
                     owner.getSimpleName());
         }
-
-        @SuppressWarnings({"unchecked", "rawtypes"})
-        private static void search(ESObject object, Class<?> owner, boolean each, List<Object> into) {
-            if (each) {
-                // the list takes whatever is of the owner's kind; the cast only erases what Java cannot say
-                object.getComponentsInChildren((Class) owner, (List) into);
-            } else {
-                Object found = object.getComponentInChildren(owner);
-                if (found != null) {
-                    into.add(found);
-                }
-            }
-        }
     }
 
     /** An object of the tree; unwired, the script's owner. */
@@ -225,17 +348,20 @@ public final class MemberTargets {
         }
 
         @Override
-        public void unwired(@Nullable ScriptContext context, Class<?> owner, boolean each, List<Object> into) {
-            if (context != null && owner.isInstance(context.owner())) {
-                into.add(context.owner());
-            }
+        @Nullable
+        public Object target(@Nullable Object wired, @Nullable ScriptContext context, Class<?> owner,
+                             TargetCache cache) {
+            Object object = wired == null ? context == null ? null : context.owner()
+                    : wired instanceof ESTarget target ? target.targetObject() : null;
+            return owner.isInstance(object) ? object : null;
         }
 
         @Override
-        public void wired(Object value, @Nullable ScriptContext context, Class<?> owner, boolean each, List<Object> into) {
-            Object object = value instanceof ESTarget target ? target.targetObject() : null;
-            if (owner.isInstance(object)) {
-                into.add(object);
+        public void warnNone(@Nullable Object wired, ScriptContext context, Class<?> owner, String what) {
+            if (wired instanceof ESTarget) {
+                ScriptTargets.warnOrphan(what, context);
+            } else {
+                Rule.super.warnNone(wired, context, owner, what);
             }
         }
 
@@ -268,15 +394,16 @@ public final class MemberTargets {
             return PinTypes.resolve(owner, "").handle();
         }
 
+        /** What arrived, read as the pin carries the class — a tag rides as its name — as a parameter of it would be. */
         @Override
-        public void unwired(@Nullable ScriptContext context, Class<?> owner, boolean each, List<Object> into) {
-        }
-
-        @Override
-        public void wired(Object value, @Nullable ScriptContext context, Class<?> owner, boolean each, List<Object> into) {
-            if (owner.isInstance(value)) {
-                into.add(value);
+        @Nullable
+        public Object target(@Nullable Object wired, @Nullable ScriptContext context, Class<?> owner,
+                             TargetCache cache) {
+            if (wired == null || owner.isInstance(wired)) {
+                return wired;
             }
+            Object read = PinTypes.resolve(owner, "").java(wired);
+            return owner.isInstance(read) ? read : null;
         }
 
         @Override
@@ -288,6 +415,8 @@ public final class MemberTargets {
     /**
      * No pin: the run supplies the target — Unreal's {@code WorldContext}, filled in and hidden. A tree's
      * timers are the tree the script runs on, and there is no other one to aim at.
+     *
+     * @param supplier called on every call, so it should hand over something that already exists
      */
     public static Rule fromRun(Function<ScriptContext, Object> supplier, boolean quiet) {
         return new Rule() {
@@ -298,17 +427,11 @@ public final class MemberTargets {
             }
 
             @Override
-            public void unwired(@Nullable ScriptContext context, Class<?> owner, boolean each, List<Object> into) {
+            @Nullable
+            public Object target(@Nullable Object wired, @Nullable ScriptContext context, Class<?> owner,
+                                 TargetCache cache) {
                 Object target = context == null ? null : supplier.apply(context);
-                if (owner.isInstance(target)) {
-                    into.add(target);
-                }
-            }
-
-            @Override
-            public void wired(Object value, @Nullable ScriptContext context, Class<?> owner, boolean each,
-                              List<Object> into) {
-                unwired(context, owner, each, into);
+                return owner.isInstance(target) ? target : null;
             }
 
             @Override
@@ -323,7 +446,7 @@ public final class MemberTargets {
      * and our body facade is picked by its entity. Unwired, whatever the run's own is.
      *
      * @param pin         the pin's type
-     * @param adapter     a wired value to the target, or null
+     * @param adapter     a wired value to the target, or null — made again only when the value is another one
      * @param self        the run's own, or null
      * @param description what the pin means, for the node's description
      */
@@ -341,45 +464,16 @@ public final class MemberTargets {
             }
 
             @Override
-            public void unwired(@Nullable ScriptContext context, Class<?> owner, boolean each, List<Object> into) {
-                Object own = context == null ? null : self.apply(context);
-                if (own != null) {
-                    wired(own, context, owner, each, into);
+            @Nullable
+            public Object target(@Nullable Object wired, @Nullable ScriptContext context, Class<?> owner,
+                                 TargetCache cache) {
+                Object source = wired != null ? wired : context == null ? null : self.apply(context);
+                if (source == null || owner.isInstance(source)) {
+                    return source;
                 }
-            }
-
-            @Override
-            public void wired(Object value, @Nullable ScriptContext context, Class<?> owner, boolean each,
-                              List<Object> into) {
-                Object target = owner.isInstance(value) ? value : adapter.apply(value);
-                if (owner.isInstance(target)) {
-                    into.add(target);
-                }
+                Object target = cache.adapt(source, adapter);
+                return owner.isInstance(target) ? target : null;
             }
         };
-    }
-
-    // ---- saying what went wrong, once ----
-
-    /** A wired target that brought nothing: the call is dropped. */
-    static void warnNothingArrived(Rule rule, String node, @Nullable ScriptContext context) {
-        if (!rule.quiet()) {
-            String owner = ownerName(context);
-            WarnOnce.warn("member-target-null:" + node + ":" + owner,
-                    "{}'s target on '{}' is wired but nothing arrived on it — the call was dropped", node, owner);
-        }
-    }
-
-    /** No target found: unwired with no self, or an object without the component. */
-    static void warnNotFound(Rule rule, String node, Class<?> owner, @Nullable ScriptContext context) {
-        if (!rule.quiet()) {
-            String where = ownerName(context);
-            WarnOnce.warn("member-target-none:" + node + ":" + owner.getName() + ":" + where,
-                    "{} on '{}' found no {} to act on — the call was dropped", node, where, owner.getSimpleName());
-        }
-    }
-
-    private static String ownerName(@Nullable ScriptContext context) {
-        return context == null || context.owner() == null ? "?" : context.owner().name();
     }
 }

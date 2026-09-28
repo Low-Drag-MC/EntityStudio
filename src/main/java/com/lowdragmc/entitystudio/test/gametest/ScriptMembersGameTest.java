@@ -1,11 +1,14 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.collision.ChannelResponse;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptSide;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
@@ -29,6 +32,7 @@ import com.lowdragmc.entitystudio.runtime.script.member.Member;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberFunction;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberProperty;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberTargets;
 import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
@@ -47,6 +51,7 @@ import net.minecraft.world.entity.animal.Pig;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
+import org.joml.Vector3f;
 import org.joml.Vector4f;
 
 import java.lang.reflect.Field;
@@ -80,14 +85,18 @@ public final class ScriptMembersGameTest {
     }
 
     /** Every shape a member can have, on one component. */
-    @ScriptClass(category = "es_test")
+    @ScriptClass(category = "es_test", formerNames = Fixture.FORMER_NAME)
     public static final class Fixture extends ESComponent {
+
+        /** What this class was called before a move, as a graph saved then names it. */
+        static final String FORMER_NAME = "com.lowdragmc.entitystudio.test.gametest.OldScriptFixture";
 
         static final String TYPE = "script_member_fixture";
 
         int calls;
         String lastWord = "";
         int labelWrites;
+        float total;
 
         /** Read and written straight in the field, so a write marks the state dirty. */
         @ScriptProperty
@@ -142,6 +151,16 @@ public final class ScriptMembersGameTest {
         }
 
         /**
+         * Adds to a running total — a call with a number going in and nothing coming back.
+         *
+         * @param amount how much
+         */
+        @ScriptCallable
+        public void nudge(float amount) {
+            total += amount;
+        }
+
+        /**
          * Remembers a word.
          *
          * @param word the word
@@ -193,6 +212,35 @@ public final class ScriptMembersGameTest {
         public void serverOnly() {
             calls += 100;
         }
+
+        /** Three tags — a container to carry across a wire. */
+        @ScriptCallable(pure = true)
+        public static GameplayTagContainer threeTags() {
+            return GameplayTagContainer.of(GameplayTag.of("test.members.a"), GameplayTag.of("test.members.b"),
+                    GameplayTag.of("test.members.c"));
+        }
+
+        /**
+         * How many tags a container holds.
+         *
+         * @param tags the container
+         */
+        @ScriptCallable(pure = true)
+        public static int tagCount(GameplayTagContainer tags) {
+            return tags.size();
+        }
+
+        /**
+         * Pins that start somewhere of their own.
+         *
+         * @param scale a vector, from text
+         * @param tint  an ARGB colour, from hex
+         * @param side  an enum given nothing
+         */
+        @ScriptCallable
+        public void startsAt(@ScriptPin(defaultValue = "1, 2, 3") Vector3f scale,
+                             @ScriptPin(kind = "color", defaultValue = "0xFFFF0000") int tint, ScriptSide side) {
+        }
     }
 
     // ---- a tree to run on ----
@@ -200,7 +248,7 @@ public final class ScriptMembersGameTest {
     private static final String SCRIPT_REF = "estest:script_members";
 
     /** A root carrying a fixture and the script, with a child {@code arm} carrying another fixture. */
-    private record Run(Pig pig, ESObject root, Fixture own, Fixture arm, ScriptComponent script) {
+    record Run(ESObject root, Fixture own, Fixture arm, ScriptComponent script) {
         EsScriptRunner runner() {
             return script.runner();
         }
@@ -210,7 +258,7 @@ public final class ScriptMembersGameTest {
         }
     }
 
-    private static Run run(GameTestHelper helper, CompoundTag script) {
+    static Run run(GameTestHelper helper, CompoundTag script) {
         ESComponents.register(Fixture.TYPE, Fixture::new);
         buildFloor(helper);
         Pig pig = pig(helper, new BlockPos(1, 2, 1));
@@ -234,7 +282,7 @@ public final class ScriptMembersGameTest {
         }
         ScriptComponent scripted = root.getComponent(ScriptComponent.class);
         assertTrue(helper, "the script ran", scripted != null && scripted.runner() != null);
-        return new Run(pig, root, own, arm, scripted);
+        return new Run(root, own, arm, scripted);
     }
 
     /** A graph whose Begin Play runs the nodes {@code build} chains, each after the one before. */
@@ -417,8 +465,11 @@ public final class ScriptMembersGameTest {
                 body.getInputsById().get(ScriptTargets.PORT).getDataTypeHandle());
 
         NodeModel twoSided = GraphAuthoring.addSetter(model, WorldUIComponent.class, "twoSided", new Vector2f());
-        assertEq(helper, "a Set takes the value and hands it back", List.of("trigger", ScriptTargets.PORT, "value"),
+        assertEq(helper, "a Set takes the value", List.of("trigger", ScriptTargets.PORT, MemberNodes.VALUE),
                 inputs(twoSided));
+        // ⚠️ not the input's id again: LDLib2's paste finds a wire's ends by id alone, inputs first
+        assertEq(helper, "and hands back what the property holds after, on a pin of its own",
+                List.of("next", MemberNodes.OUTPUT), outputs(twoSided));
         assertEq(helper, "titled Set and the property", "Set Two Sided", twoSided.getTitle().getString());
         boolean refused = false;
         try {
@@ -428,6 +479,34 @@ public final class ScriptMembersGameTest {
         }
         assertTrue(helper, "a read-only property has no Set", refused);
         helper.succeed();
+    }
+
+    /**
+     * ⭐ A pin starts where its member says — {@code @ScriptPin(defaultValue)}, Unreal's C++ default argument — read
+     * as its type and carried as its pin carries it; an enum given nothing starts on its first entry, as Unreal's
+     * enum pins do.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPinStartsWhereItsMemberSays(GameTestHelper helper) {
+        CustomGraphModelImpl model = new EsScriptGraph().graphModel;
+        NodeModel startsAt = GraphAuthoring.addFunction(model, Fixture.class, "startsAt", new Vector2f());
+        assertEq(helper, "a vector, from its text", new Vector3f(1f, 2f, 3f), constant(startsAt, "scale"));
+        assertEq(helper, "a colour, from its hex, as the 0..1 vector its pin carries", new Vector4f(1f, 0f, 0f, 1f),
+                constant(startsAt, "tint"));
+        assertEq(helper, "an enum given nothing, on its first entry", ScriptSide.BOTH, constant(startsAt, "side"));
+        NodeModel rate = GraphAuthoring.addFunction(model, FxHandle.class, "setFXPlayRate", new Vector2f());
+        assertEq(helper, "Set FX Play Rate starts at 1, as Niagara's time dilation does — 0 would freeze the FX", 1f,
+                constant(rate, "rate"));
+        NodeModel geometry = GraphAuthoring.addFunction(model, WorldUIComponent.class, "setGeometryMode", new Vector2f());
+        assertEq(helper, "Set Geometry Mode starts on a plane, Unreal's first entry", "plane",
+                constant(geometry, "mode"));
+        helper.succeed();
+    }
+
+    private static Object constant(NodeModel node, String port) {
+        var constant = node.getInputConstantsById().get(port);
+        return constant == null ? null : constant.getValue();
     }
 
     // ---- calls ----
@@ -450,6 +529,10 @@ public final class ScriptMembersGameTest {
             chain.keep("sum", sum, MemberNodes.RESULT);
             chain.keep("isOwner", chain.pure(Fixture.class, "isOwner"), MemberNodes.RESULT);
             chain.call("serverOnly");
+            NodeModel tags = chain.pure(Fixture.class, "threeTags");
+            NodeModel tagCount = chain.pure(Fixture.class, "tagCount");
+            GraphAuthoring.wire(chain.model, tags, MemberNodes.RESULT, tagCount, "tags");
+            chain.keep("tagCount", tagCount, MemberNodes.RESULT);
         });
         Run run = run(helper, script);
         assertEq(helper, "Bump ran once on the script's own fixture, and its authority-only call too", 101,
@@ -460,13 +543,21 @@ public final class ScriptMembersGameTest {
         assertEq(helper, "a pure call ran when its result was read", 42f, run.read("twice"));
         assertEq(helper, "a static one needs no target", 5, run.read("sum"));
         assertEq(helper, "an object parameter left unwired is the script's own", true, run.read("isOwner"));
+        // ⚠️ a container once crossed a wire as its toString(), "[a, b, c]", and came back without its first and last
+        assertEq(helper, "a tag container crosses a wire whole", 3, run.read("tagCount"));
         assertTrue(helper, "and the script never gave up", !run.runner().hasFailed());
         helper.succeed();
     }
 
     /**
      * ⭐ The target: an object wired in is searched at and below for the member's class; an {@code each} function
-     * reaches every one of them; wired but empty drops the call and says so, rather than turning into "me".
+     * reaches every one of them; wired but empty drops the call and says so, rather than turning into "me"; and a
+     * tree with none of the class says that too — in the sentences the hand-written nodes say it in
+     * ({@code ScriptTargets}). A call not made answers its type's zero: false, an empty string and list, an enum's
+     * first entry — Unreal's zeroed outputs.
+     *
+     * <p>⚠️ The two keys asserted here are the format other tests assert the ABSENCE of ({@code FxNodesGameTest}'s
+     * server run): a negative assertion on a key nobody says passes forever, so the format is held here, positively.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -483,13 +574,49 @@ public final class ScriptMembersGameTest {
             GraphAuthoring.setInputConstant(nowhere, "path", "no_such_object");
             NodeModel bumpNowhere = chain.call("bump");
             GraphAuthoring.wire(chain.model, nowhere, "object", bumpNowhere, ScriptTargets.PORT);
+            NodeModel nobodyIsOwner = chain.pure(Fixture.class, "isOwner");
+            GraphAuthoring.wire(chain.model, nowhere, "object", nobodyIsOwner, "object");
+            chain.keep("nobodyIsOwner", nobodyIsOwner, MemberNodes.RESULT);
+            chain.keep("collider", chain.pure(ColliderComponent.class, "isCollisionEnabled"), MemberNodes.RESULT);
+            chain.keep("profile", chain.pure(ColliderComponent.class, "getCollisionProfileName"), MemberNodes.RESULT);
+            chain.keep("overlapping", chain.pure(ColliderComponent.class, "getOverlappingActors"), MemberNodes.RESULT);
+            NodeModel response = chain.pure(ColliderComponent.class, "getCollisionResponseToChannel");
+            GraphAuthoring.setInputConstant(response, "channel", "pawn");
+            chain.keep("response", response, MemberNodes.RESULT);
         });
         Run run = run(helper, script);
         assertEq(helper, "Bump aimed at the arm reached the arm's fixture, then Add reached it too", 11, run.arm().calls);
         assertEq(helper, "the root's got Add alone — each, at and below the owner", 10, run.own().calls);
-        assertTrue(helper, "wired to nothing: dropped, and said", WarnOnce.said("member-target-null:Bump:"
+        assertTrue(helper, "wired to nothing: dropped, and said", WarnOnce.said("target-null:Bump:"
                 + run.root().name()));
+        assertTrue(helper, "no collider anywhere: dropped, and said", WarnOnce.said(
+                "target-no-component:Is Collision Enabled:ColliderComponent:" + run.root().name()));
+        // Unreal fills self in only for a pin with no link; a wire that brought nothing brings nothing
+        assertEq(helper, "a DefaultToSelf pin wired to nothing is not the script's own", false,
+                run.read("nobodyIsOwner"));
+        assertEq(helper, "the call not made answers false, not nothing", false, run.read("collider"));
+        assertEq(helper, "an empty string", "", run.read("profile"));
+        assertEq(helper, "an empty list", List.of(), run.read("overlapping"));
+        assertEq(helper, "an enum's first entry", ChannelResponse.values()[0], run.read("response"));
         assertTrue(helper, "and the script went on", !run.runner().hasFailed());
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ A plain value's target pin carries it the way its type's pins do — a tag as its name — and what arrives is
+     * read as a parameter of the class would be; a member on a tag is reached through a tag pin's text.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPlainTargetIsReadAsItsPinCarriesIt(GameTestHelper helper) {
+        MemberTargets.Rule plain = MemberTargets.plain(false);
+        MemberTargets.TargetCache cache = new MemberTargets.TargetCache();
+        GameplayTag tag = GameplayTag.of("test.members.plain");
+        assertEq(helper, "a tag's name on the wire is the tag", tag,
+                plain.target(tag.name(), null, GameplayTag.class, cache));
+        assertEq(helper, "the tag itself is itself", tag, plain.target(tag, null, GameplayTag.class, cache));
+        assertEq(helper, "and unwired is nothing: a value has no own", null,
+                plain.target(null, null, GameplayTag.class, cache));
         helper.succeed();
     }
 
@@ -522,8 +649,8 @@ public final class ScriptMembersGameTest {
     public static void propertiesGoThroughTheirAccessors(GameTestHelper helper) {
         CompoundTag script = script(chain -> {
             NodeModel label = chain.then(GraphAuthoring.addSetter(chain.model, Fixture.class, "label", chain.next()));
-            GraphAuthoring.setInputConstant(label, "value", "named");
-            chain.keep("setHandsBack", label, "value");
+            GraphAuthoring.setInputConstant(label, MemberNodes.VALUE, "named");
+            chain.keep("setHandsBack", label, MemberNodes.OUTPUT);
             chain.keep("label", GraphAuthoring.addGetter(chain.model, Fixture.class, "label", new Vector2f(0, 400)), "value");
             NodeModel counter = chain.then(GraphAuthoring.addSetter(chain.model, Fixture.class, "counter", chain.next()));
             GraphAuthoring.setInputConstant(counter, "value", 9);
@@ -603,17 +730,23 @@ public final class ScriptMembersGameTest {
                 .putString("value", to);
     }
 
-    /** ⭐ A graph saved against a member's former name finds it by that name — Unreal's redirects, Unity's RenamedFrom. */
+    /**
+     * ⭐ A graph saved against a member's former name finds it by that name, and one saved against its class's former
+     * name finds the class — Unreal's redirects, Unity's RenamedFrom — for a member or a class a mod renamed.
+     */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aSavedNodeFindsItsMemberByAFormerName(GameTestHelper helper) {
         CompoundTag script = script(chain -> {
             NodeModel say = chain.call("say");
             GraphAuthoring.setInputConstant(say, "word", "old");
+            chain.call("bump");
         });
         rename(script, ScriptMembers.ref(Fixture.class, "say"), ScriptMembers.ref(Fixture.class, "speak"));
+        rename(script, ScriptMembers.ref(Fixture.class, "bump"), Fixture.FORMER_NAME + "#bump");
         Run run = run(helper, script);
         assertEq(helper, "the node saved as Speak ran Say, with its word", "old", run.own().lastWord);
+        assertEq(helper, "the node saved against the class's old name ran Bump", 1, run.own().calls);
         helper.succeed();
     }
 

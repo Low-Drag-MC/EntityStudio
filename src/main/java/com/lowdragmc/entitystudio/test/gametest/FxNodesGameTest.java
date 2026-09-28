@@ -159,9 +159,10 @@ public final class FxNodesGameTest {
             EsScriptRunner runner = scripted.runner();
             assertEq(helper, "Spawn FX handed back nothing", false, runner.variable("spawned"));
             // a server has an UnknownComponent where the FX Player is, and that is normal rather than a mistake
+            // the key's format is held positively by ScriptMembersGameTest.theTargetIsWhatIsWiredAndEachReachesAll
             assertTrue(helper, "Play FX found no FX Player, and said nothing about it",
-                    !com.lowdragmc.entitystudio.core.util.WarnOnce.said("member-target-none:Play FX:"
-                            + FxPlayer.class.getName() + ":" + scripted.owner().name()));
+                    !com.lowdragmc.entitystudio.core.util.WarnOnce.said("target-no-component:Play FX:"
+                            + FxPlayer.class.getSimpleName() + ":" + scripted.owner().name()));
             assertEq(helper, "nothing is tagged", 0, runner.variable("tagged"));
             assertEq(helper, "and a slot on nothing takes no value", false, runner.variable("setOk"));
             assertTrue(helper, "and the script never gave up", !runner.hasFailed());

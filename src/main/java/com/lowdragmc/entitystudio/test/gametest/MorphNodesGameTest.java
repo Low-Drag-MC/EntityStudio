@@ -18,6 +18,7 @@ import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -98,8 +99,8 @@ public final class MorphNodesGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
-        NodeModel set = GraphAuthoring.addFunction(model,
-                com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase.class, "setMorphWeight", new Vector2f(300, 0));
+        NodeModel set = GraphAuthoring.addFunction(model, MeshRendererBase.class, "setMorphWeight",
+                new Vector2f(300, 0));
         GraphAuthoring.setInputConstant(set, "morph", SHAPE);
         GraphAuthoring.setInputConstant(set, "weight", 0.25f);
         GraphAuthoring.wire(model, begin, "next", set, "trigger");
@@ -115,10 +116,9 @@ public final class MorphNodesGameTest {
 
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void theMorphNodesAreRegistered(GameTestHelper helper) {
+    public static void aScriptReachesTheMorphWeights(GameTestHelper helper) {
         var nodes = new EsScriptGraph().getSupportNodes();
-        var renderer = com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers.of(
-                com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase.class);
+        var renderer = ScriptMembers.of(MeshRendererBase.class);
         assertTrue(helper, "a renderer's Set Morph Weight is a script function",
                 renderer.function("setMorphWeight") != null);
         assertTrue(helper, "script graph has Get Morph Weight",

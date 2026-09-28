@@ -1,20 +1,15 @@
 package com.lowdragmc.entitystudio.runtime.script.member;
 
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptEnv;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
-import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberFunction.MemberParam;
-import com.lowdragmc.kilagraph.blueprint.nodes.ui.UIActions;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
 import com.lowdragmc.kilagraph.graph.util.NodeTooltipHelper;
-import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
-import com.lowdragmc.lowdraglib2.syncdata.AccessorRegistries;
-import com.lowdragmc.lowdraglib2.configurator.ui.HeaderConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Tooltips;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
@@ -32,12 +27,15 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
+import com.lowdragmc.lowdraglib2.syncdata.AccessorRegistries;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * <b>The three nodes every script member is placed as</b> — Unreal's {@code UK2Node_CallFunction},
@@ -54,7 +52,10 @@ import java.util.List;
  */
 public final class MemberNodes {
 
-    /** Not a folder of the menu: these three are reached through their members' entries. */
+    /**
+     * The three nodes' group, and the menu folder of every member whose class names none of its own —
+     * {@code es_members/<class>}. The three themselves are not in the menu: each member is, as its own entry.
+     */
     public static final String GROUP = "es_members";
     /** The member, as {@link Member#ref}. */
     public static final String MEMBER_OPTION = "member";
@@ -63,8 +64,14 @@ public final class MemberNodes {
     public static final String TRIGGER = "trigger";
     public static final String NEXT = "next";
     public static final String RESULT = "returnValue";
-    /** A property's value — the Get node's output, and the Set node's input and output alike. */
+    /** A property's value — the Get node's output, and the Set node's input. */
     public static final String VALUE = "value";
+    /**
+     * The Set node's output: what the property holds after the write — Unreal's {@code Output_Get}
+     * ({@code K2Node_VariableSet.cpp:400-402}). ⚠️ Not {@link #VALUE} again: LDLib2's paste finds a wire's ends by
+     * id alone, inputs first, so an output sharing its input's id is pasted as a wire from the input.
+     */
+    public static final String OUTPUT = "output";
 
     private MemberNodes() {
     }
@@ -73,7 +80,7 @@ public final class MemberNodes {
     public static void init() {
     }
 
-    /** The three classes, which a graph lists to load them and keeps out of its menu. */
+    /** The three classes — which a graph keeps out of its menu, since its members are there instead. */
     public static final List<Class<?>> CLASSES = List.of(CallFunction.class, GetProperty.class, SetProperty.class);
 
     // ---- placing one ----
@@ -182,7 +189,8 @@ public final class MemberNodes {
             }
             case MemberProperty property -> {
                 Shape.Pin value = new Shape.Pin(VALUE, property.pin().handle());
-                yield set ? new Shape(true, targetPin(property.owner(), false), List.of(value), List.of(value))
+                yield set ? new Shape(true, targetPin(property.owner(), false), List.of(value),
+                        List.of(new Shape.Pin(OUTPUT, property.pin().handle())))
                         : new Shape(false, targetPin(property.owner(), false), List.of(), List.of(value));
             }
         };
@@ -193,10 +201,14 @@ public final class MemberNodes {
     /** A node standing for one member. */
     public abstract static class MemberNode<M extends Member> extends AnnotatedNode {
 
+        /** The member the node was last defined with. */
+        private record Resolved<M>(@Nullable M member) {
+        }
+
         @Nullable
-        private volatile M resolved;
-        @Nullable
-        private volatile String resolvedRef;
+        private volatile Resolved<M> resolved;
+        /** This node's calls: one object, bound to each as it is made ({@link MemberCall}). */
+        final MemberCall call = new MemberCall();
 
         /** The member the node names, as saved. */
         public String memberRef() {
@@ -207,15 +219,23 @@ public final class MemberNodes {
             return optionValue(MIRROR_OPTION, String.class, "");
         }
 
-        /** The member, or null when this build does not have it. Resolved once per name. */
+        /**
+         * The member, or null when this build does not have it. Found when the node is defined — which it is again
+         * whenever its member option changes — so a running node reads a field: reading the option costs an
+         * allocation (KilaGraph measured 32 bytes a read), and this is asked on every call.
+         */
         @Nullable
         public M member() {
+            Resolved<M> known = resolved;
+            return (known != null ? known : resolve()).member();
+        }
+
+        private Resolved<M> resolve() {
             String ref = memberRef();
-            if (!ref.equals(resolvedRef)) {
-                resolved = ref.isEmpty() ? null : lookUp(ref);
-                resolvedRef = ref;
-            }
-            return resolved;
+            Resolved<M> found = new Resolved<>(ref.isEmpty() ? null : lookUp(ref));
+            resolved = found;
+            call.forget();
+            return found;
         }
 
         @Nullable
@@ -242,7 +262,7 @@ public final class MemberNodes {
 
         @Override
         protected final void onDefineDynamicPorts(IPortDefinitionContext ctx) {
-            M member = member();
+            M member = resolve().member();
             if (member != null) {
                 definePins(ctx, member);
             } else {
@@ -314,6 +334,12 @@ public final class MemberNodes {
             return false;
         }
 
+        /** A member is any Java method or field of a game object — nothing a host may run off the game thread. */
+        @Override
+        public boolean isThreadSafe() {
+            return false;
+        }
+
         /** Says once that a node names a member this build does not have. */
         protected void warnMissing() {
             String ref = memberRef();
@@ -347,28 +373,26 @@ public final class MemberNodes {
         IInputPortBuilder<?> port = ctx.addInputPort(ScriptTargets.PORT, type)
                 .withDisplayName(Component.translatable("es.node.member.target"));
         if (MemberTargets.ruleFor(owner).ownWhenUnwired()) {
-            port.withConfigurable(OWN_LABEL);
+            port.withConfigurable(EsScriptTypeHandles.OWN_TARGET);
         } else {
             port.withoutConfigurator();
         }
         port.build();
     }
 
-    /** ⚠️ A label, not a control: a target cannot be typed in, but leaving it alone means the script's own. */
-    private static final ITypeConfigurable OWN_LABEL = (value, type) -> IConfigurable.create(group ->
-            group.addConfigurator(new HeaderConfigurator(Component.translatable("es.node.target.owner"), 0)));
-
-    private static void inputPin(IPortDefinitionContext ctx, String id, Component label, String doc, PinType pin,
-                                 @Nullable Object defaultValue, boolean self) {
-        IInputPortBuilder<?> port = ctx.addInputPort(id, pin.handle()).withDisplayName(label);
+    /** An argument's pin: its label and doc, and the value it starts with when it has an editor. */
+    private static void inputPin(IPortDefinitionContext ctx, MemberParam param, Component label, String doc) {
+        PinType pin = param.pin();
+        IInputPortBuilder<?> port = ctx.addInputPort(param.name(), pin.handle()).withDisplayName(label);
         if (!doc.isEmpty()) {
             port.withTooltips(Tooltips.of(Component.literal(doc)));
         }
-        if (self) {
-            port.withConfigurable(OWN_LABEL);
+        if (param.defaultToSelf()) {
+            port.withConfigurable(EsScriptTypeHandles.OWN_TARGET);
         } else if (hasEditor(pin.handle())) {
-            if (defaultValue != null) {
-                port.withDefaultValue(defaultValue);
+            Object value = defaultOf(param);
+            if (value != null) {
+                port.withDefaultValue(value);
             }
         } else {
             port.withoutConfigurator();
@@ -379,56 +403,73 @@ public final class MemberNodes {
     /**
      * Whether a pin of this type has something to type into — an accessor, or an editor of its own. Without
      * one the pin takes a wire and nothing else, as KilaGraph's own field-declared pins decide
-     * ({@code NodeMetadata.applyPort}).
+     * ({@code NodeMetadata.applyPort}). Remembered per type: every member node of every graph a spawning entity
+     * loads asks, and the registry answers "no" by throwing.
      */
     private static boolean hasEditor(TypeHandle handle) {
-        if (handle.resolveConfigurable() != ITypeConfigurable.DEFAULT) {
-            return true;
-        }
-        Type type = handle.resolve();
-        try {
-            AccessorRegistries.findByType(type);
-            return true;
-        } catch (RuntimeException e) {
-            return false;
-        }
+        return EDITABLE.computeIfAbsent(handle.getIdentification(), id -> {
+            if (handle.resolveConfigurable() != ITypeConfigurable.DEFAULT) {
+                return true;
+            }
+            Type type = handle.resolve();
+            try {
+                AccessorRegistries.findByType(type);
+                return true;
+            } catch (RuntimeException e) {
+                return false;
+            }
+        });
     }
 
-    /** A {@code @ScriptPin(defaultValue)} as the pin's value, or null when it has none or cannot be read. */
+    private static final Map<String, Boolean> EDITABLE = new ConcurrentHashMap<>();
+
+    /**
+     * What an argument's pin starts with: its {@code @ScriptPin(defaultValue)} — Unreal's C++ default argument —
+     * read as the parameter's type and then carried through its pin's conversion, so a colour's ARGB text lands as
+     * the vector its pin holds. Without one, an enum starts on its first entry, as Unreal's enum pins do
+     * ({@code EdGraphSchema_K2.cpp:5227-5235}); anything else on its type's own default. Null for that, or for a
+     * value that cannot be read.
+     */
     @Nullable
     static Object defaultOf(MemberParam param) {
         String text = param.defaultValue();
         if (text.isEmpty()) {
-            return null;
+            // ⚠️ an enum pin with no default shows its first choice and hands over null (KilaGraph's note on
+            // DIRECTION), so it is given that choice — here, on this pin, not on the type every node shares
+            return param.type().isEnum() && param.pin().handle().getDefaultValue() == null
+                    ? PinTypes.zero(param.type()) : null;
         }
         Class<?> type = PinTypes.box(param.type());
+        Object value;
         try {
             if (type == Boolean.class) {
-                return Boolean.parseBoolean(text);
-            }
-            if (type == Integer.class || type == Short.class || type == Byte.class) {
-                return Integer.parseInt(text);
-            }
-            if (type == Long.class) {
-                return Long.parseLong(text);
-            }
-            if (type == Float.class) {
-                return Float.parseFloat(text);
-            }
-            if (type == Double.class) {
-                return Double.parseDouble(text);
-            }
-            if (type == String.class) {
-                return text;
-            }
-            if (type.isEnum()) {
-                return param.pin().java(text);
+                value = Boolean.parseBoolean(text);
+            } else if (type == Integer.class) {
+                // decoded as a long, so an ARGB colour's 0xFFFFFFFF is the int it means
+                value = Long.decode(text).intValue();
+            } else if (type == Short.class) {
+                value = Short.decode(text);
+            } else if (type == Byte.class) {
+                value = Byte.decode(text);
+            } else if (type == Long.class) {
+                value = Long.decode(text);
+            } else if (type == Float.class) {
+                value = Float.parseFloat(text);
+            } else if (type == Double.class) {
+                value = Double.parseDouble(text);
+            } else {
+                // text as the pin reads text: a string itself, an enum by its name, a tag by its name
+                value = param.pin().java(text);
             }
         } catch (NumberFormatException e) {
+            value = null;
+        }
+        if (value == null) {
             WarnOnce.warn("member-default:" + param.name() + ":" + text, "'{}' is not a {} — {}'s pin starts empty",
                     text, type.getSimpleName(), param.name());
+            return null;
         }
-        return null;
+        return param.pin().pin(value);
     }
 
     // ---- the three ----
@@ -464,8 +505,7 @@ public final class MemberNodes {
             }
             targetPin(ctx, function.owner(), function.isStatic());
             for (MemberParam param : function.params()) {
-                inputPin(ctx, param.name(), MemberDocs.label(param), param.doc(), param.pin(), defaultOf(param),
-                        param.defaultToSelf());
+                inputPin(ctx, param, MemberDocs.label(param), param.doc());
             }
             if (function.result() != null) {
                 var port = ctx.addOutputPort(RESULT, function.result().pin().handle())
@@ -485,34 +525,18 @@ public final class MemberNodes {
         }
 
         @Override
-        public boolean isThreadSafe() {
-            MemberFunction function = member();
-            return function != null && function.threadSafe();
-        }
-
-        @Override
         public void evaluate(EvalContext ctx) {
             MemberFunction function = member();
             if (function == null || function.result() == null) {
                 return;
             }
-            if (!function.pure()) {
-                // what the call handed back when it ran, served to every later pull
-                UIActions.republish(ctx, RESULT);
-                return;
+            if (function.pure()) {
+                call.evaluate(function, ctx);
+            } else {
+                // what the call handed back when it ran, served to a pull after the run's cache was cleared — a
+                // loop's next iteration (KilaGraph CONVENTIONS §10)
+                call.republish(ctx, RESULT, function.result().pin(), function.result().type());
             }
-            Object result = MemberCalls.call(function, ctx::getInputRaw, ctx.getNode(), EsScriptEnv.contextOf(ctx),
-                    getDisplayName().getString());
-            ctx.setOutput(RESULT, resultPin(function, result));
-        }
-
-        /**
-         * A call that was not made — no target, the wrong side, a throw — hands over its type's default, as
-         * Unreal's outputs are when a call on None is skipped: false, not nothing, for a boolean.
-         */
-        private static Object resultPin(MemberFunction function, @Nullable Object result) {
-            Object value = result != null ? result : PinTypes.zero(function.result().type());
-            return function.result().pin().pin(value);
         }
 
         @Override
@@ -520,15 +544,8 @@ public final class MemberNodes {
             MemberFunction function = member();
             if (function == null) {
                 warnMissing();
-                ctx.flow(NEXT);
-                return;
-            }
-            Object result = MemberCalls.call(function, ctx::getInputRaw, ctx.getNode(), EsScriptEnv.contextOf(ctx),
-                    getDisplayName().getString());
-            if (function.result() != null) {
-                // an exec node publishes through node state as well, so a pull after a cache clear — a loop's
-                // next iteration — still gets what this run made (KilaGraph CONVENTIONS §10)
-                UIActions.produce(ctx, RESULT, resultPin(function, result));
+            } else {
+                call.execute(function, ctx);
             }
             ctx.flow(NEXT);
         }
@@ -565,22 +582,11 @@ public final class MemberNodes {
         }
 
         @Override
-        public boolean isThreadSafe() {
-            return false;
-        }
-
-        @Override
         public void evaluate(EvalContext ctx) {
             MemberProperty property = member();
-            if (property == null) {
-                return;
+            if (property != null) {
+                call.get(property, ctx);
             }
-            ScriptContext context = EsScriptEnv.contextOf(ctx);
-            String title = getDisplayName().getString();
-            List<Object> targets = MemberCalls.targets(property.owner(), false, ctx::getInputRaw, ctx.getNode(),
-                    context, title);
-            Object value = targets.isEmpty() ? null : MemberCalls.read(property, targets.getFirst(), title);
-            ctx.setOutput(VALUE, property.pin().pin(value != null ? value : PinTypes.zero(property.type())));
         }
     }
 
@@ -607,8 +613,8 @@ public final class MemberNodes {
             execPins(ctx);
             targetPin(ctx, property.owner(), false);
             Component label = Component.literal(MemberDocs.words(property.name()));
-            inputPin(ctx, VALUE, label, MemberDocs.summary(property.doc()), property.pin(), null, false);
-            ctx.addOutputPort(VALUE, property.pin().handle()).withDisplayName(label).build();
+            inputPin(ctx, property.argument().getFirst(), label, MemberDocs.summary(property.doc()));
+            ctx.addOutputPort(OUTPUT, property.pin().handle()).withDisplayName(label).build();
         }
 
         @Override
@@ -619,38 +625,22 @@ public final class MemberNodes {
         }
 
         @Override
-        public boolean isThreadSafe() {
-            return false;
-        }
-
-        @Override
         public void evaluate(EvalContext ctx) {
-            UIActions.republish(ctx, VALUE);
+            MemberProperty property = member();
+            if (property != null) {
+                // what the write left, served to a pull after the run's cache was cleared (KilaGraph CONVENTIONS §10)
+                call.republish(ctx, OUTPUT, property.pin(), property.type());
+            }
         }
 
         @Override
         public void execute(ExecContext ctx) {
             MemberProperty property = member();
-            if (property == null || property.readOnly()) {
-                if (property == null) {
-                    warnMissing();
-                }
-                ctx.flow(NEXT);
-                return;
+            if (property == null) {
+                warnMissing();
+            } else if (!property.readOnly()) {
+                call.set(property, ctx);
             }
-            ScriptContext context = EsScriptEnv.contextOf(ctx);
-            String title = getDisplayName().getString();
-            Object value = property.pin().java(ctx.getInputRaw(VALUE));
-            if (value == null) {
-                value = PinTypes.zero(property.type());
-            }
-            Object after = null;
-            for (Object target : MemberCalls.targets(property.owner(), false, ctx::getInputRaw, ctx.getNode(),
-                    context, title)) {
-                MemberCalls.write(property, target, value, title);
-                after = MemberCalls.read(property, target, title);
-            }
-            UIActions.produce(ctx, VALUE, property.pin().pin(after != null ? after : PinTypes.zero(property.type())));
             ctx.flow(NEXT);
         }
     }

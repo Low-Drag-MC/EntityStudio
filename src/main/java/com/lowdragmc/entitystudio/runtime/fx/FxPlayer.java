@@ -40,7 +40,7 @@ public interface FxPlayer {
     @ScriptCallable(name = "stopFX")
     void stop(boolean force);
 
-    /** Whether the component means to be playing — set by {@link #play}, cleared by {@link #stop} or the FX ending unlooped. */
+    /** Whether the component means to be playing — set by Play FX, cleared by Stop FX or the FX ending unlooped. */
     @ScriptCallable(name = "isFXPlaying", pure = true)
     boolean isPlaying();
 

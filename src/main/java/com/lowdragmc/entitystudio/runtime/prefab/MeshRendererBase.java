@@ -1,12 +1,12 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.core.material.MaterialData;
-import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.material.MaterialParamType;
 import com.lowdragmc.entitystudio.core.material.MaterialValue;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.MorphDeformer;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
@@ -103,11 +103,7 @@ public abstract class MeshRendererBase extends ESComponent {
 
     /**
      * Sets how far this renderer is deformed towards a named morph target — Unreal's
-     * {@code SetMorphTarget} ({@code AnimInstance.cpp:4506-4511}).
-     *
-     * <p>A weight of zero is <b>removed</b> rather than stored: the map is what the renderer walks
-     * to decide whether to take the morph path at all, and a table of zeroes would keep an entity on
-     * the per-entity buffer path for ever after one expression had faded out.
+     * {@code SetMorphTarget}.
      *
      * <p>⚠️ The name is not checked against the mesh. The mesh may not have resolved yet (the
      * component is written before its asset arrives), and a name that belongs to a mesh this
@@ -118,6 +114,9 @@ public abstract class MeshRendererBase extends ESComponent {
      *
      * @param morph  the morph target's name — Unreal's {@code MorphTargetName}; empty sets nothing
      * @param weight how far, 0 to 1
+     * @implNote Unreal's: {@code AnimInstance.cpp:4506-4511}. A weight of zero is <b>removed</b> rather than
+     * stored: the map is what the renderer walks to decide whether to take the morph path at all, and a table of
+     * zeroes would keep an entity on the per-entity buffer path for ever after one expression had faded out.
      */
     @ScriptCallable(each = true, category = "es_morph")
     public void setMorphWeight(String morph, float weight) {
@@ -360,11 +359,12 @@ public abstract class MeshRendererBase extends ESComponent {
 
     /**
      * <b>Every scalar parameter of that name, on every material this renderer draws with</b> — Unreal's
-     * {@code SetScalarParameterValueOnMaterials} ({@code MeshComponent.h:210}): this renderer's alone, the
-     * material assets untouched. A material whose shader has no float parameter of the name is left as it is.
+     * {@code SetScalarParameterValueOnMaterials}: this renderer's alone, the material assets untouched. A
+     * material whose shader has no float parameter of the name is left as it is.
      *
      * @param parameterName  the parameter's name in the shader
      * @param parameterValue its value
+     * @implNote Unreal's: {@code MeshComponent.h:210}.
      */
     @ScriptCallable(each = true, category = "es_material")
     public void setScalarParameterValueOnMaterials(String parameterName, float parameterValue) {

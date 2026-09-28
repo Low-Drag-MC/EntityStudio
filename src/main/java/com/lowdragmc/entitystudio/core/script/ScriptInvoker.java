@@ -3,12 +3,12 @@ package com.lowdragmc.entitystudio.core.script;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * How a generated table calls one method: a direct call, the way Unreal's UHT thunk is one
- * ({@code DEFINE_FUNCTION}). {@code self} is null for a static method; the result is null for a void one.
+ * How a generated table calls one method: a direct call, reading its arguments from the {@link ScriptCall} and
+ * handing it the result — the way Unreal's UHT thunk is one ({@code DEFINE_FUNCTION}). {@code self} is null for a
+ * static method.
  */
 @FunctionalInterface
 public interface ScriptInvoker {
 
-    @Nullable
-    Object invoke(@Nullable Object self, ScriptArgs args);
+    void invoke(@Nullable Object self, ScriptCall call);
 }

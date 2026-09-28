@@ -411,8 +411,9 @@ dependencies {
     annotationProcessor 'org.projectlombok:lombok:1.18.30'
 
     // Script reflection (doc 47): what makes an @ScriptCallable method a node. It writes one member table per
-    // class at compile time, so nothing is reflected at run time. A mod that annotates its own classes adds
-    // the same line; without it the annotations are inert, and ScriptMembers says so when it meets one.
+    // class at compile time, so nothing is reflected at run time. Without it the annotations are inert, and
+    // ScriptMembers says so for every annotated class it finds with no table. ⚠️ Not published yet, so another
+    // mod cannot add this line until it is (doc 47 §9).
     annotationProcessor project(':script-processor')
     // the processor's own tests compile snippets through it in-process
     testImplementation project(':script-processor')

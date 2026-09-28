@@ -11,14 +11,22 @@ import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurato
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.ability.AbilityEditorView;
 import com.lowdragmc.entitystudio.gui.editor.resource.AbilityResource;
+import com.lowdragmc.entitystudio.gui.editor.script.ScriptGraphView;
 import com.lowdragmc.entitystudio.runtime.asset.AbilityCodec;
+import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberDocs;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberFunction;
+import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.ui.ViewContainer;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Tab;
+import com.lowdragmc.lowdraglib2.gui.util.ITreeNode;
+import com.lowdragmc.lowdraglib2.gui.util.TreeNode;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.ItemLibraryItem;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -81,6 +89,28 @@ public class AbilityEditorScenario implements UIScenario {
                     .entriesOf(EsAbilityGraphNodes.OnActivate.class).size();
             ctx.log("Activate entries: " + entries);
             return entries == 1;
+        });
+        // ⚠️ A script member is an entry of the canvas's menu, not a node class: on LDLib2's plain canvas an ability
+        // had every script node but none of the members — no Clear Timer beside Set Timer by Event
+        s.check("its canvas's menu holds the script members, as a script's does", ctx -> {
+            AbilityEditorView view = view(ctx);
+            if (view == null || !(view.graphEditor().getCurrentView() instanceof ScriptGraphView canvas)) {
+                ctx.log("the ability's canvas is not the script canvas");
+                return false;
+            }
+            MemberFunction clearTimer = ScriptMembers.function(ScriptMembers.ref(ESTimers.class, "clearTimer"));
+            TreeNode<ItemLibraryItem, Void> root = canvas.itemLibrary.nodeTree.getRoot();
+            if (clearTimer == null || root == null) {
+                return false;
+            }
+            String title = MemberDocs.title(clearTimer).getString();
+            for (ITreeNode<ItemLibraryItem, Void> node : root.flatten()) {
+                if (node.getKey() != null && title.equals(node.getKey().getDisplayName().getString())) {
+                    return true;
+                }
+            }
+            ctx.log("no '" + title + "' in the menu");
+            return false;
         });
         // ⚠️ The pane, not just the document: the whole point of this round is that the class
         // defaults have somewhere to be edited, and a document nobody inspects has not got one.

@@ -3,16 +3,18 @@ package com.lowdragmc.entitystudio.scriptprocessor;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
  * <b>A javadoc comment as the text a script author reads</b> — what Unreal's UHT does to a header comment
- * before it becomes a node's tooltip ({@code UhtParsingScope.cpp} {@code FormatCommentForToolTip}): the
- * body, each {@code @param}, and {@code @return}, with the markup taken out.
+ * before it becomes a node's tooltip ({@code Parsers/UhtParsingScope.cs:260} {@code FormatCommentForToolTip}):
+ * the body, each {@code @param}, and {@code @return}, with the markup taken out.
  *
  * <p>Inline tags become their text ({@code {@code x}} is {@code x}, {@code {@link A#b}} is {@code A.b} or its
  * label), HTML is dropped except that a {@code <p>} starts a paragraph and an {@code <li>} a bullet, and
- * whitespace inside a paragraph collapses to one space. Paragraphs are separated by a blank line.
+ * whitespace inside a paragraph collapses to one space. Paragraphs are separated by a blank line. Any other block
+ * tag — {@code @implNote} for what only a Java reader needs — is left out.
  *
  * <p>⚠️ Inline tags are lifted out <b>before</b> the HTML is stripped and put back after, because what they
  * hold is code — {@code {@code List<Entity>}} — and a tag stripper would eat the {@code <Entity>}.
@@ -23,6 +25,12 @@ final class Javadocs {
     record Doc(String body, Map<String, String> params, String returns) {
         static final Doc EMPTY = new Doc("", Map.of(), "");
     }
+
+    /** What an {@code <li>} starts its line with: U+2022. */
+    private static final char BULLET = 0x2022;
+    /** Around a lifted inline tag's index — control characters no comment holds. */
+    private static final char LIFT_OPEN = 1;
+    private static final char LIFT_CLOSE = 2;
 
     private Javadocs() {
     }
@@ -83,8 +91,8 @@ final class Javadocs {
         StringBuilder out = new StringBuilder(collapsed.length());
         for (int i = 0; i < collapsed.length(); i++) {
             char c = collapsed.charAt(i);
-            if (c == '\u0001') {
-                int end = collapsed.indexOf('\u0002', i);
+            if (c == LIFT_OPEN) {
+                int end = collapsed.indexOf(LIFT_CLOSE, i);
                 int index = Integer.parseInt(collapsed.substring(i + 1, end));
                 out.append(lifted.get(index));
                 i = end;
@@ -124,7 +132,7 @@ final class Javadocs {
                 String tag = space < 0 ? inner : inner.substring(0, space);
                 String content = space < 0 ? "" : inner.substring(space).strip();
                 lifted.add(inlineText(tag, content));
-                out.append('\u0001').append(lifted.size() - 1).append('\u0002');
+                out.append(LIFT_OPEN).append(lifted.size() - 1).append(LIFT_CLOSE);
                 i = end + 1;
             } else {
                 out.append(text.charAt(i));
@@ -192,7 +200,11 @@ final class Javadocs {
                 String name = tagName(inside);
                 switch (name) {
                     case "p", "h1", "h2", "h3", "h4", "table", "pre", "blockquote" -> out.append("\n\n");
-                    case "li" -> out.append(inside.strip().startsWith("/") ? "" : "\n\u2022 ");
+                    case "li" -> {
+                        if (!inside.strip().startsWith("/")) {
+                            out.append('\n').append(BULLET).append(' ');
+                        }
+                    }
                     case "br", "ul", "ol", "tr" -> out.append('\n');
                     case "td", "th" -> out.append(' ');
                     default -> {
@@ -221,7 +233,7 @@ final class Javadocs {
         while (end < tag.length() && Character.isLetterOrDigit(tag.charAt(end))) {
             end++;
         }
-        return tag.substring(0, end).toLowerCase(java.util.Locale.ROOT);
+        return tag.substring(0, end).toLowerCase(Locale.ROOT);
     }
 
     /**
@@ -231,9 +243,9 @@ final class Javadocs {
      */
     private static String collapse(String text) {
         StringBuilder out = new StringBuilder(text.length());
-        String[] paragraphs = text.replaceAll("\\s*\\n\\s*(?=•)", "\n").split("\\n\\s*\\n");
+        String[] paragraphs = text.replaceAll("\\s*\\n\\s*(?=" + BULLET + ")", "\n").split("\\n\\s*\\n");
         for (String paragraph : paragraphs) {
-            String[] lines = paragraph.split("\\n(?=\\s*\u2022)");
+            String[] lines = paragraph.split("\\n(?=\\s*" + BULLET + ")");
             StringBuilder joined = new StringBuilder();
             for (String line : lines) {
                 String flat = line.replaceAll("\\s+", " ").strip();

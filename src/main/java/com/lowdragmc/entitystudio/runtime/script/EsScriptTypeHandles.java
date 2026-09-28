@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.HeaderConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.ITypeConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
 import net.minecraft.network.chat.Component;
@@ -100,6 +101,18 @@ public final class EsScriptTypeHandles {
     /** A declared event, by its id — what {@code Unbind All Events} takes; edited as the event list. */
     public static final TypeHandle EVENT = TypeHandleHelpers.customType(String.class, "ES_EVENT", "Event");
 
+    /** The colour a component pin is drawn in — the bare {@code ESComponent} one, and each component class's own. */
+    public static final int COMPONENT_COLOR = 0xFF8FD18F;
+
+    /**
+     * ⚠️ A label, not a control: a target cannot be typed in, but leaving it alone MEANS something
+     * ({@link ScriptTargets}), and a pin whose only editor would be blank said that nowhere but in a tooltip. The
+     * {@link #TARGET} type carries it for every hand-written node's target pin; a script member's target pin is typed
+     * as its own class, so the member nodes hand it to each pin ({@code MemberNodes}).
+     */
+    public static final ITypeConfigurable OWN_TARGET = (value, type) -> IConfigurable.create(group ->
+            group.addConfigurator(new HeaderConfigurator(Component.translatable("es.node.target.owner"), 0)));
+
     /** A World UI's tick mode — the pin of {@code Set Tick Mode}, Unreal's {@code ETickMode}. */
     public static final TypeHandle WORLD_UI_TICK_MODE = TypeHandleHelpers.fromType(
             com.lowdragmc.entitystudio.runtime.prefab.WorldUITickMode.class, "World UI Tick Mode");
@@ -113,15 +126,10 @@ public final class EsScriptTypeHandles {
         TypeHandleHelpers.setCustomDefaultValue(TARGETING_CONFIRMATION,
                 () -> com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask.ConfirmationType.INSTANT);
         TypeHandleHelpers.setCustomColor(OBJECT, 0xFF6FB3E8);
-        TypeHandleHelpers.setCustomColor(COMPONENT, 0xFF8FD18F);
+        TypeHandleHelpers.setCustomColor(COMPONENT, COMPONENT_COLOR);
         // between the two it accepts, so a target pin reads as the family it belongs to
         TypeHandleHelpers.setCustomColor(TARGET, 0xFF7FC2BE);
-        // ⚠️ A label, not a control: a target cannot be typed in, but leaving it alone MEANS
-        // something ({@link ScriptTargets}), and a pin whose only editor would be blank said that
-        // nowhere but in a tooltip. One registration covers every target pin there is.
-        TypeHandleHelpers.setCustomConfigurable(TARGET, (value, type) -> IConfigurable.create(group ->
-                group.addConfigurator(new HeaderConfigurator(
-                        Component.translatable("es.node.target.owner"), 0))));
+        TypeHandleHelpers.setCustomConfigurable(TARGET, OWN_TARGET);
         TypeHandleHelpers.setCustomColor(TIMER, 0xFFD9B36F);
         TypeHandleHelpers.setCustomColor(HIT_RESULT, 0xFF6FD1C8);
         TypeHandleHelpers.setCustomColor(OVERLAP_RESULT, 0xFF6FC0D1);
