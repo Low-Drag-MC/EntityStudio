@@ -140,15 +140,6 @@ public final class MemberNodes {
             return out.toString();
         }
 
-        /** Whether the node has a pin, either way, of this id. */
-        boolean has(String id) {
-            if (exec && (id.equals(TRIGGER) || id.equals(NEXT)) || target != null && id.equals(ScriptTargets.PORT)) {
-                return true;
-            }
-            return inputs.stream().anyMatch(pin -> pin.id().equals(id))
-                    || outputs.stream().anyMatch(pin -> pin.id().equals(id));
-        }
-
         static Shape parse(String text) {
             boolean exec = false;
             TypeHandle target = null;

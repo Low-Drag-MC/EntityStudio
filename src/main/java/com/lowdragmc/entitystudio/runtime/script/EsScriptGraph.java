@@ -6,7 +6,6 @@ import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
 import com.lowdragmc.entitystudio.runtime.input.EsMappingContextNodes;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes.NotifyEntry;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
-import com.lowdragmc.entitystudio.runtime.script.member.MemberRedirects;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberTargets;
 import com.lowdragmc.kilagraph.blueprint.BlueprintGraph;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.EntryNode;
@@ -193,11 +192,10 @@ public class EsScriptGraph extends BlueprintGraph {
                 return super.canAssignTo(destination, source);
             }
 
-            /** A node retired into a script member loads as the member's node ({@link MemberRedirects}). */
             @Override
             public void deserializeNBT(HolderLookup.Provider provider, CompoundTag tag) {
                 warnAboutRetiredPins(tag);
-                super.deserializeNBT(provider, MemberRedirects.apply(tag, provider));
+                super.deserializeNBT(provider, tag);
             }
         };
     }

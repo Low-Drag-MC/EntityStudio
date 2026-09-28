@@ -22,8 +22,6 @@ import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
-import com.lowdragmc.entitystudio.runtime.script.EsWorldUINodes;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
@@ -31,13 +29,11 @@ import com.lowdragmc.entitystudio.runtime.script.member.Member;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberFunction;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberProperty;
-import com.lowdragmc.entitystudio.runtime.script.member.MemberRedirects;
 import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeOption;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
@@ -607,40 +603,6 @@ public final class ScriptMembersGameTest {
                 .putString("value", to);
     }
 
-    /**
-     * Turns a saved member node back into what a build with a hand-written node in its place saved: that class's
-     * name, no member option. Returns the node's saved constants, for the pins the old node called otherwise.
-     */
-    private static CompoundTag retire(CompoundTag graph, String ref, String oldClass) {
-        CompoundTag node = savedNode(graph, ref);
-        node.putString("nodeClass", oldClass);
-        CompoundTag constants = saved(node).getCompound("inputConstants");
-        constants.remove(optionKey(MemberNodes.MEMBER_OPTION));
-        constants.remove(optionKey(MemberNodes.MIRROR_OPTION));
-        return constants;
-    }
-
-    /**
-     * Renames the saved wires leaving {@code ref}'s node by {@code port}, as the old node named that pin — the
-     * {@code index}-th such wire, in the order they were made — and forgets the pin's uid, which the old pin's
-     * would not have matched.
-     */
-    private static void renameWireEnd(CompoundTag graph, String ref, String port, int index, String old) {
-        String node = savedNode(graph, ref).getString("uid");
-        ListTag wires = saved(graph).getList("wires", Tag.TAG_COMPOUND);
-        int seen = 0;
-        for (int i = 0; i < wires.size(); i++) {
-            CompoundTag wire = saved(wires.getCompound(i));
-            if (wire.hasUUID("fromNodeUid") && wire.getUUID("fromNodeUid").toString().equals(node)
-                    && port.equals(wire.getString("fromPortId")) && seen++ == index) {
-                wire.putString("fromPortId", old);
-                wire.putUUID("fromPortUid", java.util.UUID.randomUUID());
-                return;
-            }
-        }
-        throw new IllegalStateException("no wire " + index + " leaves " + ref + " by " + port);
-    }
-
     /** ⭐ A graph saved against a member's former name finds it by that name — Unreal's redirects, Unity's RenamedFrom. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -687,118 +649,6 @@ public final class ScriptMembersGameTest {
         assertEq(helper, "it did nothing", 0, run.own().calls);
         assertEq(helper, "and the script went on past it to Say", "after", run.own().lastWord);
         assertTrue(helper, "without switching itself off", !run.runner().hasFailed());
-        helper.succeed();
-    }
-
-    // ---- retired nodes ----
-
-    /** Classes that do not exist: what a build with hand-written nodes in the members' places saved. */
-    private static final String RETIRED_BUMP = ScriptMembersGameTest.class.getName() + "$RetiredBumpNode";
-    private static final String RETIRED_SAY = ScriptMembersGameTest.class.getName() + "$RetiredSayNode";
-
-    /**
-     * ⭐⭐ A saved node of a retired class loads as the member that replaced it — Unreal's core redirects. Its typed-in
-     * value and its wires come along, renamed where the member calls a pin otherwise; a wired pin the member has no
-     * counterpart for keeps its wire on a placeholder and says so. Without the redirect LDLib2 finds no class by the
-     * saved name and the node is gone, with everything wired to it.
-     */
-    @GameTest(template = "empty")
-    @PrefixGameTestTemplate(false)
-    public static void aRetiredNodeLoadsAsTheMemberThatReplacedIt(GameTestHelper helper) {
-        WarnOnce.forget();
-        MemberRedirects.register(RETIRED_BUMP, Fixture.class, "bump").pin("count", MemberNodes.RESULT);
-        MemberRedirects.register(RETIRED_SAY, Fixture.class, "say").pin("text", "word");
-        CompoundTag script = script(chain -> {
-            NodeModel bump = chain.call("bump");
-            chain.keep("count", bump, MemberNodes.RESULT);
-            chain.keep("found", bump, MemberNodes.RESULT);
-            NodeModel say = chain.call("say");
-            GraphAuthoring.setInputConstant(say, "word", "carried");
-        });
-        String bump = ScriptMembers.ref(Fixture.class, "bump");
-        String say = ScriptMembers.ref(Fixture.class, "say");
-        // the first wire leaves by the old node's `count`, the second by a `found` the member has no counterpart for
-        renameWireEnd(script, bump, MemberNodes.RESULT, 0, "count");
-        renameWireEnd(script, bump, MemberNodes.RESULT, 0, "found");
-        retire(script, bump, RETIRED_BUMP);
-        CompoundTag sayConstants = retire(script, say, RETIRED_SAY);
-        sayConstants.put("text", sayConstants.get("word"));
-        sayConstants.remove("word");
-
-        EsScriptGraph loaded = new EsScriptGraph();
-        loaded.graphModel.deserializeNBT(Platform.getFrozenRegistry(), script);
-        List<NodeModel> members = new ArrayList<>();
-        for (var node : loaded.graphModel.getNodeModels()) {
-            if (node instanceof NodeModel model && node instanceof ICustomNodeModel custom
-                    && custom.getNode() instanceof MemberNodes.CallFunction) {
-                members.add(model);
-            }
-        }
-        assertEq(helper, "both retired nodes loaded as Call Function nodes", 2, members.size());
-        NodeModel bumpNode = members.stream().filter(node -> node.getTitle().getString().equals("Bump")).findFirst()
-                .orElse(null);
-        assertTrue(helper, "one of them is Bump", bumpNode != null);
-        assertTrue(helper, "the wire the old node sent from `count` leaves from Return Value",
-                !bumpNode.getOutputsById().get(MemberNodes.RESULT).getConnectedWires().isEmpty());
-        assertTrue(helper, "the one from `found` waits on a placeholder rather than vanishing",
-                bumpNode.getOutputsById().get("found") != null
-                        && !bumpNode.getOutputsById().get("found").getConnectedWires().isEmpty());
-        assertTrue(helper, "and that was said", WarnOnce.said("member-redirect-pin:" + RETIRED_BUMP + ":found"));
-
-        Run run = run(helper, script);
-        assertEq(helper, "the retired Bump ran as Bump", 1, run.own().calls);
-        assertEq(helper, "and its result reached the node wired to it", 1, run.read("count"));
-        assertEq(helper, "the retired Say ran as Say, with the word typed into the old pin", "carried",
-                run.own().lastWord);
-        assertTrue(helper, "and the script never gave up", !run.runner().hasFailed());
-        helper.succeed();
-    }
-
-    /** What a build with hand-written nodes saved: a node aimed through an {@code ES Target} pin. */
-    private static final String RETIRED_TARGETED = ScriptMembersGameTest.class.getName() + "$RetiredTargetedNode";
-
-    /**
-     * ⭐ A retired node's {@code target} was typed {@code ES Target}; the member's is the component's own class. The pin's
-     * uid changes with its type, so the wire from an object finds the pin again by its id, and the member node's
-     * target takes an object — the wire survives the retyping instead of waiting on a placeholder.
-     *
-     * <p>Get User Widget Object stands in for the old node: it still has an {@code ES Target} pin called {@code target}.
-     */
-    @GameTest(template = "empty")
-    @PrefixGameTestTemplate(false)
-    public static void aRetiredNodesTargetWireSurvivesTheRetyping(GameTestHelper helper) {
-        MemberRedirects.register(RETIRED_TARGETED, Fixture.class, "bump");
-        EsScriptGraph graph = new EsScriptGraph();
-        NodeModel owner = GraphAuthoring.addNode(graph.graphModel, EsScriptNodes.GetOwner.class, new Vector2f());
-        NodeModel old = GraphAuthoring.addNode(graph.graphModel, EsWorldUINodes.GetUserWidgetObject.class,
-                new Vector2f(300, 0));
-        GraphAuthoring.wire(graph.graphModel, owner, "object", old, ScriptTargets.PORT);
-        CompoundTag script = graph.graphModel.serializeNBT(Platform.getFrozenRegistry());
-        ListTag nodes = saved(script).getList("nodes", Tag.TAG_COMPOUND);
-        for (int i = 0; i < nodes.size(); i++) {
-            if (nodes.getCompound(i).getString("nodeClass").endsWith("$GetUserWidgetObject")) {
-                nodes.getCompound(i).putString("nodeClass", RETIRED_TARGETED);
-            }
-        }
-
-        EsScriptGraph loaded = new EsScriptGraph();
-        loaded.graphModel.deserializeNBT(Platform.getFrozenRegistry(), script);
-        NodeModel bump = GraphAuthoring.require(loaded.graphModel, MemberNodes.CallFunction.class);
-        PortModel target = bump.getInputsById().get(ScriptTargets.PORT);
-        assertTrue(helper, "the node is Bump, aimed through a Fixture pin",
-                target != null && !target.getDataTypeHandle().equals(EsScriptTypeHandles.TARGET));
-        assertEq(helper, "the wire from Get Owner still lands on its target", 1, target.getConnectedWires().size());
-        helper.succeed();
-    }
-
-    /**
-     * ⭐ Every node this mod retired into a member has somewhere to go: the member exists, every pin it renames exists
-     * on the member's node, and the old class is really gone — a redirect for a live class would take its nodes over.
-     */
-    @GameTest(template = "empty")
-    @PrefixGameTestTemplate(false)
-    public static void everyRetiredNodeHasSomewhereToGo(GameTestHelper helper) {
-        assertEq(helper, "every redirect resolves", List.of(), MemberRedirects.unresolved());
         helper.succeed();
     }
 }

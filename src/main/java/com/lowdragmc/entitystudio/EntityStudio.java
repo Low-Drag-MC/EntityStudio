@@ -30,8 +30,6 @@ public class EntityStudio {
                     com.lowdragmc.entitystudio.runtime.event.ESEvents.init();
                     // and what their script members are called on — see MemberTargets
                     com.lowdragmc.entitystudio.runtime.script.member.BuiltInMemberTargets.register();
-                    // and which retired nodes a saved graph may still name — see MemberRedirects
-                    com.lowdragmc.entitystudio.runtime.script.member.BuiltInMemberRedirects.register();
                     // ⚠️ Both dists, before a packet can arrive. A layered move travels as an index
                     // into the registered list, so the two ends have to have registered the same
                     // list — and registration by class-load does not give that: a client that has
