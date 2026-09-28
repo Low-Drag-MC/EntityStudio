@@ -27,6 +27,14 @@ import it.unimi.dsi.fastutil.objects.Object2FloatOpenHashMap;
  */
 public final class HitLedger {
 
+    /**
+     * How short of due a re-hit may be and still be due — far under a tick. The window's clock is a sum of
+     * steps, and in floats four steps of 0.05 need not come to 0.2: without it an interval of whole ticks
+     * came due a tick late whenever the sum fell a hair short, and a beam meant to strike five times a
+     * second struck four.
+     */
+    private static final float DUE_SLACK = 1e-4f;
+
     /** Window seconds at which each target was last hit; absent means never. */
     private final Object2FloatOpenHashMap<Object> lastHit = new Object2FloatOpenHashMap<>();
     private float now;
@@ -78,7 +86,9 @@ public final class HitLedger {
         }
         float last = lastHit.getFloat(target);
         if (!Float.isNaN(last)) {
-            if (reHitSeconds <= 0f || now - last < reHitSeconds) {
+            float since = now - last;
+            // no time at all is always too soon, whatever the interval: the one-tick rule above
+            if (reHitSeconds <= 0f || since <= 0f || since < reHitSeconds - DUE_SLACK) {
                 return false;
             }
         }
