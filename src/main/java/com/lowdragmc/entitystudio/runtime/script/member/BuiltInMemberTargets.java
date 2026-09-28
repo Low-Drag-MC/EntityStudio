@@ -4,8 +4,11 @@ import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionLease;
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlayer;
+import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
+import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import net.minecraft.network.chat.Component;
@@ -31,6 +34,13 @@ public final class BuiltInMemberTargets {
             PrefabInstance tree = context.tree();
             return tree == null ? null : tree.timers();
         }, true));
+        // an object's transform is aimed at by the object — or a component, meaning the object it sits on — as the
+        // transform nodes always were; unwired, the script's own
+        MemberTargets.register(ESTransform.class, MemberTargets.adapted(EsScriptTypeHandles.TARGET,
+                value -> value instanceof ESTarget target && target.targetObject() != null
+                        ? target.targetObject().transform() : null,
+                context -> context.owner() == null ? null : context.owner().transform(),
+                Component.translatable("es.node.member.target.transform")));
         // a body is picked by its entity, as Unreal's actor-level collision functions are aimed at the actor;
         // unwired, the body this script runs on
         MemberTargets.register(Body.class, MemberTargets.adapted(KGTypeHandles.ENTITY,

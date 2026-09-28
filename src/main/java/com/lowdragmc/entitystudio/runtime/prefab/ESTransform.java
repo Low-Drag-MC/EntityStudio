@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.core.io.FloatPacking;
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
@@ -11,7 +13,9 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.math.ITransform;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
+import org.joml.Quaternionfc;
 import org.joml.Vector3f;
+import org.joml.Vector3fc;
 
 /**
  * Where an {@link ESObject} is — Unity's {@code Transform}, Unreal's {@code USceneComponent}
@@ -45,7 +49,12 @@ import org.joml.Vector3f;
  *
  * <p><b>Returned vectors are live too.</b> {@link #localPosition()} and friends hand back the field
  * itself so a per-frame pose flush costs no allocation.
+ *
+ * <p><b>From a script</b> (doc 47) its object's transform is the target: an object, or a component meaning its
+ * object, and unwired the script's own ({@code BuiltInMemberTargets}). A script's "world" is the level — see
+ * {@link #levelMatrix} — and its rotations are degrees.
  */
+@ScriptClass(category = "es_script")
 public final class ESTransform implements ITransform, IConfigurable {
 
     private final ESObject owner;
@@ -100,9 +109,12 @@ public final class ESTransform implements ITransform, IConfigurable {
     // components, and it had zero callers.
 
     /**
-     * The local translation, <b>by reference</b> — mutated in place by the setters, so a per-frame
-     * pose flush costs no allocation. Callers that keep the value must copy it.
+     * Where this object is within its parent — the Inspector's Position row.
+     *
+     * @implNote <b>By reference</b> — mutated in place by the setters, so a per-frame pose flush costs no
+     * allocation. Callers that keep the value must copy it; a script's pin gets a copy, as a struct is passed.
      */
+    @ScriptCallable(name = "getLocalPosition", pure = true, keywords = "relative location")
     public Vector3f localPosition() {
         return localPosition;
     }
@@ -111,6 +123,12 @@ public final class ESTransform implements ITransform, IConfigurable {
         return localRotation;
     }
 
+    /**
+     * How this object is scaled within its parent — the Inspector's Scale row.
+     *
+     * @implNote By reference, as {@link #localPosition()}.
+     */
+    @ScriptCallable(name = "getLocalScale", pure = true, keywords = "relative scale")
     public Vector3f localScale() {
         return localScale;
     }
@@ -119,10 +137,17 @@ public final class ESTransform implements ITransform, IConfigurable {
         localPosition.set(x, y, z);
     }
 
+    /**
+     * Moves this object within its parent — the Inspector's Position row. A bone an animation is driving takes
+     * the next pose over it.
+     *
+     * @param position where, in the parent's space
+     */
     @Override
     @ConfigSetter(field = "localPosition")
-    public void localPosition(Vector3f value) {
-        localPosition.set(value);
+    @ScriptCallable(name = "setLocalPosition", keywords = "relative location")
+    public void localPosition(Vector3f position) {
+        localPosition.set(position);
     }
 
     @Override
@@ -135,10 +160,177 @@ public final class ESTransform implements ITransform, IConfigurable {
         localScale.set(x, y, z);
     }
 
+    /**
+     * Scales this object within its parent — the Inspector's Scale row.
+     *
+     * <p>⚠️ Local only: there is no world scale to write. Get World Scale answers Unity's <i>lossy</i> scale, the
+     * product of every parent's, which "set it to 2" could only honour by dividing that product out — and which
+     * stops meaning what it meant the moment the object is re-parented. Unity refuses the same write.
+     *
+     * @param scale the three factors
+     */
     @Override
     @ConfigSetter(field = "localScale")
-    public void localScale(Vector3f value) {
-        localScale.set(value);
+    @ScriptCallable(name = "setLocalScale", keywords = "relative scale 3d")
+    public void localScale(Vector3f scale) {
+        localScale.set(scale);
+    }
+
+    /**
+     * This object's turn within its parent, as yaw, pitch and roll in degrees — the Inspector's three, and the same
+     * three Set Local Rotation takes, so "turn another five degrees" is a read, an add and a write.
+     *
+     * @return x pitch, y yaw, z roll
+     */
+    @ScriptCallable(name = "getLocalRotation", pure = true, keywords = "relative rotation")
+    public Vector3f localRotationDegrees() {
+        return degrees(localRotation);
+    }
+
+    /**
+     * Turns this object within its parent, in degrees around Y, then X, then Z.
+     *
+     * @param rotation x pitch, y yaw, z roll — the Inspector's three
+     */
+    @ScriptCallable(name = "setLocalRotation", keywords = "relative rotation")
+    public void setLocalRotationDegrees(Vector3f rotation) {
+        localRotation.set(fromDegrees(rotation));
+    }
+
+    // ---- in the level (doc 47: what a script calls "world") ----
+    //
+    // ⚠️ "World" to a script is the LEVEL: this object's place in the tree, then the tree's on its host. The
+    // tree-space answers above (localToWorld, worldPosition, position) stop at the tree's root and do not know the
+    // entity — "spawn it at World Position facing World Rotation" once mixed the two and pointed the wrong way on
+    // any body that had turned. Every level answer here comes off ONE matrix (levelMatrix), so position,
+    // rotation, scale and the three axes cannot describe different spaces.
+    //
+    // ⚠️ A level position is a float, and a float's resolution follows its magnitude: a ten-thousandth of a block
+    // near spawn, 6 cm a million blocks out, a whole block at eleven million — PrefabInstance.hostToWorld's limit.
+    // An offset from this object's own reading keeps its precision where a typed-in absolute coordinate does not.
+
+    /** This object's matrix in the level: its place in the tree, then the tree's on its host. A fresh matrix. */
+    public Matrix4f levelMatrix() {
+        PrefabInstance tree = owner.tree();
+        Matrix4f inTree = new Matrix4f(localToWorld());
+        return tree == null ? inTree : tree.hostToWorld(new Matrix4f(), 1f).mul(inTree);
+    }
+
+    /** The level's space undone as far as the tree's — what a level write is brought into the tree by. */
+    private Matrix4f levelToTree() {
+        PrefabInstance tree = owner.tree();
+        return tree == null ? new Matrix4f() : tree.hostToWorld(new Matrix4f(), 1f).invert();
+    }
+
+    /**
+     * Where this object is in the level, in blocks — what a particle or a raycast wants.
+     *
+     * <p>⚠️ Only as fresh as the last frame that drew the entity: a bone's matrix comes from the pose the animation
+     * computed. On a server there is no pose, so a driven bone answers its bind position.
+     */
+    @ScriptCallable(name = "getWorldPosition", pure = true, keywords = {"world location", "position"})
+    public Vector3f levelPosition() {
+        return levelMatrix().getTranslation(new Vector3f());
+    }
+
+    /**
+     * Which way this object faces in the level, after every parent and the entity, as yaw, pitch and roll in
+     * degrees — the same three Set World Rotation takes.
+     *
+     * @return x pitch, y yaw, z roll
+     */
+    @ScriptCallable(name = "getWorldRotation", pure = true)
+    public Vector3f levelRotationDegrees() {
+        return degrees(levelMatrix().getUnnormalizedRotation(new Quaternionf()).normalize());
+    }
+
+    /**
+     * Every parent's scale multiplied together, the import scale the prefab's host carries included — Unity's
+     * {@code lossyScale}, Unreal's {@code GetWorldScale3D}. Read only: see Set Local Scale.
+     */
+    @ScriptCallable(name = "getWorldScale", pure = true)
+    public Vector3f levelScale() {
+        return levelMatrix().getScale(new Vector3f());
+    }
+
+    /** Where this object's own +Z points in the level, after every parent: a unit vector. */
+    @ScriptCallable(name = "getForwardVector", pure = true)
+    public Vector3f levelForward() {
+        return levelMatrix().transformDirection(new Vector3f(0f, 0f, 1f)).normalize();
+    }
+
+    /** Where this object's own +Y points in the level: a unit vector. */
+    @ScriptCallable(name = "getUpVector", pure = true)
+    public Vector3f levelUp() {
+        return levelMatrix().transformDirection(new Vector3f(0f, 1f, 0f)).normalize();
+    }
+
+    /** Forward × up — the side a body turns towards as its yaw grows: a unit vector. */
+    @ScriptCallable(name = "getRightVector", pure = true)
+    public Vector3f levelRight() {
+        Matrix4f level = levelMatrix();
+        Vector3f forward = level.transformDirection(new Vector3f(0f, 0f, 1f)).normalize();
+        return forward.cross(level.transformDirection(new Vector3f(0f, 1f, 0f)).normalize()).normalize();
+    }
+
+    /**
+     * Places this object at a point in the level, leaving its children where they are relative to it — Unreal's
+     * {@code SetWorldLocation}, Unity's {@code transform.position}. The point is in the space Get World Position
+     * answers in, and is undone through the entity and every parent, so "put the sword tip here" works on a body
+     * that has turned.
+     *
+     * <p>⚠️ A bone an animation is driving cannot be moved, and says so rather than appearing to work: the next
+     * pose would overwrite it. Same rule as the editor's gizmo.
+     *
+     * @param position where, in the level
+     * @return whether it was written — false on a driven bone
+     */
+    @ScriptCallable(name = "setWorldPosition", keywords = {"world location", "position"})
+    public boolean setLevelPosition(Vector3f position) {
+        if (isDrivenByPose()) {
+            return false;
+        }
+        Vector3f inTree = levelToTree().transformPosition(new Vector3f(position));
+        setWorldPosition(inTree.x, inTree.y, inTree.z);
+        return true;
+    }
+
+    /**
+     * Turns this object to face a direction in the level — Unreal's {@code SetWorldRotation}. Refused on a bone an
+     * animation is driving, as Set World Position is.
+     *
+     * @param rotation x pitch, y yaw, z roll in degrees, in the level — the three Get World Rotation answers
+     * @return whether it was written — false on a driven bone
+     */
+    @ScriptCallable(name = "setWorldRotation")
+    public boolean setLevelRotationDegrees(Vector3f rotation) {
+        if (isDrivenByPose()) {
+            return false;
+        }
+        Quaternionf inTree = levelToTree().getUnnormalizedRotation(new Quaternionf()).normalize()
+                .mul(fromDegrees(rotation));
+        rotation(inTree);
+        return true;
+    }
+
+    /**
+     * A rotation as the yaw/pitch/roll degrees the Inspector and the rotation writers use, laid out {@code x} pitch,
+     * {@code y} yaw, {@code z} roll — JOML's own order for {@code getEulerAnglesYXZ}.
+     *
+     * <p>⚠️ <b>YXZ, and it has to match {@link #fromDegrees} exactly.</b> That builds with {@code rotationYXZ}, so the
+     * only decomposition that round trips is that order's own — any other gives back three numbers that rebuild a
+     * different rotation, and "read it, add five degrees, write it back" then drifts a little every time it runs.
+     */
+    public static Vector3f degrees(Quaternionfc rotation) {
+        Vector3f radians = new Quaternionf(rotation).normalize().getEulerAnglesYXZ(new Vector3f());
+        return new Vector3f((float) Math.toDegrees(radians.x), (float) Math.toDegrees(radians.y),
+                (float) Math.toDegrees(radians.z));
+    }
+
+    /** Yaw, pitch and roll degrees ({@link #degrees}' layout) as a rotation: around Y, then X, then Z. */
+    public static Quaternionf fromDegrees(Vector3fc degrees) {
+        return new Quaternionf().rotationYXZ((float) Math.toRadians(degrees.y()), (float) Math.toRadians(degrees.x()),
+                (float) Math.toRadians(degrees.z()));
     }
 
     // ---- joint binding ----

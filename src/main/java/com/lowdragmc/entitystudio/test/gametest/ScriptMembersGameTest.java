@@ -19,6 +19,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
+import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
@@ -355,7 +356,7 @@ public final class ScriptMembersGameTest {
     /** What this mod annotated, class by class — every table the runtime must be able to read. */
     private static final List<Class<?>> OURS = List.of(ColliderComponent.class, Body.class, CollisionLease.class,
             WorldUIComponent.class, MeshRendererBase.class, FxPlayer.class, FxHandle.class, ESTimers.class,
-            ScriptContext.class, Fixture.class);
+            ScriptContext.class, ESObject.class, ESTransform.class, Fixture.class);
 
     /**
      * ⭐ Every table is found, nothing in it was refused a pin, and everything in it says what it does — the doc

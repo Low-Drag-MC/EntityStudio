@@ -170,7 +170,10 @@ public final class PinTypes {
             return new PinType(KGTypeHandles.handleFor(type), value -> enumOf(type, value), value -> value);
         }
         if (isVector(type)) {
-            return new PinType(KGTypeHandles.handleFor(type), value -> vectorOf(type, value), value -> value);
+            // ⚠️ copied both ways, as Unreal passes a struct by value: a member handing out its live vector (a
+            // transform's own position) must not put that very object on a wire, where the next node could change it
+            return new PinType(KGTypeHandles.handleFor(type), value -> vectorOf(type, value),
+                    value -> vectorOf(type, value));
         }
         TypeHandle handle = KGTypeHandles.handleFor(boxed);
         // a primitive with nothing to convert rides the graph's unboxed lanes both ways
@@ -304,14 +307,11 @@ public final class PinTypes {
     }
 
     /**
-     * Any vector as the width the member takes — a wire between widths is allowed ({@code KGGraphModel}), so
-     * the conversion has to be too: a narrower one is zero-filled, a wider one cut, alpha and w default to 1.
-     * Text is read as its numbers, {@code "1, 1, 1"} — a {@code @ScriptPin(defaultValue)}.
+     * Any vector as the width the member takes, <b>always a new one</b> — a wire between widths is allowed
+     * ({@code KGGraphModel}), so the conversion has to be too: a narrower one is zero-filled, a wider one cut, alpha
+     * and w default to 1. Text is read as its numbers, {@code "1, 1, 1"} — a {@code @ScriptPin(defaultValue)}.
      */
     private static Object vectorOf(Class<?> type, Object value) {
-        if (type.isInstance(value)) {
-            return value;
-        }
         float[] c = switch (value) {
             case Vector2f v -> new float[]{v.x, v.y, 0f, 1f};
             case Vector3f v -> new float[]{v.x, v.y, v.z, 1f};

@@ -21,6 +21,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsPrefabNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
@@ -1189,36 +1190,41 @@ public final class ScriptContextGameTest {
     }
 
     /**
-     * Reads every world answer off {@code Get Transform}, then writes one back through
-     * {@code Set World Position} and reads it again through a <b>second</b> Get Transform — a second
-     * node, because one pure node evaluated twice in a pass may answer from its cache.
+     * Reads every world answer off the transform's getters, then writes one back through
+     * {@code Set World Position} and reads the position again after it — a node of its own, pulled after the write.
      */
     private static CompoundTag worldTransformScript() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel tick = GraphAuthoring.addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 0));
-        NodeModel get = GraphAuthoring.addNode(model, EsPrefabNodes.GetTransform.class, new Vector2f(0, 150));
 
-        NodeModel a = setFrom(model, "worldRot", get, "worldRotation", 400, 0);
+        NodeModel a = setFrom(model, "worldRot", transformGetter(model, "getWorldRotation", 150), MemberNodes.RESULT,
+                400, 0);
         GraphAuthoring.wire(model, tick, "next", a, "trigger");
-        NodeModel b = setFrom(model, "fwd", get, "forward", 700, 0);
+        NodeModel b = setFrom(model, "fwd", transformGetter(model, "getForwardVector", 250), MemberNodes.RESULT, 700, 0);
         GraphAuthoring.wire(model, a, "next", b, "trigger");
-        NodeModel c = setFrom(model, "up", get, "up", 1000, 0);
+        NodeModel c = setFrom(model, "up", transformGetter(model, "getUpVector", 350), MemberNodes.RESULT, 1000, 0);
         GraphAuthoring.wire(model, b, "next", c, "trigger");
-        NodeModel d = setFrom(model, "right", get, "right", 1300, 0);
+        NodeModel d = setFrom(model, "right", transformGetter(model, "getRightVector", 450), MemberNodes.RESULT, 1300, 0);
         GraphAuthoring.wire(model, c, "next", d, "trigger");
-        NodeModel e = setFrom(model, "worldScale", get, "worldScale", 1600, 0);
+        NodeModel e = setFrom(model, "worldScale", transformGetter(model, "getWorldScale", 550), MemberNodes.RESULT,
+                1600, 0);
         GraphAuthoring.wire(model, d, "next", e, "trigger");
 
-        NodeModel put = GraphAuthoring.addNode(model, EsPrefabNodes.SetWorldPosition.class, new Vector2f(1900, 0));
+        NodeModel put = GraphAuthoring.addFunction(model, ESTransform.class, "setWorldPosition", new Vector2f(1900, 0));
         GraphAuthoring.setInputConstant(put, "position", new Vector3f(WRITE_TO));
         GraphAuthoring.wire(model, e, "next", put, "trigger");
-        NodeModel f = setFrom(model, "moveOk", put, "ok", 2200, 0);
+        NodeModel f = setFrom(model, "moveOk", put, MemberNodes.RESULT, 2200, 0);
         GraphAuthoring.wire(model, put, "next", f, "trigger");
-        NodeModel again = GraphAuthoring.addNode(model, EsPrefabNodes.GetTransform.class, new Vector2f(1900, 300));
-        NodeModel g = setFrom(model, "worldPos", again, "worldPosition", 2500, 0);
+        NodeModel g = setFrom(model, "worldPos", transformGetter(model, "getWorldPosition", 650), MemberNodes.RESULT,
+                2500, 0);
         GraphAuthoring.wire(model, f, "next", g, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /** One of the transform's pure getters, aimed at nothing — the script's own object. */
+    private static NodeModel transformGetter(CustomGraphModelImpl model, String name, float y) {
+        return GraphAuthoring.addFunction(model, ESTransform.class, name, new Vector2f(0, y));
     }
 
     /** Where {@code Set World Position} is told to put the object, in the level. */
@@ -1306,7 +1312,8 @@ public final class ScriptContextGameTest {
         GraphAuthoring.wire(model, host, MemberNodes.RESULT, wired, "entity");
         NodeModel named = GraphAuthoring.addNode(model, EsPrefabNodes.GetEntityPrefab.class, new Vector2f(0, 450));
         GraphAuthoring.setInputConstant(named, "mount", MOUNT);
-        NodeModel prefab = GraphAuthoring.addNode(model, EsPrefabNodes.GetPrefab.class, new Vector2f(0, 550));
+        NodeModel ownMount = GraphAuthoring.addFunction(model, ESObject.class, "getMountId", new Vector2f(0, 550));
+        NodeModel ownPrefab = GraphAuthoring.addFunction(model, ESObject.class, "getPrefabId", new Vector2f(0, 600));
         NodeModel find = GraphAuthoring.addNode(model, EsPrefabNodes.FindComponentOnEntity.class, new Vector2f(0, 650));
         GraphAuthoring.setInputConstant(find, EsScriptNodes.TYPE_PIN, ScriptComponent.TYPE);
         NodeModel findAll = GraphAuthoring.addNode(model, EsPrefabNodes.FindComponentsOnEntity.class,
@@ -1319,9 +1326,9 @@ public final class ScriptContextGameTest {
         GraphAuthoring.wire(model, a, "next", b, "trigger");
         NodeModel c = setFrom(model, "namedCount", named, "count", 1000, 0);
         GraphAuthoring.wire(model, b, "next", c, "trigger");
-        NodeModel d = setFrom(model, "ownMount", prefab, "mount", 1300, 0);
+        NodeModel d = setFrom(model, "ownMount", ownMount, MemberNodes.RESULT, 1300, 0);
         GraphAuthoring.wire(model, c, "next", d, "trigger");
-        NodeModel e = setFrom(model, "ownPrefab", prefab, "prefab", 1600, 0);
+        NodeModel e = setFrom(model, "ownPrefab", ownPrefab, MemberNodes.RESULT, 1600, 0);
         GraphAuthoring.wire(model, d, "next", e, "trigger");
         NodeModel f = setFrom(model, "foundScript", find, "ok", 1900, 0);
         GraphAuthoring.wire(model, e, "next", f, "trigger");
@@ -1329,9 +1336,9 @@ public final class ScriptContextGameTest {
         GraphAuthoring.wire(model, f, "next", g, "trigger");
         // which mount the found one is on — the observable that tells "ranked by who drives" apart
         // from "whichever mount came first". See aComponentSearchAcrossAnEntityPrefersTheDrivingMount.
-        NodeModel whose = GraphAuthoring.addNode(model, EsPrefabNodes.GetPrefab.class, new Vector2f(0, 850));
+        NodeModel whose = GraphAuthoring.addFunction(model, ESObject.class, "getMountId", new Vector2f(0, 850));
         GraphAuthoring.wire(model, find, "component", whose, ScriptTargets.PORT);
-        NodeModel h = setFrom(model, "foundMount", whose, "mount", 2500, 0);
+        NodeModel h = setFrom(model, "foundMount", whose, MemberNodes.RESULT, 2500, 0);
         GraphAuthoring.wire(model, g, "next", h, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }

@@ -53,7 +53,7 @@ import com.lowdragmc.entitystudio.runtime.script.EsCollisionQueryNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsEffectNodes;
 import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsPrefabNodes;
+import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsTargetDataNodes;
@@ -657,7 +657,7 @@ public final class WitheredGasExample {
 
         NodeModel initialized = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addEvent(model,
                 WorldReticleComponent.ON_PARAMETERS_INITIALIZED, new Vector2f(0, 0));
-        NodeModel size = addNode(model, EsPrefabNodes.SetLocalScale.class, new Vector2f(300, 0));
+        NodeModel size = addFunction(model, ESTransform.class, "setLocalScale", new Vector2f(300, 0));
         wire(model, initialized, "next", size, "trigger");
         wire(model, initialized, "aoeScale", size, "scale");
 

@@ -1,12 +1,15 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabBaker;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabLink;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
@@ -46,7 +49,11 @@ import java.util.function.Predicate;
  *
  * <p><b>Identity, not value, equality.</b> Two objects with the same name and transform are two
  * objects; the Hierarchy's tree nodes and selection sets are keyed on these instances.
+ *
+ * <p><b>From a script</b> (doc 47) an object is the target of its own members — wired, or unwired the script's
+ * owner; a component wired in means the object it sits on. Where it is lives on its {@link ESTransform}.
  */
+@ScriptClass(category = "es_script")
 public class ESObject implements ESTarget {
 
     private String name;
@@ -139,6 +146,8 @@ public class ESObject implements ESTarget {
         this.name = name;
     }
 
+    /** What this object is called — the Hierarchy's row, and what Get ESObject finds it by. */
+    @ScriptCallable(name = "getObjectName", pure = true)
     public String name() {
         return name;
     }
@@ -159,18 +168,25 @@ public class ESObject implements ESTarget {
 
     // ---- switches ----
 
-    /** This object's own {@link #enabled} flag, ignoring its ancestors — Unity's activeSelf. */
+    /**
+     * This object's own switch, whatever its parents' are — Unity's {@code activeSelf}, the Hierarchy's check box.
+     * Whether it actually runs is Is Active In Tree.
+     */
+    @ScriptCallable(name = "isObjectEnabled", pure = true, keywords = "active self")
     public boolean isEnabled() {
         return enabled;
     }
 
     /**
-     * Turns this object and its subtree on or off, telling every component that stopped or started
-     * running ({@link ESComponent#onEnable}, {@link ESComponent#onDisable}).
+     * Switches this object — and everything under it — on or off: Unity's {@code SetActive}. Off stops its ticking,
+     * its animation and its drawing; every component on it and below hears it at once.
      *
-     * <p>The notification is <b>immediate and in both directions</b>, because "you are off now" is
-     * only useful before the thing it wants to release has been missed for a frame.
+     * @param enabled on or off
+     * @implNote Telling every component that stopped or started running ({@link ESComponent#onEnable},
+     * {@link ESComponent#onDisable}), <b>immediately and in both directions</b>, because "you are off now" is only
+     * useful before the thing it wants to release has been missed for a frame.
      */
+    @ScriptCallable(name = "setObjectEnabled", keywords = "set active")
     public void setEnabled(boolean enabled) {
         if (this.enabled == enabled) {
             return;
@@ -190,19 +206,18 @@ public class ESObject implements ESTarget {
     }
 
     /**
-     * <b>Is this object actually running</b> — Unity's {@code activeInHierarchy}.
+     * <b>Whether this object is actually running</b> — Unity's {@code activeInHierarchy}: switched on here and at
+     * every parent, and part of a live tree.
      *
-     * <p>{@link #isEnabledInTree()} <i>and</i> in a tree somebody owns. The ownership half is what
-     * makes this safe to act on: a tree part-way through being deserialized has no owner, so nothing
-     * in it is ever briefly "active" while its parents and siblings do not exist yet. That was the
-     * shape of the bug {@code onAttach} has always had.
-     *
-     * <p>The two are separate because they answer for different audiences. Anything that <i>acts</i>
-     * — the mover deciding whether vanilla keeps the body, a component being told it has started —
-     * needs the ownership. Anything merely <i>describing</i> the document, like a Hierarchy row
-     * greying itself out, wants the flags: a tree the editor has not adopted yet is not a tree whose
-     * every row should read as switched off.
+     * @implNote {@link #isEnabledInTree()} <i>and</i> in a tree somebody owns. The ownership half is what makes this
+     * safe to act on: a tree part-way through being deserialized has no owner, so nothing in it is ever briefly
+     * "active" while its parents and siblings do not exist yet. That was the shape of the bug {@code onAttach} has
+     * always had. The two are separate because they answer for different audiences. Anything that <i>acts</i> — the
+     * mover deciding whether vanilla keeps the body, a component being told it has started — needs the ownership.
+     * Anything merely <i>describing</i> the document, like a Hierarchy row greying itself out, wants the flags: a
+     * tree the editor has not adopted yet is not a tree whose every row should read as switched off.
      */
+    @ScriptCallable(name = "isActiveInTree", pure = true, keywords = "active in hierarchy")
     public boolean isActiveInTree() {
         return tree != null && isEnabledInTree();
     }
@@ -217,13 +232,14 @@ public class ESObject implements ESTarget {
     }
 
     /**
-     * Visible here and at every ancestor.
+     * Visible here and at every parent. Not the whole of "will it be drawn": a switched-off object is not drawn
+     * either.
      *
-     * <p>Not the whole of "will it be drawn" — a disabled object is not drawn either, and the editor
-     * may be hiding it for this session only. The authority on drawing is the walk that does it
-     * ({@code client/prefab/PrefabRenderWalk}), which checks all three as it descends and so pays
-     * nothing for the ancestry.
+     * @implNote Nor is an object the editor hides for this session only. The authority on drawing is the walk that
+     * does it ({@code client/prefab/PrefabRenderWalk}), which checks all three as it descends and so pays nothing for
+     * the ancestry.
      */
+    @ScriptCallable(name = "isVisibleInTree", pure = true)
     public boolean isVisibleInTree() {
         for (ESObject object = this; object != null; object = object.parent) {
             if (!object.visible) {
@@ -421,11 +437,18 @@ public class ESObject implements ESTarget {
 
     // ---- hierarchy ----
 
+    /** The object above this one — Unity's {@code transform.parent}. Nothing at the tree's root. */
     @Nullable
+    @ScriptCallable(name = "getParent", pure = true)
     public ESObject parent() {
         return parent;
     }
 
+    /**
+     * The top of this object's tree. ⚠️ The <b>tree's</b> root, which a nested prefab's contents are part of — a
+     * sword mounted under a hand answers the character's root, not the sword's.
+     */
+    @ScriptCallable(name = "getRoot", pure = true)
     public ESObject root() {
         ESObject object = this;
         while (object.parent != null) {
@@ -434,9 +457,50 @@ public class ESObject implements ESTarget {
         return object;
     }
 
-    /** Children in order (read-only view of the live list). */
+    /**
+     * The objects directly under this one, in Hierarchy order — <b>not</b> the whole subtree; Get ESObjects with an
+     * empty name gives that.
+     *
+     * @implNote A read-only view of the live list; a script's pin gets a copy.
+     */
+    @ScriptCallable(name = "getChildren", pure = true)
     public List<ESObject> childObjects() {
         return childrenView;
+    }
+
+    // ---- across to the entity ----
+
+    /**
+     * The entity this object's prefab is mounted on — for <b>any</b> object, not only a script's own. Feed it to the
+     * entity and world nodes: damage it, teleport it, ask where it is looking.
+     *
+     * @return the entity, or nothing for a tree on no entity — a document, a prefab placed in a world
+     */
+    @Nullable
+    @ScriptCallable(name = "getHostEntityOf", pure = true)
+    public Entity hostEntity() {
+        return tree == null ? null : tree.host();
+    }
+
+    /**
+     * Which prefab this object belongs to, by id — {@code entitystudio:character}: the answer to "what is this
+     * thing I just found".
+     *
+     * @return the id; empty for a tree built in code, or none
+     */
+    @ScriptCallable(name = "getPrefabId", pure = true)
+    public String prefabId() {
+        return tree == null || tree.prefabRef() == null ? "" : tree.prefabRef().toString();
+    }
+
+    /**
+     * Which mount of its entity this object's tree is on — {@code body}.
+     *
+     * @return the mount's id; empty when the tree is on no mount
+     */
+    @ScriptCallable(name = "getMountId", pure = true)
+    public String mountId() {
+        return tree == null || tree.entity() == null ? "" : tree.entity().mountIdOf(tree);
     }
 
     /**

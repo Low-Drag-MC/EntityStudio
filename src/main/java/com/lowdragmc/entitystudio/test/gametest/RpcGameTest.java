@@ -31,7 +31,6 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.entitystudio.runtime.rpc.EsRpcArgTypes;
 import com.lowdragmc.entitystudio.runtime.rpc.RpcArgHandles;
 import com.lowdragmc.entitystudio.runtime.rpc.RpcArgPins;
-import com.lowdragmc.entitystudio.runtime.script.EsPrefabNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
@@ -826,7 +825,7 @@ public final class RpcGameTest {
         helper.succeed();
     }
 
-    /** {@code Multicast RPC "aim"(who: ESObject) -> aimedAt = Get ESObject Info(who).name}. */
+    /** {@code Multicast RPC "aim"(who: ESObject) -> aimedAt = Get Object Name(who)}. */
     private static CompoundTag objectArgumentScript() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
@@ -834,9 +833,9 @@ public final class RpcGameTest {
         GraphAuthoring.setOption(entry, "name", "aim");
         GraphAuthoring.setOption(entry, EventParams.OPTION, EventParams.write(List.of(
                 new EventParams.Param("who", EsScriptTypeHandles.OBJECT))));
-        NodeModel info = GraphAuthoring.addNode(model, EsPrefabNodes.GetObjectInfo.class, new Vector2f(300, 150));
+        NodeModel info = GraphAuthoring.addFunction(model, ESObject.class, "getObjectName", new Vector2f(300, 150));
         GraphAuthoring.wire(model, entry, EventParams.portId(0), info, ScriptTargets.PORT);
-        NodeModel aimedAt = setFrom(model, "aimedAt", info, "name", 600, 0);
+        NodeModel aimedAt = setFrom(model, "aimedAt", info, MemberNodes.RESULT, 600, 0);
         GraphAuthoring.wire(model, entry, "next", aimedAt, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }

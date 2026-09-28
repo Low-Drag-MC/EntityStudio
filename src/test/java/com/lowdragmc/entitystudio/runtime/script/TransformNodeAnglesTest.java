@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
+import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
@@ -7,7 +8,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * <b>What {@code Get Transform} reads back is what {@code Set Local Rotation} would write.</b>
+ * <b>What {@code Get Local / World Rotation} reads back is what {@code Set Local / World Rotation} would write.</b>
  *
  * <p>⚠️ The whole reason the read exists is "turn another five degrees": read the angles, add to
  * them, write them back. That only works if the decomposition is the <b>inverse of the writer's
@@ -20,22 +21,20 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * rotation (yaw 180 / pitch 0 is the same as yaw 0 / pitch 180 / roll 180), so comparing the numbers
  * would fail on a representation that is perfectly correct. What has to hold is that re-composing
  * them lands on the same orientation.
+ *
+ * <p>The writer and the reader themselves — {@link ESTransform#fromDegrees} and {@link ESTransform#degrees} — not a
+ * copy of them, which would go on passing whatever became of the real ones.
  */
 class TransformNodeAnglesTest {
 
     private static final float EPS = 1e-4f;
 
-    /** The writer, exactly as {@code SetLocalRotation} builds it. */
     private static Quaternionf written(float pitchDeg, float yawDeg, float rollDeg) {
-        return new Quaternionf().rotationYXZ((float) Math.toRadians(yawDeg),
-                (float) Math.toRadians(pitchDeg), (float) Math.toRadians(rollDeg));
+        return ESTransform.fromDegrees(new Vector3f(pitchDeg, yawDeg, rollDeg));
     }
 
-    /** The reader, exactly as {@code EsPrefabNodes.degreesOf} does it. */
     private static Vector3f read(Quaternionf rotation) {
-        Vector3f radians = new Quaternionf(rotation).normalize().getEulerAnglesYXZ(new Vector3f());
-        return new Vector3f((float) Math.toDegrees(radians.x), (float) Math.toDegrees(radians.y),
-                (float) Math.toDegrees(radians.z));
+        return ESTransform.degrees(rotation);
     }
 
     private static void closes(float pitch, float yaw, float roll) {
