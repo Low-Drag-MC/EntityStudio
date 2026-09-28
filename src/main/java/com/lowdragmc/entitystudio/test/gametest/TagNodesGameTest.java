@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageSection;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagLibrary;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.notify.TagWindowNotify;
@@ -16,7 +17,9 @@ import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
 import com.lowdragmc.entitystudio.runtime.script.EsTagNodes;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -91,10 +94,11 @@ public final class TagNodesGameTest {
         setInputConstant(query, EsTagNodes.QUERY_PIN, "allOf(any(state), any(boss.phase))");
         NodeModel setQuery = setFrom(model, "queryOk", query, "matches", 900, 300);
         wire(model, setOwned, "next", setQuery, "trigger");
-        NodeModel matches = addNode(model, EsTagNodes.TagMatches.class, new Vector2f(1000, 450));
-        setInputConstant(matches, EsTagNodes.TAG_PIN, UNCANCELABLE.name());
-        setInputConstant(matches, EsTagNodes.OTHER_PIN, "state");
-        NodeModel setMatches = setFrom(model, "matches", matches, "matches", 1100, 300);
+        NodeModel matches = GraphAuthoring.addFunction(model, GameplayTagLibrary.class, "matchesTag",
+                new Vector2f(1000, 450));
+        setInputConstant(matches, "tagOne", UNCANCELABLE.name());
+        setInputConstant(matches, "tagTwo", "state");
+        NodeModel setMatches = setFrom(model, "matches", matches, MemberNodes.RESULT, 1100, 300);
         wire(model, setQuery, "next", setMatches, "trigger");
         NodeModel hasAll = addNode(model, EsTagNodes.HasAllTags.class, new Vector2f(1200, 450));
         setInputConstant(hasAll, EsTagNodes.TAGS_PIN, "state, boss");
@@ -176,7 +180,7 @@ public final class TagNodesGameTest {
         EsScriptRunner runner = f.script.runner();
         assertEq(helper, "the server is the authority, so the replicated add was taken", true, runner.variable("added"));
         assertTrue(helper, "and it is in the replicated layer", f.system.replicatedTags().hasTagExact(PHASE));
-        assertTrue(helper, "Tag Matches: state.uncancelable is under state", Boolean.TRUE.equals(runner.variable("matches")));
+        assertTrue(helper, "Matches Tag: state.uncancelable is under state", Boolean.TRUE.equals(runner.variable("matches")));
         assertTrue(helper, "an entry on a tag that never moves stayed quiet", runner.variable("wrong") == null);
 
         // a server entity: the montage advances a twentieth of a second per tick, so 0.2 s is four ticks

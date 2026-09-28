@@ -304,18 +304,43 @@ public final class GameplayTagQuery {
         return new GameplayTagQuery(root, root.toString());
     }
 
-    // ---- the four Unreal shortcuts ----
+    // ---- Unreal's shortcuts ({@code GameplayTagContainer.h:854-860}) ----
+    //
+    // ⚠️ Over no tags each is still a query, as Unreal's are ({@code GameplayTagContainer.cpp:1844-1905}): not
+    // empty, and matching as its kind does over none — all() and none() everything, any() nothing
 
+    /** Unreal's {@code MakeQuery_MatchAnyTags}: the container has a tag under any of these. */
     public static GameplayTagQuery matchingAny(GameplayTagContainer tags) {
-        return tags.isEmpty() ? EMPTY : of(new Expr(ExprType.ANY_TAGS_MATCH, tags.explicit(), List.of()));
+        return of(new Expr(ExprType.ANY_TAGS_MATCH, tags.explicit(), List.of()));
     }
 
+    /** Unreal's {@code MakeQuery_MatchAllTags}: the container has a tag under each of these. */
     public static GameplayTagQuery matchingAll(GameplayTagContainer tags) {
-        return tags.isEmpty() ? EMPTY : of(new Expr(ExprType.ALL_TAGS_MATCH, tags.explicit(), List.of()));
+        return of(new Expr(ExprType.ALL_TAGS_MATCH, tags.explicit(), List.of()));
     }
 
+    /** Unreal's {@code MakeQuery_MatchNoTags}: the container has nothing under any of these. */
     public static GameplayTagQuery matchingNone(GameplayTagContainer tags) {
-        return tags.isEmpty() ? EMPTY : of(new Expr(ExprType.NO_TAGS_MATCH, tags.explicit(), List.of()));
+        return of(new Expr(ExprType.NO_TAGS_MATCH, tags.explicit(), List.of()));
+    }
+
+    /** Unreal's {@code MakeQuery_ExactMatchAnyTags}: the container has one of these itself. */
+    public static GameplayTagQuery matchingAnyExact(GameplayTagContainer tags) {
+        return of(new Expr(ExprType.ANY_TAGS_EXACT_MATCH, tags.explicit(), List.of()));
+    }
+
+    /** Unreal's {@code MakeQuery_ExactMatchAllTags}: the container has each of these itself. */
+    public static GameplayTagQuery matchingAllExact(GameplayTagContainer tags) {
+        return of(new Expr(ExprType.ALL_TAGS_EXACT_MATCH, tags.explicit(), List.of()));
+    }
+
+    /**
+     * Unreal's {@code MakeQuery_MatchTag}: the container has a tag under this one. Over {@link GameplayTag#NONE} it
+     * matches nothing, as Unreal's over an invalid tag does — {@code anyOf()}, since {@code all()} of no tag would
+     * match everything.
+     */
+    public static GameplayTagQuery matchingTag(GameplayTag tag) {
+        return of(tag.isNone() ? Expr.anyOf() : Expr.allTags(tag));
     }
 
     // ---- reading ----

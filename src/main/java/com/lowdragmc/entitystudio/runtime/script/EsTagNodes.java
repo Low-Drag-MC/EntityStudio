@@ -19,14 +19,14 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefi
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Gameplay tags in a script</b> — Unreal's {@code Blueprint Gameplay Tag Library} and the
- * ability-system tag functions ({@code HasMatchingGameplayTag}, {@code AddLooseGameplayTag},
- * {@code RegisterGameplayTagEvent}), as nodes.
+ * <b>A body's gameplay tags in a script</b> — the ability-system tag functions
+ * ({@code HasMatchingGameplayTag}, {@code AddLooseGameplayTag}, {@code RegisterGameplayTagEvent}), as nodes.
+ * Tags as values — does this tag match that one, does this set hold it, does this query hold — are
+ * {@link com.lowdragmc.entitystudio.core.tags.GameplayTagLibrary}'s members, Unreal's
+ * {@code Blueprint Gameplay Tag Library}.
  *
- * <p>Three families:
+ * <p>Two families:
  * <ul>
- *   <li><b>Pure, over values</b> — does this tag match that one, does this set hold this tag, does
- *       this query hold for this set. No body involved.</li>
  *   <li><b>Pure, over a body</b> — {@code Has Tag}, {@code Has Any}, {@code Has All},
  *       {@code Tag Query}, {@code Get Tag Count}, {@code Get Owned Tags}: the {@code target}'s ability
  *       system component ({@link AbilitySystems#of}), unwired the script's owner.</li>
@@ -45,7 +45,6 @@ public final class EsTagNodes {
 
     public static final String TAG_PIN = "tag";
     public static final String TAGS_PIN = "tags";
-    public static final String OTHER_PIN = "other";
     public static final String QUERY_PIN = "query";
 
     private EsTagNodes() {
@@ -89,142 +88,6 @@ public final class EsTagNodes {
 
     private static void defineContainerInput(IPortDefinitionContext ctx, String pin) {
         ctx.addInputPort(pin, EsTagTypeHandles.TAG_CONTAINER).withDefaultValue("").build();
-    }
-
-    // ---- pure, over values ----
-
-    /** {@code MatchesTag} / {@code MatchesTagExact}: whether {@code tag} is {@code other} or under it. */
-    @NodeAttribute(name = "es_tag_matches", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class TagMatches extends AnnotatedNode {
-        /** Identity rather than hierarchy. */
-        @InputPort
-        public boolean exact;
-        @OutputPort
-        public boolean matches;
-
-        @Override
-        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
-            defineTagInput(ctx, TAG_PIN);
-            defineTagInput(ctx, OTHER_PIN);
-        }
-
-        @Override
-        public void evaluate(EvalContext ctx) {
-            GameplayTag tag = tagInput(ctx, TAG_PIN);
-            GameplayTag other = tagInput(ctx, OTHER_PIN);
-            boolean exactly = ctx.getInput("exact", Boolean.class, false);
-            ctx.setOutput("matches", exactly ? tag.matchesExact(other) : tag.matches(other));
-        }
-    }
-
-    /** {@code RequestGameplayTagDirectParent}: the tag one level up, and how deep this one is. */
-    @NodeAttribute(name = "es_tag_parent", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class TagParent extends AnnotatedNode {
-        @OutputPort
-        public int depth;
-
-        @Override
-        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
-            defineTagInput(ctx, TAG_PIN);
-            ctx.addOutputPort("parent", EsTagTypeHandles.TAG).build();
-        }
-
-        @Override
-        public void evaluate(EvalContext ctx) {
-            GameplayTag tag = tagInput(ctx, TAG_PIN);
-            GameplayTag parent = tag.parent();
-            ctx.setOutput("parent", parent == null ? "" : parent.name());
-            ctx.setOutput("depth", tag.depth());
-        }
-    }
-
-    /** {@code HasTag} on a container value. */
-    @NodeAttribute(name = "es_tag_container_has", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class ContainerHasTag extends AnnotatedNode {
-        @InputPort
-        public boolean exact;
-        @OutputPort
-        public boolean has;
-
-        @Override
-        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
-            defineContainerInput(ctx, TAGS_PIN);
-            defineTagInput(ctx, TAG_PIN);
-        }
-
-        @Override
-        public void evaluate(EvalContext ctx) {
-            GameplayTagContainer tags = containerInput(ctx, TAGS_PIN);
-            GameplayTag tag = tagInput(ctx, TAG_PIN);
-            boolean exactly = ctx.getInput("exact", Boolean.class, false);
-            ctx.setOutput("has", exactly ? tags.hasTagExact(tag) : tags.hasTag(tag));
-        }
-    }
-
-    /** {@code HasAny}: false for an empty {@code other}. */
-    @NodeAttribute(name = "es_tag_container_has_any", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class ContainerHasAny extends AnnotatedNode {
-        @InputPort
-        public boolean exact;
-        @OutputPort
-        public boolean has;
-
-        @Override
-        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
-            defineContainerInput(ctx, TAGS_PIN);
-            defineContainerInput(ctx, OTHER_PIN);
-        }
-
-        @Override
-        public void evaluate(EvalContext ctx) {
-            GameplayTagContainer tags = containerInput(ctx, TAGS_PIN);
-            GameplayTagContainer other = containerInput(ctx, OTHER_PIN);
-            boolean exactly = ctx.getInput("exact", Boolean.class, false);
-            ctx.setOutput("has", exactly ? tags.hasAnyExact(other) : tags.hasAny(other));
-        }
-    }
-
-    /** {@code HasAll}: true for an empty {@code other}. */
-    @NodeAttribute(name = "es_tag_container_has_all", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class ContainerHasAll extends AnnotatedNode {
-        @InputPort
-        public boolean exact;
-        @OutputPort
-        public boolean has;
-
-        @Override
-        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
-            defineContainerInput(ctx, TAGS_PIN);
-            defineContainerInput(ctx, OTHER_PIN);
-        }
-
-        @Override
-        public void evaluate(EvalContext ctx) {
-            GameplayTagContainer tags = containerInput(ctx, TAGS_PIN);
-            GameplayTagContainer other = containerInput(ctx, OTHER_PIN);
-            boolean exactly = ctx.getInput("exact", Boolean.class, false);
-            ctx.setOutput("has", exactly ? tags.hasAllExact(other) : tags.hasAll(other));
-        }
-    }
-
-    /** {@code MatchesQuery} on a container value. An empty query matches nothing. */
-    @NodeAttribute(name = "es_tag_query_matches", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class QueryMatches extends AnnotatedNode {
-        @OutputPort
-        public boolean matches;
-
-        @Override
-        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
-            defineContainerInput(ctx, TAGS_PIN);
-            ctx.addInputPort(QUERY_PIN, EsTagTypeHandles.TAG_QUERY).withDefaultValue("").build();
-        }
-
-        @Override
-        public void evaluate(EvalContext ctx) {
-            GameplayTagContainer tags = containerInput(ctx, TAGS_PIN);
-            GameplayTagQuery query = GameplayTagQuery.tryParse(ctx.getInput(QUERY_PIN, String.class, ""));
-            ctx.setOutput("matches", query != null && query.matches(tags));
-        }
     }
 
     // ---- pure, over a body ----

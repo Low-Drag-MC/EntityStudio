@@ -154,9 +154,28 @@ class GameplayTagQueryTest {
         assertEquals(GameplayTagQuery.parse("all(state.stunned, state.dead)"),
                 GameplayTagQuery.matchingAll(held(STUNNED, DEAD)));
         assertEquals(GameplayTagQuery.parse("none(state.stunned)"), GameplayTagQuery.matchingNone(held(STUNNED)));
-        assertSame(GameplayTagQuery.EMPTY, GameplayTagQuery.matchingAny(held()));
-        assertSame(GameplayTagQuery.EMPTY, GameplayTagQuery.matchingAll(held()));
-        assertSame(GameplayTagQuery.EMPTY, GameplayTagQuery.matchingNone(held()));
+        assertEquals(GameplayTagQuery.parse("anyExact(state.stunned)"),
+                GameplayTagQuery.matchingAnyExact(held(STUNNED)));
+        assertEquals(GameplayTagQuery.parse("allExact(state.stunned, state.dead)"),
+                GameplayTagQuery.matchingAllExact(held(STUNNED, DEAD)));
+        assertEquals(GameplayTagQuery.parse("all(state.stunned)"), GameplayTagQuery.matchingTag(STUNNED));
+    }
+
+    /**
+     * Over no tags a shortcut is still a query, as Unreal's ({@code GameplayTagContainer.cpp:1844-1905}): not empty,
+     * and matching as its kind over none does — all and none everything, any nothing; one tag that is no tag, nothing.
+     */
+    @Test
+    void aShortcutOverNoTagsIsStillAQuery() {
+        GameplayTagContainer anything = held(STUNNED);
+        assertTrue(!GameplayTagQuery.matchingAll(held()).isEmpty() && GameplayTagQuery.matchingAll(held()).matches(anything));
+        assertTrue(GameplayTagQuery.matchingNone(held()).matches(anything));
+        assertTrue(!GameplayTagQuery.matchingAny(held()).isEmpty());
+        assertFalse(GameplayTagQuery.matchingAny(held()).matches(anything));
+        assertFalse(GameplayTagQuery.matchingTag(GameplayTag.NONE).isEmpty());
+        assertFalse(GameplayTagQuery.matchingTag(GameplayTag.NONE).matches(anything));
+        assertEquals(GameplayTagQuery.matchingAll(held()),
+                GameplayTagQuery.parse(GameplayTagQuery.matchingAll(held()).write()), "and it survives its text");
     }
 
     @Test

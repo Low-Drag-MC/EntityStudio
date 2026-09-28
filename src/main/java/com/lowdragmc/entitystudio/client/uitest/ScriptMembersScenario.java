@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.gui.editor.script.ScriptGraphView;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
@@ -56,6 +57,7 @@ public class ScriptMembersScenario implements UIScenario {
     private static final String ASSET = "UiTestMembers";
     private static final String SET_COLLISION = "Set Collision Enabled";
     private static final String BREAK_HIT = "Break Hit Result";
+    private static final String MATCHES_TAG = "Matches Tag";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -175,6 +177,30 @@ public class ScriptMembersScenario implements UIScenario {
                         }
                     }
                     return false;
+                });
+
+        // ---- a library of static functions over values: no target, and its tag pins drawn with the tag picker
+        EsUiTest.rightClickPoint(s, "right-click the canvas for a tag function", ctx -> toArray(canvasPoint(ctx, 0.3f, 0.42f)));
+        EsUiTest.clickMenuLeaf(s, "Add Node for a tag function", "Add Node");
+        s.waitUntil("the node menu is open for a tag function", ctx -> library(ctx).getParent() != null)
+                .type("matches tag")
+                .waitUntil("typing finds Matches Tag", ctx -> row(library(ctx).searchTree, MATCHES_TAG) != null);
+        EsUiTest.doubleClick(s, "place Matches Tag", ctx -> centre(row(library(ctx).searchTree, MATCHES_TAG)));
+        s.waitUntil("Matches Tag is in the graph", ctx -> library(ctx).getParent() == null
+                        && placed(ctx, "matchesTag") != null)
+                .check("a static function: no target, its parameters alone", ctx -> {
+                    List<String> inputs = inputs(placed(ctx, "matchesTag"));
+                    ctx.log("inputs " + inputs);
+                    return inputs.equals(List.of("tagOne", "tagTwo", "exactMatch"));
+                })
+                // ⚠️ The pin's own editor on the node body, not the inspector's: a tag pin drawn as a text box would
+                // take any typing and hand the member a tag nobody declared
+                .check("its two tag pins drawn with the tag picker, on the node", ctx -> {
+                    List<GameplayTagConfigurator> pickers = new ArrayList<>();
+                    collect(scriptView(ctx).getCurrentView(), GameplayTagConfigurator.class, pickers);
+                    long onPins = pickers.stream().filter(picker -> onAPin(ctx, picker)).count();
+                    ctx.log(pickers.size() + " tag pickers, " + onPins + " on a pin");
+                    return onPins == 2;
                 })
                 .check("and nothing logged an error on the way", ctx -> {
                     List<String> errors = LoggedErrors.errors();
@@ -355,6 +381,19 @@ public class ScriptMembersScenario implements UIScenario {
             ids.add(port.getPortId());
         }
         return ids;
+    }
+
+    /** Whether {@code element} is a pin's own editor on a node's body — LDLib2 draws those in a {@code PortConstantEditorElement}. */
+    private static boolean onAPin(TestContext ctx, UIElement element) {
+        GraphView view = scriptView(ctx).getCurrentView();
+        boolean onPin = false;
+        for (UIElement up = element.getParent(); up != null; up = up.getParent()) {
+            if (up == view.inspector) {
+                return false;
+            }
+            onPin |= "PortConstantEditorElement".equals(up.getClass().getSimpleName());
+        }
+        return onPin;
     }
 
     private static <T> void collect(UIElement element, Class<T> type, List<T> out) {

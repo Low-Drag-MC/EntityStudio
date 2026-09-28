@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 
 /**
  * <b>Which pin a Java type gets</b>, and the one table of conversions every script member goes through —
@@ -65,6 +66,7 @@ public final class PinTypes {
     private static final Map<Class<?>, PinType> EXACT = new ConcurrentHashMap<>();
     private static final Map<Class<?>, PinType> RESOLVED = new ConcurrentHashMap<>();
     private static final Map<List<Class<?>>, PinType> COLLECTIONS = new ConcurrentHashMap<>();
+    private static final Map<Class<?>, Supplier<?>> MADE_ZEROS = new ConcurrentHashMap<>();
     /** One handle per component class — a {@code ColliderComponent} pin rather than a bare {@code ESComponent} one. */
     private static final Map<Class<?>, TypeHandle> COMPONENT_HANDLES = new ConcurrentHashMap<>();
 
@@ -87,6 +89,9 @@ public final class PinTypes {
         register(GameplayTagQuery.class, new PinType(EsTagTypeHandles.TAG_QUERY,
                 value -> value instanceof GameplayTagQuery query ? query : GameplayTagQuery.tryParse(value.toString()),
                 value -> ((GameplayTagQuery) value).write()));
+        registerZero(GameplayTag.class, () -> GameplayTag.NONE);
+        registerZero(GameplayTagContainer.class, GameplayTagContainer::new);
+        registerZero(GameplayTagQuery.class, () -> GameplayTagQuery.EMPTY);
         register(ESObject.class, objectPin(ESObject.class));
         register(ESComponent.class, identity(EsScriptTypeHandles.COMPONENT, ESComponent.class));
         register(ESTarget.class, identity(EsScriptTypeHandles.TARGET, ESTarget.class));
@@ -106,6 +111,15 @@ public final class PinTypes {
         EXACT.put(type, pin);
         RESOLVED.clear();
         COLLECTIONS.clear();
+    }
+
+    /**
+     * What a value of the type is when nobody gave one — a tag's {@code NONE}, a container with nothing in it:
+     * Unreal's zeroed struct, where a type without one is null. Made each time it is needed, so a member that
+     * changes what it was handed changes its own.
+     */
+    public static void registerZero(Class<?> type, Supplier<?> zero) {
+        MADE_ZEROS.put(type, zero);
     }
 
     /**
@@ -429,13 +443,17 @@ public final class PinTypes {
     /**
      * A type's zero — what an argument nobody gave is, and what a call that was not made hands back: Unreal's zeroed
      * parameters and outputs. A primitive's zero, an empty string, an enum's first entry, an empty list or set, a
-     * vector of zeros; null for any other object. Made once per type — but a vector, which a graph may change in
-     * place, is made each time.
+     * vector of zeros, what {@link #registerZero} says for its types; null for any other object. Made once per type —
+     * but a vector, which a graph may change in place, and a registered zero are made each time.
      */
     @Nullable
     static Object zero(Class<?> type) {
         if (!type.isPrimitive()) {
-            return isVector(type) ? zeroVector(type) : ZEROS.get(type);
+            if (isVector(type)) {
+                return zeroVector(type);
+            }
+            Supplier<?> made = MADE_ZEROS.get(type);
+            return made != null ? made.get() : ZEROS.get(type);
         }
         if (type == boolean.class) {
             return Boolean.FALSE;
