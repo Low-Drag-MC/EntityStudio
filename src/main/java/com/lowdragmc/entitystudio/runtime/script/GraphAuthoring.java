@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberFunction;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberProperty;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberStruct;
 import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.GraphNodeCreationData;
@@ -119,6 +120,20 @@ public final class GraphAuthoring {
     /** A {@code Get} for one script property of {@code owner}, placed as {@link #addFunction} places a function. */
     public static NodeModel addGetter(CustomGraphModelImpl model, Class<?> owner, String name, Vector2f position) {
         return addProperty(model, owner, name, MemberNodes.GetProperty.class, position);
+    }
+
+    /**
+     * A {@code Break} for a {@code @ScriptStruct}: its value in on {@link MemberNodes#STRUCT}, each property out on a
+     * pin of the property's name. Its Make, where it has one, is {@code addFunction(model, struct, "make<Name>", …)}.
+     */
+    public static NodeModel addBreak(CustomGraphModelImpl model, Class<?> struct, Vector2f position) {
+        MemberStruct member = ScriptMembers.of(struct).struct();
+        if (member == null) {
+            throw new IllegalArgumentException(struct.getSimpleName() + " is not a script struct");
+        }
+        NodeModel placed = addNode(model, MemberNodes.BreakStruct.class, position);
+        setOption(placed, MemberNodes.MEMBER_OPTION, member.ref());
+        return placed;
     }
 
     /** A {@code Set} for one writable script property of {@code owner}. */

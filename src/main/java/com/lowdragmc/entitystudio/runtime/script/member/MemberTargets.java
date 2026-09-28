@@ -112,6 +112,73 @@ public final class MemberTargets {
             WarnOnce.warn("target-none:" + what + ":" + where, "{} on '{}' found no {} to act on — the call was dropped",
                     what, where, owner.getSimpleName());
         }
+
+        /**
+         * Whether a graph of {@code graphType} has a target for the class's members at all — their menu entries are
+         * left out of every other kind of graph. Unreal's menu offers a function whose target defaults to self only
+         * to Blueprints of that class ({@code GameplayAbility}'s own functions in an ability's graph). Everywhere,
+         * unless {@link #onlyIn} says otherwise.
+         */
+        default boolean availableIn(Class<?> graphType) {
+            return true;
+        }
+    }
+
+    /**
+     * {@code rule}, for graphs of {@code graphType} and its subclasses alone — a class whose target only one kind of
+     * graph's run has: an ability activation's, a calculation run's.
+     */
+    public static Rule onlyIn(Class<?> graphType, Rule rule) {
+        return new Rule() {
+            @Override
+            @Nullable
+            public TypeHandle pin(Class<?> owner) {
+                return rule.pin(owner);
+            }
+
+            @Override
+            @Nullable
+            public Object target(@Nullable Object wired, @Nullable ScriptContext context, Class<?> owner,
+                                 TargetCache cache) {
+                return rule.target(wired, context, owner, cache);
+            }
+
+            @Override
+            public Object[] targets(@Nullable Object wired, @Nullable ScriptContext context, Class<?> owner,
+                                    TargetCache cache) {
+                return rule.targets(wired, context, owner, cache);
+            }
+
+            @Override
+            public boolean takesTreeReferences() {
+                return rule.takesTreeReferences();
+            }
+
+            @Override
+            public boolean quiet() {
+                return rule.quiet();
+            }
+
+            @Override
+            public boolean ownWhenUnwired(Class<?> owner) {
+                return rule.ownWhenUnwired(owner);
+            }
+
+            @Override
+            public Component describe(Class<?> owner, boolean each) {
+                return rule.describe(owner, each);
+            }
+
+            @Override
+            public void warnNone(@Nullable Object wired, ScriptContext context, Class<?> owner, String what) {
+                rule.warnNone(wired, context, owner, what);
+            }
+
+            @Override
+            public boolean availableIn(Class<?> type) {
+                return graphType.isAssignableFrom(type) && rule.availableIn(type);
+            }
+        };
     }
 
     /**

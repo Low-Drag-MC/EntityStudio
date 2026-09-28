@@ -210,7 +210,15 @@ class ScriptMemberProcessorTest {
                         "contradict"),
                 Arguments.of("@ScriptProperty public int x; @ScriptProperty(name = \"x\") public int y;", "are called 'x'"),
                 Arguments.of("private static class Hidden { @ScriptCallable public void a() {} }",
-                        "cannot be on a private class"));
+                        "cannot be on a private class"),
+                Arguments.of("@ScriptProperty public int a(int x) { return x; }", "takes nothing and returns the value"),
+                Arguments.of("@ScriptProperty public void a() {}", "takes nothing and returns the value"),
+                Arguments.of("@ScriptProperty(setter = \"setA\") public int a() { return 0; } public void setA(int a) {}",
+                        "never written"),
+                Arguments.of("@ScriptProperty @ScriptCallable public int a() { return 0; }", "not both"),
+                Arguments.of("@ScriptProperty public static int a() { return 0; }", "read off an instance"),
+                Arguments.of("@ScriptProperty public int a() { return 0; } @ScriptProperty public int a;",
+                        "are called 'a'"));
     }
 
     /** ⭐ What a script could not use is refused at compile time, with what to do instead — not left out at run time. */
@@ -222,6 +230,100 @@ class ScriptMemberProcessorTest {
                 "expected an error containing \"" + message + "\", got " + compiled.errors());
         assertTrue(compiled.generated().values().stream().noneMatch(source -> source.contains("class Case_ScriptMembers")),
                 "and no table for a class with a refused member");
+    }
+
+    // ---- structs ----
+
+    /**
+     * ⭐ A {@code @ScriptStruct} record is taken apart by its properties — a component read through its accessor, never
+     * written, and a method read as a value — and a record whose every component is one is made by its canonical
+     * constructor: {@code make<Name>}, a pin per component in order, each with its {@code @param} and its
+     * {@code @ScriptPin}. The accessor that carries the component's annotation too is not listed twice.
+     */
+    @Test
+    void aStructRecordIsTakenApartAndMade() throws IOException {
+        Compiled compiled = compile("demo.Hit", """
+                package demo;
+
+                import com.lowdragmc.entitystudio.core.script.ScriptPin;
+                import com.lowdragmc.entitystudio.core.script.ScriptProperty;
+                import com.lowdragmc.entitystudio.core.script.ScriptStruct;
+
+                /**
+                 * One thing a trace met.
+                 *
+                 * @param time  how far along
+                 * @param name  what it was called
+                 * @param scale how big
+                 */
+                @ScriptStruct
+                public record Hit(@ScriptProperty float time, @ScriptProperty String name,
+                                  @ScriptProperty @ScriptPin(defaultValue = "1") float scale) {
+
+                    /** Whether it was met at the very start. */
+                    @ScriptProperty
+                    public boolean initial() {
+                        return time == 0f;
+                    }
+                }
+                """);
+        assertEquals(List.of(), compiled.errors(), "the record and its table compile");
+        String table = compiled.generated().get("demo/Hit_ScriptMembers.java");
+        assertNotNull(table, String.valueOf(compiled.generated().keySet()));
+        assertTrue(table.contains("public boolean struct() {\n        return true;"), "it says it is a struct:\n" + table);
+        assertTrue(table.contains("return \"One thing a trace met.\";"), "and what it is, for its Break:\n" + table);
+        assertTrue(table.contains("sink.property(\"time\", float.class)\n                .readOnly()\n"
+                        + "                .doc(\"how far along\")\n"
+                        + "                .getter((self, out) -> out.returnFloat(((demo.Hit) self).time()))"),
+                "a component is read through its accessor, never written, and its doc is the record's @param:\n" + table);
+        assertTrue(table.contains(".getter((self, out) -> out.returnBoolean(((demo.Hit) self).initial()))"),
+                "a method is a value read through it:\n" + table);
+        assertEquals(1, table.split("sink.property\\(\"time\"", -1).length - 1,
+                "the accessor, which carries the component's annotation too, is not a second property:\n" + table);
+        assertTrue(table.contains("sink.function(\"makeHit\")\n                .isStatic()\n                .pure()"),
+                "made by a static pure function, named for it:\n" + table);
+        assertTrue(table.contains(".param(\"time\", float.class)\n                .paramDoc(\"how far along\")"), table);
+        assertTrue(table.contains(".param(\"scale\", float.class)\n                .paramDoc(\"how big\")\n"
+                + "                .paramDefault(\"1\")"), "a component's @ScriptPin describes its pin:\n" + table);
+        assertTrue(table.contains(".invoker((self, call) -> call.returnValue(new demo.Hit(call.getFloat(0), "
+                + "(java.lang.String) call.get(1), call.getFloat(2))))"), "through the canonical constructor:\n" + table);
+    }
+
+    /** A struct with a component a script cannot see cannot be made by one — Unreal makes from what it shows. */
+    @Test
+    void aStructWithAHiddenComponentIsNotMade() throws IOException {
+        Compiled compiled = compile("demo.Pair", """
+                package demo;
+
+                import com.lowdragmc.entitystudio.core.script.ScriptProperty;
+                import com.lowdragmc.entitystudio.core.script.ScriptStruct;
+
+                /** Two numbers, one of them private to Java. */
+                @ScriptStruct
+                public record Pair(@ScriptProperty int shown, int hidden) {
+                }
+                """);
+        assertEquals(List.of(), compiled.errors());
+        String table = compiled.generated().get("demo/Pair_ScriptMembers.java");
+        assertNotNull(table);
+        assertTrue(table.contains("sink.property(\"shown\""), table);
+        assertTrue(!table.contains("makePair"), "no Make:\n" + table);
+    }
+
+    /** A struct with nothing to take apart is refused. */
+    @Test
+    void aStructWithNothingToTakeApartIsRefused() throws IOException {
+        Compiled compiled = compile("demo.Empty", """
+                package demo;
+
+                import com.lowdragmc.entitystudio.core.script.ScriptStruct;
+
+                @ScriptStruct
+                public record Empty(int x) {
+                }
+                """);
+        assertTrue(compiled.errors().stream().anyMatch(error -> error.contains("nothing to take apart")),
+                String.valueOf(compiled.errors()));
     }
 
     /** An override of a script-callable method is reached through the one it overrides, not listed twice. */

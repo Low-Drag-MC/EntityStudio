@@ -11,7 +11,9 @@ import com.lowdragmc.entitystudio.core.script.ScriptMemberTable;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptSetter;
 import com.lowdragmc.entitystudio.core.script.ScriptSide;
+import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberFunction.MemberParam;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberFunction.MemberResult;
 import net.neoforged.fml.ModList;
@@ -47,11 +49,16 @@ import java.util.stream.Stream;
  */
 public final class ScriptMembers {
 
-    /** One class's own members, in declaration order. */
-    public record ClassMembers(Class<?> owner, List<MemberFunction> functions, List<MemberProperty> properties) {
+    /**
+     * One class's own members, in declaration order.
+     *
+     * @param struct what a Break node takes apart, for a {@code @ScriptStruct}; else null
+     */
+    public record ClassMembers(Class<?> owner, List<MemberFunction> functions, List<MemberProperty> properties,
+                               @Nullable MemberStruct struct) {
 
         static ClassMembers none(Class<?> owner) {
-            return new ClassMembers(owner, List.of(), List.of());
+            return new ClassMembers(owner, List.of(), List.of(), null);
         }
 
         public boolean isEmpty() {
@@ -127,8 +134,19 @@ public final class ScriptMembers {
         }).orElse(null);
     }
 
+    /** The struct a saved Break node names, as {@link #function}. */
+    @Nullable
+    public static MemberStruct struct(String ref) {
+        return STRUCTS.computeIfAbsent(ref, key -> {
+            Class<?> owner = ownerOf(key);
+            return Optional.ofNullable(owner == null || !MemberStruct.BREAK.equals(nameOf(key)) ? null
+                    : of(owner).struct());
+        }).orElse(null);
+    }
+
     private static final Map<String, Optional<MemberFunction>> FUNCTIONS = new ConcurrentHashMap<>();
     private static final Map<String, Optional<MemberProperty>> PROPERTIES = new ConcurrentHashMap<>();
+    private static final Map<String, Optional<MemberStruct>> STRUCTS = new ConcurrentHashMap<>();
 
     /**
      * Every class with a table, in every mod — the node menu's contents. Read once from the scan data, which is also
@@ -143,6 +161,7 @@ public final class ScriptMembers {
                 Type tableMarker = Type.getType(ScriptMemberTable.Of.class);
                 Type callable = Type.getType(ScriptCallable.class);
                 Type property = Type.getType(ScriptProperty.class);
+                Type struct = Type.getType(ScriptStruct.class);
                 Set<String> tabled = new HashSet<>();
                 Set<String> annotated = new LinkedHashSet<>();
                 for (ModFileScanData data : ModList.get().getAllScanData()) {
@@ -154,7 +173,7 @@ public final class ScriptMembers {
                             if (members != null && !members.isEmpty()) {
                                 found.add(members);
                             }
-                        } else if (type.equals(callable) || type.equals(property)) {
+                        } else if (type.equals(callable) || type.equals(property) || type.equals(struct)) {
                             annotated.add(annotation.clazz().getClassName());
                         }
                     }
@@ -221,7 +240,16 @@ public final class ScriptMembers {
                     e.toString());
             return ClassMembers.none(owner);
         }
-        return new ClassMembers(owner, List.copyOf(sink.functions), List.copyOf(sink.properties));
+        MemberStruct struct = null;
+        if (table.struct()) {
+            try {
+                struct = new MemberStruct(owner, sink.categoryOf(""), table.doc(), pinOf(owner, "", "the struct"),
+                        List.copyOf(sink.properties));
+            } catch (IllegalArgumentException e) {
+                sink.reject(MemberStruct.BREAK, e.getMessage());
+            }
+        }
+        return new ClassMembers(owner, List.copyOf(sink.functions), List.copyOf(sink.properties), struct);
     }
 
     private static ClassLoader loaderOf(Class<?> owner) {
@@ -231,7 +259,8 @@ public final class ScriptMembers {
 
     private static boolean isAnnotated(Class<?> owner) {
         try {
-            return Stream.<AnnotatedElement>concat(Arrays.stream(owner.getDeclaredMethods()),
+            return owner.isAnnotationPresent(ScriptStruct.class)
+                    || Stream.<AnnotatedElement>concat(Arrays.stream(owner.getDeclaredMethods()),
                             Arrays.stream(owner.getDeclaredFields()))
                     .anyMatch(member -> member.isAnnotationPresent(ScriptCallable.class)
                             || member.isAnnotationPresent(ScriptProperty.class));
@@ -474,6 +503,10 @@ public final class ScriptMembers {
                         throw new IllegalArgumentException("parameter " + param.name + " defaults to self, but a "
                                 + param.type.getSimpleName() + " is nothing a script's self can be");
                     }
+                    if (param.type == ScriptContext.class && !(param.kind + param.label + param.defaultValue).isEmpty()) {
+                        throw new IllegalArgumentException("parameter " + param.name + " is the run, which has no pin "
+                                + "for @ScriptPin to describe");
+                    }
                     built.add(new MemberParam(param.name, param.type, param.generic, param.doc, param.label,
                             pinOf(param.type, param.kind, "parameter " + param.name), param.defaultValue,
                             param.defaultToSelf));
@@ -614,15 +647,27 @@ public final class ScriptMembers {
         }
     }
 
-    /** The members of every class that has any, grouped by folder — for the menu. */
-    public static Map<String, List<Member>> byCategory() {
+    /**
+     * What a graph of {@code graphType} can place, grouped by folder — for its menu. A struct's properties are read
+     * through its Break rather than a Get each, as Unreal's are; a member whose target only another kind of graph's
+     * run has is left out ({@link MemberTargets.Rule#availableIn}), as Unreal's menu offers a function of the
+     * Blueprint's own class only to that class's Blueprints. Static functions have no target and are everywhere.
+     */
+    public static Map<String, List<Member>> byCategory(Class<?> graphType) {
         Map<String, List<Member>> out = new LinkedHashMap<>();
         for (ClassMembers members : all()) {
+            boolean reachable = MemberTargets.ruleFor(members.owner()).availableIn(graphType);
             for (MemberFunction function : members.functions()) {
-                out.computeIfAbsent(function.category(), key -> new ArrayList<>()).add(function);
+                if (function.isStatic() || reachable) {
+                    out.computeIfAbsent(function.category(), key -> new ArrayList<>()).add(function);
+                }
             }
-            for (MemberProperty property : members.properties()) {
-                out.computeIfAbsent(property.category(), key -> new ArrayList<>()).add(property);
+            if (members.struct() != null) {
+                out.computeIfAbsent(members.struct().category(), key -> new ArrayList<>()).add(members.struct());
+            } else if (reachable) {
+                for (MemberProperty property : members.properties()) {
+                    out.computeIfAbsent(property.category(), key -> new ArrayList<>()).add(property);
+                }
             }
         }
         return out;

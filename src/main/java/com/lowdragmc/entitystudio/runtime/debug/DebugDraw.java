@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.runtime.debug;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.collision.ShapeOutline;
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -137,6 +139,21 @@ public final class DebugDraw {
             if (kept != null) {
                 kept.removeIf(each -> each.persistent);
             }
+        }
+    }
+
+    /**
+     * Every persistent debug line in the script's level, gone — Unreal's {@code FlushPersistentDebugLines}: what the
+     * Persistent debug type draws stays until this. Each side flushes its own level, as each side drew into its own.
+     * From chat: {@code /es collision flushpersistentdebuglines}.
+     *
+     * @param context the run, whose level it is
+     */
+    @ScriptCallable(name = "flushPersistentDebugLines", category = "es_collision")
+    public static void flushPersistent(ScriptContext context) {
+        Level level = context.level();
+        if (level != null) {
+            flushPersistent(level);
         }
     }
 

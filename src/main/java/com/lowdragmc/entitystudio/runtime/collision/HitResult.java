@@ -1,5 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.collision;
 
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
+import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import net.minecraft.core.BlockPos;
@@ -24,27 +28,34 @@ import java.util.List;
  * @param volume           the volume met; null for a body or a block
  * @param blockPos         the block met; null otherwise
  * @param face             the block face met; null otherwise
- * @param objectType       the object channel of what was met
+ * @param objectType       the object channel of what was met — {@code es:hurt}, {@code es:body}, {@code es:world}
  * @param location         where the travelling shape stopped — the centre, for a sweep; the contact
  *                         point for a ray (Unreal's {@code Location})
  * @param impactPoint      where the two touched (Unreal's {@code ImpactPoint})
  * @param normal           Unreal's {@code Normal}: for a sweep, from the contact towards the travelling
- *                         shape's middle; for a ray, the same as {@code impactNormal}
+ *                         shape's middle; for a ray, the same as Impact Normal
  * @param impactNormal     Unreal's {@code ImpactNormal}: out of the surface of what was met, back along
- *                         the query
- * @param time             how far along the query, {@code [0, 1]}
+ *                         the query — the one to orient a spark or a decal by
+ * @param time             how far along the query, 0 to 1
  * @param distance         from the start to {@link #location()}
  * @param traceStart       where the query started
  * @param traceEnd         where it was going
  * @param blocking         whether this one stops the query (Unreal's {@code bBlockingHit})
  * @param startPenetrating whether the shape started inside it
  * @param myVolume         the volume that asked, for a query made with a volume's own shape
+ * @implNote From a script (doc 47) it is taken apart by one Break node, Unreal's {@code BreakHitResult}: the
+ * components a pin can carry as themselves, and the rest — the places, which are doubles here — as the methods
+ * below them. There is no Make: a script does not make up a hit.
  */
-public record HitResult(@Nullable Entity entity, @Nullable ColliderComponent volume,
-                        @Nullable BlockPos blockPos, @Nullable Direction face, String objectType,
-                        Vec3 location, Vec3 impactPoint, Vector3f normal, Vector3f impactNormal,
-                        float time, double distance, Vec3 traceStart, Vec3 traceEnd,
-                        boolean blocking, boolean startPenetrating,
+@ScriptStruct
+@ScriptClass(category = "es_collision")
+public record HitResult(@ScriptProperty(name = "actor") @Nullable Entity entity, @Nullable ColliderComponent volume,
+                        @ScriptProperty @Nullable BlockPos blockPos, @Nullable Direction face,
+                        @ScriptProperty String objectType,
+                        Vec3 location, Vec3 impactPoint, @ScriptProperty Vector3f normal,
+                        @ScriptProperty Vector3f impactNormal,
+                        @ScriptProperty float time, double distance, Vec3 traceStart, Vec3 traceEnd,
+                        @ScriptProperty boolean blocking, @ScriptProperty boolean startPenetrating,
                         @Nullable ColliderComponent myVolume) {
 
     /** A meeting with no travelling shape — a ray, an overlap: the two normals are one. */
@@ -75,29 +86,73 @@ public record HitResult(@Nullable Entity entity, @Nullable ColliderComponent vol
     }
 
     /** Whether what was met is an entity's own box rather than one of its parts. */
+    @ScriptProperty
     public boolean isBody() {
         return entity != null && volume == null;
     }
 
     /** The bone the met volume rides — Unreal's {@code BoneName}; empty for a volume on no bone, a body or a block. */
+    @ScriptProperty
     public String bone() {
         return volume == null ? "" : volume.bone();
     }
 
     /** Whether what was met is a block. */
+    @ScriptProperty
     public boolean isBlock() {
         return blockPos != null;
     }
 
     /** The name of the object the volume is mounted on — {@code Head}, {@code Chest} — or empty for a body or a block. */
+    @ScriptProperty(name = "part")
     public String partName() {
         ESObject owner = volume == null ? null : volume.owner();
         return owner == null ? "" : owner.name();
     }
 
-    /** The volume's surface, or {@link GameplayTag#NONE}. Unreal's {@code PhysMaterial}'s surface type. */
+    /**
+     * What the volume is made of — its Surface tag — for sparks and sounds; none for a body or a block. Unreal's
+     * {@code PhysMaterial}'s surface type.
+     */
+    @ScriptProperty
     public GameplayTag surface() {
         return volume == null ? GameplayTag.NONE : volume.surface();
+    }
+
+    // ---- the places, as a graph carries them ----
+
+    /** Where the travelling shape stopped — Unreal's {@code Location}; the contact point, for a ray. */
+    @ScriptProperty(name = "location")
+    public Vector3f locationVector() {
+        return vector(location);
+    }
+
+    /** Where the two touched — Unreal's {@code ImpactPoint}. The place for a spark. */
+    @ScriptProperty(name = "impactPoint")
+    public Vector3f impactPointVector() {
+        return vector(impactPoint);
+    }
+
+    /** How far from the start the shape stopped, in blocks — Unreal's {@code Distance}. */
+    @ScriptProperty(name = "distance")
+    public float distanceBlocks() {
+        return (float) distance;
+    }
+
+    /** Where the query started — Unreal's {@code TraceStart}. */
+    @ScriptProperty(name = "traceStart")
+    public Vector3f traceStartVector() {
+        return vector(traceStart);
+    }
+
+    /** Where the query was going — Unreal's {@code TraceEnd}. */
+    @ScriptProperty(name = "traceEnd")
+    public Vector3f traceEndVector() {
+        return vector(traceEnd);
+    }
+
+    private static Vector3f vector(Vec3 v) {
+        return new Vector3f((float) v.x, (float) v.y, (float) v.z);
     }
 
     /**
@@ -127,7 +182,13 @@ public record HitResult(@Nullable Entity entity, @Nullable ColliderComponent vol
         return null;
     }
 
-    /** The nearest hit on each entity, nearest first — one per body, however many of its parts were met. */
+    /**
+     * The nearest hit on each entity, nearest first — one per body, however many of its parts were met: what to damage
+     * from when a sweep went through a head and a chest.
+     *
+     * @param hits a trace's hits, nearest first
+     */
+    @ScriptCallable(name = "firstHitPerActor", pure = true)
     public static List<HitResult> firstPerEntity(List<HitResult> hits) {
         List<HitResult> out = new ArrayList<>(hits.size());
         List<Entity> seen = new ArrayList<>(hits.size());
@@ -140,7 +201,12 @@ public record HitResult(@Nullable Entity entity, @Nullable ColliderComponent vol
         return out;
     }
 
-    /** The entities a list of hits met, each once, in the order they were first met. */
+    /**
+     * The entities a list of hits met, each once, in the order they were first met.
+     *
+     * @param hits the hits
+     */
+    @ScriptCallable(name = "getActorsFromHits", pure = true)
     public static List<Entity> entities(List<HitResult> hits) {
         List<Entity> out = new ArrayList<>(hits.size());
         for (HitResult each : hits) {

@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
-import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionQuery;
@@ -18,14 +17,12 @@ import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
 import com.lowdragmc.kilagraph.graph.core.InputPort;
 import com.lowdragmc.kilagraph.graph.core.Option;
 import com.lowdragmc.kilagraph.graph.core.OutputPort;
-import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigColor;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
-import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
@@ -597,162 +594,7 @@ public final class EsCollisionQueryNodes {
         }
     }
 
-    /**
-     * <b>Every persistent debug line in this script's level, gone</b> — Unreal's
-     * {@code FlushPersistentDebugLines}: what the {@code Persistent} debug type draws stays until this.
-     * Each side flushes its own level, as each side drew into its own.
-     */
-    @NodeAttribute(name = "es_flush_persistent_debug_lines", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class FlushPersistentDebugLines extends AnnotatedNode {
-        @ExecInputPort
-        public ExecutionFlow trigger;
-        @ExecOutputPort
-        public ExecutionFlow next;
+    // Flush Persistent Debug Lines is DebugDraw's script function; a hit and an overlap are taken apart by their Break
+    // (HitResult, OverlapResult: @ScriptStruct), and First Hit Per Actor / Get Actors From Hits are HitResult's (doc 47)
 
-        @Override
-        public void execute(ExecContext ctx) {
-            Level level = level(ctx);
-            if (level != null) {
-                DebugDraw.flushPersistent(level);
-            }
-            ctx.flow("next");
-        }
-    }
-
-    // ---- reading results ----
-
-    /** <b>Everything one hit says</b> — Unreal's {@code BreakHitResult}. */
-    @NodeAttribute(name = "es_break_hit_result", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class BreakHitResult extends AnnotatedNode {
-        @InputPort
-        public HitResult result;
-        @OutputPort
-        public Entity actor;
-        /** The volume's object name — {@code Head} — or empty for a body or a block. */
-        @OutputPort
-        public String part = "";
-        @OutputPort
-        public boolean isBody;
-        @OutputPort
-        public boolean isBlock;
-        @OutputPort
-        public Vector3f location;
-        @OutputPort
-        public Vector3f impactPoint;
-        @OutputPort
-        public Vector3f normal;
-        /** Out of the surface that was met — Unreal's Impact Normal; the same as Normal for a line. */
-        @OutputPort
-        public Vector3f impactNormal;
-        @OutputPort
-        public float time;
-        @OutputPort
-        public float distance;
-        @OutputPort
-        public boolean blocking;
-        @OutputPort
-        public boolean startPenetrating;
-        @OutputPort
-        public GameplayTag surface;
-        /** The bone the met volume rides — Unreal's Hit Bone Name; empty for none. */
-        @OutputPort
-        public String bone = "";
-        /** What was met, as an object type — {@code es:hurt}, {@code es:body}, {@code es:world}. */
-        @OutputPort
-        public String objectType = "";
-        @OutputPort
-        public Vector3f traceStart;
-        @OutputPort
-        public Vector3f traceEnd;
-        /** The block met; nothing when it was not a block. */
-        @OutputPort
-        public BlockPos blockPos;
-
-        @Override
-        public void evaluate(EvalContext ctx) {
-            HitResult hit = ctx.getInput("result", HitResult.class, null);
-            ctx.setOutput("actor", hit == null ? null : hit.entity());
-            ctx.setOutput("part", hit == null ? "" : hit.partName());
-            ctx.setOutput("isBody", hit != null && hit.isBody());
-            ctx.setOutput("isBlock", hit != null && hit.isBlock());
-            ctx.setOutput("location", hit == null ? new Vector3f() : f(hit.location()));
-            ctx.setOutput("impactPoint", hit == null ? new Vector3f() : f(hit.impactPoint()));
-            ctx.setOutput("normal", hit == null ? new Vector3f() : new Vector3f(hit.normal()));
-            ctx.setOutput("impactNormal", hit == null ? new Vector3f() : new Vector3f(hit.impactNormal()));
-            ctx.setOutput("time", hit == null ? 0f : hit.time());
-            ctx.setOutput("distance", hit == null ? 0f : (float) hit.distance());
-            ctx.setOutput("blocking", hit != null && hit.blocking());
-            ctx.setOutput("startPenetrating", hit != null && hit.startPenetrating());
-            ctx.setOutput("surface", hit == null ? GameplayTag.NONE : hit.surface());
-            ctx.setOutput("bone", hit == null ? "" : hit.bone());
-            ctx.setOutput("objectType", hit == null ? "" : hit.objectType());
-            ctx.setOutput("traceStart", hit == null ? new Vector3f() : f(hit.traceStart()));
-            ctx.setOutput("traceEnd", hit == null ? new Vector3f() : f(hit.traceEnd()));
-            ctx.setOutput("blockPos", hit == null ? null : hit.blockPos());
-        }
-
-        private static Vector3f f(Vec3 v) {
-            return new Vector3f((float) v.x, (float) v.y, (float) v.z);
-        }
-    }
-
-    /** <b>Everything one overlap says</b>. */
-    @NodeAttribute(name = "es_break_overlap_result", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class BreakOverlapResult extends AnnotatedNode {
-        @InputPort
-        public OverlapResult result;
-        @OutputPort
-        public Entity actor;
-        @OutputPort
-        public String part = "";
-        @OutputPort
-        public boolean isBody;
-        @OutputPort
-        public boolean isBlock;
-        @OutputPort
-        public boolean blocking;
-
-        @Override
-        public void evaluate(EvalContext ctx) {
-            OverlapResult found = ctx.getInput("result", OverlapResult.class, null);
-            var owner = found == null || found.volume() == null ? null : found.volume().owner();
-            ctx.setOutput("actor", found == null ? null : found.entity());
-            ctx.setOutput("part", owner == null ? "" : owner.name());
-            ctx.setOutput("isBody", found != null && found.isBody());
-            ctx.setOutput("isBlock", found != null && found.isBlock());
-            ctx.setOutput("blocking", found != null && found.blocking());
-        }
-    }
-
-    /** <b>The nearest hit on each entity</b> — one per body, however many of its parts a sweep met. */
-    @NodeAttribute(name = "es_first_hit_per_actor", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class FirstHitPerActor extends AnnotatedNode {
-        @InputPort
-        public List<HitResult> hits;
-        @OutputPort
-        public List<HitResult> firstHits;
-
-        @Override
-        @SuppressWarnings("unchecked")
-        public void evaluate(EvalContext ctx) {
-            List<HitResult> hits = ctx.getInput("hits", List.class, List.of());
-            ctx.setOutput("firstHits", HitResult.firstPerEntity(hits == null ? List.of() : hits));
-        }
-    }
-
-    /** <b>The entities a list of hits met</b>, once each, in order. */
-    @NodeAttribute(name = "es_get_actors_from_hits", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class GetActorsFromHits extends AnnotatedNode {
-        @InputPort
-        public List<HitResult> hits;
-        @OutputPort
-        public List<Entity> actors;
-
-        @Override
-        @SuppressWarnings("unchecked")
-        public void evaluate(EvalContext ctx) {
-            List<HitResult> hits = ctx.getInput("hits", List.class, List.of());
-            ctx.setOutput("actors", HitResult.entities(hits == null ? List.of() : hits));
-        }
-    }
 }

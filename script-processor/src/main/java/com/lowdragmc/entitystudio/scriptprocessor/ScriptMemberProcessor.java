@@ -32,8 +32,8 @@ import java.util.stream.Collectors;
 
 /**
  * <b>Writes each class's script member table</b> — the compile-time half of doc 47, and the counterpart
- * of Unreal's UHT: it reads {@code @ScriptCallable} and {@code @ScriptProperty}, refuses what a script
- * could not use, and writes {@code <Owner>_ScriptMembers} next to the class, with a direct call per
+ * of Unreal's UHT: it reads {@code @ScriptCallable}, {@code @ScriptProperty} and {@code @ScriptStruct}, refuses
+ * what a script could not use, and writes {@code <Owner>_ScriptMembers} next to the class, with a direct call per
  * member and the member's javadoc as text.
  *
  * <p>The annotations are matched by name, so this project depends on nothing; what it writes is compiled
@@ -49,6 +49,7 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
     static final String PROPERTY = PKG + "ScriptProperty";
     static final String PIN = PKG + "ScriptPin";
     static final String CLASS = PKG + "ScriptClass";
+    static final String STRUCT = PKG + "ScriptStruct";
     private static final String TABLE = PKG + "ScriptMemberTable";
     private static final String SINK = PKG + "ScriptMemberSink";
     private static final String SIDE = PKG + "ScriptSide";
@@ -69,7 +70,7 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
 
     @Override
     public Set<String> getSupportedAnnotationTypes() {
-        return Set.of(CALLABLE, PROPERTY);
+        return Set.of(CALLABLE, PROPERTY, STRUCT);
     }
 
     @Override
@@ -81,8 +82,11 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
     public boolean process(Set<? extends TypeElement> annotations, RoundEnvironment round) {
         Set<TypeElement> owners = new LinkedHashSet<>();
         for (TypeElement annotation : annotations) {
+            boolean onTheType = annotation.getQualifiedName().contentEquals(STRUCT);
             for (Element element : round.getElementsAnnotatedWith(annotation)) {
-                if (element.getEnclosingElement() instanceof TypeElement owner) {
+                if (onTheType && element instanceof TypeElement struct) {
+                    owners.add(struct);
+                } else if (element.getEnclosingElement() instanceof TypeElement owner) {
                     owners.add(owner);
                 }
             }
@@ -112,18 +116,51 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             checkOwner();
             // declaration order, which is the order the menu lists them in
             for (Element member : owner.getEnclosedElements()) {
-                if (member.getKind() == ElementKind.METHOD && mirror(member, CALLABLE) != null) {
+                boolean callable = mirror(member, CALLABLE) != null;
+                boolean property = mirror(member, PROPERTY) != null;
+                if (member.getKind() == ElementKind.METHOD && callable && property) {
+                    error(member, "a method is a script function or a script property, not both");
+                } else if (member.getKind() == ElementKind.METHOD && callable) {
                     function((ExecutableElement) member);
-                } else if (member.getKind() == ElementKind.FIELD && mirror(member, PROPERTY) != null) {
+                } else if (member.getKind() == ElementKind.FIELD && property) {
                     property((VariableElement) member);
-                } else if (mirror(member, PROPERTY) != null) {
-                    error(member, "@ScriptProperty goes on a field");
+                } else if (member.getKind() == ElementKind.METHOD && property) {
+                    // a record component's annotation reaches its accessor as well as its field: the field has it
+                    if (!isComponentAccessor((ExecutableElement) member)) {
+                        methodProperty((ExecutableElement) member);
+                    }
+                } else if (property) {
+                    error(member, "@ScriptProperty goes on a field, or on a method that reads a value");
                 }
+            }
+            if (mirror(owner, STRUCT) != null) {
+                struct();
             }
             if (failed) {
                 return;
             }
             emit();
+        }
+
+        private boolean isRecord() {
+            return owner.getKind() == ElementKind.RECORD;
+        }
+
+        /**
+         * Whether {@code method} is the accessor of a record component whose field is a property already — the
+         * component's annotation reaches both. An accessor annotated on its own, over a field that is not, is a
+         * property read through it.
+         */
+        private boolean isComponentAccessor(ExecutableElement method) {
+            if (!isRecord() || !method.getParameters().isEmpty()) {
+                return false;
+            }
+            for (VariableElement field : ElementFilter.fieldsIn(owner.getEnclosedElements())) {
+                if (field.getSimpleName().contentEquals(method.getSimpleName())) {
+                    return mirror(field, PROPERTY) != null;
+                }
+            }
+            return false;
         }
 
         private void checkOwner() {
@@ -301,6 +338,18 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             boolean isPrivate = field.getModifiers().contains(Modifier.PRIVATE);
             TypeMirror type = field.asType();
 
+            // a record's component: read through its accessor, and never written — a record does not change
+            boolean component = isRecord() && !field.getModifiers().contains(Modifier.STATIC);
+            if (component) {
+                if (!setter.isEmpty()) {
+                    error(field, "a record's component is not written: a record does not change — drop the setter");
+                }
+                readOnly = true;
+                if (getter.isEmpty()) {
+                    getter = field.getSimpleName().toString();
+                }
+            }
+
             if (field.getModifiers().contains(Modifier.STATIC)) {
                 error(field, "a script property is a field of an instance, not a static one");
             }
@@ -336,7 +385,11 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                 kind = "asset:" + string(asset, "value");
             }
 
-            Javadocs.Doc doc = Javadocs.parse(processingEnv.getElementUtils().getDocComment(field));
+            // a component's own doc is the record's @param for it
+            String docText = component
+                    ? Javadocs.parse(processingEnv.getElementUtils().getDocComment(owner)).params()
+                    .getOrDefault(field.getSimpleName().toString(), "")
+                    : Javadocs.parse(processingEnv.getElementUtils().getDocComment(field)).body();
             StringBuilder declaration = new StringBuilder();
             declaration.append("        sink.property(").append(literal(name)).append(", ")
                     .append(erasure(type)).append(".class)");
@@ -347,7 +400,7 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                 declaration.append("\n                .readOnly()");
             }
             appendIf(declaration, "kind", kind);
-            appendCommon(declaration, annotation, doc.body());
+            appendCommon(declaration, annotation, docText);
             String self = "((" + ownerName + ") self)";
             String read = self + "." + (getter.isEmpty() ? field.getSimpleName() : getter + "()");
             declaration.append("\n                .getter((self, out) -> ").append(returning("out", type, read)).append(")");
@@ -363,6 +416,157 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             }
             declaration.append("\n                .end();\n");
             body.append(declaration);
+        }
+
+        // ---- a method read as a value ----
+
+        /** {@code @ScriptProperty} on a method: a value read through it, never written — {@code BlueprintGetter}. */
+        private void methodProperty(ExecutableElement method) {
+            AnnotationMirror annotation = mirror(method, PROPERTY);
+            String name = string(annotation, "name");
+            if (name.isEmpty()) {
+                name = method.getSimpleName().toString();
+            }
+            TypeMirror type = method.getReturnType();
+            if (method.getModifiers().contains(Modifier.STATIC)) {
+                error(method, "a script property is read off an instance — a static method is a script function");
+            }
+            if (method.getModifiers().contains(Modifier.PRIVATE)) {
+                error(method, "a script property cannot be read through a private method: the generated table calls it "
+                        + "from beside the class");
+            }
+            if (!method.getParameters().isEmpty() || type.getKind() == TypeKind.VOID) {
+                error(method, "a property on a method is read through it: the method takes nothing and returns the "
+                        + "value");
+                return;
+            }
+            if (!method.getTypeParameters().isEmpty()) {
+                error(method, "a script property cannot have type parameters: a pin needs one type");
+            }
+            if (!string(annotation, "getter").isEmpty() || !string(annotation, "setter").isEmpty()) {
+                error(method, "a property on a method is read through that method and never written — getter and "
+                        + "setter are for a property on a field");
+            }
+            if (!propertyNames.add(name)) {
+                error(method, "two script properties on " + owner.getSimpleName() + " are called '" + name + "'");
+            }
+            if (!checkType(method, type)) {
+                return;
+            }
+            Javadocs.Doc doc = Javadocs.parse(processingEnv.getElementUtils().getDocComment(method));
+            StringBuilder declaration = new StringBuilder();
+            declaration.append("        sink.property(").append(literal(name)).append(", ")
+                    .append(erasure(type)).append(".class)");
+            if (isGeneric(type)) {
+                declaration.append("\n                .generic(").append(literal(pretty(type))).append(")");
+            }
+            declaration.append("\n                .readOnly()");
+            appendIf(declaration, "kind", string(annotation, "kind"));
+            appendCommon(declaration, annotation, doc.body().isEmpty() ? doc.returns() : doc.body());
+            String read = "((" + ownerName + ") self)." + method.getSimpleName() + "()";
+            declaration.append("\n                .getter((self, out) -> ").append(returning("out", type, read)).append(")");
+            declaration.append("\n                .end();\n");
+            body.append(declaration);
+        }
+
+        // ---- a struct ----
+
+        /**
+         * A {@code @ScriptStruct}: it has something to take apart, and a record every one of whose components is a
+         * property is made by its canonical constructor — Unreal's Make node for it.
+         */
+        private void struct() {
+            if (propertyNames.isEmpty()) {
+                error(owner, "a @ScriptStruct has nothing to take apart: mark what a Break node shows with "
+                        + "@ScriptProperty");
+                return;
+            }
+            if (!isRecord()) {
+                return;
+            }
+            List<String> components = new ArrayList<>();
+            for (var component : owner.getRecordComponents()) {
+                components.add(component.getSimpleName().toString());
+            }
+            ExecutableElement canonical = null;
+            for (ExecutableElement constructor : ElementFilter.constructorsIn(owner.getEnclosedElements())) {
+                if (isCanonical(constructor)) {
+                    canonical = constructor;
+                }
+            }
+            for (VariableElement field : ElementFilter.fieldsIn(owner.getEnclosedElements())) {
+                if (!field.getModifiers().contains(Modifier.STATIC) && mirror(field, PROPERTY) == null) {
+                    // a component a script cannot see is one it cannot give — no Make, as Unreal makes a struct from
+                    // its BlueprintReadWrite properties alone
+                    return;
+                }
+            }
+            if (canonical == null || canonical.getModifiers().contains(Modifier.PRIVATE)) {
+                return;
+            }
+            String name = "make" + owner.getSimpleName();
+            if (!functionNames.add(name)) {
+                error(owner, owner.getSimpleName() + " already has a script function called '" + name + "', which is "
+                        + "what its Make is called");
+                return;
+            }
+            Javadocs.Doc doc = Javadocs.parse(processingEnv.getElementUtils().getDocComment(owner));
+            StringBuilder call = new StringBuilder();
+            call.append("        sink.function(").append(literal(name)).append(")");
+            call.append("\n                .isStatic()");
+            call.append("\n                .pure()");
+            appendIf(call, "doc", doc.body());
+            List<String> arguments = new ArrayList<>();
+            List<? extends VariableElement> parameters = canonical.getParameters();
+            for (int i = 0; i < parameters.size(); i++) {
+                VariableElement parameter = parameters.get(i);
+                String pinName = components.get(i);
+                TypeMirror type = parameter.asType();
+                if (RESERVED.contains(pinName)) {
+                    error(owner, "a component cannot be called '" + pinName + "': that is one of a node's own pins ("
+                            + String.join(", ", RESERVED) + ") — rename it");
+                }
+                if (!checkType(parameter, type) || !checkTaken(parameter, type)) {
+                    continue;
+                }
+                call.append("\n                .param(").append(literal(pinName)).append(", ")
+                        .append(erasure(type)).append(".class)");
+                if (isGeneric(type)) {
+                    call.append("\n                .paramGeneric(").append(literal(pretty(type))).append(")");
+                }
+                appendIf(call, "paramDoc", doc.params().getOrDefault(pinName, ""));
+                AnnotationMirror pin = mirror(parameter, PIN);
+                if (pin != null) {
+                    appendIf(call, "paramName", string(pin, "name"));
+                    appendIf(call, "paramKind", string(pin, "kind"));
+                    appendIf(call, "paramDefault", string(pin, "defaultValue"));
+                    if (bool(pin, "defaultToSelf")) {
+                        error(parameter, "a component of a struct is a value, not the script's self");
+                    }
+                }
+                arguments.add(argument("call", type, i));
+            }
+            call.append("\n                .returns(").append(ownerName).append(".class)");
+            call.append("\n                .invoker((self, call) -> call.returnValue(new ").append(ownerName).append('(')
+                    .append(String.join(", ", arguments)).append(")));\n");
+            body.append(call);
+        }
+
+        /** Whether a constructor takes the record's components, in order — its canonical one. */
+        private boolean isCanonical(ExecutableElement constructor) {
+            var components = owner.getRecordComponents();
+            var parameters = constructor.getParameters();
+            if (components.size() != parameters.size()) {
+                return false;
+            }
+            var types = processingEnv.getTypeUtils();
+            for (int i = 0; i < parameters.size(); i++) {
+                if (!types.isSameType(types.erasure(components.get(i).asType()),
+                        types.erasure(parameters.get(i).asType()))) {
+                    return false;
+                }
+            }
+            return true;
         }
 
         /**
@@ -527,6 +731,14 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                 if (!former.isEmpty()) {
                     source.append("\n    @Override\n    public String[] formerNames() {\n        return new String[]{")
                             .append(literals(former)).append("};\n    }\n");
+                }
+            }
+            if (mirror(owner, STRUCT) != null) {
+                source.append("\n    @Override\n    public boolean struct() {\n        return true;\n    }\n");
+                String doc = Javadocs.parse(processingEnv.getElementUtils().getDocComment(owner)).body();
+                if (!doc.isEmpty()) {
+                    source.append("\n    @Override\n    public String doc() {\n        return ").append(literal(doc))
+                            .append(";\n    }\n");
                 }
             }
             source.append("\n    @Override\n    @SuppressWarnings({\"unchecked\", \"rawtypes\"})\n");

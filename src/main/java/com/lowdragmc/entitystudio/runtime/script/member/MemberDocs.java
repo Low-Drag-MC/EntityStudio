@@ -85,6 +85,12 @@ public final class MemberDocs {
                 Component.translatableWithFallback(key(property), words(property.name())));
     }
 
+    /** A struct's title on its Break node — Unreal's "Break Hit Result". */
+    public static Component breakTitle(MemberStruct struct) {
+        return Component.translatableWithFallback("es.node.member.break", "Break %s",
+                Component.translatableWithFallback(key(struct), words(struct.owner().getSimpleName())));
+    }
+
     /** A parameter's pin label: its {@code @ScriptPin(name)} (a key or plain text), else its name in words. */
     public static Component label(MemberParam param) {
         return param.label().isEmpty() ? Component.literal(words(param.name()))
@@ -142,7 +148,9 @@ public final class MemberDocs {
         switch (member) {
             case MemberFunction function -> {
                 for (MemberParam param : function.params()) {
-                    ui.entry(label(param), param.pin().handle(), entryText(param.generic(), param.doc()));
+                    if (!param.runContext()) {
+                        ui.entry(label(param), param.pin().handle(), entryText(param.generic(), param.doc()));
+                    }
                 }
                 if (function.result() != null) {
                     ui.entry(label(function.result()), function.result().pin().handle(),
@@ -156,6 +164,14 @@ public final class MemberDocs {
             }
             case MemberProperty property -> ui.entry(Component.translatable("es.node.member.value"),
                     property.pin().handle(), entryText(property.generic(), summary(property.doc())));
+            case MemberStruct struct -> {
+                ui.entry(Component.literal(words(struct.owner().getSimpleName())), struct.pin().handle(),
+                        Component.translatable("es.node.member.struct_in"));
+                for (MemberProperty field : struct.fields()) {
+                    ui.entry(Component.literal(words(field.name())), field.pin().handle(),
+                            entryText(field.generic(), summary(field.doc())));
+                }
+            }
         }
         ui.paragraph(Component.translatable("es.node.member.declared_on", member.owner().getName()));
         return ui.build();

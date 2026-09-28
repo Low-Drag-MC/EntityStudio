@@ -33,6 +33,16 @@ public interface ScriptMemberTable {
         return new String[0];
     }
 
+    /** Whether the class is a {@link ScriptStruct}: its properties are read through one Break node. */
+    default boolean struct() {
+        return false;
+    }
+
+    /** The class's javadoc, as text — written for a {@link ScriptStruct}, whose Break node it describes. */
+    default String doc() {
+        return "";
+    }
+
     /** Hands every member to {@code sink}, in declaration order. */
     void declare(ScriptMemberSink sink);
 

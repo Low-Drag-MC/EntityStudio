@@ -55,6 +55,7 @@ public class ScriptMembersScenario implements UIScenario {
     /** The name this scenario writes its script under — removed again in teardown. */
     private static final String ASSET = "UiTestMembers";
     private static final String SET_COLLISION = "Set Collision Enabled";
+    private static final String BREAK_HIT = "Break Hit Result";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -125,6 +126,28 @@ public class ScriptMembersScenario implements UIScenario {
                     List<String> inputs = inputs(placedOfType(ctx, MemberNodes.SetProperty.class));
                     ctx.log("inputs " + inputs);
                     return inputs.equals(List.of(MemberNodes.TRIGGER, ScriptTargets.PORT, MemberNodes.VALUE));
+                });
+
+        // ---- a struct: one Break takes it apart, described by the struct's own javadoc. Top right, out of the way:
+        // the node is tall, and the Get Owner below-left is where the wire is dragged from next
+        EsUiTest.rightClickPoint(s, "right-click the canvas for a struct", ctx -> toArray(canvasPoint(ctx, 0.8f, 0.06f)));
+        EsUiTest.clickMenuLeaf(s, "Add Node for a struct", "Add Node");
+        s.waitUntil("the node menu is open for a struct", ctx -> library(ctx).getParent() != null)
+                .type("break hit result")
+                .waitUntil("typing finds Break Hit Result", ctx -> row(library(ctx).searchTree, BREAK_HIT) != null);
+        EsUiTest.clickPoint(s, "select Break Hit Result", ctx -> centre(row(library(ctx).searchTree, BREAK_HIT)));
+        s.waitUntil("the panel describes the struct", ctx -> description(ctx).contains("One thing a trace"));
+        EsUiTest.doubleClick(s, "place Break Hit Result", ctx -> centre(row(library(ctx).searchTree, BREAK_HIT)));
+        s.waitUntil("the Break is in the graph", ctx -> library(ctx).getParent() == null
+                        && placedOfType(ctx, MemberNodes.BreakStruct.class) != null)
+                .check("titled as Unreal's is", ctx ->
+                        BREAK_HIT.equals(placedOfType(ctx, MemberNodes.BreakStruct.class).getTitle().getString()))
+                .check("taking the hit in, and handing out what it says", ctx -> {
+                    NodeModel node = placedOfType(ctx, MemberNodes.BreakStruct.class);
+                    List<String> outputs = outputs(node);
+                    ctx.log("inputs " + inputs(node) + ", outputs " + outputs);
+                    return inputs(node).equals(List.of(MemberNodes.STRUCT)) && outputs.contains("actor")
+                            && outputs.contains("impactPoint") && outputs.contains("surface");
                 });
 
         // ---- a wire off an object offers what can be called on it
@@ -321,6 +344,14 @@ public class ScriptMembersScenario implements UIScenario {
     private static List<String> inputs(NodeModel node) {
         List<String> ids = new ArrayList<>();
         for (PortModel port : node.getInputsByDisplayOrder()) {
+            ids.add(port.getPortId());
+        }
+        return ids;
+    }
+
+    private static List<String> outputs(NodeModel node) {
+        List<String> ids = new ArrayList<>();
+        for (PortModel port : node.getOutputsByDisplayOrder()) {
             ids.add(port.getPortId());
         }
         return ids;

@@ -1,5 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.collision;
 
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
+import com.lowdragmc.entitystudio.core.script.ScriptStruct;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
@@ -15,16 +19,31 @@ import java.util.List;
  * @param blockPos   the block; null otherwise
  * @param objectType the object channel of what was found
  * @param blocking   whether the two sides agreed on {@code BLOCK} rather than {@code OVERLAP}
+ * @implNote From a script (doc 47) it is taken apart by one Break node; there is no Make.
  */
-public record OverlapResult(@Nullable Entity entity, @Nullable ColliderComponent volume,
-                            @Nullable BlockPos blockPos, String objectType, boolean blocking) {
+@ScriptStruct
+@ScriptClass(category = "es_collision")
+public record OverlapResult(@ScriptProperty(name = "actor") @Nullable Entity entity,
+                            @Nullable ColliderComponent volume, @ScriptProperty @Nullable BlockPos blockPos,
+                            @ScriptProperty String objectType, @ScriptProperty boolean blocking) {
 
+    /** Whether what was found is an entity's own box rather than one of its parts. */
+    @ScriptProperty
     public boolean isBody() {
         return entity != null && volume == null;
     }
 
+    /** Whether what was found is a block. */
+    @ScriptProperty
     public boolean isBlock() {
         return blockPos != null;
+    }
+
+    /** The name of the object the volume is mounted on — {@code Head}, {@code Chest} — or empty for a body or a block. */
+    @ScriptProperty(name = "part")
+    public String partName() {
+        ESObject owner = volume == null ? null : volume.owner();
+        return owner == null ? "" : owner.name();
     }
 
     /**

@@ -19,7 +19,7 @@ public class ScriptGraphView extends GraphView {
     public GraphView loadGraph(@Nullable Graph graph) {
         super.loadGraph(graph);
         if (graph != null && graph.getSupportNodes().contains(MemberNodes.CallFunction.class)) {
-            MemberLibrary.addTo(itemLibrary);
+            MemberLibrary.addTo(itemLibrary, graph.getClass());
         }
         return this;
     }

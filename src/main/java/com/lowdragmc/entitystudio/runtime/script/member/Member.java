@@ -3,11 +3,11 @@ package com.lowdragmc.entitystudio.runtime.script.member;
 import java.util.List;
 
 /**
- * <b>One thing a script can reach on a Java class</b> — a function or a property, as the build wrote it
- * down ({@code ScriptMemberTable}) with the pin types chosen for it. What the {@code Call Function},
- * {@code Get} and {@code Set} nodes are built from, and what the node menu lists.
+ * <b>One thing a script can reach on a Java class</b> — a function, a property, or a struct to take apart, as the
+ * build wrote it down ({@code ScriptMemberTable}) with the pin types chosen for it. What the {@code Call Function},
+ * {@code Get}, {@code Set} and {@code Break} nodes are built from, and what the node menu lists.
  */
-public sealed interface Member permits MemberFunction, MemberProperty {
+public sealed interface Member permits MemberFunction, MemberProperty, MemberStruct {
 
     /** The class it is declared on — a target pin's type, and half of what a saved node names. */
     Class<?> owner();

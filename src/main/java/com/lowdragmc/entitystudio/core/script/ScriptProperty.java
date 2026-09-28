@@ -20,10 +20,14 @@ import java.lang.annotation.Target;
  *
  * <p>A private field is fine as long as the reads and writes go through {@link #getter} and
  * {@link #setter}; the build refuses one it would have to reach into.
+ *
+ * <p>On a method that takes nothing and returns something, it is a value read through that method and never
+ * written — Unreal's {@code BlueprintGetter} with no field behind it. On a record's component it is the component,
+ * read through its accessor.
  */
 @Documented
 @Retention(RetentionPolicy.RUNTIME)
-@Target(ElementType.FIELD)
+@Target({ElementType.FIELD, ElementType.METHOD})
 public @interface ScriptProperty {
 
     /** The name scripts know it by. Empty is the field's own name. */

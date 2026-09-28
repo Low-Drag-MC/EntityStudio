@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.runtime.script.member.MemberDocs;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberFunction;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberProperty;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberStruct;
 import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.util.TreeNode;
@@ -33,13 +34,13 @@ final class MemberLibrary {
     private MemberLibrary() {
     }
 
-    /** Adds every member's entries to the library's node tree. */
-    static void addTo(ItemLibrary library) {
+    /** Adds the entries of every member a graph of {@code graphType} can place to the library's node tree. */
+    static void addTo(ItemLibrary library, Class<?> graphType) {
         TreeNode<ItemLibraryItem, Void> root = library.nodeTree.getRoot();
         if (root == null) {
             return;
         }
-        for (Map.Entry<String, List<Member>> category : ScriptMembers.byCategory().entrySet()) {
+        for (Map.Entry<String, List<Member>> category : ScriptMembers.byCategory(graphType).entrySet()) {
             TreeNode<ItemLibraryItem, Void> folder = folder(root, category.getKey());
             List<Entry> entries = entries(category.getValue());
             // two members of one title in one folder — Get Overlapping Actors on a volume and on a body — are told
@@ -77,6 +78,7 @@ final class MemberLibrary {
                         out.add(new Entry(property, true, MemberDocs.setTitle(property)));
                     }
                 }
+                case MemberStruct struct -> out.add(new Entry(struct, false, MemberDocs.breakTitle(struct)));
             }
         }
         return out;

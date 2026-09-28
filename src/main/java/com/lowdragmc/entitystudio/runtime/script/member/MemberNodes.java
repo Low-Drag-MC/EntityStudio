@@ -72,6 +72,8 @@ public final class MemberNodes {
      * id alone, inputs first, so an output sharing its input's id is pasted as a wire from the input.
      */
     public static final String OUTPUT = "output";
+    /** A Break node's input: the value it takes apart. */
+    public static final String STRUCT = "struct";
 
     private MemberNodes() {
     }
@@ -80,15 +82,19 @@ public final class MemberNodes {
     public static void init() {
     }
 
-    /** The three classes — which a graph keeps out of its menu, since its members are there instead. */
-    public static final List<Class<?>> CLASSES = List.of(CallFunction.class, GetProperty.class, SetProperty.class);
+    /** The four classes — which a graph keeps out of its menu, since its members are there instead. */
+    public static final List<Class<?>> CLASSES = List.of(CallFunction.class, GetProperty.class, SetProperty.class,
+            BreakStruct.class);
 
     // ---- placing one ----
 
     /** A node for {@code member}, the way the menu places one: the node, then its member, which gives it its pins. */
     public static GraphElementModel create(GraphNodeCreationData data, Member member, boolean set) {
-        Class<? extends MemberNode<?>> type = member instanceof MemberFunction ? CallFunction.class
-                : set ? SetProperty.class : GetProperty.class;
+        Class<? extends MemberNode<?>> type = switch (member) {
+            case MemberFunction function -> CallFunction.class;
+            case MemberProperty property -> set ? SetProperty.class : GetProperty.class;
+            case MemberStruct struct -> BreakStruct.class;
+        };
         GraphElementModel created = CustomGraphModelImpl.createNodeFromData(data, type);
         if (created instanceof NodeModel node) {
             GraphAuthoring.setOption(node, MEMBER_OPTION, member.ref());
@@ -181,7 +187,9 @@ public final class MemberNodes {
             case MemberFunction function -> {
                 List<Shape.Pin> inputs = new ArrayList<>();
                 for (MemberParam param : function.params()) {
-                    inputs.add(new Shape.Pin(param.name(), param.pin().handle()));
+                    if (!param.runContext()) {
+                        inputs.add(new Shape.Pin(param.name(), param.pin().handle()));
+                    }
                 }
                 List<Shape.Pin> outputs = function.result() == null ? List.of()
                         : List.of(new Shape.Pin(RESULT, function.result().pin().handle()));
@@ -192,6 +200,13 @@ public final class MemberNodes {
                 yield set ? new Shape(true, targetPin(property.owner(), false), List.of(value),
                         List.of(new Shape.Pin(OUTPUT, property.pin().handle())))
                         : new Shape(false, targetPin(property.owner(), false), List.of(), List.of(value));
+            }
+            case MemberStruct struct -> {
+                List<Shape.Pin> outputs = new ArrayList<>();
+                for (MemberProperty field : struct.fields()) {
+                    outputs.add(new Shape.Pin(field.name(), field.pin().handle()));
+                }
+                yield new Shape(false, null, List.of(new Shape.Pin(STRUCT, struct.pin().handle())), outputs);
             }
         };
     }
@@ -505,7 +520,9 @@ public final class MemberNodes {
             }
             targetPin(ctx, function.owner(), function.isStatic());
             for (MemberParam param : function.params()) {
-                inputPin(ctx, param, MemberDocs.label(param), param.doc());
+                if (!param.runContext()) {
+                    inputPin(ctx, param, MemberDocs.label(param), param.doc());
+                }
             }
             if (function.result() != null) {
                 var port = ctx.addOutputPort(RESULT, function.result().pin().handle())
@@ -642,6 +659,62 @@ public final class MemberNodes {
                 call.set(property, ctx);
             }
             ctx.flow(NEXT);
+        }
+    }
+
+    /**
+     * <b>Break</b> — one {@code @ScriptStruct} taken apart: the value in, each of its properties out. Unreal's
+     * {@code K2Node_BreakStruct}; the struct's Make, where it has one, is a function of its own.
+     */
+    @NodeAttribute(name = "es_break_struct", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class BreakStruct extends MemberNode<MemberStruct> {
+
+        @Override
+        @Nullable
+        protected MemberStruct lookUp(String ref) {
+            return ScriptMembers.struct(ref);
+        }
+
+        /** Nothing to call it on: the value it takes apart is its input. */
+        @Override
+        protected boolean isStatic(MemberStruct member) {
+            return true;
+        }
+
+        @Override
+        protected Component title(MemberStruct member) {
+            return MemberDocs.breakTitle(member);
+        }
+
+        @Override
+        protected void definePins(IPortDefinitionContext ctx, MemberStruct struct) {
+            ctx.addInputPort(STRUCT, struct.pin().handle())
+                    .withDisplayName(Component.literal(MemberDocs.words(struct.owner().getSimpleName())))
+                    .withoutConfigurator()
+                    .build();
+            for (MemberProperty field : struct.fields()) {
+                var port = ctx.addOutputPort(field.name(), field.pin().handle())
+                        .withDisplayName(Component.literal(MemberDocs.words(field.name())));
+                if (!field.doc().isEmpty()) {
+                    port.withTooltips(Tooltips.of(Component.literal(MemberDocs.summary(field.doc()))));
+                }
+                port.build();
+            }
+        }
+
+        @Override
+        @Nullable
+        protected Shape liveShape() {
+            MemberStruct struct = member();
+            return struct == null ? null : shapeOf(struct, false);
+        }
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            MemberStruct struct = member();
+            if (struct != null) {
+                call.split(struct, ctx);
+            }
         }
     }
 }

@@ -260,6 +260,25 @@ final class MemberCall implements ScriptCall {
         }
     }
 
+    // ---- a struct ----
+
+    /**
+     * Takes the value on a Break node's input apart: each property onto the pin of its name. Nothing wired, or
+     * nothing arrived, is every property's zero — Unreal's Break of a default struct.
+     */
+    void split(MemberStruct struct, EvalContext ctx) {
+        Object raw = ctx.getInputRaw(MemberNodes.STRUCT);
+        Object whole = raw == null || struct.owner().isInstance(raw) ? raw : struct.pin().java(raw);
+        for (MemberProperty field : struct.fields()) {
+            lane = NO_RESULT;
+            value = null;
+            if (whole != null) {
+                read(field, whole);
+            }
+            publish(ctx, field.name(), field.pin(), field.type());
+        }
+    }
+
     // ---- the target pin ----
 
     /** Marks a wired target pin that brought nothing: the call is dropped. */
@@ -310,6 +329,9 @@ final class MemberCall implements ScriptCall {
     @Nullable
     public Object get(int index) {
         MemberParam param = args.get(index);
+        if (param.runContext()) {
+            return context != null ? context : ScriptContext.STANDALONE;
+        }
         Object raw = raw(param.name());
         if (raw == null && param.defaultToSelf() && !argWired(index)) {
             raw = MemberTargets.selfFor(param.type(), context);

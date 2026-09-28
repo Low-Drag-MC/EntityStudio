@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.script.member;
 
 import com.lowdragmc.entitystudio.core.script.ScriptInvoker;
 import com.lowdragmc.entitystudio.core.script.ScriptSide;
+import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -25,6 +26,15 @@ public record MemberFunction(Class<?> owner, String name, String category, List<
      */
     public record MemberParam(String name, Class<?> type, String generic, String doc, String label, PinType pin,
                               String defaultValue, boolean defaultToSelf) {
+
+        /**
+         * A {@code ScriptContext} parameter: the run itself, handed over and never drawn — Unreal's
+         * {@code WorldContext} pin, hidden and filled with self ({@code K2Node_CallFunction.cpp:1247-1250},
+         * {@code :2452-2484}). A pull with no run behind it gets {@code ScriptContext.STANDALONE}.
+         */
+        public boolean runContext() {
+            return type == ScriptContext.class;
+        }
     }
 
     /** What it returns; {@code generic} as a parameter's. */

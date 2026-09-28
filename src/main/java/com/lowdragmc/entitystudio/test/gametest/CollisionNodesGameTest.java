@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
+import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.debug.DebugDraw;
 import com.lowdragmc.entitystudio.runtime.debug.DrawDebugTrace;
 import com.lowdragmc.entitystudio.runtime.script.EsCollisionQueryNodes;
@@ -13,6 +14,7 @@ import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
@@ -96,10 +98,9 @@ public final class CollisionNodesGameTest {
         NodeModel traceHit = setFrom(model, "traceHit", trace, "hit", 1200, 0);
         GraphAuthoring.wire(model, trace, "next", traceHit, "trigger");
 
-        // and what the blocking hit says, read apart by Break Hit Result
-        NodeModel broken = GraphAuthoring.addNode(model, EsCollisionQueryNodes.BreakHitResult.class,
-                new Vector2f(1200, 300));
-        GraphAuthoring.wire(model, trace, "blockingHit", broken, "result");
+        // and what the blocking hit says, read apart by Break Hit Result — HitResult's Break (doc 47)
+        NodeModel broken = GraphAuthoring.addBreak(model, HitResult.class, new Vector2f(1200, 300));
+        GraphAuthoring.wire(model, trace, "blockingHit", broken, MemberNodes.STRUCT);
         NodeModel previous = traceHit;
         float x = 1500;
         for (String[] kept : new String[][]{{"tracedType", "objectType"}, {"tracedStart", "traceStart"},

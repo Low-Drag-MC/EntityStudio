@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptSide;
+import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
@@ -15,6 +16,9 @@ import com.lowdragmc.entitystudio.runtime.ability.target.WorldReticleComponent;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionLease;
+import com.lowdragmc.entitystudio.runtime.collision.HitResult;
+import com.lowdragmc.entitystudio.runtime.collision.OverlapResult;
+import com.lowdragmc.entitystudio.runtime.debug.DebugDraw;
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlayer;
@@ -27,6 +31,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.entitystudio.runtime.input.ActionSource;
 import com.lowdragmc.entitystudio.runtime.script.BoundEvents;
+import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
@@ -39,6 +44,7 @@ import com.lowdragmc.entitystudio.runtime.script.member.Member;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberFunction;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberProperty;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberStruct;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberTargets;
 import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
@@ -251,6 +257,54 @@ public final class ScriptMembersGameTest {
         public void startsAt(@ScriptPin(defaultValue = "1, 2, 3") Vector3f scale,
                              @ScriptPin(kind = "color", defaultValue = "0xFFFF0000") int tint, ScriptSide side) {
         }
+
+        /**
+         * The name of the object the run is on, and a suffix — the run handed over rather than wired.
+         *
+         * @param context the run
+         * @param suffix  what follows the name
+         */
+        @ScriptCallable(pure = true)
+        public static String whereAmI(ScriptContext context, String suffix) {
+            ESObject owner = context.owner();
+            return (owner == null ? "nowhere" : owner.name()) + suffix;
+        }
+    }
+
+    /**
+     * A value a script makes and takes apart.
+     *
+     * @param name  what it is called
+     * @param count how many
+     * @param scale how big — 2 until given
+     */
+    @ScriptStruct
+    @ScriptClass(category = "es_test")
+    public record Parcel(@ScriptProperty String name, @ScriptProperty int count,
+                         @ScriptProperty @ScriptPin(defaultValue = "2") float scale) {
+
+        /** The count, doubled — a value worked out from the others. */
+        @ScriptProperty
+        public int twiceCount() {
+            return count * 2;
+        }
+    }
+
+    /** A class whose members only an ability's graph has a target for. */
+    @ScriptClass(category = "es_test")
+    public static final class AbilityOnly {
+
+        /** Only in an ability. */
+        @ScriptCallable(pure = true)
+        public int abilityValue() {
+            return 1;
+        }
+
+        /** Everywhere: a static function has no target to lack. */
+        @ScriptCallable(pure = true)
+        public static int everywhereValue() {
+            return 2;
+        }
     }
 
     // ---- a tree to run on ----
@@ -367,7 +421,8 @@ public final class ScriptMembersGameTest {
             ScriptContext.class, ESObject.class, ESTransform.class, ESComponent.class, BoundEvents.class,
             ActionSource.class, MotionWarpingComponent.class, WarpTarget.class, MotionWarpings.class,
             WarpEvents.RootMotionCall.class, WarpEvents.ConditionCall.class, FxPlaybacks.class,
-            WorldReticleComponent.class, Fixture.class);
+            WorldReticleComponent.class, HitResult.class, OverlapResult.class, DebugDraw.class, Fixture.class,
+            Parcel.class);
 
     /**
      * ⭐ Every table is found, nothing in it was refused a pin, and everything in it says what it does — the doc
@@ -424,6 +479,18 @@ public final class ScriptMembersGameTest {
                     assertTrue(helper, owner.getSimpleName() + "." + field.getName() + " is in the table as " + name,
                             members.property(name) != null);
                 }
+            }
+            for (Method method : owner.getDeclaredMethods()) {
+                ScriptProperty property = method.getAnnotation(ScriptProperty.class);
+                if (property != null) {
+                    String name = property.name().isEmpty() ? method.getName() : property.name();
+                    assertTrue(helper, owner.getSimpleName() + "." + method.getName() + "() is in the table as " + name,
+                            members.property(name) != null);
+                }
+            }
+            if (owner.isAnnotationPresent(ScriptStruct.class)) {
+                assertTrue(helper, owner.getSimpleName() + " is taken apart by a Break", members.struct() != null);
+                assertTrue(helper, "whose description is the struct's own", !members.struct().doc().isBlank());
             }
         }
         helper.succeed();
@@ -520,6 +587,103 @@ public final class ScriptMembersGameTest {
     private static Object constant(NodeModel node, String port) {
         var constant = node.getInputConstantsById().get(port);
         return constant == null ? null : constant.getValue();
+    }
+
+    // ---- structs ----
+
+    /**
+     * ⭐ A struct is made by its Make — a pin per component, its {@code @ScriptPin} default where it has one — and taken
+     * apart by one Break: the value in, every property out, a method's worked-out value too; a Break given nothing
+     * hands out every property's zero. Its properties are read there, not through a Get each: the menu offers the
+     * Break and the Make, as Unreal's does.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aStructIsMadeAndTakenApart(GameTestHelper helper) {
+        CustomGraphModelImpl model = new EsScriptGraph().graphModel;
+        NodeModel make = GraphAuthoring.addFunction(model, Parcel.class, "makeParcel", new Vector2f());
+        assertEq(helper, "Make: a pin per component, in order", List.of("name", "count", "scale"), inputs(make));
+        assertEq(helper, "Scale starts where its component says", 2f, constant(make, "scale"));
+        assertEq(helper, "titled as Unreal's is", "Make Parcel", make.getTitle().getString());
+        NodeModel split = GraphAuthoring.addBreak(model, Parcel.class, new Vector2f());
+        assertEq(helper, "Break: the value in", List.of(MemberNodes.STRUCT), inputs(split));
+        assertEq(helper, "every property out, the worked-out one too", List.of("name", "count", "scale", "twiceCount"),
+                outputs(split));
+        assertEq(helper, "titled as Unreal's is", "Break Parcel", split.getTitle().getString());
+
+        List<Member> offered = new ArrayList<>();
+        ScriptMembers.byCategory(EsScriptGraph.class).values().forEach(offered::addAll);
+        MemberStruct struct = ScriptMembers.of(Parcel.class).struct();
+        assertTrue(helper, "the menu offers the Break", offered.contains(struct));
+        assertTrue(helper, "and the Make", offered.contains(ScriptMembers.of(Parcel.class).function("makeParcel")));
+        assertTrue(helper, "not a Get per property", offered.stream().noneMatch(member ->
+                member instanceof MemberProperty && member.owner() == Parcel.class));
+
+        CompoundTag script = script(chain -> {
+            NodeModel made = chain.pure(Parcel.class, "makeParcel");
+            GraphAuthoring.setInputConstant(made, "name", "box");
+            GraphAuthoring.setInputConstant(made, "count", 3);
+            NodeModel apart = GraphAuthoring.addBreak(chain.model, Parcel.class, new Vector2f(chain.x, 400));
+            GraphAuthoring.wire(chain.model, made, MemberNodes.RESULT, apart, MemberNodes.STRUCT);
+            chain.keep("name", apart, "name");
+            chain.keep("count", apart, "count");
+            chain.keep("scale", apart, "scale");
+            chain.keep("twice", apart, "twiceCount");
+            NodeModel nothing = GraphAuthoring.addBreak(chain.model, Parcel.class, new Vector2f(chain.x, 600));
+            chain.keep("nothingName", nothing, "name");
+            chain.keep("nothingCount", nothing, "count");
+        });
+        Run run = run(helper, script);
+        assertEq(helper, "the name went in and came out", "box", run.read("name"));
+        assertEq(helper, "the count too", 3, run.read("count"));
+        assertEq(helper, "the scale nobody gave is the component's default", 2f, run.read("scale"));
+        assertEq(helper, "and the worked-out value is worked out", 6, run.read("twice"));
+        assertEq(helper, "a Break given nothing hands out a zero, not nothing", "", run.read("nothingName"));
+        assertEq(helper, "for a number too", 0, run.read("nothingCount"));
+        assertTrue(helper, "and the script never gave up", !run.runner().hasFailed());
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ A class whose rule says only one kind of graph has its target is offered in that kind alone — Unreal's menu
+     * offers a Blueprint's own functions to that class's Blueprints — and its static functions everywhere.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMemberIsOfferedWhereItHasATarget(GameTestHelper helper) {
+        MemberTargets.register(AbilityOnly.class, MemberTargets.onlyIn(EsAbilityGraph.class,
+                MemberTargets.fromRun(context -> new AbilityOnly(), false)));
+        MemberFunction own = ScriptMembers.of(AbilityOnly.class).function("abilityValue");
+        MemberFunction everywhere = ScriptMembers.of(AbilityOnly.class).function("everywhereValue");
+        List<Member> inScript = new ArrayList<>();
+        ScriptMembers.byCategory(EsScriptGraph.class).values().forEach(inScript::addAll);
+        List<Member> inAbility = new ArrayList<>();
+        ScriptMembers.byCategory(EsAbilityGraph.class).values().forEach(inAbility::addAll);
+        assertTrue(helper, "a character script is not offered it", !inScript.contains(own));
+        assertTrue(helper, "an ability is", inAbility.contains(own));
+        assertTrue(helper, "a static function is offered in both", inScript.contains(everywhere)
+                && inAbility.contains(everywhere));
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ A {@code ScriptContext} parameter is the run itself — Unreal's {@code WorldContext}: never a pin, filled in
+     * with the run the call is made in.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aRunIsHandedOverRatherThanWired(GameTestHelper helper) {
+        CustomGraphModelImpl model = new EsScriptGraph().graphModel;
+        NodeModel placed = GraphAuthoring.addFunction(model, Fixture.class, "whereAmI", new Vector2f());
+        assertEq(helper, "the run has no pin; the suffix does", List.of("suffix"), inputs(placed));
+        CompoundTag script = script(chain -> {
+            NodeModel where = chain.pure(Fixture.class, "whereAmI");
+            GraphAuthoring.setInputConstant(where, "suffix", "!");
+            chain.keep("where", where, MemberNodes.RESULT);
+        });
+        Run run = run(helper, script);
+        assertEq(helper, "the call was handed the run it was made in", run.root().name() + "!", run.read("where"));
+        helper.succeed();
     }
 
     // ---- calls ----
