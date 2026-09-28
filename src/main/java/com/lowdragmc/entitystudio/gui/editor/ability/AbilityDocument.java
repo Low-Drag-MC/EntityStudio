@@ -3,10 +3,13 @@ package com.lowdragmc.entitystudio.gui.editor.ability;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilityNetSettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
+import com.lowdragmc.entitystudio.core.ability.AbilityTrigger;
 import com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy;
 import com.lowdragmc.entitystudio.core.ability.NetSecurityPolicy;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
+import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetPickers;
 import com.lowdragmc.entitystudio.runtime.asset.AbilityCodec;
@@ -69,15 +72,15 @@ public class AbilityDocument implements IConfigurable {
     private String cooldownEffect = "";
     private final List<String> additionalCosts = new ArrayList<>();
     /**
-     * What starts this ability without being asked — see {@code AbilityTrigger}.
+     * What starts this ability without being asked — Unreal's {@code AbilityTriggers}, its own category in
+     * the Details pane ({@code GameplayAbility.h:725-727}). See {@link AbilityTrigger}.
      *
-     * <p>⚠️ Carried through the document even though the Details pane has no row for it yet, so that
-     * an ability authored with triggers in Java (or edited by hand) does not lose them the first
-     * time somebody opens it in the editor and saves. Losing what you cannot see is the
-     * <b>editor deletes the author's work</b> shape this line exists to avoid — the effect editor
-     * shipped it once (doc 33 §17.1).
+     * <p>⚠️ It was carried through the document for a while with no row to show it, so that triggers written
+     * in Java survived an open and a save — and the one link that says which event starts which ability was
+     * invisible in the editor: an author reading the guard's {@code Send Gameplay Event(event.ares.blocked)}
+     * could not find what answered it.
      */
-    private final List<com.lowdragmc.entitystudio.core.ability.AbilityTrigger> triggers = new ArrayList<>();
+    private final List<AbilityTrigger> triggers = new ArrayList<>();
     /** Where it runs and what a client may ask of it — {@code AbilityNetSettings}, Unreal's Advanced category. */
     private NetExecutionPolicy netExecutionPolicy = NetExecutionPolicy.LOCAL_PREDICTED;
     private NetSecurityPolicy netSecurityPolicy = NetSecurityPolicy.CLIENT_OR_SERVER;
@@ -121,6 +124,30 @@ public class AbilityDocument implements IConfigurable {
                                                                           GameplayTagContainer container) {
         return GameplayTagContainerConfigurator.of(name, () -> container,
                 changed(edited -> { }), true).setTips(tipKey);
+    }
+
+    /**
+     * One trigger: the tag it answers to and the kind of happening — Unreal's {@code FAbilityTriggerData}.
+     * A record, so each edit hands the list a new one.
+     */
+    private com.lowdragmc.lowdraglib2.configurator.ui.Configurator triggerRow(
+            java.util.function.Supplier<AbilityTrigger> get, java.util.function.Consumer<AbilityTrigger> set) {
+        ConfiguratorGroup row = new ConfiguratorGroup("", false);
+        row.setCanCollapse(false);
+        row.addConfigurators(
+                new GameplayTagConfigurator("es.ability.trigger.tag", () -> get.get().tag().name(), name -> {
+                    // an author still typing has not named a tag yet
+                    GameplayTag tag = GameplayTag.tryOf(name);
+                    if (tag != null) {
+                        set.accept(new AbilityTrigger(tag, get.get().source()));
+                    }
+                }, true).setTips("es.ability.trigger.tag.tips"),
+                new SelectorConfigurator<>("es.ability.trigger.source", () -> get.get().source(),
+                        source -> set.accept(new AbilityTrigger(get.get().tag(), source)),
+                        AbilityTrigger.Source.GAMEPLAY_EVENT, true, List.of(AbilityTrigger.Source.values()),
+                        AbilityTrigger.Source::name)
+                        .setTips("es.ability.trigger.source.tips"));
+        return row;
     }
 
     private <T> java.util.function.Consumer<T> changed(java.util.function.Consumer<T> setter) {
@@ -226,6 +253,24 @@ public class AbilityDocument implements IConfigurable {
                 tagRow("es.ability.require_tags", "es.ability.require_tags.tips", requireTags),
                 tagRow("es.ability.ignore_tags", "es.ability.ignore_tags.tips", ignoreTags));
         father.addConfigurators(activation);
+
+        ConfiguratorGroup triggered = new ConfiguratorGroup("es.ability.group.triggers", false);
+        triggered.setTips("es.ability.group.triggers.tips");
+        ArrayConfiguratorGroup<AbilityTrigger> rows = new ArrayConfiguratorGroup<>(
+                "es.ability.triggers", false, () -> triggers, this::triggerRow, true);
+        rows.setTips("es.ability.triggers.tips");
+        rows.setAddDefault(() -> new AbilityTrigger(GameplayTag.NONE, AbilityTrigger.Source.GAMEPLAY_EVENT));
+        rows.setCanAdd(true);
+        rows.setCanRemove(true);
+        rows.setCanReorder(true);
+        rows.setOnUpdate(changed(list -> {
+            triggers.clear();
+            triggers.addAll(list);
+        }));
+        rows.addButton.setId("es_ability_trigger_add");
+        rows.removeButton.setId("es_ability_trigger_remove");
+        triggered.addConfigurators(rows);
+        father.addConfigurators(triggered);
 
         ConfiguratorGroup others = new ConfiguratorGroup("es.ability.group.others", false);
         others.setTips("es.ability.group.others.tips");

@@ -117,6 +117,49 @@ public final class EsAbilityNodes {
     }
 
     /**
+     * <b>Activate Abilities By Tag</b> — every granted ability whose asset tags carry all of {@code tags} and
+     * whose tag requirements hold, tried: Unreal's {@code TryActivateAbilitiesByTag}
+     * ({@code AbilitySystemComponent.tryActivateAbilitiesByTag}). Names what the abilities are rather than which.
+     */
+    @NodeAttribute(name = "es_activate_abilities_by_tag", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class ActivateAbilitiesByTag extends AnnotatedNode {
+        public static final String TAGS_PIN = "tags";
+
+        @ExecInputPort
+        public TypeHandles.ExecutionFlow trigger;
+        @ExecOutputPort
+        public TypeHandles.ExecutionFlow next;
+        /** Whose; unwired, the script's own body. */
+        @InputPort
+        public ESTarget target;
+        /** Whether an ability that runs on the other side may be sent there — Unreal's {@code bAllowRemoteActivation}. */
+        @InputPort
+        public boolean allowRemoteActivation = true;
+        /** Whether any of them started, or was sent to where it runs. */
+        @OutputPort
+        public boolean activated;
+
+        /** The tags, as a container pin — the tag list editor while it is unwired. */
+        @Override
+        protected void onDefineDynamicPorts(
+                com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext ctx) {
+            ctx.addInputPort(TAGS_PIN, EsTagTypeHandles.TAG_CONTAINER).withDefaultValue("").build();
+        }
+
+        @Override
+        public void execute(ExecContext ctx) {
+            AbilitySystemComponent system = ScriptTargets.abilitySystem(
+                    ctx, EsScriptEnv.contextOf(ctx), "Activate Abilities By Tag");
+            var tags = com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse(
+                    ctx.getInput(TAGS_PIN, String.class, ""));
+            Boolean remote = ctx.getInput("allowRemoteActivation", Boolean.class, true);
+            ctx.setOutput("activated", system != null
+                    && system.tryActivateAbilitiesByTag(tags, remote == null || remote));
+            ctx.flow("next");
+        }
+    }
+
+    /**
      * <b>End Ability</b> — says the ability is finished, so that it may be activated again.
      *
      * <p>⚠️ An ability's own body calls this. See the class note for what happens when it does not.

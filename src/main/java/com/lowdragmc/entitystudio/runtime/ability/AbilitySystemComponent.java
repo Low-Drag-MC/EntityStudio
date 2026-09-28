@@ -1392,6 +1392,64 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
+     * <b>Every granted ability whose asset tags carry all of {@code tags}, tried</b> — Unreal's
+     * {@code TryActivateAbilitiesByTag} ({@code AbilitySystemComponent_Abilities.cpp:1562-1584}).
+     *
+     * <p>Named by what the abilities <i>are</i> rather than which one: {@code ability.attack} starts whichever
+     * attack this body has that may start now. Only those whose tag requirements hold are tried — Unreal's
+     * default, which is what lets two abilities under one tag choose between themselves by their requirements
+     * — and each is then tried as by name ({@link #tryActivateAbility}), so its cooldown, its cost and its
+     * execution policy still have their say.
+     *
+     * @return whether any of them started, or was sent to where it runs
+     */
+    public boolean tryActivateAbilitiesByTag(@Nullable GameplayTagContainer tags, boolean allowRemoteActivation) {
+        boolean any = false;
+        for (AbilitySpec spec : activatableAbilitiesWithAllTags(tags, true)) {
+            any |= tryActivateAbility(spec.handle(), allowRemoteActivation);
+        }
+        return any;
+    }
+
+    /**
+     * The granted abilities whose asset tags carry all of {@code tags}, hierarchically — Unreal's
+     * {@code GetActivatableGameplayAbilitySpecsByAllMatchingTags} ({@code :1540-1560}). None for an empty
+     * container, as there.
+     *
+     * @param satisfyingTagRequirements only those whose tag requirements hold right now
+     *                                  ({@link #satisfiesTagRequirements}) — Unreal's default
+     * @return a list of its own, so activating what it names cannot change it underfoot
+     */
+    public List<AbilitySpec> activatableAbilitiesWithAllTags(@Nullable GameplayTagContainer tags,
+                                                            boolean satisfyingTagRequirements) {
+        if (tags == null || tags.isEmpty()) {
+            return List.of();
+        }
+        List<AbilitySpec> matching = new ArrayList<>();
+        for (AbilitySpec spec : abilities) {
+            AbilitySettings settings = spec.def().settings();
+            if (settings.assetTags().hasAll(tags) && (!satisfyingTagRequirements || satisfiesTagRequirements(settings))) {
+                matching.add(spec);
+            }
+        }
+        return matching;
+    }
+
+    /**
+     * <b>Whether its tags let it start here, now</b> — Unreal's {@code DoesAbilitySatisfyTagRequirements}
+     * ({@code GameplayAbility.cpp:349}) without a source or a target: this body holds what it requires and
+     * nothing it refuses, and no running ability blocks it. The tag half of {@link #whyNotActivate}.
+     */
+    public boolean satisfiesTagRequirements(AbilitySettings settings) {
+        return settings.activationRequirements().met(ownedTags()) && !isBlockedByAnother(settings);
+    }
+
+    /** Whether an ability that is running named this one's asset tags among those it blocks. */
+    private boolean isBlockedByAnother(AbilitySettings settings) {
+        return blockedAbilityTags.hasAny(settings.assetTags());
+    }
+
+    /**
      * <b>The activation itself</b> — Unreal's {@code InternalTryActivateAbility}
      * ({@code AbilitySystemComponent_Abilities.cpp:1704–1987}), in its order: the network checks, the
      * gates, the running-already rule, and then one of two branches.
@@ -1611,7 +1669,7 @@ public class AbilitySystemComponent extends ESComponent
         }
         // ⚠️ Blocked by ANOTHER ability that is running and named this one's asset tags. Asked last
         // because it is the only gate that depends on what else the body is doing.
-        if (blockedAbilityTags.hasAny(settings.assetTags())) {
+        if (isBlockedByAnother(settings)) {
             return "blocked by another ability";
         }
         // Unreal's IsAbilityInputBlocked, after the tags (GameplayAbility.cpp:538-547)

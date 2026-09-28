@@ -56,6 +56,11 @@ public class JavaAbilityGameTest {
     private static final String EXPLODING = "estest:java_exploding";
     private static final String COST_REF = "estest:java_cost";
     private static final String BLOCKING_TAG = "state.stunned";
+    /** Two under one asset tag that choose between themselves by a chain tag, and one under another. */
+    private static final String OPENER = "estest:java_opener";
+    private static final String FOLLOW_UP = "estest:java_follow_up";
+    private static final String UNRELATED = "estest:java_unrelated";
+    private static final String CHAIN_TAG = "state.chained";
 
     /**
      * How many times each kind of callback has run, so "it ended" has a reading.
@@ -170,6 +175,14 @@ public class JavaAbilityGameTest {
                 new GameplayTagRequirements(GameplayTagContainer.EMPTY,
                         GameplayTagContainer.parse(BLOCKING_TAG), null),
                 null, null, null, "", ""), Swing::new);
+        GameplayAbilities.define(OPENER, AbilitySettings.of(GameplayTagContainer.parse("ability.swing.opener"),
+                new GameplayTagRequirements(GameplayTagContainer.EMPTY, GameplayTagContainer.parse(CHAIN_TAG), null),
+                null, null, null, "", ""), Waiting::new);
+        GameplayAbilities.define(FOLLOW_UP, AbilitySettings.of(GameplayTagContainer.parse("ability.swing.follow_up"),
+                new GameplayTagRequirements(GameplayTagContainer.parse(CHAIN_TAG), GameplayTagContainer.EMPTY, null),
+                null, null, null, "", ""), Waiting::new);
+        GameplayAbilities.define(UNRELATED, AbilitySettings.of(GameplayTagContainer.parse("ability.cast"),
+                null, null, null, null, "", ""), Waiting::new);
     }
 
     private record Fixture(net.minecraft.world.entity.Entity pig, AbilitySystemComponent system) {
@@ -293,6 +306,35 @@ public class JavaAbilityGameTest {
         f.system.removeLooseTag(com.lowdragmc.entitystudio.core.tags.GameplayTag.of(BLOCKING_TAG));
         assertTrue(helper, "and runs once it is not", f.system.tryActivateAbility(handle));
         assertEq(helper, "with its body running", 1f, ACTIVATIONS.get(), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>By tag: what the abilities are, not which</b> — Unreal's {@code TryActivateAbilitiesByTag}. Two
+     * abilities under {@code ability.swing} choose between themselves by a chain tag: only the one whose
+     * requirements hold is tried, the one under another tag is never touched, and nothing is found by no tags.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void abilitiesByTagStartOnlyThoseUnderItWhoseTagsHold(GameTestHelper helper) {
+        Fixture f = body(helper, OPENER, FOLLOW_UP, UNRELATED);
+        var swing = GameplayTagContainer.parse("ability.swing");
+
+        assertTrue(helper, "nothing is found by no tags", !f.system.tryActivateAbilitiesByTag(GameplayTagContainer.EMPTY, true));
+        assertTrue(helper, "a swing starts", f.system.tryActivateAbilitiesByTag(swing, true));
+        assertTrue(helper, "and it is the opener, whose tags hold", f.system.abilityNamed(OPENER).isActive()
+                && !f.system.abilityNamed(FOLLOW_UP).isActive());
+        assertTrue(helper, "and nothing under another tag", !f.system.abilityNamed(UNRELATED).isActive());
+
+        f.system.endAbility(handle(f, OPENER), false);
+        f.system.addLooseTag(com.lowdragmc.entitystudio.core.tags.GameplayTag.of(CHAIN_TAG));
+        assertTrue(helper, "chained, a swing starts again", f.system.tryActivateAbilitiesByTag(swing, true));
+        assertTrue(helper, "and now it is the follow-up", f.system.abilityNamed(FOLLOW_UP).isActive()
+                && !f.system.abilityNamed(OPENER).isActive());
+        assertTrue(helper, "a tag must be carried whole: ability.swing.opener finds only the opener",
+                f.system.activatableAbilitiesWithAllTags(GameplayTagContainer.parse("ability.swing.opener"), false)
+                        .stream().allMatch(spec -> OPENER.equals(spec.def().id())));
+        f.system.removeLooseTag(com.lowdragmc.entitystudio.core.tags.GameplayTag.of(CHAIN_TAG));
         helper.succeed();
     }
 

@@ -2,6 +2,9 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
+import com.lowdragmc.entitystudio.core.ability.AbilityTrigger;
+import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.gui.editor.ability.AbilityDocument;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurator;
@@ -48,6 +51,8 @@ public class AbilityEditorScenario implements UIScenario {
     private static final String CLOSE_AT = "es.ability.close_at";
     /** What the Details pane is asked to hold, and what has to survive a save. */
     private static final String TAG = "ability.scenario";
+    /** What the trigger row is given to answer to. */
+    private static final String TRIGGER = "state.scenario.poked";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -141,6 +146,35 @@ public class AbilityEditorScenario implements UIScenario {
         s.check("which reached the document", ctx ->
                 view(ctx).document().toSettings().net().replicateInputDirectly());
 
+        // ---- ⚠️⚠️ Unreal's Ability Triggers: what starts it without anybody naming it ----
+        // They were carried through the document with no row to show them, so the one link that says which
+        // event starts which ability could not be seen in the editor at all: an author reading a
+        // Send Gameplay Event could not find what answered it
+        s.check("the Details pane has a Triggers list, empty for a new ability", ctx -> {
+            var list = triggerList(ctx);
+            return list != null && triggerRows(list) == 0;
+        });
+        s.click("#es_ability_trigger_add");
+        s.settleMs(300);
+        s.check("+ adds a row, and it stays", ctx -> triggerRows(triggerList(ctx)) == 1);
+        s.step("pick the tag it answers to, and say it is one the body gains", ctx -> {
+            var list = triggerList(ctx);
+            GameplayTagConfigurator picker = first(list, GameplayTagConfigurator.class);
+            ctx.require("the row has a tag picker", picker != null);
+            picker.searchComponent.setSelected(TRIGGER, true);
+            @SuppressWarnings("unchecked")
+            SelectorConfigurator<AbilityTrigger.Source> source = first(list, SelectorConfigurator.class);
+            ctx.require("and a source", source != null);
+            source.selector.setSelected(AbilityTrigger.Source.OWNED_TAG_ADDED);
+        });
+        s.settleMs(300);
+        s.check("which reached the document as one trigger", ctx -> {
+            var triggers = view(ctx).document().toSettings().triggers();
+            ctx.log("triggers now: " + triggers);
+            return triggers.equals(java.util.List.of(new AbilityTrigger(
+                    com.lowdragmc.entitystudio.core.tags.GameplayTag.of(TRIGGER), AbilityTrigger.Source.OWNED_TAG_ADDED)));
+        });
+
         // ---- ⚠️ the field is the value; the list explains it ----
         // The picker used to put the tag's comment in the FIELD — "state.stunned  — cannot act" —
         // and leave the dropdown rows to LDLib2's default mapping, which is a translation-key lookup
@@ -188,10 +222,12 @@ public class AbilityEditorScenario implements UIScenario {
             }
             AbilityDef def = AbilityCodec.read("", stored);
             ctx.log("graph nodes: " + (def.hasGraph() ? def.graph().size() : 0)
-                    + ", asset tags: " + def.settings().assetTags());
+                    + ", asset tags: " + def.settings().assetTags() + ", triggers: " + def.settings().triggers());
             return def.hasGraph()
                     && def.settings().assetTags().hasTag(
-                            com.lowdragmc.entitystudio.core.tags.GameplayTag.of(TAG));
+                            com.lowdragmc.entitystudio.core.tags.GameplayTag.of(TAG))
+                    && def.settings().triggers().size() == 1
+                    && def.settings().triggers().getFirst().source() == AbilityTrigger.Source.OWNED_TAG_ADDED;
         });
 
         // ---- ⚠️⚠️ closing a clean ability asks nothing ----
@@ -211,6 +247,13 @@ public class AbilityEditorScenario implements UIScenario {
         // deletion, and a scenario that only checked the clean case would pass on a deleted prompt.
         s.step("open it again", ctx -> EsUiTest.openByRef(ctx, AbilityResource.INSTANCE, NAME))
                 .settleMs(400);
+        s.check("and what starts it is there to read", ctx -> {
+            var list = triggerList(ctx);
+            GameplayTagConfigurator picker = list == null ? null : first(list, GameplayTagConfigurator.class);
+            ctx.log("trigger rows: " + triggerRows(list) + ", first answers to: "
+                    + (picker == null ? null : picker.searchComponent.getValue()));
+            return triggerRows(list) == 1 && picker != null && TRIGGER.equals(picker.searchComponent.getValue());
+        });
         s.step("edit a tag", ctx -> tagRow(ctx).addRow());
         s.settleMs(300);
         s.check("which dirties it", ctx -> view(ctx) != null && view(ctx).graphEditor().isDirty());
@@ -397,6 +440,49 @@ public class AbilityEditorScenario implements UIScenario {
             }
         }
         return null;
+    }
+
+    /** The Triggers list — the list whose + is {@code es_ability_trigger_add}. */
+    @Nullable
+    private static ArrayConfiguratorGroup<?> triggerList(TestContext ctx) {
+        Inspector inspector = inspectorOf(view(ctx));
+        java.util.List<ArrayConfiguratorGroup> lists = new java.util.ArrayList<>();
+        if (inspector != null) {
+            collect(inspector, ArrayConfiguratorGroup.class, lists);
+        }
+        for (ArrayConfiguratorGroup<?> list : lists) {
+            if ("es_ability_trigger_add".equals(list.addButton.getId())) {
+                return list;
+            }
+        }
+        return null;
+    }
+
+    /** How many rows a list is showing right now; -1 for no list. */
+    private static int triggerRows(@Nullable ArrayConfiguratorGroup<?> list) {
+        if (list == null) {
+            return -1;
+        }
+        java.util.List<ArrayConfiguratorGroup.ItemConfigurator> rows = new java.util.ArrayList<>();
+        collect(list, ArrayConfiguratorGroup.ItemConfigurator.class, rows);
+        return rows.size();
+    }
+
+    @Nullable
+    private static <T> T first(com.lowdragmc.lowdraglib2.gui.ui.UIElement element, Class<T> type) {
+        java.util.List<T> found = new java.util.ArrayList<>();
+        collect(element, type, found);
+        return found.isEmpty() ? null : found.getFirst();
+    }
+
+    private static <T> void collect(com.lowdragmc.lowdraglib2.gui.ui.UIElement element, Class<T> type,
+                                    java.util.List<T> into) {
+        if (type.isInstance(element)) {
+            into.add(type.cast(element));
+        }
+        for (var child : element.getChildren()) {
+            collect(child, type, into);
+        }
     }
 
     /** How many tag rows the group is showing right now. */
