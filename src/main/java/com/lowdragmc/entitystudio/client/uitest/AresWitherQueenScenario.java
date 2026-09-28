@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.client.input.ClientKeys;
 import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontageListener;
@@ -20,6 +21,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetPickers;
 import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.EffectResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
@@ -30,10 +32,12 @@ import com.lowdragmc.lowdraglib2.editor.resource.FileResourceProvider;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.neoforged.neoforge.client.event.InputEvent;
+import net.neoforged.neoforge.client.event.sound.PlaySoundEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import org.lwjgl.glfw.GLFW;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.runtime.combat.EsDamage;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
@@ -45,11 +49,13 @@ import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import org.jetbrains.annotations.Nullable;
 
@@ -107,8 +113,15 @@ public class AresWitherQueenScenario implements UIScenario {
     private static final String PRESSED_FRAMES = "es.ares.pressed_frames";
     /** Well past the hold's threshold. */
     private static final int HOLD_MS = (int) (AresWitherQueenInput.HOLD_SECONDS * 1000f) + 250;
-    /** What she is granted: every move, the dodge, the block and the parry. */
-    private static final int ABILITIES = AresMoves.MOVES.size() + 3;
+    /** What she is granted: every move, the dodge, the block and the parry, and the three reactions to a blow. */
+    private static final int ABILITIES = AresMoves.MOVES.size() + 6;
+    /** What plays: every move, the dodge, the block and the parry, the stagger and the guard break. */
+    private static final int MONTAGES = AresMoves.MOVES.size() + 5;
+    private static final String STRUCK = "es.ares.struck";
+    private static final String DIFFICULTY = "es.ares.difficulty";
+    private static final String SPAWNING = "es.ares.spawning";
+    /** A zombie's blow on normal. */
+    private static final float BLOW = 3f;
 
     /**
      * A modifier as a player presses it: the key itself, which picks the row, and the vanilla mapping
@@ -151,10 +164,10 @@ public class AresWitherQueenScenario implements UIScenario {
         });
 
         s.group("it built what the table says", g -> g
-                .check("a montage and an ability for every move, the dodge, the block and the parry", ctx -> {
+                .check("a montage and an ability for every move, the dodge, the block, the parry and the reactions", ctx -> {
                     ctx.log(built(ctx).montages().size() + " montages, " + built(ctx).abilities().size()
-                            + " abilities, wanted " + ABILITIES);
-                    return built(ctx).montages().size() == ABILITIES && built(ctx).abilities().size() == ABILITIES;
+                            + " abilities, wanted " + MONTAGES + " and " + ABILITIES);
+                    return built(ctx).montages().size() == MONTAGES && built(ctx).abilities().size() == ABILITIES;
                 })
                 // ⚠️ The rule the whole character is built under: two windows that overlap are on two tracks
                 .check("no track of any montage holds two notify states that overlap", ctx -> {
@@ -216,9 +229,11 @@ public class AresWitherQueenScenario implements UIScenario {
                     String marker = "/ldlib2/resources/" + built.folder() + "/";
                     List<String> refs = new ArrayList<>(List.of(built.blueprintRef(), built.walkSpaceRef(),
                             built.abilitySetRef(), built.tagTableRef(), built.input().contextRef(),
-                            built.input().scriptRef(), built.input().dodgeAction(), built.input().blockAction()));
+                            built.input().scriptRef(), built.input().dodgeAction(), built.input().blockAction(),
+                            built.guardScriptRef()));
                     refs.addAll(built.montages().values());
                     refs.addAll(built.abilities().values());
+                    refs.addAll(built.effects().values());
                     refs.addAll(built.input().actions().values());
                     List<String> outside = refs.stream().filter(ref -> !ref.replace('\\', '/').contains(marker)).toList();
                     List<String> unlisted = new ArrayList<>();
@@ -226,7 +241,7 @@ public class AresWitherQueenScenario implements UIScenario {
                             MontageResource.INSTANCE, ClipResource.INSTANCE, BlendSpaceResource.INSTANCE,
                             AnimationBlueprintResource.INSTANCE, AbilityResource.INSTANCE, AbilitySetResource.INSTANCE,
                             InputActionResource.INSTANCE, InputContextResource.INSTANCE, ScriptResource.INSTANCE,
-                            TagTableResource.INSTANCE)) {
+                            TagTableResource.INSTANCE, EffectResource.INSTANCE)) {
                         boolean listed = type.getResourceInstance().getCustomProviders().values().stream()
                                 .flatMap(List::stream)
                                 .anyMatch(provider -> provider instanceof FileResourceProvider<?> files
@@ -305,6 +320,36 @@ public class AresWitherQueenScenario implements UIScenario {
                     return set.abilities().size() == ABILITIES && keyed.size() == 1
                             && keyed.getFirst().inputId() == AresMoves.BLOCK_INPUT
                             && keyed.getFirst().ability().equals(built(ctx).abilities().get(AresWitherQueenExample.BLOCK));
+                })
+                // a blow the block takes is a jump to its hit, which runs back into the loop, and a lowered block
+                // never runs on into it
+                .check("the block has a hit that leads back into its loop, after an end that leads nowhere", ctx -> {
+                    Montage montage = AssetLookup.findByRef(MontageResource.INSTANCE,
+                            built(ctx).montages().get(AresWitherQueenExample.BLOCK));
+                    if (montage == null) {
+                        return false;
+                    }
+                    int hit = montage.sectionIndex(AresMoves.BLOCK_HIT);
+                    int end = montage.sectionIndex(AresMoves.BLOCK_END);
+                    ctx.log("hit #" + hit + " → " + (hit < 0 ? "-" : montage.section(hit).next())
+                            + ", end #" + end + " → " + (end < 0 ? "-" : montage.section(end).next()));
+                    return hit > end && end >= 0
+                            && AresMoves.BLOCK_LOOP.equals(montage.section(hit).next())
+                            && !montage.section(end).hasNext();
+                })
+                // the server alone knows a blow landed: it starts them, and her player's client runs them after it
+                .check("the three reactions are the server's to start", ctx -> {
+                    List<String> wrong = new ArrayList<>();
+                    for (String reaction : List.of(AresWitherQueenExample.BLOCKED, AresWitherQueenExample.HIT_REACT,
+                            AresWitherQueenExample.GUARD_BREAK)) {
+                        var def = AssetPickers.find(ESAssetKinds.ABILITY, built(ctx).abilities().get(reaction));
+                        var policy = def == null ? null : def.settings().net().executionPolicy();
+                        if (policy != com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy.SERVER_INITIATED) {
+                            wrong.add(reaction + ": " + policy);
+                        }
+                    }
+                    ctx.log("not server initiated: " + wrong);
+                    return wrong.isEmpty();
                 }));
 
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));
@@ -370,6 +415,7 @@ public class AresWitherQueenScenario implements UIScenario {
         blockSeam(s);
         parries(s);
         parrySeam(s);
+        struck(s);
         walkOutOfTheRecovery(s);
         menus(s);
         pausing(s);
@@ -385,6 +431,8 @@ public class AresWitherQueenScenario implements UIScenario {
         s.teardownServer("take her off", sc -> sc.server().getCommands().performPrefixedCommand(
                 sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
                 "es unmount @s " + MOUNT));
+        // put back after her blows already; here too, for a run that stopped in the middle of them
+        s.teardownServer("the difficulty and the spawning back", AresWitherQueenScenario::worldBack);
     }
 
     // ---- menus and the pause ----
@@ -1356,6 +1404,301 @@ public class AresWitherQueenScenario implements UIScenario {
         });
     }
 
+    // ---- struck: her guard, and what gets past it ----
+
+    /** What one {@link #strike} did, read on the server the moment it landed. */
+    private record Struck(float health, float stamina, double pushed) {
+    }
+
+    /**
+     * ⭐⭐⭐ <b>Blows on her</b> — each dealt on the server by a pig standing exactly where the group says, as a
+     * zombie's swing is (a mob's melee, blamed on the pig): what her guard script does with it is read on the
+     * server the moment it lands, and what she plays about it off both sides.
+     *
+     * <p>⚠️⚠️ On normal: the test world is peaceful, and on peaceful Minecraft zeroes a mob's blow on a player
+     * before any of this hears of it ({@code Player.hurt}) — put back straight after, and on teardown.
+     */
+    private static void struck(ScenarioBuilder s) {
+        // what her client's sound engine is asked to play: the guard's sounds are the server's, and reaching
+        // her ears is the whole of what they are for
+        List<String> heard = new CopyOnWriteArrayList<>();
+        java.util.function.Consumer<PlaySoundEvent> ear = event -> {
+            if (event.getSound() != null) {
+                heard.add(event.getSound().getLocation().toString());
+            }
+        };
+        s.step("listen to her client's sound engine", ctx -> NeoForge.EVENT_BUS.addListener(PlaySoundEvent.class, ear));
+        s.teardown("stop listening to it", ctx -> NeoForge.EVENT_BUS.unregister(ear));
+        s.server("make the world able to hurt her — and nothing else able to", sc -> {
+            sc.put(DIFFICULTY, sc.level().getDifficulty());
+            sc.server().setDifficulty(net.minecraft.world.Difficulty.NORMAL, true);
+            // a zombie wandering in would be a blow nobody here struck
+            sc.put(SPAWNING, sc.level().getGameRules().getBoolean(GameRules.RULE_DOMOBSPAWNING));
+            sc.level().getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(false, sc.server());
+        });
+
+        s.group("a blow from the front on the raised block is blocked: her guard pays it, the block reels, the striker is pushed back", g -> {
+            startRecording(g);
+            heal(g);
+            raiseTheBlock(g);
+            g.step("nothing heard yet", ctx -> heard.clear());
+            strike(g, "a pig in front strikes her", 0, 2, BLOW);
+            g.check("none of it reached her health, all of it her guard", ctx -> {
+                Struck struck = ctx.get(STRUCK);
+                ctx.log("health lost " + struck.health() + ", stamina lost " + struck.stamina());
+                return Math.abs(struck.health()) < 1e-3f && Math.abs(struck.stamina() - BLOW) < 1e-3f;
+            });
+            g.check("and the pig was pushed away from her as a raised shield pushes", ctx -> {
+                double pushed = ctx.<Struck>get(STRUCK).pushed();
+                ctx.log("pushed away at " + pushed + " a tick");
+                return pushed > 0.3 && pushed < 0.8;
+            });
+            watch(g, "her client hears the shield take it", ctx -> heard.contains(AresWitherQueenExample.BLOCK_SOUND));
+            watch(g, "the block reels, on her client", ctx -> AresMoves.BLOCK_HIT.equals(section(ctx, AresWitherQueenExample.BLOCK)));
+            watch(g, "and on the server", ctx -> ctx.<Recorder>get(SERVER).entered.contains(
+                    AresWitherQueenExample.BLOCK + "/" + AresMoves.BLOCK_HIT));
+            watch(g, "and holds again after it", ctx -> AresMoves.BLOCK_LOOP.equals(section(ctx, AresWitherQueenExample.BLOCK)));
+            g.check("blocking all along", ctx -> hasTag(ctx, AresMoves.BLOCKING));
+            // ⚠️ Not at once: every blow the block takes holds her guard back a while. Half a second on, a guard
+            // recovering at ten a second would be whole again — so still short here is the pause, not a slow rate
+            g.checkServer("her guard has not come back yet", sc -> {
+                float stamina = stamina(sc);
+                sc.log("stamina " + stamina);
+                return stamina < 20f - BLOW + 0.5f;
+            });
+            g.timeoutMs(8_000).waitUntilServer("and does once it has been left alone a while", sc -> stamina(sc) >= 20f - 1e-3f);
+            g.step("let go", ctx -> release(ctx));
+            settle(g);
+            g.check("the block, and nothing else, on both sides", ctx -> started(ctx, List.of(AresWitherQueenExample.BLOCK)));
+        });
+
+        s.group("a blow landing in the block's opening is parried: nothing lost, the striker thrown back twice as far", g -> {
+            startRecording(g);
+            heal(g);
+            g.step("nothing heard yet", ctx -> heard.clear());
+            g.step("press right click", ctx -> ClientKeys.hold(BLOCK, 1f));
+            // ⚠️ the server's own parry: it alone decides, and it plays the block a moment after her client
+            g.timeoutMs(5_000).waitUntilServer("a blow landing now would be parried", sc -> serverHas(sc, AresMoves.PARRY));
+            strike(g, "a pig in front strikes her", 0, 2, BLOW);
+            g.check("nothing lost, health or guard", ctx -> {
+                Struck struck = ctx.get(STRUCK);
+                ctx.log("health lost " + struck.health() + ", stamina lost " + struck.stamina());
+                return Math.abs(struck.health()) < 1e-3f && Math.abs(struck.stamina()) < 1e-3f;
+            });
+            g.check("and the pig thrown back twice as far as a block throws it", ctx -> {
+                double pushed = ctx.<Struck>get(STRUCK).pushed();
+                ctx.log("pushed away at " + pushed + " a tick");
+                return pushed > 0.8;
+            });
+            watch(g, "her client hears the parry ring", ctx -> heard.contains(AresWitherQueenExample.PARRY_SOUND));
+            g.check("and not the shield taking a blow", ctx -> !heard.contains(AresWitherQueenExample.BLOCK_SOUND));
+            g.step("let go", ctx -> release(ctx));
+            settle(g);
+            g.check("no reel: the block and nothing else, on both sides", ctx -> started(ctx, List.of(AresWitherQueenExample.BLOCK))
+                    && sides(ctx).stream().noneMatch(side -> side.entered.contains(
+                    AresWitherQueenExample.BLOCK + "/" + AresMoves.BLOCK_HIT)));
+        });
+
+        s.group("a blow landing in a parry's swing is parried", g -> {
+            startRecording(g);
+            heal(g);
+            g.step("nothing heard yet", ctx -> heard.clear());
+            g.settleMs(200).step("hold the side", ctx -> HeldKeys.hold(ctx.mc().player, 0f, -1f, false));
+            g.settleMs(0).step("press right click", ctx -> ClientKeys.hold(BLOCK, 1f));
+            g.timeoutMs(5_000).waitUntilServer("the server's parry swings", sc -> serverHas(sc, AresMoves.PARRY_SWING)
+                    && serverHas(sc, AresMoves.PARRY));
+            strike(g, "a pig in front strikes her", 0, 2, BLOW);
+            g.check("nothing lost, health or guard", ctx -> {
+                Struck struck = ctx.get(STRUCK);
+                ctx.log("health lost " + struck.health() + ", stamina lost " + struck.stamina());
+                return Math.abs(struck.health()) < 1e-3f && Math.abs(struck.stamina()) < 1e-3f;
+            });
+            g.check("and the pig thrown back twice as far", ctx -> ctx.<Struck>get(STRUCK).pushed() > 0.8);
+            watch(g, "her client hears the parry ring", ctx -> heard.contains(AresWitherQueenExample.PARRY_SOUND));
+            g.step("let go", ctx -> release(ctx));
+            settle(g);
+        });
+
+        s.group("a blow from behind lands through the raised block, staggers her, and the block is up again after", g -> {
+            startRecording(g);
+            heal(g);
+            raiseTheBlock(g);
+            strike(g, "a pig behind strikes her", 0, -2, BLOW);
+            g.check("all of it reached her health, none her guard", ctx -> {
+                Struck struck = ctx.get(STRUCK);
+                ctx.log("health lost " + struck.health() + ", stamina lost " + struck.stamina());
+                return Math.abs(struck.health() - BLOW) < 1e-3f && Math.abs(struck.stamina()) < 1e-3f;
+            });
+            watch(g, "she staggers", ctx -> started(ctx, AresWitherQueenExample.HIT_REACT));
+            g.step("keep holding right click", ctx -> ClientKeys.hold(BLOCK, 1f));
+            watch(g, "and once the stagger is over the block is up again", ctx -> ctx.<Recorder>get(CLIENT).starts.equals(
+                    List.of(AresWitherQueenExample.BLOCK, AresWitherQueenExample.HIT_REACT, AresWitherQueenExample.BLOCK)));
+            g.step("let go", ctx -> release(ctx));
+            settle(g);
+            g.check("block, stagger, block, on both sides", ctx -> started(ctx, List.of(AresWitherQueenExample.BLOCK,
+                    AresWitherQueenExample.HIT_REACT, AresWitherQueenExample.BLOCK)));
+            g.check("the block came back only once the stagger was over", ctx ->
+                    waitedFor(ctx, AresWitherQueenExample.BLOCK, AresMoves.HIT_STAGGER_SECONDS));
+        });
+
+        s.group("a blow staggers her out of an attack", g -> {
+            startRecording(g);
+            heal(g);
+            tap(g, "tap", ATTACK);
+            watch(g, "the first stage swings", ctx -> position(ctx, "Light1") > 0.3f);
+            g.timeoutMs(5_000).waitUntilServer("on the server too", sc -> serverHas(sc, AresMoves.MOVES.getFirst().committedTag()));
+            strike(g, "a pig behind strikes her", 0, -2, BLOW);
+            g.check("the blow landed", ctx -> Math.abs(ctx.<Struck>get(STRUCK).health() - BLOW) < 1e-3f);
+            watch(g, "she staggers", ctx -> started(ctx, AresWitherQueenExample.HIT_REACT));
+            settle(g);
+            g.check("the swing, then the stagger, on both sides", ctx -> started(ctx, List.of("Light1",
+                    AresWitherQueenExample.HIT_REACT)));
+            g.check("cutting the swing inside its committed part", ctx -> cutBefore(ctx, AresWitherQueenExample.HIT_REACT, 1.05f));
+        });
+
+        s.group("but a skill plays on through a blow", g -> {
+            startRecording(g);
+            heal(g);
+            tap(g, "tap G", SKILL);
+            watch(g, "skill A plays", ctx -> position(ctx, "SkillA") > 0.5f);
+            g.timeoutMs(5_000).waitUntilServer("on the server too", sc -> serverHas(sc, AresMoves.SKILL_COMMITTED));
+            strike(g, "a pig behind strikes her", 0, -2, BLOW);
+            g.check("the blow landed", ctx -> Math.abs(ctx.<Struck>get(STRUCK).health() - BLOW) < 1e-3f);
+            settle(g, 15_000);
+            g.check("the skill, and no stagger, on both sides", ctx -> started(ctx, List.of("SkillA")));
+        });
+
+        s.group("a blow that empties her guard breaks it: the block goes, she is dazed, and blows land without staggering her", g -> {
+            startRecording(g);
+            heal(g);
+            raiseTheBlock(g);
+            g.step("nothing heard yet", ctx -> heard.clear());
+            strike(g, "a heavy blow from in front", 0, 2, 25f);
+            g.check("blocked all the same, and her guard emptied", ctx -> {
+                Struck struck = ctx.get(STRUCK);
+                ctx.log("health lost " + struck.health() + ", stamina lost " + struck.stamina());
+                return Math.abs(struck.health()) < 1e-3f && Math.abs(struck.stamina() - 20f) < 1e-3f;
+            });
+            watch(g, "her guard breaks", ctx -> started(ctx, AresWitherQueenExample.GUARD_BREAK));
+            watch(g, "and her client hears it break", ctx -> heard.contains(AresWitherQueenExample.BREAK_SOUND));
+            g.check("and the block is down", ctx -> !hasTag(ctx, AresMoves.BLOCKING));
+            g.timeoutMs(5_000).waitUntilServer("dazed on the server", sc -> serverHas(sc, AresMoves.BROKEN_DAZED));
+            strike(g, "a blow from in front while she is dazed", 0, 2, BLOW);
+            g.check("lands", ctx -> Math.abs(ctx.<Struck>get(STRUCK).health() - BLOW) < 1e-3f);
+            g.step("keep holding right click", ctx -> ClientKeys.hold(BLOCK, 1f));
+            watch(g, "and once the daze is over the block is up again", ctx -> ctx.<Recorder>get(CLIENT).starts.equals(
+                    List.of(AresWitherQueenExample.BLOCK, AresWitherQueenExample.GUARD_BREAK,
+                            AresWitherQueenExample.BLOCK)), 12_000);
+            g.checkServer("with her guard whole again", sc -> {
+                sc.log("stamina " + stamina(sc));
+                return stamina(sc) >= 20f - 1e-3f;
+            });
+            g.step("let go", ctx -> release(ctx));
+            settle(g);
+            g.check("block, break, block, and no stagger, on both sides", ctx -> started(ctx, List.of(
+                    AresWitherQueenExample.BLOCK, AresWitherQueenExample.GUARD_BREAK, AresWitherQueenExample.BLOCK)));
+            g.check("the block came back only once the daze was over", ctx ->
+                    waitedFor(ctx, AresWitherQueenExample.BLOCK, AresMoves.BROKEN_SECONDS));
+        });
+
+        s.server("the world back as it was, and her healed", sc -> {
+            worldBack(sc);
+            sc.player().setHealth(sc.player().getMaxHealth());
+        });
+        s.step("stop listening to her client's sound engine", ctx -> NeoForge.EVENT_BUS.unregister(ear));
+    }
+
+    /** The difficulty and the mob spawning {@link #struck} changed, as they were. */
+    private static void worldBack(ServerContext sc) {
+        net.minecraft.world.Difficulty was = sc.get(DIFFICULTY);
+        if (was != null) {
+            sc.server().setDifficulty(was, true);
+        }
+        Boolean spawning = sc.get(SPAWNING);
+        if (spawning != null) {
+            sc.level().getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(spawning, sc.server());
+        }
+    }
+
+    /** Right click held until the block is well into its loop, on both sides — past its parry, able to reel. */
+    private static void raiseTheBlock(ScenarioBuilder g) {
+        g.step("press right click", ctx -> ClientKeys.hold(BLOCK, 1f));
+        watch(g, "the block holds", ctx -> AresMoves.BLOCK_LOOP.equals(section(ctx, AresWitherQueenExample.BLOCK))
+                && position(ctx, AresWitherQueenExample.BLOCK) > 1.2f);
+        g.timeoutMs(5_000).waitUntilServer("on the server too", sc -> {
+            MontageInstance block = serverInstance(sc, AresWitherQueenExample.BLOCK);
+            return block != null && AresMoves.BLOCK_LOOP.equals(block.currentSection()) && !serverHas(sc, AresMoves.PARRY);
+        });
+    }
+
+    private static void heal(ScenarioBuilder g) {
+        g.server("at full health", sc -> sc.player().setHealth(sc.player().getMaxHealth()));
+    }
+
+    /**
+     * <b>A pig strikes her</b> — {@code amount} of a mob's melee, dealt on the server by a pig standing
+     * {@code ahead} blocks in front of her body and {@code right} to its right. Read at once: the health and the
+     * stamina she lost, and how fast the pig was sent away from her along the ground, blocks a tick. The pig goes
+     * with it.
+     */
+    private static void strike(ScenarioBuilder g, String label, double right, double ahead, float amount) {
+        g.server(label, sc -> {
+            net.minecraft.server.level.ServerPlayer player = sc.player();
+            MovementComponent mover = ESEntityRuntime.drivingMover(player);
+            double yaw = Math.toRadians(mover == null ? player.yBodyRot : mover.yaw());
+            // her forward, and her right — facing +Z it is −X
+            double fx = -Math.sin(yaw), fz = Math.cos(yaw);
+            double rx = -fz, rz = fx;
+            var pig = net.minecraft.world.entity.EntityType.PIG.create(sc.level());
+            if (pig == null) {
+                throw new IllegalStateException("no pig");
+            }
+            pig.goalSelector.removeAllGoals(goal -> true);
+            pig.moveTo(player.getX() + fx * ahead + rx * right, player.getY(), player.getZ() + fz * ahead + rz * right,
+                    0f, 0f);
+            sc.level().addFreshEntity(pig);
+            float health = player.getHealth();
+            float stamina = stamina(sc);
+            player.invulnerableTime = 0;
+            EsDamage.apply(player, amount, pig, null, "");
+            double dx = pig.getX() - player.getX(), dz = pig.getZ() - player.getZ();
+            double length = Math.max(1e-6, Math.hypot(dx, dz));
+            var push = pig.getDeltaMovement();
+            Struck struck = new Struck(health - player.getHealth(), stamina - stamina(sc),
+                    (push.x * dx + push.z * dz) / length);
+            sc.put(STRUCK, struck);
+            sc.log(label + ": " + struck + ", from " + String.format(java.util.Locale.ROOT, "%.2f, %.2f", dx, dz)
+                    + " of her, facing " + String.format(java.util.Locale.ROOT, "%.1f", Math.toDegrees(yaw)));
+            pig.discard();
+        });
+    }
+
+    private static float stamina(ServerContext sc) {
+        AbilitySystemComponent system = AbilitySystems.of(sc.player());
+        return system == null ? Float.NaN : system.attribute(AttributeSets.STAMINA);
+    }
+
+    /** Whether her server copy holds {@code tag} — the server's thread only. */
+    private static boolean serverHas(ServerContext sc, String tag) {
+        AbilitySystemComponent system = AbilitySystems.of(sc.player());
+        return system != null && system.hasTag(GameplayTag.of(tag));
+    }
+
+    /** Her server copy's playing instance of {@code move}'s montage — the server's thread only. */
+    @Nullable
+    private static MontageInstance serverInstance(ServerContext sc, String move) {
+        var blueprint = EsUiTest.blueprintOf(sc.player());
+        if (blueprint == null) {
+            return null;
+        }
+        for (MontageInstance instance : blueprint.montages().instances()) {
+            if ((AresWitherQueenExample.PREFIX + move).equals(instance.montage().name()) && instance.isActive()) {
+                return instance;
+            }
+        }
+        return null;
+    }
+
     private static void walkOutOfTheRecovery(ScenarioBuilder s) {
         s.group("moving walks out of a swing's recovery", g -> {
             startRecording(g);
@@ -1442,6 +1785,8 @@ public class AresWitherQueenScenario implements UIScenario {
         final Map<String, String> sections = new ConcurrentHashMap<>();
         /** Her movement mode as each finished blending in — by then the mode it asked for is in. */
         final Map<String, String> modes = new ConcurrentHashMap<>();
+        /** Every section a montage went into, crossed or jumped to — {@code Block/hit} — its own loops left out. */
+        final List<String> entered = new CopyOnWriteArrayList<>();
         final List<String> log = new CopyOnWriteArrayList<>();
         final AtomicInteger playing = new AtomicInteger();
         volatile boolean acting;
@@ -1479,6 +1824,7 @@ public class AresWitherQueenScenario implements UIScenario {
             handovers.clear();
             sections.clear();
             modes.clear();
+            entered.clear();
             log.clear();
         }
 
@@ -1518,6 +1864,14 @@ public class AresWitherQueenScenario implements UIScenario {
         @Override
         public void onMontageEnded(Montage montage, String assetRef, int instanceId, boolean interrupted) {
             playing.decrementAndGet();
+        }
+
+        @Override
+        public void onMontageSectionChanged(MontageInstance instance, String section, boolean looped) {
+            String move = move(instance);
+            if (move != null && !looped) {
+                entered.add(move + "/" + section);
+            }
         }
 
         @Nullable

@@ -59,6 +59,8 @@ import java.util.List;
  *     .firm.skill.&lt;move&gt; .firm.skill.starting a skill's — the dodge and the block wait for it
  *     .firm.dodge.travel .firm.dodge.starting the dodge's — the block waits for it too
  *     .firm.parry.swing  .firm.parry.starting a parry's — and for this
+ *     .firm.hit.stagger  .firm.hit.starting   a blow's stagger — and for this; only the next blow cuts it
+ *     .firm.broken.dazed .firm.broken.starting a broken guard's daze — and for this
  *     .reaction                             a dodge, a block or a parry waiting: a move goes after it
  *   state.ares.queued                       a move waiting: every other move is refused (first press wins)
  * </pre>
@@ -141,7 +143,8 @@ public final class AresMoves {
     public static final String ATTACK_COMMITTED = COMMITTED + ".attack";
     /**
      * <b>What the dodge and the block wait for instead of cutting</b>: a skill's committed part, the
-     * dodge's and a parry's — one tag, so that each of them waits on one thing.
+     * dodge's, a parry's, a stagger's and a broken guard's — one tag, so that each of them waits on one
+     * thing.
      */
     public static final String FIRM_COMMITTED = COMMITTED + ".firm";
     public static final String SKILL_COMMITTED = FIRM_COMMITTED + ".skill";
@@ -444,6 +447,77 @@ public final class AresMoves {
     public static final List<String> PARRY_SECTIONS = List.of("L", "R");
     public static final List<String> PARRY_CLIPS = List.of("block_l", "block_r");
 
+    // ---- struck: the guard, and what gets past it ----
+    //
+    // Decided where damage is — the server, before it lands — by her guard script
+    // (AresWitherQueenExample.guardScript), which tells her ability system what happened with an event;
+    // what she does about it is the reactions' business, started by those events on the server and
+    // mirrored on her player's client (Server Initiated).
+
+    /** How far either side of straight ahead her guard reaches, in degrees: the whole front half, as a shield's. */
+    public static final float GUARD_HALF_ANGLE = 90f;
+    /** How hard a blocked blow's striker is pushed back — a raised shield's push ({@code LivingEntity.blockedByShield}). */
+    public static final float BLOCK_PUSH = 0.5f;
+    /** How hard a parried one's is: twice the shield's. */
+    public static final float PARRY_PUSH = 1.0f;
+    /**
+     * How long the guard does not recover after a blow it took. Every blocked blow holds
+     * {@link #GUARD_SHAKEN} this long again, so under a stream of blows it does not recover at all.
+     */
+    public static final float GUARD_RECOVERY_DELAY = 1.5f;
+    /** How often it recovers, and how much each time: ten a second, so an empty guard is whole in two. */
+    public static final float GUARD_RECOVERY_PERIOD = 0.1f;
+    public static final float GUARD_RECOVERY_STEP = 1f;
+    /** The number a blocked blow costs the guard is read under — its damage, as it arrived. */
+    public static final String GUARD_COST = "data.ares.guard_cost";
+
+    /** A blow her block took: the block's own reaction ({@link #BLOCKED_ABILITY}). */
+    public static final String BLOCKED_EVENT = "event.ares.blocked";
+    /** A blow landed: the hit reaction ({@link #HIT_ABILITY}). */
+    public static final String HIT_EVENT = "event.ares.hit";
+    /** A blow her block took emptied her guard: the guard break ({@link #GUARD_BREAK_ABILITY}). */
+    public static final String GUARD_BREAK_EVENT = "event.ares.guard_break";
+
+    /**
+     * Held for {@link #GUARD_RECOVERY_DELAY} after every blow the block took — granted by an effect —
+     * and her guard does not recover while it is.
+     */
+    public static final String GUARD_SHAKEN = "state.ares.guard_shaken";
+
+    /**
+     * <b>The hit reaction's committed part</b> — the stagger. Firm, as a skill's is: the dodge, the block
+     * and a parry wait for it, and a move goes after it; nothing cuts it but the next blow.
+     */
+    public static final String HIT_COMMITTED = FIRM_COMMITTED + ".hit";
+    /** The hit reaction's committed window. */
+    public static final String HIT_STAGGER = HIT_COMMITTED + ".stagger";
+    /** <b>The guard break's committed part</b> — dazed, and firm: nothing but a blow reaches her meanwhile. */
+    public static final String BROKEN_COMMITTED = FIRM_COMMITTED + ".broken";
+    /** The guard break's committed window. */
+    public static final String BROKEN_DAZED = BROKEN_COMMITTED + ".dazed";
+
+    public static final String BLOCKED_ABILITY = "ability.ares.reaction.blocked";
+    public static final String HIT_ABILITY = "ability.ares.reaction.hit";
+    public static final String GUARD_BREAK_ABILITY = "ability.ares.reaction.guard_break";
+
+    /** The block montage's section a blow the block takes plays — {@code block_hit}, back to the loop after. */
+    public static final String BLOCK_HIT = "hit";
+    /**
+     * How long a stagger holds her: {@code stiffness} jolts her back over its first 0.4 s and spends the
+     * rest recovering (measured off the file: the joints' summed speed falls under a quarter of its peak
+     * at 0.4), so what follows may cut in from here.
+     */
+    public static final float HIT_STAGGER_SECONDS = 0.45f;
+    /**
+     * How long a broken guard holds her: {@code break} reels her back over 0.4 s, holds her dazed to
+     * 3.8 and has her stand up over the second after — the standing up is the part a move may cut.
+     */
+    public static final float BROKEN_SECONDS = 3.8f;
+    /** The three clips, by their names in the file. */
+    public static final String BLOCK_HIT_CLIP = "block_hit";
+    public static final String HIT_CLIP = "stiffness";
+    public static final String BROKEN_CLIP = "break";
+
     /**
      * <b>Every tag above, declared</b> — what the example writes as its tag table, so the editor's tag
      * pickers and the Tags panel list them with what each one means, as Unreal's project tag list does.
@@ -468,13 +542,18 @@ public final class AresMoves {
         row.accept(DODGE, "The dodge; its magnitude is the way: 0 forward, 1 back, 2 left, 3 right");
         row.accept(PARRY_EVENT, "The block key with a side held: a parry that way; its magnitude is 2 left, 3 right");
         row.accept(MOVE, "The player asks to move, every frame the move keys are held");
+        row.accept(BLOCKED_EVENT, "Her block took a blow from the front: the block plays its hit");
+        row.accept(HIT_EVENT, "A blow got through to her: the hit reaction, unless something firm is playing");
+        row.accept(GUARD_BREAK_EVENT, "A blow her block took emptied her guard: the guard break");
+        row.accept(GUARD_COST, "What a blocked blow costs her guard: the blow's damage, set on the cost effect");
 
         row.accept(ACTING, "A move, the dodge, the block or a parry is running, waiting or playing");
         row.accept(QUEUED, "A move waits its turn; every other move is refused while it does");
         row.accept(FLYING, "A move that leaves the ground is running; the last one to end lands her");
         row.accept(COMMITTED, "Something is in the part nothing may cut into; moves wait for all of it");
         row.accept(ATTACK_COMMITTED, "An attack-key move's committed part: the dodge and the block cut it");
-        row.accept(FIRM_COMMITTED, "What the dodge, the block and a parry wait for instead of cutting");
+        row.accept(FIRM_COMMITTED, "What the dodge, the block and a parry wait for instead of cutting: a skill, "
+                + "the dodge, a parry, a stagger, a broken guard");
         row.accept(SKILL_COMMITTED, "A skill's committed part");
         row.accept(DODGE_COMMITTED, "The dodge's committed part, or its start");
         row.accept(DODGE_TRAVEL, "The dodge's committed window: the stretch its travel is spent over");
@@ -490,12 +569,22 @@ public final class AresMoves {
         row.accept(CHAIN_3, "The third stage just played: a tap now is Normal A's last blow, a hold Normal B's");
         row.accept(BLOCKING, "The block is up");
         row.accept(PARRY, "The opening of the block, or a parry's swing: a blow landing now would be parried");
+        row.accept(GUARD_SHAKEN, "Her block took a blow a moment ago: her guard does not recover yet");
+        row.accept(HIT_COMMITTED, "A stagger, or its start");
+        row.accept(HIT_STAGGER, "The hit reaction's committed window: the stagger");
+        row.accept(startingTag(HIT_COMMITTED), "A hit reaction is played and its committed window has not opened yet");
+        row.accept(BROKEN_COMMITTED, "A broken guard's daze, or its start");
+        row.accept(BROKEN_DAZED, "The guard break's committed window: dazed");
+        row.accept(startingTag(BROKEN_COMMITTED), "A guard break is played and its committed window has not opened yet");
 
         row.accept(ATTACK_ABILITY, "Every attack-key move");
         row.accept(SKILL_ABILITY, "Every skill-key move");
         row.accept(DODGE_ABILITY, "The dodge");
         row.accept(BLOCK_ABILITY, "The block");
         row.accept(PARRY_ABILITY, "A parry to one side");
+        row.accept(BLOCKED_ABILITY, "The block's reaction to a blow it took");
+        row.accept(HIT_ABILITY, "The hit reaction");
+        row.accept(GUARD_BREAK_ABILITY, "The guard break");
         for (Move move : MOVES) {
             row.accept(move.committedTag(), move.name() + " (" + move.clip() + ") is committed");
             row.accept(move.abilityTag(), move.name() + " (" + move.clip() + ")");
