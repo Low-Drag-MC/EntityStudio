@@ -753,6 +753,92 @@ class MontageRootMotionMoveTest {
                         + steered.velocity);
     }
 
+    /**
+     * ⭐⭐⭐ <b>A play locked to its animation is not steered, where the mover would let every other
+     * one be</b> — {@link RootMotionTurn#LOCKED}, the Wither Queen's ultimate on a body whose attacks
+     * the camera aims. Against a control that is the same play under the mover's own setting, which
+     * does turn: without it, "the facing did not move" is also what a test that forgot to ask reports.
+     */
+    @Test
+    void aPlayLockedToItsAnimationIsNotSteeredWhereTheMoverLetsOthersBe() {
+        Clip lunge = lunge("lunge", 4f, true);
+        Montage asset = montage(lunge);
+        env.assets = library(asset, lunge);
+        ModeTable modes = new ModeTable().put(new WalkingMode()).starting(MovementModes.WALKING);
+        settings.characterMovement().allowTurnDuringRootMotion = true;
+
+        MoveState locked = new MoveState();
+        locked.modeId = MovementModes.WALKING;
+        locked.layered.add(MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f,
+                new RootMotionMix(MoveMixMode.OVERRIDE_ALL, RootMotionTurn.LOCKED)));
+        MoveState steered = new MoveState();
+        steered.modeId = MovementModes.WALKING;
+        steered.layered.add(MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f, RootMotionMix.DEFAULT));
+
+        MoveSolver.Scratch lockedScratch = new MoveSolver.Scratch();
+        MoveSolver.Scratch steeredScratch = new MoveSolver.Scratch();
+        for (int tick = 0; tick < 4; tick++) {
+            MoveSolver.step(locked, facing(90f), env, settings, modes, new OpenAir(), lockedScratch);
+            MoveSolver.step(steered, facing(90f), env, settings, modes, new OpenAir(), steeredScratch);
+        }
+
+        assertTrue(Math.abs(steered.yaw) > 10f, "the control, under the mover's setting, turned: " + steered.yaw);
+        assertEquals(0f, locked.yaw, EPS, "the locked play did not move its facing");
+        assertTrue(locked.velocity.length() > 3.5f, "while still carrying the body, got " + locked.velocity.length());
+    }
+
+    /** ⭐ And the other way: a play that allows it is steered on a mover that does not. */
+    @Test
+    void aPlayAllowedToTurnIsSteeredWhereTheMoverWouldNotBe() {
+        Clip lunge = lunge("lunge", 4f, true);
+        Montage asset = montage(lunge);
+        env.assets = library(asset, lunge);
+        ModeTable modes = new ModeTable().put(new WalkingMode()).starting(MovementModes.WALKING);
+        assertFalse(settings.characterMovement().allowTurnDuringRootMotion, "the mover says no");
+
+        MoveState allowed = new MoveState();
+        allowed.modeId = MovementModes.WALKING;
+        allowed.layered.add(MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f,
+                new RootMotionMix(MoveMixMode.OVERRIDE_ALL, RootMotionTurn.ALLOWED)));
+
+        MoveSolver.Scratch scratch = new MoveSolver.Scratch();
+        for (int tick = 0; tick < 4; tick++) {
+            MoveSolver.step(allowed, facing(90f), env, settings, modes, new OpenAir(), scratch);
+        }
+        assertTrue(Math.abs(allowed.yaw) > 10f, "the play let the camera steer it, got " + allowed.yaw);
+        assertTrue(allowed.velocity.length() > 3.5f, "still carried, got " + allowed.velocity.length());
+    }
+
+    /**
+     * The play's mix and turn go wherever the move goes — the wire, a save, a rollback's copy — and a
+     * move saved before a play had a turn to say reads as the mover's setting.
+     */
+    @Test
+    void aPlaysMixTravelsWithItsMove() {
+        Clip lunge = lunge("lunge", 4f, true);
+        Montage asset = montage(lunge);
+        MontageRootMotionMove move = MontageRootMotionMove.of("lib:m", 0.25f, 1f, asset, 1f,
+                new RootMotionMix(MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY, RootMotionTurn.LOCKED));
+
+        ESStateBytes out = new ESStateBytes(64);
+        move.write(out);
+        byte[] bytes = out.toByteArray();
+        MontageRootMotionMove back = new MontageRootMotionMove();
+        back.read(ESStateBytes.reading(bytes));
+        assertEquals(MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY, back.mixMode);
+        assertEquals(RootMotionTurn.LOCKED, back.turn);
+
+        MontageRootMotionMove copy = (MontageRootMotionMove) move.copy();
+        assertEquals(MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY, copy.mixMode);
+        assertEquals(RootMotionTurn.LOCKED, copy.turn);
+
+        // the turn is the frame's last byte: without it, the frame is what an older build wrote
+        MontageRootMotionMove old = new MontageRootMotionMove();
+        old.read(ESStateBytes.reading(java.util.Arrays.copyOf(bytes, bytes.length - 1)));
+        assertEquals(RootMotionTurn.MOVER_SETTING, old.turn);
+        assertEquals(0.25f, old.startPosition, EPS, "and the rest of it reads as it was");
+    }
+
     /** A 1 s clip whose root climbs {@code y}, as an import that lifts the height makes it. */
     static Clip leap(String name, float y) {
         Track travel = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
@@ -824,6 +910,30 @@ class MontageRootMotionMoveTest {
         for (int tick = 1; tick <= 20; tick++) {
             assertEquals(MoveMixMode.OVERRIDE_ALL, generate(linked, 0.05f),
                     "a section linked on does not end the montage, at tick " + tick);
+        }
+    }
+
+    /**
+     * ⚠️ And whatever the play's own mix mode was: Unreal's simulation-driven move sets it
+     * unconditionally there ({@code AnimRootMotionLayeredMove.cpp:409-412}), an additive play's too.
+     */
+    @Test
+    void aPlayOfAnotherMixModeHandsTheHeightBackAsItBlendsOutToo() {
+        Clip leap = leap("leap", 2f);
+        Montage ends = blendingOutAfter(leap, List.of(
+                new com.lowdragmc.entitystudio.core.montage.MontageSection("a", 0f, ""),
+                new com.lowdragmc.entitystudio.core.montage.MontageSection("b", 1f, "")));
+        env.assets = library(ends, leap);
+        LayeredMoveGroup group = new LayeredMoveGroup();
+        group.add(MontageRootMotionMove.of("lib:m", 0f, 1f, ends, 1f,
+                new RootMotionMix(MoveMixMode.ADDITIVE_VELOCITY, RootMotionTurn.MOVER_SETTING)));
+        for (int tick = 1; tick <= 20; tick++) {
+            MoveMixMode mix = generate(group, 0.05f);
+            if (tick <= 14) {
+                assertEquals(MoveMixMode.ADDITIVE_VELOCITY, mix, "the play's own, at tick " + tick);
+            } else if (tick >= 16) {
+                assertEquals(MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY, mix, "blending out, at tick " + tick);
+            }
         }
     }
 

@@ -1,6 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
 import com.lowdragmc.entitystudio.core.movement.MontageMoveIntentBlock;
+import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;
@@ -45,7 +48,7 @@ class MontageClaimsTest {
         MontageClaims.Action last = null;
         for (int i = 0; i < n; i++) {
             plays.replaceAll((key, play) -> new MontageClaims.Play(play.ref(), play.position() + TICK * play.rate(),
-                    play.rate()));
+                    play.rate(), play.mix()));
             last = review();
             if (last != null) {
                 return last;
@@ -139,6 +142,38 @@ class MontageClaimsTest {
         assertEquals(0.5f, action.rate(), 0f, "the play's pace");
         assertEquals(2 * TICK + 0.5f * TICK, action.position(), 1e-5f, "from where the play is now");
         assertEquals(1, claims.confirmed());
+    }
+
+    /** How the travel mixes in is the play's too — a client cannot unlock a finisher by saying so. */
+    @Test
+    void aStartMixesInAsTheServersPlayDoesNotAsTheRequestSays() {
+        RootMotionMix locked = new RootMotionMix(MoveMixMode.OVERRIDE_ALL, RootMotionTurn.LOCKED);
+        plays.put(7, new MontageClaims.Play(REF, 0f, 1f, locked));
+
+        admit(new MontageMoveIntentBlock().start(REF, 0f, 1f, 7,
+                new RootMotionMix(MoveMixMode.ADDITIVE_VELOCITY, RootMotionTurn.ALLOWED)));
+
+        assertEquals(locked, claims.admittedMix());
+        assertNull(reviewTicks(40), "borne out on arrival, mixed in as the play is: nothing to change");
+    }
+
+    /** Run on the client's word while the play is on its way, and restarted as the play has it when that differs. */
+    @Test
+    void aProvisionalStartBorneOutMixedInAnotherWayIsRestartedAsThePlayHasIt() {
+        RootMotionMix claimed = new RootMotionMix(MoveMixMode.OVERRIDE_ALL, RootMotionTurn.ALLOWED);
+        admit(new MontageMoveIntentBlock().start(REF, 0f, 1f, 9, claimed));
+        assertEquals(claimed, claims.admittedMix(), "the client's word, while there is nothing else");
+        reviewTicks(2);
+
+        RootMotionMix played = new RootMotionMix(MoveMixMode.OVERRIDE_ALL, RootMotionTurn.LOCKED);
+        plays.put(9, new MontageClaims.Play(REF, 2 * TICK, 1f, played));
+        MontageClaims.Action action = reviewTicks(1);
+
+        assertNotNull(action, "the same pace, but not the same play");
+        assertFalse(action.takeBack());
+        assertEquals(played, action.mix());
+        assertEquals(1f, action.rate(), 0f);
+        assertNull(reviewTicks(40), "and from then on it stands");
     }
 
     /**

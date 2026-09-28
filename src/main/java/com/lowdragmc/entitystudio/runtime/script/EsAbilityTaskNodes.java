@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.runtime.script;
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.attributes.AttributeContainer;
 import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
+import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
@@ -533,6 +535,12 @@ public final class EsAbilityTaskNodes {
         /** The key this play is made under — see {@code Play Montage}, which explains the pair. */
         @InputPort
         public int predictionKey = 0;
+        /** How this play's root motion combines with the movement mode's — {@code Play Montage}'s. */
+        @InputPort
+        public MoveMixMode rootMotionMixMode = MoveMixMode.OVERRIDE_ALL;
+        /** Whether the movement may still turn the body while this play carries it — {@code Play Montage}'s. */
+        @InputPort
+        public RootMotionTurn turnDuringRootMotion = RootMotionTurn.MOVER_SETTING;
 
         /** The blend-in finished — Unreal's {@code OnBlendedIn}. */
         @ExecOutputPort

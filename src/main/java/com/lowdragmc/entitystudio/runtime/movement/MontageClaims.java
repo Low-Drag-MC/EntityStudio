@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
 import com.lowdragmc.entitystudio.core.movement.MontageMoveIntentBlock;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.function.Predicate;
@@ -17,7 +18,7 @@ import java.util.function.Predicate;
  *
  * <ul>
  *   <li>under no key, or a key whose play is another montage — refused;</li>
- *   <li>the rate is always the server play's;</li>
+ *   <li>the rate is always the server play's, and so is how it mixes in ({@link RootMotionMix});</li>
  *   <li>the position has to be within {@link #POSITION_TOLERANCE} of the server play's.</li>
  * </ul>
  *
@@ -61,16 +62,22 @@ final class MontageClaims {
     }
 
     /**
-     * What {@link #review} asks the mover to do: take a travel back, or run it from here at this rate.
+     * What {@link #review} asks the mover to do: take a travel back, or run it from here at this rate,
+     * mixed in this way.
      *
      * @param key    the prediction key the travel was claimed under
      * @param reason why it is taken back; null when it is not
      */
-    record Action(String ref, boolean takeBack, float position, float rate, int key, @Nullable Refusal reason) {
+    record Action(String ref, boolean takeBack, float position, float rate, int key, @Nullable Refusal reason,
+                  RootMotionMix mix) {
     }
 
-    /** What the server is playing under a key — the three things a claim is held to. */
-    record Play(String ref, float position, float rate) {
+    /** What the server is playing under a key — what a claim is held to. */
+    record Play(String ref, float position, float rate, RootMotionMix mix) {
+        /** A play mixed in the default way. */
+        Play(String ref, float position, float rate) {
+            this(ref, position, rate, RootMotionMix.DEFAULT);
+        }
     }
 
     /** The server's own plays, by prediction key. */
@@ -85,6 +92,7 @@ final class MontageClaims {
     private String ref = "";
     private float position;
     private float rate;
+    private RootMotionMix mix = RootMotionMix.DEFAULT;
     private boolean pending;
     private int age;
     private int orphaned;
@@ -100,7 +108,8 @@ final class MontageClaims {
     /**
      * A START, as the server runs the request carrying it.
      *
-     * @return the rate to run its travel at, or NaN to refuse it — {@link #refusal} says why
+     * @return the rate to run its travel at, or NaN to refuse it — {@link #refusal} says why, and
+     *         {@link #admittedMix} how it mixes in
      */
     float admit(MontageMoveIntentBlock claim, Plays server) {
         Play play = claim.predictionKey == 0 ? null : server.find(claim.predictionKey);
@@ -111,7 +120,7 @@ final class MontageClaims {
             return refuse(Refusal.OTHER_MONTAGE);
         }
         if (play != null && agrees(play, claim.startPosition)) {
-            begin(claim, play.rate(), false);
+            begin(claim, play.rate(), play.mix(), false);
             confirmed++;
             strict = false;
             return play.rate();
@@ -119,10 +128,16 @@ final class MontageClaims {
         if (strict) {
             return refuse(Refusal.UNPROVEN);
         }
-        // not borne out yet: on the client's word, no faster than the montage's own pace
+        // not borne out yet: on the client's word, no faster than the montage's own pace — and
+        // mixed in as it says, until the play turns up to say otherwise (review)
         float provisional = play != null ? play.rate() : Math.max(-1f, Math.min(1f, claim.playRate));
-        begin(claim, provisional, true);
+        begin(claim, provisional, play != null ? play.mix() : claim.mix(), true);
         return provisional;
+    }
+
+    /** How the START {@link #admit} last let through mixes in — the server play's, or the client's word while it waits. */
+    RootMotionMix admittedMix() {
+        return mix;
     }
 
     private float refuse(Refusal why) {
@@ -137,11 +152,12 @@ final class MontageClaims {
         return refusal;
     }
 
-    private void begin(MontageMoveIntentBlock claim, float runningRate, boolean waiting) {
+    private void begin(MontageMoveIntentBlock claim, float runningRate, RootMotionMix runningMix, boolean waiting) {
         key = claim.predictionKey;
         ref = claim.montageRef;
         position = claim.startPosition;
         rate = runningRate;
+        mix = runningMix;
         pending = waiting;
         age = 0;
         orphaned = 0;
@@ -175,10 +191,12 @@ final class MontageClaims {
             if (play != null && play.ref().equals(ref) && agrees(play, position + age * TICK * rate)) {
                 pending = false;
                 confirmed++;
-                if (play.rate() != rate) {
-                    // borne out at another pace than it ran at: from here, at the play's
+                if (play.rate() != rate || !play.mix().equals(mix)) {
+                    // borne out at another pace, or mixed in another way, than it ran at: from
+                    // here, as the play has it
                     rate = play.rate();
-                    return new Action(ref, false, play.position(), rate, key, null);
+                    mix = play.mix();
+                    return new Action(ref, false, play.position(), rate, key, null, mix);
                 }
                 return null;
             }
@@ -207,7 +225,7 @@ final class MontageClaims {
     private Action takeBack(Refusal why) {
         cancelled++;
         strict = true;
-        Action action = new Action(ref, true, 0f, 0f, key, why);
+        Action action = new Action(ref, true, 0f, 0f, key, why, mix);
         key = 0;
         return action;
     }

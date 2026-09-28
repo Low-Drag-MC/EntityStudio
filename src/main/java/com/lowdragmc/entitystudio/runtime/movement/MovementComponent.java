@@ -38,6 +38,7 @@ import com.lowdragmc.entitystudio.core.movement.settings.PlanarConstraintSetting
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
@@ -1180,6 +1181,16 @@ public abstract class MovementComponent extends ESComponent
      */
     public boolean requestMontageMove(int op, String montageRef, float startPosition, float playRate,
                                       float fadeOut, int predictionKey) {
+        return requestMontageMove(op, montageRef, startPosition, playRate, fadeOut, predictionKey,
+                RootMotionMix.DEFAULT);
+    }
+
+    /**
+     * The same, for a play that says how its travel mixes in — see {@link RootMotionMix}. A CANCEL
+     * ignores it.
+     */
+    public boolean requestMontageMove(int op, String montageRef, float startPosition, float playRate,
+                                      float fadeOut, int predictionKey, RootMotionMix mix) {
         if (role != MovementRole.AUTONOMOUS || producers().isEmpty()) {
             return false;
         }
@@ -1194,7 +1205,7 @@ public abstract class MovementComponent extends ESComponent
             }
             montageRequest.cancel(montageRef, fadeOut);
         } else {
-            montageRequest.start(montageRef, startPosition, playRate, predictionKey);
+            montageRequest.start(montageRef, startPosition, playRate, predictionKey, mix);
         }
         montageRequested = true;
         return true;
@@ -1843,6 +1854,7 @@ public abstract class MovementComponent extends ESComponent
         // first — which montage, how fast, from where (MontageClaims). Never on a replay: a server
         // does not replay, and a client runs its own word.
         float rate = request.playRate;
+        RootMotionMix mix = request.mix();
         if (prediction != null && !env.resimulating) {
             if (request.isStart()) {
                 rate = montageClaims().admit(request, this::serverPlay);
@@ -1851,6 +1863,7 @@ public abstract class MovementComponent extends ESComponent
                     warnRefusedTravel(request.montageRef, request.predictionKey, montageClaims().refusal());
                     return;
                 }
+                mix = montageClaims().admittedMix();
             } else {
                 montageClaims().forget(request.montageRef);
             }
@@ -1859,15 +1872,18 @@ public abstract class MovementComponent extends ESComponent
         // montage it names — see MontageMoveIntentBlock.cancel(String). An exit that arrives after
         // the next montage has already started must not take the newcomer's travel with it.
         boolean changed = request.isStart()
-                ? startMontageTravel(request.montageRef, request.startPosition, rate)
+                ? startMontageTravel(request.montageRef, request.startPosition, rate, mix)
                 : cancelTravelOf(request.montageRef, request.fadeOut);
         if (changed) {
             markStateDirty();
         }
     }
 
-    /** Replaces whatever montage travel is running with {@code ref}'s, from {@code position} at {@code rate}. */
-    private boolean startMontageTravel(String ref, float position, float rate) {
+    /**
+     * Replaces whatever montage travel is running with {@code ref}'s, from {@code position} at
+     * {@code rate}, mixed in as {@code mix} says.
+     */
+    private boolean startMontageTravel(String ref, float position, float rate, RootMotionMix mix) {
         boolean changed = state.layered.cancel(MontageRootMotionMove.TYPE);
         var montage = env.assets == null ? null : env.assets.montage(ref);
         if (montage == null) {
@@ -1878,7 +1894,7 @@ public abstract class MovementComponent extends ESComponent
         }
         var tree = tree();
         return state.layered.add(MontageRootMotionMove.of(ref, position, rate, montage,
-                tree == null ? 1f : tree.modelToBlocks())) | changed;
+                tree == null ? 1f : tree.modelToBlocks(), mix)) | changed;
     }
 
     /** The server's check on the montage travel a client asks for — see {@link MontageClaims}. */
@@ -1906,7 +1922,7 @@ public abstract class MovementComponent extends ESComponent
         }
         boolean changed = action.takeBack()
                 ? cancelTravelOf(action.ref())
-                : startMontageTravel(action.ref(), action.position(), action.rate());
+                : startMontageTravel(action.ref(), action.position(), action.rate(), action.mix());
         if (changed) {
             markStateDirty();
         }
@@ -1947,7 +1963,8 @@ public abstract class MovementComponent extends ESComponent
     private MontageClaims.Play serverPlay(int key) {
         var player = montagePlayer();
         var play = player == null ? null : player.instanceByPredictionKey(key);
-        return play == null ? null : new MontageClaims.Play(play.assetRef(), play.position(), play.playRate());
+        return play == null ? null
+                : new MontageClaims.Play(play.assetRef(), play.position(), play.playRate(), play.rootMotionMix());
     }
 
     /** Whether the body carries {@code ref}'s travel. */

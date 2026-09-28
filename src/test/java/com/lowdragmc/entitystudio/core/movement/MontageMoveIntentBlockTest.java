@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import org.junit.jupiter.api.Test;
@@ -33,6 +36,23 @@ class MontageMoveIntentBlockTest {
         assertEquals(300, block.predictionKey, "the play it belongs to, which the server holds it to");
         assertEquals(1f, received.peek(CharacterIntentBlock.TYPE).forward, 0f, "and the legs still arrived");
         assertTrue(received.matches(sent), "field for field");
+    }
+
+    /** How the play mixes in rides the request too: a replay has nothing else to rebuild the move from. */
+    @Test
+    void aStartCarriesHowItsPlayMixesIn() {
+        MoveIntent sent = new MoveIntent(9);
+        sent.block(MontageMoveIntentBlock.TYPE).start("m", 0f, 1f, 3,
+                new RootMotionMix(MoveMixMode.OVERRIDE_VELOCITY, RootMotionTurn.LOCKED));
+        MontageMoveIntentBlock block = roundTrip(sent).peek(MontageMoveIntentBlock.TYPE);
+        assertNotNull(block);
+        assertEquals(MoveMixMode.OVERRIDE_VELOCITY, block.mixMode);
+        assertEquals(RootMotionTurn.LOCKED, block.turn);
+
+        MontageMoveIntentBlock plain = new MontageMoveIntentBlock().start("m", 0f, 1f, 3);
+        assertEquals(RootMotionMix.DEFAULT, plain.mix(), "a START that says nothing is Unreal's default");
+        block.cancel("m");
+        assertEquals(RootMotionMix.DEFAULT, block.mix(), "and a CANCEL keeps nothing of the START before it");
     }
 
     @Test
@@ -78,6 +98,12 @@ class MontageMoveIntentBlockTest {
         b.copyFrom(a);
         b.predictionKey = 5;
         assertFalse(b.matches(a), "and the play it belongs to");
+        b.copyFrom(a);
+        b.mixMode = MoveMixMode.ADDITIVE_VELOCITY;
+        assertFalse(b.matches(a), "and how the play mixes in");
+        b.copyFrom(a);
+        b.turn = RootMotionTurn.LOCKED;
+        assertFalse(b.matches(a), "and whether it may be turned");
         b.reset();
         assertTrue(b.isEmpty());
         assertTrue(b.matches(new MontageMoveIntentBlock()), "reset is the fresh block");

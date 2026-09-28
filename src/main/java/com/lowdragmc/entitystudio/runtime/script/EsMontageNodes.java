@@ -4,6 +4,9 @@ import com.lowdragmc.entitystudio.core.ability.PredictionKeyDelegates;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
+import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.animation.MontageEvents;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
@@ -280,6 +283,12 @@ public final class EsMontageNodes {
          */
         @InputPort
         public int predictionKey = 0;
+        /** How this play's root motion combines with the movement mode's — Unreal's {@code PlayMoverMontage} MixMode. */
+        @InputPort
+        public MoveMixMode rootMotionMixMode = MoveMixMode.OVERRIDE_ALL;
+        /** Whether the movement may still turn the body while this play carries it — see {@link RootMotionTurn}. */
+        @InputPort
+        public RootMotionTurn turnDuringRootMotion = RootMotionTurn.MOVER_SETTING;
         @OutputPort
         public int instanceId = -1;
         /** The montage's length in seconds, 0 when nothing played — what Unreal's {@code Montage_Play} returns. */
@@ -327,7 +336,8 @@ public final class EsMontageNodes {
      * {@code ExecContext.getInput} <b>throws</b> for a port that is not there rather than answering
      * the fallback beside it:
      * {@code target}, {@link #MONTAGE_PIN}, {@code playRate}, {@code startAt}, {@code stopAllMontages},
-     * {@code startingSection}, {@code predictionKey}. Found twice in ten minutes while writing the
+     * {@code startingSection}, {@code predictionKey}, {@code rootMotionMixMode},
+     * {@code turnDuringRootMotion}. Found twice in ten minutes while writing the
      * second caller — the node ran, threw inside the executor, and the only symptom above ground was
      * a montage that never played.
      */
@@ -345,6 +355,9 @@ public final class EsMontageNodes {
             Float start = ctx.getInput("startAt", Float.class, 0f);
             Boolean stopAll = ctx.getInput("stopAllMontages", Boolean.class, true);
             String section = ctx.getInput("startingSection", String.class, "");
+            RootMotionMix mix = new RootMotionMix(
+                    ctx.getInput("rootMotionMixMode", MoveMixMode.class, MoveMixMode.OVERRIDE_ALL),
+                    ctx.getInput("turnDuringRootMotion", RootMotionTurn.class, RootMotionTurn.MOVER_SETTING));
             AbilityActivation run = context != null && context.latent() instanceof AbilityActivation a ? a : null;
             if (key == 0 && run != null) {
                 // ⚠️ An ability runs on both copies, so both file the play under the key they share —
@@ -366,7 +379,7 @@ public final class EsMontageNodes {
                 // lunged forward first)
                 from = montage.sectionStart(sectionIndex);
             }
-            id = player.play(montage, ref, rate == null ? 1f : rate, from, stopAll == null || stopAll, key);
+            id = player.play(montage, ref, rate == null ? 1f : rate, from, stopAll == null || stopAll, key, mix);
             length = montage.length();
             if (id > 0 && run != null && !run.system().isAuthority()
                     && run.system().predictionKeyForNewAction().isValidKey()) {

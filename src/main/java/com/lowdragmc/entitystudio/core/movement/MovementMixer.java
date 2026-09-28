@@ -36,7 +36,8 @@ import org.joml.Vector3fc;
  *   <li>{@link #mixProposedMoves} takes the slice's length, because a proposal here carries a
  *       displacement as well as a velocity, and the settings, for
  *       {@link CharacterMovementSettings#allowTurnDuringRootMotion} — a rule that is
- *       {@code UCharacterMovementComponent}'s, not Mover's.</li>
+ *       {@code UCharacterMovementComponent}'s, not Mover's — which a play may override for itself
+ *       ({@link ProposedMove#rootMotionTurn}).</li>
  * </ul>
  */
 public class MovementMixer {
@@ -106,7 +107,10 @@ public class MovementMixer {
                 // ⚠️ Carried, because it decides what mixProposedMoves does with the result
                 // (allowTurnDuringRootMotion). Dropped here, the flag works in a unit test of the
                 // mixer and never once fires in a world.
-                cumulative.angularIsRootMotion |= moveStep.angularIsRootMotion;
+                if (moveStep.angularIsRootMotion) {
+                    cumulative.angularIsRootMotion = true;
+                    cumulative.rootMotionTurn = moveStep.rootMotionTurn;   // and the play's say in it
+                }
             }
             if (moveStep.requestedMode != null) {
                 cumulative.requestMode(moveStep.requestedMode, moveStep.remainingDt);
@@ -134,6 +138,7 @@ public class MovementMixer {
             // from is this move's answer too. An override by a graph-authored move after a
             // montage's must not inherit "this came out of a clip".
             cumulative.angularIsRootMotion = moveStep.angularIsRootMotion;
+            cumulative.rootMotionTurn = moveStep.rootMotionTurn;
         }
         if (mode == MoveMixMode.OVERRIDE_VELOCITY) {
             // Unreal's: the move's preferred mode if it has one, and not over an OverrideAll's
@@ -206,11 +211,12 @@ public class MovementMixer {
         // the two compose: the mode's turn happened, and the clip's rotation goes on top of it, as
         // CharacterMovementComponent.cpp:3044-3056 does. ⚠️ Only for a turn that came out of an
         // animation: a graph-authored move that proposed one under an override chose that override.
+        // ⭐ And the play the animation came out of may answer for itself (RootMotionTurn): a
+        // finisher locked where the character lets the camera steer every other attack.
         if (moveToMix.hasAngularVelocity) {
             CharacterMovementSettings character = settings.characterMovement();
             boolean compose = mix == MoveMixMode.ADDITIVE_VELOCITY
-                    || (character != null && character.allowTurnDuringRootMotion
-                    && moveToMix.angularIsRootMotion);
+                    || (moveToMix.angularIsRootMotion && moveToMix.rootMotionTurn.allowsModeTurn(character));
             if (compose) {
                 cumulative.angularYaw += moveToMix.angularYaw;
                 cumulative.angularPitch += moveToMix.angularPitch;

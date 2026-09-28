@@ -659,7 +659,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
 
         private void carry(com.lowdragmc.entitystudio.runtime.movement.MovementComponent mover, MontageInstance instance) {
             if (predicted(instance) && mover.requestMontageMove(MontageMoveIntentBlock.START,
-                    instance.assetRef(), instance.position(), instance.playRate(), 0f, instance.predictionKey())) {
+                    instance.assetRef(), instance.position(), instance.playRate(), 0f, instance.predictionKey(),
+                    instance.rootMotionMix())) {
                 // the predicting owner: the move rides the next request and starts on both ends
                 // on the tick that request names — a start and every re-anchor alike
                 carried = instance.instanceId();
@@ -709,7 +710,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             var tree = root == null ? null : root.tree();
             var move = MontageRootMotionMove.of(
                     instance.assetRef(), instance.position(), instance.playRate(), instance.montage(),
-                    tree == null ? 1f : tree.modelToBlocks());
+                    tree == null ? 1f : tree.modelToBlocks(), instance.rootMotionMix());
             if (mover.queueLayeredMove(move)) {
                 carried = instance.instanceId();
                 // ⚠️ Remembered so that this montage's end can take back exactly what it put in.

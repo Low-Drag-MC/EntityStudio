@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.core.montage;
 
 import com.lowdragmc.entitystudio.core.animgraph.ClipResolver;
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
 import com.lowdragmc.entitystudio.core.notify.BranchingPointSink;
 import com.lowdragmc.entitystudio.core.notify.NotifyCollector;
 import com.lowdragmc.entitystudio.core.notify.NotifyFire;
@@ -200,6 +201,17 @@ public final class MontagePlayer {
      */
     public int play(Montage montage, String assetRef, float playRate, float startAt, boolean stopAllInGroup,
                     int predictionKey) {
+        return play(montage, assetRef, playRate, startAt, stopAllInGroup, predictionKey, RootMotionMix.DEFAULT);
+    }
+
+    /**
+     * {@link #play(Montage, String, float, float, boolean, int)} saying how this play's root motion
+     * moves the body — Unreal's {@code PlayMoverMontage(…, MixMode)}
+     * ({@code PlayMoverMontageCallbackProxy.h:53}), and whether the mode may still turn it. Set before
+     * {@link MontageListener#onMontageStarted}, which is where the body's move is made.
+     */
+    public int play(Montage montage, String assetRef, float playRate, float startAt, boolean stopAllInGroup,
+                    int predictionKey, RootMotionMix rootMotionMix) {
         if (montage == null || montage.length() <= 0f || !montage.hasValidSlotSetup()) {
             return -1;
         }
@@ -209,6 +221,7 @@ public final class MontagePlayer {
         MontageInstance instance = new MontageInstance(this, montage, ++nextInstanceId, clips);
         instance.assetRef(assetRef == null ? "" : assetRef);
         instance.predictionKey(predictionKey);
+        instance.rootMotionMix(rootMotionMix);
         version++;
         if (instance.hasRootMotion() && rootMotionInstance != null && rootMotionInstance.isValid()) {
             // one root-motion montage at a time: two would both move the owner

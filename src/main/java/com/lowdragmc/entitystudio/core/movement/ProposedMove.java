@@ -82,6 +82,15 @@ public final class ProposedMove {
     public boolean angularIsRootMotion;
 
     /**
+     * And, for such a turn, whether the play it came out of let the mode go on turning the body —
+     * the play's own answer, which {@code MOVER_SETTING} leaves to
+     * {@code CharacterMovementSettings.allowTurnDuringRootMotion}. Read only when
+     * {@link #angularIsRootMotion}.
+     */
+    public com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn rootMotionTurn =
+            com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn.MOVER_SETTING;
+
+    /**
      * How fast the body should be turning, degrees per second. Unreal's
      * {@code FProposedMove::AngularVelocityDegrees}.
      *
@@ -166,6 +175,7 @@ public final class ProposedMove {
         hasDirectionIntent = false;
         hasAngularVelocity = false;
         angularIsRootMotion = false;
+        rootMotionTurn = com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn.MOVER_SETTING;
         angularYaw = 0f;
         angularPitch = 0f;
         angularRoll = 0f;

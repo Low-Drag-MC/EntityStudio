@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 
@@ -74,7 +77,15 @@ public final class MontageMoveIntentBlock implements MoveIntentBlock {
                     .f32("playRate", ESStateField.NET, b -> b.playRate, (b, v) -> b.playRate = v)
                     .f32("fadeOut", ESStateField.NET, b -> b.fadeOut, (b, v) -> b.fadeOut = v)
                     .varInt("predictionKey", ESStateField.NET, b -> b.predictionKey, (b, v) -> b.predictionKey = v)
+                    .varInt("mixMode", ESStateField.NET, b -> b.mixMode.ordinal(),
+                            (b, v) -> b.mixMode = ordinal(MoveMixMode.values(), v, MoveMixMode.OVERRIDE_ALL))
+                    .varInt("turn", ESStateField.NET, b -> b.turn.ordinal(),
+                            (b, v) -> b.turn = ordinal(RootMotionTurn.values(), v, RootMotionTurn.MOVER_SETTING))
                     .build();
+
+    private static <E extends Enum<E>> E ordinal(E[] values, int ordinal, E otherwise) {
+        return ordinal >= 0 && ordinal < values.length ? values[ordinal] : otherwise;
+    }
 
     public static final MoveIntentBlockType<MontageMoveIntentBlock> TYPE =
             MoveIntentBlocks.register("es:montage_move", MontageMoveIntentBlock::new, SCHEMA);
@@ -131,6 +142,19 @@ public final class MontageMoveIntentBlock implements MoveIntentBlock {
      */
     public int predictionKey;
 
+    /**
+     * How the play mixes its travel in and whether the mode may still turn the body under it — see
+     * {@link RootMotionMix}. On the request because a replay has only the request to go on; a server
+     * holds it to its own play, as it does the rate.
+     */
+    public MoveMixMode mixMode = MoveMixMode.OVERRIDE_ALL;
+    public RootMotionTurn turn = RootMotionTurn.MOVER_SETTING;
+
+    /** {@link #mixMode} and {@link #turn} together. */
+    public RootMotionMix mix() {
+        return new RootMotionMix(mixMode, turn);
+    }
+
     public boolean isStart() {
         return op == START;
     }
@@ -144,14 +168,21 @@ public final class MontageMoveIntentBlock implements MoveIntentBlock {
         return op == NONE;
     }
 
-    /** Fills this in as a START of the play made under {@code key}. */
+    /** Fills this in as a START of the play made under {@code key}, mixed in the default way. */
     public MontageMoveIntentBlock start(String ref, float position, float rate, int key) {
+        return start(ref, position, rate, key, RootMotionMix.DEFAULT);
+    }
+
+    /** Fills this in as a START of the play made under {@code key}, mixed in as that play says. */
+    public MontageMoveIntentBlock start(String ref, float position, float rate, int key, RootMotionMix mix) {
         op = START;
         montageRef = ref == null ? "" : ref;
         startPosition = position;
         playRate = rate;
         fadeOut = 0f;
         predictionKey = key;
+        mixMode = mix.mixMode();
+        turn = mix.turn();
         return this;
     }
 
@@ -186,6 +217,8 @@ public final class MontageMoveIntentBlock implements MoveIntentBlock {
         playRate = 1f;
         fadeOut = 0f;
         predictionKey = 0;
+        mixMode = MoveMixMode.OVERRIDE_ALL;
+        turn = RootMotionTurn.MOVER_SETTING;
         return this;
     }
 
@@ -198,6 +231,8 @@ public final class MontageMoveIntentBlock implements MoveIntentBlock {
         playRate = o.playRate;
         fadeOut = o.fadeOut;
         predictionKey = o.predictionKey;
+        mixMode = o.mixMode;
+        turn = o.turn;
     }
 
     @Override
@@ -207,7 +242,9 @@ public final class MontageMoveIntentBlock implements MoveIntentBlock {
                 && montageRef.equals(o.montageRef)
                 && startPosition == o.startPosition
                 && playRate == o.playRate
-                && predictionKey == o.predictionKey;
+                && predictionKey == o.predictionKey
+                && mixMode == o.mixMode
+                && turn == o.turn;
     }
 
     @Override
@@ -218,6 +255,8 @@ public final class MontageMoveIntentBlock implements MoveIntentBlock {
         playRate = 1f;
         fadeOut = 0f;
         predictionKey = 0;
+        mixMode = MoveMixMode.OVERRIDE_ALL;
+        turn = RootMotionTurn.MOVER_SETTING;
     }
 
     /**
@@ -246,7 +285,9 @@ public final class MontageMoveIntentBlock implements MoveIntentBlock {
     @Override
     public String toString() {
         return switch (op) {
-            case START -> "MontageMove[start " + montageRef + " @" + startPosition + " x" + playRate + "]";
+            case START -> "MontageMove[start " + montageRef + " @" + startPosition + " x" + playRate
+                    + (mixMode == MoveMixMode.OVERRIDE_ALL ? "" : " " + mixMode)
+                    + (turn == RootMotionTurn.MOVER_SETTING ? "" : " turning " + turn) + "]";
             case CANCEL -> "MontageMove[cancel]";
             default -> "MontageMove[]";
         };

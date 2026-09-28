@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.core.montage;
 
 import com.lowdragmc.entitystudio.core.animgraph.ClipResolver;
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
 import com.lowdragmc.entitystudio.core.notify.BranchingPointSink;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import org.jetbrains.annotations.Nullable;
@@ -57,6 +58,12 @@ public final class MontageInstance {
      * it again.
      */
     private int predictionKey;
+    /**
+     * How this play's root motion moves the body — Unreal's per-play {@code MixMode}
+     * ({@code PlayMoverMontageCallbackProxy.h:53}), and whether the mode may still turn it. Read by
+     * whoever makes the play's {@code MontageRootMotionMove}, at its start and at every re-anchor.
+     */
+    private RootMotionMix rootMotionMix = RootMotionMix.DEFAULT;
 
     private boolean playing;
     private float position;
@@ -171,6 +178,15 @@ public final class MontageInstance {
 
     void predictionKey(int key) {
         this.predictionKey = key;
+    }
+
+    /** How this play's root motion mixes into the body's movement — see the field. */
+    public RootMotionMix rootMotionMix() {
+        return rootMotionMix;
+    }
+
+    void rootMotionMix(RootMotionMix mix) {
+        this.rootMotionMix = mix == null ? RootMotionMix.DEFAULT : mix;
     }
 
     /**

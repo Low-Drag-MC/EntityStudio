@@ -193,6 +193,12 @@ public final class MontageRootMotionMove extends LayeredMove {
     public float fadeFrom = -1f;
     public float fadeSeconds;
 
+    /**
+     * Whether the mode may go on turning the body under this play — the play's own answer, see
+     * {@link RootMotionTurn}. Its {@link #mixMode} came from the play too ({@link RootMotionMix}).
+     */
+    public RootMotionTurn turn = RootMotionTurn.MOVER_SETTING;
+
     // the asset, re-resolved whenever the reference or the library changes; never on the wire
     @Nullable
     private transient Montage montage;
@@ -248,7 +254,19 @@ public final class MontageRootMotionMove extends LayeredMove {
      */
     public static MontageRootMotionMove of(String montageRef, float startPosition, float playRate,
                                            Montage montage, float modelScale) {
+        return of(montageRef, startPosition, playRate, montage, modelScale, RootMotionMix.DEFAULT);
+    }
+
+    /**
+     * The same, for a play that said how its travel mixes in — Unreal's
+     * {@code AnimRootMotionMove->MixMode = MixMode} ({@code PlayMoverMontageCallbackProxy.cpp:111}),
+     * and whether the mode may still turn the body under it.
+     */
+    public static MontageRootMotionMove of(String montageRef, float startPosition, float playRate,
+                                           Montage montage, float modelScale, RootMotionMix mix) {
         MontageRootMotionMove move = new MontageRootMotionMove();
+        move.mixMode = mix.mixMode();
+        move.turn = mix.turn();
         move.montageRef = montageRef;
         move.startPosition = startPosition;
         move.playRate = playRate;
@@ -404,6 +422,7 @@ public final class MontageRootMotionMove extends LayeredMove {
         // transform before the character applies it, so the warped rotation is still the one
         // CharacterMovementComponent.cpp:3048-3055 puts on top of an allowed PhysicsRotation.
         out.angularIsRootMotion = true;
+        out.rootMotionTurn = turn;
 
         // The mix mode, as Unreal's GenerateMove writes it into the proposal
         // (AnimRootMotionLayeredMove.cpp:325) — and once the montage is blending itself out, the
@@ -412,8 +431,10 @@ public final class MontageRootMotionMove extends LayeredMove {
         // Unreal's simulation at all. Its DurationMs backstop (:386-407) is not mirrored — it
         // only fires on its own where auto blend-out is off, and there ours keeps the height, see
         // blendingOut.
-        out.mixMode = mixMode == MoveMixMode.OVERRIDE_ALL && blendingOut(to)
-                ? MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY : mixMode;
+        // ⚠️ Whatever the play's own mix mode ({@link RootMotionMix}): Unreal's sets it unconditionally
+        // there, an additive play's included. Gated on OVERRIDE_ALL this was the same thing only while
+        // that was the one mode a play could have.
+        out.mixMode = blendingOut(to) ? MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY : mixMode;
         return true;
     }
 
@@ -609,6 +630,9 @@ public final class MontageRootMotionMove extends LayeredMove {
         out.f32(fadeFrom);
         out.f32(fadeSeconds);
         warping.write(out);
+        // last, so a move saved before it had one reads as the mover's setting (the layered moves
+        // are saved with the body — MoveState's "layered")
+        out.varInt(turn.ordinal());
     }
 
     @Override
@@ -621,6 +645,9 @@ public final class MontageRootMotionMove extends LayeredMove {
         fadeFrom = in.f32();
         fadeSeconds = in.f32();
         warping.read(in);
+        int ordinal = in.remaining() > 0 ? in.varInt() : 0;
+        RootMotionTurn[] turns = RootMotionTurn.values();
+        turn = ordinal >= 0 && ordinal < turns.length ? turns[ordinal] : RootMotionTurn.MOVER_SETTING;
     }
 
     @Override
@@ -632,6 +659,7 @@ public final class MontageRootMotionMove extends LayeredMove {
         copy.modelScale = modelScale;
         copy.fadeFrom = fadeFrom;
         copy.fadeSeconds = fadeSeconds;
+        copy.turn = turn;
         copy.warping.copyFrom(warping);
         return copy;
     }
@@ -645,6 +673,8 @@ public final class MontageRootMotionMove extends LayeredMove {
                 + ", elapsed " + elapsed + "/" + duration
                 + ", section " + sectionStart + ".." + sectionEnd
                 + (fadeFrom < 0f ? "" : ", fading from " + fadeFrom + " over " + fadeSeconds)
+                + (mixMode == MoveMixMode.OVERRIDE_ALL ? "" : ", " + mixMode)
+                + (turn == RootMotionTurn.MOVER_SETTING ? "" : ", turning " + turn)
                 + (warping.activeCount() > 0 ? ", warping " + warping.activeCount() : "") + "]";
     }
 }

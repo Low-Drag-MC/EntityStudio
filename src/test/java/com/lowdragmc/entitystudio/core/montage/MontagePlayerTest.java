@@ -181,6 +181,32 @@ class MontagePlayerTest {
         assertTrue(player.isPlaying(null));
     }
 
+    /**
+     * How a play's root motion mixes in is on its instance <b>by the time anybody hears it started</b> —
+     * that is where the body's move is made — and a play that says nothing is Unreal's default.
+     */
+    @Test
+    void aPlaysRootMotionMixIsOnItsInstanceWhenItStarts() {
+        Clip clip = rootClip("lunge", true);
+        Montage montage = simple(clip, Montage.defaultSections());
+        List<com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix> heard = new ArrayList<>();
+        MontagePlayer player = new MontagePlayer(new Library().with(clip));
+        player.addListener(new MontageListener() {
+            @Override
+            public void onMontageStarted(MontageInstance instance) {
+                heard.add(instance.rootMotionMix());
+            }
+        });
+        var locked = new com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix(
+                com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.OVERRIDE_ALL,
+                com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn.LOCKED);
+
+        player.play(montage, "lib:lunge", 1f, 0f, true, 0, locked);
+        player.play(montage, "lib:lunge", 1f, 0f, true, 0);
+
+        assertEquals(List.of(locked, com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix.DEFAULT), heard);
+    }
+
     @Test
     void aMontageWithNothingToPlayIsRefused() {
         Montage empty = montage("e", Montage.DEFAULT_GROUP, List.of(new MontageSlotTrack("DefaultSlot")),
