@@ -471,7 +471,13 @@ public final class ScriptMembersGameTest {
             ActionSource.class, MotionWarpingComponent.class, WarpTarget.class, MotionWarpings.class,
             WarpEvents.RootMotionCall.class, WarpEvents.ConditionCall.class, FxPlaybacks.class,
             WorldReticleComponent.class, HitResult.class, OverlapResult.class, DebugDraw.class,
-            ESEntityRuntime.class, GameplayTagLibrary.class, Fixture.class, Parcel.class);
+            ESEntityRuntime.class, GameplayTagLibrary.class,
+            com.lowdragmc.entitystudio.runtime.control.ControllerComponent.class,
+            com.lowdragmc.entitystudio.runtime.movement.MovementComponent.class,
+            com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings.class,
+            com.lowdragmc.entitystudio.core.movement.settings.StanceSettings.class,
+            com.lowdragmc.entitystudio.core.movement.settings.FlightSettings.class,
+            com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings.class, Fixture.class, Parcel.class);
 
     /**
      * ⭐ Every table is found, nothing in it was refused a pin, and everything in it says what it does — the doc

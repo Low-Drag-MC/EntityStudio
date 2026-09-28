@@ -513,43 +513,45 @@ public final class MovementNodesGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>The input lock nodes are in the list the menu is built from.</b>
+     * ⭐⭐⭐ <b>The controller's lock and aim functions are in the menu a script graph offers</b> — in a character's
+     * script and in an ability's alike.
      *
      * <p>⚠️⚠️⚠️ This is the assertion this project learned to write the expensive way. {@code Is
      * Finished} compiled, was documented, had a passing unit test built on hand-written IR — and
      * <b>no author could place it</b>, because its {@code graphTypes} named a graph type the
      * movement editor does not use. A node's behaviour and a node's reachability are two different
-     * properties, and only the registry answers the second.
+     * properties, and only the menu's list answers the second.
      *
-     * <p>The behaviour of these two is held elsewhere: {@code InputLockTest} for the counting,
-     * {@code MovementGameTest} for a locked body not walking.
+     * <p>The behaviour is held elsewhere: {@code InputLockTest} for the counting, {@code MovementGameTest} for a
+     * locked body not walking, {@code ControllerScriptGameTest} for the functions from a graph.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void theInputLockNodesCanActuallyBePlaced(GameTestHelper helper) {
-        var placeable = com.lowdragmc.entitystudio.runtime.script.EsScriptGraph.NODE_REGISTRY
-                .getNodeClasses();
-        assertTrue(helper, "Set Input Lock is in the script graph's menu, got " + placeable.size()
-                        + " node kinds",
-                placeable.contains(
-                        com.lowdragmc.entitystudio.runtime.script.EsMovementNodes.SetInputLock.class));
-        assertTrue(helper, "and so is Release All Input Locks",
-                placeable.contains(com.lowdragmc.entitystudio.runtime.script.EsMovementNodes
-                        .ReleaseInputLocks.class));
-        // ⚠️ And the two that answer "is the controller any use without a keyboard": these reach
-        // the view from a graph that is not an input handler, so they are the whole of what makes
-        // a cutscene or an ability able to aim a camera.
-        assertTrue(helper, "Set Control Rotation is placeable",
-                placeable.contains(com.lowdragmc.entitystudio.runtime.script.EsControllerNodes
-                        .SetControlRotation.class));
-        assertTrue(helper, "and Get Control Rotation",
-                placeable.contains(com.lowdragmc.entitystudio.runtime.script.EsControllerNodes
-                        .GetControlRotation.class));
-        // ⚠️ And the one that makes "this attack may be steered, that one may not" expressible at
-        // all — without it the setting is authoring-time only and there is no per-montage answer.
-        assertTrue(helper, "and Set Allow Turn During Root Motion",
-                placeable.contains(com.lowdragmc.entitystudio.runtime.script.EsMovementNodes
-                        .SetAllowTurnDuringRootMotion.class));
+        for (Class<?> graphType : java.util.List.of(com.lowdragmc.entitystudio.runtime.script.EsScriptGraph.class,
+                com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph.class)) {
+            java.util.List<com.lowdragmc.entitystudio.runtime.script.member.Member> offered = new java.util.ArrayList<>();
+            com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers.byCategory(graphType).values()
+                    .forEach(offered::addAll);
+            var controller = com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers
+                    .of(com.lowdragmc.entitystudio.runtime.control.ControllerComponent.class);
+            // ⚠️ the aim among them: they reach the view from a graph that is not an input handler, the whole of
+            // what makes a cutscene or an ability able to aim a camera
+            for (String name : java.util.List.of("setIgnoreMoveInput", "setIgnoreLookInput", "resetIgnoreInputFlags",
+                    "clientIgnoreMoveInput", "clientIgnoreLookInput", "clientResetIgnoreInputFlags",
+                    "setControlRotation", "getControlRotation")) {
+                var function = controller.function(name);
+                assertTrue(helper, name + " is offered in " + graphType.getSimpleName(),
+                        function != null && offered.contains(function));
+            }
+            // ⚠️ and what makes "this attack may be steered, that one may not" expressible at all — without it the
+            // setting is authoring-time only and there is no per-montage answer
+            var settings = com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers
+                    .of(com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings.class);
+            var turn = settings.property("allowTurnDuringRootMotion");
+            assertTrue(helper, "and Set Allow Turn During Root Motion in " + graphType.getSimpleName(),
+                    turn != null && !turn.readOnly() && offered.contains(turn));
+        }
         helper.succeed();
     }
 

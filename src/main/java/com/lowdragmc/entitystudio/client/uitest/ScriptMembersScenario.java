@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.gui.editor.script.ScriptGraphView;
@@ -10,6 +11,7 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
 import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TreeList;
 import com.lowdragmc.lowdraglib2.gui.util.ITreeNode;
@@ -18,6 +20,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.GraphEditorView;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.GraphView;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.ItemLibrary;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.ItemLibraryItem;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.node.NodeElement;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.node.PortElement;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
@@ -58,6 +61,7 @@ public class ScriptMembersScenario implements UIScenario {
     private static final String SET_COLLISION = "Set Collision Enabled";
     private static final String BREAK_HIT = "Break Hit Result";
     private static final String MATCHES_TAG = "Matches Tag";
+    private static final String SET_GROUND_MODE = "Set Ground Movement Mode";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -201,6 +205,47 @@ public class ScriptMembersScenario implements UIScenario {
                     long onPins = pickers.stream().filter(picker -> onAPin(ctx, picker)).count();
                     ctx.log(pickers.size() + " tag pickers, " + onPins + " on a pin");
                     return onPins == 2;
+                });
+
+        // ---- a mover's settings field: its Set node's value is a movement mode, picked from the modes movers have
+        float[] free = new float[2];
+        s.step("find canvas no node covers", ctx -> {
+            Vector2f point = emptyCanvasPoint(ctx);
+            free[0] = point.x;
+            free[1] = point.y;
+            ctx.log("empty canvas at " + point);
+        });
+        EsUiTest.rightClickPoint(s, "right-click it for a mover setting", ctx -> free);
+        EsUiTest.clickMenuLeaf(s, "Add Node for a mover setting", "Add Node");
+        s.waitUntil("the node menu is open for a mover setting", ctx -> library(ctx).getParent() != null)
+                .type("ground movement mode")
+                .waitUntil("typing finds Set Ground Movement Mode", ctx ->
+                        row(library(ctx).searchTree, SET_GROUND_MODE) != null);
+        EsUiTest.doubleClick(s, "place Set Ground Movement Mode",
+                ctx -> centre(row(library(ctx).searchTree, SET_GROUND_MODE)));
+        s.waitUntil("the Set node is in the graph", ctx -> library(ctx).getParent() == null
+                        && groundModeSetter(ctx) != null)
+                .check("aimed by the body it drives, taking the value", ctx -> {
+                    List<String> inputs = inputs(groundModeSetter(ctx));
+                    ctx.log("inputs " + inputs);
+                    return inputs.equals(List.of(MemberNodes.TRIGGER, ScriptTargets.PORT, MemberNodes.VALUE));
+                })
+                // ⚠️ the mode list's picker on the pin itself: a text box would take any typing, and a mode id nobody has
+                // does nothing, silently
+                .check("its value pin draws the movement mode picker", ctx -> {
+                    PortModel value = groundModeSetter(ctx).getInputsById().get(MemberNodes.VALUE);
+                    List<PortElement> ports = new ArrayList<>();
+                    collect(scriptView(ctx).getCurrentView(), PortElement.class, ports);
+                    for (PortElement port : ports) {
+                        if (port.getModel() == value) {
+                            List<SearchComponentConfigurator> pickers = new ArrayList<>();
+                            collect(port, SearchComponentConfigurator.class, pickers);
+                            ctx.log(pickers.size() + " search pickers on the value pin");
+                            return pickers.size() == 1 && !(pickers.getFirst() instanceof GameplayTagConfigurator);
+                        }
+                    }
+                    ctx.log("the value pin is not drawn");
+                    return false;
                 })
                 .check("and nothing logged an error on the way", ctx -> {
                     List<String> errors = LoggedErrors.errors();
@@ -259,6 +304,43 @@ public class ScriptMembersScenario implements UIScenario {
 
     private static float[] toArray(Vector2f point) {
         return new float[]{point.x, point.y};
+    }
+
+    /**
+     * A point of the visible canvas that no node, and none of the floating panels, covers — where a right-click opens
+     * the canvas's own menu. Looked for rather than picked by hand: every section places a node where it clicked, and
+     * a fixed point that was empty when written is a node's title bar two sections later.
+     */
+    private static Vector2f emptyCanvasPoint(TestContext ctx) {
+        GraphView view = scriptView(ctx).getCurrentView();
+        List<NodeElement> nodes = new ArrayList<>();
+        collect(view, NodeElement.class, nodes);
+        List<UIElement> covering = new ArrayList<>(nodes);
+        covering.add(view.blackboard);
+        covering.add(view.inspector);
+        covering.add(view.preview);
+        for (float down = 0.15f; down <= 0.85f; down += 0.05f) {
+            for (float across = 0.15f; across <= 0.85f; across += 0.05f) {
+                Vector2f point = canvasPoint(ctx, across, down);
+                boolean clear = true;
+                for (UIElement element : covering) {
+                    if (element == null || !element.isDisplayed()) {
+                        continue;
+                    }
+                    ElementBounds bounds = ElementBounds.of(element);
+                    if (point.x > bounds.x() - 10 && point.x < bounds.right() + 10
+                            && point.y > bounds.y() - 10 && point.y < bounds.bottom() + 10) {
+                        clear = false;
+                        break;
+                    }
+                }
+                if (clear) {
+                    return point;
+                }
+            }
+        }
+        ctx.require("some of the canvas is empty", false);
+        throw new IllegalStateException();
     }
 
     /**
@@ -354,6 +436,19 @@ public class ScriptMembersScenario implements UIScenario {
 
     private static int count(TestContext ctx, String member) {
         return members(ctx, member).size();
+    }
+
+    /** The Set node placed for the character movement settings' ground mode, or null while there is none. */
+    @Nullable
+    private static NodeModel groundModeSetter(TestContext ctx) {
+        String ref = ScriptMembers.ref(CharacterMovementSettings.class, "groundMovementMode");
+        for (var node : scriptView(ctx).getCurrentView().getGraph().graphModel.getNodeModels()) {
+            if (node instanceof ICustomNodeModel custom && custom.getNode() instanceof MemberNodes.SetProperty set
+                    && ref.equals(set.memberRef()) && node instanceof NodeModel model) {
+                return model;
+            }
+        }
+        return null;
     }
 
     @Nullable

@@ -520,32 +520,8 @@ public final class EsInputNodes {
         }
     }
 
-    /**
-     * Where the controller is looking.
-     *
-     * <p>Not an action, because it is not a thing that was pressed: it is the frame everything else
-     * is measured in. A script that wants "how much did the view move" binds an action to the
-     * {@code view.turned_yaw}/{@code view.turned_pitch} axes instead; one that wants to <i>be</i>
-     * the camera binds {@code mouse.x}/{@code mouse.y} and drives {@link AddControlRotation} — see
-     * {@code KeyCatalogue}.
-     */
-    @NodeAttribute(name = "es_control_rotation", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class GetControlRotation extends AnnotatedNode {
-
-        @InputPort
-        public ESTarget target;
-        @OutputPort
-        public float yaw;
-        @OutputPort
-        public float pitch;
-
-        @Override
-        public void evaluate(EvalContext ctx) {
-            Aim aim = aimOf(ctx, "Control Rotation");
-            ctx.setOutput("yaw", aim == null ? 0f : aim.host().controlYaw());
-            ctx.setOutput("pitch", aim == null ? 0f : aim.host().controlPitch());
-        }
-    }
+    // Get Control Rotation — where the view is aimed, the frame everything else is measured in — is the controller's
+    // (doc 47): ControllerComponent's script function, reached from any graph, as Unreal's is on AController
 
     // Get View Perspective is the machine's: ActionSource's script function (doc 47) — no target pin, since the
     // perspective is not a property of a body, and so it reads correctly from a Tick handler too

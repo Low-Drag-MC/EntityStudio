@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.core.movement.settings;
 import com.lowdragmc.entitystudio.core.movement.MovementSettings;
 import com.lowdragmc.entitystudio.core.movement.MovementSettingsType;
 import com.lowdragmc.entitystudio.core.movement.MovementSettingsTypes;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
@@ -36,6 +38,7 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  * body's shape rather than to movement — {@code BodyShapes} resolves a shape per stance, and a
  * second copy of the number here could disagree with the collider actually in use.
  */
+@ScriptClass(category = "es.movement.settings.stance")
 public class StanceSettings implements MovementSettings {
 
     public static final MovementSettingsType<StanceSettings> TYPE =
@@ -45,11 +48,13 @@ public class StanceSettings implements MovementSettings {
     @Configurable(name = "es.movement.sprint_multiplier",
             tips = "es.movement.sprint_multiplier.tips")
     @ConfigNumber(range = {0, 10}, wheel = 0.05)
+    @ScriptProperty
     public float sprintMultiplier = 1.3f;
 
     /** Multiplier applied while crouching. Vanilla is 0.3. */
     @Configurable(name = "es.movement.sneak_multiplier", tips = "es.movement.sneak_multiplier.tips")
     @ConfigNumber(range = {0, 2}, wheel = 0.05)
+    @ScriptProperty
     public float crouchMultiplier = 0.3f;
 
     /**
@@ -61,6 +66,7 @@ public class StanceSettings implements MovementSettings {
      */
     @Configurable(name = "es.movement.prone_multiplier", tips = "es.movement.prone_multiplier.tip")
     @ConfigNumber(range = {0, 2}, wheel = 0.05)
+    @ScriptProperty
     public float proneMultiplier = 0.15f;
 
     @Override

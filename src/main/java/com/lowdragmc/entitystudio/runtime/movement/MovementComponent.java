@@ -42,6 +42,10 @@ import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.entitystudio.core.script.ScriptSide;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
@@ -99,7 +103,12 @@ import org.joml.Vector3fc;
  *
  * <p>Runs on the <b>tick</b>, never the frame. Movement has to be deterministic and replayable, and
  * an entity that is off screen has to keep moving.
+ *
+ * <p>Its script functions (doc 47) are {@code UMoverComponent}'s Blueprint ones, aimed at a body the way every
+ * movement node aims — the mover driving the entity wired in, else the one the hit being answered struck, else the
+ * script's own body.
  */
+@ScriptClass(category = "es_movement")
 public abstract class MovementComponent extends ESComponent
         implements MovementView, MoveIntent.MoveTarget {
 
@@ -1053,6 +1062,33 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /**
+     * How fast the body is moving, blocks per second, world space — Unreal's {@code GetVelocity}. The movement's own
+     * number, the one its modes and blueprints go by — not the entity's motion per tick, which for a driven body is
+     * what is left of what the mover wrote.
+     */
+    @ScriptCallable(pure = true)
+    public Vector3f getVelocity() {
+        return velocity(new Vector3f());
+    }
+
+    /**
+     * Which way, and how hard, the body was last asked to move — Unreal's {@code GetMovementIntent}: world space, and
+     * never longer than 1, so half a stick is half.
+     */
+    @ScriptCallable(pure = true)
+    public Vector3f getMovementIntent() {
+        return requestedMove(new Vector3f());
+    }
+
+    /** The movement mode the body is in — Unreal's {@code GetMovementModeName}; empty before it has one. */
+    @ScriptCallable(pure = true)
+    @ScriptPin(kind = "movement_mode")
+    public String getMovementModeName() {
+        String mode = modeId();
+        return mode == null ? "" : mode;
+    }
+
+    /**
      * See {@link MovementView#requestedMove}. The push the last simulated tick was given —
      * {@code MoveInput.intent}, already in world space.
      *
@@ -1142,6 +1178,21 @@ public abstract class MovementComponent extends ESComponent
             markStateDirty();
         }
         return cleared;
+    }
+
+    /**
+     * Ends every push the body is under — every layered move, a montage's own travel included: a parry that cancels
+     * a knock-up, a cleanse, a landing that cuts a dash short. A cancel that spared some kinds would not be one; to
+     * end only some, tag them and Cancel Features With Tag. The server's call, since what it ends is in the state
+     * the server sends. Not in Unreal, where tagging is the only way.
+     *
+     * @return how many were ended
+     */
+    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
+    public int cancelMovementEffects() {
+        int ended = state.layered.size();
+        clearLayeredMoves();
+        return ended;
     }
 
     /**
@@ -1474,31 +1525,40 @@ public abstract class MovementComponent extends ESComponent
      * {@code SetGravityOverride} ({@code MoverComponent.h:432-435}). Up follows gravity unless it is
      * overridden too.
      *
-     * <p>Through an instant effect ({@code SetGravityEffect}), so it takes hold on this copy's next
-     * frame — Unreal's takes hold at once because its gravity is not simulation state, and ours is
-     * (see {@code GravityOverrides}). On this copy only, as every instant effect is: a server that
-     * turns a body a client is predicting reaches that client as a correction, and
-     * {@link #scheduleInstantEffectAsAuthority scheduling} the same effect as the authority instead
-     * is what spares it one.
+     * <p>It takes hold on this copy's next tick — Unreal's at once, because its gravity is not simulation state and
+     * ours is (see {@code GravityOverrides}) — and on this copy only: a body another machine simulates refuses it.
      *
-     * @return false for a proxy, which does not simulate
+     * @param overrideGravity     true to use Gravity Acceleration, false to go back to the world's
+     * @param gravityAcceleration blocks per second squared, the way the body falls
+     * @return false for a copy that does not simulate its own movement
+     * @implNote Through an instant effect ({@code SetGravityEffect}). A server that turns a body a client is
+     * predicting reaches that client as a correction; {@link #scheduleInstantEffectAsAuthority scheduling} the same
+     * effect as the authority instead is what spares it one.
      */
-    public boolean setGravityOverride(boolean override, org.joml.Vector3fc gravity) {
+    @ScriptCallable
+    public boolean setGravityOverride(boolean overrideGravity,
+                                      @ScriptPin(defaultValue = "0, 0, 0") Vector3fc gravityAcceleration) {
         var effect = com.lowdragmc.entitystudio.core.movement.instant.SetGravityEffect.cleared();
-        effect.override = override;
-        effect.gravity.set(gravity);
+        effect.override = overrideGravity;
+        effect.gravity.set(gravityAcceleration);
         return queueInstantEffect(effect);
     }
 
     /**
      * <b>Overrides which way is up for this body</b>, or goes back to the up gravity implies —
      * Unreal's {@code SetUpDirectionOverride} ({@code MoverComponent.h:438-441}), the same way as
-     * {@link #setGravityOverride}.
+     * Set Gravity Override: on this copy, from its next tick.
+     *
+     * @param overrideUpDirection true to use Up Direction, false to go back to the up gravity implies
+     * @param upDirection         which way is up; its length does not matter
+     * @return false for a copy that does not simulate its own movement
      */
-    public boolean setUpDirectionOverride(boolean override, org.joml.Vector3fc up) {
+    @ScriptCallable
+    public boolean setUpDirectionOverride(boolean overrideUpDirection,
+                                          @ScriptPin(defaultValue = "0, 1, 0") Vector3fc upDirection) {
         var effect = com.lowdragmc.entitystudio.core.movement.instant.SetUpDirectionEffect.cleared();
-        effect.override = override;
-        effect.up.set(up);
+        effect.override = overrideUpDirection;
+        effect.up.set(upDirection);
         return queueInstantEffect(effect);
     }
 
@@ -1510,9 +1570,27 @@ public abstract class MovementComponent extends ESComponent
         return state.gravity.gravityAcceleration(env.gravity, dest);
     }
 
+    /**
+     * What this body falls under, blocks per second squared — Unreal's {@code GetGravityAcceleration}: the override,
+     * zero included, or the world's pull straight down. With exec pins, as Unreal's is ({@code BlueprintPure = false}).
+     */
+    @ScriptCallable
+    public Vector3f getGravityAcceleration() {
+        return gravityAcceleration(new Vector3f());
+    }
+
     /** <b>Which way is up for this body</b> — Unreal's {@code GetUpDirection}. Never zero. */
     public Vector3f upDirection(Vector3f dest) {
         return state.gravity.upDirection(dest);
+    }
+
+    /**
+     * Which way is up for this body — Unreal's {@code GetUpDirection}; one block long, never zero. With exec pins,
+     * as Unreal's is ({@code BlueprintPure = false}).
+     */
+    @ScriptCallable
+    public Vector3f getUpDirection() {
+        return upDirection(new Vector3f());
     }
 
     /**
@@ -1566,9 +1644,17 @@ public abstract class MovementComponent extends ESComponent
         return handle;
     }
 
-    /** Ends the modifier with this handle — Unreal's {@code CancelModifierFromHandle}. */
-    public boolean cancelModifier(int handle) {
-        boolean cancelled = state.modifiers.cancel(handle);
+    /**
+     * Ends the modifier with this handle — Unreal's {@code CancelModifierFromHandle}. The server's call, as queueing
+     * one is: it decides who is slowed, and a client's own cancel would be undone by the next correction.
+     *
+     * @param modifierHandle what Queue Movement Modifier handed back — on this side: a handle is the machine's that
+     *                       made it
+     * @return whether one was running or queued; false when it had already ended, which is no mistake
+     */
+    @ScriptCallable(name = "cancelModifierFromHandle", side = ScriptSide.AUTHORITY_ONLY)
+    public boolean cancelModifier(int modifierHandle) {
+        boolean cancelled = state.modifiers.cancel(modifierHandle);
         if (cancelled) {
             markStateDirty();
         }
@@ -1579,9 +1665,12 @@ public abstract class MovementComponent extends ESComponent
      * Whether the modifier with this handle is running or waiting to — Unreal's
      * {@code IsModifierActiveOrQueued}. False once it has ended or been cancelled, which is how a
      * caller holding a handle learns its slow wore off.
+     *
+     * @param modifierHandle what Queue Movement Modifier handed back
      */
-    public boolean isModifierActiveOrQueued(int handle) {
-        return state.modifiers.find(handle) != null;
+    @ScriptCallable(pure = true)
+    public boolean isModifierActiveOrQueued(int modifierHandle) {
+        return state.modifiers.find(modifierHandle) != null;
     }
 
     /**
@@ -4289,6 +4378,7 @@ public abstract class MovementComponent extends ESComponent
      * modifiers and layered moves and its stance give it (see {@link StateTags}), and the ones added
      * from outside. A new container, the caller's to keep.
      */
+    @ScriptCallable(pure = true)
     public GameplayTagContainer getGameplayTags() {
         modes();
         GameplayTagContainer tags = new GameplayTagContainer();
@@ -4298,11 +4388,14 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /**
-     * Whether the body holds {@code tag} — Unreal's {@code HasGameplayTag}; {@code exact} wants that
-     * very tag rather than it or a child of it. What "is it in the air" is asked with.
+     * Whether the body holds a tag — Unreal's {@code HasGameplayTag}. What "is it in the air" is asked with.
+     *
+     * @param tagToFind  the tag
+     * @param exactMatch that very tag, rather than it or a tag under it
      */
-    public boolean hasGameplayTag(GameplayTag tag, boolean exact) {
-        return hasGameplayTagInState(state, tag, exact);
+    @ScriptCallable(pure = true, keywords = "has tag")
+    public boolean hasGameplayTag(GameplayTag tagToFind, boolean exactMatch) {
+        return hasGameplayTagInState(state, tagToFind, exactMatch);
     }
 
     /**
@@ -4316,70 +4409,95 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /**
-     * <b>Adds a tag from outside the simulation</b> — Unreal's {@code AddGameplayTag}: a loose tag,
-     * held until {@link #removeGameplayTag} takes it off, which every question above counts.
+     * <b>Gives the body a tag from outside the simulation</b> — Unreal's {@code AddGameplayTag}: a loose tag, held
+     * until Remove Gameplay Tag takes it off, which every question about the body's tags counts.
      *
-     * <p>⚠️⚠️ Unreal's, down to what it does not do: <b>local to this copy</b> — not replicated, not
-     * rolled back, not saved, not counted (added twice, it goes on one removal). So what the
-     * simulation reads is kept away from it: {@link MoverTags#DISABLE_LANDING} counts only from the
-     * state, as ChaosMover's does. Two readers do see it, both as in Unreal — the jump
-     * ({@code canActorJump}, before the tick) and root motion's vertical — so one added on a
-     * predicted body is a disagreement the server corrects unless every simulating copy adds it, and
-     * a replay re-runs the past with the tags as they are now.
+     * <p>Unreal's, down to what it does not do: this copy's alone — not sent to anyone, not rolled back, not saved,
+     * not counted (added twice, it goes on one removal). So the landing does not read it: to stop one, queue a
+     * modifier carrying {@code mover.disable_landing}. Two things do read it, as in Unreal — the jump and root
+     * motion's vertical — so on a body a player predicts, add those on both copies.
+     *
+     * @param tagToAdd the tag
+     * @implNote What the simulation reads is kept away from it: {@link MoverTags#DISABLE_LANDING} counts only from
+     * the state, as ChaosMover's does. The jump reads it in {@code canActorJump}, before the tick; one added on a
+     * predicted body is a disagreement the server corrects unless every simulating copy adds it, and a replay re-runs
+     * the past with the tags as they are now.
      */
-    public void addGameplayTag(GameplayTag tag) {
-        if (tag == null || tag.isNone() || externalTags.hasTagExact(tag)) {
+    @ScriptCallable(keywords = "add tag")
+    public void addGameplayTag(GameplayTag tagToAdd) {
+        if (tagToAdd == null || tagToAdd.isNone() || externalTags.hasTagExact(tagToAdd)) {
             return;
         }
-        externalTags.add(tag);
+        externalTags.add(tagToAdd);
         // Unreal skips the announcement when the simulation already gives the body the tag
         // (MoverComponent.cpp:752): as far as a listener can tell, nothing changed
-        if (!dispatchedTags.hasTagExact(tag)) {
-            announceTag(tag, true, externalEvent(), true);
+        if (!dispatchedTags.hasTagExact(tagToAdd)) {
+            announceTag(tagToAdd, true, externalEvent(), true);
         }
     }
 
-    public void addGameplayTags(GameplayTagContainer tags) {
+    /**
+     * Add Gameplay Tag for each of a set — Unreal's {@code AddGameplayTags}.
+     *
+     * @param tagsToAdd the tags
+     */
+    @ScriptCallable(keywords = "add tags")
+    public void addGameplayTags(GameplayTagContainer tagsToAdd) {
         // a copy, as removal takes one: a listener told of the first may change the set handed in
-        for (GameplayTag tag : List.copyOf(tags.explicit())) {
+        for (GameplayTag tag : List.copyOf(tagsToAdd.explicit())) {
             addGameplayTag(tag);
         }
     }
 
-    /** Takes off a tag {@link #addGameplayTag} put on — Unreal's {@code RemoveGameplayTag}. */
-    public void removeGameplayTag(GameplayTag tag) {
-        if (tag == null || !externalTags.remove(tag)) {
+    /**
+     * Takes off a tag Add Gameplay Tag put on — Unreal's {@code RemoveGameplayTag}. Not one the body's mode, stance,
+     * modifiers or moves give it: those are the simulation's.
+     *
+     * @param tagToRemove the tag
+     */
+    @ScriptCallable(keywords = "remove tag")
+    public void removeGameplayTag(GameplayTag tagToRemove) {
+        if (tagToRemove == null || !externalTags.remove(tagToRemove)) {
             return;
         }
-        if (!dispatchedTags.hasTagExact(tag)) {
-            announceTag(tag, false, externalEvent(), true);
+        if (!dispatchedTags.hasTagExact(tagToRemove)) {
+            announceTag(tagToRemove, false, externalEvent(), true);
         }
     }
 
-    public void removeGameplayTags(GameplayTagContainer tags) {
-        for (GameplayTag tag : List.copyOf(tags.explicit())) {
+    /**
+     * Remove Gameplay Tag for each of a set — Unreal's {@code RemoveGameplayTags}.
+     *
+     * @param tagsToRemove the tags
+     */
+    @ScriptCallable(keywords = "remove tags")
+    public void removeGameplayTags(GameplayTagContainer tagsToRemove) {
+        for (GameplayTag tag : List.copyOf(tagsToRemove.explicit())) {
             removeGameplayTag(tag);
         }
     }
 
     /**
-     * <b>Ends every layered move and modifier carrying {@code tag}</b> — Unreal's
-     * {@code CancelFeaturesWithTag}: a queued or scheduled one never starts, a running one ends the
-     * way any end does (its {@code onEnd}, a move's finish velocity). Never the mode.
+     * <b>Ends every layered move and modifier carrying a tag</b> — Unreal's {@code CancelFeaturesWithTag}, and what
+     * a cleanse is: the thing that removes a debuff is usually not the thing that applied it, and every slow that
+     * wants to be clearable says so by being tagged. A queued one never starts, a running one ends the way any end
+     * does. Never the mode.
      *
-     * <p>Local, as queueing is: the copy it is called on, as Unreal's. So on a predicted body it
-     * holds only if both copies do it — a script that runs on both does. ⚠️ Refused on a proxy: its
-     * state is the server's, and what it cancelled would come back with the next state that arrives.
+     * <p>On the copy it runs on, as Unreal's: on a body a player predicts it holds when both copies do it — a script
+     * that runs on both does — and a copy that does not simulate its own movement refuses.
      *
-     * @return whether anything carried it
+     * @param tagToCancel       the tag
+     * @param requireExactMatch that very tag, rather than it or a tag under it
+     * @return whether anything carried it — ours; Unreal's hands back nothing
      */
-    public boolean cancelFeaturesWithTag(GameplayTag tag, boolean exact) {
-        if (role == MovementRole.SIMULATED || tag == null || tag.isNone()) {
+    @ScriptCallable
+    public boolean cancelFeaturesWithTag(GameplayTag tagToCancel, boolean requireExactMatch) {
+        if (role == MovementRole.SIMULATED || tagToCancel == null || tagToCancel.isNone()) {
             return false;
         }
-        boolean any = state.modifiers.cancelByTag(tag, exact);
-        any |= state.layered.cancelByTag(tag, exact);
-        any |= scheduled.cancelMovesWithTag(tag, exact);
+        boolean any = state.modifiers.cancelByTag(tagToCancel, requireExactMatch);
+        any |= state.layered.cancelByTag(tagToCancel, requireExactMatch);
+        any |= scheduled.cancelMovesWithTag(tagToCancel, requireExactMatch);
         if (any) {
             markStateDirty();
         }
@@ -4387,14 +4505,18 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /**
-     * Whether a layered move or modifier, <b>running, queued or scheduled</b>, carries {@code tag} —
-     * Unreal's {@code HasFeaturesWithTag} as its header describes it. ⚠️ Its body looks at the queues
-     * alone ({@code MovementModeStateMachine.cpp:785-821}), so a feature already running is not
-     * found; this finds both.
+     * Whether a layered move or modifier, running, queued or scheduled, carries a tag — Unreal's
+     * {@code HasFeaturesWithTag} as its header describes it.
+     *
+     * @param tagToFind         the tag
+     * @param requireExactMatch that very tag, rather than it or a tag under it
+     * @implNote Unreal's body looks at the queues alone ({@code MovementModeStateMachine.cpp:785-821}), so a feature
+     * already running is not found there; this finds both.
      */
-    public boolean hasFeaturesWithTag(GameplayTag tag, boolean exact) {
-        return state.modifiers.hasTag(tag, exact) || state.layered.hasTag(tag, exact)
-                || scheduled.hasMoveWithTag(tag, exact);
+    @ScriptCallable(pure = true)
+    public boolean hasFeaturesWithTag(GameplayTag tagToFind, boolean requireExactMatch) {
+        return state.modifiers.hasTag(tagToFind, requireExactMatch) || state.layered.hasTag(tagToFind, requireExactMatch)
+                || scheduled.hasMoveWithTag(tagToFind, requireExactMatch);
     }
 
     /**

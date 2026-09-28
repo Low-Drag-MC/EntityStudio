@@ -8,7 +8,6 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
-import com.lowdragmc.entitystudio.runtime.script.EsMoverTagNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsMovementNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
@@ -16,6 +15,10 @@ import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ModifierKinds;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
+import com.lowdragmc.entitystudio.runtime.script.member.Member;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberFunction;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -92,12 +95,12 @@ public final class MovementModifierNodesGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>The three nodes are in the list the menu is built from.</b>
+     * ⭐⭐⭐ <b>The node and the three functions are in the menu a script graph offers.</b>
      *
      * <p>The assertion this project learned to write the expensive way: {@code Is Finished} compiled,
      * was documented, had a passing test — and no author could place it, because its
      * {@code graphTypes} named a graph the editor does not use. Behaviour and reachability are two
-     * different properties and only the registry answers the second.
+     * different properties and only the menu's list answers the second.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -106,10 +109,60 @@ public final class MovementModifierNodesGameTest {
         assertTrue(helper, "Queue Movement Modifier is in the script graph's menu, got "
                         + placeable.size() + " node kinds",
                 placeable.contains(EsMovementNodes.QueueMovementModifier.class));
-        assertTrue(helper, "and Cancel Movement Modifier",
-                placeable.contains(EsMovementNodes.CancelMovementModifier.class));
-        assertTrue(helper, "and Cancel Features With Tag",
-                placeable.contains(EsMoverTagNodes.CancelFeaturesWithTag.class));
+        java.util.List<Member> offered = new java.util.ArrayList<>();
+        ScriptMembers.byCategory(EsScriptGraph.class).values().forEach(offered::addAll);
+        for (String name : java.util.List.of("cancelModifierFromHandle", "isModifierActiveOrQueued",
+                "cancelFeaturesWithTag")) {
+            MemberFunction function = ScriptMembers.of(MovementComponent.class).function(name);
+            assertTrue(helper, "and " + name, function != null && offered.contains(function));
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>What Queue Movement Modifier hands back ends it</b>: its handle wired into Cancel Modifier From Handle, and
+     * Is Modifier Active Or Queued asked before and after — the route a buff with an early end takes.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void theHandleAQueueHandsBackEndsIt(GameTestHelper helper) {
+        StudioEntity entity = body(helper);
+        MovementComponent mover = entity.movement();
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        NodeModel queue = GraphAuthoring.addNode(model, EsMovementNodes.QueueMovementModifier.class,
+                new Vector2f(300, 0));
+        GraphAuthoring.setOption(queue, EsMovementNodes.QueueMovementModifier.KIND_OPTION,
+                ScaledSpeedModifier.TYPE.id());
+        GraphAuthoring.setInputConstant(queue, "duration", -1f);
+        GraphAuthoring.wire(model, begin, "next", queue, "trigger");
+        NodeModel activeBefore = GraphAuthoring.addFunction(model, MovementComponent.class, "isModifierActiveOrQueued",
+                new Vector2f(500, 200));
+        GraphAuthoring.wire(model, queue, "handle", activeBefore, "modifierHandle");
+        NodeModel keepBefore = ESGameTestHelpers.setFrom(model, "before", activeBefore, MemberNodes.RESULT, 600, 0);
+        GraphAuthoring.wire(model, queue, "next", keepBefore, "trigger");
+        NodeModel cancel = GraphAuthoring.addFunction(model, MovementComponent.class, "cancelModifierFromHandle",
+                new Vector2f(800, 0));
+        GraphAuthoring.wire(model, queue, "handle", cancel, "modifierHandle");
+        GraphAuthoring.wire(model, keepBefore, "next", cancel, "trigger");
+        NodeModel keepCancelled = ESGameTestHelpers.setFrom(model, "cancelled", cancel, MemberNodes.RESULT, 1000, 0);
+        GraphAuthoring.wire(model, cancel, "next", keepCancelled, "trigger");
+        NodeModel activeAfter = GraphAuthoring.addFunction(model, MovementComponent.class, "isModifierActiveOrQueued",
+                new Vector2f(1100, 200));
+        GraphAuthoring.wire(model, queue, "handle", activeAfter, "modifierHandle");
+        GraphAuthoring.wire(model, keepCancelled, "next",
+                ESGameTestHelpers.setFrom(model, "after", activeAfter, MemberNodes.RESULT, 1200, 0), "trigger");
+        EsScriptRunner runner = EsScriptRunner.of(model.serializeNBT(Platform.getFrozenRegistry()));
+        runner.execute(ScriptContext.of(mover.owner(), null, 0.05f, null),
+                runner.graph().entriesOf(EsScriptNodes.BeginPlay.class));
+
+        assertEq(helper, "queued, its handle finds it", true, runner.variable("before"));
+        assertEq(helper, "the handle ended it", true, runner.variable("cancelled"));
+        assertEq(helper, "and then finds nothing", false, runner.variable("after"));
+        ESGameTestHelpers.tick(entity);
+        assertEq(helper, "it never started", 0, mover.state().modifiers.activeCount());
+        assertTrue(helper, "the script never gave up", !runner.hasFailed());
         helper.succeed();
     }
 
@@ -242,9 +295,9 @@ public final class MovementModifierNodesGameTest {
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class,
                 new Vector2f(0, 0));
-        NodeModel cancel = GraphAuthoring.addNode(model,
-                EsMoverTagNodes.CancelFeaturesWithTag.class, new Vector2f(300, 0));
-        GraphAuthoring.setInputConstant(cancel, "tag", "mud");
+        NodeModel cancel = GraphAuthoring.addFunction(model, MovementComponent.class, "cancelFeaturesWithTag",
+                new Vector2f(300, 0));
+        GraphAuthoring.setInputConstant(cancel, "tagToCancel", "mud");
         GraphAuthoring.wire(model, begin, "next", cancel, "trigger");
         run(entity, model.serializeNBT(Platform.getFrozenRegistry()));
 

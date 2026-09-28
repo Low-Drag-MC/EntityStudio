@@ -1,7 +1,13 @@
 package com.lowdragmc.entitystudio.runtime.script.member;
 
+import com.lowdragmc.entitystudio.core.movement.MovementSettings;
+import com.lowdragmc.entitystudio.core.movement.MovementSettingsType;
+import com.lowdragmc.entitystudio.core.movement.MovementSettingsTypes;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionLease;
+import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
+import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlayer;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
@@ -72,5 +78,22 @@ public final class BuiltInMemberTargets {
                 MemberTargets.fromRun(context -> context.extra(WarpEvents.RootMotionCall.class), false));
         MemberTargets.register(WarpEvents.ConditionCall.class,
                 MemberTargets.fromRun(context -> context.extra(WarpEvents.ConditionCall.class), false));
+        // what steers a body is found from the body — wired, else the one the hit this run answers struck, else the
+        // run's own — on every call, as the movement nodes aim: steering changes hands with what is mounted
+        MemberTargets.register(ControllerComponent.class, MemberTargets.drivingBody(
+                (body, owner) -> DrivenEntities.drivingController(body),
+                "add a Controller component to the prefab (Player Input brings one)"));
+        // the mover driving a body, the same way: a knock-up, a cleanse, a question about the air are all asked of
+        // "that body", and which mover drives it is its mounts' business
+        MemberTargets.register(MovementComponent.class, MemberTargets.drivingBody(
+                (body, owner) -> DrivenEntities.drivingMover(body),
+                "add a movement component to the prefab"));
+        // a mover's settings bundle of the member's own class — Unreal's FindSharedSettings_Mutable, and then its
+        // BlueprintReadWrite fields — found through the mover driving the body
+        MemberTargets.register(MovementSettings.class, MemberTargets.drivingBody((body, owner) -> {
+            MovementComponent mover = DrivenEntities.drivingMover(body);
+            MovementSettingsType<?> type = mover == null ? null : MovementSettingsTypes.byClass(owner);
+            return type == null ? null : mover.settings().get(type);
+        }, "its mover has no modes that use these settings"));
     }
 }

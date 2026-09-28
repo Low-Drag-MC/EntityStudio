@@ -7,8 +7,6 @@ import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
-import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.TemporaryMovers;
@@ -19,7 +17,6 @@ import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
 import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
 import com.lowdragmc.kilagraph.graph.core.InputPort;
 import com.lowdragmc.kilagraph.graph.core.OutputPort;
-import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
@@ -72,6 +69,15 @@ import java.util.Map;
  * {@code UMoverComponent::K2_QueueLayeredMove}: one node, given a move by reference, with the
  * parameters that move declares mirrored onto it as pins. A new kind of move is a new <b>asset</b>,
  * drawn in the editor, and nothing here changes.
+ *
+ * <h2>What is not here</h2>
+ *
+ * <p>The mover's own functions — its tags, velocity, mode, gravity, a modifier's end, its settings — are
+ * {@code MovementComponent}'s script functions (doc 47), aimed the way these nodes aim. What stays a node is what
+ * a function cannot be: a move or a modifier whose pins come from the asset or kind picked on it, a prediction
+ * with four results, and the instant effects — Teleport, Jump Impulse and Apply Velocity, Unreal's structs for
+ * {@code QueueInstantMovementEffect}, and Queue Next Mode, which rides the same channel — held here to the one rule
+ * a function has no run to apply ({@link #queueInstant}: not in answer to a hit this end does not decide).
  */
 public class EsMovementNodes {
 
@@ -90,44 +96,14 @@ public class EsMovementNodes {
      * there is no hit — <b>the script's own body</b>. The last is Unreal's {@code self} default and
      * it is what makes these nodes usable outside combat: a jump pad, a leap, a dash are all "push
      * me", and a node that could only ever push somebody else would need a Get Host Entity wired
-     * into it to say the obvious. {@code Apply Damage} resolves its attacker the same way round.
+     * into it to say the obvious. {@code Apply Damage} resolves its attacker the same way round. The
+     * last two are {@link ScriptTargets#bodyOf}, which the mover's and controller's script functions
+     * aim by too.
      */
     @Nullable
     static Entity victim(ExecContext ctx) {
-        return victim(ctx.getInput("target", Entity.class, null), EsScriptEnv.contextOf(ctx));
-    }
-
-    /** The same three answers for a pure node, which is handed the other kind of context. */
-    @Nullable
-    static Entity victim(EvalContext ctx) {
-        return victim(ctx.getInput("target", Entity.class, null), EsScriptEnv.contextOf(ctx));
-    }
-
-    @Nullable
-    private static Entity victim(@Nullable Entity wired, @Nullable ScriptContext context) {
-        if (wired != null) {
-            return wired;
-        }
-        if (context == null) {
-            return null;
-        }
-        Hit hit = context.extra(Hit.class);
-        if (hit != null && hit.target() != null) {
-            return hit.target();
-        }
-        return context.hostEntity();
-    }
-
-    /** {@link EsControllerNodes#controllerFor} on whoever {@link #victim} resolves to. */
-    @Nullable
-    static ControllerComponent controllerFor(ExecContext ctx, String node) {
-        return EsControllerNodes.controllerFor(victim(ctx), node);
-    }
-
-    /** The pure-node half of {@link #controllerFor(ExecContext, String)}. */
-    @Nullable
-    static ControllerComponent controllerFor(EvalContext ctx, String node) {
-        return EsControllerNodes.controllerFor(victim(ctx), node);
+        Entity wired = ctx.getInput("target", Entity.class, null);
+        return wired != null ? wired : ScriptTargets.bodyOf(EsScriptEnv.contextOf(ctx));
     }
 
     /**
@@ -375,48 +351,6 @@ public class EsMovementNodes {
 
 
     /**
-     * <b>Ends the pushes a body is under.</b> A parry that cancels a knock-up, a cleanse, a landing
-     * that cuts a dash short.
-     *
-     * <p>⚠️ Every layered move, including a montage's own root motion travel if one is running. That
-     * is the honest meaning of "stop being moved by anything but yourself"; a node that quietly
-     * spared some kinds would be a cancel that does not cancel.
-     */
-    @NodeAttribute(name = "es_cancel_movement_effects", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class CancelMovementEffects extends AnnotatedNode {
-
-        @ExecInputPort
-        public ExecutionFlow trigger;
-        @ExecOutputPort
-        public ExecutionFlow next;
-
-        /** Whose; unwired, the target of the hit this run is answering. */
-        @InputPort
-        public Entity target;
-
-        /** How many were ended. */
-        @OutputPort
-        public int ended;
-
-        @Override
-        public void execute(ExecContext ctx) {
-            Entity entity = victim(ctx);
-            int ended = 0;
-            if (entity != null && !entity.level().isClientSide()) {
-                // the driving mover only: a body with none has nothing to cancel, and lending it one
-                // in order to cancel nothing would be the opposite of what this node is for
-                MovementComponent mover = DrivenEntities.drivingMover(entity);
-                if (mover != null) {
-                    ended = mover.state().layered.size();
-                    mover.clearLayeredMoves();
-                }
-            }
-            ctx.setOutput("ended", ended);
-            ctx.flow("next");
-        }
-    }
-
-    /**
      * <b>Where a body is heading, if nothing changes</b> — Unreal's
      * {@code UMoverComponent::GetPredictedTrajectory}.
      *
@@ -644,44 +578,6 @@ public class EsMovementNodes {
                 started = queueModifier(unlessClientRun(ctx, victim(ctx)), modifier, "Queue Movement Modifier");
             }
             ctx.setOutput("handle", started);
-            ctx.flow("next");
-        }
-    }
-
-    /**
-     * <b>Ends one modifier by its handle</b> — Unreal's {@code CancelModifierFromHandle}.
-     *
-     * <p>⚠️ A handle is <b>local to the machine that minted it</b>, so the one to cancel with is the
-     * one {@link QueueMovementModifier} handed back on this side. Storing it in a script variable is
-     * what a buff with an early end does.
-     */
-    @NodeAttribute(name = "es_cancel_movement_modifier", group = GROUP,
-            graphTypes = EsScriptGraph.class)
-    public static class CancelMovementModifier extends AnnotatedNode {
-
-        @ExecInputPort
-        public ExecutionFlow trigger;
-        @ExecOutputPort
-        public ExecutionFlow next;
-
-        /** Whose; unwired, the target of the hit this run is answering. */
-        @InputPort
-        public Entity target;
-
-        /** What Queue Movement Modifier handed back. */
-        @InputPort
-        public int handle;
-
-        /** False when it had already expired or was cancelled — not an error. */
-        @OutputPort
-        public boolean cancelled;
-
-        @Override
-        public void execute(ExecContext ctx) {
-            MovementComponent mover = modifiableMover(unlessClientRun(ctx, victim(ctx)), "Cancel Movement Modifier");
-            ctx.setOutput("cancelled", mover != null
-                    && mover.cancelModifier(ctx.getInput("handle", Integer.class,
-                    MovementModifier.NO_HANDLE)));
             ctx.flow("next");
         }
     }
@@ -924,254 +820,6 @@ public class EsMovementNodes {
                 done = queueInstant(ctx, victim(ctx), effect, "Queue Next Mode");
             }
             ctx.setOutput("queued", done);
-            ctx.flow("next");
-        }
-    }
-
-    /**
-     * <b>How fast a body is actually moving</b>, in blocks per second, as the mover sees it.
-     *
-     * <p>Different from {@code Entity.getDeltaMovement}, which is per <i>tick</i> and which for a
-     * driven body is the leftovers of what the mover wrote. This is the simulation's own number, the
-     * one the modes and the blueprints blend on.
-     */
-    @NodeAttribute(name = "es_get_movement_velocity", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class GetMovementVelocity extends AnnotatedNode {
-
-        /** Whose; unwired, the target of the hit this run is answering. */
-        @InputPort
-        public Entity target;
-
-        @OutputPort
-        public Vector3f velocity = new Vector3f();
-        @OutputPort
-        public float speed;
-        /** Which movement mode it is in — empty when nothing is driving it. */
-        @OutputPort
-        public String mode = "";
-
-        @Override
-        public void evaluate(EvalContext ctx) {
-            Entity entity = ctx.getInput("target", Entity.class, null);
-            MovementComponent mover = entity == null ? null : DrivenEntities.drivingMover(entity);
-            Vector3f out = new Vector3f();
-            String mode = "";
-            if (mover != null) {
-                out.set(mover.state().velocity);
-                mode = mover.state().modeId;
-            }
-            ctx.setOutput("velocity", out);
-            ctx.setOutput("speed", out.length());
-            ctx.setOutput("mode", mode);
-        }
-    }
-
-    /**
-     * <b>Takes the controls away, or gives them back</b> — Unreal's
-     * {@code AController::SetIgnoreMoveInput} and {@code SetIgnoreLookInput}, which is where a
-     * cutscene, a stun or a scripted sequence locks a player out.
-     *
-     * <h2>⭐⭐⭐ They stack, and that is the feature</h2>
-     *
-     * <p>Unreal's own sentence: <i>consecutive calls stack up and require the same amount of calls
-     * to undo</i>. Two things can want the controls at once — a cutscene running while an ability
-     * the player fired a moment earlier finishes — and with a counter the cutscene's lock survives
-     * the ability's release. A script that locks on the way in and unlocks on the way out composes
-     * with every other script that does the same.
-     *
-     * <p>⚠️⚠️ <b>Which means a graph that locks and never unlocks leaves a player unable to move</b>,
-     * and no amount of unlocking by anything else will free them. That is the price of composing;
-     * {@code Release All Input Locks} is the way out, and {@code /es lock reset} is the way out
-     * when a graph has already shipped.
-     *
-     * <h2>⚠️ Two different questions</h2>
-     *
-     * <p><b>Look</b> is the camera: the mouse stops turning the view. <b>Move</b> is the walk, and
-     * only the walk — a body that may not walk may still jump, still be aimed by a script and still
-     * carry whatever its intent blocks hold. Unreal separates them the same way and gates them in
-     * two different places ({@code AddYawInput} and {@code APawn::AddMovementInput}).
-     *
-     * <p>⚠️⚠️⚠️ Neither is <b>"the body may not turn during this attack"</b>. That is the montage's
-     * own doing and it is already the default — a root motion montage claims the body's facing for
-     * as long as it plays, because its animation's turn is what the body turns by. The switch is
-     * the other way round ({@link SetAllowTurnDuringRootMotion}), and locking the look here during
-     * an attack would additionally freeze the <i>camera</i>, which is a different and much more
-     * noticeable thing.
-     */
-    @NodeAttribute(name = "es_set_input_lock", group = EsControllerNodes.GROUP,
-            graphTypes = EsScriptGraph.class)
-    public static class SetInputLock extends AnnotatedNode {
-
-        @ExecInputPort
-        public ExecutionFlow trigger;
-        @ExecOutputPort
-        public ExecutionFlow next;
-
-        /** Whose; unwired, the target of the hit this run is answering. */
-        @InputPort
-        public Entity target;
-
-        /** Take a lock on the camera, or give one back. */
-        @InputPort
-        public boolean look;
-
-        /** Take a lock on walking, or give one back. */
-        @InputPort
-        public boolean move;
-
-        /** On to take the locks, off to release one of each. */
-        @InputPort
-        public boolean locked = true;
-
-        /** Whether anything is holding the camera now. */
-        @OutputPort
-        public boolean lookLocked;
-
-        /** Whether anything is holding the walk now. */
-        @OutputPort
-        public boolean moveLocked;
-
-        /**
-         * ⚠️⚠️⚠️ <b>Which side a lock lands on is decided by whether a player owns the body.</b> A
-         * player's request is produced on their own machine, so a lock set anywhere else gates a
-         * path nothing walks; an AI's is produced wherever the AI runs, so a client call for one
-         * would go down a connection that does not exist. Unreal draws the line in the same place,
-         * by putting {@code ClientIgnoreMoveInput} on {@code APlayerController} and
-         * {@code SetIgnoreMoveInput} on {@code AController}.
-         *
-         * <p>⚠️ No client-side gate, unlike {@code queueInstant}: an instant effect has to ride a
-         * channel that replays or the two ends disagree, and a lock is not simulation state at all.
-         */
-        @Override
-        public void execute(ExecContext ctx) {
-            Entity target = victim(ctx);
-            ControllerComponent controller =
-                    EsControllerNodes.controllerFor(target, "Set Input Lock");
-            if (controller != null) {
-                boolean on = ctx.getInput("locked", Boolean.class, true);
-                boolean owned = ESEntityRuntime.owningPlayer(target) != null;
-                if (ctx.getInput("look", Boolean.class, false)) {
-                    if (owned) {
-                        controller.clientIgnoreLookInput(on);
-                    } else {
-                        controller.setIgnoreLookInput(on);
-                    }
-                }
-                if (ctx.getInput("move", Boolean.class, false)) {
-                    if (owned) {
-                        controller.clientIgnoreMoveInput(on);
-                    } else {
-                        controller.setIgnoreMoveInput(on);
-                    }
-                }
-            }
-            ctx.setOutput("lookLocked", controller != null && controller.isLookInputIgnored());
-            ctx.setOutput("moveLocked", controller != null && controller.isMoveInputIgnored());
-            ctx.flow("next");
-        }
-    }
-
-    /**
-     * <b>Releases every input lock at once</b> — Unreal's {@code ResetIgnoreInputFlags}, and the
-     * way out of a lock that was taken more times than it was given back.
-     *
-     * <p>⚠️ It releases locks <b>somebody else took</b> as well, which is why it is a separate node
-     * rather than a mode of the one above: a script that unlocks by resetting would silently free a
-     * player another script had deliberately frozen. Reach for it at the end of a sequence that
-     * owns the whole screen, not in the middle of one that shares it.
-     */
-    @NodeAttribute(name = "es_release_input_locks", group = EsControllerNodes.GROUP,
-            graphTypes = EsScriptGraph.class)
-    public static class ReleaseInputLocks extends AnnotatedNode {
-
-        @ExecInputPort
-        public ExecutionFlow trigger;
-        @ExecOutputPort
-        public ExecutionFlow next;
-
-        /** Whose; unwired, the target of the hit this run is answering. */
-        @InputPort
-        public Entity target;
-
-        @Override
-        public void execute(ExecContext ctx) {
-            Entity target = victim(ctx);
-            ControllerComponent controller =
-                    EsControllerNodes.controllerFor(target, "Release Input Locks");
-            if (controller != null) {
-                if (ESEntityRuntime.owningPlayer(target) != null) {
-                    controller.clientResetIgnoreInputFlags();
-                } else {
-                    controller.resetIgnoreInputFlags();
-                }
-            }
-            ctx.flow("next");
-        }
-    }
-
-    /**
-     * <b>Whether this body may keep being turned while an animation carries it</b> — Unreal's
-     * {@code bAllowPhysicsRotationDuringAnimRootMotion}, which is {@code BlueprintReadWrite} there
-     * and is set from a graph exactly like this.
-     *
-     * <h2>⭐ How you make one montage steerable and not another</h2>
-     *
-     * <p>There is no per-montage switch, in Unreal either — {@code PlayMoverMontage} takes a play
-     * rate, a starting position and a section, and nothing about rotation. The way it is expressed
-     * is around the play:
-     *
-     * <pre>{@code
-     * On Attack       -> Set Allow Turn During Root Motion (true)  -> Play Montage
-     * On Montage End  -> Set Allow Turn During Root Motion (false)
-     * }</pre>
-     *
-     * <p>⚠️⚠️ <b>Put the release on the end event, not after the Play node.</b> A montage can be
-     * interrupted — by another montage, by a hit reaction, by the prefab going away — and a graph
-     * that turns it off on the line below Play turns it off immediately, while a graph that never
-     * turns it off leaves the body steerable through every attack afterwards. The montage's own end
-     * callback is the only thing that fires in all of those cases.
-     *
-     * <h2>⚠️⚠️⚠️ Which side this runs on is not a detail</h2>
-     *
-     * <p>The setting is <b>authored data, not simulation state</b>: it is not replicated and it is
-     * not rolled back, because both ends load it from the same prefab. Flipping it somewhere that
-     * runs on one end only — an input handler, which runs on the machine with the keyboard — makes
-     * the two ends simulate different turns from the same keys, and the symptom is a character
-     * yanked backwards under load, pointing at the network.
-     *
-     * <p>Safe places are the ones that happen on both ends: a montage's begin and end events, an
-     * rpc's handler, {@code Tick}, {@code Begin Play}. That is the same contract every other writer
-     * of simulation-visible state here is held to.
-     */
-    @NodeAttribute(name = "es_set_allow_turn_during_root_motion", group = GROUP,
-            graphTypes = EsScriptGraph.class)
-    public static class SetAllowTurnDuringRootMotion extends AnnotatedNode {
-
-        @ExecInputPort
-        public ExecutionFlow trigger;
-        @ExecOutputPort
-        public ExecutionFlow next;
-
-        /** Whose; unwired, the target of the hit this run is answering. */
-        @InputPort
-        public Entity target;
-
-        /** On lets the camera keep steering the body; off gives the clip the facing outright. */
-        @InputPort
-        public boolean allow;
-
-        @Override
-        public void execute(ExecContext ctx) {
-            Entity entity = victim(ctx);
-            MovementComponent mover = entity == null ? null : DrivenEntities.drivingMover(entity);
-            if (mover != null && mover.settings().characterMovement() != null) {
-                mover.settings().characterMovement().allowTurnDuringRootMotion =
-                        ctx.getInput("allow", Boolean.class, false);
-            } else if (entity != null) {
-                WarnOnce.warn("movement-node-nomover:Set Allow Turn During Root Motion",
-                        "[es] Set Allow Turn During Root Motion was aimed at a body with no mover "
-                                + "driving it, so there is no turning to allow.");
-            }
             ctx.flow("next");
         }
     }

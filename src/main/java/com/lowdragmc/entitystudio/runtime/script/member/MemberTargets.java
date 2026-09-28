@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
+import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
@@ -15,6 +16,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 
 /**
@@ -41,8 +43,9 @@ import java.util.function.Function;
  *
  * <p>A class that means something else registers its own ({@link #register}): a target the run supplies with
  * no pin at all ({@link #fromRun} — a tree's timers, Unreal's {@code WorldContext}), one that rides on another
- * type's pin ({@link #adapted} — a body is picked by its entity), one that is legitimately absent on a
- * server and says nothing when it is ({@link Rule#quiet}).
+ * type's pin ({@link #adapted} — a body is picked by its entity), what drives a body, found from it on every call
+ * ({@link #drivingBody} — its mover, its controller), one that is legitimately absent on a server and says nothing
+ * when it is ({@link Rule#quiet}).
  *
  * <p>⚠️ Asked on every call, so a rule answers out of the node's {@link TargetCache} where it can: the component
  * under an object is looked for once per change of that object's structure, not once per call.
@@ -513,6 +516,52 @@ public final class MemberTargets {
             @Override
             public Component describe(Class<?> owner, boolean each) {
                 return Component.translatable("es.node.member.target.searched", owner.getSimpleName());
+            }
+        };
+    }
+
+    /**
+     * What drives a body — the mover moving it, the controller steering it — found from the body: the entity wired in;
+     * unwired, the one the hit this run answers struck, else the run's own ({@code ScriptTargets.bodyOf}), as every
+     * movement node aims. Looked up on every call and never kept: which mover or controller drives a body changes
+     * with what is mounted on it, and a controller that stopped steering it must not keep being told what to do.
+     *
+     * @param find   the thing driving a body, or null for none; handed the member's class, which a family of classes
+     *               behind one rule tells apart by — a mover's settings bundles
+     * @param advice what to do about a body that has none, said once with the member's name
+     */
+    public static Rule drivingBody(BiFunction<Entity, Class<?>, Object> find, String advice) {
+        return new Rule() {
+            @Override
+            public TypeHandle pin(Class<?> owner) {
+                return KGTypeHandles.ENTITY;
+            }
+
+            @Override
+            @Nullable
+            public Object target(@Nullable Object wired, @Nullable ScriptContext context, Class<?> owner,
+                                 TargetCache cache) {
+                Entity body = wired instanceof Entity entity ? entity
+                        : wired == null ? ScriptTargets.bodyOf(context) : null;
+                Object found = body == null ? null : find.apply(body, owner);
+                return owner.isInstance(found) ? found : null;
+            }
+
+            @Override
+            public void warnNone(@Nullable Object wired, ScriptContext context, Class<?> owner, String what) {
+                Entity body = wired instanceof Entity entity ? entity : wired == null ? ScriptTargets.bodyOf(context) : null;
+                if (body == null) {
+                    Rule.super.warnNone(wired, context, owner, what);
+                    return;
+                }
+                String where = ScriptTargets.ownerName(context);
+                WarnOnce.warn("target-none:" + what + ":" + where, "{} on '{}' was aimed at a body with no {} driving it "
+                        + "— {}", what, where, owner.getSimpleName(), advice);
+            }
+
+            @Override
+            public Component describe(Class<?> owner, boolean each) {
+                return Component.translatable("es.node.member.target.driving", owner.getSimpleName());
             }
         };
     }

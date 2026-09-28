@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles;
+import com.lowdragmc.entitystudio.runtime.script.EsMovementTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles;
 import com.lowdragmc.kilagraph.graph.exec.EvalContext;
@@ -19,9 +20,13 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
+import org.joml.Quaternionfc;
 import org.joml.Vector2f;
+import org.joml.Vector2fc;
 import org.joml.Vector3f;
+import org.joml.Vector3fc;
 import org.joml.Vector4f;
+import org.joml.Vector4fc;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -76,6 +81,8 @@ public final class PinTypes {
         registerKind("component_type", (type, argument) -> named(type, EsScriptTypeHandles.COMPONENT_TYPE,
                 "a kind of component"));
         registerKind("event", (type, argument) -> named(type, EsScriptTypeHandles.EVENT, "a declared event"));
+        registerKind("movement_mode", (type, argument) -> named(type, EsMovementTypeHandles.MOVEMENT_MODE,
+                "a movement mode"));
 
         // ⚠️ onto the wire as each one's own text — write(), which its parse reads back — and not toString(): a
         // container's is "[a, b]" for a log, and parsed it loses its first and last tag
@@ -223,11 +230,12 @@ public final class PinTypes {
         if (type.isEnum()) {
             return new PinType(KGTypeHandles.handleFor(type), value -> enumOf(type, value), value -> value);
         }
-        if (isVector(type)) {
+        Class<?> vector = concreteVector(type);
+        if (vector != null) {
             // ⚠️ copied both ways, as Unreal passes a struct by value: a member handing out its live vector (a
             // transform's own position) must not put that very object on a wire, where the next node could change it
-            return new PinType(KGTypeHandles.handleFor(type), value -> vectorOf(type, value),
-                    value -> vectorOf(type, value));
+            return new PinType(KGTypeHandles.handleFor(vector), value -> vectorOf(vector, value),
+                    value -> vectorOf(vector, value));
         }
         TypeHandle handle = KGTypeHandles.handleFor(boxed);
         // a primitive with nothing to convert rides the graph's unboxed lanes both ways
@@ -238,7 +246,8 @@ public final class PinTypes {
 
     /**
      * A {@code String} that names one of a list — {@code "component_type"}: a component's type id, picked from the
-     * Add Component menu's list; {@code "event"}: a declared event's id. The pin is the list's own; empty names none.
+     * Add Component menu's list; {@code "event"}: a declared event's id; {@code "movement_mode"}: a mode's id, picked
+     * from the modes the movers have. The pin is the list's own; empty names none.
      */
     private static PinType named(Class<?> type, TypeHandle handle, String what) {
         if (type != String.class) {
@@ -383,7 +392,26 @@ public final class PinTypes {
     }
 
     private static boolean isVector(Class<?> type) {
-        return type == Vector2f.class || type == Vector3f.class || type == Vector4f.class || type == Quaternionf.class;
+        return concreteVector(type) != null;
+    }
+
+    /**
+     * The vector class a type's values are made as — itself, or for one of JOML's read-only views
+     * ({@code Vector3fc}), the vector it views: a Java API that takes a {@code Vector3fc} takes any vector, and is
+     * handed a fresh one. Null for anything that is not a vector.
+     */
+    @Nullable
+    private static Class<?> concreteVector(Class<?> type) {
+        if (type == Vector3f.class || type == Vector3fc.class) {
+            return Vector3f.class;
+        }
+        if (type == Vector2f.class || type == Vector2fc.class) {
+            return Vector2f.class;
+        }
+        if (type == Vector4f.class || type == Vector4fc.class) {
+            return Vector4f.class;
+        }
+        return type == Quaternionf.class || type == Quaternionfc.class ? Quaternionf.class : null;
     }
 
     /** {@code "1, 2, 3"} or {@code "(1,2,3)"} as four channels, the missing ones as a narrower vector's; null for anything else. */
@@ -449,8 +477,9 @@ public final class PinTypes {
     @Nullable
     static Object zero(Class<?> type) {
         if (!type.isPrimitive()) {
-            if (isVector(type)) {
-                return zeroVector(type);
+            Class<?> vector = concreteVector(type);
+            if (vector != null) {
+                return zeroVector(vector);
             }
             Supplier<?> made = MADE_ZEROS.get(type);
             return made != null ? made.get() : ZEROS.get(type);

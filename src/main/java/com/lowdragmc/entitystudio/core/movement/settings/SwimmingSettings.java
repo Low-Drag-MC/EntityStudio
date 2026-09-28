@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.core.movement.settings;
 import com.lowdragmc.entitystudio.core.movement.MovementSettings;
 import com.lowdragmc.entitystudio.core.movement.MovementSettingsType;
 import com.lowdragmc.entitystudio.core.movement.MovementSettingsTypes;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
@@ -27,6 +29,7 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  * swimming numbers in its Inspector or on disk. That is the one thing the collection buys that
  * Unreal's arrangement does not.
  */
+@ScriptClass(category = "es.movement.settings.swimming")
 public class SwimmingSettings implements MovementSettings {
 
     public static final MovementSettingsType<SwimmingSettings> TYPE =
@@ -36,17 +39,20 @@ public class SwimmingSettings implements MovementSettings {
     /** Horizontal speed under full intent, blocks/s. Vanilla's swim is around 2.2. */
     @Configurable(name = "es.movement.swim_speed", tips = "es.movement.swim_speed.tips")
     @ConfigNumber(range = {0, 20}, wheel = 0.1)
+    @ScriptProperty
     public float swimSpeed = 2.2f;
 
     /** Vertical speed while asking to rise or dive, blocks/s. */
     @Configurable(name = "es.movement.vertical_swim_speed",
             tips = "es.movement.vertical_swim_speed.tips")
     @ConfigNumber(range = {0, 20}, wheel = 0.1)
+    @ScriptProperty
     public float verticalSwimSpeed = 2.0f;
 
     /** Downward drift with nothing asked for, blocks/s. Zero floats, negative would rise. */
     @Configurable(name = "es.movement.sink_speed", tips = "es.movement.sink_speed.tips")
     @ConfigNumber(range = {0, 10}, wheel = 0.05)
+    @ScriptProperty
     public float sinkSpeed = 0.6f;
 
     /**
@@ -65,11 +71,13 @@ public class SwimmingSettings implements MovementSettings {
      */
     @Configurable(name = "es.movement.water_drag", tips = "es.movement.water_drag.tips")
     @ConfigNumber(range = {0, 40}, wheel = 0.5)
+    @ScriptProperty
     public float waterDrag = 4f;
 
     /** Everything above, multiplied by this while the fluid is lava rather than water. */
     @Configurable(name = "es.movement.lava_factor", tips = "es.movement.lava_factor.tips")
     @ConfigNumber(range = {0, 1}, wheel = 0.05)
+    @ScriptProperty
     public float lavaFactor = 0.35f;
 
     /**
@@ -82,6 +90,7 @@ public class SwimmingSettings implements MovementSettings {
      */
     @Configurable(name = "es.movement.swim_depth", tips = "es.movement.swim_depth.tips")
     @ConfigNumber(range = {0, 3}, wheel = 0.05)
+    @ScriptProperty
     public float startImmersionDepth = 0.6f;
 
     @Override

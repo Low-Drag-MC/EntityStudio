@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
+import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
@@ -7,6 +8,7 @@ import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
+import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -68,6 +70,25 @@ public final class ScriptTargets {
     public static final String PORT = "target";
 
     private ScriptTargets() {
+    }
+
+    /**
+     * <b>The body a movement or controller call aimed at nothing means</b>: the one the hit this run answers struck,
+     * else the run's own — so {@code On Take Hit → knock it up} moves what was hit, and a jump pad with no hit to
+     * answer pushes itself. Unreal's {@code self} default, and one step before it: a run answering a hit — the
+     * attacker's, or the struck body's own — means the body that was struck. The movement nodes' rule, and the mover
+     * and controller members' ({@code MemberTargets.drivingBody}).
+     */
+    @Nullable
+    public static Entity bodyOf(@Nullable ScriptContext context) {
+        if (context == null) {
+            return null;
+        }
+        Hit hit = context.extra(Hit.class);
+        if (hit != null && hit.target() != null) {
+            return hit.target();
+        }
+        return context.hostEntity();
     }
 
     /**

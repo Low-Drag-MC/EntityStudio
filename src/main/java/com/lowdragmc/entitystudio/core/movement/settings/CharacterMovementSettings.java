@@ -5,6 +5,8 @@ import com.lowdragmc.entitystudio.core.movement.MovementSettings;
 import com.lowdragmc.entitystudio.core.movement.MovementSettingsType;
 import com.lowdragmc.entitystudio.core.movement.MovementSettingsTypes;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
@@ -71,6 +73,7 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  *       this class and a multiply in {@code MovementUtils.accelerateHorizontal}.</li>
  * </ul>
  */
+@ScriptClass(category = "es.movement.settings.character_movement")
 public class CharacterMovementSettings implements MovementSettings {
 
     public static final MovementSettingsType<CharacterMovementSettings> TYPE =
@@ -96,6 +99,7 @@ public class CharacterMovementSettings implements MovementSettings {
      */
     @Configurable(name = "es.movement.should_remain_vertical",
             tips = "es.movement.should_remain_vertical.tips")
+    @ScriptProperty
     public boolean shouldRemainVertical = true;
 
     // ---- which mode is which ----
@@ -107,14 +111,17 @@ public class CharacterMovementSettings implements MovementSettings {
 
     /** The mode to hand over to on landing. */
     @Configurable(name = "es.movement.ground_mode", tips = "es.movement.ground_mode.tips")
+    @ScriptProperty(kind = "movement_mode")
     public String groundMovementMode = MovementModes.WALKING;
 
     /** The mode to hand over to on leaving the ground. */
     @Configurable(name = "es.movement.air_mode", tips = "es.movement.air_mode.tips")
+    @ScriptProperty(kind = "movement_mode")
     public String airMovementMode = MovementModes.FALLING;
 
     /** The mode to hand over to on entering deep enough fluid. */
     @Configurable(name = "es.movement.swimming_mode", tips = "es.movement.swimming_mode.tips")
+    @ScriptProperty(kind = "movement_mode")
     public String swimmingMovementMode = MovementModes.SWIMMING;
 
     // ---- speed ----
@@ -130,11 +137,13 @@ public class CharacterMovementSettings implements MovementSettings {
      */
     @Configurable(name = "es.movement.max_walk_speed", tips = "es.movement.max_walk_speed.tips")
     @ConfigNumber(range = {0, 40}, wheel = 0.1)
+    @ScriptProperty
     public float maxSpeed = 4.317f;
 
     /** How hard the mover accelerates toward the intended velocity, blocks/s². */
     @Configurable(name = "es.movement.acceleration", tips = "es.movement.acceleration.tips")
     @ConfigNumber(range = {1, 200}, wheel = 1)
+    @ScriptProperty
     public float acceleration = 55f;
 
     /**
@@ -148,11 +157,13 @@ public class CharacterMovementSettings implements MovementSettings {
      */
     @Configurable(name = "es.movement.accelerate_to_velocity_input",
             tips = "es.movement.accelerate_to_velocity_input.tips")
+    @ScriptProperty
     public boolean useAccelerationForVelocityMove = true;
 
     /** Deceleration applied when there is no intent, blocks/s² — Unreal's {@code Deceleration}. */
     @Configurable(name = "es.movement.braking", tips = "es.movement.braking.tips")
     @ConfigNumber(range = {0, 200}, wheel = 1)
+    @ScriptProperty
     public float deceleration = 40f;
 
     /**
@@ -164,6 +175,7 @@ public class CharacterMovementSettings implements MovementSettings {
      */
     @Configurable(name = "es.movement.stop_threshold", tips = "es.movement.stop_threshold.tips")
     @ConfigNumber(range = {0, 1}, wheel = 0.01)
+    @ScriptProperty
     public float stopThreshold = 0.05f;
 
     /**
@@ -175,6 +187,7 @@ public class CharacterMovementSettings implements MovementSettings {
      */
     @Configurable(name = "es.movement.floor_sweep_distance", tips = "es.movement.floor_sweep_distance.tips")
     @ConfigNumber(range = {0, 2}, wheel = 0.05)
+    @ScriptProperty
     public float floorSweepDistance = 0.4f;
 
     // ---- jumping ----
@@ -188,6 +201,7 @@ public class CharacterMovementSettings implements MovementSettings {
      */
     @Configurable(name = "es.movement.jump_velocity", tips = "es.movement.jump_velocity.tips")
     @ConfigNumber(range = {0, 40}, wheel = 0.1)
+    @ScriptProperty
     public float jumpUpwardsSpeed = 8.4f;
 
     // ---- turning ----
@@ -206,6 +220,7 @@ public class CharacterMovementSettings implements MovementSettings {
      */
     @Configurable(name = "es.movement.turn_rate", tips = "es.movement.turn_rate.tips")
     @ConfigNumber(range = {-1, 3600}, wheel = 10)
+    @ScriptProperty
     public float turningRate = 500f;
 
     /**
@@ -217,6 +232,12 @@ public class CharacterMovementSettings implements MovementSettings {
      * applied on top of it. Off, the clip owns the facing outright for as long as it plays, which
      * is what an attack animation with a turn in it normally wants.
      *
+     * <p>To make one montage steerable and not another, wrap the play — there is no per-montage switch, in Unreal
+     * either: set it on before Play Montage and off again <b>on the montage's end event</b>, which fires however the
+     * montage ends; the line below Play runs at once. Set it where both ends run — a montage's events, Begin Play,
+     * Tick — as every authored number: it is not sent or rolled back, so a change one end makes alone has the two
+     * simulate different turns from the same keys.
+     *
      * <p>⚠️ <b>Mover 2.0 has no equivalent</b> — its {@code FLayeredMove_AnimRootMotion} runs at
      * {@code EMoveMixMode::OverrideAll} and nothing can opt out. Taken from the older component
      * because the behaviour is wanted and the engine does have it, named after the engine's so the
@@ -225,6 +246,7 @@ public class CharacterMovementSettings implements MovementSettings {
      */
     @Configurable(name = "es.movement.allow_turn_during_root_motion",
             tips = "es.movement.allow_turn_during_root_motion.tips")
+    @ScriptProperty
     public boolean allowTurnDuringRootMotion = false;
 
     /**
@@ -238,6 +260,7 @@ public class CharacterMovementSettings implements MovementSettings {
      */
     @Configurable(name = "es.movement.ignore_base_rotation",
             tips = "es.movement.ignore_base_rotation.tips")
+    @ScriptProperty
     public boolean ignoreBaseRotation = false;
 
     @Override
