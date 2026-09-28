@@ -367,12 +367,13 @@ public final class AresMoves {
     /** What the big laser's beam is worth each time it strikes. */
     public static final float BEAM_DAMAGE = 3f;
     /**
-     * <b>How often a beam strikes what stays in it</b> — twice a second, the pace standing in lava hurts at
-     * (its hurt cooldown's). Not a limit anything imposes here: an effect's damage is past the hurt cooldown
+     * <b>How often a beam strikes what stays in it</b> — five times a second, every fourth tick: fifteen a
+     * second at {@link #BEAM_DAMAGE}. Nothing else limits it: an effect's damage is past the hurt cooldown
      * ({@code AbilitySystemComponent.damage} and {@code PlainBodyTarget} zero it), so this is the only rate
-     * there is — and every strike is a hurt, with its flash, its sound and its push.
+     * there is — and every strike is a hurt, with its flash, its sound and its push, so what it strikes is
+     * driven down the beam as it burns.
      */
-    public static final float BEAM_REHIT_SECONDS = 0.5f;
+    public static final float BEAM_REHIT_SECONDS = 0.2f;
 
     /**
      * <b>A beam</b> — an Attack Window over a box of its own in her space rather than over the blade:
@@ -388,11 +389,51 @@ public final class AresMoves {
     }
 
     /**
-     * <b>A Photon FX a move shows</b> over a stretch of its clip — a Timed Photon FX window, stopped at its
-     * end — placed in her space: {@code offset} from her feet, turned by {@code rotation} (degrees).
+     * <b>A Photon FX a move shows</b>, placed in her space and following her: {@code offset} from her feet,
+     * turned by {@code rotation} (degrees), {@code scale} all round, played at {@code playRate} — either
+     * {@linkplain #once fired once} and left to play itself out (Play Effect), or {@linkplain #over over a
+     * stretch} of the clip (a Timed Photon FX window, which may stop it as the stretch ends).
+     *
+     * @param length how long the stretch is; unused for one fired once
      */
-    public record Fx(String fx, float from, float to, Vector3f offset, Vector3f rotation) {
+    public record Fx(String fx, float at, float length, boolean window, Vector3f offset, Vector3f rotation,
+                     float scale, float playRate, boolean destroyAtEnd) {
+
+        /** Fired {@code at} seconds in, and left to play itself out. */
+        public static Fx once(String fx, float at, Vector3f offset, Vector3f rotation, float scale, float playRate) {
+            return new Fx(fx, at, 0f, false, offset, rotation, scale, playRate, false);
+        }
+
+        /** Shown for {@code length} seconds from {@code at}; {@code destroyAtEnd} stops it as they end. */
+        public static Fx over(String fx, float at, float length, Vector3f offset, Vector3f rotation, float scale,
+                              float playRate, boolean destroyAtEnd) {
+            return new Fx(fx, at, length, true, offset, rotation, scale, playRate, destroyAtEnd);
+        }
     }
+
+    /** The slash the chain's blows leave. */
+    public static final String SLASH_FX = "photon:ares_wither_queen/slash";
+    /** The scythe's cuts along its flight. */
+    public static final String SCYTHE_CUT_FX = "photon:ares_wither_queen/slash_circle_2";
+    /** How long each of them shows: five frames, as the editor measured them (a hair under 5/30). */
+    static final float SCYTHE_CUT_SECONDS = 0.16666663f;
+
+    /** One of the scythe's cuts: where the scythe is at {@code at}, the ring stood on its edge and turned by {@code yaw}. */
+    private static Fx scytheCut(float at, float x, float y, float z, float yaw) {
+        return Fx.over(SCYTHE_CUT_FX, at, SCYTHE_CUT_SECONDS, new Vector3f(x, y, z), new Vector3f(0f, yaw, 90f),
+                0.8f, 1f, false);
+    }
+
+    /**
+     * <b>The spark of a blow her block takes</b> — on the block's {@code hit} section, so it is seen wherever
+     * that section plays: her own client, and everybody watching her, through the montage the server plays.
+     * A hair into the section rather than on its first frame: the end section finishes exactly where the hit
+     * begins, and a point there would fire every time the block is lowered.
+     */
+    public static final String BLOCK_HIT_FX = "photon:ares_wither_queen/hit";
+    public static final float BLOCK_HIT_FX_AT = 0.01f;
+    /** In front of her chest, where the blade held across her body meets what strikes it. */
+    public static final Vector3f BLOCK_HIT_FX_OFFSET = new Vector3f(0f, 1.1f, -0.7f);
 
     /**
      * The Montage Notify a heal fires — what the move's ability hears ({@code Play Montage And Wait}'s
@@ -421,13 +462,18 @@ public final class AresMoves {
      */
     public static final List<Move> MOVES = List.of(
             // ---- the chain: every tap asks all four; the tags say which one it is ----
+            // (every stage's slash as it was fitted in the editor)
             move("Light1", "attacka1", Kind.ATTACK, ATTACK_TAP, 1.05f, CHAIN_1, 1.05f + CHAIN_GRACE,
                     List.of(), ANY_CHAIN, true, true, MOVE_BLEND_IN)
-                    .striking(LIGHT_DAMAGE, 0.83f, 1.07f),
+                    .striking(LIGHT_DAMAGE, 0.83f, 1.07f)
+                    .showing(Fx.once(SLASH_FX, 26f / 30f, new Vector3f(0f, 0.68371987f, 0f),
+                            new Vector3f(0f, 0f, -17.357306f), 0.7f, 1.5f)),
             // the flurry: three blows in one stretch, a window each — see Blow
             move("Light2", "attacka2", Kind.ATTACK, ATTACK_TAP, 0.80f, CHAIN_2, 0.80f + CHAIN_GRACE,
                     List.of(CHAIN_1), List.of(), true, false, CHAIN_BLEND_IN)
-                    .striking(LIGHT_DAMAGE, 0.16f, 0.35f, 0.36f, 0.52f, 0.53f, 0.80f),
+                    .striking(LIGHT_DAMAGE, 0.16f, 0.35f, 0.36f, 0.52f, 0.53f, 0.80f)
+                    .showing(Fx.once(SLASH_FX, 5f / 30f, new Vector3f(-0.020131037f, 0.857561f, 1.4901161e-8f),
+                            new Vector3f(-15.775877f, -38.527245f, 152.01753f), 0.7f, 1.5f)),
             // ⚠️ Open a hold's threshold longer than the others: a hold is only known to be one
             // AresWitherQueenInput.HOLD_SECONDS after the key went down, so without it a hold begun in
             // the last of the window would arrive after it and be the double slash instead of Normal
@@ -435,13 +481,17 @@ public final class AresMoves {
             move("Light3", "attacka3", Kind.ATTACK, ATTACK_TAP, 0.75f, CHAIN_3,
                     0.75f + CHAIN_GRACE + AresWitherQueenInput.HOLD_SECONDS,
                     List.of(CHAIN_2), List.of(), true, false, CHAIN_BLEND_IN)
-                    .striking(LIGHT_DAMAGE, 0.21f, 0.42f),
+                    .striking(LIGHT_DAMAGE, 0.21f, 0.42f)
+                    .showing(Fx.once(SLASH_FX, 0.21f, new Vector3f(0f, 0.533872f, 0f),
+                            new Vector3f(0f, 66.111443f, 180f), 0.8f, 1.5f)),
             // Normal A's last blow. ⚠️ attacka4_b begins mid-swing — its first frame is its fastest —
             // from attacka3's pose a little after 0.75 (0.833 is the closest), so this one hands over
             // with a jolt of speed however it is timed; that is the clip, not the blend
             move("Light4B", "attacka4_b", Kind.ATTACK, ATTACK_TAP, 0.88f, null, 0f,
                     List.of(CHAIN_3), List.of(), true, false, CHAIN_BLEND_IN)
-                    .striking(LIGHT_DAMAGE, 0.70f, 0.90f),
+                    .striking(LIGHT_DAMAGE, 0.70f, 0.90f)
+                    .showing(Fx.once(SLASH_FX, 20f / 30f, new Vector3f(0f, 0.81505924f, 0f),
+                            new Vector3f(180f, 54.796604f, 0f), 0.8f, 2f)),
             // Normal B's: the same stage, held instead of tapped
             move("Light4A", "attacka4_a", Kind.ATTACK, ATTACK_HOLD, 7.73f, null, 0f,
                     List.of(CHAIN_3), List.of(), true, false, CHAIN_BLEND_IN)
@@ -454,13 +504,21 @@ public final class AresMoves {
                     .striking(HEAVY_DAMAGE, 0.61f, 0.99f),
             move("Dash", "dash", Kind.ATTACK, SPRINT_ATTACK_TAP, 0.80f, null, 0f,
                     List.of(), List.of(), false, true, MOVE_BLEND_IN)
-                    .striking(LIGHT_DAMAGE, 0.00f, 0.60f, 0.70f, 0.89f),
+                    .striking(LIGHT_DAMAGE, 0.00f, 0.60f, 0.70f, 0.89f)
+                    .showing(Fx.over("photon:ares_wither_queen/slash_circle", 1f / 30f, 0.7f,
+                            new Vector3f(0f, 0.90096223f, 0f), new Vector3f(0f, 0f, 180f), 0.6f, 2f, false)),
             // the scythe flies at 0.70 and is caught at about 1.75 — a window for the way out and one for
-            // the way back, so it can cut the same thing twice; the catch itself cuts nothing (both as
-            // fitted in the editor)
+            // the way back, so it can cut the same thing twice; the catch itself cuts nothing. And a cut
+            // wherever it is along the way, out on its left and back on its right (all as fitted in the editor)
             move("Scythe", "skills1", Kind.ATTACK, SPRINT_ATTACK_HOLD, 2.48f, CHAIN_2, TO_THE_END,
                     List.of(), List.of(), true, true, MOVE_BLEND_IN)
-                    .striking(HEAVY_DAMAGE, 0.60f, 1.4566667f, 1.4666667f, 1.90f),
+                    .striking(HEAVY_DAMAGE, 0.60f, 1.4566667f, 1.4666667f, 1.90f)
+                    .showing(scytheCut(18f / 30f, -0.7551680f, 0.78364062f, -1.3344185f, 180f))
+                    .showing(scytheCut(23f / 30f, -0.51083905f, 0.78364062f, -3.2720594f, 180f))
+                    .showing(scytheCut(28f / 30f, -0.68060642f, 0.78364062f, -3.6766496f, 180f))
+                    .showing(scytheCut(34f / 30f, 0.97353035f, 0.95161855f, -4.1326337f, 0f))
+                    .showing(scytheCut(1.3f, 1.3296239f, 0.78364062f, -3.9387722f, 0f))
+                    .showing(scytheCut(44f / 30f, 0.96045291f, 0.78364062f, -3.0738432f, 0f)),
             move("SmallLaser", "skills6", Kind.ATTACK, CROUCH_ATTACK_TAP, 1.57f, null, 0f,
                     List.of(), List.of(), false, true, MOVE_BLEND_IN),
             // the beam and its FX as they were fitted in the editor: a box a block square and twelve and a
@@ -469,8 +527,8 @@ public final class AresMoves {
                     List.of(), List.of(), true, true, MOVE_BLEND_IN)
                     .beaming(new Beam(49f / 30f, 123f / 30f, new Vector3f(0.5f, 0.5f, 6.342624f),
                             new Vector3f(0f, 0.7865934f, -7.5775933f), BEAM_REHIT_SECONDS, BEAM_DAMAGE))
-                    .showing(new Fx("photon:ares_wither_queen/laser", 49f / 30f, 123f / 30f,
-                            new Vector3f(0f, 0.787591f, -1.783398f), new Vector3f(0f, 180f, 0f))),
+                    .showing(Fx.over("photon:ares_wither_queen/laser", 49f / 30f, 123f / 30f - 49f / 30f,
+                            new Vector3f(0f, 0.787591f, -1.783398f), new Vector3f(0f, 180f, 0f), 1f, 1f, true)),
 
             // ---- the skill key ----
             move("SkillA", "skills3", Kind.SKILL, SKILL_TAP, 4.38f, null, 0f,

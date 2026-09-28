@@ -78,6 +78,7 @@ import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
 import com.lowdragmc.entitystudio.runtime.notify.MontageNotify;
+import com.lowdragmc.entitystudio.client.notify.PlayPhotonFxNotify;
 import com.lowdragmc.entitystudio.client.notify.TimedPhotonFxNotify;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
@@ -261,11 +262,16 @@ public final class AresWitherQueenExample {
     /** Those three by name, so the timeline says which is which. */
     private static final NotifyTrack[] MOVE_TRACKS = {
             new NotifyTrack("Committed"), new NotifyTrack("Chain"), new NotifyTrack("Attack")};
-    /** And the two a move has only when there is something on them: its FX, and what its ability answers. */
-    public static final String FX_TRACK = "VFX";
+    /**
+     * And the two a move has only when there is something on them: its FX, and what its ability answers.
+     * The FX track is named as the author named it on six of them in the editor.
+     */
+    public static final String FX_TRACK = "vfx";
     public static final String CAST_TRACK = "Cast";
     /** The asset suffix of what a blow does — see {@link #blowWindow}. */
     public static final String BLOW_DAMAGE = "BlowDamage";
+    /** The asset suffix of what a beam does — see {@link #beamDamage()}. */
+    public static final String BEAM_DAMAGE_EFFECT = "BeamDamage";
     /** The asset suffix of what a move's heal gives back — see {@link #heal()}. */
     public static final String HEAL_EFFECT = "Heal";
     /** A move handing back to locomotion: slow, because every one of them ends on the ground in the idle pose. */
@@ -420,6 +426,9 @@ public final class AresWitherQueenExample {
         String damageRef = write(EffectResource.INSTANCE, folder, prefix + BLOW_DAMAGE,
                 SwordCharacterExample.swingDamage());
         effects.put(BLOW_DAMAGE, damageRef);
+        // a beam's: the same damage, and no shove — see beamDamage()
+        String beamDamageRef = write(EffectResource.INSTANCE, folder, prefix + BEAM_DAMAGE_EFFECT, beamDamage());
+        effects.put(BEAM_DAMAGE_EFFECT, beamDamageRef);
         // and what a move's heal gives her back: the healing, by how much its row says
         String healRef = write(EffectResource.INSTANCE, folder, prefix + HEAL_EFFECT, heal());
         effects.put(HEAL_EFFECT, healRef);
@@ -428,7 +437,7 @@ public final class AresWitherQueenExample {
         Map<String, String> abilities = new LinkedHashMap<>();
         List<AbilitySetDef.Entry> rows = new ArrayList<>();
         for (AresMoves.Move move : AresMoves.MOVES) {
-            String montage = writeMoveMontage(prefix, folder, move, clips, damageRef);
+            String montage = writeMoveMontage(prefix, folder, move, clips, damageRef, beamDamageRef);
             montages.put(move.name(), montage);
             String ability = writeAbility(folder, prefix + move.name(),
                     moveGraph(montage, moveTurn(move), move.committedTag(), move.flies(), false,
@@ -888,7 +897,7 @@ public final class AresWitherQueenExample {
      * {@link AresMoves} for what the windows mean and where their times come from.
      */
     private static String writeMoveMontage(String prefix, String folder, AresMoves.Move move,
-                                           WitheredExample.Clips clips, String damageRef) {
+                                           WitheredExample.Clips clips, String damageRef, String beamDamageRef) {
         String ref = rooted(folder, prefix + move.name() + "Clip", clips.require(move.clip(), move.name()));
         float duration = WitheredExample.durationOf(ref);
         List<NotifyEvent> notifies = new ArrayList<>();
@@ -903,7 +912,7 @@ public final class AresWitherQueenExample {
                     move.damage()));
         }
         if (move.beam() != null) {
-            notifies.add(beamWindow(move.beam(), duration, damageRef));
+            notifies.add(beamWindow(move.beam(), duration, beamDamageRef));
         }
         // the tracks a move has more of than every move, each only where there is something on it
         List<NotifyTrack> tracks = new ArrayList<>(List.of(MOVE_TRACKS));
@@ -911,7 +920,7 @@ public final class AresWitherQueenExample {
             int fxTrack = tracks.size();
             tracks.add(new NotifyTrack(FX_TRACK));
             for (AresMoves.Fx fx : move.fx()) {
-                notifies.add(fxWindow(fx, duration, fxTrack));
+                notifies.add(fxNotify(fx, duration, fxTrack));
             }
         }
         if (move.heal() != null) {
@@ -948,14 +957,28 @@ public final class AresWitherQueenExample {
         return NotifyEvent.state(0, from, Math.max(0.05f, Math.min(beam.to(), duration) - from), ATTACK_TRACK, attack);
     }
 
-    /** <b>A Photon FX over a stretch</b>, placed in her space and stopped as its window closes. */
-    private static NotifyEvent fxWindow(AresMoves.Fx fx, float duration, int track) {
+    /**
+     * <b>A Photon FX a move shows</b>, placed in her space and following her: a Play Effect fired once, or a
+     * Timed Photon FX over its stretch — see {@link AresMoves.Fx}.
+     */
+    private static NotifyEvent fxNotify(AresMoves.Fx fx, float duration, int track) {
+        float at = Math.min(fx.at(), duration);
+        Vector3f scale = new Vector3f(fx.scale());
+        if (!fx.window()) {
+            PlayPhotonFxNotify fired = new PlayPhotonFxNotify(fx.fx());
+            fired.setLocationOffset(new Vector3f(fx.offset()));
+            fired.setRotationOffset(new Vector3f(fx.rotation()));
+            fired.setScale(scale);
+            fired.setPlayRate(fx.playRate());
+            return NotifyEvent.instant(0, at, track, fired);
+        }
         TimedPhotonFxNotify shown = new TimedPhotonFxNotify(fx.fx());
         shown.setLocationOffset(new Vector3f(fx.offset()));
         shown.setRotationOffset(new Vector3f(fx.rotation()));
-        shown.setDestroyAtEnd(true);
-        float from = Math.min(fx.from(), duration);
-        return NotifyEvent.state(0, from, Math.max(0.05f, Math.min(fx.to(), duration) - from), track, shown);
+        shown.setScale(scale);
+        shown.setPlayRate(fx.playRate());
+        shown.setDestroyAtEnd(fx.destroyAtEnd());
+        return NotifyEvent.state(0, at, Math.max(0.05f, Math.min(fx.length(), duration - at)), track, shown);
     }
 
     /**
@@ -1085,13 +1108,18 @@ public final class AresWitherQueenExample {
                 new MontageSection(AresMoves.BLOCK_LOOP, startLength, AresMoves.BLOCK_LOOP),
                 new MontageSection(AresMoves.BLOCK_END, startLength + loopLength),
                 new MontageSection(AresMoves.BLOCK_HIT, hitAt, AresMoves.BLOCK_LOOP));
-        List<NotifyEvent> notifies = List.of(tagWindow(0f, Math.min(AresMoves.PARRY_SECONDS, startLength),
-                AresMoves.PARRY, COMMITTED_TRACK));
+        // and the spark of the blow it takes, on the hit — see AresMoves.BLOCK_HIT_FX
+        PlayPhotonFxNotify spark = new PlayPhotonFxNotify(AresMoves.BLOCK_HIT_FX);
+        spark.setLocationOffset(new Vector3f(AresMoves.BLOCK_HIT_FX_OFFSET));
+        List<NotifyEvent> notifies = List.of(
+                tagWindow(0f, Math.min(AresMoves.PARRY_SECONDS, startLength), AresMoves.PARRY, COMMITTED_TRACK),
+                NotifyEvent.instant(0, hitAt + AresMoves.BLOCK_HIT_FX_AT, 1, spark));
         Montage montage = new Montage(prefix + BLOCK, Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, segments)), sections,
                 new MontageBlend(BLOCK_BLEND, AlphaBlendOption.LINEAR, ""),
                 new MontageBlend(BLOCK_BLEND, AlphaBlendOption.LINEAR, ""),
-                -1f, true, "", 0, numbered(notifies));
+                -1f, true, "", 0, numbered(notifies),
+                new NotifyTrack[]{new NotifyTrack("Committed"), new NotifyTrack(FX_TRACK)});
         return write(MontageResource.INSTANCE, folder, prefix + BLOCK, montage);
     }
 
@@ -1711,6 +1739,23 @@ public final class AresWitherQueenExample {
     }
 
     // ---- the guard ----
+
+    /**
+     * <b>What a beam does</b>: a blow's damage, by the number on its window — and <b>no shove</b>
+     * ({@link AttributeSets#KNOCKBACK} said, as zero). Minecraft pushes every hurt away, and a beam that strikes
+     * five times a second pushed what it struck out of its own far end before half its strikes had landed:
+     * eight of thirteen on a pig that started four blocks in.
+     */
+    static EffectDocument beamDamage() {
+        EffectDocument document = SwordCharacterExample.swingDamage();
+        EffectDocument.Row still = new EffectDocument.Row();
+        still.attribute = AttributeRef.of(AttributeSets.KNOCKBACK);
+        still.op = ModOp.ADD_BASE;
+        still.magnitudeType = MagnitudeType.SCALABLE_FLOAT;
+        still.value = 0f;
+        document.rows().add(still);
+        return document;
+    }
 
     /**
      * <b>Her own health back</b>: the healing scratchpad, by as much as the caller says under

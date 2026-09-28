@@ -393,6 +393,66 @@ public class AresWitherQueenScenario implements UIScenario {
                     }
                     return false;
                 })
+                // ⭐ every FX as it was fitted in the editor: each row of the table, fired once or over its stretch,
+                // placed, scaled and paced as it says, on the move's vfx track
+                .check("every move shows its FX as the table has them, on its vfx track", ctx -> {
+                    List<String> wrong = new ArrayList<>();
+                    int shownAll = 0;
+                    for (AresMoves.Move move : AresMoves.MOVES) {
+                        Montage montage = AssetLookup.findByRef(MontageResource.INSTANCE, built(ctx).montages().get(move.name()));
+                        if (montage == null) {
+                            wrong.add(move.name() + ": no montage");
+                            continue;
+                        }
+                        List<NotifyEvent> shown = new ArrayList<>();
+                        for (int i = 0; i < montage.notifyCount(); i++) {
+                            if (montage.notify(i).instance() instanceof com.lowdragmc.entitystudio.client.notify.PlaysPhotonFx) {
+                                shown.add(montage.notify(i));
+                            }
+                        }
+                        shownAll += shown.size();
+                        if (shown.size() != move.fx().size()) {
+                            wrong.add(move.name() + ": " + shown.size() + " FX for " + move.fx().size());
+                            continue;
+                        }
+                        for (int i = 0; i < shown.size(); i++) {
+                            NotifyEvent event = shown.get(i);
+                            AresMoves.Fx fx = move.fx().get(i);
+                            var plays = (com.lowdragmc.entitystudio.client.notify.PlaysPhotonFx) event.instance();
+                            boolean window = plays instanceof com.lowdragmc.entitystudio.client.notify.TimedPhotonFxNotify;
+                            if (!fx.fx().equals(plays.fx()) || window != fx.window()
+                                    || Math.abs(event.time() - fx.at()) > 1e-4f
+                                    || window && Math.abs(event.duration() - fx.length()) > 1e-4f
+                                    || !plays.locationOffset().equals(fx.offset(), 1e-5f)
+                                    || !plays.rotationOffset().equals(fx.rotation(), 1e-4f)
+                                    || Math.abs(plays.scale().x - fx.scale()) > 1e-5f
+                                    || Math.abs(plays.playRate() - fx.playRate()) > 1e-5f
+                                    || !AresWitherQueenExample.FX_TRACK.equals(montage.notifyTracks()[event.track()].name())) {
+                                wrong.add(move.name() + ": " + plays.fx() + " at " + event.time());
+                            }
+                        }
+                    }
+                    ctx.log(shownAll + " FX; " + (wrong.isEmpty() ? "all as the table has them" : String.join("; ", wrong)));
+                    return wrong.isEmpty() && shownAll >= 12;
+                })
+                // and the spark of a blow the block takes, a hair into its hit — never on the end's last frame
+                .check("the block's hit shows the spark, just inside it", ctx -> {
+                    Montage montage = AssetLookup.findByRef(MontageResource.INSTANCE,
+                            built(ctx).montages().get(AresWitherQueenExample.BLOCK));
+                    if (montage == null || montage.sectionIndex(AresMoves.BLOCK_HIT) < 0) {
+                        return false;
+                    }
+                    float hitAt = montage.sectionStart(montage.sectionIndex(AresMoves.BLOCK_HIT));
+                    for (int i = 0; i < montage.notifyCount(); i++) {
+                        NotifyEvent event = montage.notify(i);
+                        if (event.instance() instanceof com.lowdragmc.entitystudio.client.notify.PlayPhotonFxNotify spark) {
+                            ctx.log(spark.fx() + " at " + event.time() + ", the hit from " + hitAt);
+                            return AresMoves.BLOCK_HIT_FX.equals(spark.fx()) && event.time() > hitAt
+                                    && event.time() < hitAt + 0.05f;
+                        }
+                    }
+                    return false;
+                })
                 // a blow the block takes is a jump to its hit, which runs back into the loop, and a lowered block
                 // never runs on into it
                 .check("the block has a hit that leads back into its loop, after an end that leads nowhere", ctx -> {
@@ -1884,12 +1944,13 @@ public class AresWitherQueenScenario implements UIScenario {
                 pig.discard();
             });
             settle(g, 15_000);
-            // the window is 2.47 s long and strikes again every half second: five strikes if it stays in it
-            // all along, and at the very least four
-            g.check("struck again and again, four times its worth or more, and never faster", ctx -> {
+            // the window is 2.47 s long and strikes again every fifth of a second: thirteen strikes for one that
+            // stays in it all along. Each strike pushes it down the beam, so it may leave by the far end
+            // before the window closes — but not before most of them, and never more than the thirteen
+            g.check("struck again and again, five times a second, and never faster", ctx -> {
                 float lost = ctx.get(PIG_LOST);
-                ctx.log("the pig lost " + lost + ", a strike is " + AresMoves.BEAM_DAMAGE);
-                return lost >= 4 * AresMoves.BEAM_DAMAGE - 0.01f && lost <= 6 * AresMoves.BEAM_DAMAGE + 0.01f;
+                ctx.log("the pig lost " + lost + " = " + lost / AresMoves.BEAM_DAMAGE + " strikes of " + AresMoves.BEAM_DAMAGE);
+                return lost >= 9 * AresMoves.BEAM_DAMAGE - 0.01f && lost <= 13 * AresMoves.BEAM_DAMAGE + 0.01f;
             });
             g.check("the big laser, and nothing else", ctx -> started(ctx, List.of("BigLaser")));
         });
