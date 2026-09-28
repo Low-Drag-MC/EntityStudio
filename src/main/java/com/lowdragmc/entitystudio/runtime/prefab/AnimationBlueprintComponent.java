@@ -102,12 +102,19 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
 
     /**
      * Whether this blueprint may be evaluated less often when it is small on screen — Unreal's
-     * {@code bEnableUpdateRateOptimizations}, per component and on by default.
+     * {@code bEnableUpdateRateOptimizations}, per component and <b>off</b> by default, as there
+     * ({@code SkeletalMeshComponent.cpp:493}): an author opts a crowd in.
+     *
+     * <p>⚠️ It used to be on by default, and so the player's own character was throttled too — the
+     * one thing on screen whose every frame the player watches. The skipped frames are blended in
+     * joint space, which is exactly wrong for a rig whose clips disagree about an unweighted helper
+     * joint: the Wither Queen's skulls swung out a tenth of a block and back across every seam
+     * between two of her clips.
      *
      * <p>The rate itself belongs to the entity ({@code ESUpdateRate}, shared by every mount so a
      * character and its cape cannot drift apart); this says whether <i>this</i> blueprint obeys it.
      *
-     * <h2>⚠️ When to turn it off</h2>
+     * <h2>⚠️ When to leave it off</h2>
      *
      * <ul>
      *   <li><b>The animation drives gameplay, not looks.</b> Root motion under a lower rate travels
@@ -125,7 +132,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * and "unmeasured" must not read as "distant".
      */
     @Configurable(name = "es.abp.update_rate", tips = "es.abp.update_rate.tip")
-    private boolean updateRateOptimization = true;
+    private boolean updateRateOptimization = false;
 
     /**
      * Whether the <b>pose graph</b> — states, blends, playheads, interpolation, the local → model

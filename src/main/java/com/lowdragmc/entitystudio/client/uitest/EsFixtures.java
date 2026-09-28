@@ -910,6 +910,8 @@ public final class EsFixtures {
             blueprint.copyRigFrom(clip);
             root.removeComponent(clip);
         }
+        // a crowd, which is what URO is for — opted in, as Unreal's is (off by default there and here)
+        blueprint.setUpdateRateOptimization(true);
         root.addComponent(blueprint);
         // The subject moves, so its prefab carries a mover. That is the whole of "make it move
         // properly" now — there is no `/es movement <profile>` and no field on the entity to install

@@ -1301,14 +1301,6 @@ public final class AresWitherQueenExample {
         // the server poses the body while a move plays, so that the blows can be given volumes on
         // the rig's joints later and find them where the animation put them
         graph.setServerPoseEvaluation(ServerPoseEvaluation.WHILE_MONTAGE_PLAYING);
-        // ⚠️ Every frame, never throttled — Unreal's default (bEnableUpdateRateOptimizations false,
-        // SkeletalMeshComponent.cpp:493), and every reason the component gives for turning it off is
-        // hers: she is the player, her hit windows are frame-exact, and she is always close. Throttled,
-        // the skipped frames are blended in joint space, and her clips do not agree about their
-        // unweighted helper Bone001_All (57 degrees apart where block_start meets block_loop, the
-        // children turned back to match): the skulls on it swung out a tenth of a block and back
-        // across every seam between two clips
-        graph.setUpdateRateOptimization(false);
         root.addComponent(graph);
 
         AbilitySystemComponent abilities = new AbilitySystemComponent();

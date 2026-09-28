@@ -237,7 +237,9 @@ public final class FramePassGameTest {
         var abp = ESGameTestHelpers.giveBlueprintReading(pig, "Speed");
         assertTrue(helper, "the blueprint resolved", abp != null);
 
-        assertTrue(helper, "update rate optimization is on by default", abp.isUpdateRateOptimization());
+        // Unreal's default (SkeletalMeshComponent.cpp:493); a crowd opts in, as this one does below
+        assertTrue(helper, "update rate optimization is off by default", !abp.isUpdateRateOptimization());
+        abp.setUpdateRateOptimization(true);
         assertTrue(helper, "the pose graph goes to a worker by default", abp.isParallelPoseGraph());
         assertTrue(helper, "so does the Event Graph", abp.isParallelEventGraph());
 
