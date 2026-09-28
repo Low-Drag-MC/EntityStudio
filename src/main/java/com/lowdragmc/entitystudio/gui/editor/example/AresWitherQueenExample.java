@@ -77,6 +77,8 @@ import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
+import com.lowdragmc.entitystudio.runtime.notify.MontageNotify;
+import com.lowdragmc.entitystudio.client.notify.TimedPhotonFxNotify;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
@@ -131,6 +133,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
+import org.joml.Vector3f;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -258,8 +261,13 @@ public final class AresWitherQueenExample {
     /** Those three by name, so the timeline says which is which. */
     private static final NotifyTrack[] MOVE_TRACKS = {
             new NotifyTrack("Committed"), new NotifyTrack("Chain"), new NotifyTrack("Attack")};
+    /** And the two a move has only when there is something on them: its FX, and what its ability answers. */
+    public static final String FX_TRACK = "VFX";
+    public static final String CAST_TRACK = "Cast";
     /** The asset suffix of what a blow does — see {@link #blowWindow}. */
     public static final String BLOW_DAMAGE = "BlowDamage";
+    /** The asset suffix of what a move's heal gives back — see {@link #heal()}. */
+    public static final String HEAL_EFFECT = "Heal";
     /** A move handing back to locomotion: slow, because every one of them ends on the ground in the idle pose. */
     static final float MOVE_BLEND_OUT = 0.3f;
     static final float DODGE_BLEND_IN = 0.05f;
@@ -412,6 +420,9 @@ public final class AresWitherQueenExample {
         String damageRef = write(EffectResource.INSTANCE, folder, prefix + BLOW_DAMAGE,
                 SwordCharacterExample.swingDamage());
         effects.put(BLOW_DAMAGE, damageRef);
+        // and what a move's heal gives her back: the healing, by how much its row says
+        String healRef = write(EffectResource.INSTANCE, folder, prefix + HEAL_EFFECT, heal());
+        effects.put(HEAL_EFFECT, healRef);
 
         Map<String, String> montages = new LinkedHashMap<>();
         Map<String, String> abilities = new LinkedHashMap<>();
@@ -421,7 +432,7 @@ public final class AresWitherQueenExample {
             montages.put(move.name(), montage);
             String ability = writeAbility(folder, prefix + move.name(),
                     moveGraph(montage, moveTurn(move), move.committedTag(), move.flies(), false,
-                            new RootMotionMix(MoveMixMode.OVERRIDE_ALL, move.turning())),
+                            new RootMotionMix(MoveMixMode.OVERRIDE_ALL, move.turning()), move.heal(), healRef),
                     moveSettings(move));
             abilities.put(move.name(), ability);
             rows.add(new AbilitySetDef.Entry(ability, AbilitySpec.NO_INPUT));
@@ -891,14 +902,60 @@ public final class AresWitherQueenExample {
             notifies.add(blowWindow(blow.from(), Math.min(blow.to(), duration) - blow.from(), damageRef,
                     move.damage()));
         }
+        if (move.beam() != null) {
+            notifies.add(beamWindow(move.beam(), duration, damageRef));
+        }
+        // the tracks a move has more of than every move, each only where there is something on it
+        List<NotifyTrack> tracks = new ArrayList<>(List.of(MOVE_TRACKS));
+        if (!move.fx().isEmpty()) {
+            int fxTrack = tracks.size();
+            tracks.add(new NotifyTrack(FX_TRACK));
+            for (AresMoves.Fx fx : move.fx()) {
+                notifies.add(fxWindow(fx, duration, fxTrack));
+            }
+        }
+        if (move.heal() != null) {
+            int castTrack = tracks.size();
+            tracks.add(new NotifyTrack(CAST_TRACK));
+            notifies.add(NotifyEvent.instant(0, Math.min(move.heal().at(), duration), castTrack,
+                    new MontageNotify(AresMoves.HEAL)));
+        }
         Montage montage = new Montage(prefix + move.name(), Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT,
                         List.of(new MontageSegment(ref, 0f, duration)))),
                 List.of(new MontageSection(Montage.DEFAULT_SECTION, 0f)),
                 new MontageBlend(move.blendIn(), AlphaBlendOption.LINEAR, ""),
                 new MontageBlend(MOVE_BLEND_OUT, AlphaBlendOption.CUBIC, ""),
-                -1f, true, "", 0, numbered(notifies), MOVE_TRACKS);
+                -1f, true, "", 0, numbered(notifies), tracks.toArray(NotifyTrack[]::new));
         return write(MontageResource.INSTANCE, folder, prefix + move.name(), montage);
+    }
+
+    /**
+     * <b>A beam's Attack Window</b>: over a box of its own in her space ({@link AttackNotify.SourceMode#SHAPE},
+     * on no bone) rather than the blade, striking what stays in it again every {@link AresMoves.Beam#reHitSeconds}
+     * — the same damage effect as a blow, with the beam's number on it.
+     */
+    private static NotifyEvent beamWindow(AresMoves.Beam beam, float duration, String damageRef) {
+        AttackNotify attack = new AttackNotify(AresMoves.BEAM);
+        attack.setSourceMode(AttackNotify.SourceMode.SHAPE);
+        AttackNotify.ShapeSource shape = attack.shape();
+        shape.shape.kind = EsShape.Kind.BOX;
+        shape.shape.halfExtents.set(beam.halfExtents());
+        shape.offset = new Vector3f(beam.centre());
+        attack.rules().reHitSeconds(beam.reHitSeconds());
+        attack.actions().effect(damageRef).setByCaller(CharacterExample.DAMAGE_TAG, beam.damage());
+        float from = Math.min(beam.from(), duration);
+        return NotifyEvent.state(0, from, Math.max(0.05f, Math.min(beam.to(), duration) - from), ATTACK_TRACK, attack);
+    }
+
+    /** <b>A Photon FX over a stretch</b>, placed in her space and stopped as its window closes. */
+    private static NotifyEvent fxWindow(AresMoves.Fx fx, float duration, int track) {
+        TimedPhotonFxNotify shown = new TimedPhotonFxNotify(fx.fx());
+        shown.setLocationOffset(new Vector3f(fx.offset()));
+        shown.setRotationOffset(new Vector3f(fx.rotation()));
+        shown.setDestroyAtEnd(true);
+        float from = Math.min(fx.from(), duration);
+        return NotifyEvent.state(0, from, Math.max(0.05f, Math.min(fx.to(), duration) - from), track, shown);
     }
 
     /**
@@ -1270,6 +1327,22 @@ public final class AresWitherQueenExample {
      */
     private static CompoundTag moveGraph(String montageRef, Turn turn, String window, boolean flies, boolean dodge,
                                          RootMotionMix mix) {
+        return moveGraph(montageRef, turn, window, flies, dodge, mix, null, null);
+    }
+
+    /**
+     * The same, and a heal: as the montage's {@link AresMoves#HEAL} notify fires —
+     *
+     * <pre>
+     * Play Montage And Wait ─On Notify Begin─► Branch(Notify Name matches Heal)
+     *   ─► Make Outgoing Spec(heal) ─► Assign Set By Caller Magnitude(heal amount) ─► Apply Effect Spec
+     * </pre>
+     *
+     * <p>On the server's run, which alone may change her health; the player's run makes the spec and
+     * applies nothing ({@code Apply Effect Spec} outside a prediction window).
+     */
+    private static CompoundTag moveGraph(String montageRef, Turn turn, String window, boolean flies, boolean dodge,
+                                         RootMotionMix mix, @Nullable AresMoves.Heal heal, @Nullable String healRef) {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         Map<String, VariableDeclarationModelBase> flags = flags(model, QUEUED_VAR, STARTING_VAR, FLYING_VAR);
@@ -1311,6 +1384,26 @@ public final class AresWitherQueenExample {
                 new Vector2f(3920, -120)), "trigger");
         wire(model, play, "onInterrupted", addNode(model, EsAbilityGraphNodes.EndSelf.class,
                 new Vector2f(3920, 120)), "trigger");
+        if (heal != null && healRef != null) {
+            NodeModel named = addNode(model, MatchesNode.class, new Vector2f(3920, -520));
+            wire(model, play, "notifyName", named, "in");
+            setInputConstant(named, "pattern", AresMoves.HEAL);
+            NodeModel healing = addNode(model, BranchNode.class, new Vector2f(4160, -360));
+            wire(model, play, "onNotifyBegin", healing, "in");
+            wire(model, named, "out", healing, "cond");
+            NodeModel make = addNode(model, EsEffectNodes.MakeOutgoingSpec.class, new Vector2f(4400, -360));
+            setInputConstant(make, EsEffectNodes.EFFECT_PIN, healRef);
+            wire(model, healing, "trueExec", make, "trigger");
+            NodeModel amount = addNode(model, EsEffectNodes.AssignSetByCallerMagnitude.class,
+                    new Vector2f(4640, -360));
+            setInputConstant(amount, EsEffectNodes.AssignSetByCallerMagnitude.TAG_PIN, AresMoves.HEAL_AMOUNT);
+            setInputConstant(amount, "magnitude", heal.amount());
+            wire(model, make, "next", amount, "trigger");
+            wire(model, make, "spec", amount, "spec");
+            NodeModel apply = addNode(model, EsEffectNodes.ApplyEffectSpec.class, new Vector2f(4880, -360));
+            wire(model, amount, "next", apply, "trigger");
+            wire(model, amount, "out", apply, "spec");
+        }
 
         // Its window opening is what the starting tag was holding the place of
         NodeModel opened = addNode(model, EsAbilityTaskNodes.WaitTagAdded.class, new Vector2f(480, 600));
@@ -1618,6 +1711,22 @@ public final class AresWitherQueenExample {
     }
 
     // ---- the guard ----
+
+    /**
+     * <b>Her own health back</b>: the healing scratchpad, by as much as the caller says under
+     * {@link AresMoves#HEAL_AMOUNT} — Lyra's {@code Healing} meta attribute, which the vitals turn into
+     * health never above its maximum, through Minecraft's own {@code heal} so its heal event hears it.
+     */
+    static EffectDocument heal() {
+        EffectDocument document = new EffectDocument();
+        EffectDocument.Row row = new EffectDocument.Row();
+        row.attribute = AttributeRef.of(AttributeSets.HEALING);
+        row.op = ModOp.ADD_BASE;
+        row.magnitudeType = MagnitudeType.SET_BY_CALLER;
+        row.name = AresMoves.HEAL_AMOUNT;
+        document.rows().add(row);
+        return document;
+    }
 
     /**
      * <b>Her guard coming back</b>: a point of stamina every {@link AresMoves#GUARD_RECOVERY_PERIOD} for as

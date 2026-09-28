@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.example;
 
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -37,12 +38,16 @@ import java.util.List;
  *
  * <h2>The windows every move carries</h2>
  *
- * <p>⚠️ On notify tracks of their own — Committed, Chain and Attack — because they overlap and a track
- * holds windows that do not.
+ * <p>⚠️ On notify tracks of their own — Committed, Chain and Attack, and VFX and Cast on a move that has
+ * them — because they overlap and a track holds windows that do not.
  *
  * <ul>
  *   <li><b>Attack</b> — an Attack Window over every stretch the blade swings ({@link Move#blows}): the
- *       volume on {@link #WEAPON_COLLIDER} swept, and whatever it meets hurt by {@link Move#damage}.</li>
+ *       volume on {@link #WEAPON_COLLIDER} swept, and whatever it meets hurt by {@link Move#damage}. And a
+ *       beam's ({@link Move#beam}), over a box of its own, striking again for as long as something stays
+ *       in it.</li>
+ *   <li><b>VFX</b> — the Photon FX a move shows ({@link Move#fx}).</li>
+ *   <li><b>Cast</b> — a Montage Notify its ability answers: a heal ({@link Move#heal}).</li>
  *   <li><b>Committed</b> — from the start to {@link Move#committedUntil}, the move's own
  *       {@code state.ares.committed.*} tag. A move asked for while another is committed <b>waits</b>
  *       for the tag to go and starts then: the press is taken early and the next move starts at the
@@ -249,17 +254,20 @@ public final class AresMoves {
      * @param damage         what one of its blows is worth, to whatever the blade meets
      * @param blows          where the blade swings — see {@link Blow}; none for a move with nothing in
      *                       its hands to hit with
+     * @param beam           a beam it casts — see {@link Beam}; null for none
+     * @param fx             the Photon FX it shows, each over a stretch of its clip — see {@link Fx}
+     * @param heal           the health it gives her back, and when — see {@link Heal}; null for none
      */
     public record Move(String name, String clip, Kind kind, String event, float committedUntil,
                        @Nullable String chainTag, float chainFrom, float chainUntil,
                        List<String> requires, List<String> refuses,
                        boolean flies, boolean restarts, float blendIn, RootMotionTurn turning,
-                       float damage, List<Blow> blows) {
+                       float damage, List<Blow> blows, @Nullable Beam beam, List<Fx> fx, @Nullable Heal heal) {
 
         /** The same move, played with {@code turning}. */
         public Move turning(RootMotionTurn turning) {
             return new Move(name, clip, kind, event, committedUntil, chainTag, chainFrom, chainUntil,
-                    requires, refuses, flies, restarts, blendIn, turning, damage, blows);
+                    requires, refuses, flies, restarts, blendIn, turning, damage, blows, beam, fx, heal);
         }
 
         /** The same move, its blade swinging over each {@code from, to} pair, each blow worth {@code damage}. */
@@ -269,7 +277,30 @@ public final class AresMoves {
                 windows.add(new Blow(fromTo[i], fromTo[i + 1]));
             }
             return new Move(name, clip, kind, event, committedUntil, chainTag, chainFrom, chainUntil,
-                    requires, refuses, flies, restarts, blendIn, turning, damage, List.copyOf(windows));
+                    requires, refuses, flies, restarts, blendIn, turning, damage, List.copyOf(windows),
+                    beam, fx, heal);
+        }
+
+        /** The same move, casting {@code beam}. */
+        public Move beaming(Beam beam) {
+            return new Move(name, clip, kind, event, committedUntil, chainTag, chainFrom, chainUntil,
+                    requires, refuses, flies, restarts, blendIn, turning, damage, blows, beam, fx, heal);
+        }
+
+        /** The same move, showing {@code shown} as well. */
+        public Move showing(Fx shown) {
+            List<Fx> all = new ArrayList<>(fx);
+            all.add(shown);
+            return new Move(name, clip, kind, event, committedUntil, chainTag, chainFrom, chainUntil,
+                    requires, refuses, flies, restarts, blendIn, turning, damage, blows, beam, List.copyOf(all),
+                    heal);
+        }
+
+        /** The same move, giving her {@code amount} of health back {@code at} seconds in. */
+        public Move healing(float at, float amount) {
+            return new Move(name, clip, kind, event, committedUntil, chainTag, chainFrom, chainUntil,
+                    requires, refuses, flies, restarts, blendIn, turning, damage, blows, beam, fx,
+                    new Heal(at, amount));
         }
 
         /** The window this move holds while it is committed — its own, so it can refuse to restart inside it. */
@@ -286,7 +317,8 @@ public final class AresMoves {
                              @Nullable String chainTag, float chainUntil, List<String> requires,
                              List<String> refuses, boolean flies, boolean restarts, float blendIn) {
         return new Move(name, clip, kind, event, committedUntil, chainTag, CHAIN_OPEN, chainUntil,
-                requires, refuses, flies, restarts, blendIn, RootMotionTurn.MOVER_SETTING, 0f, List.of());
+                requires, refuses, flies, restarts, blendIn, RootMotionTurn.MOVER_SETTING, 0f, List.of(),
+                null, List.of(), null);
     }
 
     // ---- the blows ----
@@ -326,6 +358,54 @@ public final class AresMoves {
      * windows, out and back, and the catch none; the summon's swipe is not a blow at all.
      */
     public record Blow(float from, float to) {
+    }
+
+    // ---- beams, what a move shows, and what it gives back ----
+
+    /** What a beam's Attack Window is called, which is what {@code On Hit} filters on. */
+    public static final String BEAM = "Laser";
+    /** What the big laser's beam is worth each time it strikes. */
+    public static final float BEAM_DAMAGE = 3f;
+    /**
+     * <b>How often a beam strikes what stays in it</b> — twice a second, the pace standing in lava hurts at
+     * (its hurt cooldown's). Not a limit anything imposes here: an effect's damage is past the hurt cooldown
+     * ({@code AbilitySystemComponent.damage} and {@code PlainBodyTarget} zero it), so this is the only rate
+     * there is — and every strike is a hurt, with its flash, its sound and its push.
+     */
+    public static final float BEAM_REHIT_SECONDS = 0.5f;
+
+    /**
+     * <b>A beam</b> — an Attack Window over a box of its own in her space rather than over the blade:
+     * whatever stands in it is struck, and struck again every {@code reHitSeconds} for as long as it stays
+     * ({@code AttackRules.reHitSeconds}) — damage over time, inside the shape. A wall between her eyes and
+     * what it meets stops it, as it stops a blade.
+     *
+     * @param halfExtents half the box along her across, up and ahead
+     * @param centre      where the box's middle is, from her feet, in her own frame
+     */
+    public record Beam(float from, float to, Vector3f halfExtents, Vector3f centre, float reHitSeconds,
+                       float damage) {
+    }
+
+    /**
+     * <b>A Photon FX a move shows</b> over a stretch of its clip — a Timed Photon FX window, stopped at its
+     * end — placed in her space: {@code offset} from her feet, turned by {@code rotation} (degrees).
+     */
+    public record Fx(String fx, float from, float to, Vector3f offset, Vector3f rotation) {
+    }
+
+    /**
+     * The Montage Notify a heal fires — what the move's ability hears ({@code Play Montage And Wait}'s
+     * {@code On Notify Begin}) and answers with the heal effect, on the server.
+     */
+    public static final String HEAL = "Heal";
+    /** The Set By Caller name the heal effect reads how much under. */
+    public static final String HEAL_AMOUNT = "data.ares.heal";
+    /** What the summon gives back: ten, half a player's health. */
+    public static final float SUMMON_HEAL = 10f;
+
+    /** <b>A heal</b> — {@code amount} of her own health back, {@code at} seconds into the move's clip. */
+    public record Heal(float at, float amount) {
     }
 
     /** The blend a stage of the chain comes in with: from the pose it was drawn to follow, so it barely has to. */
@@ -383,17 +463,25 @@ public final class AresMoves {
                     .striking(HEAVY_DAMAGE, 0.60f, 1.4566667f, 1.4666667f, 1.90f),
             move("SmallLaser", "skills6", Kind.ATTACK, CROUCH_ATTACK_TAP, 1.57f, null, 0f,
                     List.of(), List.of(), false, true, MOVE_BLEND_IN),
+            // the beam and its FX as they were fitted in the editor: a box a block square and twelve and a
+            // half long, reaching from a block and a quarter ahead of her, over 49/30 to 123/30 of the clip
             move("BigLaser", "skills2", Kind.ATTACK, CROUCH_ATTACK_HOLD, 5.72f, CHAIN_2, TO_THE_END,
-                    List.of(), List.of(), true, true, MOVE_BLEND_IN),
+                    List.of(), List.of(), true, true, MOVE_BLEND_IN)
+                    .beaming(new Beam(49f / 30f, 123f / 30f, new Vector3f(0.5f, 0.5f, 6.342624f),
+                            new Vector3f(0f, 0.7865934f, -7.5775933f), BEAM_REHIT_SECONDS, BEAM_DAMAGE))
+                    .showing(new Fx("photon:ares_wither_queen/laser", 49f / 30f, 123f / 30f,
+                            new Vector3f(0f, 0.787591f, -1.783398f), new Vector3f(0f, 180f, 0f))),
 
             // ---- the skill key ----
             move("SkillA", "skills3", Kind.SKILL, SKILL_TAP, 4.38f, null, 0f,
                     List.of(), List.of(), true, true, MOVE_BLEND_IN)
                     .striking(SKILL_DAMAGE, 0.93f, 1.22f, 1.63f, 2.27f, 2.58f, 2.77f, 3.48f, 3.65f),
             // the summon: the blow is at 0.82, but it lands from its hop at 2.35. No window: it is a
-            // cast, and its blade swipe is not a blow (taken out in the editor)
+            // cast, and its blade swipe is not a blow (taken out in the editor). It gives her ten health
+            // back as it is cast — at the swipe
             move("SkillB", "skills7", Kind.SKILL, SPRINT_SKILL_TAP, 2.35f, null, 0f,
-                    List.of(), List.of(), true, true, MOVE_BLEND_IN),
+                    List.of(), List.of(), true, true, MOVE_BLEND_IN)
+                    .healing(0.82f, SUMMON_HEAL),
             move("SkillC", "skills5", Kind.SKILL, CROUCH_SKILL_TAP, 4.43f, null, 0f,
                     List.of(), List.of(), false, true, MOVE_BLEND_IN)
                     .striking(SKILL_DAMAGE, 1.05f, 1.19f, 1.81f, 1.95f, 2.68f, 2.89f, 3.18f, 3.35f),
@@ -546,6 +634,7 @@ public final class AresMoves {
         row.accept(HIT_EVENT, "A blow got through to her: the hit reaction, unless something firm is playing");
         row.accept(GUARD_BREAK_EVENT, "A blow her block took emptied her guard: the guard break");
         row.accept(GUARD_COST, "What a blocked blow costs her guard: the blow's damage, set on the cost effect");
+        row.accept(HEAL_AMOUNT, "How much a move's heal gives her back, set on the heal effect");
 
         row.accept(ACTING, "A move, the dodge, the block or a parry is running, waiting or playing");
         row.accept(QUEUED, "A move waits its turn; every other move is refused while it does");
