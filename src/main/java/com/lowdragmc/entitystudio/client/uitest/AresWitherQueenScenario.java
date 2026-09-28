@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType;
 import com.lowdragmc.entitystudio.gui.editor.example.AresMoves;
 import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenExample;
 import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenInput;
+import com.lowdragmc.entitystudio.gui.editor.example.WitheredGasExample;
 import com.lowdragmc.entitystudio.gui.editor.resource.AbilityResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AbilitySetResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
@@ -44,6 +45,8 @@ import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -97,6 +100,17 @@ public class AresWitherQueenScenario implements UIScenario {
     private static final KeySpec SKILL = KeySpec.raw(AresWitherQueenInput.SKILL_KEY);
     private static final KeySpec DODGE = KeySpec.raw(AresWitherQueenInput.DODGE_KEY);
     private static final KeySpec BLOCK = KeySpec.raw(AresWitherQueenInput.BLOCK_KEY);
+    /** While the ultimate's circle is up: puts it down — the attack's own button, which it takes while aiming. */
+    private static final KeySpec CONFIRM = KeySpec.raw(WitheredGasExample.CONFIRM_KEY);
+    /** And takes it away — the block's button. */
+    private static final KeySpec CANCEL = KeySpec.raw(WitheredGasExample.CANCEL_KEY);
+    /**
+     * How long a confirm or a cancel click is held: well inside a tap, and long enough that the aim's keys are
+     * gone while it is still down — so what those buttons mean again under it is what hears it come up.
+     */
+    private static final int CLICK_MS = 150;
+    /** How far down she looks to aim the ultimate: its circle a few blocks out on the ground, not at its range. */
+    private static final float AIM_PITCH = 20f;
     /** Vanilla's sprint — what the running groups hold, for the sprint itself. */
     private static final KeySpec SPRINT = KeySpec.vanilla("key.sprint");
     private static final KeySpec SNEAK = KeySpec.vanilla("key.sneak");
@@ -393,6 +407,60 @@ public class AresWitherQueenScenario implements UIScenario {
                     }
                     return false;
                 })
+                // ⭐ the ultimate's aim: carried to the point and turned to it by warp windows, the vortex raised and
+                // blown apart by two notifies on its cast track, and the vortex a Radial Force of the table's numbers
+                .check("the ultimate is aimed: its carry, its turn, its pull and its blast as the table has them", ctx -> {
+                    AresMoves.Move ultimate = AresMoves.MOVES.stream().filter(move -> move.aimed() != null)
+                            .findFirst().orElse(null);
+                    Montage montage = ultimate == null ? null
+                            : AssetLookup.findByRef(MontageResource.INSTANCE, built(ctx).montages().get(ultimate.name()));
+                    if (montage == null) {
+                        return false;
+                    }
+                    AresMoves.Aimed aimed = ultimate.aimed();
+                    List<String> seen = new ArrayList<>();
+                    List<String> wrong = new ArrayList<>();
+                    int windows = 0;
+                    for (int i = 0; i < montage.notifyCount(); i++) {
+                        NotifyEvent event = montage.notify(i);
+                        String track = montage.notifyTracks()[event.track()].name();
+                        if (event.instance() instanceof com.lowdragmc.entitystudio.runtime.notify.MotionWarpNotify warp) {
+                            windows++;
+                            var bent = (com.lowdragmc.entitystudio.core.warp.WarpModifier) warp.warpModifier();
+                            seen.add(track + " " + event.time() + "–" + event.endTime() + (bent.warpTranslation ? " carries" : "")
+                                    + (bent.warpRotation ? " turns" : ""));
+                            boolean row = aimed.warps().stream().anyMatch(w -> Math.abs(w.from() - event.time()) < 1e-4f
+                                    && Math.abs(w.to() - event.endTime()) < 1e-4f && w.carries() == bent.warpTranslation
+                                    && w.turns() == bent.warpRotation && bent.warpTargetName.equals(
+                                    w.above() ? AresMoves.WARP_TARGET_ABOVE : AresMoves.WARP_TARGET));
+                            String wantedTrack = bent.warpTranslation ? AresWitherQueenExample.WARP_TRACK
+                                    : AresWitherQueenExample.TURN_TRACK;
+                            // ⚠️ height and all: across the ground alone shears a rising clip's rise away
+                            if (!row || !wantedTrack.equals(track) || bent.ignoreVertical) {
+                                wrong.add(track + " " + event.time());
+                            }
+                        } else if (event.instance() instanceof com.lowdragmc.entitystudio.runtime.notify.MontageNotify notify) {
+                            seen.add(track + " " + notify.name() + " at " + event.time());
+                            float wanted = AresMoves.PULL.equals(notify.name()) ? aimed.vortex().pullAt()
+                                    : AresMoves.BLAST.equals(notify.name()) ? aimed.vortex().blastAt() : -1f;
+                            if (wanted < 0f || Math.abs(event.time() - wanted) > 1e-4f
+                                    || !AresWitherQueenExample.CAST_TRACK.equals(track)) {
+                                wrong.add(notify.name() + " at " + event.time() + " on " + track);
+                            }
+                        }
+                    }
+                    ESObject vortex = built(ctx).vortexRef() == null ? null
+                            : ESAssets.client().get(ESAssetKinds.PREFAB, built(ctx).vortexRef().toString());
+                    var force = vortex == null ? null
+                            : vortex.getComponent(com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent.class);
+                    AresMoves.Vortex table = aimed.vortex();
+                    ctx.log("seen " + seen + "; wrong " + wrong + "; vortex " + (force == null ? "missing"
+                            : force.radius() + " eye " + force.innerRadius() + " pull " + force.forceStrength()
+                            + " shove " + force.impulseStrength()));
+                    return wrong.isEmpty() && windows == aimed.warps().size() && seen.size() == windows + 2
+                            && force != null && force.radius() == table.radius() && force.innerRadius() == table.eye()
+                            && force.forceStrength() == table.pull() && force.impulseStrength() == table.blastImpulse();
+                })
                 // ⭐ every FX as it was fitted in the editor: each row of the table, fired once or over its stretch,
                 // placed, scaled and paced as it says, on the move's vfx track
                 .check("every move shows its FX as the table has them, on its vfx track", ctx -> {
@@ -611,6 +679,7 @@ public class AresWitherQueenScenario implements UIScenario {
         skills(s);
         ultimateAndAfter(s);
         steering(s);
+        vortex(s);
         blows(s);
         dodges(s);
         interruptions(s);
@@ -925,7 +994,7 @@ public class AresWitherQueenScenario implements UIScenario {
                 g.step("hold the modifier", ctx -> modifier.hold(true));
             }
             if (held) {
-                hold(g, "hold G", SKILL);
+                castUltimate(g);
             } else {
                 tap(g, "tap G", SKILL);
             }
@@ -1044,9 +1113,16 @@ public class AresWitherQueenScenario implements UIScenario {
             });
             tap(g, "tap G", SKILL);
         });
-        ultimateWith(s, "held again in its recovery", g -> {
+        // it starts over (restarts), so its circle comes up again — and a right click takes it away
+        ultimateWith(s, "held again in its recovery, its new circle taken away", g -> {
             watch(g, "its committed part is over", ctx -> position(ctx, "Ultimate") > 8.75f, 15_000);
             hold(g, "hold G again", SKILL);
+            watch(g, "a new circle comes up", ctx -> reticle(ctx) != null);
+            pressFor(g, "right click takes it away", CANCEL, CLICK_MS);
+            watch(g, "and it goes", ctx -> reticle(ctx) == null);
+            // ⚠️ the block's own button: held on as the aim's keys went, it is the block's again as it comes up
+            g.settleMs(800).check("and the right click that took it away raised no block", ctx ->
+                    !started(ctx, AresWitherQueenExample.BLOCK) && !hasTag(ctx, AresMoves.BLOCKING));
         });
         ultimateWith(s, "a dodge pressed during it", g -> {
             g.settleMs(2000).step("wait", ctx -> {
@@ -1063,7 +1139,7 @@ public class AresWitherQueenScenario implements UIScenario {
     private static void ultimateWith(ScenarioBuilder s, String title, java.util.function.Consumer<ScenarioBuilder> during) {
         s.group("the ultimate, " + title + ": she comes down", g -> {
             startRecording(g);
-            hold(g, "hold G", SKILL);
+            castUltimate(g);
             watch(g, "the ultimate plays", ctx -> position(ctx, "Ultimate") > 0.3f);
             during.accept(g);
             settle(g, 30_000);
@@ -1081,6 +1157,247 @@ public class AresWitherQueenScenario implements UIScenario {
             g.settleMs(1500).step("and land", ctx -> {
             });
         });
+    }
+
+    /**
+     * ⭐ <b>The ultimate, cast</b>: G held, its circle comes up where she looks — down at the ground a few blocks
+     * out — and a left click puts it down. The look goes back ahead after, as every group expects it.
+     *
+     * <p>⚠️ The click is held a while ({@link #CLICK_MS}) on purpose: the aim's keys go while it is still down, and
+     * what it means again under them — her attack, tapped — is what hears it come up. It used to: every cast was
+     * followed by a swing.
+     */
+    private static void castUltimate(ScenarioBuilder g) {
+        g.step("look down a little, where the circle is to go", ctx -> look(ctx, AIM_PITCH));
+        aimUltimate(g);
+        g.step("look ahead again", ctx -> look(ctx, 0f));
+    }
+
+    /** G held, the circle up and green where she is already looking, and a left click. */
+    private static void aimUltimate(ScenarioBuilder g) {
+        hold(g, "hold G", SKILL);
+        watch(g, "its circle is up, green", ctx -> {
+            var reticle = reticle(ctx);
+            return reticle != null && reticle.isTargetValid();
+        });
+        g.step("note where it stands", ctx -> ctx.put(CIRCLE, reticle(ctx).location()));
+        pressFor(g, "left click puts it down", CONFIRM, CLICK_MS);
+        watch(g, "and the circle is taken down", ctx -> reticle(ctx) == null);
+    }
+
+    // ---- the vortex ----
+
+    /**
+     * ⭐⭐⭐ <b>The ultimate, aimed, and what it does there</b>: she is carried above the circle and hovers, a vortex
+     * rises where it was put down and draws in whatever stands within its radius — every living thing but her — and
+     * blows apart as she lands. Read on the server, where bodies move and lose health: two pigs inside the radius, on
+     * either side of the circle, and one well outside it. The blast's own hits are told apart from her blade's by
+     * their source, which says radial damage.
+     */
+    private static void vortex(ScenarioBuilder s) {
+        s.group("⭐ the ultimate, aimed: carried above the circle, she pulls what is in it to the middle and blows it apart", g -> {
+            startRecording(g);
+            g.server("two pigs inside the vortex's reach round a spot ahead of her, one outside it", sc -> {
+                net.minecraft.server.level.ServerPlayer player = sc.player();
+                MovementComponent mover = ESEntityRuntime.drivingMover(player);
+                double yaw = Math.toRadians(mover == null ? player.yBodyRot : mover.yaw());
+                net.minecraft.world.phys.Vec3 ahead = new net.minecraft.world.phys.Vec3(-Math.sin(yaw), 0, Math.cos(yaw));
+                net.minecraft.world.phys.Vec3 side = new net.minecraft.world.phys.Vec3(-ahead.z, 0, ahead.x);
+                net.minecraft.world.phys.Vec3 centre = ground(sc, player.position().add(ahead.scale(VORTEX_AHEAD)));
+                List<net.minecraft.world.phys.Vec3> spots = List.of(
+                        ground(sc, centre.add(side.scale(VORTEX_ASIDE))),
+                        ground(sc, centre.add(side.scale(-VORTEX_ASIDE))),
+                        ground(sc, centre.add(ahead.scale(AresMoves.VORTEX_RADIUS + 4.0))));
+                List<Integer> pigs = new ArrayList<>();
+                for (net.minecraft.world.phys.Vec3 spot : spots) {
+                    var pig = net.minecraft.world.entity.EntityType.PIG.create(sc.level());
+                    if (pig == null) {
+                        throw new IllegalStateException("no pig");
+                    }
+                    // goals removed rather than no-AI: no-AI skips travel(), so no pull could move it
+                    pig.goalSelector.removeAllGoals(goal -> true);
+                    // hardy: her blade finds them too as she comes down on them
+                    var maxHealth = pig.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH);
+                    if (maxHealth != null) {
+                        maxHealth.setBaseValue(60d);
+                    }
+                    pig.setHealth(60f);
+                    pig.moveTo(spot.x, spot.y, spot.z, 0f, 0f);
+                    sc.level().addFreshEntity(pig);
+                    pigs.add(pig.getId());
+                }
+                // what the blast struck: radial damage, which is its and not her blade's
+                Map<Integer, List<Float>> blasted = new ConcurrentHashMap<>();
+                java.util.function.Consumer<net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent> ear =
+                        event -> {
+                            if (event.getSource() instanceof com.lowdragmc.entitystudio.runtime.combat.EsDamageSource es
+                                    && es.radial() != null) {
+                                blasted.computeIfAbsent(event.getEntity().getId(), id -> new CopyOnWriteArrayList<>())
+                                        .add(event.getAmount());
+                            }
+                        };
+                NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, true,
+                        net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent.class, ear);
+                sc.put(VORTEX_PIGS, pigs);
+                sc.put(VORTEX_CENTRE, centre);
+                sc.put(VORTEX_STARTS, spots);
+                sc.put(BLASTED, blasted);
+                sc.put(BLAST_EAR, ear);
+                // the circle stands a footprint short of where the aim meets the ground (the ground trace's
+                // first try is that far back towards her), so the aim is a footprint past the spot
+                sc.put(AIMED, ground(sc, centre.add(ahead.scale(AresWitherQueenExample.AIM_FOOTPRINT))));
+                sc.log("pigs at " + spots + " round " + centre + ", she is at " + player.position());
+            });
+            g.timeoutMs(10_000).waitUntil("the pigs reach this client", ctx -> ctx.<List<Integer>>get(VORTEX_PIGS).stream()
+                    .allMatch(id -> ctx.mc().level != null && ctx.mc().level.getEntity(id) != null));
+            g.step("look at the spot", ctx -> lookAt(ctx, ctx.get(AIMED)));
+            aimUltimate(g);
+            g.check("the circle was put down on the spot", ctx -> {
+                net.minecraft.world.phys.Vec3 circle = ctx.get(CIRCLE);
+                net.minecraft.world.phys.Vec3 centre = ctx.get(VORTEX_CENTRE);
+                ctx.log("the circle at " + circle + ", the spot " + centre);
+                return horizontal(circle, centre) < 0.8;
+            });
+            watch(g, "the ultimate plays", ctx -> position(ctx, "Ultimate") > 0.3f);
+            g.step("look ahead again", ctx -> look(ctx, 0f));
+            watch(g, "a vortex stands on her client, where the circle was", ctx -> {
+                var vortex = vortexOn(ctx.mc().level);
+                return vortex != null && horizontal(vortex.placedPosition(), ctx.get(CIRCLE)) < 0.5;
+            }, 10_000);
+            watch(g, "into the hover", ctx -> position(ctx, "Ultimate") > 2.6f, 10_000);
+            g.checkServer("⭐ she was carried there: above the circle, high", sc -> {
+                net.minecraft.world.phys.Vec3 circle = sc.get(CIRCLE);
+                net.minecraft.world.phys.Vec3 at = sc.player().position();
+                sc.log("she is at " + at + ", the circle at " + circle + ": " + horizontal(at, circle) + " off it, "
+                        + (at.y - circle.y) + " above");
+                // ⚠️ the height is the one that went: warped across the ground alone, her rise was sheared away
+                // and she hovered a block up
+                return horizontal(at, circle) < 1.0 && at.y - circle.y > 3.0;
+            });
+            g.checkServer("and the server's vortex is there too, pulling", sc -> vortexOn(sc.level()) != null);
+            watch(g, "most of the way through the pull", ctx -> position(ctx, "Ultimate") > 7.9f, 15_000);
+            g.checkServer("⭐ the two inside are drawn in to the middle, and the one outside is where it was", sc -> {
+                net.minecraft.world.phys.Vec3 centre = sc.get(CIRCLE);
+                List<net.minecraft.world.phys.Vec3> starts = sc.get(VORTEX_STARTS);
+                List<Integer> ids = sc.get(VORTEX_PIGS);
+                boolean ok = true;
+                for (int i = 0; i < ids.size(); i++) {
+                    Entity pig = sc.level().getEntity(ids.get(i));
+                    if (pig == null) {
+                        sc.log("pig " + i + " is gone");
+                        return false;
+                    }
+                    double was = horizontal(starts.get(i), centre);
+                    double now = horizontal(pig.position(), centre);
+                    sc.log("pig " + i + ": " + was + " → " + now + " from the middle, moved "
+                            + horizontal(pig.position(), starts.get(i)));
+                    ok &= i < 2 ? now < was - 1.5 : horizontal(pig.position(), starts.get(i)) < 0.3;
+                }
+                return ok;
+            });
+            watch(g, "past the blast", ctx -> position(ctx, "Ultimate") > 8.7f, 5_000);
+            g.checkServer("⭐ the blast struck the two inside, and not the one outside, nor her", sc -> {
+                Map<Integer, List<Float>> blasted = sc.get(BLASTED);
+                List<Integer> ids = sc.get(VORTEX_PIGS);
+                sc.log("blasted " + blasted + " — the pigs " + ids + ", she is " + sc.player().getId());
+                return blasted.containsKey(ids.get(0)) && blasted.containsKey(ids.get(1))
+                        && !blasted.containsKey(ids.get(2)) && !blasted.containsKey(sc.player().getId())
+                        && blasted.values().stream().flatMap(List::stream).allMatch(amount ->
+                        amount >= AresMoves.BLAST_MINIMUM_DAMAGE - 0.01f && amount <= AresMoves.BLAST_DAMAGE + 0.01f);
+            });
+            g.checkServer("⭐ and the slam brought her down onto it", sc -> {
+                net.minecraft.world.phys.Vec3 circle = sc.get(CIRCLE);
+                net.minecraft.world.phys.Vec3 at = sc.player().position();
+                sc.log("she is at " + at + ": " + (at.y - circle.y) + " over the circle's ground, "
+                        + horizontal(at, circle) + " off it");
+                return Math.abs(at.y - circle.y) < 0.5;
+            });
+            watch(g, "and the vortex is gone from her client", ctx -> vortexOn(ctx.mc().level) == null);
+            g.checkServer("and from the server", sc -> vortexOn(sc.level()) == null);
+            settle(g, 30_000);
+            g.check("the ultimate, and nothing else, on both sides — the click that put the circle down swung nothing",
+                    ctx -> started(ctx, List.of("Ultimate")));
+            g.check("and she is on her feet again", ctx -> onFoot(ctx));
+            g.server("take the pigs away, and stop listening", sc -> {
+                for (int id : sc.<List<Integer>>get(VORTEX_PIGS)) {
+                    Entity pig = sc.level().getEntity(id);
+                    if (pig != null) {
+                        pig.discard();
+                    }
+                }
+                NeoForge.EVENT_BUS.unregister(sc.<Object>get(BLAST_EAR));
+            });
+        });
+    }
+
+    private static final String CIRCLE = "es.ares.circle";
+    private static final String AIMED = "es.ares.aimed";
+    private static final String VORTEX_PIGS = "es.ares.vortex_pigs";
+    private static final String VORTEX_CENTRE = "es.ares.vortex_centre";
+    private static final String VORTEX_STARTS = "es.ares.vortex_starts";
+    private static final String BLASTED = "es.ares.blasted";
+    private static final String BLAST_EAR = "es.ares.blast_ear";
+    /** How far ahead of her the vortex group puts its circle down. */
+    private static final double VORTEX_AHEAD = 6.0;
+    /** How far to either side of the circle the two pigs inside its reach stand: inside the radius, outside the eye. */
+    private static final double VORTEX_ASIDE = 4.0;
+
+    /** A placed prefab in {@code level} with a Radial Force on it — the vortex — or null. */
+    @Nullable
+    private static com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance vortexOn(@Nullable net.minecraft.world.level.Level level) {
+        for (var placed : com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs.in(level)) {
+            if (!placed.isDestroyed() && placed.root()
+                    .getComponent(com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent.class) != null) {
+                return placed;
+            }
+        }
+        return null;
+    }
+
+    /** {@code at} put down on the ground there — the world here is not flat. */
+    private static net.minecraft.world.phys.Vec3 ground(ServerContext sc, net.minecraft.world.phys.Vec3 at) {
+        int bx = (int) Math.floor(at.x), bz = (int) Math.floor(at.z);
+        sc.level().getChunk(bx >> 4, bz >> 4);
+        int y = sc.level().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, bx, bz);
+        return new net.minecraft.world.phys.Vec3(at.x, y, at.z);
+    }
+
+    private static double horizontal(net.minecraft.world.phys.Vec3 a, net.minecraft.world.phys.Vec3 b) {
+        return Math.hypot(a.x - b.x, a.z - b.z);
+    }
+
+    /** The circle this client has up, or null — read off her own ability system, where its actor is listed. */
+    @Nullable
+    private static com.lowdragmc.entitystudio.runtime.ability.target.WorldReticleComponent reticle(TestContext ctx) {
+        AbilitySystemComponent system = clientSystem(ctx);
+        if (system == null) {
+            return null;
+        }
+        for (var actor : system.spawnedTargetActors()) {
+            if (actor instanceof com.lowdragmc.entitystudio.runtime.ability.target.TraceTargetActor trace
+                    && trace.reticle() != null && !trace.reticle().isDestroyed()) {
+                return trace.reticle();
+            }
+        }
+        return null;
+    }
+
+    /** The camera's pitch, the way a mouse leaves it. */
+    private static void look(TestContext ctx, float pitch) {
+        LocalPlayer player = ctx.mc().player;
+        player.setXRot(pitch);
+        player.xRotO = pitch;
+    }
+
+    /** The camera turned to look at {@code target} from her eyes. */
+    private static void lookAt(TestContext ctx, net.minecraft.world.phys.Vec3 target) {
+        LocalPlayer player = ctx.mc().player;
+        net.minecraft.world.phys.Vec3 d = target.subtract(player.getEyePosition());
+        float yaw = (float) Math.toDegrees(Math.atan2(-d.x, d.z));
+        float pitch = (float) -Math.toDegrees(Math.atan2(d.y, Math.sqrt(d.x * d.x + d.z * d.z)));
+        player.setYRot(yaw);
+        player.yRotO = yaw;
+        look(ctx, pitch);
     }
 
     // ---- steering ----
@@ -1105,11 +1422,14 @@ public class AresWitherQueenScenario implements UIScenario {
         s.group(title, g -> {
             startRecording(g);
             if (held) {
-                hold(g, "hold G", SKILL);
+                castUltimate(g);
             } else {
                 tap(g, "tap G", SKILL);
             }
-            watch(g, move + " plays", ctx -> position(ctx, move) > 0.5f);
+            // ⚠️ the ultimate from past its own turn: it faces her to the circle over 1.25–1.55 s, which is its aim
+            // turning her and not the camera
+            float from = held ? 1.6f : 0.5f;
+            watch(g, move + " plays", ctx -> position(ctx, move) > from);
             g.step("note her facing, turn the camera a quarter and hold W", ctx -> {
                 ctx.put(FACING_BEFORE, facings(ctx));
                 ctx.mc().player.setYRot(ctx.mc().player.getYRot() + 90f);

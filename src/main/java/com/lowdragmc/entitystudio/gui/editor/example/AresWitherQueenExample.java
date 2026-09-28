@@ -63,6 +63,8 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.EffectResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
@@ -122,6 +124,7 @@ import com.lowdragmc.kilagraph.blueprint.nodes.mc.action.WorldEffectNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.mc.geometry.BlockPosNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.string.MatchesNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes;
 import com.lowdragmc.kilagraph.graph.core.PortIds;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
@@ -324,6 +327,53 @@ public final class AresWitherQueenExample {
     static final RootMotionMix REACTION_MIX = new RootMotionMix(MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY,
             RootMotionTurn.LOCKED);
 
+    // ---- an aimed move: the circle, the carry, the vortex ----
+
+    /** Where her aim starts: an empty object at her chest, following her as she moves while aiming — Unreal's socket. */
+    public static final String AIM_ORIGIN = "AimOrigin";
+    /** How wide a spot the circle needs — the ground trace's collision radius, as the withered blast's. */
+    public static final float AIM_FOOTPRINT = 1f;
+    /** The prefab names beside hers: the circle she aims with, and the vortex. */
+    public static final String RETICLE_SUFFIX = "_reticle";
+    public static final String VORTEX_SUFFIX = "_vortex";
+    /** The tracks an aimed move's montage has more of: its carry, its turn toward the point. */
+    public static final String WARP_TRACK = "Warp";
+    public static final String TURN_TRACK = "Turn";
+    /** Whether this run still holds the aiming keys; and the vortex it raised, while it stands. */
+    static final String AIMING_VAR = "aiming";
+    static final String VORTEX_VAR = "vortex";
+
+    /**
+     * What an aimed move's graph names beyond its montage — see {@link AresMoves.Aimed}: the context the two mouse
+     * buttons confirm and cancel under, the circle, the vortex's class, and how far over the aimed point the point
+     * above it is ({@link #riseOver}).
+     */
+    record Aiming(AresMoves.Aimed aimed, String targetingRef, ResourceLocation reticle, ResourceLocation vortex,
+                  float rise) {
+    }
+
+    /**
+     * How far the clip has lifted her by the end of the window that carries her up over the aimed point
+     * ({@link AresMoves.Warp#above}), blocks — read off the clip itself, so the point over the aimed one stays at
+     * the top of her rise if the clip is imported again. None without such a window.
+     */
+    private static float riseOver(String montageRef, AresMoves.Aimed aimed) {
+        float at = -1f;
+        for (AresMoves.Warp warp : aimed.warps()) {
+            if (warp.above()) {
+                at = Math.max(at, warp.to());
+            }
+        }
+        Montage montage = at < 0f ? null : AssetLookup.findByRef(MontageResource.INSTANCE, montageRef);
+        Clip clip = montage == null || montage.slotTrack(0).segments().isEmpty() ? null
+                : AssetLookup.findByRef(ClipResource.INSTANCE, montage.slotTrack(0).segments().getFirst().clipName());
+        var root = clip == null ? null : clip.rootMotion();
+        if (root == null) {
+            return 0f;
+        }
+        return root.samplePosition(at, new Vector3f()).y - root.samplePosition(0f, new Vector3f()).y;
+    }
+
     /**
      * The ability graphs' variables: whether this run still holds each loose tag it takes — its place
      * in the queue, its {@code starting} tag, {@link AresMoves#FLYING}, {@link AresMoves#BLOCKING} — so
@@ -386,7 +436,9 @@ public final class AresWitherQueenExample {
                             String abilitySetRef,
                             String tagTableRef,
                             String guardScriptRef,
-                            AresWitherQueenInput.Built input) {
+                            AresWitherQueenInput.Built input,
+                            ResourceLocation reticleRef,
+                            @Nullable ResourceLocation vortexRef) {
     }
 
     public static Installed install() {
@@ -433,15 +485,31 @@ public final class AresWitherQueenExample {
         String healRef = write(EffectResource.INSTANCE, folder, prefix + HEAL_EFFECT, heal());
         effects.put(HEAL_EFFECT, healRef);
 
+        // her keys first: an aimed move adds the targeting context they wrote
+        AresWitherQueenInput.Built input = AresWitherQueenInput.build(prefix, folder);
+        // the circle an aimed move shows where it aims, and the vortex it raises — prefabs beside hers
+        ResourceLocation reticleRef = CharacterExample.writePrefab(prefabName + RETICLE_SUFFIX, WitheredGasExample.reticle(
+                prefix, write(ScriptResource.INSTANCE, folder, prefix + "ReticleScript", WitheredGasExample.reticleScript()),
+                write(MeshResource.INSTANCE, folder, prefix + "ReticleRing", WitheredGasExample.ringMesh(prefix + "ReticleRing")),
+                write(MaterialResource.INSTANCE, folder, prefix + "ReticleRing",
+                        WitheredGasExample.ringMaterial(prefix + "ReticleRing"))));
+
         Map<String, String> montages = new LinkedHashMap<>();
         Map<String, String> abilities = new LinkedHashMap<>();
         List<AbilitySetDef.Entry> rows = new ArrayList<>();
+        ResourceLocation vortexRef = null;
         for (AresMoves.Move move : AresMoves.MOVES) {
             String montage = writeMoveMontage(prefix, folder, move, clips, damageRef, beamDamageRef);
             montages.put(move.name(), montage);
+            Aiming aiming = null;
+            if (move.aimed() != null) {
+                vortexRef = CharacterExample.writePrefab(prefabName + VORTEX_SUFFIX, vortex(move.aimed().vortex()));
+                aiming = new Aiming(move.aimed(), input.targetingRef(), reticleRef, vortexRef,
+                        riseOver(montage, move.aimed()));
+            }
             String ability = writeAbility(folder, prefix + move.name(),
                     moveGraph(montage, moveTurn(move), move.committedTag(), move.flies(), false,
-                            new RootMotionMix(MoveMixMode.OVERRIDE_ALL, move.turning()), move.heal(), healRef),
+                            new RootMotionMix(MoveMixMode.OVERRIDE_ALL, move.turning()), move.heal(), healRef, aiming),
                     moveSettings(move));
             abilities.put(move.name(), ability);
             rows.add(new AbilitySetDef.Entry(ability, AbilitySpec.NO_INPUT));
@@ -503,7 +571,6 @@ public final class AresWitherQueenExample {
 
         String setRef = write(AbilitySetResource.INSTANCE, folder, prefix + "Moves",
                 AbilitySetDocument.of(new AbilitySetDef("", rows)));
-        AresWitherQueenInput.Built input = AresWitherQueenInput.build(prefix, folder);
 
         // her vocabulary, declared: what the tag pickers offer and the Tags panel lists, with what each
         // one means. Applied here as well, so the names are known before the library lists the file
@@ -517,7 +584,7 @@ public final class AresWitherQueenExample {
         // is re-read by whoever asks next
         AssetLookup.invalidate();
         return new Installed(prefabRef, folder, blueprintRef, walkRef, montages, abilities, effects, setRef, tagsRef,
-                guardRef, input);
+                guardRef, input, reticleRef, vortexRef);
     }
 
     /**
@@ -923,11 +990,30 @@ public final class AresWitherQueenExample {
                 notifies.add(fxNotify(fx, duration, fxTrack));
             }
         }
-        if (move.heal() != null) {
+        if (move.heal() != null || move.aimed() != null) {
             int castTrack = tracks.size();
             tracks.add(new NotifyTrack(CAST_TRACK));
-            notifies.add(NotifyEvent.instant(0, Math.min(move.heal().at(), duration), castTrack,
-                    new MontageNotify(AresMoves.HEAL)));
+            if (move.heal() != null) {
+                notifies.add(NotifyEvent.instant(0, Math.min(move.heal().at(), duration), castTrack,
+                        new MontageNotify(AresMoves.HEAL)));
+            }
+            if (move.aimed() != null) {
+                AresMoves.Vortex vortex = move.aimed().vortex();
+                notifies.add(NotifyEvent.instant(0, Math.min(vortex.pullAt(), duration), castTrack,
+                        new MontageNotify(AresMoves.PULL)));
+                notifies.add(NotifyEvent.instant(0, Math.min(vortex.blastAt(), duration), castTrack,
+                        new MontageNotify(AresMoves.BLAST)));
+            }
+        }
+        if (move.aimed() != null) {
+            // carried and turned on tracks of their own: a turn overlaps the carry it begins
+            int warpTrack = tracks.size();
+            tracks.add(new NotifyTrack(WARP_TRACK));
+            int turnTrack = tracks.size();
+            tracks.add(new NotifyTrack(TURN_TRACK));
+            for (AresMoves.Warp warp : move.aimed().warps()) {
+                notifies.add(warpWindow(warp, duration, warp.carries() ? warpTrack : turnTrack));
+            }
         }
         Montage montage = new Montage(prefix + move.name(), Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT,
@@ -955,6 +1041,23 @@ public final class AresWitherQueenExample {
         attack.actions().effect(damageRef).setByCaller(CharacterExample.DAMAGE_TAG, beam.damage());
         float from = Math.min(beam.from(), duration);
         return NotifyEvent.state(0, from, Math.max(0.05f, Math.min(beam.to(), duration) - from), ATTACK_TRACK, attack);
+    }
+
+    /**
+     * <b>A stretch bent toward the aimed point</b> — a Motion Warping window on {@link AresMoves#WARP_TARGET}, or on
+     * the point over it ({@link AresMoves#WARP_TARGET_ABOVE}): height and all, turning her to face the point where
+     * the row says so. ⚠️ Not across the ground alone: see {@link AresMoves.Warp}.
+     */
+    private static NotifyEvent warpWindow(AresMoves.Warp warp, float duration, int track) {
+        com.lowdragmc.entitystudio.runtime.notify.MotionWarpNotify window =
+                new com.lowdragmc.entitystudio.runtime.notify.MotionWarpNotify(
+                        warp.above() ? AresMoves.WARP_TARGET_ABOVE : AresMoves.WARP_TARGET);
+        window.setWarpTranslation(warp.carries());
+        window.setIgnoreVertical(false);
+        window.setWarpRotation(warp.turns());
+        window.setRotationType(com.lowdragmc.entitystudio.core.warp.WarpRotationType.FACING);
+        float from = Math.min(warp.from(), duration);
+        return NotifyEvent.state(0, from, Math.max(0.05f, Math.min(warp.to(), duration) - from), track, window);
     }
 
     /**
@@ -1355,28 +1458,55 @@ public final class AresWitherQueenExample {
      */
     private static CompoundTag moveGraph(String montageRef, Turn turn, String window, boolean flies, boolean dodge,
                                          RootMotionMix mix) {
-        return moveGraph(montageRef, turn, window, flies, dodge, mix, null, null);
+        return moveGraph(montageRef, turn, window, flies, dodge, mix, null, null, null);
     }
 
     /**
-     * The same, and a heal: as the montage's {@link AresMoves#HEAL} notify fires —
+     * The same, and what a move may add to it.
+     *
+     * <p><b>A heal</b>, as the montage's {@link AresMoves#HEAL} notify fires —
      *
      * <pre>
      * Play Montage And Wait ─On Notify Begin─► Branch(Notify Name matches Heal)
      *   ─► Make Outgoing Spec(heal) ─► Assign Set By Caller Magnitude(heal amount) ─► Apply Effect Spec
      * </pre>
      *
-     * <p>On the server's run, which alone may change her health; the player's run makes the spec and
-     * applies nothing ({@code Apply Effect Spec} outside a prediction window).
+     * On the server's run, which alone may change her health; the player's run makes the spec and applies
+     * nothing ({@code Apply Effect Spec} outside a prediction window).
+     *
+     * <p><b>An aim</b> ({@link AresMoves.Aimed}), before anything else — the withered blast's circle:
+     *
+     * <pre>
+     * Activate ─► Add Mapping Context(targeting) ─► Wait Target Data(Ground Trace, the player confirms, the circle)
+     *   Valid Data ─► Remove Mapping Context ─► Add Warp Target(Aim, where it was put down)
+     *                 ─► Add Warp Target(Aim Above, that point + her clip's rise) ─► (the move, as above)
+     *   Cancelled  ─► Cancel Ability
+     * On Notify Begin(Pull)  ─► [server] Spawn Prefab(vortex, there, replicates, instigator = her) ─► vortex = it
+     * On Notify Begin(Blast) ─► Apply Radial Damage With Falloff(half a block over there) ─► [server] Fire Impulse(vortex)
+     *                           ─► Destroy Prefab(vortex)
+     * On End ─► [still aiming] Remove Mapping Context;  [a vortex up] Destroy Prefab(vortex)
+     * </pre>
+     *
+     * <p>⚠️ <b>Both copies aim</b>, the player's and the server's, each doing its part — the player's puts the circle
+     * up and sends where it was put down, the server's waits for that — so both set the same warp target and
+     * both are carried there alike. The vortex is the server's alone: it pushes bodies, and it is sent to the
+     * players near it, who put up a copy of their own to draw ({@code Replicates}).
      */
     private static CompoundTag moveGraph(String montageRef, Turn turn, String window, boolean flies, boolean dodge,
-                                         RootMotionMix mix, @Nullable AresMoves.Heal heal, @Nullable String healRef) {
+                                         RootMotionMix mix, @Nullable AresMoves.Heal heal, @Nullable String healRef,
+                                         @Nullable Aiming aiming) {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        Map<String, VariableDeclarationModelBase> flags = flags(model, QUEUED_VAR, STARTING_VAR, FLYING_VAR);
+        Map<String, VariableDeclarationModelBase> flags = aiming == null
+                ? flags(model, QUEUED_VAR, STARTING_VAR, FLYING_VAR)
+                : flags(model, QUEUED_VAR, STARTING_VAR, FLYING_VAR, AIMING_VAR);
+        VariableDeclarationModelBase vortexUp = aiming == null ? null : (VariableDeclarationModelBase) model.createVariable(
+                VORTEX_VAR, ESObject.class, null, VariableKind.LOCAL);
 
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel fork = sequence(model, activate, "next", 2, 240, 0);
+        AimNodes aimed = aiming == null ? null : aim(model, activate, aiming);
+        NodeModel fork = aimed == null ? sequence(model, activate, "next", 2, 240, 0)
+                : sequence(model, aimed.warped(), "next", 2, 240, 0);
 
         NodeModel play = InputExample.montageNode(model, EsAbilityTaskNodes.PlayMontageAndWait.class,
                 montageRef, 3120, 0);
@@ -1412,12 +1542,21 @@ public final class AresWitherQueenExample {
                 new Vector2f(3920, -120)), "trigger");
         wire(model, play, "onInterrupted", addNode(model, EsAbilityGraphNodes.EndSelf.class,
                 new Vector2f(3920, 120)), "trigger");
-        if (heal != null && healRef != null) {
+        // what the montage's notifies are answered with: one straight off the pin, several in sequence
+        boolean heals = heal != null && healRef != null;
+        int answers = (heals ? 1 : 0) + (aimed != null ? 2 : 0);
+        NodeModel notified = answers > 1 ? sequence(model, play, "onNotifyBegin", answers, 3920, -1200) : play;
+        int answer = 0;
+        if (aimed != null) {
+            answerPull(model, play, notified, PortIds.out(++answer), aiming, aimed.point(), 4160, -1600);
+            answerBlast(model, play, notified, PortIds.out(++answer), aiming, aimed.point(), vortexUp, 4160, -2200);
+        }
+        if (heals) {
             NodeModel named = addNode(model, MatchesNode.class, new Vector2f(3920, -520));
             wire(model, play, "notifyName", named, "in");
             setInputConstant(named, "pattern", AresMoves.HEAL);
             NodeModel healing = addNode(model, BranchNode.class, new Vector2f(4160, -360));
-            wire(model, play, "onNotifyBegin", healing, "in");
+            wire(model, notified, answers > 1 ? PortIds.out(++answer) : "onNotifyBegin", healing, "in");
             wire(model, named, "out", healing, "cond");
             NodeModel make = addNode(model, EsEffectNodes.MakeOutgoingSpec.class, new Vector2f(4400, -360));
             setInputConstant(make, EsEffectNodes.EFFECT_PIN, healRef);
@@ -1464,14 +1603,21 @@ public final class AresWitherQueenExample {
                 new Vector2f(1920, 600)), "trigger");
 
         int marked = turn.waits() ? 1 : 0;
+        int aimedEnds = aiming == null ? 0 : 2;
         NodeModel after = sequence(model, addNode(model, EsAbilityGraphNodes.OnEnd.class, new Vector2f(0, 1200)),
-                "next", marked + (flies ? 2 : 1), 240, 1200);
-        if (turn.waits()) {
-            letGo(model, after, 1, flags.get(QUEUED_VAR), turn.marker(), 480, 1200);
+                "next", marked + (flies ? 2 : 1) + aimedEnds, 240, 1200);
+        if (aiming != null) {
+            // ⚠️ However it ends — put down, taken away, cancelled from outside, cut mid-air: the keys go back if
+            // they are still out, and a vortex still standing goes
+            putAway(model, after, 1, flags.get(AIMING_VAR), vortexUp, aiming, 480, 2000);
         }
-        letGo(model, after, marked + 1, flags.get(STARTING_VAR), turn.starting(), 480, 1440);
+        if (turn.waits()) {
+            letGo(model, after, aimedEnds + 1, flags.get(QUEUED_VAR), turn.marker(), 480, 1200);
+        }
+        letGo(model, after, aimedEnds + marked + 1, flags.get(STARTING_VAR), turn.starting(), 480, 1440);
         if (flies) {
-            NodeModel down = letGo(model, after, marked + 2, flags.get(FLYING_VAR), AresMoves.FLYING, 480, 1680);
+            NodeModel down = letGo(model, after, aimedEnds + marked + 2, flags.get(FLYING_VAR), AresMoves.FLYING,
+                    480, 1680);
             // the last one out lands her
             NodeModel stillUp = addNode(model, EsTagNodes.HasTag.class, new Vector2f(960, 1840));
             setInputConstant(stillUp, EsTagNodes.TAG_PIN, AresMoves.FLYING);
@@ -1484,6 +1630,192 @@ public final class AresWitherQueenExample {
             wire(model, last, "falseExec", land, "trigger");
         }
         return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /** What {@link #aim} leaves for the rest of the graph: the step the move goes on from, and where it was put down. */
+    private record AimNodes(NodeModel warped, NodeModel point) {
+    }
+
+    /**
+     * <b>The aim</b>, before anything of the move — the withered blast's (doc 41 §17.10): the targeting keys added,
+     * a circle of the vortex's size on the ground where the camera looks, no further than the range; put down, the
+     * keys go back and the point becomes the warp target, and the point over it by her clip's rise the other. Taken
+     * away, the ability is cancelled, having done nothing.
+     */
+    private static AimNodes aim(CustomGraphModelImpl model, NodeModel activate, Aiming aiming) {
+        NodeModel keysOn = addNode(model, com.lowdragmc.entitystudio.runtime.input.EsMappingContextNodes.AddMappingContext.class,
+                new Vector2f(0, -1400));
+        setInputConstant(keysOn, com.lowdragmc.entitystudio.runtime.input.EsMappingContextNodes.CONTEXT_PIN,
+                aiming.targetingRef());
+        wire(model, activate, "next", keysOn, "trigger");
+        NodeModel held = setFlag(model, keysOn, AIMING_VAR, true, 240, -1400);
+
+        NodeModel aimFrom = addNode(model, EsScriptNodes.GetObject.class, new Vector2f(240, -1100));
+        setInputConstant(aimFrom, "path", AIM_ORIGIN);
+        NodeModel from = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsTargetDataNodes.MakeTargetingLocation.class,
+                new Vector2f(480, -1100));
+        setInputConstant(from, "locationType", com.lowdragmc.entitystudio.runtime.ability.TargetingLocation.Kind.OBJECT);
+        wire(model, aimFrom, "object", from, "sourceObject");
+
+        float radius = aiming.aimed().radius();
+        NodeModel circle = addNode(model, EsAbilityTaskNodes.WaitTargetData.class, new Vector2f(720, -1400));
+        setOption(circle, com.lowdragmc.entitystudio.runtime.script.SpawnClassPins.CLASS_OPTION,
+                com.lowdragmc.entitystudio.runtime.ability.target.TargetActorClasses.GROUND_TRACE.toString());
+        setInputConstant(circle, "confirmationType",
+                com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask.ConfirmationType.USER_CONFIRMED);
+        setInputConstant(circle, "maxRange", aiming.aimed().range());
+        setInputConstant(circle, "collisionRadius", AIM_FOOTPRINT);
+        setInputConstant(circle, "reticleClass", aiming.reticle().toString());
+        setInputConstant(circle, "reticleAoeScale", new Vector3f(radius, radius, radius));
+        wire(model, held, "next", circle, "trigger");
+        wire(model, from, "location", circle, "startLocation");
+
+        // put down: the keys go back, and the point is where she is carried
+        NodeModel keysOff = addNode(model,
+                com.lowdragmc.entitystudio.runtime.input.EsMappingContextNodes.RemoveMappingContext.class,
+                new Vector2f(1080, -1500));
+        setInputConstant(keysOff, com.lowdragmc.entitystudio.runtime.input.EsMappingContextNodes.CONTEXT_PIN,
+                aiming.targetingRef());
+        wire(model, circle, "validData", keysOff, "trigger");
+        NodeModel released = setFlag(model, keysOff, AIMING_VAR, false, 1320, -1500);
+        NodeModel point = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsTargetDataNodes.Get.class,
+                new Vector2f(1080, -1200));
+        wire(model, circle, "data", point, "targetData");
+        NodeModel warp = addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsMotionWarpingNodes.AddWarpTargetFromLocation.class,
+                new Vector2f(1560, -1500));
+        setInputConstant(warp, "name", AresMoves.WARP_TARGET);
+        wire(model, point, "endPoint", warp, "location");
+        wire(model, released, "next", warp, "trigger");
+        // and the point over it, as high as her clip rises on the way there
+        NodeModel over = addNode(model, VectorNodes.Add.class, new Vector2f(1560, -1200));
+        wire(model, point, "endPoint", over, "a");
+        setInputConstant(over, "b", new Vector3f(0f, aiming.rise(), 0f));
+        NodeModel above = addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsMotionWarpingNodes.AddWarpTargetFromLocation.class,
+                new Vector2f(1800, -1500));
+        setInputConstant(above, "name", AresMoves.WARP_TARGET_ABOVE);
+        wire(model, over, "out", above, "location");
+        wire(model, warp, "next", above, "trigger");
+
+        // taken away: nothing happens, and the ability says it was cancelled
+        wire(model, circle, "cancelled", addNode(model, EsAbilityGraphNodes.CancelSelf.class,
+                new Vector2f(1080, -1000)), "trigger");
+        return new AimNodes(above, point);
+    }
+
+    /**
+     * <b>The vortex rises</b> as the montage's {@link AresMoves#PULL} fires — on the server, standing where she aimed,
+     * sent to the players near it, and spawned for her so its pull leaves her alone.
+     */
+    private static void answerPull(CustomGraphModelImpl model, NodeModel play, NodeModel notified, String port,
+                                   Aiming aiming, NodeModel point, float x, float y) {
+        NodeModel which = named(model, play, notified, port, AresMoves.PULL, x, y);
+        NodeModel server = addNode(model, EsScriptNodes.SwitchHasAuthority.class, new Vector2f(x + 240, y));
+        wire(model, which, "trueExec", server, "trigger");
+        NodeModel raise = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsSpawnNodes.SpawnPrefab.class,
+                new Vector2f(x + 480, y));
+        setOption(raise, com.lowdragmc.entitystudio.runtime.script.SpawnClassPins.CLASS_OPTION, aiming.vortex().toString());
+        setInputConstant(raise, "replicates", true);
+        wire(model, point, "endPoint", raise, "location");
+        NodeModel her = addNode(model, EsScriptNodes.GetHostEntity.class, new Vector2f(x + 240, y + 240));
+        wire(model, her, "entity", raise, "instigator");
+        wire(model, server, "authority", raise, "trigger");
+        NodeModel keep = addNode(model, SetVarNode.class, new Vector2f(x + 760, y));
+        setOption(keep, "varName", VORTEX_VAR);
+        wire(model, raise, "spawned", keep, "value");
+        wire(model, raise, "next", keep, "trigger");
+    }
+
+    /**
+     * <b>The blast</b> as the montage's {@link AresMoves#BLAST} fires: radial damage from where she aimed, lifted off
+     * the ground ({@link AresMoves#BLAST_HEIGHT}) — which spares her and does nothing on a client's run — then, on the
+     * server, the vortex's one shove outward, and the vortex gone.
+     */
+    private static void answerBlast(CustomGraphModelImpl model, NodeModel play, NodeModel notified, String port,
+                                    Aiming aiming, NodeModel point, VariableDeclarationModelBase vortexVar,
+                                    float x, float y) {
+        AresMoves.Vortex vortex = aiming.aimed().vortex();
+        NodeModel which = named(model, play, notified, port, AresMoves.BLAST, x, y);
+        NodeModel blast = addNode(model, EsCombatNodes.ApplyRadialDamageWithFalloff.class, new Vector2f(x + 240, y));
+        setInputConstant(blast, "baseDamage", vortex.blastDamage());
+        setInputConstant(blast, "minimumDamage", vortex.blastMinimumDamage());
+        setInputConstant(blast, "damageInnerRadius", vortex.eye());
+        setInputConstant(blast, "damageOuterRadius", vortex.radius());
+        setInputConstant(blast, "damageFalloff", 1f);
+        NodeModel lifted = addNode(model, VectorNodes.Add.class, new Vector2f(x, y + 320));
+        wire(model, point, "endPoint", lifted, "a");
+        setInputConstant(lifted, "b", new Vector3f(0f, vortex.blastHeight(), 0f));
+        wire(model, lifted, "out", blast, "origin");
+        wire(model, which, "trueExec", blast, "trigger");
+        NodeModel server = addNode(model, EsScriptNodes.SwitchHasAuthority.class, new Vector2f(x + 480, y));
+        wire(model, blast, "next", server, "trigger");
+        var standing = model.createVariableNode(vortexVar, new Vector2f(x + 480, y + 240), null, null);
+        NodeModel shove = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsRadialForceNodes.FireImpulse.class,
+                new Vector2f(x + 720, y));
+        model.createWire(port(shove, "target", true), standing.getOutputPort());
+        wire(model, server, "authority", shove, "trigger");
+        NodeModel gone = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsSpawnNodes.DestroyPrefab.class,
+                new Vector2f(x + 960, y));
+        model.createWire(port(gone, "target", true), standing.getOutputPort());
+        wire(model, shove, "next", gone, "trigger");
+    }
+
+    /** {@code Branch(Notify Name matches name)} off one of the notified answers. */
+    private static NodeModel named(CustomGraphModelImpl model, NodeModel play, NodeModel notified, String port,
+                                   String name, float x, float y) {
+        NodeModel matches = addNode(model, MatchesNode.class, new Vector2f(x, y + 160));
+        wire(model, play, "notifyName", matches, "in");
+        setInputConstant(matches, "pattern", name);
+        NodeModel which = addNode(model, BranchNode.class, new Vector2f(x, y));
+        wire(model, notified, port, which, "in");
+        wire(model, matches, "out", which, "cond");
+        return which;
+    }
+
+    /**
+     * <b>What an aimed move puts away as it ends</b>, however it ends: the targeting keys if it is still aiming, and
+     * the vortex if one is still standing — a move cut mid-air never reaches its blast.
+     */
+    private static void putAway(CustomGraphModelImpl model, NodeModel after, int firstOut,
+                                VariableDeclarationModelBase aimingFlag, VariableDeclarationModelBase vortexVar,
+                                Aiming aiming, float x, float y) {
+        NodeModel stillAiming = addNode(model, BranchNode.class, new Vector2f(x, y));
+        wire(model, after, PortIds.out(firstOut), stillAiming, "in");
+        model.createWire(port(stillAiming, "cond", true),
+                model.createVariableNode(aimingFlag, new Vector2f(x - 240, y + 120), null, null).getOutputPort());
+        NodeModel keysOff = addNode(model,
+                com.lowdragmc.entitystudio.runtime.input.EsMappingContextNodes.RemoveMappingContext.class,
+                new Vector2f(x + 240, y));
+        setInputConstant(keysOff, com.lowdragmc.entitystudio.runtime.input.EsMappingContextNodes.CONTEXT_PIN,
+                aiming.targetingRef());
+        wire(model, stillAiming, "trueExec", keysOff, "trigger");
+
+        var standing = model.createVariableNode(vortexVar, new Vector2f(x - 240, y + 360), null, null);
+        NodeModel up = addNode(model, NotNullNode.class, new Vector2f(x, y + 360));
+        model.createWire(port(up, "in", true), standing.getOutputPort());
+        NodeModel stillUp = addNode(model, BranchNode.class, new Vector2f(x + 240, y + 240));
+        wire(model, after, PortIds.out(firstOut + 1), stillUp, "in");
+        wire(model, up, "out", stillUp, "cond");
+        NodeModel gone = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsSpawnNodes.DestroyPrefab.class,
+                new Vector2f(x + 480, y + 240));
+        model.createWire(port(gone, "target", true), standing.getOutputPort());
+        wire(model, stillUp, "trueExec", gone, "trigger");
+    }
+
+    /**
+     * <b>The vortex</b> — what the ultimate raises where she aimed: a Radial Force pulling everything within its
+     * radius but her toward its still eye, and nothing else. Its look is the author's to add: an FX Player on it
+     * shows on every client that has it, as its pull acts on the server's.
+     */
+    static ESObject vortex(AresMoves.Vortex vortex) {
+        ESObject root = new ESObject("Vortex");
+        root.addComponent(new com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent()
+                .setRadius(vortex.radius())
+                .setInnerRadius(vortex.eye())
+                .setForceStrength(vortex.pull())
+                .setImpulseStrength(vortex.blastImpulse()));
+        return root;
     }
 
     /**
@@ -2030,6 +2362,11 @@ public final class AresWitherQueenExample {
         InputContextComponent controls = new InputContextComponent();
         controls.setContextRef(input.contextRef());
         root.addComponent(controls);
+        // the warp targets an aimed move carries her to — and where its circle's aim starts from, at her chest
+        root.addComponent(new com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent());
+        ESObject aimFrom = new ESObject(AIM_ORIGIN);
+        aimFrom.transform().localPosition(0f, 1.3f, 0f);
+        root.addChild(aimFrom);
 
         ESObject boom = new ESObject("CameraBoom");
         SpringArmComponent arm = new SpringArmComponent();

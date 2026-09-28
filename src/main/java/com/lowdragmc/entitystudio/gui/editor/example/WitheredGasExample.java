@@ -552,7 +552,7 @@ public final class WitheredGasExample {
      * which is what Unreal's {@code ReticleClass} names: a ring lying on the ground, green (it starts where it can
      * go, as Unreal's reticle starts valid), scaled and coloured by its script.
      */
-    private static ESObject reticle(String name, String scriptRef, String meshRef, String materialRef) {
+    static ESObject reticle(String name, String scriptRef, String meshRef, String materialRef) {
         ESObject root = new ESObject(name + "Reticle");
         root.addComponent(new WorldReticleComponent());
         // a hair above the ground, so the ground does not cut it
@@ -585,7 +585,7 @@ public final class WitheredGasExample {
      * <b>A ring of radius one, lying flat</b>: a solid rim and a faint fill, one submesh, the fill's faintness in
      * its vertex colours — so one {@code Tint} colours both and the rim stays the part that reads.
      */
-    private static Mesh ringMesh(String name) {
+    static Mesh ringMesh(String name) {
         int n = RING_SEGMENTS;
         // the centre, then per segment: the fill's edge, and the rim's inner and outer edge — the fill and the rim
         // meet at one radius on vertices of their own, so the fill stays faint right up to a solid rim
@@ -634,7 +634,7 @@ public final class WitheredGasExample {
     }
 
     /** Unlit, white, see-through, both sides: the colour is the {@code Tint} the script sets. */
-    private static MaterialData ringMaterial(String name) {
+    static MaterialData ringMaterial(String name) {
         return new MaterialData(name, BuiltinShaders.UNLIT_ID, java.util.Map.of(), RenderStateOverrides.NONE)
                 .withParam(BuiltinShaders.BASE_COLOR, MaterialValue.texture(TextureBinding.WHITE))
                 .withParam(BuiltinShaders.TINT, MaterialValue.color(VALID_TINT.x, VALID_TINT.y, VALID_TINT.z, VALID_TINT.w))
@@ -650,7 +650,7 @@ public final class WitheredGasExample {
      *   On Valid Target Changed (valid)       → Set Color Parameter Value On Materials (Tint, green / red)
      * </pre>
      */
-    private static CompoundTag reticleScript() {
+    static CompoundTag reticleScript() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
 
@@ -696,7 +696,7 @@ public final class WitheredGasExample {
      * <b>The targeting context</b> the blast adds while it aims: the two mouse buttons, above the character's own —
      * so while it is added they confirm and cancel and do not swing — and nothing of Minecraft's on them either.
      */
-    private static InputContextDef targetingContext(String confirm, String cancel) {
+    static InputContextDef targetingContext(String confirm, String cancel) {
         InputContextDef context = new InputContextDef().priority(TARGETING_PRIORITY)
                 .suppressing(VanillaInteraction.BREAK_BLOCK, VanillaInteraction.ATTACK_ENTITY,
                         VanillaInteraction.SWING_AT_NOTHING, VanillaInteraction.USE_BLOCK,

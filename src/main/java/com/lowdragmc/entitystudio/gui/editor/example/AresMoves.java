@@ -257,17 +257,26 @@ public final class AresMoves {
      * @param beam           a beam it casts — see {@link Beam}; null for none
      * @param fx             the Photon FX it shows, each over a stretch of its clip — see {@link Fx}
      * @param heal           the health it gives her back, and when — see {@link Heal}; null for none
+     * @param aimed          aimed on the ground before it plays, and what happens where — see {@link Aimed};
+     *                       null for a move that is not
      */
     public record Move(String name, String clip, Kind kind, String event, float committedUntil,
                        @Nullable String chainTag, float chainFrom, float chainUntil,
                        List<String> requires, List<String> refuses,
                        boolean flies, boolean restarts, float blendIn, RootMotionTurn turning,
-                       float damage, List<Blow> blows, @Nullable Beam beam, List<Fx> fx, @Nullable Heal heal) {
+                       float damage, List<Blow> blows, @Nullable Beam beam, List<Fx> fx, @Nullable Heal heal,
+                       @Nullable Aimed aimed) {
 
         /** The same move, played with {@code turning}. */
         public Move turning(RootMotionTurn turning) {
             return new Move(name, clip, kind, event, committedUntil, chainTag, chainFrom, chainUntil,
-                    requires, refuses, flies, restarts, blendIn, turning, damage, blows, beam, fx, heal);
+                    requires, refuses, flies, restarts, blendIn, turning, damage, blows, beam, fx, heal, aimed);
+        }
+
+        /** The same move, aimed on the ground first — see {@link Aimed}. */
+        public Move aimed(Aimed aimed) {
+            return new Move(name, clip, kind, event, committedUntil, chainTag, chainFrom, chainUntil,
+                    requires, refuses, flies, restarts, blendIn, turning, damage, blows, beam, fx, heal, aimed);
         }
 
         /** The same move, its blade swinging over each {@code from, to} pair, each blow worth {@code damage}. */
@@ -278,13 +287,13 @@ public final class AresMoves {
             }
             return new Move(name, clip, kind, event, committedUntil, chainTag, chainFrom, chainUntil,
                     requires, refuses, flies, restarts, blendIn, turning, damage, List.copyOf(windows),
-                    beam, fx, heal);
+                    beam, fx, heal, aimed);
         }
 
         /** The same move, casting {@code beam}. */
         public Move beaming(Beam beam) {
             return new Move(name, clip, kind, event, committedUntil, chainTag, chainFrom, chainUntil,
-                    requires, refuses, flies, restarts, blendIn, turning, damage, blows, beam, fx, heal);
+                    requires, refuses, flies, restarts, blendIn, turning, damage, blows, beam, fx, heal, aimed);
         }
 
         /** The same move, showing {@code shown} as well. */
@@ -293,14 +302,14 @@ public final class AresMoves {
             all.add(shown);
             return new Move(name, clip, kind, event, committedUntil, chainTag, chainFrom, chainUntil,
                     requires, refuses, flies, restarts, blendIn, turning, damage, blows, beam, List.copyOf(all),
-                    heal);
+                    heal, aimed);
         }
 
         /** The same move, giving her {@code amount} of health back {@code at} seconds in. */
         public Move healing(float at, float amount) {
             return new Move(name, clip, kind, event, committedUntil, chainTag, chainFrom, chainUntil,
                     requires, refuses, flies, restarts, blendIn, turning, damage, blows, beam, fx,
-                    new Heal(at, amount));
+                    new Heal(at, amount), aimed);
         }
 
         /** The window this move holds while it is committed — its own, so it can refuse to restart inside it. */
@@ -318,7 +327,7 @@ public final class AresMoves {
                              List<String> refuses, boolean flies, boolean restarts, float blendIn) {
         return new Move(name, clip, kind, event, committedUntil, chainTag, CHAIN_OPEN, chainUntil,
                 requires, refuses, flies, restarts, blendIn, RootMotionTurn.MOVER_SETTING, 0f, List.of(),
-                null, List.of(), null);
+                null, List.of(), null, null);
     }
 
     // ---- the blows ----
@@ -449,6 +458,82 @@ public final class AresMoves {
     public record Heal(float at, float amount) {
     }
 
+    // ---- the ultimate: aimed, carried there, a vortex, a blast ----
+
+    /**
+     * <b>A move aimed on the ground before it plays</b> — the withered blast's circle (doc 41 §17.10): held down,
+     * a circle of {@code radius} follows the camera over the ground no further than {@code range}; the left button
+     * puts it down, the right takes it away. Put down, the point is the move's warp target ({@link #WARP_TARGET}),
+     * and the point over it another ({@link #WARP_TARGET_ABOVE}), and its clip's root motion is bent over each of
+     * {@code warps} to arrive at one of them; and where it was put down, the {@code vortex} is raised and burst.
+     */
+    public record Aimed(float range, float radius, List<Warp> warps, Vortex vortex) {
+    }
+
+    /**
+     * <b>A stretch of the clip bent toward the aimed point</b> — a Motion Warping window over it (Unreal's
+     * {@code AnimNotifyState_MotionWarping}, skew warp): {@code carries} her there, or {@code turns} her to face it,
+     * or both. Carried, she arrives at the point itself — or, {@code above}, at the point lifted by as much as the
+     * clip has risen by the window's end ({@link #WARP_TARGET_ABOVE}): a clip that rises on its way there still
+     * rises, and comes down onto the point in a window after.
+     *
+     * <p>⚠️⚠️ Never across the ground alone ({@code Ignore Z Axis}) over a clip that rises or falls: Unreal's skew
+     * warp takes that as "end the window at the height it began" ({@code RootMotionModifier_SkewWarp.cpp:179,
+     * 196}) and shears the clip's own rise away. Hers stayed a block off the ground through a hover drawn four
+     * and a half up, and the slam never came down.
+     *
+     * <p>⚠️ A turn toward the point is best done while she is far from it: facing a point is facing the line
+     * from her to it, which has no direction once she is on top of it — Unreal's {@code Facing} snaps there too.
+     */
+    public record Warp(float from, float to, boolean carries, boolean turns, boolean above) {
+    }
+
+    /**
+     * <b>The vortex</b> — a prefab raised where she aimed when the montage reaches {@code pullAt}, whose Radial
+     * Force pulls everything within {@code radius} but her toward its still eye ({@code eye}) at {@code pull}
+     * blocks a second a second; and at {@code blastAt} the blast: radial damage from {@code blastDamage} at the
+     * middle down to {@code blastMinimumDamage} at the edge, from {@code blastHeight} above the ground there, one
+     * shove of {@code blastImpulse} blocks a second outward, and the vortex gone.
+     */
+    public record Vortex(float pullAt, float blastAt, float radius, float eye, float pull, float blastDamage,
+                         float blastMinimumDamage, float blastImpulse, float blastHeight) {
+    }
+
+    /** How far from her the ultimate may be aimed, blocks — the withered blast's reach. */
+    public static final float ULTIMATE_RANGE = 16f;
+    /** How far the vortex reaches, blocks — and the aiming circle's radius. */
+    public static final float VORTEX_RADIUS = 6f;
+    /** Its still eye: nothing within a block of the middle is pulled further. */
+    public static final float VORTEX_EYE = 1f;
+    /**
+     * How hard it pulls, blocks a second a second: against ground friction a body is drawn in at about three
+     * blocks a second, the whole radius in two or three — well inside the six seconds she hovers.
+     */
+    public static final float VORTEX_PULL = -30f;
+    /** The blast at the middle, and at the edge. */
+    public static final float BLAST_DAMAGE = 12f;
+    public static final float BLAST_MINIMUM_DAMAGE = 4f;
+    /** And its shove outward, blocks a second. */
+    public static final float BLAST_IMPULSE = 12f;
+    /**
+     * How far above the aimed point it bursts: a body's middle, not the ground itself. ⚠️ Radial damage looks for
+     * what shelters each body along a line from where it bursts, and a point on the ground a hair low is inside
+     * the ground — every body sheltered by the block it stands on.
+     */
+    public static final float BLAST_HEIGHT = 0.5f;
+
+    /** The warp target the aimed point is set as. */
+    public static final String WARP_TARGET = "Aim";
+    /**
+     * And the one over it: the aimed point lifted by the clip's own rise at the end of the window that carries her
+     * up to it — see {@link Warp#above}.
+     */
+    public static final String WARP_TARGET_ABOVE = "AimAbove";
+    /** The Montage Notify that raises the vortex — what the move's ability answers. */
+    public static final String PULL = "Pull";
+    /** And the one that bursts it. */
+    public static final String BLAST = "Blast";
+
     /** The blend a stage of the chain comes in with: from the pose it was drawn to follow, so it barely has to. */
     static final float CHAIN_BLEND_IN = 0.12f;
     /** Everything else's. */
@@ -543,10 +628,22 @@ public final class AresMoves {
             move("SkillC", "skills5", Kind.SKILL, CROUCH_SKILL_TAP, 4.43f, null, 0f,
                     List.of(), List.of(), false, true, MOVE_BLEND_IN)
                     .striking(SKILL_DAMAGE, 1.05f, 1.19f, 1.81f, 1.95f, 2.68f, 2.89f, 3.18f, 3.35f),
-            // ⚠️ Locked: eight seconds of her own choreography, which the camera does not get to aim
+            // ⚠️ Locked: eight seconds of her own choreography, which the camera does not get to aim — it is aimed
+            // before it plays instead. The clip lunges forward 1.27–1.73, rises to 4.45 by 2.40, hovers, and slams
+            // down onto the ground at 8.40, drifting 2.4 back as it falls (measured off the file): she turns to the
+            // point as the lunge begins, the lunge and the rise are bent to arrive over it, the hover and the slam
+            // to stay there. The vortex rises once she is up, and bursts as she lands
             move("Ultimate", "skillsx", Kind.SKILL, SKILL_HOLD, 8.70f, null, 0f,
                     List.of(), List.of(), true, true, MOVE_BLEND_IN).turning(RootMotionTurn.LOCKED)
-                    .striking(SKILL_DAMAGE, 1.96f, 2.27f, 5.55f, 5.69f, 8.18f, 8.35f, 8.45f, 8.85f));
+                    .striking(SKILL_DAMAGE, 1.96f, 2.27f, 5.55f, 5.69f, 8.18f, 8.35f, 8.45f, 8.85f)
+                    .aimed(new Aimed(ULTIMATE_RANGE, VORTEX_RADIUS,
+                            // turned to it; carried up to over it by the top of her rise; held there
+                            // through the hover and brought down onto it by the slam
+                            List.of(new Warp(1.25f, 1.55f, false, true, false),
+                                    new Warp(1.25f, 2.40f, true, false, true),
+                                    new Warp(2.40f, 8.40f, true, false, false)),
+                            new Vortex(2.40f, 8.40f, VORTEX_RADIUS, VORTEX_EYE, VORTEX_PULL, BLAST_DAMAGE,
+                                    BLAST_MINIMUM_DAMAGE, BLAST_IMPULSE, BLAST_HEIGHT))));
 
     // ---- the dodge ----
 

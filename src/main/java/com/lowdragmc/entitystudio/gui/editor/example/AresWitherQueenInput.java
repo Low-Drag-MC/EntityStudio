@@ -113,10 +113,15 @@ public final class AresWitherQueenInput {
     /** Where a tap ends and a hold begins. */
     public static final float HOLD_SECONDS = 0.3f;
 
-    /** What {@link #build} wrote. */
+    /**
+     * What {@link #build} wrote.
+     *
+     * @param targetingRef the context an aimed move adds while it aims — the two mouse buttons confirm and cancel
+     */
     public record Built(String contextRef, String scriptRef, Map<String, String> actions,
                         String sprintModifier, String crouchModifier,
-                        String dodgeAction, String blockAction) {
+                        String dodgeAction, String blockAction,
+                        String targetingRef, String confirmAction, String cancelAction) {
     }
 
     /** One mapping on a key: an action, its trigger, and the modifier it is chorded on, if any. */
@@ -136,13 +141,19 @@ public final class AresWitherQueenInput {
         String crouching = action(folder, prefix + "CrouchModifier");
         String dodge = action(folder, prefix + "Dodge");
         String block = action(folder, prefix + "Block");
+        // the keys that mean confirm and cancel while an aimed move aims — the move adds them and takes them away
+        String confirm = action(folder, prefix + "ConfirmTarget");
+        String cancel = action(folder, prefix + "CancelTarget");
+        String targetingRef = AresWitherQueenExample.write(InputContextResource.INSTANCE, folder, prefix + "Targeting",
+                WitheredGasExample.targetingContext(confirm, cancel));
 
         InputContextDef context = controls(actions, sprinting, crouching, dodge, block);
         String contextRef = AresWitherQueenExample.write(InputContextResource.INSTANCE, folder, prefix + "Controls",
                 context);
         String scriptRef = AresWitherQueenExample.write(ScriptResource.INSTANCE, folder, prefix + "Input",
-                script(actions, dodge, block));
-        return new Built(contextRef, scriptRef, actions, sprinting, crouching, dodge, block);
+                script(actions, dodge, block, confirm, cancel));
+        return new Built(contextRef, scriptRef, actions, sprinting, crouching, dodge, block, targetingRef, confirm,
+                cancel);
     }
 
     /** {@code event.ares.attack.sprint_tap} → {@code AttackSprintTap}. */
@@ -257,6 +268,8 @@ public final class AresWitherQueenInput {
      *                                          ─no──► Press Input ID(1)
      *         Completed  ─► Release Input ID(1)
      *         Triggered  ─► Branch(Has Tag(acting)) ─no─► Press Input ID(1)
+     * [Confirm] Started  ─► Input Confirm      (left button, while an aimed move aims)
+     * [Cancel]  Started  ─► Input Cancel       (right button, likewise)
      * </pre>
      *
      * <p>⚠️ No montage in it, no RPC, no state: everything a move does is its ability's.
@@ -266,7 +279,8 @@ public final class AresWitherQueenInput {
      * new block — the key's every frame while held, gated on {@link AresMoves#ACTING} so it presses at
      * most once per gap.
      */
-    private static CompoundTag script(Map<String, String> actions, String dodge, String block) {
+    private static CompoundTag script(Map<String, String> actions, String dodge, String block, String confirm,
+                                      String cancel) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
 
@@ -323,6 +337,15 @@ public final class AresWitherQueenInput {
         NodeModel again = addNode(model, EsAbilityNodes.PressInputId.class, new Vector2f(800, y + 280));
         setInputConstant(again, "inputId", AresMoves.BLOCK_INPUT);
         wire(model, free, "falseExec", again, "trigger");
+        y += 800;
+
+        // an aimed move's circle: put down, taken away — whatever waits on the player's confirm hears it
+        NodeModel confirmed = InputExample.event(model, confirm, y);
+        wire(model, confirmed, "started", addNode(model, EsAbilityNodes.InputConfirm.class, new Vector2f(320, y)),
+                "trigger");
+        NodeModel cancelled = InputExample.event(model, cancel, y + 200);
+        wire(model, cancelled, "started", addNode(model, EsAbilityNodes.InputCancel.class,
+                new Vector2f(320, y + 200)), "trigger");
 
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
