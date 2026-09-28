@@ -40,6 +40,7 @@ import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -95,6 +96,12 @@ public class AresWitherQueenScenario implements UIScenario {
     private static final KeySpec SNEAK = KeySpec.vanilla("key.sneak");
 
     private static final String FACING_BEFORE = "es.ares.facing_before";
+    private static final String PIG = "es.ares.pig";
+    private static final String PIG_HEALTH = "es.ares.pig_health";
+    private static final String PIG_LOST = "es.ares.pig_lost";
+    private static final String PIG_BLAMED = "es.ares.pig_blamed";
+    /** Where the blade comes down in the first stage, from where she stands — see {@link #blows}. */
+    private static final double PIG_AHEAD = 2.5;
     private static final String PAUSED_AT = "es.ares.paused_at";
     private static final String PRESSED_AT = "es.ares.pressed_at";
     private static final String PRESSED_FRAMES = "es.ares.pressed_frames";
@@ -162,6 +169,45 @@ public class AresWitherQueenScenario implements UIScenario {
                     }
                     ctx.log("clashes: " + clashes);
                     return clashes.isEmpty();
+                })
+                // ⭐ The blows: a window over every stretch the blade swings, on a track of their own —
+                // called Attack — and sweeping the blade and nothing else
+                .check("every blow is an Attack Window on the Attack track, alone there, sweeping the blade", ctx -> {
+                    List<String> wrong = new ArrayList<>();
+                    int windows = 0;
+                    int attackTrack = AresWitherQueenExample.ATTACK_TRACK;
+                    for (AresMoves.Move move : AresMoves.MOVES) {
+                        Montage montage = AssetLookup.findByRef(MontageResource.INSTANCE,
+                                built(ctx).montages().get(move.name()));
+                        if (montage == null) {
+                            wrong.add(move.name() + ": not in the library");
+                            continue;
+                        }
+                        int found = 0;
+                        for (int i = 0; i < montage.notifyCount(); i++) {
+                            NotifyEvent event = montage.notify(i);
+                            boolean window = event.instance() instanceof AttackNotify;
+                            if (window != (event.track() == attackTrack)) {
+                                wrong.add(move.name() + ": " + event.label() + " on track " + event.track());
+                            }
+                            if (event.instance() instanceof AttackNotify attack) {
+                                found++;
+                                if (!AresMoves.WEAPON_COLLIDER.equals(attack.sourceUnder())) {
+                                    wrong.add(move.name() + ": sweeps under '" + attack.sourceUnder() + "'");
+                                }
+                            }
+                        }
+                        if (found != move.blows().size()) {
+                            wrong.add(move.name() + ": " + found + " windows for " + move.blows().size() + " blows");
+                        }
+                        var tracks = montage.notifyTracks();
+                        if (tracks.length <= attackTrack || !"Attack".equals(tracks[attackTrack].name())) {
+                            wrong.add(move.name() + ": its track " + attackTrack + " is not called Attack");
+                        }
+                        windows += found;
+                    }
+                    ctx.log(windows + " blow windows; wrong: " + wrong);
+                    return wrong.isEmpty() && windows > 0;
                 })
                 // ⚠️ Her own folder, not the library's: every asset she has, and a provider on it for each of
                 // their types — what makes the resource panels list her apart
@@ -317,11 +363,13 @@ public class AresWitherQueenScenario implements UIScenario {
         skills(s);
         ultimateAndAfter(s);
         steering(s);
+        blows(s);
         dodges(s);
         interruptions(s);
         block(s);
         blockSeam(s);
         parries(s);
+        parrySeam(s);
         walkOutOfTheRecovery(s);
         menus(s);
         pausing(s);
@@ -845,6 +893,89 @@ public class AresWitherQueenScenario implements UIScenario {
         });
     }
 
+    // ---- the blows ----
+
+    /**
+     * ⭐⭐⭐ <b>Her blows are real</b>: the first stage's window sweeps the volume on her blade, meets an
+     * ordinary Minecraft pig — which carries no volume of ours and is met as its own box — and the
+     * window's damage effect lands on the server with the number off the window, blamed on the player
+     * she is. The rest of this scenario is about the animation being right; this is about it hurting.
+     *
+     * <p>Where the pig stands is where the blade comes down: 1.3–2.0 blocks out in front of her, low, at
+     * the middle of the window, while the swing carries her about a block and a quarter forward.
+     */
+    private static void blows(ScenarioBuilder s) {
+        s.group("her first swing takes a blow's worth of health off a pig, blamed on the player she is", g -> {
+            startRecording(g);
+            g.server("put a pig where the blade comes down", sc -> {
+                net.minecraft.server.level.ServerPlayer player = sc.player();
+                MovementComponent mover = ESEntityRuntime.drivingMover(player);
+                float yaw = mover == null ? player.getYRot() : mover.yaw();
+                double radians = Math.toRadians(yaw);
+                net.minecraft.world.phys.Vec3 at = player.position()
+                        .add(-Math.sin(radians) * PIG_AHEAD, 0, Math.cos(radians) * PIG_AHEAD);
+                var pig = net.minecraft.world.entity.EntityType.PIG.create(sc.level());
+                if (pig == null) {
+                    throw new IllegalStateException("no pig");
+                }
+                // goals removed rather than no-AI: no-AI skips travel(), so a knockback could not move it
+                pig.goalSelector.removeAllGoals(goal -> true);
+                pig.moveTo(at.x, player.getY(), at.z, yaw + 180f, 0f);
+                sc.level().addFreshEntity(pig);
+                sc.put(PIG, pig.getId());
+                sc.put(PIG_HEALTH, pig.getHealth());
+                sc.log("a pig at " + at + " with " + pig.getHealth() + " health, " + PIG_AHEAD
+                        + " ahead of her at " + player.position() + " facing " + yaw);
+            });
+            g.timeoutMs(10_000).waitUntil("the pig reaches this client", ctx -> pig(ctx) != null);
+            tap(g, "tap", ATTACK);
+            watch(g, "the first stage swings", ctx -> position(ctx, "Light1") > 0.3f);
+            // the health is a replicated field, so the hit is watched on this client — a check reading the
+            // server's own number could not tell a hit from a value that never left the server
+            g.timeoutMs(10_000).waitUntil("it lost health where everybody can see it", ctx -> {
+                net.minecraft.world.entity.LivingEntity pig = pig(ctx);
+                if (pig == null) {
+                    return false;
+                }
+                ctx.log("pig health " + pig.getHealth() + " (was " + ctx.<Float>get(PIG_HEALTH) + ")");
+                return pig.getHealth() < ctx.<Float>get(PIG_HEALTH) - 0.01f;
+            });
+            // ⚠️ At once: vanilla forgets the last damage source 40 ticks after it (LivingEntity
+            // .getLastDamageSource), and her swing takes longer than that to finish
+            g.server("read what hurt it, and take it away", sc -> {
+                var entity = sc.level().getEntity(sc.<Integer>get(PIG));
+                if (!(entity instanceof net.minecraft.world.entity.LivingEntity pig)) {
+                    throw new IllegalStateException("the pig is gone");
+                }
+                var source = pig.getLastDamageSource();
+                sc.put(PIG_LOST, sc.<Float>get(PIG_HEALTH) - pig.getHealth());
+                sc.put(PIG_BLAMED, source == null || source.getEntity() == null ? ""
+                        : source.getEntity().getName().getString());
+                pig.discard();
+            });
+            settle(g);
+            g.check("it lost exactly one light blow", ctx -> {
+                float lost = ctx.get(PIG_LOST);
+                ctx.log("lost " + lost + ", a light blow is " + AresMoves.LIGHT_DAMAGE);
+                return Math.abs(lost - AresMoves.LIGHT_DAMAGE) < 0.01f;
+            });
+            g.check("and the server blames the player, by name", ctx -> {
+                String blamed = ctx.get(PIG_BLAMED);
+                String player = ctx.mc().player.getName().getString();
+                ctx.log("blamed '" + blamed + "', the player is '" + player + "'");
+                return player.equals(blamed);
+            });
+        });
+    }
+
+    /** The pig {@link #blows} put down, as this client has it — null until it arrives. */
+    @Nullable
+    private static net.minecraft.world.entity.LivingEntity pig(TestContext ctx) {
+        Integer id = ctx.get(PIG);
+        var entity = id == null || ctx.mc().level == null ? null : ctx.mc().level.getEntity(id);
+        return entity instanceof net.minecraft.world.entity.LivingEntity living ? living : null;
+    }
+
     /** Her facing on the client and on the server, in that order. */
     private static float[] facings(TestContext ctx) {
         MovementComponent client = EsUiTest.playerMover(ctx);
@@ -893,6 +1024,143 @@ public class AresWitherQueenScenario implements UIScenario {
             g.step("let go", ctx -> release(ctx));
             settle(g);
         });
+    }
+
+    /**
+     * ⚠️ <b>Right click with A or D held — a parry out of a strafe, and the block after it — without a
+     * jump.</b> Reported twice: "按住a和d的时候按右键block，会有一个blend的动画跳变". Read off the drawn
+     * pose frame by frame, over the joints that swing furthest: the skulls, the weapon, the hands, the head.
+     */
+    private static void parrySeam(ScenarioBuilder s) {
+        s.group("a parry out of a strafe, and the block it raises, without a jump", g -> {
+            startRecording(g);
+            // ⚠️ settleMs is the wait AFTER its step: the side has to be in the move action's value before
+            // the click, or the click is a plain block
+            g.settleMs(800).step("strafe right", ctx -> {
+                HeldKeys.hold(ctx.mc().player, 0f, -1f, false);
+                ctx.put(SEAM_LOG, new ArrayList<String>());
+                ctx.put(SEAM_AT, new float[0]);
+                ctx.put(SEAM_TIME, System.nanoTime());
+                ctx.put(SEAM_SINCE, System.nanoTime());
+            });
+            watch(g, "strafing, frame by frame", ctx -> {
+                sampleSeam(ctx);
+                return System.nanoTime() - ctx.<Long>get(SEAM_SINCE) > 1_300_000_000L;
+            });
+            g.settleMs(0).step("press right click, holding both", ctx -> ClientKeys.hold(BLOCK, 1f));
+            watch(g, "frame by frame, until the block is well up", ctx -> {
+                sampleSeam(ctx);
+                return AresMoves.BLOCK_LOOP.equals(section(ctx, AresWitherQueenExample.BLOCK))
+                        && position(ctx, AresWitherQueenExample.BLOCK) > 1.2f;
+            }, 15_000);
+            g.check("a parry, then the block, on both sides",
+                    ctx -> started(ctx, List.of(AresWitherQueenExample.PARRY, AresWitherQueenExample.BLOCK)));
+            // ⚠️ By speed, not by distance a frame: a frame is a different length on every machine, and a
+            // swing is supposed to move. Measured before the fix: 52 blocks a second on the sword hand in
+            // the parry's blend in, against at most 7 anywhere else — a swing, a blend, the start's seam
+            g.check("no joint moved faster than 20 blocks a second over any two frames", ctx -> {
+                List<String> log = ctx.get(SEAM_LOG);
+                // the parry's opening, frame by frame, for whoever reads this after it goes red
+                List<String> opening = log.stream().filter(line -> line.contains("Parry")).limit(14).toList();
+                ctx.log("the parry's opening: " + opening);
+                double fastest = 0;
+                String where = "";
+                for (int i = 1; i < log.size(); i++) {
+                    double speed = seamSpeed(log.get(i - 1), log.get(i));
+                    if (speed > fastest) {
+                        fastest = speed;
+                        where = log.get(i - 1) + " → " + log.get(i);
+                    }
+                }
+                ctx.log(log.size() + " frames; the fastest pair: " + String.format(java.util.Locale.ROOT, "%.1f", fastest)
+                        + "/s at " + where);
+                return log.size() >= 60 && fastest < 20;
+            });
+            g.step("let go", ctx -> release(ctx));
+            settle(g);
+        });
+    }
+
+    private static final String SEAM_LOG = "es.ares.seam_log";
+    private static final String SEAM_AT = "es.ares.seam_at";
+    private static final String SEAM_TIME = "es.ares.seam_time";
+    private static final String SEAM_SINCE = "es.ares.seam_since";
+
+    /**
+     * How fast over two consecutive {@link #sampleSeam} lines: their distances over their times. ⚠️ Two, not
+     * one: a poll is not exactly a frame apart, and one a few milliseconds after the last read a whole
+     * frame's movement as if it happened in that sliver — a real pop still stands out over two.
+     */
+    private static double seamSpeed(String first, String second) {
+        double seconds = seamField(first, 2) + seamField(second, 2);
+        return seconds <= 0 ? 0 : (seamField(first, 0) + seamField(second, 0)) / seconds;
+    }
+
+    /** A number of a {@link #sampleSeam} line: 0 the distance, 2 the seconds since the last. */
+    private static double seamField(String line, int field) {
+        String value = line.split(" ")[field];
+        return Double.parseDouble(field == 2 ? value.substring(0, value.length() - 1) : value);
+    }
+
+    /** One frame of {@link #parrySeam}: the fastest of the joints, in blocks a second, and what is playing. */
+    private static void sampleSeam(TestContext ctx) {
+        float[] now = seamJoints(ctx);
+        float[] before = ctx.get(SEAM_AT);
+        long at = System.nanoTime();
+        if (now.length > 0 && now.length == before.length) {
+            float jump = 0f;
+            int which = 0;
+            for (int i = 0; i < now.length; i += 3) {
+                float d = dist(now, before, i);
+                if (d > jump) {
+                    jump = d;
+                    which = i / 3;
+                }
+            }
+            float dt = (at - ctx.<Long>get(SEAM_TIME)) / 1e9f;
+            ctx.<List<String>>get(SEAM_LOG).add(String.format(java.util.Locale.ROOT, "%.3f %.1f/s %.4fs j%d %s", jump,
+                    jump / Math.max(dt, 1e-4f), dt, which, playing(ctx)));
+        }
+        ctx.put(SEAM_AT, now);
+        ctx.put(SEAM_TIME, at);
+    }
+
+    /** The joints that swing furthest, in the drawn pose, model space — x, y, z each, or nothing. */
+    private static float[] seamJoints(TestContext ctx) {
+        var blueprint = blueprint(ctx);
+        var skeleton = blueprint == null ? null : blueprint.poseSkeleton();
+        var pose = blueprint == null ? null : blueprint.modelPose();
+        if (skeleton == null || pose == null) {
+            return new float[0];
+        }
+        List<String> bones = List.of("Bone091", "Bone093", "Weapon", "Bone001 R Hand", "Bone001 L Hand", "Bone001 Head");
+        float[] out = new float[bones.size() * 3];
+        int i = 0;
+        for (String bone : bones) {
+            int joint = skeleton.indexOf(bone);
+            if (joint < 0 || joint >= pose.size()) {
+                return new float[0];
+            }
+            org.joml.Vector3f p = pose.matrix(joint).getTranslation(new org.joml.Vector3f());
+            out[i++] = p.x;
+            out[i++] = p.y;
+            out[i++] = p.z;
+        }
+        return out;
+    }
+
+    /** What her montage player is playing, name @ position × weight, for a log line. */
+    private static String playing(TestContext ctx) {
+        var blueprint = blueprint(ctx);
+        if (blueprint == null) {
+            return "-";
+        }
+        StringBuilder out = new StringBuilder();
+        for (MontageInstance instance : blueprint.montages().instances()) {
+            out.append(String.format("%s[%s]@%.2fx%.2f ", instance.montage().name().replace(AresWitherQueenExample.PREFIX, ""),
+                    instance.currentSection(), instance.position(), instance.weight()));
+        }
+        return out.toString().trim();
     }
 
     private static final String SKULL_JUMP = "es.ares.skull_jump";

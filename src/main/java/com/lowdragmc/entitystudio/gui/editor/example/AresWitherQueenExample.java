@@ -21,7 +21,9 @@ import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
+import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.notify.NotifyTrack;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
@@ -50,6 +52,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.EffectResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
@@ -60,6 +63,8 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.asset.AbilityCodec;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
@@ -219,13 +224,29 @@ public final class AresWitherQueenExample {
 
     // ---- the montages ----
 
-    /** The committed windows' track, and the chain windows' — two, because the two overlap. */
+    /** The committed windows' track, the chain windows' and the blows' — a track each, because they overlap. */
     static final int COMMITTED_TRACK = 0;
     static final int CHAIN_TRACK = 1;
+    public static final int ATTACK_TRACK = 2;
+    /** Those three by name, so the timeline says which is which. */
+    private static final NotifyTrack[] MOVE_TRACKS = {
+            new NotifyTrack("Committed"), new NotifyTrack("Chain"), new NotifyTrack("Attack")};
+    /** The asset suffix of what a blow does — see {@link #blowWindow}. */
+    public static final String BLOW_DAMAGE = "BlowDamage";
     /** A move handing back to locomotion: slow, because every one of them ends on the ground in the idle pose. */
     static final float MOVE_BLEND_OUT = 0.3f;
     static final float DODGE_BLEND_IN = 0.05f;
     static final float DODGE_BLEND_OUT = 0.15f;
+    /**
+     * <b>A parry's blend in</b> — not the dodge's. {@code block_l} and {@code block_r} open low on their
+     * side, with the sword hand half a block from where it is in any stance or walk; blended in over the
+     * dodge's 0.05 s that half block went by in a frame or two — measured, the hand moved 0.45 of a block
+     * in one frame, 52 blocks a second against a swing's 7. Reported as "按住a和d的时候按右键block，会有一个
+     * blend的动画跳变". Over a tenth of a second it is spread across six frames at sixty — and no longer:
+     * the swing is 0.27 s and starts blending out at 0.12, so a longer blend in would never let it reach
+     * its full weight.
+     */
+    static final float PARRY_BLEND_IN = 0.1f;
     static final float BLOCK_BLEND = 0.15f;
     public static final String DODGE = "Dodge";
     public static final String BLOCK = "Block";
@@ -308,11 +329,15 @@ public final class AresWitherQueenExample {
         String blueprintRef = write(AnimationBlueprintResource.INSTANCE, folder, prefix + MACHINE,
                 AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint));
 
+        // what a blow does to what it hits: the sword's damage effect, the number on each window
+        String damageRef = write(EffectResource.INSTANCE, folder, prefix + BLOW_DAMAGE,
+                SwordCharacterExample.swingDamage());
+
         Map<String, String> montages = new LinkedHashMap<>();
         Map<String, String> abilities = new LinkedHashMap<>();
         List<AbilitySetDef.Entry> rows = new ArrayList<>();
         for (AresMoves.Move move : AresMoves.MOVES) {
-            String montage = writeMoveMontage(prefix, folder, move, clips);
+            String montage = writeMoveMontage(prefix, folder, move, clips, damageRef);
             montages.put(move.name(), montage);
             String ability = writeAbility(folder, prefix + move.name(),
                     moveGraph(montage, moveTurn(move), move.committedTag(), move.flies(), false, move.turning()),
@@ -734,11 +759,11 @@ public final class AresWitherQueenExample {
     // ---- the montages ----
 
     /**
-     * <b>One move, one clip, two windows</b> — see {@link AresMoves} for what the windows mean and where
-     * their times come from.
+     * <b>One move, one clip, its windows</b> — committed, chain and attack, a track each; see
+     * {@link AresMoves} for what the windows mean and where their times come from.
      */
     private static String writeMoveMontage(String prefix, String folder, AresMoves.Move move,
-                                           WitheredExample.Clips clips) {
+                                           WitheredExample.Clips clips, String damageRef) {
         String ref = rooted(folder, prefix + move.name() + "Clip", clips.require(move.clip(), move.name()));
         float duration = WitheredExample.durationOf(ref);
         List<NotifyEvent> notifies = new ArrayList<>();
@@ -748,14 +773,59 @@ public final class AresWitherQueenExample {
             float until = move.chainUntil() < 0f ? duration : Math.min(duration, move.chainUntil());
             notifies.add(tagWindow(move.chainFrom(), until - move.chainFrom(), move.chainTag(), CHAIN_TRACK));
         }
+        for (AresMoves.Blow blow : move.blows()) {
+            notifies.add(blowWindow(blow.from(), Math.min(blow.to(), duration) - blow.from(), damageRef,
+                    move.damage()));
+        }
         Montage montage = new Montage(prefix + move.name(), Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT,
                         List.of(new MontageSegment(ref, 0f, duration)))),
                 List.of(new MontageSection(Montage.DEFAULT_SECTION, 0f)),
                 new MontageBlend(move.blendIn(), AlphaBlendOption.LINEAR, ""),
                 new MontageBlend(MOVE_BLEND_OUT, AlphaBlendOption.CUBIC, ""),
-                -1f, true, "", 0, numbered(notifies));
+                -1f, true, "", 0, numbered(notifies), MOVE_TRACKS);
         return write(MontageResource.INSTANCE, folder, prefix + move.name(), montage);
+    }
+
+    /**
+     * <b>One blow's Attack Window</b>: the volume on {@link AresMoves#WEAPON_COLLIDER} swept through
+     * {@code length} seconds from {@code start}, landing the damage effect with {@code damage} as its
+     * number on whatever it meets — once each, per window.
+     */
+    private static NotifyEvent blowWindow(float start, float length, String damageRef, float damage) {
+        AttackNotify attack = new AttackNotify(AresMoves.BLOW);
+        // her blade and nothing else: an Attack Volume anywhere else on her would swing too
+        attack.setSourceUnder(AresMoves.WEAPON_COLLIDER);
+        attack.actions().effect(damageRef).setByCaller(CharacterExample.DAMAGE_TAG, damage);
+        return NotifyEvent.state(0, start, Math.max(0.05f, length), ATTACK_TRACK, attack);
+    }
+
+    /**
+     * <b>Her blade's volume</b>: an object of its own under the {@code Weapon} joint, carrying an Attack
+     * Volume — dark until a blow's window lights it (doc 41 §7.1), so it cuts nothing between blows.
+     *
+     * <p>Placed and sized as it was fitted to the blade in the editor: a box half a block across,
+     * stretched 2.23 along the blade and 1.31 across it by its object's scale, three quarters of a block
+     * out from the socket. A volume follows its object's scale per axis, as Unreal's and Unity's do.
+     *
+     * <p>⚠️ An Attack Volume and not a Hurt Box, which is what was fitted: a hurt box is what gets
+     * <b>hit</b> — her weapon would take blows as if it were her — and a window sweeps a volume as its
+     * own object type, which for a hurt box is {@code es:hurt}, and the Hurt Box preset ignores
+     * {@code es:hurt}: its sweep would pass through every hurt box it was meant to cut.
+     */
+    private static void addWeaponVolume(ESObject root) {
+        Map<String, ESObject> byName = new LinkedHashMap<>();
+        ESObject.collectByName(root, byName);
+        ESObject joint = byName.get(WitheredSet.WITHERED.weaponJoint());
+        if (joint == null) {
+            throw new IllegalStateException("no joint called '" + WitheredSet.WITHERED.weaponJoint()
+                    + "' to hang the blade's volume on; the rig has " + byName.keySet());
+        }
+        ESObject blade = new ESObject(AresMoves.WEAPON_COLLIDER);
+        blade.transform().localPosition(0f, -0.3369f, 0.7472f);
+        blade.transform().localScale(1f, 2.23f, 1.3083f);
+        blade.addComponent(ColliderComponent.attackVolume(EsShape.box(0.25f, 0.25f, 0.25f)));
+        joint.addChild(blade);
     }
 
     /**
@@ -810,7 +880,7 @@ public final class AresWitherQueenExample {
         }
         Montage montage = new Montage(prefix + PARRY, Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, segments)), sections,
-                new MontageBlend(DODGE_BLEND_IN, AlphaBlendOption.LINEAR, ""),
+                new MontageBlend(PARRY_BLEND_IN, AlphaBlendOption.LINEAR, ""),
                 new MontageBlend(DODGE_BLEND_OUT, AlphaBlendOption.LINEAR, ""),
                 -1f, true, "", 0, numbered(notifies));
         return write(MontageResource.INSTANCE, folder, prefix + PARRY, montage);
@@ -1311,10 +1381,12 @@ public final class AresWitherQueenExample {
             root.removeComponent(imported);
         }
         graph.setBlueprintRef(blueprintRef);
-        // the server poses the body while a move plays, so that the blows can be given volumes on
-        // the rig's joints later and find them where the animation put them
+        // ⚠️⚠️ The server poses the body while a move plays: the blade's volume hangs on a joint, a
+        // joint has no place to be until something poses it, and a server poses nothing by default —
+        // without this the blows cannot hit anything, and nothing on screen says why
         graph.setServerPoseEvaluation(ServerPoseEvaluation.WHILE_MONTAGE_PLAYING);
         root.addComponent(graph);
+        addWeaponVolume(root);
 
         AbilitySystemComponent abilities = new AbilitySystemComponent();
         abilities.setAbilitySetRefs(List.of(setRef));

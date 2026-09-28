@@ -35,11 +35,14 @@ import java.util.List;
  * of the three. So the table has no branches in it anywhere: what follows what is which tag a
  * montage holds and which tag an ability asks for.
  *
- * <h2>The two windows every move carries</h2>
+ * <h2>The windows every move carries</h2>
  *
- * <p>⚠️ On two notify tracks, because they overlap and a track holds windows that do not.
+ * <p>⚠️ On notify tracks of their own — Committed, Chain and Attack — because they overlap and a track
+ * holds windows that do not.
  *
  * <ul>
+ *   <li><b>Attack</b> — an Attack Window over every stretch the blade swings ({@link Move#blows}): the
+ *       volume on {@link #WEAPON_COLLIDER} swept, and whatever it meets hurt by {@link Move#damage}.</li>
  *   <li><b>Committed</b> — from the start to {@link Move#committedUntil}, the move's own
  *       {@code state.ares.committed.*} tag. A move asked for while another is committed <b>waits</b>
  *       for the tag to go and starts then: the press is taken early and the next move starts at the
@@ -240,16 +243,30 @@ public final class AresMoves {
      * @param turning        whether the camera and the keys may still turn her while it carries her —
      *                       her mover lets them ({@code allowTurnDuringRootMotion}), so every attack can
      *                       be aimed as it swings, and a move that must not be says so on its play
+     * @param damage         what one of its blows is worth, to whatever the blade meets
+     * @param blows          where the blade swings — see {@link Blow}; none for a move with nothing in
+     *                       its hands to hit with
      */
     public record Move(String name, String clip, Kind kind, String event, float committedUntil,
                        @Nullable String chainTag, float chainFrom, float chainUntil,
                        List<String> requires, List<String> refuses,
-                       boolean flies, boolean restarts, float blendIn, RootMotionTurn turning) {
+                       boolean flies, boolean restarts, float blendIn, RootMotionTurn turning,
+                       float damage, List<Blow> blows) {
 
         /** The same move, played with {@code turning}. */
         public Move turning(RootMotionTurn turning) {
             return new Move(name, clip, kind, event, committedUntil, chainTag, chainFrom, chainUntil,
-                    requires, refuses, flies, restarts, blendIn, turning);
+                    requires, refuses, flies, restarts, blendIn, turning, damage, blows);
+        }
+
+        /** The same move, its blade swinging over each {@code from, to} pair, each blow worth {@code damage}. */
+        public Move striking(float damage, float... fromTo) {
+            List<Blow> windows = new ArrayList<>();
+            for (int i = 0; i + 1 < fromTo.length; i += 2) {
+                windows.add(new Blow(fromTo[i], fromTo[i + 1]));
+            }
+            return new Move(name, clip, kind, event, committedUntil, chainTag, chainFrom, chainUntil,
+                    requires, refuses, flies, restarts, blendIn, turning, damage, List.copyOf(windows));
         }
 
         /** The window this move holds while it is committed — its own, so it can refuse to restart inside it. */
@@ -266,7 +283,43 @@ public final class AresMoves {
                              @Nullable String chainTag, float chainUntil, List<String> requires,
                              List<String> refuses, boolean flies, boolean restarts, float blendIn) {
         return new Move(name, clip, kind, event, committedUntil, chainTag, CHAIN_OPEN, chainUntil,
-                requires, refuses, flies, restarts, blendIn, RootMotionTurn.MOVER_SETTING);
+                requires, refuses, flies, restarts, blendIn, RootMotionTurn.MOVER_SETTING, 0f, List.of());
+    }
+
+    // ---- the blows ----
+
+    /**
+     * <b>The object her blade's volume is on</b>, under the {@code Weapon} joint — an Attack Volume the
+     * windows light, and the only thing on her that can hurt anything. Its place and size are the ones the
+     * blade was fitted with in the editor: half a block square, stretched 2.23 along the blade and 1.31
+     * across it, three quarters of a block out from the socket.
+     */
+    public static final String WEAPON_COLLIDER = "weapon_collider";
+    /** What every blow's Attack Window is called, which is what {@code On Hit} filters on. */
+    public static final String BLOW = "Blow";
+    /** What a blow is worth, by what kind of press it took. */
+    public static final float LIGHT_DAMAGE = 3f;
+    public static final float HEAVY_DAMAGE = 6f;
+    public static final float SKILL_DAMAGE = 5f;
+
+    /**
+     * <b>One stretch of a clip in which the blade swings</b> — an Attack Window over it, sweeping the
+     * weapon's volume, on a notify track of its own.
+     *
+     * <p>⭐ Measured, not watched: the stretches of the clip in which some part of the blade — its centre or
+     * either end — moves faster than 30 blocks a second in the rig's own space, two hundredths either side,
+     * gaps under a tenth closed, and slivers under a twentieth dropped. Standing still the blade does 1–10;
+     * a swing does 50–220. Where the blade and the socket disagree the blade wins, because the blade is
+     * what the volume is: {@code skills3} swings four times though its socket spikes once.
+     *
+     * <p>⚠️ Where the numbers were not the whole story: {@code attacka1} opens with its blade already
+     * moving — the clip was authored to be entered from another, and its first 0.45 is that entry, not a
+     * blow (see {@code WitheredSet}'s light stages); {@code attacka2} is one fast stretch holding three
+     * blows at 0.26, 0.45 and 0.60, split between them so that each is a window of its own and can land;
+     * the ultimate's later blows are slower than 30 and are taken at 20. The two lasers have none: their
+     * blade barely moves (15 and 20 at the most), and a beam wants a volume of its own.
+     */
+    public record Blow(float from, float to) {
     }
 
     /** The blend a stage of the chain comes in with: from the pose it was drawn to follow, so it barely has to. */
@@ -283,34 +336,44 @@ public final class AresMoves {
     public static final List<Move> MOVES = List.of(
             // ---- the chain: every tap asks all four; the tags say which one it is ----
             move("Light1", "attacka1", Kind.ATTACK, ATTACK_TAP, 1.05f, CHAIN_1, 1.05f + CHAIN_GRACE,
-                    List.of(), ANY_CHAIN, true, true, MOVE_BLEND_IN),
+                    List.of(), ANY_CHAIN, true, true, MOVE_BLEND_IN)
+                    .striking(LIGHT_DAMAGE, 0.83f, 1.07f),
+            // the flurry: three blows in one stretch, a window each — see Blow
             move("Light2", "attacka2", Kind.ATTACK, ATTACK_TAP, 0.80f, CHAIN_2, 0.80f + CHAIN_GRACE,
-                    List.of(CHAIN_1), List.of(), true, false, CHAIN_BLEND_IN),
+                    List.of(CHAIN_1), List.of(), true, false, CHAIN_BLEND_IN)
+                    .striking(LIGHT_DAMAGE, 0.16f, 0.35f, 0.36f, 0.52f, 0.53f, 0.80f),
             // ⚠️ Open a hold's threshold longer than the others: a hold is only known to be one
             // AresWitherQueenInput.HOLD_SECONDS after the key went down, so without it a hold begun in
             // the last of the window would arrive after it and be the double slash instead of Normal
             // B's ending. A tap there gets the same grace
             move("Light3", "attacka3", Kind.ATTACK, ATTACK_TAP, 0.75f, CHAIN_3,
                     0.75f + CHAIN_GRACE + AresWitherQueenInput.HOLD_SECONDS,
-                    List.of(CHAIN_2), List.of(), true, false, CHAIN_BLEND_IN),
+                    List.of(CHAIN_2), List.of(), true, false, CHAIN_BLEND_IN)
+                    .striking(LIGHT_DAMAGE, 0.21f, 0.42f),
             // Normal A's last blow. ⚠️ attacka4_b begins mid-swing — its first frame is its fastest —
             // from attacka3's pose a little after 0.75 (0.833 is the closest), so this one hands over
             // with a jolt of speed however it is timed; that is the clip, not the blend
             move("Light4B", "attacka4_b", Kind.ATTACK, ATTACK_TAP, 0.88f, null, 0f,
-                    List.of(CHAIN_3), List.of(), true, false, CHAIN_BLEND_IN),
+                    List.of(CHAIN_3), List.of(), true, false, CHAIN_BLEND_IN)
+                    .striking(LIGHT_DAMAGE, 0.70f, 0.90f),
             // Normal B's: the same stage, held instead of tapped
             move("Light4A", "attacka4_a", Kind.ATTACK, ATTACK_HOLD, 7.73f, null, 0f,
-                    List.of(CHAIN_3), List.of(), true, false, CHAIN_BLEND_IN),
+                    List.of(CHAIN_3), List.of(), true, false, CHAIN_BLEND_IN)
+                    .striking(HEAVY_DAMAGE, 4.15f, 4.44f, 6.73f, 7.27f, 7.66f, 7.77f),
 
             // ---- the attack key held, or with a modifier ----
             // the double slash: any hold that is not Normal B's — so it refuses the third stage's window
             move("Heavy", "skills4", Kind.ATTACK, ATTACK_HOLD, 2.50f, CHAIN_2, TO_THE_END,
-                    List.of(), List.of(CHAIN_3), true, true, MOVE_BLEND_IN),
+                    List.of(), List.of(CHAIN_3), true, true, MOVE_BLEND_IN)
+                    .striking(HEAVY_DAMAGE, 0.61f, 0.99f),
             move("Dash", "dash", Kind.ATTACK, SPRINT_ATTACK_TAP, 0.80f, null, 0f,
-                    List.of(), List.of(), false, true, MOVE_BLEND_IN),
-            // the scythe flies at 0.70 and is caught at about 1.75
+                    List.of(), List.of(), false, true, MOVE_BLEND_IN)
+                    .striking(LIGHT_DAMAGE, 0.00f, 0.60f, 0.70f, 0.89f),
+            // the scythe flies at 0.70 and is caught at about 1.75 — one window over the whole flight,
+            // so it cuts whatever is in its path out and back
             move("Scythe", "skills1", Kind.ATTACK, SPRINT_ATTACK_HOLD, 2.48f, CHAIN_2, TO_THE_END,
-                    List.of(), List.of(), true, true, MOVE_BLEND_IN),
+                    List.of(), List.of(), true, true, MOVE_BLEND_IN)
+                    .striking(HEAVY_DAMAGE, 0.61f, 2.15f, 2.35f, 2.49f),
             move("SmallLaser", "skills6", Kind.ATTACK, CROUCH_ATTACK_TAP, 1.57f, null, 0f,
                     List.of(), List.of(), false, true, MOVE_BLEND_IN),
             move("BigLaser", "skills2", Kind.ATTACK, CROUCH_ATTACK_HOLD, 5.72f, CHAIN_2, TO_THE_END,
@@ -318,15 +381,19 @@ public final class AresMoves {
 
             // ---- the skill key ----
             move("SkillA", "skills3", Kind.SKILL, SKILL_TAP, 4.38f, null, 0f,
-                    List.of(), List.of(), true, true, MOVE_BLEND_IN),
+                    List.of(), List.of(), true, true, MOVE_BLEND_IN)
+                    .striking(SKILL_DAMAGE, 0.93f, 1.22f, 1.63f, 2.27f, 2.58f, 2.77f, 3.48f, 3.65f),
             // the summon: the blow is at 0.82, but it lands from its hop at 2.35
             move("SkillB", "skills7", Kind.SKILL, SPRINT_SKILL_TAP, 2.35f, null, 0f,
-                    List.of(), List.of(), true, true, MOVE_BLEND_IN),
+                    List.of(), List.of(), true, true, MOVE_BLEND_IN)
+                    .striking(SKILL_DAMAGE, 0.75f, 0.89f),
             move("SkillC", "skills5", Kind.SKILL, CROUCH_SKILL_TAP, 4.43f, null, 0f,
-                    List.of(), List.of(), false, true, MOVE_BLEND_IN),
+                    List.of(), List.of(), false, true, MOVE_BLEND_IN)
+                    .striking(SKILL_DAMAGE, 1.05f, 1.19f, 1.81f, 1.95f, 2.68f, 2.89f, 3.18f, 3.35f),
             // ⚠️ Locked: eight seconds of her own choreography, which the camera does not get to aim
             move("Ultimate", "skillsx", Kind.SKILL, SKILL_HOLD, 8.70f, null, 0f,
-                    List.of(), List.of(), true, true, MOVE_BLEND_IN).turning(RootMotionTurn.LOCKED));
+                    List.of(), List.of(), true, true, MOVE_BLEND_IN).turning(RootMotionTurn.LOCKED)
+                    .striking(SKILL_DAMAGE, 1.96f, 2.27f, 5.55f, 5.69f, 8.18f, 8.35f, 8.45f, 8.85f));
 
     // ---- the dodge ----
 
