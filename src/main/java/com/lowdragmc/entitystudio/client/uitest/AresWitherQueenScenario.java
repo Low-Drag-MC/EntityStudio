@@ -1061,8 +1061,12 @@ public class AresWitherQueenScenario implements UIScenario {
             g.check("no joint moved faster than 20 blocks a second over any two frames", ctx -> {
                 List<String> log = ctx.get(SEAM_LOG);
                 // the parry's opening, frame by frame, for whoever reads this after it goes red
-                List<String> opening = log.stream().filter(line -> line.contains("Parry")).limit(14).toList();
-                ctx.log("the parry's opening: " + opening);
+                // the parry's opening, and the strafe just before it — the body's own speed is the b field
+                int first = 0;
+                while (first < log.size() && !log.get(first).contains("Parry")) {
+                    first++;
+                }
+                ctx.log("the parry's opening: " + log.subList(Math.max(0, first - 6), Math.min(log.size(), first + 14)));
                 double fastest = 0;
                 String where = "";
                 for (int i = 1; i < log.size(); i++) {
@@ -1085,6 +1089,7 @@ public class AresWitherQueenScenario implements UIScenario {
     private static final String SEAM_AT = "es.ares.seam_at";
     private static final String SEAM_TIME = "es.ares.seam_time";
     private static final String SEAM_SINCE = "es.ares.seam_since";
+    private static final String SEAM_BODY = "es.ares.seam_body";
 
     /**
      * How fast over two consecutive {@link #sampleSeam} lines: their distances over their times. ⚠️ Two, not
@@ -1118,11 +1123,17 @@ public class AresWitherQueenScenario implements UIScenario {
                 }
             }
             float dt = (at - ctx.<Long>get(SEAM_TIME)) / 1e9f;
-            ctx.<List<String>>get(SEAM_LOG).add(String.format(java.util.Locale.ROOT, "%.3f %.1f/s %.4fs j%d %s", jump,
-                    jump / Math.max(dt, 1e-4f), dt, which, playing(ctx)));
+            // and the body, as drawn: how fast it travels across the ground this frame
+            net.minecraft.world.phys.Vec3 drawn = ctx.mc().player.getPosition(
+                    com.lowdragmc.entitystudio.client.fx.ClientFrames.partialTicks());
+            net.minecraft.world.phys.Vec3 was = ctx.get(SEAM_BODY);
+            double travel = was == null ? 0 : Math.hypot(drawn.x - was.x, drawn.z - was.z) / Math.max(dt, 1e-4f);
+            ctx.<List<String>>get(SEAM_LOG).add(String.format(java.util.Locale.ROOT, "%.3f %.1f/s %.4fs j%d b%.2f %s",
+                    jump, jump / Math.max(dt, 1e-4f), dt, which, travel, playing(ctx)));
         }
         ctx.put(SEAM_AT, now);
         ctx.put(SEAM_TIME, at);
+        ctx.put(SEAM_BODY, ctx.mc().player.getPosition(com.lowdragmc.entitystudio.client.fx.ClientFrames.partialTicks()));
     }
 
     /** The joints that swing furthest, in the drawn pose, model space — x, y, z each, or nothing. */

@@ -318,6 +318,9 @@ public final class AresMoves {
      * blows at 0.26, 0.45 and 0.60, split between them so that each is a window of its own and can land;
      * the ultimate's later blows are slower than 30 and are taken at 20. The two lasers have none: their
      * blade barely moves (15 and 20 at the most), and a beam wants a volume of its own.
+     *
+     * <p>⭐ And where they were fitted by hand afterwards, the fitting wins: the scythe's flight is two
+     * windows, out and back, and the catch none; the summon's swipe is not a blow at all.
      */
     public record Blow(float from, float to) {
     }
@@ -369,11 +372,12 @@ public final class AresMoves {
             move("Dash", "dash", Kind.ATTACK, SPRINT_ATTACK_TAP, 0.80f, null, 0f,
                     List.of(), List.of(), false, true, MOVE_BLEND_IN)
                     .striking(LIGHT_DAMAGE, 0.00f, 0.60f, 0.70f, 0.89f),
-            // the scythe flies at 0.70 and is caught at about 1.75 — one window over the whole flight,
-            // so it cuts whatever is in its path out and back
+            // the scythe flies at 0.70 and is caught at about 1.75 — a window for the way out and one for
+            // the way back, so it can cut the same thing twice; the catch itself cuts nothing (both as
+            // fitted in the editor)
             move("Scythe", "skills1", Kind.ATTACK, SPRINT_ATTACK_HOLD, 2.48f, CHAIN_2, TO_THE_END,
                     List.of(), List.of(), true, true, MOVE_BLEND_IN)
-                    .striking(HEAVY_DAMAGE, 0.61f, 2.15f, 2.35f, 2.49f),
+                    .striking(HEAVY_DAMAGE, 0.60f, 1.4566667f, 1.4666667f, 1.90f),
             move("SmallLaser", "skills6", Kind.ATTACK, CROUCH_ATTACK_TAP, 1.57f, null, 0f,
                     List.of(), List.of(), false, true, MOVE_BLEND_IN),
             move("BigLaser", "skills2", Kind.ATTACK, CROUCH_ATTACK_HOLD, 5.72f, CHAIN_2, TO_THE_END,
@@ -383,10 +387,10 @@ public final class AresMoves {
             move("SkillA", "skills3", Kind.SKILL, SKILL_TAP, 4.38f, null, 0f,
                     List.of(), List.of(), true, true, MOVE_BLEND_IN)
                     .striking(SKILL_DAMAGE, 0.93f, 1.22f, 1.63f, 2.27f, 2.58f, 2.77f, 3.48f, 3.65f),
-            // the summon: the blow is at 0.82, but it lands from its hop at 2.35
+            // the summon: the blow is at 0.82, but it lands from its hop at 2.35. No window: it is a
+            // cast, and its blade swipe is not a blow (taken out in the editor)
             move("SkillB", "skills7", Kind.SKILL, SPRINT_SKILL_TAP, 2.35f, null, 0f,
-                    List.of(), List.of(), true, true, MOVE_BLEND_IN)
-                    .striking(SKILL_DAMAGE, 0.75f, 0.89f),
+                    List.of(), List.of(), true, true, MOVE_BLEND_IN),
             move("SkillC", "skills5", Kind.SKILL, CROUCH_SKILL_TAP, 4.43f, null, 0f,
                     List.of(), List.of(), false, true, MOVE_BLEND_IN)
                     .striking(SKILL_DAMAGE, 1.05f, 1.19f, 1.81f, 1.95f, 2.68f, 2.89f, 3.18f, 3.35f),
