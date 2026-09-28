@@ -67,6 +67,7 @@ import java.util.List;
 
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writeAsset;
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writePrefab;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
@@ -363,7 +364,7 @@ public final class GasExample {
         wire(model, tick, "next", setText, "trigger");
         wire(model, select, "first", setText, "element");
         wire(model, text, "out", setText, "text");
-        NodeModel redraw = addNode(model, EsWorldUINodes.RequestRedraw.class, new Vector2f(1200, 0));
+        NodeModel redraw = addFunction(model, WorldUIComponent.class, "requestRedraw", new Vector2f(1200, 0));
         wire(model, setText, "next", redraw, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }

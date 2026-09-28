@@ -4,7 +4,6 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
-import com.lowdragmc.entitystudio.runtime.script.EsCollisionNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsCombatNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
@@ -187,11 +186,14 @@ public final class EventEntriesGameTest {
         NodeModel pulse = GraphAuthoring.addNode(model,
                 com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 300));
         GraphAuthoring.setOption(pulse, "name", "pulse");
-        NodeModel inside = GraphAuthoring.addNode(model, EsCollisionNodes.GetOverlapping.class, new Vector2f(0, 500));
+        NodeModel inside = GraphAuthoring.addFunction(model,
+                com.lowdragmc.entitystudio.runtime.collision.ColliderComponent.class, "getOverlappingActors",
+                new Vector2f(0, 500));
         NodeModel each = GraphAuthoring.addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.ForEachNode.class,
                 new Vector2f(300, 300));
         GraphAuthoring.wire(model, pulse, "next", each, "in");
-        GraphAuthoring.wire(model, inside, "entities", each, "list");
+        GraphAuthoring.wire(model, inside, com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT, each,
+                "list");
         NodeModel bite = GraphAuthoring.addNode(model, EsCombatNodes.ApplyDamage.class, new Vector2f(600, 300));
         GraphAuthoring.setInputConstant(bite, "amount", 1f);
         GraphAuthoring.setInputConstant(bite, "damageType", "minecraft:magic");
@@ -472,7 +474,8 @@ public final class EventEntriesGameTest {
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel play = GraphAuthoring.addNode(model, com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.BeginPlay.class,
                 new Vector2f(0, 0));
-        NodeModel off = GraphAuthoring.addNode(model, EsCollisionNodes.SetActorEnableCollision.class, new Vector2f(300, 0));
+        NodeModel off = GraphAuthoring.addFunction(model, com.lowdragmc.entitystudio.runtime.collision.Body.class,
+                "setActorEnableCollision", new Vector2f(300, 0));
         GraphAuthoring.wire(model, play, "next", off, "trigger");
         GraphAuthoring.setInputConstant(off, "enabled", false);
         NodeModel begin = GraphAuthoring.addEvent(model, com.lowdragmc.entitystudio.runtime.collision.Body.ON_ACTOR_BEGIN_OVERLAP, new Vector2f(0, 200));

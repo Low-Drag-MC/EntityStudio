@@ -9,6 +9,9 @@ import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.collision.ProfileName;
 import com.lowdragmc.entitystudio.core.collision.ResponseTable;
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.core.util.Subscription;
@@ -87,7 +90,13 @@ import java.util.function.Supplier;
  * <p>{@code UPrimitiveComponent} has no replicated collision state; what flips it is a notify, an
  * ability or a blueprint, all of which run on every machine. Putting a switch behind
  * {@code Switch Has Authority} is the one way to make the two sides disagree (doc 41 §12).
+ *
+ * <h2>From a script</h2>
+ *
+ * <p>Every {@code @ScriptCallable} below is a node (doc 47), named as Unreal's primitive-component function
+ * it is — the script name is also what a saved graph stores, so it does not follow a Java rename.
  */
+@ScriptClass(category = "es_collision")
 public class ColliderComponent extends ESComponent {
 
     public static final String TYPE = "collider";
@@ -356,7 +365,11 @@ public class ColliderComponent extends ESComponent {
 
     // ---- the three values ----
 
-    /** The profile this volume follows, or {@link CollisionProfiles#CUSTOM} — Unreal's {@code GetCollisionProfileName}. */
+    /**
+     * The profile this volume follows, or {@link CollisionProfiles#CUSTOM} once anything on it was edited, by hand
+     * or by a script — Unreal's {@code GetCollisionProfileName}.
+     */
+    @ScriptCallable(name = "getCollisionProfileName", pure = true)
     public String profile() {
         return profile.id();
     }
@@ -367,9 +380,16 @@ public class ColliderComponent extends ESComponent {
      * wins over an open lease. A profile nothing registered changes no value and makes the volume
      * Custom, as there ({@code LoadProfileData} → {@code InvalidateCollisionProfileName},
      * {@code BodyInstance.cpp:4508–4512}) — kept as a name, it would read back as a preset that applied
-     * nothing.
+     * nothing. A blank name is no profile at all, and changes nothing.
+     *
+     * @param profile the profile's id, {@code hurt_box} say
      */
-    public void setProfile(String id) {
+    @ScriptCallable(name = "setCollisionProfileName")
+    public void setProfile(String profile) {
+        if (profile == null || profile.isBlank()) {
+            return;
+        }
+        String id = profile.strip();
         CollisionProfile values = CollisionProfiles.get(id);
         if (values == null) {
             WarnOnce.warn("collider-profile-" + id, "[es] collision profile '{}' is not found — the volume "
@@ -377,18 +397,28 @@ public class ColliderComponent extends ESComponent {
             becomeCustom();
             return;
         }
-        profile = ProfileName.of(id);
+        this.profile = ProfileName.of(id);
         applyValues(values.enabled().isOn(), values.objectType(), values.responses(), true);
     }
 
-    /** What this volume is. */
+    /** What this volume is — Unreal's {@code GetCollisionObjectType}. */
+    @ScriptCallable(name = "getCollisionObjectType", pure = true)
     public String objectType() {
         return CollisionChannels.canonical(channel.id());
     }
 
-    /** Unreal's {@code SetCollisionObjectType} — which, as there, makes the volume Custom even when it names the same type. */
+    /**
+     * Makes this volume a different kind of thing — Unreal's {@code SetCollisionObjectType}, which, as there,
+     * makes the volume Custom even when it names the same type. A blank type changes nothing.
+     *
+     * @param objectType the channel it is from now on
+     */
+    @ScriptCallable(name = "setCollisionObjectType")
     public void setObjectType(String objectType) {
-        applyValues(collisionEnabled, objectType, responses(), false);
+        if (objectType == null || objectType.isBlank()) {
+            return;
+        }
+        applyValues(collisionEnabled, objectType.strip(), responses(), false);
         becomeCustom();
     }
 
@@ -407,21 +437,50 @@ public class ColliderComponent extends ESComponent {
         return current;
     }
 
-    /** This volume's answer to one channel. */
-    public ChannelResponse responseTo(String otherChannel) {
-        return responses().get(otherChannel);
+    /**
+     * What this volume does about one channel — Unreal's {@code GetCollisionResponseToChannel}. A blank channel
+     * is nothing, and nothing is ignored.
+     *
+     * @param channel the other side's channel
+     */
+    @ScriptCallable(name = "getCollisionResponseToChannel", pure = true)
+    public ChannelResponse responseTo(String channel) {
+        if (channel == null || channel.isBlank()) {
+            return ChannelResponse.IGNORE;
+        }
+        return responses().get(channel.strip());
     }
 
-    /** Unreal's {@code SetCollisionResponseToChannel}: a change makes the volume Custom; the same answer changes nothing. */
-    public void setResponse(String otherChannel, ChannelResponse response) {
-        if (responseTo(otherChannel) != response) {
-            setResponses(responses().with(otherChannel, response));
+    /**
+     * Changes what this volume does about one channel — Unreal's {@code SetCollisionResponseToChannel}: a change
+     * makes the volume Custom; the same answer, or a blank channel, changes nothing.
+     *
+     * @param channel  the other side's channel
+     * @param response Ignore: not seen at all; Overlap: seen, and a query carries on past it; Block: seen, and a
+     *                 query stops at it
+     */
+    @ScriptCallable(name = "setCollisionResponseToChannel")
+    public void setResponse(String channel, ChannelResponse response) {
+        if (channel == null || channel.isBlank() || response == null) {
+            return;
+        }
+        String id = channel.strip();
+        if (responseTo(id) != response) {
+            setResponses(responses().with(id, response));
         }
     }
 
-    /** Unreal's {@code SetCollisionResponseToAllChannels}: every channel, including ones registered later. */
+    /**
+     * Sets what this volume does about every channel — Unreal's {@code SetCollisionResponseToAllChannels},
+     * including channels registered later.
+     *
+     * @param response block, overlap, or ignore
+     */
+    @ScriptCallable(name = "setCollisionResponseToAllChannels")
     public void setResponseToAll(ChannelResponse response) {
-        setResponses(ResponseTable.all(response));
+        if (response != null) {
+            setResponses(ResponseTable.all(response));
+        }
     }
 
     /** Unreal's {@code SetCollisionResponseToChannels}: a different table makes the volume Custom. */
@@ -477,6 +536,7 @@ public class ColliderComponent extends ESComponent {
      * <b>Whether this volume is on right now</b>: open leases turn it on unless somebody wrote the
      * switch while they were open; otherwise it is the switch. See {@link #lease()}.
      */
+    @ScriptCallable(pure = true)
     public boolean isCollisionEnabled() {
         return leases > 0 && !overridden || collisionEnabled;
     }
@@ -489,11 +549,23 @@ public class ColliderComponent extends ESComponent {
      * <p>⚠️ Off is immediate — out of the world, every overlap ended — because an attack already
      * sweeping this tick must not still find it. On waits for the next placement, which is the only
      * thing that knows where the volume is.
+     *
+     * <p>⚠️ Two states rather than Unreal's six: the other four of {@code ECollisionEnabled} name simulation — a
+     * body that pushes and is pushed — which a volume here never does. On is Unreal's {@code QueryOnly}, off its
+     * {@code NoCollision}.
+     *
+     * <p>⚠️⚠️ Do not gate it on authority: the switch is not replicated — Unreal's is not either — because
+     * what flips it (a notify, an ability, a script) already runs on every copy of the entity. Behind Switch
+     * Has Authority the two sides disagree, and it shows as a client drawing hits the server refuses, which
+     * reads as lag rather than as a bug.
+     *
+     * @param enabled on or off
      */
-    public void setCollisionEnabled(boolean value) {
+    @ScriptCallable
+    public void setCollisionEnabled(boolean enabled) {
         boolean wasOn = isCollisionEnabled();
-        if (collisionEnabled != value) {
-            collisionEnabled = value;
+        if (collisionEnabled != enabled) {
+            collisionEnabled = enabled;
             becomeCustom();
         }
         if (leases > 0) {
@@ -506,7 +578,11 @@ public class ColliderComponent extends ESComponent {
      * <b>Borrows the switch</b> (doc 41 §4.3): while any lease is open the volume is on; the last one
      * closed leaves the switch as it was — or as somebody wrote it meanwhile. What an attack window
      * does to the blades it swings, so two windows swinging one blade cannot switch each other off.
+     * Keep the lease and return it: a lease never returned is a volume left on.
+     *
+     * @return what {@code Return Collision} takes
      */
+    @ScriptCallable(name = "borrowCollision")
     public CollisionLease lease() {
         boolean wasOn = isCollisionEnabled();
         if (leases == 0) {
@@ -555,18 +631,25 @@ public class ColliderComponent extends ESComponent {
 
     // ---- overlap events ----
 
-    /** Whether this volume reports what walks in and out. */
+    /** Whether this volume reports what walks in and out — Unreal's {@code GetGenerateOverlapEvents}. */
+    @ScriptCallable(name = "getGenerateOverlapEvents", pure = true)
     public boolean isGeneratingOverlapEvents() {
         return generateOverlapEvents;
     }
 
-    /** Unreal's {@code SetGenerateOverlapEvents}. Off ends every overlap this volume was holding. */
-    public void setGenerateOverlapEvents(boolean value) {
-        if (generateOverlapEvents == value) {
+    /**
+     * Whether this volume reports what walks in and out — Unreal's {@code SetGenerateOverlapEvents}. Off ends
+     * every overlap this volume was holding.
+     *
+     * @param generate on or off
+     */
+    @ScriptCallable
+    public void setGenerateOverlapEvents(boolean generate) {
+        if (generateOverlapEvents == generate) {
             return;
         }
-        generateOverlapEvents = value;
-        if (!value) {
+        generateOverlapEvents = generate;
+        if (!generate) {
             endAllOverlaps();
         }
     }
@@ -574,8 +657,13 @@ public class ColliderComponent extends ESComponent {
     /**
      * The entities this volume is overlapping, once each — Unreal's {@code GetOverlappingActors}, which
      * like it includes this volume's own entity when it is overlapping one of that entity's other
-     * volumes. Only meaningful while the volume reports overlaps.
+     * volumes. Read off the set the volume keeps, so it agrees with its overlap events; empty unless the
+     * volume reports overlaps.
+     *
+     * <p>⚠️ Not a query: answering a volume that reports nothing with a fresh sweep would make this mean two
+     * things. {@code Component Overlap Actors} is the one that asks the world.
      */
+    @ScriptCallable(name = "getOverlappingActors", pure = true)
     public List<Entity> overlapping() {
         List<Entity> out = new ArrayList<>(contacts.size());
         for (Contact contact : contacts) {
@@ -586,7 +674,11 @@ public class ColliderComponent extends ESComponent {
         return out;
     }
 
-    /** The volumes this volume is overlapping — Unreal's {@code GetOverlappingComponents}; bodies are not volumes. */
+    /**
+     * The volumes this volume is overlapping — Unreal's {@code GetOverlappingComponents}; bodies are not
+     * volumes, so a body inside is in {@code Get Overlapping Actors} and not here.
+     */
+    @ScriptCallable(name = "getOverlappingComponents", pure = true)
     public List<ColliderComponent> overlappingVolumes() {
         List<ColliderComponent> out = new ArrayList<>(contacts.size());
         for (Contact contact : contacts) {
@@ -597,20 +689,30 @@ public class ColliderComponent extends ESComponent {
         return out;
     }
 
-    /** Unreal's {@code IsOverlappingActor}. */
-    public boolean isOverlapping(Entity entity) {
+    /**
+     * Whether one body is inside this volume right now — Unreal's {@code IsOverlappingActor}.
+     *
+     * @param other who to ask about
+     */
+    @ScriptCallable(name = "isOverlappingActor", pure = true)
+    public boolean isOverlapping(Entity other) {
         for (Contact contact : contacts) {
-            if (contact.other == entity) {
+            if (contact.other == other) {
                 return true;
             }
         }
         return false;
     }
 
-    /** Unreal's {@code IsOverlappingComponent}. */
-    public boolean isOverlapping(ColliderComponent volume) {
+    /**
+     * Whether another volume is inside this one right now — Unreal's {@code IsOverlappingComponent}.
+     *
+     * @param other the other volume — an overlap's Other Comp, a Get ESComponent
+     */
+    @ScriptCallable(name = "isOverlappingComponent", pure = true)
+    public boolean isOverlapping(ColliderComponent other) {
         for (Contact contact : contacts) {
-            if (contact.otherVolume == volume) {
+            if (contact.otherVolume == other) {
                 return true;
             }
         }
@@ -628,34 +730,41 @@ public class ColliderComponent extends ESComponent {
      * ignores the other, where Unreal asks only the side updating — so there a pair one side ignores ends on
      * that side's update and begins again on the other's.
      *
-     * @param ignore false takes it back
+     * <p>⚠️ On a script node Should Ignore starts ticked, where Unreal's starts clear — a node called Ignore is
+     * placed to ignore.
+     *
+     * @param actor        the body to leave out, or see again
+     * @param shouldIgnore false takes it back
      */
-    public void ignoreWhenOverlapping(Entity entity, boolean ignore) {
+    @ScriptCallable(name = "ignoreActorWhenMoving")
+    public void ignoreWhenOverlapping(Entity actor, @ScriptPin(defaultValue = "true") boolean shouldIgnore) {
         pruneIgnored();
-        if (entity == null) {
+        if (actor == null) {
             return;
         }
-        if (!ignore) {
-            ignoredEntities.remove(entity);
+        if (!shouldIgnore) {
+            ignoredEntities.remove(actor);
             return;
         }
-        if (!ignoredEntities.contains(entity)) {
-            ignoredEntities.add(entity);
+        if (!ignoredEntities.contains(actor)) {
+            ignoredEntities.add(actor);
         }
         for (Contact contact : List.copyOf(contacts)) {
-            if (contact.other == entity && contacts.contains(contact)) {
+            if (contact.other == actor && contacts.contains(contact)) {
                 endPair(contact);
             }
         }
     }
 
     /** The entities {@link #ignoreWhenOverlapping} leaves out — Unreal's {@code GetMoveIgnoreActors}. */
+    @ScriptCallable(name = "getMoveIgnoreActors", pure = true)
     public List<Entity> ignoredWhenOverlapping() {
         pruneIgnored();
         return List.copyOf(ignoredEntities);
     }
 
-    /** Unreal's {@code ClearMoveIgnoreActors}: sees every entity again, from its next overlap update. */
+    /** Sees every entity again, from its next overlap update — Unreal's {@code ClearMoveIgnoreActors}. */
+    @ScriptCallable(name = "clearMoveIgnoreActors")
     public void clearIgnoredWhenOverlapping() {
         ignoredEntities.clear();
     }
@@ -663,36 +772,41 @@ public class ColliderComponent extends ESComponent {
     /**
      * <b>Leaves one other volume out of this volume's own queries</b> — Unreal's {@code IgnoreComponentWhenMoving}:
      * as {@link #ignoreWhenOverlapping}, for one part of a body rather than all of it. A pair already open
-     * with it ends. Not saved.
+     * with it ends. Not saved. Should Ignore starts ticked on a script node, as Ignore Actor When Moving's does.
      *
-     * @param ignore false takes it back
+     * @param component    the volume to leave out, or see again — an overlap's Other Comp, a Get ESComponent
+     * @param shouldIgnore false takes it back
      */
-    public void ignoreVolumeWhenOverlapping(ColliderComponent other, boolean ignore) {
+    @ScriptCallable(name = "ignoreComponentWhenMoving")
+    public void ignoreVolumeWhenOverlapping(ColliderComponent component,
+                                            @ScriptPin(defaultValue = "true") boolean shouldIgnore) {
         pruneIgnored();
-        if (other == null || other == this) {
+        if (component == null || component == this) {
             return;
         }
-        if (!ignore) {
-            ignoredVolumes.remove(other);
+        if (!shouldIgnore) {
+            ignoredVolumes.remove(component);
             return;
         }
-        if (!ignoredVolumes.contains(other)) {
-            ignoredVolumes.add(other);
+        if (!ignoredVolumes.contains(component)) {
+            ignoredVolumes.add(component);
         }
         for (Contact contact : List.copyOf(contacts)) {
-            if (contact.otherVolume == other && contacts.contains(contact)) {
+            if (contact.otherVolume == component && contacts.contains(contact)) {
                 endPair(contact);
             }
         }
     }
 
     /** The volumes {@link #ignoreVolumeWhenOverlapping} leaves out — Unreal's {@code GetMoveIgnoreComponents}. */
+    @ScriptCallable(name = "getMoveIgnoreComponents", pure = true)
     public List<ColliderComponent> ignoredVolumesWhenOverlapping() {
         pruneIgnored();
         return List.copyOf(ignoredVolumes);
     }
 
-    /** Unreal's {@code ClearMoveIgnoreComponents}. */
+    /** Sees every volume again — Unreal's {@code ClearMoveIgnoreComponents}. */
+    @ScriptCallable(name = "clearMoveIgnoreComponents")
     public void clearIgnoredVolumesWhenOverlapping() {
         ignoredVolumes.clear();
     }

@@ -43,6 +43,7 @@ import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.input.VanillaInteraction;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
@@ -51,7 +52,6 @@ import com.lowdragmc.entitystudio.runtime.script.EsAbilityTaskNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsCollisionQueryNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsEffectNodes;
 import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsMaterialNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsPrefabNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
@@ -74,6 +74,7 @@ import org.joml.Vector4f;
 import java.util.List;
 
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writeAsset;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
@@ -668,12 +669,15 @@ public final class WitheredGasExample {
         // the ring is on a child object: the target is it, found by name
         NodeModel ringObject = addNode(model, EsScriptNodes.GetObject.class, new Vector2f(300, 560));
         setInputConstant(ringObject, "path", "Ring");
-        NodeModel green = addNode(model, EsMaterialNodes.SetColorParameterValueOnMaterials.class, new Vector2f(600, 200));
+        // a renderer's Set Color Parameter Value On Materials — a script function of the renderer (doc 47)
+        NodeModel green = addFunction(model, MeshRendererBase.class, "setColorParameterValueOnMaterials",
+                new Vector2f(600, 200));
         setInputConstant(green, "parameterName", TINT_PARAMETER);
         setInputConstant(green, "parameterValue", new Vector4f(VALID_TINT));
         wire(model, ringObject, "object", green, "target");
         wire(model, which, "trueExec", green, "trigger");
-        NodeModel red = addNode(model, EsMaterialNodes.SetColorParameterValueOnMaterials.class, new Vector2f(600, 420));
+        NodeModel red = addFunction(model, MeshRendererBase.class, "setColorParameterValueOnMaterials",
+                new Vector2f(600, 420));
         setInputConstant(red, "parameterName", TINT_PARAMETER);
         setInputConstant(red, "parameterValue", new Vector4f(INVALID_TINT));
         wire(model, ringObject, "object", red, "target");

@@ -98,7 +98,8 @@ public final class MorphNodesGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
-        NodeModel set = GraphAuthoring.addNode(model, EsMorphNodes.SetMorphWeight.class, new Vector2f(300, 0));
+        NodeModel set = GraphAuthoring.addFunction(model,
+                com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase.class, "setMorphWeight", new Vector2f(300, 0));
         GraphAuthoring.setInputConstant(set, "morph", SHAPE);
         GraphAuthoring.setInputConstant(set, "weight", 0.25f);
         GraphAuthoring.wire(model, begin, "next", set, "trigger");
@@ -116,12 +117,14 @@ public final class MorphNodesGameTest {
     @PrefixGameTestTemplate(false)
     public static void theMorphNodesAreRegistered(GameTestHelper helper) {
         var nodes = new EsScriptGraph().getSupportNodes();
-        assertTrue(helper, "script graph has Set Morph Weight",
-                nodes.contains(EsMorphNodes.SetMorphWeight.class));
+        var renderer = com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers.of(
+                com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase.class);
+        assertTrue(helper, "a renderer's Set Morph Weight is a script function",
+                renderer.function("setMorphWeight") != null);
         assertTrue(helper, "script graph has Get Morph Weight",
                 nodes.contains(EsMorphNodes.GetMorphWeight.class));
-        assertTrue(helper, "script graph has Clear Morph Weights",
-                nodes.contains(EsMorphNodes.ClearMorphWeights.class));
+        assertTrue(helper, "a renderer's Clear Morph Weights is a script function",
+                renderer.function("clearMorphWeights") != null);
         helper.succeed();
     }
 

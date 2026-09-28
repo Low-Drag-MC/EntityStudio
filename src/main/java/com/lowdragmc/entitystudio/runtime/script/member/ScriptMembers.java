@@ -1,0 +1,640 @@
+package com.lowdragmc.entitystudio.runtime.script.member;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptGetter;
+import com.lowdragmc.entitystudio.core.script.ScriptInvoker;
+import com.lowdragmc.entitystudio.core.script.ScriptMemberSink;
+import com.lowdragmc.entitystudio.core.script.ScriptMemberSink.Function;
+import com.lowdragmc.entitystudio.core.script.ScriptMemberSink.Property;
+import com.lowdragmc.entitystudio.core.script.ScriptMemberTable;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
+import com.lowdragmc.entitystudio.core.script.ScriptSetter;
+import com.lowdragmc.entitystudio.core.script.ScriptSide;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberFunction.MemberParam;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberFunction.MemberResult;
+import com.lowdragmc.lowdraglib2.utils.ReflectionUtils;
+import net.neoforged.fml.ModList;
+import org.jetbrains.annotations.Nullable;
+
+import java.lang.reflect.AnnotatedElement;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Stream;
+
+/**
+ * <b>Every class's script members</b> — the runtime's side of the tables the build writes (doc 47): Unreal's
+ * {@code UClass} function and property lists, which its Blueprint editor walks
+ * ({@code BlueprintActionDatabase.cpp:654-781}) and its VM calls into.
+ *
+ * <p>A class's table is found by name the first time the class is asked about, so a node that names a
+ * member costs one class load and nothing else; {@link #all} lists every table in every mod's scan data,
+ * which is what the node menu wants. Pin types are chosen once, as a table is read: a member whose type
+ * cannot be a pin is left out — logged, and listed in {@link #rejected} — rather than drawn with a pin
+ * that connects to nothing.
+ */
+public final class ScriptMembers {
+
+    /** One class's own members, in declaration order. */
+    public record ClassMembers(Class<?> owner, String category, List<String> formerNames,
+                               List<MemberFunction> functions, List<MemberProperty> properties) {
+
+        static ClassMembers none(Class<?> owner) {
+            return new ClassMembers(owner, "", List.of(), List.of(), List.of());
+        }
+
+        public boolean isEmpty() {
+            return functions.isEmpty() && properties.isEmpty();
+        }
+
+        /** By its name, or a name it had before. */
+        @Nullable
+        public MemberFunction function(String name) {
+            return find(functions, name);
+        }
+
+        @Nullable
+        public MemberProperty property(String name) {
+            return find(properties, name);
+        }
+
+        @Nullable
+        private static <M extends Member> M find(List<M> members, String name) {
+            for (M member : members) {
+                if (member.name().equals(name)) {
+                    return member;
+                }
+            }
+            for (M member : members) {
+                if (member.formerNames().contains(name)) {
+                    return member;
+                }
+            }
+            return null;
+        }
+    }
+
+    private static final Map<Class<?>, ClassMembers> TABLES = new ConcurrentHashMap<>();
+    private static final List<String> REJECTED = new CopyOnWriteArrayList<>();
+    @Nullable
+    private static volatile List<ClassMembers> everyTable;
+    /** A moved class's old binary name, to the class — {@code @ScriptClass(formerNames)}. */
+    private static final Map<String, Class<?>> FORMER_OWNERS = new ConcurrentHashMap<>();
+
+    private ScriptMembers() {
+    }
+
+    /** What a node saves to find a member again. */
+    public static String ref(Class<?> owner, String name) {
+        return owner.getName() + "#" + name;
+    }
+
+    /** A class's own members — none for a class with no table. */
+    public static ClassMembers of(Class<?> owner) {
+        return TABLES.computeIfAbsent(owner, ScriptMembers::load);
+    }
+
+    /** Every function a value of {@code type} has: its class's own first, then each supertype's, nearest first. */
+    public static List<MemberFunction> functionsOf(Class<?> type) {
+        List<MemberFunction> out = new ArrayList<>();
+        for (Class<?> owner : lineage(type)) {
+            out.addAll(of(owner).functions());
+        }
+        return out;
+    }
+
+    /** Every property a value of {@code type} has, as {@link #functionsOf}. */
+    public static List<MemberProperty> propertiesOf(Class<?> type) {
+        List<MemberProperty> out = new ArrayList<>();
+        for (Class<?> owner : lineage(type)) {
+            out.addAll(of(owner).properties());
+        }
+        return out;
+    }
+
+    /** The function a saved node names — by the name it has now or one it had — or null. */
+    @Nullable
+    public static MemberFunction function(String ref) {
+        Class<?> owner = ownerOf(ref);
+        return owner == null ? null : of(owner).function(nameOf(ref));
+    }
+
+    @Nullable
+    public static MemberProperty property(String ref) {
+        Class<?> owner = ownerOf(ref);
+        return owner == null ? null : of(owner).property(nameOf(ref));
+    }
+
+    /**
+     * Every class with a table, in every mod — the node menu's contents. Read once from the scan data; empty
+     * where there is none (a unit test), which is also where there is no menu.
+     */
+    public static List<ClassMembers> all() {
+        List<ClassMembers> cached = everyTable;
+        if (cached == null) {
+            List<ClassMembers> found = new ArrayList<>();
+            if (ModList.get() != null) {
+                ReflectionUtils.findAnnotationClasses(ScriptMemberTable.Of.class, null, table -> {
+                    ClassMembers members = ofTable(table);
+                    if (members != null && !members.isEmpty()) {
+                        found.add(members);
+                    }
+                }, () -> {
+                });
+            }
+            found.sort(Comparator.comparing(members -> members.owner().getName()));
+            cached = List.copyOf(found);
+            everyTable = cached;
+        }
+        return cached;
+    }
+
+    /** Every member a table declared that could not be given pins, with why — empty is the only right answer for our own. */
+    public static List<String> rejected() {
+        return List.copyOf(REJECTED);
+    }
+
+    // ---- reading a table ----
+
+    @Nullable
+    private static ClassMembers ofTable(Class<?> table) {
+        try {
+            ScriptMemberTable instance = (ScriptMemberTable) table.getDeclaredConstructor().newInstance();
+            return of(instance.owner());
+        } catch (ReflectiveOperationException | ClassCastException | LinkageError e) {
+            WarnOnce.warn("script-table-load:" + table.getName(), "could not read the script member table {}: {}",
+                    table.getName(), e.toString());
+            return null;
+        }
+    }
+
+    private static ClassMembers load(Class<?> owner) {
+        Class<?> tableClass;
+        try {
+            tableClass = Class.forName(ScriptMemberTable.nameFor(owner.getName()), true, loaderOf(owner));
+        } catch (ClassNotFoundException e) {
+            warnIfAnnotated(owner);
+            return ClassMembers.none(owner);
+        }
+        ScriptMemberTable table;
+        try {
+            table = (ScriptMemberTable) tableClass.getDeclaredConstructor().newInstance();
+        } catch (ReflectiveOperationException | ClassCastException e) {
+            WarnOnce.warn("script-table-load:" + tableClass.getName(), "could not read the script member table "
+                    + "{}: {}", tableClass.getName(), e.toString());
+            return ClassMembers.none(owner);
+        }
+        Sink sink = new Sink(owner, table.category());
+        table.declare(sink);
+        List<String> former = List.of(table.formerNames());
+        for (String name : former) {
+            FORMER_OWNERS.put(name, owner);
+        }
+        return new ClassMembers(owner, table.category(), former, List.copyOf(sink.functions),
+                List.copyOf(sink.properties));
+    }
+
+    private static ClassLoader loaderOf(Class<?> owner) {
+        ClassLoader loader = owner.getClassLoader();
+        return loader != null ? loader : ScriptMembers.class.getClassLoader();
+    }
+
+    /**
+     * ⚠️ The one way the annotations fail silently: a mod that annotates its classes but was built without the
+     * processor has no tables, and its members simply are not there. Said once per class, with the fix.
+     */
+    private static void warnIfAnnotated(Class<?> owner) {
+        boolean annotated;
+        try {
+            annotated = Stream.<AnnotatedElement>concat(Arrays.stream(owner.getDeclaredMethods()),
+                            Arrays.stream(owner.getDeclaredFields()))
+                    .anyMatch(member -> member.isAnnotationPresent(ScriptCallable.class)
+                            || member.isAnnotationPresent(ScriptProperty.class));
+        } catch (LinkageError e) {
+            return;
+        }
+        if (annotated) {
+            WarnOnce.warn("script-table-missing:" + owner.getName(), "{} has @ScriptCallable / @ScriptProperty "
+                    + "members but no member table, so scripts cannot see them — its mod has to be built with the "
+                    + "script processor (annotationProcessor on entitystudio's script-processor)", owner.getName());
+        }
+    }
+
+    /** Whatever a class and its supertypes are, nearest first, each once — the order members are inherited in. */
+    private static List<Class<?>> lineage(Class<?> type) {
+        Set<Class<?>> out = new LinkedHashSet<>();
+        for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
+            out.add(c);
+        }
+        for (Class<?> c : List.copyOf(out)) {
+            addInterfaces(c, out);
+        }
+        return new ArrayList<>(out);
+    }
+
+    private static void addInterfaces(Class<?> type, Set<Class<?>> out) {
+        for (Class<?> implemented : type.getInterfaces()) {
+            if (out.add(implemented)) {
+                addInterfaces(implemented, out);
+            }
+        }
+    }
+
+    // ---- refs ----
+
+    @Nullable
+    private static Class<?> ownerOf(String ref) {
+        int hash = ref == null ? -1 : ref.indexOf('#');
+        if (hash <= 0) {
+            return null;
+        }
+        String name = ref.substring(0, hash);
+        try {
+            return Class.forName(name, false, ScriptMembers.class.getClassLoader());
+        } catch (ClassNotFoundException | LinkageError e) {
+            Class<?> moved = FORMER_OWNERS.get(name);
+            if (moved == null && everyTable == null) {
+                all();   // a moved class is only known once its table has been read
+                moved = FORMER_OWNERS.get(name);
+            }
+            return moved;
+        }
+    }
+
+    private static String nameOf(String ref) {
+        return ref.substring(ref.indexOf('#') + 1);
+    }
+
+    // ---- what a table declares into ----
+
+    /** Builds the members one table declares; a member whose types cannot be pins is left out and said why. */
+    private static final class Sink implements ScriptMemberSink {
+        private final Class<?> owner;
+        private final String classCategory;
+        final List<MemberFunction> functions = new ArrayList<>();
+        final List<MemberProperty> properties = new ArrayList<>();
+
+        Sink(Class<?> owner, String classCategory) {
+            this.owner = owner;
+            this.classCategory = classCategory;
+        }
+
+        String categoryOf(String own) {
+            if (!own.isEmpty()) {
+                return own;
+            }
+            return classCategory.isEmpty() ? "es_members/" + owner.getSimpleName() : classCategory;
+        }
+
+        void reject(String member, String why) {
+            String line = owner.getName() + "#" + member + ": " + why;
+            REJECTED.add(line);
+            EntityStudio.LOGGER.error("[es] script member {} is left out: {}", owner.getName() + "#" + member, why);
+        }
+
+        @Override
+        public Function function(String name) {
+            return new FunctionBuilder(this, name);
+        }
+
+        @Override
+        public Property property(String name, Class<?> type) {
+            return new PropertyBuilder(this, name, type);
+        }
+    }
+
+    private static final class FunctionBuilder implements ScriptMemberSink.Function {
+        private final Sink sink;
+        private final String name;
+        private boolean isStatic;
+        private boolean pure;
+        private boolean each;
+        private boolean threadSafe;
+        private ScriptSide side = ScriptSide.BOTH;
+        private String category = "";
+        private List<String> keywords = List.of();
+        private List<String> former = List.of();
+        private String doc = "";
+        private final List<ParamBuilder> params = new ArrayList<>();
+        @Nullable
+        private Class<?> returnType;
+        private String returnGeneric = "";
+        private String returnDoc = "";
+        private String returnName = "";
+        private String returnKind = "";
+
+        FunctionBuilder(Sink sink, String name) {
+            this.sink = sink;
+            this.name = name;
+        }
+
+        private ParamBuilder last() {
+            if (params.isEmpty()) {
+                throw new IllegalStateException("a param attribute before any param on " + name);
+            }
+            return params.getLast();
+        }
+
+        @Override
+        public Function isStatic() {
+            isStatic = true;
+            return this;
+        }
+
+        @Override
+        public Function pure() {
+            pure = true;
+            return this;
+        }
+
+        @Override
+        public Function each() {
+            each = true;
+            return this;
+        }
+
+        @Override
+        public Function threadSafe() {
+            threadSafe = true;
+            return this;
+        }
+
+        @Override
+        public Function side(ScriptSide side) {
+            this.side = side;
+            return this;
+        }
+
+        @Override
+        public Function category(String category) {
+            this.category = category;
+            return this;
+        }
+
+        @Override
+        public Function keywords(String... keywords) {
+            this.keywords = List.of(keywords);
+            return this;
+        }
+
+        @Override
+        public Function formerNames(String... names) {
+            this.former = List.of(names);
+            return this;
+        }
+
+        @Override
+        public Function doc(String doc) {
+            this.doc = doc;
+            return this;
+        }
+
+        @Override
+        public Function param(String name, Class<?> type) {
+            params.add(new ParamBuilder(name, type));
+            return this;
+        }
+
+        @Override
+        public Function paramGeneric(String type) {
+            last().generic = type;
+            return this;
+        }
+
+        @Override
+        public Function paramDoc(String doc) {
+            last().doc = doc;
+            return this;
+        }
+
+        @Override
+        public Function paramName(String displayName) {
+            last().label = displayName;
+            return this;
+        }
+
+        @Override
+        public Function paramKind(String kind) {
+            last().kind = kind;
+            return this;
+        }
+
+        @Override
+        public Function paramDefault(String value) {
+            last().defaultValue = value;
+            return this;
+        }
+
+        @Override
+        public Function paramAdvanced() {
+            last().advanced = true;
+            return this;
+        }
+
+        @Override
+        public Function paramDefaultToSelf() {
+            last().defaultToSelf = true;
+            return this;
+        }
+
+        @Override
+        public Function returns(Class<?> type) {
+            returnType = type;
+            return this;
+        }
+
+        @Override
+        public Function returnGeneric(String type) {
+            returnGeneric = type;
+            return this;
+        }
+
+        @Override
+        public Function returnDoc(String doc) {
+            returnDoc = doc;
+            return this;
+        }
+
+        @Override
+        public Function returnName(String displayName) {
+            returnName = displayName;
+            return this;
+        }
+
+        @Override
+        public Function returnKind(String kind) {
+            returnKind = kind;
+            return this;
+        }
+
+        @Override
+        public void invoker(ScriptInvoker invoker) {
+            List<MemberParam> built = new ArrayList<>(params.size());
+            try {
+                for (ParamBuilder param : params) {
+                    if (param.defaultToSelf && !MemberTargets.hasSelf(param.type)) {
+                        throw new IllegalArgumentException("parameter " + param.name + " defaults to self, but a "
+                                + param.type.getSimpleName() + " is nothing a script's self can be");
+                    }
+                    built.add(new MemberParam(param.name, param.type, param.generic, param.doc, param.label,
+                            pinOf(param.type, param.kind, "parameter " + param.name), param.defaultValue,
+                            param.advanced, param.defaultToSelf));
+                }
+                MemberResult result = returnType == null ? null : new MemberResult(returnType, returnGeneric,
+                        returnDoc, returnName, pinOf(returnType, returnKind, "its result"));
+                sink.functions.add(new MemberFunction(sink.owner, name, sink.categoryOf(category), keywords, former,
+                        doc, isStatic, pure, each, threadSafe, side, List.copyOf(built), result, invoker));
+            } catch (IllegalArgumentException e) {
+                sink.reject(name, e.getMessage());
+            }
+        }
+    }
+
+    private static final class ParamBuilder {
+        final String name;
+        final Class<?> type;
+        String generic = "";
+        String doc = "";
+        String label = "";
+        String kind = "";
+        String defaultValue = "";
+        boolean advanced;
+        boolean defaultToSelf;
+
+        ParamBuilder(String name, Class<?> type) {
+            this.name = name;
+            this.type = type;
+        }
+    }
+
+    private static final class PropertyBuilder implements ScriptMemberSink.Property {
+        private final Sink sink;
+        private final String name;
+        private final Class<?> type;
+        private String generic = "";
+        private boolean readOnly;
+        private String category = "";
+        private List<String> keywords = List.of();
+        private List<String> former = List.of();
+        private String doc = "";
+        private String kind = "";
+        @Nullable
+        private ScriptGetter getter;
+        @Nullable
+        private ScriptSetter setter;
+        private boolean directWrite;
+
+        PropertyBuilder(Sink sink, String name, Class<?> type) {
+            this.sink = sink;
+            this.name = name;
+            this.type = type;
+        }
+
+        @Override
+        public Property generic(String type) {
+            generic = type;
+            return this;
+        }
+
+        @Override
+        public Property readOnly() {
+            readOnly = true;
+            return this;
+        }
+
+        @Override
+        public Property category(String category) {
+            this.category = category;
+            return this;
+        }
+
+        @Override
+        public Property keywords(String... keywords) {
+            this.keywords = List.of(keywords);
+            return this;
+        }
+
+        @Override
+        public Property formerNames(String... names) {
+            former = List.of(names);
+            return this;
+        }
+
+        @Override
+        public Property doc(String doc) {
+            this.doc = doc;
+            return this;
+        }
+
+        @Override
+        public Property kind(String kind) {
+            this.kind = kind;
+            return this;
+        }
+
+        @Override
+        public Property getter(ScriptGetter getter) {
+            this.getter = getter;
+            return this;
+        }
+
+        @Override
+        public Property setter(ScriptSetter setter) {
+            this.setter = setter;
+            directWrite = false;
+            return this;
+        }
+
+        @Override
+        public Property fieldSetter(ScriptSetter setter) {
+            this.setter = setter;
+            directWrite = true;
+            return this;
+        }
+
+        @Override
+        public void end() {
+            try {
+                if (getter == null) {
+                    throw new IllegalArgumentException("no way to read it");
+                }
+                sink.properties.add(new MemberProperty(sink.owner, name, sink.categoryOf(category), keywords, former,
+                        doc, type, generic, pinOf(type, kind, "its value"), getter, readOnly ? null : setter,
+                        directWrite));
+            } catch (IllegalArgumentException e) {
+                sink.reject(name, e.getMessage());
+            }
+        }
+    }
+
+    private static PinType pinOf(Class<?> type, String kind, String what) {
+        try {
+            return PinTypes.resolve(type, kind);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException(what + ": " + e.getMessage(), e);
+        }
+    }
+
+    /** The members of every class that has any, grouped by folder — for the menu. */
+    public static Map<String, List<Member>> byCategory() {
+        Map<String, List<Member>> out = new LinkedHashMap<>();
+        for (ClassMembers members : all()) {
+            for (MemberFunction function : members.functions()) {
+                out.computeIfAbsent(function.category(), key -> new ArrayList<>()).add(function);
+            }
+            for (MemberProperty property : members.properties()) {
+                out.computeIfAbsent(property.category(), key -> new ArrayList<>()).add(property);
+            }
+        }
+        return out;
+    }
+}

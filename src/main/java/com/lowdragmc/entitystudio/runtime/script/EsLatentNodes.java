@@ -9,7 +9,6 @@ import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
 import com.lowdragmc.kilagraph.graph.core.InputPort;
 import com.lowdragmc.kilagraph.graph.core.Option;
 import com.lowdragmc.kilagraph.graph.core.OutputPort;
-import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
@@ -416,131 +415,6 @@ public final class EsLatentNodes {
             ctx.setOutput("handle", set);
             ctx.flow("next");
         }
-    }
-
-    /** Unreal's {@code Clear and Invalidate Timer by Handle}: the timer stops; nothing for no such timer. */
-    @NodeAttribute(name = "es_clear_timer", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class ClearTimer extends AnnotatedNode {
-
-        @ExecInputPort
-        public ExecutionFlow trigger;
-        @InputPort
-        public ESTimers.Handle handle;
-        @ExecOutputPort
-        public ExecutionFlow next;
-
-        @Override
-        public void execute(ExecContext ctx) {
-            ESTimers timers = treeTimers(ctx);
-            if (timers != null) {
-                timers.clear(ctx.getInput("handle", ESTimers.Handle.class, null));
-            }
-            ctx.flow("next");
-        }
-    }
-
-    /** Unreal's {@code Pause Timer by Handle}: it stops counting until unpaused. */
-    @NodeAttribute(name = "es_pause_timer", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class PauseTimer extends AnnotatedNode {
-
-        @ExecInputPort
-        public ExecutionFlow trigger;
-        @InputPort
-        public ESTimers.Handle handle;
-        @ExecOutputPort
-        public ExecutionFlow next;
-
-        @Override
-        public void execute(ExecContext ctx) {
-            ESTimers timers = treeTimers(ctx);
-            if (timers != null) {
-                timers.pause(ctx.getInput("handle", ESTimers.Handle.class, null));
-            }
-            ctx.flow("next");
-        }
-    }
-
-    /** Unreal's {@code Unpause Timer by Handle}: it goes on from where it was paused. */
-    @NodeAttribute(name = "es_unpause_timer", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class UnpauseTimer extends AnnotatedNode {
-
-        @ExecInputPort
-        public ExecutionFlow trigger;
-        @InputPort
-        public ESTimers.Handle handle;
-        @ExecOutputPort
-        public ExecutionFlow next;
-
-        @Override
-        public void execute(ExecContext ctx) {
-            ESTimers timers = treeTimers(ctx);
-            if (timers != null) {
-                timers.unpause(ctx.getInput("handle", ESTimers.Handle.class, null));
-            }
-            ctx.flow("next");
-        }
-    }
-
-    /** Unreal's {@code Is Timer Active by Handle}: set and not paused. */
-    @NodeAttribute(name = "es_is_timer_active", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class IsTimerActive extends AnnotatedNode {
-
-        @InputPort
-        public ESTimers.Handle handle;
-        @OutputPort
-        public boolean active;
-
-        @Override
-        public void evaluate(EvalContext ctx) {
-            ESTimers timers = treeTimers(ctx);
-            ctx.setOutput("active", timers != null && timers.isActive(ctx.getInput("handle", ESTimers.Handle.class, null)));
-        }
-    }
-
-    /** Unreal's {@code Get Timer Remaining Time by Handle}: seconds until it next fires, -1 for none. */
-    @NodeAttribute(name = "es_get_timer_remaining", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class GetTimerRemaining extends AnnotatedNode {
-
-        @InputPort
-        public ESTimers.Handle handle;
-        @OutputPort
-        public float remaining;
-
-        @Override
-        public void evaluate(EvalContext ctx) {
-            ESTimers timers = treeTimers(ctx);
-            ctx.setOutput("remaining", timers == null ? -1f : timers.remaining(ctx.getInput("handle", ESTimers.Handle.class, null)));
-        }
-    }
-
-    /**
-     * Seconds the tree has been ticking — Unreal's {@code Get Game Time Since Creation} for the
-     * prefab; 0 in the editor. World time in ticks is the blueprint library's own level node.
-     */
-    @NodeAttribute(name = "es_get_time_since_creation", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class GetTimeSinceCreation extends AnnotatedNode {
-
-        @OutputPort
-        public float seconds;
-
-        @Override
-        public void evaluate(EvalContext ctx) {
-            ESTimers timers = treeTimers(ctx);
-            ctx.setOutput("seconds", timers == null ? 0f : timers.now());
-        }
-    }
-
-    /** The tree's timers from a run's context, or null off any tree. */
-    @Nullable
-    private static ESTimers treeTimers(ExecContext ctx) {
-        ScriptContext context = EsScriptEnv.contextOf(ctx);
-        return context == null || context.tree() == null ? null : context.tree().timers();
-    }
-
-    @Nullable
-    private static ESTimers treeTimers(EvalContext ctx) {
-        ScriptContext context = EsScriptEnv.contextOf(ctx);
-        return context == null || context.tree() == null ? null : context.tree().timers();
     }
 
     /** What a second trigger does to a wait that is still pending. */

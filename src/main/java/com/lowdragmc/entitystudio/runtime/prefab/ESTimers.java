@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import org.jetbrains.annotations.Nullable;
 
@@ -11,9 +13,9 @@ import java.util.Objects;
  * <b>The timers of one prefab tree — Unreal's {@code FTimerManager}, one per tree as Unreal keeps
  * one per world</b> (design doc 24 §14.3).
  *
- * <p>This is the Java API; the {@code Delay}, {@code Set Timer by Event} and {@code Clear Timer}
- * script nodes are thin shells over it, so a component written in Java schedules exactly what a
- * blueprint does, in one line:
+ * <p>This is the Java API; the {@code Delay} and {@code Set Timer by Event} script nodes are thin
+ * shells over it and its steering and asking methods are script functions themselves, so a component
+ * written in Java schedules exactly what a blueprint does, in one line:
  * <pre>{@code
  * timers().set(this, 1.5f, this::explode);                 // once, in a second and a half
  * handle = timers().set(this, 0.25f, true, -1f, this::pulse); // every quarter second
@@ -35,7 +37,11 @@ import java.util.Objects;
  * afterwards, so a callback may set, clear or pause timers — its own included — without
  * disturbing the pass. A timer set from a callback is not run in the same pass. A callback that
  * throws is logged once and its timer cleared, rather than taking the tick with it.
+ *
+ * <p>From a script (doc 47) the timers are always the tree the script runs on, with no target pin — as
+ * Unreal's timer functions take a hidden world context ({@code BuiltInMemberTargets}).
  */
+@ScriptClass(category = "es_script")
 public final class ESTimers {
 
     /**
@@ -125,7 +131,13 @@ public final class ESTimers {
 
     // ---- steering ----
 
-    /** Stops the timer; false when there was none by that handle. */
+    /**
+     * Stops the timer — Unreal's {@code Clear and Invalidate Timer by Handle}.
+     *
+     * @param handle what {@code Set Timer by Event} handed back
+     * @return false when there was none by that handle
+     */
+    @ScriptCallable(name = "clearTimer")
     public boolean clear(Handle handle) {
         Timer timer = find(handle);
         if (timer == null) {
@@ -155,6 +167,13 @@ public final class ESTimers {
         timers.clear();
     }
 
+    /**
+     * Stops the timer counting until it is unpaused — Unreal's {@code Pause Timer by Handle}.
+     *
+     * @param handle what {@code Set Timer by Event} handed back
+     * @return false when there was none by that handle
+     */
+    @ScriptCallable(name = "pauseTimer")
     public boolean pause(Handle handle) {
         Timer timer = find(handle);
         if (timer == null) {
@@ -164,6 +183,13 @@ public final class ESTimers {
         return true;
     }
 
+    /**
+     * Lets a paused timer go on from where it was paused — Unreal's {@code Unpause Timer by Handle}.
+     *
+     * @param handle what {@code Set Timer by Event} handed back
+     * @return false when there was none by that handle
+     */
+    @ScriptCallable(name = "unpauseTimer")
     public boolean unpause(Handle handle) {
         Timer timer = find(handle);
         if (timer == null) {
@@ -175,29 +201,57 @@ public final class ESTimers {
 
     // ---- asking ----
 
-    /** Whether a timer by that handle is still set — paused or not. */
+    /**
+     * Whether a timer by that handle is still set, paused or not — Unreal's {@code Does Timer Exist by Handle}.
+     *
+     * @param handle what {@code Set Timer by Event} handed back
+     */
+    @ScriptCallable(name = "doesTimerExist", pure = true)
     public boolean exists(Handle handle) {
         return find(handle) != null;
     }
 
-    /** Unreal's {@code IsTimerActive}: set and not paused. */
+    /**
+     * Whether the timer is set and not paused — Unreal's {@code Is Timer Active by Handle}.
+     *
+     * @param handle what {@code Set Timer by Event} handed back
+     */
+    @ScriptCallable(name = "isTimerActive", pure = true)
     public boolean isActive(Handle handle) {
         Timer timer = find(handle);
         return timer != null && !timer.paused;
     }
 
+    /**
+     * Whether the timer is set and paused — Unreal's {@code Is Timer Paused by Handle}.
+     *
+     * @param handle what {@code Set Timer by Event} handed back
+     */
+    @ScriptCallable(name = "isTimerPaused", pure = true)
     public boolean isPaused(Handle handle) {
         Timer timer = find(handle);
         return timer != null && timer.paused;
     }
 
-    /** Seconds until it next fires, or -1 for no such timer (Unreal's convention). */
+    /**
+     * Seconds until it next fires, or -1 for no such timer — Unreal's {@code Get Timer Remaining Time by Handle},
+     * and its convention.
+     *
+     * @param handle what {@code Set Timer by Event} handed back
+     */
+    @ScriptCallable(name = "getTimerRemaining", pure = true)
     public float remaining(Handle handle) {
         Timer timer = find(handle);
         return timer == null ? -1f : Math.max(0f, timer.remaining);
     }
 
-    /** Seconds since it was set or last fired, or -1 for no such timer. */
+    /**
+     * Seconds since it was set or last fired, or -1 for no such timer — Unreal's
+     * {@code Get Timer Elapsed Time by Handle}.
+     *
+     * @param handle what {@code Set Timer by Event} handed back
+     */
+    @ScriptCallable(name = "getTimerElapsed", pure = true)
     public float elapsed(Handle handle) {
         Timer timer = find(handle);
         return timer == null ? -1f : timer.elapsed;
@@ -216,8 +270,10 @@ public final class ESTimers {
 
     /**
      * Seconds this clock has ticked — the tree's age in game time, Unreal's
-     * {@code GetGameTimeSinceCreation}. Zero in the editor, where nothing ticks.
+     * {@code GetGameTimeSinceCreation}. Zero in the editor, where nothing ticks, and from zero again when the
+     * prefab is instantiated again. The world's time of day is the blueprint library's level node.
      */
+    @ScriptCallable(name = "getTimeSinceCreation", pure = true)
     public float now() {
         return now;
     }

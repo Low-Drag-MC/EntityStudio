@@ -4,6 +4,10 @@ import com.lowdragmc.entitystudio.core.movement.MoveInputField;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberFunction;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberProperty;
+import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.GraphNodeCreationData;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
@@ -94,6 +98,47 @@ public final class GraphAuthoring {
         setOption(node, EsInputNodes.SetMovementInput.INPUT_OPTION, block.id());
         setOption(node, EsInputNodes.SetMovementInput.FIELDS_OPTION, MoveInputField.qualifiedIds(List.of(fields)));
         return node;
+    }
+
+    /**
+     * A {@code Call Function} for one script function of {@code owner} — placed the way the menu places one: the
+     * node, then its member, which gives it its pins (named after the method's parameters).
+     *
+     * @param name the function's script name — its method name unless {@code @ScriptCallable(name)} says otherwise
+     */
+    public static NodeModel addFunction(CustomGraphModelImpl model, Class<?> owner, String name, Vector2f position) {
+        MemberFunction function = ScriptMembers.of(owner).function(name);
+        if (function == null) {
+            throw new IllegalArgumentException(owner.getSimpleName() + " has no script function '" + name + "'");
+        }
+        NodeModel node = addNode(model, MemberNodes.CallFunction.class, position);
+        setOption(node, MemberNodes.MEMBER_OPTION, function.ref());
+        return node;
+    }
+
+    /** A {@code Get} for one script property of {@code owner}, placed as {@link #addFunction} places a function. */
+    public static NodeModel addGetter(CustomGraphModelImpl model, Class<?> owner, String name, Vector2f position) {
+        return addProperty(model, owner, name, MemberNodes.GetProperty.class, position);
+    }
+
+    /** A {@code Set} for one writable script property of {@code owner}. */
+    public static NodeModel addSetter(CustomGraphModelImpl model, Class<?> owner, String name, Vector2f position) {
+        return addProperty(model, owner, name, MemberNodes.SetProperty.class, position);
+    }
+
+    private static NodeModel addProperty(CustomGraphModelImpl model, Class<?> owner, String name,
+                                         Class<? extends Node> node, Vector2f position) {
+        MemberProperty property = ScriptMembers.of(owner).property(name);
+        if (property == null) {
+            throw new IllegalArgumentException(owner.getSimpleName() + " has no script property '" + name + "'");
+        }
+        if (node == MemberNodes.SetProperty.class && property.readOnly()) {
+            // the menu offers no Set for it either
+            throw new IllegalArgumentException(owner.getSimpleName() + "." + name + " is read-only");
+        }
+        NodeModel placed = addNode(model, node, position);
+        setOption(placed, MemberNodes.MEMBER_OPTION, property.ref());
+        return placed;
     }
 
     /**

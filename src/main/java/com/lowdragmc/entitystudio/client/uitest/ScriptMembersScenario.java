@@ -1,0 +1,335 @@
+package com.lowdragmc.entitystudio.client.uitest;
+
+import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
+import com.lowdragmc.entitystudio.gui.editor.script.ScriptGraphView;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TreeList;
+import com.lowdragmc.lowdraglib2.gui.util.ITreeNode;
+import com.lowdragmc.lowdraglib2.gui.util.TreeNode;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.GraphEditorView;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.GraphView;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.ItemLibrary;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.ItemLibraryItem;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.node.PortElement;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.wire.WireModel;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ElementBounds;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * <b>Script members in the node menu</b> (doc 47): every {@code @ScriptCallable} method and {@code @ScriptProperty}
+ * field is an entry of the script editor's Add Node menu, and choosing one places a node with the member's pins,
+ * title and description — nothing of it written for the node.
+ *
+ * <p>The game tests prove what the nodes do once placed; this is the half only the menu can show. That an author
+ * typing finds the entries; that the panel beside the list is the method's javadoc; that choosing one places the
+ * node it names; that a property offers a Get and — unless it is read-only — a Set; and that a wire dragged off an
+ * object offers the members that can be called on it, and not a hand-written node whose component pin would
+ * refuse the wire.
+ */
+@LDLRegisterClient(name = "es_script_members", group = "entitystudio", registry = UIScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class ScriptMembersScenario implements UIScenario {
+
+    /** The name this scenario writes its script under — removed again in teardown. */
+    private static final String ASSET = "UiTestMembers";
+    private static final String SET_COLLISION = "Set Collision Enabled";
+
+    @Override
+    public void configure(ScenarioOptions options) {
+        options.tags("entitystudio", "editor", "script").guiScale(2).scenarioTimeoutMs(120_000)
+                .settleAfterAssertions(false);
+    }
+
+    @Override
+    public void define(ScenarioBuilder s) {
+        s.step("collect the errors the game logs from here", ctx -> LoggedErrors.open());
+        EsUiTest.openEditorWithProject(s);
+        s.settleMs(600)
+                .step("create and open a script holding a Get Owner", ctx ->
+                        EsUiTest.addAndOpen(ctx, ScriptResource.INSTANCE, ASSET, fixture()))
+                .waitUntil("the graph editor is open on it", ctx -> scriptView(ctx) != null && owner(ctx) != null)
+                .check("with the script canvas, which is what adds the members to its menu",
+                        ctx -> scriptView(ctx).getCurrentView() instanceof ScriptGraphView);
+        EsUiTest.collapseScene(s, ScriptMembersScenario::scriptView);
+        // ⚠️ Into the visible canvas: a node at the graph's origin can sit under the Blackboard, whose panel then
+        // takes the press aimed at the node's pin
+        s.step("put the Get Owner low on the left of the visible canvas", ctx -> {
+            GraphView view = scriptView(ctx).getCurrentView();
+            owner(ctx).setPosition(view.getContentViewContainer().worldToLocalLayoutOffset(canvasPoint(ctx, 0.12f, 0.78f)));
+        }).settleMs(400).step("let it move", ctx -> {});
+
+        // ---- a function: found by typing, described by its javadoc, placed with its pins
+        EsUiTest.rightClickPoint(s, "right-click the empty canvas", ctx -> toArray(canvasPoint(ctx, 0.45f, 0.3f)));
+        EsUiTest.clickMenuLeaf(s, "Add Node", "Add Node");
+        s.waitUntil("the node menu is open", ctx -> library(ctx).getParent() != null)
+                .type("collision enabled")
+                .waitUntil("typing finds Set Collision Enabled", ctx -> row(library(ctx).searchTree, SET_COLLISION) != null)
+                .check("and Is Collision Enabled, the reading half", ctx -> row(library(ctx).searchTree,
+                        "Is Collision Enabled") != null);
+        EsUiTest.clickPoint(s, "select Set Collision Enabled",
+                ctx -> centre(row(library(ctx).searchTree, SET_COLLISION)));
+        s.waitUntil("the panel beside the list describes it", ctx -> !description(ctx).isEmpty())
+                .check("with the method's own javadoc", ctx -> {
+                    String said = description(ctx);
+                    ctx.log("description: " + said);
+                    return said.contains("Two states rather than Unreal's six") && said.contains("Do not gate it on authority");
+                })
+                .check("and says what the target means", ctx -> description(ctx).contains("the first ColliderComponent"));
+        EsUiTest.doubleClick(s, "place Set Collision Enabled", ctx -> centre(row(library(ctx).searchTree, SET_COLLISION)));
+        s.waitUntil("the menu closed and the node is in the graph", ctx -> library(ctx).getParent() == null
+                        && placed(ctx, "setCollisionEnabled") != null)
+                .check("titled with the method's name in words", ctx ->
+                        SET_COLLISION.equals(placed(ctx, "setCollisionEnabled").getTitle().getString()))
+                .check("with its signature for pins: in, the target, Enabled", ctx -> {
+                    List<String> inputs = inputs(placed(ctx, "setCollisionEnabled"));
+                    ctx.log("inputs " + inputs);
+                    return inputs.equals(List.of(MemberNodes.TRIGGER, ScriptTargets.PORT, "enabled"));
+                });
+
+        // ---- a property: a Get, and a Set unless it is read-only
+        EsUiTest.rightClickPoint(s, "right-click the canvas again", ctx -> toArray(canvasPoint(ctx, 0.45f, 0.6f)));
+        EsUiTest.clickMenuLeaf(s, "Add Node again", "Add Node");
+        s.waitUntil("the node menu is open again", ctx -> library(ctx).getParent() != null)
+                .type("draw width")
+                .waitUntil("typing finds Get Draw Width", ctx -> row(library(ctx).searchTree, "Get Draw Width") != null)
+                .check("but no Set: the canvas's width is read-only to a script", ctx ->
+                        row(library(ctx).searchTree, "Set Draw Width") == null)
+                .typeInto(".__item-library_search-field__", "two sided")
+                .waitUntil("a writable property has both", ctx -> row(library(ctx).searchTree, "Get Two Sided") != null
+                        && row(library(ctx).searchTree, "Set Two Sided") != null);
+        EsUiTest.doubleClick(s, "place Set Two Sided", ctx -> centre(row(library(ctx).searchTree, "Set Two Sided")));
+        s.waitUntil("the Set node is in the graph", ctx -> placedOfType(ctx, MemberNodes.SetProperty.class) != null)
+                .check("taking the value, and the target", ctx -> {
+                    List<String> inputs = inputs(placedOfType(ctx, MemberNodes.SetProperty.class));
+                    ctx.log("inputs " + inputs);
+                    return inputs.equals(List.of(MemberNodes.TRIGGER, ScriptTargets.PORT, MemberNodes.VALUE));
+                });
+
+        // ---- a wire off an object offers what can be called on it
+        EsUiTest.drag(s, "drag a wire off Get Owner onto empty canvas",
+                ctx -> centre(ownerConnector(ctx)), ctx -> toArray(canvasPoint(ctx, 0.62f, 0.82f)));
+        s.waitUntil("the menu opens for the wire", ctx -> library(ctx).getParent() != null)
+                .check("offering the collider's functions, whose target takes an object", ctx -> {
+                    List<String> offered = offered(library(ctx));
+                    ctx.log(offered.size() + " offered, e.g. " + offered.subList(0, Math.min(12, offered.size())));
+                    return offered.contains(SET_COLLISION) && offered.contains("Set Two Sided");
+                })
+                .check("and not Is Component Enabled, whose pin wants the component itself", ctx ->
+                        !offered(library(ctx)).contains("Is Component Enabled"))
+                .type("collision enabled")
+                .waitUntil("typing narrows it", ctx -> row(library(ctx).searchTree, SET_COLLISION) != null);
+        EsUiTest.doubleClick(s, "place it from the wire", ctx -> centre(row(library(ctx).searchTree, SET_COLLISION)));
+        s.waitUntil("a second Set Collision Enabled is in the graph", ctx -> count(ctx, "setCollisionEnabled") == 2)
+                .check("with the wire landed on its target", ctx -> {
+                    for (NodeModel node : members(ctx, "setCollisionEnabled")) {
+                        PortModel target = node.getInputsById().get(ScriptTargets.PORT);
+                        for (WireModel wire : target.getConnectedWires()) {
+                            if (wire.getFromPort() != null && wire.getFromPort().getNodeModel() == owner(ctx)) {
+                                return true;
+                            }
+                        }
+                    }
+                    return false;
+                })
+                .check("and nothing logged an error on the way", ctx -> {
+                    List<String> errors = LoggedErrors.errors();
+                    ctx.log("errors: " + errors);
+                    return errors.isEmpty();
+                });
+
+        s.teardown("stop collecting errors", ctx -> LoggedErrors.close());
+        s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
+        s.teardown("take the script this scenario wrote back out of the library", ctx -> {
+            var provider = EsUiTest.fileProvider(ScriptResource.INSTANCE);
+            if (provider == null) {
+                ctx.log("no writable script provider to clean");
+                return;
+            }
+            List<com.lowdragmc.lowdraglib2.editor.resource.IResourcePath> doomed = new ArrayList<>();
+            for (var entry : provider) {
+                if (ASSET.equals(provider.getResourceName(entry.getKey()))) {
+                    doomed.add(entry.getKey());
+                }
+            }
+            doomed.forEach(provider::removeResource);
+        });
+    }
+
+    /** A script holding one Get Owner — an object to drag a wire off. */
+    private static CompoundTag fixture() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        GraphAuthoring.addNode(model, EsScriptNodes.GetOwner.class, new Vector2f(0, 0));
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    // ---- the editor ----
+
+    @Nullable
+    private static GraphEditorView scriptView(TestContext ctx) {
+        for (var view : EsUiTest.editor(ctx).rootWindow.getAllViews()) {
+            if (view instanceof GraphEditorView graph && graph.getGraph() instanceof EsScriptGraph) {
+                return graph;
+            }
+        }
+        return null;
+    }
+
+    private static ItemLibrary library(TestContext ctx) {
+        return scriptView(ctx).getCurrentView().itemLibrary;
+    }
+
+    /** A point on the canvas, as fractions of its width and height. */
+    private static Vector2f canvasPoint(TestContext ctx, float across, float down) {
+        GraphView view = scriptView(ctx).getCurrentView();
+        return new Vector2f(view.getPositionX() + view.getSizeWidth() * across,
+                view.getPositionY() + view.getSizeHeight() * down);
+    }
+
+    private static float[] toArray(Vector2f point) {
+        return new float[]{point.x, point.y};
+    }
+
+    /**
+     * Where an element is drawn. ⚠️ Not {@code getPositionX()}: that is layout space, and the graph canvas is
+     * scaled and panned — a press aimed at a pin's layout position lands in empty canvas.
+     */
+    private static float[] centre(UIElement element) {
+        ElementBounds bounds = ElementBounds.of(element);
+        return new float[]{bounds.centerX(), bounds.centerY()};
+    }
+
+    // ---- the menu ----
+
+    /** The drawn row of an entry titled {@code title}, or null while there is none. */
+    @Nullable
+    private static UIElement row(TreeList<TreeNode<ItemLibraryItem, Void>> tree, String title) {
+        for (var entry : tree.getNodeUIs().entrySet()) {
+            ItemLibraryItem item = entry.getKey().getKey();
+            if (item != null && title.equals(item.getDisplayName().getString())) {
+                return entry.getValue();
+            }
+        }
+        return null;
+    }
+
+    /** What the panel beside the list says. */
+    private static String description(TestContext ctx) {
+        return EsUiTest.textOf(library(ctx).descriptionView);
+    }
+
+    /** Every entry the menu recommends for the dragged wire, by title — drawn or scrolled out of sight. */
+    private static List<String> offered(ItemLibrary library) {
+        List<String> titles = new ArrayList<>();
+        TreeNode<ItemLibraryItem, Void> root = library.recommendationTree.getRoot();
+        if (root != null) {
+            for (ITreeNode<ItemLibraryItem, Void> node : root.flatten()) {
+                if (node != root && node.getKey() != null) {
+                    titles.add(node.getKey().getDisplayName().getString());
+                }
+            }
+        }
+        return titles;
+    }
+
+    // ---- the graph ----
+
+    @Nullable
+    private static NodeModel owner(TestContext ctx) {
+        GraphEditorView view = scriptView(ctx);
+        if (view == null) {
+            return null;
+        }
+        for (var node : view.getCurrentView().getGraph().graphModel.getNodeModels()) {
+            if (node instanceof ICustomNodeModel custom && custom.getNode() instanceof EsScriptNodes.GetOwner
+                    && node instanceof NodeModel model) {
+                return model;
+            }
+        }
+        return null;
+    }
+
+    /** The Get Owner's output dot — where a wire is dragged from. */
+    private static UIElement ownerConnector(TestContext ctx) {
+        PortModel port = owner(ctx).getOutputsById().get("object");
+        List<PortElement> ports = new ArrayList<>();
+        collect(scriptView(ctx).getCurrentView(), PortElement.class, ports);
+        for (PortElement element : ports) {
+            if (element.getModel() == port) {
+                return element.getConnector().getWireDragParts().findFirst().orElseThrow();
+            }
+        }
+        ctx.require("Get Owner's output is drawn", false);
+        throw new IllegalStateException();
+    }
+
+    private static List<NodeModel> members(TestContext ctx, String member) {
+        List<NodeModel> found = new ArrayList<>();
+        for (var node : scriptView(ctx).getCurrentView().getGraph().graphModel.getNodeModels()) {
+            if (node instanceof ICustomNodeModel custom && custom.getNode() instanceof MemberNodes.MemberNode<?> memberNode
+                    && memberNode.memberRef().endsWith("#" + member) && node instanceof NodeModel model) {
+                found.add(model);
+            }
+        }
+        return found;
+    }
+
+    @Nullable
+    private static NodeModel placed(TestContext ctx, String member) {
+        List<NodeModel> found = members(ctx, member);
+        return found.isEmpty() ? null : found.getFirst();
+    }
+
+    private static int count(TestContext ctx, String member) {
+        return members(ctx, member).size();
+    }
+
+    @Nullable
+    private static NodeModel placedOfType(TestContext ctx, Class<?> type) {
+        for (var node : scriptView(ctx).getCurrentView().getGraph().graphModel.getNodeModels()) {
+            if (node instanceof ICustomNodeModel custom && type.isInstance(custom.getNode())
+                    && node instanceof NodeModel model) {
+                return model;
+            }
+        }
+        return null;
+    }
+
+    private static List<String> inputs(NodeModel node) {
+        List<String> ids = new ArrayList<>();
+        for (PortModel port : node.getInputsByDisplayOrder()) {
+            ids.add(port.getPortId());
+        }
+        return ids;
+    }
+
+    private static <T> void collect(UIElement element, Class<T> type, List<T> out) {
+        if (type.isInstance(element)) {
+            out.add(type.cast(element));
+        }
+        for (UIElement child : element.getChildren()) {
+            collect(child, type, out);
+        }
+    }
+}

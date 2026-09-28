@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.runtime.collision;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfile;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
@@ -43,7 +45,11 @@ import java.util.function.Function;
  *
  * <p>A lightweight view: the state lives in an attachment ({@link BodyState}) that is only made when
  * something is written, so asking about an entity nobody touched costs no allocation beyond this.
+ *
+ * <p>From a script its members are aimed at an entity, as Unreal's actor-level collision functions are
+ * aimed at the actor; unwired, the body the script runs on ({@code BuiltInMemberTargets}).
  */
+@ScriptClass(category = "es_collision")
 public final class Body {
 
     private final Entity entity;
@@ -71,13 +77,22 @@ public final class Body {
     }
 
     /**
-     * The entity's own switch — Unreal's {@code SetActorEnableCollision}: off takes its body and every
-     * volume it carries out of every query and every overlap. It does not touch vanilla movement.
+     * Whether the entity takes part in collision — Unreal's {@code GetActorEnableCollision}. Its own switch,
+     * which {@link #setCollisionEnabled} writes.
      */
+    @ScriptCallable(name = "getActorEnableCollision", pure = true)
     public boolean isCollisionEnabled() {
         return enabled(entity);
     }
 
+    /**
+     * Takes the body out of collision, or puts it back — Unreal's {@code SetActorEnableCollision}: off, its body
+     * and every volume it carries leave every query and every overlap, which end on the spot. Vanilla movement
+     * is not touched.
+     *
+     * @param enabled on or off
+     */
+    @ScriptCallable(name = "setActorEnableCollision")
     public void setCollisionEnabled(boolean enabled) {
         BodyState state = entity.getData(ESAttachments.BODY);
         if (state.collisionEnabled == enabled) {
@@ -101,10 +116,18 @@ public final class Body {
      * <p>⚠️ Unreal ends them at each side's next overlap update instead ({@code PrimitiveComponent.cpp:
      * 4667–4680}); ours are ended at once for the same reason {@link #setCollisionEnabled} ends them.
      */
+    @ScriptCallable(name = "getBodyGenerateOverlapEvents", pure = true)
     public boolean isGeneratingOverlapEvents() {
         return generatesOverlapEvents(entity);
     }
 
+    /**
+     * Whether triggers notice this body — Unreal's {@code SetGenerateOverlapEvents} on a Pawn's capsule: off, no
+     * volume sees it and the pairs it is in end at once. Its own volumes keep their own switches.
+     *
+     * @param generate on or off
+     */
+    @ScriptCallable(name = "setBodyGenerateOverlapEvents")
     public void setGenerateOverlapEvents(boolean generate) {
         if (generate == isGeneratingOverlapEvents()) {
             return;
@@ -141,12 +164,18 @@ public final class Body {
      * The entities this one overlaps, as its {@link #onBeginOverlap} listeners were told — Unreal's
      * {@code AActor::GetOverlappingActors}. Never itself.
      */
+    @ScriptCallable(name = "getOverlappingActors", pure = true)
     public List<Entity> overlappingEntities() {
         OverlapLedger ledger = OverlapLedger.of(entity.level());
         return ledger == null ? List.of() : ledger.overlapping(entity);
     }
 
-    /** Whether this entity overlaps {@code other} — Unreal's {@code AActor::IsOverlappingActor}. */
+    /**
+     * Whether this entity overlaps another — Unreal's {@code AActor::IsOverlappingActor}.
+     *
+     * @param other who to ask about
+     */
+    @ScriptCallable(name = "isOverlappingActor", pure = true)
     public boolean isOverlapping(Entity other) {
         OverlapLedger ledger = OverlapLedger.of(entity.level());
         return ledger != null && other != null && ledger.overlapping(entity, other);

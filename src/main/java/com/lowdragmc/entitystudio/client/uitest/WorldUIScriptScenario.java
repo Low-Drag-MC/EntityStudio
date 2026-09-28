@@ -240,7 +240,8 @@ public class WorldUIScriptScenario implements UIScenario {
         GraphAuthoring.wire(model, begin, "next", setText, "trigger");
         GraphAuthoring.wire(model, select, "first", setText, "element");
         GraphAuthoring.setInputConstant(setText, "text", Component.literal(SCRIPTED));
-        NodeModel redraw = GraphAuthoring.addNode(model, EsWorldUINodes.RequestRedraw.class, new Vector2f(900, 0));
+        NodeModel redraw = GraphAuthoring.addFunction(model, WorldUIComponent.class, "requestRedraw",
+                new Vector2f(900, 0));
         GraphAuthoring.wire(model, setText, "next", redraw, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }

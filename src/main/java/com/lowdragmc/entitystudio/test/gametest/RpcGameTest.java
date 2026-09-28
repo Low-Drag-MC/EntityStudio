@@ -570,23 +570,26 @@ public final class RpcGameTest {
      * author who had typed a compound into an old {@code Call Server RPC} would open the script, see
      * a node that looks fine, and find the call sending nothing.
      *
-     * <p>The saved shape is built by hand rather than by loading an old asset: the point is a graph
-     * this build can no longer produce, and the tag is the only place that shape still exists.
+     * <p>The graph is saved by this build and then given the pin's value where a build with the pin
+     * kept it — one level down, under the serializer's {@code _additional}. ⚠️ A tag built by hand
+     * from nothing is how this test once passed against a reader that found nothing in a real save:
+     * both had the nesting wrong the same way.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aScriptSavedAgainstADeletedPinSaysSoOnLoad(GameTestHelper helper) {
         ESRpc.forgetWarnings();
-        // one node, saved the way a build with an `args` pin saved it
-        CompoundTag constants = new CompoundTag();
+        EsScriptGraph graph = new EsScriptGraph();
+        GraphAuthoring.addNode(graph.graphModel, EsScriptNodes.CallServerRpc.class, new Vector2f());
+        CompoundTag saved = graph.graphModel.serializeNBT(Platform.getFrozenRegistry());
+        net.minecraft.nbt.ListTag nodes = saved.getCompound("_additional")
+                .getList("nodes", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        assertEq(helper, "the saved graph's one node", 1, nodes.size());
+        CompoundTag node = nodes.getCompound(0).getCompound("_additional");
+        CompoundTag constants = node.getCompound("inputConstants");
+        // the value a build with an `args` pin saved there
         constants.put("args", new CompoundTag());
-        CompoundTag node = new CompoundTag();
-        node.putString("nodeClass", EsScriptNodes.CallServerRpc.class.getName());
         node.put("inputConstants", constants);
-        net.minecraft.nbt.ListTag nodes = new net.minecraft.nbt.ListTag();
-        nodes.add(node);
-        CompoundTag saved = new CompoundTag();
-        saved.put("nodes", nodes);
 
         String key = "retired-pin:" + EsScriptNodes.CallServerRpc.class.getName() + ":args";
         assertTrue(helper, "nothing said yet", !WarnOnce.said(key));

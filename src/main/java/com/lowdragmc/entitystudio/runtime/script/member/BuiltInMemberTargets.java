@@ -1,0 +1,42 @@
+package com.lowdragmc.entitystudio.runtime.script.member;
+
+import com.lowdragmc.entitystudio.runtime.collision.Body;
+import com.lowdragmc.entitystudio.runtime.collision.CollisionLease;
+import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
+import com.lowdragmc.entitystudio.runtime.fx.FxPlayer;
+import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Entity;
+
+/**
+ * The targets of this mod's own script classes that are not simply "the component, found at or below the
+ * object" ({@link MemberTargets}). Registered in common setup, before a script can run; another mod
+ * registers its classes' the same way, in its own setup.
+ */
+public final class BuiltInMemberTargets {
+
+    private BuiltInMemberTargets() {
+    }
+
+    public static void register() {
+        // a tree's timers are the tree the script runs on — there is no other one to aim at, as Unreal's timer
+        // functions take a hidden WorldContext; off a tree (the editor drawing pins) there are none, silently
+        MemberTargets.register(ESTimers.class, MemberTargets.fromRun(context -> {
+            PrefabInstance tree = context.tree();
+            return tree == null ? null : tree.timers();
+        }, true));
+        // a body is picked by its entity, as Unreal's actor-level collision functions are aimed at the actor;
+        // unwired, the body this script runs on
+        MemberTargets.register(Body.class, MemberTargets.adapted(KGTypeHandles.ENTITY,
+                value -> value instanceof Entity entity ? Body.of(entity) : null,
+                context -> context.hostEntity(), Component.translatable("es.node.member.target.body")));
+        // FX exist only where something draws: a server's tree has an UnknownComponent in the player's place
+        // and hands out no playbacks, and a node aimed at either there is a deliberate no-op, not a mistake
+        MemberTargets.register(FxPlayer.class, MemberTargets.components(true));
+        MemberTargets.register(FxHandle.class, MemberTargets.plain(true));
+        // returning a lease that is not there is harmless by the lease's own contract
+        MemberTargets.register(CollisionLease.class, MemberTargets.plain(true));
+    }
+}

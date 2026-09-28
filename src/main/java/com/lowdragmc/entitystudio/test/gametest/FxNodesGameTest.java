@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlayback;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks;
+import com.lowdragmc.entitystudio.runtime.fx.FxPlayer;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.script.EsFxNodes;
@@ -12,6 +13,8 @@ import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
@@ -68,9 +71,8 @@ public final class FxNodesGameTest {
     }
 
     /**
-     * Begin Play: Spawn FX(photon:test, bone, tag) → spawned = ok; Play FX → played = ok;
-     * Get Tagged FX(tag) → tagged = count; Set FX Float(instance, "emitter", "rate", 0.5) → setOk = ok;
-     * Stop FX Instance(instance, force) → Stop All FX.
+     * Begin Play: Spawn FX(photon:test, bone, tag) → spawned = ok; Play FX; Get Tagged FX(tag) → tagged = count;
+     * Set FX Float(instance, "emitter", "rate", 0.5) → setOk; Stop FX Instance(instance, force) → Stop All FX.
      *
      * @param bone empty for the {@code spawnAt} branch, a name for the {@code spawnAtBone} one
      */
@@ -90,27 +92,25 @@ public final class FxNodesGameTest {
         NodeModel spawned = setFrom(model, "spawned", spawn, "ok", 600, 0);
         GraphAuthoring.wire(model, spawn, "next", spawned, "trigger");
 
-        NodeModel play = GraphAuthoring.addNode(model, EsFxNodes.PlayFx.class, new Vector2f(900, 0));
+        NodeModel play = GraphAuthoring.addFunction(model, FxPlayer.class, "playFX", new Vector2f(900, 0));
         GraphAuthoring.wire(model, spawned, "next", play, "trigger");
-        NodeModel played = setFrom(model, "played", play, "ok", 1200, 0);
-        GraphAuthoring.wire(model, play, "next", played, "trigger");
 
         NodeModel tagged = GraphAuthoring.addNode(model, EsFxNodes.GetTaggedFx.class, new Vector2f(1500, 200));
         GraphAuthoring.setInputConstant(tagged, "tag", TAG);
         NodeModel taggedCount = setFrom(model, "tagged", tagged, "count", 1500, 0);
-        GraphAuthoring.wire(model, played, "next", taggedCount, "trigger");
+        GraphAuthoring.wire(model, play, "next", taggedCount, "trigger");
 
-        NodeModel set = GraphAuthoring.addNode(model, EsFxNodes.SetFxFloat.class, new Vector2f(1800, 0));
-        GraphAuthoring.wire(model, spawn, "instance", set, "instance");
+        NodeModel set = GraphAuthoring.addFunction(model, FxHandle.class, "setFXFloat", new Vector2f(1800, 0));
+        GraphAuthoring.wire(model, spawn, "instance", set, ScriptTargets.PORT);
         GraphAuthoring.setInputConstant(set, "object", "emitter");
         GraphAuthoring.setInputConstant(set, "path", "rate");
         GraphAuthoring.setInputConstant(set, "value", 0.5f);
         GraphAuthoring.wire(model, taggedCount, "next", set, "trigger");
-        NodeModel setOk = setFrom(model, "setOk", set, "ok", 2100, 0);
+        NodeModel setOk = setFrom(model, "setOk", set, MemberNodes.RESULT, 2100, 0);
         GraphAuthoring.wire(model, set, "next", setOk, "trigger");
 
-        NodeModel stop = GraphAuthoring.addNode(model, EsFxNodes.StopFxInstance.class, new Vector2f(2400, 0));
-        GraphAuthoring.wire(model, spawn, "instance", stop, "instance");
+        NodeModel stop = GraphAuthoring.addFunction(model, FxHandle.class, "stopFXInstance", new Vector2f(2400, 0));
+        GraphAuthoring.wire(model, spawn, "instance", stop, ScriptTargets.PORT);
         GraphAuthoring.setInputConstant(stop, "force", true);
         GraphAuthoring.wire(model, setOk, "next", stop, "trigger");
         NodeModel stopAll = GraphAuthoring.addNode(model, EsFxNodes.StopAllFx.class, new Vector2f(2700, 0));
@@ -155,9 +155,13 @@ public final class FxNodesGameTest {
         FxPlayback before = FxPlaybacks.current();
         FxPlaybacks.install(null);
         try {
-            EsScriptRunner runner = runScript(helper, "").runner();
+            ScriptComponent scripted = runScript(helper, "");
+            EsScriptRunner runner = scripted.runner();
             assertEq(helper, "Spawn FX handed back nothing", false, runner.variable("spawned"));
-            assertEq(helper, "Play FX found no FX Player — a server has an UnknownComponent there", false, runner.variable("played"));
+            // a server has an UnknownComponent where the FX Player is, and that is normal rather than a mistake
+            assertTrue(helper, "Play FX found no FX Player, and said nothing about it",
+                    !com.lowdragmc.entitystudio.core.util.WarnOnce.said("member-target-none:Play FX:"
+                            + FxPlayer.class.getName() + ":" + scripted.owner().name()));
             assertEq(helper, "nothing is tagged", 0, runner.variable("tagged"));
             assertEq(helper, "and a slot on nothing takes no value", false, runner.variable("setOk"));
             assertTrue(helper, "and the script never gave up", !runner.hasFailed());

@@ -1498,20 +1498,22 @@ public final class ScriptContextGameTest {
 
         NodeModel tick = GraphAuthoring.addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 700));
         var readHandle = model.createVariableNode(handleVar, new Vector2f(100, 800), null, null);
-        NodeModel isActive = GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.IsTimerActive.class, new Vector2f(200, 800));
+        // the tree's timers are script functions, with no target: the run's own tree is the only one there is
+        String result = com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT;
+        NodeModel isActive = GraphAuthoring.addFunction(model,
+                com.lowdragmc.entitystudio.runtime.prefab.ESTimers.class, "isTimerActive", new Vector2f(200, 800));
         model.createWire(GraphAuthoring.port(isActive, "handle", true), readHandle.getOutputPort());
-        NodeModel setActive = setFrom(model, "active", isActive, "active", 300, 700);
+        NodeModel setActive = setFrom(model, "active", isActive, result, 300, 700);
         GraphAuthoring.wire(model, tick, "next", setActive, "trigger");
         var readHandleAgain = model.createVariableNode(handleVar, new Vector2f(400, 800), null, null);
-        NodeModel remaining = GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.GetTimerRemaining.class, new Vector2f(500, 800));
+        NodeModel remaining = GraphAuthoring.addFunction(model,
+                com.lowdragmc.entitystudio.runtime.prefab.ESTimers.class, "getTimerRemaining", new Vector2f(500, 800));
         model.createWire(GraphAuthoring.port(remaining, "handle", true), readHandleAgain.getOutputPort());
-        NodeModel setRemaining = setFrom(model, "remaining", remaining, "remaining", 600, 700);
+        NodeModel setRemaining = setFrom(model, "remaining", remaining, result, 600, 700);
         GraphAuthoring.wire(model, setActive, "next", setRemaining, "trigger");
-        NodeModel since = GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.GetTimeSinceCreation.class, new Vector2f(800, 800));
-        GraphAuthoring.wire(model, setRemaining, "next", setFrom(model, "since", since, "seconds", 900, 700), "trigger");
+        NodeModel since = GraphAuthoring.addFunction(model,
+                com.lowdragmc.entitystudio.runtime.prefab.ESTimers.class, "getTimeSinceCreation", new Vector2f(800, 800));
+        GraphAuthoring.wire(model, setRemaining, "next", setFrom(model, "since", since, result, 900, 700), "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 

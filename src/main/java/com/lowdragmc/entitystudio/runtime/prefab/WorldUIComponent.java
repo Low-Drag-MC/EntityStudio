@@ -1,6 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigColor;
@@ -52,7 +55,15 @@ import org.jetbrains.annotations.Nullable;
  * {@code UUserWidget} nor {@code UWidgetComponent} mentions replication anywhere. Gameplay state
  * reaches the client through the entity and through per-field component replication (doc 20), and
  * the UI reads it there. A health bar over a mob reads the health vanilla already sent.
+ *
+ * <h2>From a script</h2>
+ *
+ * <p>Its settings are script properties and its calls script functions (doc 47) — what Unreal's
+ * {@code UWidgetComponent} exposes to Blueprint. ⚠️ None of them replicates, as none of Unreal's does: they
+ * are drawing instructions and only a client draws, so a server-side script that sets one changes a copy
+ * nothing looks at.
  */
+@ScriptClass(category = "es_world_ui")
 public class WorldUIComponent extends ESComponent {
 
     public static final String TYPE = "world_ui";
@@ -74,10 +85,13 @@ public class WorldUIComponent extends ESComponent {
      */
     @Configurable(name = "es.ui.draw_width", tips = "es.ui.draw_size.tips")
     @ConfigNumber(range = {1, 1024})
+    @ScriptProperty(readOnly = true, getter = "drawWidth")
     private int drawWidth = 64;
 
+    /** The canvas's height, in interface pixels — the other half of {@link #drawWidth}. */
     @Configurable(name = "es.ui.draw_height", tips = "es.ui.draw_size.tips")
     @ConfigNumber(range = {1, 1024})
+    @ScriptProperty(readOnly = true, getter = "drawHeight")
     private int drawHeight = 16;
 
     /**
@@ -89,6 +103,7 @@ public class WorldUIComponent extends ESComponent {
      * of the canvas measures as the canvas, and nothing changes.
      */
     @Configurable(name = "es.ui.draw_at_desired_size", tips = "es.ui.draw_at_desired_size.tips")
+    @ScriptProperty(getter = "drawAtDesiredSize", setter = "setDrawAtDesiredSize")
     private boolean drawAtDesiredSize = false;
 
     /**
@@ -101,10 +116,13 @@ public class WorldUIComponent extends ESComponent {
      */
     @Configurable(name = "es.ui.pivot_x", tips = "es.ui.pivot.tips")
     @ConfigNumber(range = {0, 1}, wheel = 0.05)
+    @ScriptProperty(readOnly = true, getter = "pivotX")
     private float pivotX = 0.5f;
 
+    /** Where the object's origin sits on the canvas, top to bottom, {@code 0..1} — the other half of {@link #pivotX}. */
     @Configurable(name = "es.ui.pivot_y", tips = "es.ui.pivot.tips")
     @ConfigNumber(range = {0, 1}, wheel = 0.05)
+    @ScriptProperty(readOnly = true, getter = "pivotY")
     private float pivotY = 0.5f;
 
     /**
@@ -121,10 +139,12 @@ public class WorldUIComponent extends ESComponent {
      */
     @Configurable(name = "es.ui.pixels_per_block", tips = "es.ui.pixels_per_block.tips")
     @ConfigNumber(range = {1, 512}, wheel = 1)
+    @ScriptProperty(getter = "pixelsPerBlock", setter = "setPixelsPerBlock")
     private float pixelsPerBlock = 40f;
 
     /** Which way it faces — see {@link WorldUIFacing}. */
     @Configurable(name = "es.ui.facing", tips = "es.ui.facing.tips")
+    @ScriptProperty(getter = "facing", setter = "setFacing")
     private WorldUIFacing facing = WorldUIFacing.BILLBOARD;
 
     /**
@@ -136,10 +156,12 @@ public class WorldUIComponent extends ESComponent {
      * than one that does not.
      */
     @Configurable(name = "es.ui.depth_test", tips = "es.ui.depth_test.tips")
+    @ScriptProperty(getter = "depthTest", setter = "setDepthTest")
     private boolean depthTest = true;
 
     /** Whether it is legible from behind, rather than invisible. Unreal's {@code bIsTwoSided}. */
     @Configurable(name = "es.ui.two_sided", tips = "es.ui.two_sided.tips")
+    @ScriptProperty(getter = "twoSided", setter = "setTwoSided")
     private boolean twoSided = true;
 
     /**
@@ -151,6 +173,7 @@ public class WorldUIComponent extends ESComponent {
      */
     @Configurable(name = "es.ui.max_distance", tips = "es.ui.max_distance.tips")
     @ConfigNumber(range = {1, 256}, wheel = 1)
+    @ScriptProperty(getter = "maxDrawDistance", setter = "setMaxDrawDistance")
     private float maxDrawDistance = 32f;
 
     /**
@@ -161,10 +184,12 @@ public class WorldUIComponent extends ESComponent {
      */
     @Configurable(name = "es.ui.redraw_interval", tips = "es.ui.redraw_interval.tips")
     @ConfigNumber(range = {0, 5}, wheel = 0.05)
+    @ScriptProperty(name = "redrawTime", getter = "redrawInterval", setter = "setRedrawInterval")
     private float redrawInterval = 0f;
 
     /** When it may redraw at all — see {@link WorldUITickMode}. Unreal's {@code TickMode}. */
     @Configurable(name = "es.ui.tick_mode", tips = "es.ui.tick_mode.tips")
+    @ScriptProperty(getter = "tickMode", setter = "setTickMode")
     private WorldUITickMode tickMode = WorldUITickMode.AUTOMATIC;
 
     /**
@@ -175,10 +200,12 @@ public class WorldUIComponent extends ESComponent {
      * interface keeps ticking meanwhile, so what it shows when asked is current.
      */
     @Configurable(name = "es.ui.manually_redraw", tips = "es.ui.manually_redraw.tips")
+    @ScriptProperty(getter = "manuallyRedraw", setter = "setManuallyRedraw")
     private boolean manuallyRedraw = false;
 
     /** How its pixels meet the world — see {@link WorldUIBlendMode}. Unreal's {@code BlendMode}. */
     @Configurable(name = "es.ui.blend_mode", tips = "es.ui.blend_mode.tips")
+    @ScriptProperty(getter = "blendMode", setter = "setBlendMode")
     private WorldUIBlendMode blendMode = WorldUIBlendMode.TRANSPARENT;
 
     /**
@@ -201,6 +228,7 @@ public class WorldUIComponent extends ESComponent {
      */
     @Configurable(name = "es.ui.tint", tips = "es.ui.tint.tips")
     @ConfigColor
+    @ScriptProperty(getter = "tintColorAndOpacity", setter = "setTintColorAndOpacity")
     private int tintColorAndOpacity = 0xFFFFFFFF;
 
     /**
@@ -211,6 +239,7 @@ public class WorldUIComponent extends ESComponent {
      */
     @Configurable(name = "es.ui.background", tips = "es.ui.background.tips")
     @ConfigColor
+    @ScriptProperty(getter = "backgroundColor", setter = "setBackgroundColor")
     private int backgroundColor = 0x00000000;
 
     /**
@@ -244,6 +273,14 @@ public class WorldUIComponent extends ESComponent {
         return drawHeight;
     }
 
+    /**
+     * Unreal's {@code SetDrawSize}: a new canvas, in interface pixels. A new size is a new layout of the same
+     * interface — what a script put in it stays — and a new picture at the next draw.
+     *
+     * @param width  interface pixels across, at least 1
+     * @param height interface pixels down, at least 1
+     */
+    @ScriptCallable
     public void setDrawSize(int width, int height) {
         this.drawWidth = Math.max(1, width);
         this.drawHeight = Math.max(1, height);
@@ -257,6 +294,14 @@ public class WorldUIComponent extends ESComponent {
         return pivotY;
     }
 
+    /**
+     * Unreal's {@code SetPivot}: where the object's origin sits on the canvas, {@code 0..1} each way —
+     * {@code (0.5, 1)} puts the bottom edge centre on it, which is what hangs above a head.
+     *
+     * @param x left to right
+     * @param y top to bottom
+     */
+    @ScriptCallable
     public void setPivot(float x, float y) {
         this.pivotX = x;
         this.pivotY = y;
@@ -351,6 +396,59 @@ public class WorldUIComponent extends ESComponent {
         this.geometry.current = geometry == null ? new WorldUIGeometry.Plane() : geometry;
     }
 
+    /**
+     * The shape the canvas is mapped onto, as the id it is registered under — {@code plane}, {@code cylinder},
+     * {@code none}, or a mod's: Unreal's {@code GetGeometryMode}, whose set is open here where Unreal's enum is
+     * not.
+     */
+    @ScriptCallable(name = "getGeometryMode", pure = true)
+    public String geometryMode() {
+        return geometry().id();
+    }
+
+    /**
+     * Maps the canvas onto another registered shape, by id — Unreal's {@code SetGeometryMode}. The same kind
+     * keeps its settings, as choosing it again in the Inspector does.
+     *
+     * @param mode {@code plane}, {@code cylinder}, {@code none}, or a mod's
+     * @return false for an id nothing registered, which changes nothing
+     */
+    @ScriptCallable
+    public boolean setGeometryMode(String mode) {
+        WorldUIGeometry made = WorldUIGeometries.create(mode == null ? "" : mode);
+        if (made == null) {
+            return false;
+        }
+        if (!made.id().equals(geometry().id())) {
+            setGeometry(made);
+        }
+        return true;
+    }
+
+    /** Unreal's {@code GetCylinderArcAngle}: the cylinder's arc in degrees — 0 when the shape is not a cylinder. */
+    @ScriptCallable(name = "getCylinderArcAngle", pure = true)
+    public float cylinderArcAngle() {
+        return geometry() instanceof WorldUIGeometry.Cylinder cylinder ? cylinder.arcAngle() : 0f;
+    }
+
+    /**
+     * Unreal's {@code SetCylinderArcAngle}, in degrees, clamped to 1–180 as Unreal clamps it.
+     *
+     * <p>⚠️ Only on a cylinder: the angle is the cylinder's own setting, so nothing is kept for later on any
+     * other shape — where Unreal's component remembers it.
+     *
+     * @param degrees the arc, 1–180
+     * @return false when the shape is not a cylinder
+     */
+    @ScriptCallable
+    public boolean setCylinderArcAngle(float degrees) {
+        if (!(geometry() instanceof WorldUIGeometry.Cylinder cylinder)) {
+            return false;
+        }
+        cylinder.setArcAngle(degrees);
+        return true;
+    }
+
     public int tintColorAndOpacity() {
         return tintColorAndOpacity;
     }
@@ -371,8 +469,11 @@ public class WorldUIComponent extends ESComponent {
      * Asks for one redraw — Unreal's {@code bManuallyRedraw} companion.
      *
      * <p>Answered by the client; on a server it is a no-op, because there is nothing to redraw.
-     * Costs a counter, so calling it when nothing changed is merely wasteful rather than wrong.
+     * Costs a counter, so calling it when nothing changed is merely wasteful rather than wrong. It is Unreal's
+     * {@code RequestRenderUpdate} too: here one request already brings a {@code DISABLED} interface up to date
+     * before it is drawn, which is the whole of what the second one adds.
      */
+    @ScriptCallable
     public void requestRedraw() {
         redrawRequests++;
     }
@@ -422,8 +523,10 @@ public class WorldUIComponent extends ESComponent {
      * <p>⚠️ A {@code UI} belongs to one interface: hand the same one to two components and they fight
      * over one element tree, as one Unreal widget cannot be on two components either.
      *
+     * @param widget the interface to show — Load UI Xml, Parse UI Xml, Make UI; unwired, the component's own again
      * @return false on a server, and on a component that is not running
      */
+    @ScriptCallable
     public boolean setWidget(@Nullable UI widget) {
         WorldUIWidgets.Access access = WorldUIWidgets.current();
         return access != null && access.setWidget(this, widget);
@@ -434,6 +537,7 @@ public class WorldUIComponent extends ESComponent {
      * world widget. The frustum, {@link #maxDrawDistance()} and the entity being tracked at all are
      * already in the answer, so a script can skip work nobody would see. Always false on a server.
      */
+    @ScriptCallable(pure = true)
     public boolean isWidgetVisible() {
         WorldUIWidgets.Access access = WorldUIWidgets.current();
         return access != null && access.isWidgetVisible(this);
@@ -446,12 +550,14 @@ public class WorldUIComponent extends ESComponent {
      * something else; and {@code drawWidth()} too while nothing has laid it out yet, which is also
      * what Unreal answers before its first draw.
      */
+    @ScriptCallable(name = "getCurrentDrawWidth", pure = true)
     public int currentDrawWidth() {
         int[] size = currentDrawSize();
         return size == null ? drawWidth : size[0];
     }
 
-    /** The height to {@link #currentDrawWidth()}'s width. */
+    /** The height of the canvas the interface is laid out at — the other half of {@link #currentDrawWidth()}. */
+    @ScriptCallable(name = "getCurrentDrawHeight", pure = true)
     public int currentDrawHeight() {
         int[] size = currentDrawSize();
         return size == null ? drawHeight : size[1];

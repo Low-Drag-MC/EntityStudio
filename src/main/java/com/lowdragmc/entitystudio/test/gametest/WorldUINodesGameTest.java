@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
 import com.lowdragmc.entitystudio.runtime.script.EsWorldUINodes;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
@@ -58,8 +59,8 @@ public final class WorldUINodesGameTest {
     }
 
     /**
-     * Begin Play: widget = Get User Widget Object.ok; Request Redraw → redrawn = ok;
-     * visible = Is Widget Visible; width, height = Get Current Draw Size.
+     * Begin Play: widget = Get User Widget Object.ok; Request Redraw; visible = Is Widget Visible;
+     * width, height = Get Current Draw Width / Height; setWidget = Set Widget's answer.
      */
     private static CompoundTag script() {
         EsScriptGraph graph = new EsScriptGraph();
@@ -70,24 +71,26 @@ public final class WorldUINodesGameTest {
         NodeModel gotWidget = setFrom(model, "widget", widget, "ok", 300, 0);
         GraphAuthoring.wire(model, begin, "next", gotWidget, "trigger");
 
-        NodeModel redraw = GraphAuthoring.addNode(model, EsWorldUINodes.RequestRedraw.class, new Vector2f(600, 0));
+        NodeModel redraw = GraphAuthoring.addFunction(model, WorldUIComponent.class, "requestRedraw", new Vector2f(600, 0));
         GraphAuthoring.wire(model, gotWidget, "next", redraw, "trigger");
-        NodeModel redrawn = setFrom(model, "redrawn", redraw, "ok", 900, 0);
-        GraphAuthoring.wire(model, redraw, "next", redrawn, "trigger");
 
-        NodeModel visible = GraphAuthoring.addNode(model, EsWorldUINodes.IsWidgetVisible.class, new Vector2f(1200, 200));
-        NodeModel setVisible = setFrom(model, "visible", visible, "visible", 1200, 0);
-        GraphAuthoring.wire(model, redrawn, "next", setVisible, "trigger");
+        NodeModel visible = GraphAuthoring.addFunction(model, WorldUIComponent.class, "isWidgetVisible",
+                new Vector2f(1200, 200));
+        NodeModel setVisible = setFrom(model, "visible", visible, MemberNodes.RESULT, 1200, 0);
+        GraphAuthoring.wire(model, redraw, "next", setVisible, "trigger");
 
-        NodeModel size = GraphAuthoring.addNode(model, EsWorldUINodes.GetCurrentDrawSize.class, new Vector2f(1500, 200));
-        NodeModel setWidth = setFrom(model, "width", size, "width", 1500, 0);
+        NodeModel width = GraphAuthoring.addFunction(model, WorldUIComponent.class, "getCurrentDrawWidth",
+                new Vector2f(1500, 200));
+        NodeModel setWidth = setFrom(model, "width", width, MemberNodes.RESULT, 1500, 0);
         GraphAuthoring.wire(model, setVisible, "next", setWidth, "trigger");
-        NodeModel setHeight = setFrom(model, "height", size, "height", 1800, 0);
+        NodeModel height = GraphAuthoring.addFunction(model, WorldUIComponent.class, "getCurrentDrawHeight",
+                new Vector2f(1800, 200));
+        NodeModel setHeight = setFrom(model, "height", height, MemberNodes.RESULT, 1800, 0);
         GraphAuthoring.wire(model, setWidth, "next", setHeight, "trigger");
 
-        NodeModel setWidget = GraphAuthoring.addNode(model, EsWorldUINodes.SetWidget.class, new Vector2f(2100, 0));
+        NodeModel setWidget = GraphAuthoring.addFunction(model, WorldUIComponent.class, "setWidget", new Vector2f(2100, 0));
         GraphAuthoring.wire(model, setHeight, "next", setWidget, "trigger");
-        NodeModel setWidgetOk = setFrom(model, "setWidget", setWidget, "ok", 2400, 0);
+        NodeModel setWidgetOk = setFrom(model, "setWidget", setWidget, MemberNodes.RESULT, 2400, 0);
         GraphAuthoring.wire(model, setWidget, "next", setWidgetOk, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -136,8 +139,8 @@ public final class WorldUINodesGameTest {
             EsScriptRunner runner = scripted.runner();
             WorldUIComponent ui = scripted.owner().getComponent(WorldUIComponent.class);
             assertEq(helper, "Get User Widget Object is not ok: nothing is drawn here", false, runner.variable("widget"));
-            assertEq(helper, "Request Redraw found the component", true, runner.variable("redrawn"));
-            assertEq(helper, "and asked it for exactly one redraw", 1, ui.redrawRequests());
+            assertEq(helper, "Request Redraw reached the component and asked it for exactly one redraw", 1,
+                    ui.redrawRequests());
             assertEq(helper, "nothing is visible on a server", false, runner.variable("visible"));
             assertEq(helper, "the current draw size is the draw size while nothing laid it out", WIDTH,
                     runner.variable("width"));
@@ -190,59 +193,76 @@ public final class WorldUINodesGameTest {
         NodeModel last = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
         float[] x = {300};
 
-        NodeModel size = setter(model, last, EsWorldUINodes.SetDrawSize.class, x);
+        NodeModel size = call(model, last, "setDrawSize", x);
         GraphAuthoring.setInputConstant(size, "width", 120);
         GraphAuthoring.setInputConstant(size, "height", 30);
-        NodeModel pivot = setter(model, size, EsWorldUINodes.SetPivot.class, x);
+        NodeModel pivot = call(model, size, "setPivot", x);
         GraphAuthoring.setInputConstant(pivot, "x", 0.25f);
         GraphAuthoring.setInputConstant(pivot, "y", 0.75f);
-        NodeModel twoSided = setter(model, pivot, EsWorldUINodes.SetTwoSided.class, x);
-        GraphAuthoring.setInputConstant(twoSided, "twoSided", false);
-        NodeModel manual = setter(model, twoSided, EsWorldUINodes.SetManuallyRedraw.class, x);
-        GraphAuthoring.setInputConstant(manual, "manuallyRedraw", true);
-        NodeModel redraw = setter(model, manual, EsWorldUINodes.SetRedrawTime.class, x);
-        GraphAuthoring.setInputConstant(redraw, "seconds", 0.5f);
-        NodeModel desired = setter(model, redraw, EsWorldUINodes.SetDrawAtDesiredSize.class, x);
-        GraphAuthoring.setInputConstant(desired, "drawAtDesiredSize", true);
-        NodeModel geometry = setter(model, desired, EsWorldUINodes.SetGeometryMode.class, x);
+        NodeModel twoSided = set(model, pivot, "twoSided", x);
+        GraphAuthoring.setInputConstant(twoSided, "value", false);
+        NodeModel manual = set(model, twoSided, "manuallyRedraw", x);
+        GraphAuthoring.setInputConstant(manual, "value", true);
+        NodeModel redraw = set(model, manual, "redrawTime", x);
+        GraphAuthoring.setInputConstant(redraw, "value", 0.5f);
+        NodeModel desired = set(model, redraw, "drawAtDesiredSize", x);
+        GraphAuthoring.setInputConstant(desired, "value", true);
+        NodeModel geometry = call(model, desired, "setGeometryMode", x);
         GraphAuthoring.setInputConstant(geometry, "mode", WorldUIGeometry.Cylinder.ID);
-        NodeModel arc = setter(model, geometry, EsWorldUINodes.SetCylinderArcAngle.class, x);
+        NodeModel arc = call(model, geometry, "setCylinderArcAngle", x);
         GraphAuthoring.setInputConstant(arc, "degrees", 120f);
-        NodeModel background = setter(model, arc, EsWorldUINodes.SetBackgroundColor.class, x);
-        GraphAuthoring.setInputConstant(background, "color", new Vector4f(1f, 0f, 0f, 0.5f));
-        NodeModel tint = setter(model, background, EsWorldUINodes.SetTintColorAndOpacity.class, x);
-        GraphAuthoring.setInputConstant(tint, "color", new Vector4f(0f, 1f, 0f, 1f));
-        NodeModel tickMode = setter(model, tint, EsWorldUINodes.SetTickMode.class, x);
-        GraphAuthoring.setInputConstant(tickMode, "mode", WorldUITickMode.DISABLED);
+        NodeModel background = set(model, arc, "backgroundColor", x);
+        GraphAuthoring.setInputConstant(background, "value", new Vector4f(1f, 0f, 0f, 0.5f));
+        NodeModel tint = set(model, background, "tintColorAndOpacity", x);
+        GraphAuthoring.setInputConstant(tint, "value", new Vector4f(0f, 1f, 0f, 1f));
+        NodeModel tickMode = set(model, tint, "tickMode", x);
+        GraphAuthoring.setInputConstant(tickMode, "value", WorldUITickMode.DISABLED);
 
         last = tickMode;
-        last = read(model, last, EsWorldUINodes.GetDrawSize.class, "width", "drawWidth", x);
-        last = read(model, last, EsWorldUINodes.GetDrawSize.class, "height", "drawHeight", x);
-        last = read(model, last, EsWorldUINodes.GetPivot.class, "x", "pivotX", x);
-        last = read(model, last, EsWorldUINodes.GetPivot.class, "y", "pivotY", x);
-        last = read(model, last, EsWorldUINodes.GetTwoSided.class, "twoSided", "twoSided", x);
-        last = read(model, last, EsWorldUINodes.GetManuallyRedraw.class, "manuallyRedraw", "manual", x);
-        last = read(model, last, EsWorldUINodes.GetRedrawTime.class, "seconds", "redraw", x);
-        last = read(model, last, EsWorldUINodes.GetDrawAtDesiredSize.class, "drawAtDesiredSize", "desired", x);
-        last = read(model, last, EsWorldUINodes.GetGeometryMode.class, "mode", "geometry", x);
-        read(model, last, EsWorldUINodes.GetCylinderArcAngle.class, "degrees", "arc", x);
+        last = read(model, last, GraphAuthoring.addGetter(model, WorldUIComponent.class, "drawWidth",
+                new Vector2f(x[0], 200)), "value", "drawWidth", x);
+        last = read(model, last, GraphAuthoring.addGetter(model, WorldUIComponent.class, "drawHeight",
+                new Vector2f(x[0], 200)), "value", "drawHeight", x);
+        last = read(model, last, GraphAuthoring.addGetter(model, WorldUIComponent.class, "pivotX",
+                new Vector2f(x[0], 200)), "value", "pivotX", x);
+        last = read(model, last, GraphAuthoring.addGetter(model, WorldUIComponent.class, "pivotY",
+                new Vector2f(x[0], 200)), "value", "pivotY", x);
+        last = read(model, last, GraphAuthoring.addGetter(model, WorldUIComponent.class, "twoSided",
+                new Vector2f(x[0], 200)), "value", "twoSided", x);
+        last = read(model, last, GraphAuthoring.addGetter(model, WorldUIComponent.class, "manuallyRedraw",
+                new Vector2f(x[0], 200)), "value", "manual", x);
+        last = read(model, last, GraphAuthoring.addGetter(model, WorldUIComponent.class, "redrawTime",
+                new Vector2f(x[0], 200)), "value", "redraw", x);
+        last = read(model, last, GraphAuthoring.addGetter(model, WorldUIComponent.class, "drawAtDesiredSize",
+                new Vector2f(x[0], 200)), "value", "desired", x);
+        last = read(model, last, GraphAuthoring.addFunction(model, WorldUIComponent.class, "getGeometryMode",
+                new Vector2f(x[0], 200)), MemberNodes.RESULT, "geometry", x);
+        last = read(model, last, GraphAuthoring.addFunction(model, WorldUIComponent.class, "getCylinderArcAngle",
+                new Vector2f(x[0], 200)), MemberNodes.RESULT, "arc", x);
+        read(model, last, GraphAuthoring.addGetter(model, WorldUIComponent.class, "tintColorAndOpacity",
+                new Vector2f(x[0], 200)), "value", "tint", x);
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
-    private static NodeModel setter(CustomGraphModelImpl model, NodeModel after,
-                                    Class<? extends com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node> type,
-                                    float[] x) {
-        NodeModel node = GraphAuthoring.addNode(model, type, new Vector2f(x[0], 0));
+    /** A function of the World UI, run after {@code after}. */
+    private static NodeModel call(CustomGraphModelImpl model, NodeModel after, String function, float[] x) {
+        NodeModel node = GraphAuthoring.addFunction(model, WorldUIComponent.class, function, new Vector2f(x[0], 0));
         x[0] += 300;
         GraphAuthoring.wire(model, after, "next", node, "trigger");
         return node;
     }
 
-    /** A getter, and a Set Var after {@code after} that reads one of its outputs. */
-    private static NodeModel read(CustomGraphModelImpl model, NodeModel after,
-                                  Class<? extends com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node> type,
+    /** A Set of one of the World UI's properties, run after {@code after}. */
+    private static NodeModel set(CustomGraphModelImpl model, NodeModel after, String property, float[] x) {
+        NodeModel node = GraphAuthoring.addSetter(model, WorldUIComponent.class, property, new Vector2f(x[0], 0));
+        x[0] += 300;
+        GraphAuthoring.wire(model, after, "next", node, "trigger");
+        return node;
+    }
+
+    /** A Set Var after {@code after} that reads one output of {@code getter}. */
+    private static NodeModel read(CustomGraphModelImpl model, NodeModel after, NodeModel getter,
                                   String port, String var, float[] x) {
-        NodeModel getter = GraphAuthoring.addNode(model, type, new Vector2f(x[0], 200));
         NodeModel set = setFrom(model, var, getter, port, x[0], 0);
         x[0] += 300;
         GraphAuthoring.wire(model, after, "next", set, "trigger");
@@ -287,16 +307,18 @@ public final class WorldUINodesGameTest {
         assertEq(helper, "Set Tint Color And Opacity — opaque green, packed", 0xFF00FF00, ui.tintColorAndOpacity());
         assertEq(helper, "Set Tick Mode", WorldUITickMode.DISABLED, ui.tickMode());
 
-        assertEq(helper, "Get Draw Size", 120, runner.variable("drawWidth"));
-        assertEq(helper, "in both directions", 30, runner.variable("drawHeight"));
-        assertEq(helper, "Get Pivot", 0.25f, runner.variable("pivotX"));
-        assertEq(helper, "in both directions", 0.75f, runner.variable("pivotY"));
+        assertEq(helper, "Get Draw Width", 120, runner.variable("drawWidth"));
+        assertEq(helper, "Get Draw Height", 30, runner.variable("drawHeight"));
+        assertEq(helper, "Get Pivot X", 0.25f, runner.variable("pivotX"));
+        assertEq(helper, "Get Pivot Y", 0.75f, runner.variable("pivotY"));
         assertEq(helper, "Get Two Sided", false, runner.variable("twoSided"));
         assertEq(helper, "Get Manually Redraw", true, runner.variable("manual"));
         assertEq(helper, "Get Redraw Time", 0.5f, runner.variable("redraw"));
         assertEq(helper, "Get Draw At Desired Size", true, runner.variable("desired"));
         assertEq(helper, "Get Geometry Mode", WorldUIGeometry.Cylinder.ID, runner.variable("geometry"));
         assertEq(helper, "Get Cylinder Arc Angle", 120f, runner.variable("arc"));
+        assertTrue(helper, "Get Tint Color And Opacity reads the packed colour back as 0..1: " + runner.variable("tint"),
+                runner.variable("tint") instanceof Vector4f v && v.x < 0.01f && v.y > 0.99f && v.w > 0.99f);
         helper.succeed();
     }
 

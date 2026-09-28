@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.fx;
 
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
+
 /**
  * <b>One playing FX, as both sides may speak of it.</b>
  *
@@ -8,16 +11,26 @@ package com.lowdragmc.entitystudio.runtime.fx;
  * on a client it is the real thing, on a server nothing ever hands one out ({@link FxPlayback} is
  * absent there) and every node that would ask for one answers null. What the interface offers is
  * exactly what Photon offers a running FX and nothing invented over it — see {@code PhotonFxInstance}.
+ *
+ * <p>A playback is not an asset: it lives as long as its particles and is not a thing a variable can save.
  */
+@ScriptClass(category = "es_fx")
 public interface FxHandle {
 
     /** Whether the runtime exists and has not ended — finished, destroyed, or discarded by its engine. */
+    @ScriptCallable(name = "isFXAlive", pure = true)
     boolean isAlive();
 
-    /** Stops it: {@code force} drops what is visible at once, otherwise what is in the air drains. */
+    /**
+     * Stops it.
+     *
+     * @param force drop what is visible at once, rather than let what is in the air drain
+     */
+    @ScriptCallable(name = "stopFXInstance")
     void stop(boolean force);
 
     /** Drops what is playing and emits the FX again from its start. */
+    @ScriptCallable(name = "restartFXInstance")
     void restart();
 
     /**
@@ -29,7 +42,10 @@ public interface FxHandle {
      * it asked for and a script has its own number — so a getter here would be an interface method
      * with no caller and two test doubles to implement. What the FX <b>actually</b> holds is a
      * different question, and {@code PhotonFxInstance.appliedRate} is where a test asks it.
+     *
+     * @param rate 1 normal, 0.5 half speed, 0 frozen
      */
+    @ScriptCallable(name = "setFXPlayRate")
     void setPlayRate(float rate);
 
     /**
@@ -38,6 +54,20 @@ public interface FxHandle {
      * there is no such object or slot.
      */
     boolean set(String object, String path, Object value);
+
+    /**
+     * Writes a number into one of the FX's runtime slots — Unreal's {@code Set Float Parameter}: {@link #set} for
+     * the one value type a script types in most.
+     *
+     * @param object an object's name in the FX editor
+     * @param path   the slot's key, the dotted one the FX timeline uses ({@code physics.friction})
+     * @param value  the number
+     * @return false when there is no such object or slot
+     */
+    @ScriptCallable(name = "setFXFloat")
+    default boolean setFloat(String object, String path, float value) {
+        return object != null && path != null && set(object, path, value);
+    }
 
     /**
      * <b>Drives one whole property of one object from sampled channel values</b> — what an FX

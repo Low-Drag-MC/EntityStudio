@@ -5,6 +5,9 @@ import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
 import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
 import com.lowdragmc.entitystudio.runtime.input.EsMappingContextNodes;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes.NotifyEntry;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberRedirects;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberTargets;
 import com.lowdragmc.kilagraph.blueprint.BlueprintGraph;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.EntryNode;
 import com.lowdragmc.kilagraph.graph.type.KGGraphModel;
@@ -15,6 +18,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
@@ -95,7 +99,6 @@ public class EsScriptGraph extends BlueprintGraph {
         EsLatentNodes.init();
         EsFxNodes.init();
         EsWorldUINodes.init();
-        EsCollisionNodes.init();
         EsCollisionQueryNodes.init();
         EsCombatNodes.init();
         EsMovementNodes.init();
@@ -110,7 +113,7 @@ public class EsScriptGraph extends BlueprintGraph {
         EsReticleNodes.init();
         EsDelegateNodes.init();
         EsSpawnNodes.init();
-        EsMaterialNodes.init();
+        MemberNodes.init();
         EsScriptTypeHandles.init();
         EsTagTypeHandles.init();
         EsMovementTypeHandles.init();
@@ -165,13 +168,36 @@ public class EsScriptGraph extends BlueprintGraph {
                 EsScriptNodes.mirrorRpcCallers(this);
                 EsMovementNodes.mirrorMoveGraphCallers(this);
                 SpawnClassPins.mirror(this);
+                MemberNodes.mirror(this);
                 return super.serializeNBT(provider);
             }
 
+            /**
+             * KilaGraph's rules, and one of ours: on a member's node, a pin typed as a component class — its
+             * target, or a parameter — also takes an object, or a component of any kind, of the tree, which is
+             * resolved when the node runs ({@link MemberTargets#acceptsTreeReference}). What every
+             * {@code target} pin here always took, now that a target pin says which kind it wants.
+             *
+             * <p>⚠️ Only there: a hand-written node's component pin — Is Component Enabled's — wants the
+             * component itself and resolves nothing, so an object wired into it would arrive as the wrong type.
+             */
+            @Override
+            public boolean canAssignTo(PortModel destination, PortModel source) {
+                if (destination.getNodeModel() instanceof ICustomNodeModel custom
+                        && custom.getNode() instanceof MemberNodes.MemberNode<?>
+                        && destination.getPortDataType() instanceof Class<?> to
+                        && source.getPortDataType() instanceof Class<?> from
+                        && MemberTargets.acceptsTreeReference(to, from)) {
+                    return true;
+                }
+                return super.canAssignTo(destination, source);
+            }
+
+            /** A node retired into a script member loads as the member's node ({@link MemberRedirects}). */
             @Override
             public void deserializeNBT(HolderLookup.Provider provider, CompoundTag tag) {
                 warnAboutRetiredPins(tag);
-                super.deserializeNBT(provider, tag);
+                super.deserializeNBT(provider, MemberRedirects.apply(tag, provider));
             }
         };
     }
@@ -249,11 +275,15 @@ public class EsScriptGraph extends BlueprintGraph {
     /**
      * Hides KilaGraph's own {@code EntryNode}, which would be a second start with no host behind it
      * — nothing would ever run it, and an author would reasonably expect otherwise.
+     *
+     * <p>And the three member nodes, which are nothing until they name a member: the menu offers each
+     * member as its own entry instead ({@code ScriptGraphView}), as Unreal's offers every function rather
+     * than one {@code Call Function} with a list in it.
      */
     @Override
     public List<Class<? extends Node>> getLibrarySupportNodes() {
         return getSupportNodes().stream()
-                .filter(node -> node != EntryNode.class)
+                .filter(node -> node != EntryNode.class && !MemberNodes.CLASSES.contains(node))
                 .toList();
     }
 
@@ -276,19 +306,15 @@ public class EsScriptGraph extends BlueprintGraph {
     }
 
     private static final String NODES = "com.lowdragmc.entitystudio.runtime.script.EsScriptNodes$";
-    private static final String FX = "com.lowdragmc.entitystudio.runtime.script.EsFxNodes$";
     private static final String RPC_ADVICE =
             "declare the call's parameters on its entry and wire them one per pin — an rpc no longer "
                     + "carries an untyped compound";
-    private static final String FX_ADVICE =
-            "wire the player straight into 'target', which takes a component now";
 
+    // the FX player's old `component` pin is carried over to `target` by the player's member redirect
     private static final List<RetiredPin> RETIRED = List.of(
             new RetiredPin(NODES + "CallServerRpc", "args", RPC_ADVICE),
             new RetiredPin(NODES + "CallClientRpc", "args", RPC_ADVICE),
-            new RetiredPin(NODES + "CallMulticastRpc", "args", RPC_ADVICE),
-            new RetiredPin(FX + "PlayFx", "component", FX_ADVICE),
-            new RetiredPin(FX + "StopFx", "component", FX_ADVICE));
+            new RetiredPin(NODES + "CallMulticastRpc", "args", RPC_ADVICE));
 
     /**
      * <b>Says once, per script, that a saved pin is about to be dropped.</b>
@@ -303,19 +329,25 @@ public class EsScriptGraph extends BlueprintGraph {
      * scan: the general form would fire for every legitimate node change in every build, and a
      * warning that cries wolf is one nobody reads. Each entry is a pin this project actually deleted,
      * and each says what to do instead.
+     *
+     * <p>⚠️ The serializer writes a graph's lists, and a node's constants, one level down under
+     * {@code _additional}. Read at the top, as this was, it found nothing in a real save — its test built
+     * the tag by hand in the same wrong shape, and passed.
      */
     private static void warnAboutRetiredPins(CompoundTag tag) {
-        if (!tag.contains("nodes")) {
+        CompoundTag body = additional(tag);
+        if (!body.contains("nodes")) {
             return;
         }
-        var nodes = tag.getList("nodes", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        var nodes = body.getList("nodes", net.minecraft.nbt.Tag.TAG_COMPOUND);
         for (int i = 0; i < nodes.size(); i++) {
             CompoundTag node = nodes.getCompound(i);
             String nodeClass = node.getString("nodeClass");
-            if (nodeClass.isEmpty() || !node.contains("inputConstants")) {
+            CompoundTag saved = additional(node);
+            if (nodeClass.isEmpty() || !saved.contains("inputConstants")) {
                 continue;
             }
-            CompoundTag constants = node.getCompound("inputConstants");
+            CompoundTag constants = saved.getCompound("inputConstants");
             for (RetiredPin retired : RETIRED) {
                 if (retired.nodeClass().equals(nodeClass) && constants.contains(retired.portId())) {
                     ESRpc.warnOnce("retired-pin:" + nodeClass + ":" + retired.portId(),
@@ -326,5 +358,9 @@ public class EsScriptGraph extends BlueprintGraph {
                 }
             }
         }
+    }
+
+    private static CompoundTag additional(CompoundTag tag) {
+        return tag.contains("_additional", net.minecraft.nbt.Tag.TAG_COMPOUND) ? tag.getCompound("_additional") : tag;
     }
 }

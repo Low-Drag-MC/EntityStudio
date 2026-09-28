@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.core.material.MaterialData;
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.material.MaterialParamType;
 import com.lowdragmc.entitystudio.core.material.MaterialValue;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
@@ -111,14 +112,21 @@ public abstract class MeshRendererBase extends ESComponent {
      * <p>⚠️ The name is not checked against the mesh. The mesh may not have resolved yet (the
      * component is written before its asset arrives), and a name that belongs to a mesh this
      * renderer is about to be pointed at is an ordinary thing for a script to set.
+     *
+     * <p>From a script it reaches every renderer of the target — a character whose head and body are two
+     * meshes takes one call. An animation curve of the same name wins while it drives the weight.
+     *
+     * @param morph  the morph target's name — Unreal's {@code MorphTargetName}; empty sets nothing
+     * @param weight how far, 0 to 1
      */
-    public void setMorphWeight(String name, float weight) {
-        if (name == null || name.isEmpty()) {
+    @ScriptCallable(each = true, category = "es_morph")
+    public void setMorphWeight(String morph, float weight) {
+        if (morph == null || morph.isEmpty()) {
             return;
         }
         Float previous = Math.abs(weight) <= MorphDeformer.WEIGHT_EPS
-                ? morphWeights.remove(name)
-                : morphWeights.put(name, weight);
+                ? morphWeights.remove(morph)
+                : morphWeights.put(morph, weight);
         boolean changed = Math.abs(weight) <= MorphDeformer.WEIGHT_EPS
                 ? previous != null
                 : previous == null || previous != weight;
@@ -190,7 +198,8 @@ public abstract class MeshRendererBase extends ESComponent {
         return java.util.Collections.unmodifiableSet(all);
     }
 
-    /** Forgets every weight — what "back to the neutral face" means. */
+    /** Forgets every scripted weight — what "back to the neutral face" means. Curves keep driving what they drive. */
+    @ScriptCallable(each = true, category = "es_morph")
     public void clearMorphWeights() {
         if (morphWeights.isEmpty()) {
             return;
@@ -353,22 +362,38 @@ public abstract class MeshRendererBase extends ESComponent {
      * <b>Every scalar parameter of that name, on every material this renderer draws with</b> — Unreal's
      * {@code SetScalarParameterValueOnMaterials} ({@code MeshComponent.h:210}): this renderer's alone, the
      * material assets untouched. A material whose shader has no float parameter of the name is left as it is.
+     *
+     * @param parameterName  the parameter's name in the shader
+     * @param parameterValue its value
      */
-    public void setScalarParameterValueOnMaterials(String name, float value) {
-        setMaterialParameter(name, new MaterialParameterValue(true, new float[]{value}));
+    @ScriptCallable(each = true, category = "es_material")
+    public void setScalarParameterValueOnMaterials(String parameterName, float parameterValue) {
+        setMaterialParameter(parameterName, new MaterialParameterValue(true, new float[]{parameterValue}));
     }
 
     /**
      * Unreal's {@code SetVectorParameterValueOnMaterials}: every vector parameter of that name, the vector as
      * a colour with full alpha — Unreal's vector parameters are four channels and it converts the same way.
+     *
+     * @param parameterName  the parameter's name in the shader
+     * @param parameterValue its value, alpha 1
      */
-    public void setVectorParameterValueOnMaterials(String name, Vector3f value) {
-        setMaterialParameter(name, new MaterialParameterValue(false, new float[]{value.x, value.y, value.z, 1f}));
+    @ScriptCallable(each = true, category = "es_material")
+    public void setVectorParameterValueOnMaterials(String parameterName, Vector3f parameterValue) {
+        setMaterialParameter(parameterName, new MaterialParameterValue(false,
+                new float[]{parameterValue.x, parameterValue.y, parameterValue.z, 1f}));
     }
 
-    /** Unreal's {@code SetColorParameterValueOnMaterials}: every vector parameter of that name — a tint, say. */
-    public void setColorParameterValueOnMaterials(String name, Vector4f color) {
-        setMaterialParameter(name, new MaterialParameterValue(false, new float[]{color.x, color.y, color.z, color.w}));
+    /**
+     * Unreal's {@code SetColorParameterValueOnMaterials}: every vector parameter of that name — a tint, say.
+     *
+     * @param parameterName  the parameter's name in the shader
+     * @param parameterValue the colour, 0..1 per channel
+     */
+    @ScriptCallable(each = true, category = "es_material")
+    public void setColorParameterValueOnMaterials(String parameterName, Vector4f parameterValue) {
+        setMaterialParameter(parameterName, new MaterialParameterValue(false,
+                new float[]{parameterValue.x, parameterValue.y, parameterValue.z, parameterValue.w}));
     }
 
     private void setMaterialParameter(String name, MaterialParameterValue value) {

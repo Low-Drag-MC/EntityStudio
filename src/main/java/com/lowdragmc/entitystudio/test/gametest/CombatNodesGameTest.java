@@ -9,6 +9,8 @@ import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
@@ -132,27 +134,27 @@ public final class CombatNodesGameTest {
         NodeModel disarmEvent = GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class,
                 new Vector2f(0, 1300));
         GraphAuthoring.setOption(disarmEvent, "name", "disarmedSmash");
-        NodeModel borrow = GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsCollisionNodes.BorrowCollision.class,
+        NodeModel borrow = GraphAuthoring.addFunction(model, ColliderComponent.class, "borrowCollision",
                 new Vector2f(300, 1300));
         GraphAuthoring.wire(model, disarmEvent, "next", borrow, "trigger");
-        NodeModel disarm = GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsCollisionNodes.SetCollisionEnabled.class,
+        NodeModel disarm = GraphAuthoring.addFunction(model, ColliderComponent.class, "setCollisionEnabled",
                 new Vector2f(600, 1300));
         GraphAuthoring.setInputConstant(disarm, "enabled", false);
         GraphAuthoring.wire(model, borrow, "next", disarm, "trigger");
-        NodeModel disarmed = set(model, "disarmFound", disarm, "found", 900, 1300);
+        NodeModel isOn = GraphAuthoring.addFunction(model, ColliderComponent.class, "isCollisionEnabled",
+                new Vector2f(900, 1500));
+        NodeModel disarmed = set(model, "disarmOn", isOn, MemberNodes.RESULT, 900, 1300);
         GraphAuthoring.wire(model, disarm, "next", disarmed, "trigger");
         NodeModel blunt = GraphAuthoring.addNode(model, EsCombatNodes.AttackOverlap.class, new Vector2f(1200, 1300));
         GraphAuthoring.setInputConstant(blunt, "window", SMASH);
         GraphAuthoring.wire(model, disarmed, "next", blunt, "trigger");
         NodeModel bluntHits = set(model, "disarmedHits", blunt, "hits", 1500, 1300);
         GraphAuthoring.wire(model, blunt, "next", bluntHits, "trigger");
-        NodeModel giveBack = GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsCollisionNodes.ReturnCollision.class,
+        NodeModel giveBack = GraphAuthoring.addFunction(model,
+                com.lowdragmc.entitystudio.runtime.collision.CollisionLease.class, "returnCollision",
                 new Vector2f(1800, 1300));
         GraphAuthoring.wire(model, bluntHits, "next", giveBack, "trigger");
-        GraphAuthoring.wire(model, borrow, "lease", giveBack, "lease");
+        GraphAuthoring.wire(model, borrow, MemberNodes.RESULT, giveBack, ScriptTargets.PORT);
 
         NodeModel event = GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 700));
         GraphAuthoring.setOption(event, "name", "smash");
@@ -624,7 +626,7 @@ public final class CombatNodesGameTest {
 
         assertTrue(helper, "the disarmed swing runs", fight.script().callCustomScriptEvent("disarmedSmash"));
         frameThenTick(fight.attacker());
-        assertEq(helper, "the node found a volume to switch", true, runner.variable("disarmFound"));
+        assertEq(helper, "Set Collision Enabled switched the borrowed volume off", false, runner.variable("disarmOn"));
         assertEq(helper, "⚠️ and the swing inside the borrow reached nobody", 0, runner.variable("disarmedHits"));
         assertEq(helper, "Return Collision gave the borrow back", 0, blade.leaseCount());
         assertTrue(helper, "and the blade is dark", !blade.isCollisionEnabled());
