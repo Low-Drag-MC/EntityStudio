@@ -27,6 +27,7 @@ import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.entitystudio.runtime.script.member.Member;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberFunction;
@@ -354,7 +355,7 @@ public final class ScriptMembersGameTest {
     /** What this mod annotated, class by class — every table the runtime must be able to read. */
     private static final List<Class<?>> OURS = List.of(ColliderComponent.class, Body.class, CollisionLease.class,
             WorldUIComponent.class, MeshRendererBase.class, FxPlayer.class, FxHandle.class, ESTimers.class,
-            Fixture.class);
+            ScriptContext.class, Fixture.class);
 
     /**
      * ⭐ Every table is found, nothing in it was refused a pin, and everything in it says what it does — the doc

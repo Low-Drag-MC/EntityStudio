@@ -3,10 +3,11 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.gui.editor.script.ScriptGraphView;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TreeList;
@@ -180,7 +181,7 @@ public class ScriptMembersScenario implements UIScenario {
     private static CompoundTag fixture() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        GraphAuthoring.addNode(model, EsScriptNodes.GetOwner.class, new Vector2f(0, 0));
+        GraphAuthoring.addFunction(model, ScriptContext.class, "getOwner", new Vector2f(0, 0));
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
@@ -261,9 +262,10 @@ public class ScriptMembersScenario implements UIScenario {
         if (view == null) {
             return null;
         }
+        String getOwner = ScriptMembers.ref(ScriptContext.class, "getOwner");
         for (var node : view.getCurrentView().getGraph().graphModel.getNodeModels()) {
-            if (node instanceof ICustomNodeModel custom && custom.getNode() instanceof EsScriptNodes.GetOwner
-                    && node instanceof NodeModel model) {
+            if (node instanceof ICustomNodeModel custom && custom.getNode() instanceof MemberNodes.MemberNode<?> member
+                    && getOwner.equals(member.memberRef()) && node instanceof NodeModel model) {
                 return model;
             }
         }
@@ -272,7 +274,7 @@ public class ScriptMembersScenario implements UIScenario {
 
     /** The Get Owner's output dot — where a wire is dragged from. */
     private static UIElement ownerConnector(TestContext ctx) {
-        PortModel port = owner(ctx).getOutputsById().get("object");
+        PortModel port = owner(ctx).getOutputsById().get(MemberNodes.RESULT);
         List<PortElement> ports = new ArrayList<>();
         collect(scriptView(ctx).getCurrentView(), PortElement.class, ports);
         for (PortElement element : ports) {

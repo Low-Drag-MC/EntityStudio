@@ -24,7 +24,8 @@ import com.lowdragmc.entitystudio.runtime.script.EsMovementNodes;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsMotionWarpingNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsPrefabNodes;
+import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.core.warp.DistanceCondition;
 import com.lowdragmc.entitystudio.core.warp.OffsetDirection;
 import com.lowdragmc.entitystudio.core.warp.SwitchOffEffect;
@@ -76,6 +77,7 @@ import static com.lowdragmc.entitystudio.gui.editor.example.SwordCharacterExampl
 import static com.lowdragmc.entitystudio.gui.editor.example.SwordCharacterExample.WARP_TARGET;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addBlock;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addEvent;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addMovementInput;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.port;
@@ -530,15 +532,15 @@ public final class SwordInputExample {
         wire(model, from, port, sequence, "in");
 
         // the query: my position, and the nearest living thing but me within reach
-        NodeModel me = addNode(model, EsScriptNodes.GetHostEntity.class, new Vector2f(x - 60, y + 300));
-        NodeModel world = addNode(model, EsPrefabNodes.GetLevel.class, new Vector2f(x - 60, y + 400));
+        NodeModel me = addFunction(model, ScriptContext.class, "getHostEntity", new Vector2f(x - 60, y + 300));
+        NodeModel world = addFunction(model, ScriptContext.class, "getLevel", new Vector2f(x - 60, y + 400));
         NodeModel about = addNode(model, EntityInfoNode.class, new Vector2f(x + 180, y + 300));
-        wire(model, me, "entity", about, "target");
+        wire(model, me, MemberNodes.RESULT, about, "target");
         NodeModel where = addBlock(model, about, EntityInfoBlocks.Position.class);
         NodeModel nearest = addNode(model, NearestEntityNode.class, new Vector2f(x + 460, y + 300));
-        wire(model, world, "level", nearest, "level");
+        wire(model, world, MemberNodes.RESULT, nearest, "level");
         wire(model, where, "value", nearest, "center");
-        wire(model, me, "entity", nearest, "exclude");
+        wire(model, me, MemberNodes.RESULT, nearest, "exclude");
         setInputConstant(nearest, "radius", LUNGE_REACH);
         setInputConstant(nearest, "livingOnly", true);
 
@@ -873,9 +875,9 @@ public final class SwordInputExample {
         NodeModel cancelOpened = branch(model, cancelChanged, "next", cancelChanged, "held", 0, y + 1200);
         // only on the driving copy: a notify fires on every copy, and the server replays what the
         // request below asks for — see spendBuffer's note
-        NodeModel driving = addNode(model, EsScriptNodes.IsLocallyControlled.class,
+        NodeModel driving = addFunction(model, ScriptContext.class, "isLocallyControlled",
                 new Vector2f(320, y + 1400));
-        NodeModel mine = branch(model, cancelOpened, "trueExec", driving, "out", 560, y + 1200);
+        NodeModel mine = branch(model, cancelOpened, "trueExec", driving, MemberNodes.RESULT, 560, y + 1200);
         var buffered = model.createVariableNode(buffer, new Vector2f(560, y + 1400), null, null);
         NodeModel waiting = addNode(model, GreaterThanNode.class, new Vector2f(800, y + 1400));
         model.createWire(port(waiting, "a", true), buffered.getOutputPort());
@@ -1155,8 +1157,8 @@ public final class SwordInputExample {
      */
     private static void spendBuffer(CustomGraphModelImpl model, Montages montages, LightState light,
                                     VariableDeclarationModelBase buffer, NodeModel from, String port, float y) {
-        NodeModel local = addNode(model, EsScriptNodes.IsLocallyControlled.class, new Vector2f(320, y + 200));
-        NodeModel mine = branch(model, from, port, local, "out", 560, y);
+        NodeModel local = addFunction(model, ScriptContext.class, "isLocallyControlled", new Vector2f(320, y + 200));
+        NodeModel mine = branch(model, from, port, local, MemberNodes.RESULT, 560, y);
         var left = model.createVariableNode(buffer, new Vector2f(320, y + 320), null, null);
         NodeModel pressed = addNode(model, GreaterThanNode.class, new Vector2f(560, y + 320));
         model.createWire(port(pressed, "a", true), left.getOutputPort());

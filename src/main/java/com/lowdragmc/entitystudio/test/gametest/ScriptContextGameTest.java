@@ -29,8 +29,10 @@ import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.NetRole;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode;
 import com.lowdragmc.kilagraph.graph.core.PortIds;
 import com.lowdragmc.entitystudio.runtime.script.EventParams;
 import java.util.List;
@@ -104,16 +106,19 @@ public final class ScriptContextGameTest {
         GraphAuthoring.setInputConstant(addBegin, PortIds.in(2), 1f);
         NodeModel setBegins = setFrom(model, "begins", addBegin, "out", 300, 0);
         GraphAuthoring.wire(model, phaseBegun, "next", setBegins, "trigger");
-        NodeModel role = GraphAuthoring.addNode(model, EsScriptNodes.GetNetRole.class, new Vector2f(200, 150));
-        NodeModel setRole = setFrom(model, "role", role, "role", 400, 0);
+        NodeModel role = GraphAuthoring.addFunction(model, ScriptContext.class, "getNetRole", new Vector2f(200, 150));
+        NodeModel setRole = setFrom(model, "role", role, MemberNodes.RESULT, 400, 0);
         GraphAuthoring.wire(model, setBegins, "next", setRole, "trigger");
-        NodeModel server = GraphAuthoring.addNode(model, EsScriptNodes.IsServer.class, new Vector2f(400, 150));
-        NodeModel setServer = setFrom(model, "server", server, "out", 600, 0);
+        NodeModel server = GraphAuthoring.addFunction(model, ScriptContext.class, "isServer", new Vector2f(400, 150));
+        NodeModel setServer = setFrom(model, "server", server, MemberNodes.RESULT, 600, 0);
         GraphAuthoring.wire(model, setRole, "next", setServer, "trigger");
-        NodeModel host = GraphAuthoring.addNode(model, EsScriptNodes.GetHostEntity.class, new Vector2f(600, 150));
-        NodeModel setHost = setFrom(model, "host", host, "entity", 800, 0);
+        NodeModel host = GraphAuthoring.addFunction(model, ScriptContext.class, "getHostEntity", new Vector2f(600, 150));
+        NodeModel setHost = setFrom(model, "host", host, MemberNodes.RESULT, 800, 0);
         GraphAuthoring.wire(model, setServer, "next", setHost, "trigger");
-        NodeModel setHostOk = setFrom(model, "hostOk", host, "ok", 1000, 0);
+        // a getter has no ok of its own, as Unreal's have none: its result, asked whether there is one
+        NodeModel hostOk = GraphAuthoring.addNode(model, NotNullNode.class, new Vector2f(800, 150));
+        GraphAuthoring.wire(model, host, MemberNodes.RESULT, hostOk, "in");
+        NodeModel setHostOk = setFrom(model, "hostOk", hostOk, "out", 1000, 0);
         GraphAuthoring.wire(model, setHost, "next", setHostOk, "trigger");
         NodeModel sw = GraphAuthoring.addNode(model, EsScriptNodes.SwitchHasAuthority.class, new Vector2f(1200, 0));
         GraphAuthoring.wire(model, setHostOk, "next", sw, "trigger");
@@ -134,8 +139,8 @@ public final class ScriptContextGameTest {
         GraphAuthoring.setInputConstant(add, PortIds.in(2), 1f);
         NodeModel setTicks = setFrom(model, "ticks", add, "out", 600, 400);
         GraphAuthoring.wire(model, phaseTicked, "next", setTicks, "trigger");
-        NodeModel delta = GraphAuthoring.addNode(model, EsScriptNodes.DeltaSeconds.class, new Vector2f(600, 550));
-        NodeModel setDelta = setFrom(model, "dt", delta, "out", 800, 400);
+        NodeModel delta = GraphAuthoring.addFunction(model, ScriptContext.class, "deltaSeconds", new Vector2f(600, 550));
+        NodeModel setDelta = setFrom(model, "dt", delta, MemberNodes.RESULT, 800, 400);
         GraphAuthoring.wire(model, setTicks, "next", setDelta, "trigger");
 
         // End Play -> phase="ended"
@@ -1296,9 +1301,9 @@ public final class ScriptContextGameTest {
         NodeModel tick = GraphAuthoring.addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 0));
 
         NodeModel all = GraphAuthoring.addNode(model, EsPrefabNodes.GetEntityPrefab.class, new Vector2f(0, 150));
-        NodeModel host = GraphAuthoring.addNode(model, EsScriptNodes.GetHostEntity.class, new Vector2f(0, 250));
+        NodeModel host = GraphAuthoring.addFunction(model, ScriptContext.class, "getHostEntity", new Vector2f(0, 250));
         NodeModel wired = GraphAuthoring.addNode(model, EsPrefabNodes.GetEntityPrefab.class, new Vector2f(0, 350));
-        GraphAuthoring.wire(model, host, "entity", wired, "entity");
+        GraphAuthoring.wire(model, host, MemberNodes.RESULT, wired, "entity");
         NodeModel named = GraphAuthoring.addNode(model, EsPrefabNodes.GetEntityPrefab.class, new Vector2f(0, 450));
         GraphAuthoring.setInputConstant(named, "mount", MOUNT);
         NodeModel prefab = GraphAuthoring.addNode(model, EsPrefabNodes.GetPrefab.class, new Vector2f(0, 550));
@@ -1969,7 +1974,7 @@ public final class ScriptContextGameTest {
         StudioEntity entity = scripted(helper);
         EsScriptRunner runner = scriptOf(helper, entity).runner();
 
-        assertEq(helper, "Get Net Role", "AUTHORITY", runner.variable("role"));
+        assertEq(helper, "Get Net Role", NetRole.AUTHORITY, runner.variable("role"));
         assertEq(helper, "Is Server", true, runner.variable("server"));
         assertEq(helper, "Switch Has Authority took the authority exit", "authority", runner.variable("branch"));
         assertEq(helper, "Get Host Entity says there is one", true, runner.variable("hostOk"));

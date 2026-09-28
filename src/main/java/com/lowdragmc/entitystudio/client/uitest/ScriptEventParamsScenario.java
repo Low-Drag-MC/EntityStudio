@@ -200,12 +200,11 @@ public class ScriptEventParamsScenario implements UIScenario {
                 .step("wire Get Owner into the Play Montage target", ctx -> {
                     GraphView view = scriptView(ctx).getCurrentView();
                     NodeModel play = nodeOf(ctx, com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.PlayMontage.class);
-                    NodeModel owner = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(
-                            graphModel(ctx),
-                            com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.GetOwner.class,
+                    NodeModel owner = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction(
+                            graphModel(ctx), com.lowdragmc.entitystudio.runtime.script.ScriptContext.class, "getOwner",
                             new Vector2f(play.getPosition().x - 260f, play.getPosition().y + 60f));
                     com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(graphModel(ctx),
-                            owner, "object", play,
+                            owner, com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT, play,
                             com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
                     view.clearAllSelected();
                     view.addSelected(play);

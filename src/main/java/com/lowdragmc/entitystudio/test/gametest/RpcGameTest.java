@@ -37,9 +37,12 @@ import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.RandomIntNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
@@ -481,8 +484,11 @@ public final class RpcGameTest {
         GraphAuthoring.wire(model, call, "next", sent, "trigger");
         // ⚠️ AFTER the call: the call ran the rpc entry on this same runner, and the nodes that
         // follow must still see the run's context — a nested run used to wipe it, so `ok` read false
-        NodeModel hostAfter = GraphAuthoring.addNode(model, EsScriptNodes.GetHostEntity.class, new Vector2f(800, 100));
-        NodeModel after = setFrom(model, "after", hostAfter, "ok", 900, 0);
+        NodeModel hostAfter = GraphAuthoring.addFunction(model, ScriptContext.class, "getHostEntity",
+                new Vector2f(800, 100));
+        NodeModel hostOk = GraphAuthoring.addNode(model, NotNullNode.class, new Vector2f(850, 200));
+        GraphAuthoring.wire(model, hostAfter, MemberNodes.RESULT, hostOk, "in");
+        NodeModel after = setFrom(model, "after", hostOk, "out", 900, 0);
         GraphAuthoring.wire(model, sent, "next", after, "trigger");
 
         NodeModel entry = GraphAuthoring.addNode(model, EsScriptNodes.ServerRpc.class, new Vector2f(0, 300));

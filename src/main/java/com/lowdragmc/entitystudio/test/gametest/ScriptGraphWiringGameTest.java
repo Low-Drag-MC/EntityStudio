@@ -7,7 +7,9 @@ import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EventParams;
+import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.RandomIntNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes;
@@ -124,10 +126,10 @@ public final class ScriptGraphWiringGameTest {
     public static void anObjectOrAComponentGoesIntoATargetPinAndNothingElseDoes(GameTestHelper helper) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        NodeModel owner = GraphAuthoring.addNode(model, EsScriptNodes.GetOwner.class, new Vector2f(0, 0));
+        NodeModel owner = GraphAuthoring.addFunction(model, ScriptContext.class, "getOwner", new Vector2f(0, 0));
         NodeModel object = GraphAuthoring.addNode(model, EsScriptNodes.GetObject.class, new Vector2f(0, 120));
         NodeModel component = GraphAuthoring.addNode(model, EsScriptNodes.GetComponent.class, new Vector2f(0, 240));
-        NodeModel host = GraphAuthoring.addNode(model, EsScriptNodes.GetHostEntity.class, new Vector2f(0, 360));
+        NodeModel host = GraphAuthoring.addFunction(model, ScriptContext.class, "getHostEntity", new Vector2f(0, 360));
         NodeModel play = GraphAuthoring.addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(300, 0));
         PortModel target = GraphAuthoring.port(play, ScriptTargets.PORT, true);
         if (!EsScriptTypeHandles.TARGET.equals(target.getDataTypeHandle())) {
@@ -136,23 +138,25 @@ public final class ScriptGraphWiringGameTest {
         if (!EsScriptTypeHandles.COMPONENT.equals(GraphAuthoring.port(component, "component", false).getDataTypeHandle())) {
             helper.fail("Get Component's output is not typed Component");
         }
-        assertAccepts(helper, model, target, GraphAuthoring.port(owner, "object", false), "Get Owner into a target pin");
+        PortModel ownerOut = GraphAuthoring.port(owner, MemberNodes.RESULT, false);
+        assertAccepts(helper, model, target, ownerOut, "Get Owner into a target pin");
         assertAccepts(helper, model, target, GraphAuthoring.port(object, "object", false), "Get Object into a target pin");
         assertAccepts(helper, model, target, GraphAuthoring.port(component, "component", false),
                 "Get ESComponent into a target pin");
-        assertAccepts(helper, model, GraphAuthoring.port(object, "from", true),
-                GraphAuthoring.port(owner, "object", false), "Get Owner into Get Object's From");
+        assertAccepts(helper, model, GraphAuthoring.port(object, "from", true), ownerOut,
+                "Get Owner into Get Object's From");
         assertAccepts(helper, model, GraphAuthoring.port(object, "from", true),
                 GraphAuthoring.port(component, "component", false), "Get ESComponent into Get Object's From");
         assertAccepts(helper, model, GraphAuthoring.port(component, ScriptTargets.PORT, true),
                 GraphAuthoring.port(object, "object", false), "Get Object into Get Component's target");
-        assertRefuses(helper, model, target, GraphAuthoring.port(host, "entity", false), "an entity into a target pin");
+        assertRefuses(helper, model, target, GraphAuthoring.port(host, MemberNodes.RESULT, false),
+                "an entity into a target pin");
         // and the other direction still refuses: a target is not narrow enough to BE a component
         assertRefuses(helper, model, GraphAuthoring.port(
                         GraphAuthoring.addNode(model, EsScriptNodes.IsComponentEnabled.class, new Vector2f(300, 240)),
                         "component", true),
-                GraphAuthoring.port(owner, "object", false), "an object into an ESComponent pin");
-        GraphAuthoring.wire(model, owner, "object", play, ScriptTargets.PORT);
+                ownerOut, "an object into an ESComponent pin");
+        GraphAuthoring.wire(model, owner, MemberNodes.RESULT, play, ScriptTargets.PORT);
         helper.succeed();
     }
 

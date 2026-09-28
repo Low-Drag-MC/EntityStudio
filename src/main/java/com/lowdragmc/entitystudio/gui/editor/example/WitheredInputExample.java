@@ -24,6 +24,8 @@ import com.lowdragmc.entitystudio.runtime.script.EsMovementNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EventParams;
+import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.input.VanillaInteraction;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterEqualNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode;
@@ -60,6 +62,7 @@ import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.DOD
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.DODGE_R;
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writeAsset;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addEvent;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addMovementInput;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.port;
@@ -913,9 +916,9 @@ public final class WitheredInputExample {
                                         VariableDeclarationModelBase pending,
                                         NodeModel from, String port, float y) {
         NodeModel waiting = branchOnVar(model, from, port, pending, 320, y);
-        NodeModel driving = addNode(model, EsScriptNodes.IsLocallyControlled.class,
+        NodeModel driving = addFunction(model, ScriptContext.class, "isLocallyControlled",
                 new Vector2f(560, y + 200));
-        NodeModel mine = branch(model, waiting, "trueExec", driving, "out", 700, y);
+        NodeModel mine = branch(model, waiting, "trueExec", driving, MemberNodes.RESULT, 700, y);
         NodeModel cleared = setPending(model, mine, "trueExec", false, 960, y);
         playHeavy(model, wiring, heavySection, cleared, "next", 1240, y);
     }
@@ -1044,9 +1047,9 @@ public final class WitheredInputExample {
         // ⚠️ Only on the copy that is steering: a notify fires on every copy, and the server replays
         // what the request below asks it for.
         float by = y - 700;
-        NodeModel driving = addNode(model, EsScriptNodes.IsLocallyControlled.class,
+        NodeModel driving = addFunction(model, ScriptContext.class, "isLocallyControlled",
                 new Vector2f(320, by + 200));
-        NodeModel mine = branch(model, isOpen, "next", driving, "out", 560, by);
+        NodeModel mine = branch(model, isOpen, "next", driving, MemberNodes.RESULT, 560, by);
         var buffered = model.createVariableNode(buffer, new Vector2f(560, by + 200), null, null);
         NodeModel waiting = addNode(model, GreaterThanNode.class, new Vector2f(800, by + 200));
         model.createWire(port(waiting, "a", true), buffered.getOutputPort());

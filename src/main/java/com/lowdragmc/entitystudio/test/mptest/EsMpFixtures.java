@@ -405,13 +405,14 @@ public final class EsMpFixtures {
         var model = graph.graphModel;
         var begin = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
                 com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.BeginPlay.class, new org.joml.Vector2f(0, 0));
-        var owned = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.IsLocallyControlled.class,
+        var owned = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction(model,
+                com.lowdragmc.entitystudio.runtime.script.ScriptContext.class, "isLocallyControlled",
                 new org.joml.Vector2f(0, 120));
         var branch = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
                 com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new org.joml.Vector2f(200, 0));
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, begin, "next", branch, "in");
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, owned, "out", branch, "cond");
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, owned,
+                com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT, branch, "cond");
 
         var play = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
                 com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.PlayMontage.class, new org.joml.Vector2f(400, 0));
@@ -678,13 +679,17 @@ public final class EsMpFixtures {
         var model = graph.graphModel;
         var tick = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
                 com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.Tick.class, new org.joml.Vector2f(0, 0));
-        var role = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.GetNetRole.class, new org.joml.Vector2f(200, 150));
-        var setRole = setVar(model, "role", role, "role", 200, 0);
+        var role = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction(model,
+                com.lowdragmc.entitystudio.runtime.script.ScriptContext.class, "getNetRole",
+                new org.joml.Vector2f(200, 150));
+        var setRole = setVar(model, "role", role, com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT,
+                200, 0);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, tick, "next", setRole, "trigger");
-        var local = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.IsLocallyControlled.class, new org.joml.Vector2f(400, 150));
-        var setLocal = setVar(model, "local", local, "out", 400, 0);
+        var local = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction(model,
+                com.lowdragmc.entitystudio.runtime.script.ScriptContext.class, "isLocallyControlled",
+                new org.joml.Vector2f(400, 150));
+        var setLocal = setVar(model, "local", local, com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT,
+                400, 0);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, setRole, "next", setLocal, "trigger");
         var sw = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
                 com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.SwitchHasAuthority.class, new org.joml.Vector2f(600, 0));

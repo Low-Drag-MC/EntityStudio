@@ -134,45 +134,7 @@ public final class EsScriptNodes {
     }
 
     // ---- where am I ----
-
-    /**
-     * The entity this script's prefab is on — Unreal's {@code GetOwner}, typed for KilaGraph's
-     * entity library. {@code ok} is false, and {@code entity} null, for a run with no entity behind
-     * it: a document in the editor, or a preview.
-     */
-    @NodeAttribute(name = "es_get_host_entity", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class GetHostEntity extends AnnotatedNode {
-
-        @OutputPort
-        public Entity entity;
-        @OutputPort
-        public boolean ok;
-
-        @Override
-        public void evaluate(EvalContext ctx) {
-            ScriptContext context = EsScriptEnv.contextOf(ctx);
-            Entity host = context == null ? null : context.hostEntity();
-            ctx.setOutput("entity", host);
-            ctx.setOutput("ok", host != null);
-        }
-    }
-
-    /**
-     * Unreal's {@code Self}: the object the script component sits on. What every {@code target}
-     * pin means when left unwired; wire this when the same object is wanted explicitly.
-     */
-    @NodeAttribute(name = "es_get_owner", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class GetOwner extends AnnotatedNode {
-
-        @OutputPort
-        public ESObject object;
-
-        @Override
-        public void evaluate(EvalContext ctx) {
-            ScriptContext context = EsScriptEnv.contextOf(ctx);
-            ctx.setOutput("object", context == null ? null : context.owner());
-        }
-    }
+    // Get Owner, Get Host Entity and Get Level are the run's own queries: ScriptContext's script functions (doc 47)
 
     /**
      * An object of the tree by <b>path</b>, from {@code from} down (unwired: from the owner).
@@ -640,75 +602,8 @@ public final class EsScriptNodes {
         return casts && script.exposes(name);
     }
 
-    /** Unreal's {@code HasAuthority}: the server, or a world with no server to defer to. */
-    @NodeAttribute(name = "es_is_server", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class IsServer extends AnnotatedNode {
-
-        @OutputPort
-        public boolean out;
-
-        @Override
-        public void evaluate(EvalContext ctx) {
-            ScriptContext context = EsScriptEnv.contextOf(ctx);
-            ctx.setOutput("out", context == null || context.isServer());
-        }
-    }
-
-    /** The opposite of {@link IsServer}: a copy that is told what happened. */
-    @NodeAttribute(name = "es_is_client", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class IsClient extends AnnotatedNode {
-
-        @OutputPort
-        public boolean out;
-
-        @Override
-        public void evaluate(EvalContext ctx) {
-            ScriptContext context = EsScriptEnv.contextOf(ctx);
-            ctx.setOutput("out", context != null && context.isClient());
-        }
-    }
-
-    /** A dedicated server — no player is looking at this process, so skip sounds and particles. */
-    @NodeAttribute(name = "es_is_dedicated_server", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class IsDedicatedServer extends AnnotatedNode {
-
-        @OutputPort
-        public boolean out;
-
-        @Override
-        public void evaluate(EvalContext ctx) {
-            ScriptContext context = EsScriptEnv.contextOf(ctx);
-            ctx.setOutput("out", context != null && context.isDedicatedServer());
-        }
-    }
-
-    /** Unreal's {@code IsLocallyControlled}: the thing steering this entity is on this machine. */
-    @NodeAttribute(name = "es_is_locally_controlled", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class IsLocallyControlled extends AnnotatedNode {
-
-        @OutputPort
-        public boolean out;
-
-        @Override
-        public void evaluate(EvalContext ctx) {
-            ScriptContext context = EsScriptEnv.contextOf(ctx);
-            ctx.setOutput("out", context != null && context.isLocallyControlled());
-        }
-    }
-
-    /** Which copy this is, by name: {@code AUTHORITY}, {@code AUTONOMOUS} or {@code SIMULATED}. */
-    @NodeAttribute(name = "es_get_net_role", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class GetNetRole extends AnnotatedNode {
-
-        @OutputPort
-        public String role = "";
-
-        @Override
-        public void evaluate(EvalContext ctx) {
-            ScriptContext context = EsScriptEnv.contextOf(ctx);
-            ctx.setOutput("role", (context == null ? NetRole.AUTHORITY : context.role()).name());
-        }
-    }
+    // Is Server / Is Client / Is Dedicated Server / Is Locally Controlled / Get Net Role / Delta Seconds are the
+    // run's own queries: ScriptContext's script functions (doc 47)
 
     /**
      * Unreal's {@code Switch Has Authority} macro: one wire in, and the run continues down
@@ -729,20 +624,6 @@ public final class EsScriptNodes {
         public void execute(ExecContext ctx) {
             ScriptContext context = EsScriptEnv.contextOf(ctx);
             ctx.flow(context == null || context.isServer() ? "authority" : "remote");
-        }
-    }
-
-    /** Seconds owed to the current run: a tick's, a frame's, a notify state's step. */
-    @NodeAttribute(name = "es_delta_seconds", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class DeltaSeconds extends AnnotatedNode {
-
-        @OutputPort
-        public float out;
-
-        @Override
-        public void evaluate(EvalContext ctx) {
-            ScriptContext context = EsScriptEnv.contextOf(ctx);
-            ctx.setOutput("out", context == null ? 0f : context.deltaSeconds());
         }
     }
 

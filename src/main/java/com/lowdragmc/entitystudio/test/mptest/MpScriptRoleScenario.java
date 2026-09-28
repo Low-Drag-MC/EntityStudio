@@ -62,7 +62,7 @@ public class MpScriptRoleScenario implements MPScenario {
                 sc -> variableOn(sc.player(EsMpStage.DRIVER), "role") != null);
         s.server("the server's copy is the authority, and does not locally control a remote player", sc -> {
             ServerPlayer driver = sc.player(EsMpStage.DRIVER);
-            sc.check("Get Net Role = AUTHORITY", NetRole.AUTHORITY.name().equals(variableOn(driver, "role")));
+            sc.check("Get Net Role = AUTHORITY", NetRole.AUTHORITY == variableOn(driver, "role"));
             sc.check("Switch Has Authority took the authority exit", "authority".equals(variableOn(driver, "branch")));
             sc.check("Is Locally Controlled is false for a player steered from elsewhere",
                     Boolean.FALSE.equals(variableOn(driver, "local")));
@@ -77,7 +77,7 @@ public class MpScriptRoleScenario implements MPScenario {
                 .check("Get Net Role = AUTONOMOUS", ctx -> {
                     Object role = EsMpClient.scriptVariable(ctx, EsMpStage.DRIVER_NAME, "role");
                     ctx.log("the driver's own copy says " + role);
-                    return NetRole.AUTONOMOUS.name().equals(role);
+                    return NetRole.AUTONOMOUS == role;
                 })
                 .check("Switch Has Authority took the remote exit",
                         ctx -> "remote".equals(EsMpClient.scriptVariable(ctx, EsMpStage.DRIVER_NAME, "branch")))
@@ -96,7 +96,7 @@ public class MpScriptRoleScenario implements MPScenario {
                 .check("Get Net Role = SIMULATED", ctx -> {
                     Object role = EsMpClient.scriptVariable(ctx, EsMpStage.DRIVER_NAME, "role");
                     ctx.log("the watcher's copy of the driver says " + role);
-                    return NetRole.SIMULATED.name().equals(role);
+                    return NetRole.SIMULATED == role;
                 })
                 .check("Switch Has Authority took the remote exit",
                         ctx -> "remote".equals(EsMpClient.scriptVariable(ctx, EsMpStage.DRIVER_NAME, "branch")))

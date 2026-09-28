@@ -414,9 +414,12 @@ public final class MemberTargets {
 
     /**
      * No pin: the run supplies the target — Unreal's {@code WorldContext}, filled in and hidden. A tree's
-     * timers are the tree the script runs on, and there is no other one to aim at.
+     * timers are the tree the script runs on, and there is no other one to aim at; the run's own queries are the
+     * run's context itself.
      *
-     * @param supplier called on every call, so it should hand over something that already exists
+     * @param supplier called on every call, so it should hand over something that already exists; a pull with no
+     *                 run behind it — the editor drawing a pin — hands it {@link ScriptContext#STANDALONE}, which
+     *                 answers as a world with nothing in it would
      */
     public static Rule fromRun(Function<ScriptContext, Object> supplier, boolean quiet) {
         return new Rule() {
@@ -430,7 +433,7 @@ public final class MemberTargets {
             @Nullable
             public Object target(@Nullable Object wired, @Nullable ScriptContext context, Class<?> owner,
                                  TargetCache cache) {
-                Object target = context == null ? null : supplier.apply(context);
+                Object target = supplier.apply(context != null ? context : ScriptContext.STANDALONE);
                 return owner.isInstance(target) ? target : null;
             }
 

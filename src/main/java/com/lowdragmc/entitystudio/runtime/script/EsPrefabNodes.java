@@ -548,28 +548,6 @@ public final class EsPrefabNodes {
     }
 
     /**
-     * The world this script is running in — <b>the key to KilaGraph's world library</b>, every node
-     * of which takes a {@code Level} and none of which could be reached from a script before: the
-     * entities in a radius, what block is where, a raycast. Null in the editor, where a document is
-     * not in a world.
-     */
-    @NodeAttribute(name = "es_get_level", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class GetLevel extends AnnotatedNode {
-        @OutputPort
-        public net.minecraft.world.level.Level level;
-        @OutputPort
-        public boolean ok;
-
-        @Override
-        public void evaluate(EvalContext ctx) {
-            ScriptContext context = EsScriptEnv.contextOf(ctx);
-            net.minecraft.world.level.Level level = context == null ? null : context.level();
-            ctx.setOutput("level", level);
-            ctx.setOutput("ok", level != null);
-        }
-    }
-
-    /**
      * Which prefab an object belongs to: the asset it was made from, the mount it is on, and that
      * tree's root. The answer to "what is this thing I just found".
      */

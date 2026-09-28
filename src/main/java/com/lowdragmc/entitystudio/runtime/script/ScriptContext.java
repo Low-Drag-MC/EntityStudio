@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventCall;
@@ -31,8 +33,15 @@ import org.jetbrains.annotations.Nullable;
  * pulls a pin to draw it; both get a context with no tree behind it, which answers as a standalone
  * authority with no entity — every "get" node answers its declared default and every "is" node
  * answers as if this were a single-player world.
+ *
+ * <p><b>From a script</b> (doc 47) its queries are the run's own: no target pin, the run supplies it — Unreal's
+ * hidden {@code WorldContext} — and a pull with no run behind it asks {@link #STANDALONE} ({@code BuiltInMemberTargets}).
  */
+@ScriptClass(category = "es_script")
 public final class ScriptContext {
+
+    /** A context with nothing behind it: what a script's queries answer when no run is. */
+    public static final ScriptContext STANDALONE = standalone(null, 0f);
 
     @Nullable
     private final ESObject owner;
@@ -120,8 +129,14 @@ public final class ScriptContext {
 
     // ---- what the run is on ----
 
-    /** The object the script runs on, or null when there is none. */
+    /**
+     * Unreal's {@code Self}: the object the script runs on — the one its component sits on. What every target pin
+     * means when left unwired; wire this when the same object is wanted explicitly.
+     *
+     * @return the object, or nothing off a tree
+     */
     @Nullable
+    @ScriptCallable(name = "getOwner", pure = true)
     public ESObject owner() {
         return owner;
     }
@@ -138,15 +153,27 @@ public final class ScriptContext {
         return owner == null ? null : owner.tree();
     }
 
-    /** The entity the tree is running on, or null: a document in the editor, a test's stub. */
+    /**
+     * The Minecraft entity this script's prefab is mounted on — Unreal's {@code GetOwner}. Feed it to the entity,
+     * action and world nodes: position, health, damage, sounds, particles.
+     *
+     * @return the entity, or nothing where there is none: a document in the editor, a prefab placed in a world
+     */
     @Nullable
+    @ScriptCallable(name = "getHostEntity", pure = true)
     public Entity hostEntity() {
         PrefabInstance tree = tree();
         return tree == null ? null : tree.host();
     }
 
-    /** The level the tree is in — its entity's, or the one it was placed in — or null for a document. */
+    /**
+     * The world this script is running in — its entity's, or the one its prefab was placed in: what every node of
+     * the world library takes (the entities in a radius, what block is where, a raycast).
+     *
+     * @return the world, or nothing for a document in the editor, which is in none
+     */
     @Nullable
+    @ScriptCallable(name = "getLevel", pure = true)
     public Level level() {
         PrefabInstance tree = tree();
         return tree == null ? null : tree.level();
@@ -155,37 +182,53 @@ public final class ScriptContext {
     // ---- which copy ----
 
     /**
-     * Whose copy this is. A tree with no entity under it is nobody's copy — a document, a test's stub, or one
-     * put in the level by itself on either side — and answers {@link NetRole#AUTHORITY}: every actor Unreal
-     * spawns starts as its own authority ({@code SetRole(ROLE_Authority)}, {@code Actor.cpp:286}), and only one a
-     * connection sent has its roles swapped.
+     * Which copy this is — Unreal's {@code GetLocalRole}: {@code AUTHORITY} on the server, or in a world without one;
+     * {@code AUTONOMOUS} on the client steering this entity; {@code SIMULATED} on a client watching it.
      *
-     * <p>⚠️ One put in a client's level used to answer {@code AUTONOMOUS}, so that "am I the server" nodes would
-     * not do a server's work on a client's copy of a server's tree. That was stricter than Unreal, and such a
-     * copy no longer exists: what a server puts in the level for everyone rides an entity.
+     * <p>A tree with no entity under it is nobody's copy — a document, a test's stub, or one put in the level by
+     * itself on either side — and answers {@code AUTHORITY}: every actor Unreal spawns starts as its own authority
+     * ({@code SetRole(ROLE_Authority)}, {@code Actor.cpp:286}), and only one a connection sent has its roles
+     * swapped.
+     *
+     * @return the role
      */
+    @ScriptCallable(name = "getNetRole", pure = true)
     public NetRole role() {
         Entity host = hostEntity();
         if (host == null) {
+            // ⚠️ One put in a client's level used to answer AUTONOMOUS, so that "am I the server" nodes would
+            // not do a server's work on a client's copy of a server's tree. That was stricter than Unreal, and
+            // such a copy no longer exists: what a server puts in the level for everyone rides an entity.
             return NetRole.AUTHORITY;
         }
         return NetRole.of(host.level().isClientSide(), host.isControlledByLocalInstance());
     }
 
-    /** Unreal's {@code HasAuthority()}: the server, or a world with no server to defer to. */
+    /**
+     * True on the server, and in a world with no server to defer to — single player's integrated server, the
+     * editor. Unreal's {@code HasAuthority}. Gate what changes the world on this: clients predict, the server
+     * decides.
+     */
+    @ScriptCallable(pure = true)
     public boolean isServer() {
         return role().hasAuthority();
     }
 
+    /**
+     * True on a copy that is told what happened rather than deciding it — the opposite of Is Server. Effects,
+     * sounds and camera work live here.
+     */
+    @ScriptCallable(pure = true)
     public boolean isClient() {
         return !isServer();
     }
 
     /**
-     * A dedicated server: no player is looking at this process. Unreal's
-     * {@code GetNetMode() == NM_DedicatedServer}, which is what a "play a sound" notify checks
-     * before doing work nobody will hear.
+     * True on a dedicated server: no player is looking at this process, so skip anything visual or audible.
+     * Unreal's {@code GetNetMode() == NM_DedicatedServer}, which is what a "play a sound" notify checks before doing
+     * work nobody will hear.
      */
+    @ScriptCallable(pure = true)
     public boolean isDedicatedServer() {
         Level level = level();
         if (level == null) {
@@ -196,14 +239,17 @@ public final class ScriptContext {
     }
 
     /**
-     * Unreal's {@code IsLocallyControlled()}: the thing steering this entity is on this machine —
-     * {@link ESEntityRuntime#isLocallyControlled}, the one answer the ability system gives too.
+     * True when the thing steering this entity is on this machine — the local player's own character. Unreal's
+     * {@code IsLocallyControlled}. Predicted plays and input belong here.
      *
      * <p>On a client that is the local player and whatever it drives. On a server it is every body
      * no player steers; a player's body, and whatever a player drives, is steered from that player's
      * client — including the host's in a single-player world, whose integrated server is a copy the
-     * player is not looking through (see {@code ESEntityRuntime.isLocallyControlled}).
+     * player is not looking through.
+     *
+     * @implNote {@link ESEntityRuntime#isLocallyControlled}, the one answer the ability system gives too.
      */
+    @ScriptCallable(pure = true)
     public boolean isLocallyControlled() {
         Entity host = hostEntity();
         return host != null && ESEntityRuntime.isLocallyControlled(host);
@@ -211,7 +257,8 @@ public final class ScriptContext {
 
     // ---- the run itself ----
 
-    /** Seconds owed to this run; 0 for an event with no duration behind it. */
+    /** Seconds owed to the current run: a tick's, a frame's, a notify state's step. Zero for an event with none. */
+    @ScriptCallable(pure = true)
     public float deltaSeconds() {
         return deltaSeconds;
     }
