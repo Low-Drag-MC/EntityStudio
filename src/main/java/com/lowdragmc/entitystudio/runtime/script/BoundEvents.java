@@ -2,10 +2,14 @@ package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.util.Subscription;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
+import com.lowdragmc.entitystudio.runtime.event.ESEvents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
@@ -117,6 +121,54 @@ public final class BoundEvents {
             }
         }
         return removed;
+    }
+
+    /**
+     * Every binding this graph made to an event, off again — Unreal's {@code Unbind all Events from}. The event is a
+     * pin, where Unreal's node is made for one dispatcher: nothing here depends on which it is before it runs.
+     *
+     * @param event  the event
+     * @param source the object, or component, the event is on; unwired, this script's object
+     * @param entity for an event on an entity, the entity; unwired, the one the source rides
+     * @return how many listenings ended
+     */
+    @ScriptCallable
+    public int unbindAllEvents(@ScriptPin(kind = "event") String event, @ScriptPin(defaultToSelf = true) ESTarget source,
+                               Entity entity) {
+        ESEvent<?, ?> found = ESEvents.byId(event);
+        if (found == null) {
+            WarnOnce.warn("event-node-none:Unbind All Events:" + event,
+                    "Unbind All Events names no registered event ('{}')", event);
+            return 0;
+        }
+        int removed = 0;
+        for (Object each : sourcesOf(found, source, entity)) {
+            removed += unbindAll(found, each);
+        }
+        return removed;
+    }
+
+    /**
+     * What an event is listened to on — the Event nodes' and Unbind All Events' one rule. For an event on an entity,
+     * {@code entity}, else the entity {@code target}'s tree rides; otherwise {@code target} itself when it is the kind
+     * the event is on, else every source of it the event finds on {@code target}'s object.
+     *
+     * @param target what the target pin names, as {@code ScriptTargets.aimedAt} reads it: unwired, the script's object
+     */
+    public static List<Object> sourcesOf(ESEvent<?, ?> event, @Nullable ESTarget target, @Nullable Entity entity) {
+        if (event.sourceType() == Entity.class || Entity.class.isAssignableFrom(event.sourceType())) {
+            if (entity == null) {
+                ESObject object = target == null ? null : target.targetObject();
+                PrefabInstance tree = object == null ? null : object.tree();
+                entity = tree == null ? null : tree.host();
+            }
+            return entity == null ? List.of() : List.of(entity);
+        }
+        if (target != null && event.sourceType().isInstance(target)) {
+            return List.of(target);
+        }
+        ESObject object = target == null ? null : target.targetObject();
+        return object == null ? List.of() : event.locateUnchecked(object, "");
     }
 
     /** Unreal's {@code Unbind All Events}: every binding this graph made to that event on that source. */

@@ -391,6 +391,45 @@ public final class SpawnPrefabGameTest {
     }
 
     /**
+     * ⭐ <b>Destroy Prefab takes a prefab standing by itself out of the world, and leaves a mounted one</b> — Unreal's
+     * Destroy Actor, the object's own function: unwired, the script's own prefab; one on an entity goes with its mount,
+     * and the call says so and does nothing.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void destroyPrefabTakesAPlacedPrefabAwayAndLeavesAMountedOne(GameTestHelper helper) {
+        com.lowdragmc.entitystudio.core.util.WarnOnce.forget();
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        NodeModel destroy = GraphAuthoring.addFunction(model, ESObject.class, "destroyPrefab", new Vector2f(300, 0));
+        GraphAuthoring.wire(model, begin, "next", destroy, "trigger");
+        CompoundTag script = model.serializeNBT(Platform.getFrozenRegistry());
+
+        PrefabInstance placed = PrefabInstance.placedIn(helper.getLevel(), helper.absoluteVec(new Vec3(2, 2, 2)),
+                new Quaternionf()).adopt(new ESObject("placed"));
+        runBeginPlay(script, placed.root());
+        assertTrue(helper, "the prefab standing by itself is gone", placed.isDestroyed());
+
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
+        MoverPrefabs.give(entity);
+        PrefabInstance mounted = entity.movement().owner().tree();
+        runBeginPlay(script, entity.movement().owner());
+        assertTrue(helper, "a mounted one stays", !mounted.isDestroyed());
+        assertTrue(helper, "and it was said", com.lowdragmc.entitystudio.core.util.WarnOnce.said(
+                "destroy-prefab-mounted:" + mounted.prefabRef()));
+        entity.discard();
+        helper.succeed();
+    }
+
+    private static void runBeginPlay(CompoundTag script, ESObject owner) {
+        var runner = com.lowdragmc.entitystudio.runtime.script.EsScriptRunner.of(script);
+        runner.execute(com.lowdragmc.entitystudio.runtime.script.ScriptContext.of(owner, null, 0f, null),
+                runner.graph().entriesOf(EsScriptNodes.BeginPlay.class));
+    }
+
+    /**
      * ⭐⭐ <b>Taking a tree down never gives its level a runtime back</b> — a level unloading takes its runtime out
      * first, and a tree it destroys may take another down (a target actor its reticle): asking for the runtime there
      * made a fresh one for the level going away, and kept that world alive for the rest of the process.

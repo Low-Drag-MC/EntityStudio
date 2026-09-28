@@ -4,9 +4,7 @@ import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventCall;
 import com.lowdragmc.entitystudio.runtime.event.ESEvents;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
 import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
@@ -63,8 +61,6 @@ public final class EsDelegateNodes {
     public static final String GROUP = "es_event";
     public static final String EVENT_OPTION = "event";
     public static final String OBJECT_OPTION = "object";
-    /** Unbind All Events' event, as a pin. */
-    public static final String EVENT_PIN = "event";
     /** Bind Event's pin that runs on every firing. */
     public static final String ON_FIRED = "onFired";
     /** What Bind Event bound, for Unbind Event. */
@@ -275,22 +271,8 @@ public final class EsDelegateNodes {
      * same answer an entry on that object would get.
      */
     private static List<Object> sourcesOf(ExecContext ctx, ESEvent<?, ?> event, String node) {
-        ScriptContext context = EsScriptEnv.contextOf(ctx);
-        ESTarget aimed = ScriptTargets.aimedAt(ctx, context, node);
-        if (event.sourceType() == Entity.class || Entity.class.isAssignableFrom(event.sourceType())) {
-            Entity entity = ctx.getInput("entity", Entity.class, null);
-            if (entity == null) {
-                ESObject object = aimed == null ? null : aimed.targetObject();
-                PrefabInstance tree = object == null ? null : object.tree();
-                entity = tree == null ? null : tree.host();
-            }
-            return entity == null ? List.of() : List.of(entity);
-        }
-        if (aimed != null && event.sourceType().isInstance(aimed)) {
-            return List.of(aimed);
-        }
-        ESObject object = aimed == null ? null : aimed.targetObject();
-        return object == null ? List.of() : event.locateUnchecked(object, "");
+        return BoundEvents.sourcesOf(event, ScriptTargets.aimedAt(ctx, EsScriptEnv.contextOf(ctx), node),
+                ctx.getInput("entity", Entity.class, null));
     }
 
     @Nullable
@@ -433,46 +415,5 @@ public final class EsDelegateNodes {
         }
     }
 
-    // Unbind Event is the graph's bindings' own: BoundEvents' script function (doc 47)
-
-    /**
-     * <b>Unbind All Events</b> — Unreal's {@code Unbind all Events from}: every event this graph bound to the event on
-     * the target. The event is a pin: nothing here depends on which it is before it runs — ⚠️ where Unreal's node is
-     * made for one dispatcher.
-     */
-    @NodeAttribute(name = "es_unbind_all_events", group = GROUP, graphTypes = {EsScriptGraph.class, EsAbilityGraph.class})
-    public static class UnbindAllEvents extends AnnotatedNode {
-        @ExecInputPort
-        public ExecutionFlow trigger;
-        @ExecOutputPort
-        public ExecutionFlow next;
-        @InputPort
-        public ESTarget target;
-        @InputPort
-        public Entity entity;
-
-        @Override
-        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
-            ctx.addInputPort(EVENT_PIN, EsScriptTypeHandles.EVENT)
-                    .withDisplayName(Component.translatable("es.node.option.event"))
-                    .build();
-        }
-
-        @Override
-        public void execute(ExecContext ctx) {
-            Object id = ctx.getInputRaw(EVENT_PIN);
-            ESEvent<?, ?> event = ESEvents.byId(id == null ? "" : id.toString());
-            if (event == null) {
-                WarnOnce.warn("event-node-none:Unbind All Events:" + id,
-                        "Unbind All Events names no registered event ('{}')", id);
-            }
-            LatentHost host = hostOf(ctx, "Unbind All Events");
-            if (event != null && host != null) {
-                for (Object source : sourcesOf(ctx, event, "Unbind All Events")) {
-                    host.boundEvents().unbindAll(event, source);
-                }
-            }
-            ctx.flow("next");
-        }
-    }
+    // Unbind Event and Unbind All Events are the graph's bindings' own: BoundEvents' script functions (doc 47)
 }

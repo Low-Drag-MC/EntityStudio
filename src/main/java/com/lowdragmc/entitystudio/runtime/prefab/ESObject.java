@@ -5,6 +5,12 @@ import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntities;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabBaker;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabLink;
 import net.minecraft.nbt.CompoundTag;
@@ -502,6 +508,38 @@ public class ESObject implements ESTarget {
     @ScriptCallable(name = "getMountId", pure = true)
     public String mountId() {
         return tree == null || tree.entity() == null ? "" : tree.entity().mountIdOf(tree);
+    }
+
+    /**
+     * Takes the prefab this object is in out of the world — Unreal's {@code DestroyActor}: its body with it, when it
+     * is a body's own ({@link StudioEntities}); the mount it is worn as, when some other entity wears it; the tree,
+     * when it stands by itself.
+     *
+     * <p>⚠️ A body and a mount are the server's to take away, as a replicated actor is its authority's: on a client
+     * this says so and does nothing.
+     */
+    @ScriptCallable(keywords = "destroy actor")
+    public void destroyPrefab() {
+        PrefabInstance owner = tree;
+        if (owner == null) {
+            return;
+        }
+        Entity host = owner.host();
+        if (owner.isPlaced()) {
+            LocalPrefabs.destroy(owner);
+        } else if (host != null && host.level().isClientSide()) {
+            WarnOnce.warn("destroy-prefab-client:" + owner.prefabRef(),
+                    "[es] Destroy Prefab ran on a client for {}, which is the server's to take away — gate it on "
+                            + "Has Authority", owner.prefabRef());
+        } else if (host instanceof StudioEntity body && ESEntityRuntime.instance(body, ESMount.BODY) == owner) {
+            body.discard();
+        } else if (host != null) {
+            ESEntityRuntime runtime = ESEntityRuntime.of(host);
+            String worn = runtime == null ? "" : runtime.mountIdOf(owner);
+            if (!worn.isEmpty()) {
+                IESEntity.of(host).removeESMount(worn);
+            }
+        }
     }
 
     /**

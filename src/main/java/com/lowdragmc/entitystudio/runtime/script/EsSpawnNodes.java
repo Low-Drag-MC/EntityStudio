@@ -39,9 +39,10 @@ import java.util.Set;
 import java.util.function.Consumer;
 
 /**
- * <b>Putting a prefab into the world, and taking it away</b> — Unreal's {@code Spawn Actor from Class} and
- * {@code Destroy Actor}: on the server on a body of its own ({@link StudioEntities}), which the players near it
- * are told about; on a client, in that client's level by itself ({@link LocalPrefabs}).
+ * <b>Putting a prefab into the world</b> — Unreal's {@code Spawn Actor from Class}: on the server on a body of its
+ * own ({@link StudioEntities}), which the players near it are told about; on a client, in that client's level by
+ * itself ({@link LocalPrefabs}). A node, since its pins are the picked class's spawn parameters; taking it away again
+ * is {@code ESObject}'s Destroy Prefab.
  */
 public final class EsSpawnNodes {
 
@@ -253,44 +254,5 @@ public final class EsSpawnNodes {
         }
     }
 
-    /**
-     * <b>Destroy Prefab</b> — Unreal's {@code Destroy Actor}: the prefab the target is in is taken out of the world —
-     * its body with it, when it is a body's own ({@link StudioEntities}); the mount it is worn as, when some other
-     * entity wears it ({@link MountPrefab}); the tree, when it stands by itself. Unwired, the script's own.
-     *
-     * <p>⚠️ A body and a mount are the server's to take away, as a replicated actor is its authority's: on a client
-     * this says so and does nothing.
-     */
-    @NodeAttribute(name = "es_destroy_prefab", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class DestroyPrefab extends AnnotatedNode {
-        @ExecInputPort
-        public ExecutionFlow trigger;
-        @ExecOutputPort
-        public ExecutionFlow next;
-        @InputPort
-        public ESTarget target;
-
-        @Override
-        public void execute(ExecContext ctx) {
-            ESObject object = ScriptTargets.of(ctx, EsScriptEnv.contextOf(ctx), "Destroy Prefab");
-            PrefabInstance tree = object == null ? null : object.tree();
-            Entity host = tree == null ? null : tree.host();
-            if (tree != null && tree.isPlaced()) {
-                LocalPrefabs.destroy(tree);
-            } else if (host != null && host.level().isClientSide()) {
-                WarnOnce.warn("destroy-prefab-client:" + tree.prefabRef(),
-                        "[es] Destroy Prefab ran on a client for {}, which is the server's to take away — gate it on "
-                                + "Has Authority", tree.prefabRef());
-            } else if (host instanceof StudioEntity body && ESEntityRuntime.instance(body, ESMount.BODY) == tree) {
-                body.discard();
-            } else if (host != null) {
-                ESEntityRuntime runtime = ESEntityRuntime.of(host);
-                String worn = runtime == null ? "" : runtime.mountIdOf(tree);
-                if (!worn.isEmpty()) {
-                    IESEntity.of(host).removeESMount(worn);
-                }
-            }
-            ctx.flow("next");
-        }
-    }
+    // Destroy Prefab — Unreal's Destroy Actor — is the object's own: ESObject's script function (doc 47)
 }

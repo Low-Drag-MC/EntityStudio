@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
 import com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EventParams;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode;
 import com.lowdragmc.kilagraph.graph.core.PortIds;
@@ -90,6 +91,7 @@ public final class EventBindingGameTest {
      *                On Fired → multiFired += 1 → Unbind Event(Binding ← its own)
      * End Play   → Bind Event(On Tag Changed, tag = test.late)
      * Event(On Tag Changed, tag ← wanted) → entryTag = tag
+     * stopAll    → unboundAll = Unbind All Events(On Tag Changed)
      * </pre>
      */
     static CompoundTag script() {
@@ -164,6 +166,16 @@ public final class EventBindingGameTest {
         model.createWire(GraphAuthoring.port(entry, EsDelegateNodes.filterPin("tag"), true), read.getOutputPort());
         NodeModel entryTag = setFrom(model, "entryTag", entry, "tag", 300, 1000);
         wire(model, entry, "next", entryTag, "trigger");
+
+        // every binding to the event on this script's object, whichever node made it
+        NodeModel stopAll = addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 1800));
+        setOption(stopAll, "name", "stopAll");
+        NodeModel unbindAll = GraphAuthoring.addFunction(model, BoundEvents.class, "unbindAllEvents",
+                new Vector2f(300, 1800));
+        setInputConstant(unbindAll, "event", AbilitySystemComponent.ON_TAG_CHANGED.id());
+        wire(model, stopAll, "next", unbindAll, "trigger");
+        wire(model, unbindAll, "next", setFrom(model, "unboundAll", unbindAll, MemberNodes.RESULT, 600, 1800),
+                "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
@@ -265,6 +277,29 @@ public final class EventBindingGameTest {
         assertTrue(helper, "stop is declared", f.script.callCustomScriptEvent("stop", Map.of()));
         f.system.addLooseTag(BOUND);
         assertEq(helper, "after Unbind Event nothing runs it", 1f, floatOf(runner.variable("fired")));
+        f.pig.discard();
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>Unbind All Events lets go of every binding this graph made to the event</b> — Unreal's
+     * {@code Unbind all Events from}, the graph's bindings' own function: the one an arm made and the one Begin Play
+     * made, on the script's own object when nothing is wired, and after it neither runs.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void unbindAllEventsLetsGoOfEveryBindingToTheEvent(GameTestHelper helper) {
+        Fixture f = fixture(helper);
+        EsScriptRunner runner = f.runner();
+        f.script.callCustomScriptEvent("arm", "first");
+        assertEq(helper, "Bind Event bound", true, runner.variable("bound"));
+        assertTrue(helper, "stopAll is declared", f.script.callCustomScriptEvent("stopAll", Map.of()));
+        assertEq(helper, "both bindings to On Tag Changed ended — the arm's and Begin Play's", 2,
+                runner.variable("unboundAll"));
+        f.system.addLooseTag(BOUND);
+        f.system.addLooseTag(ONCE);
+        assertEq(helper, "neither On Fired runs", 0f, floatOf(runner.variable("fired")));
+        assertTrue(helper, "not the Begin Play one either", runner.variable("onceTag") == null);
         f.pig.discard();
         helper.succeed();
     }
