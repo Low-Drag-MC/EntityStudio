@@ -20,6 +20,7 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.EntryEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SlotEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.importer.ImportSettings;
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
@@ -305,7 +306,12 @@ public final class WitheredExample {
      * plays on the ground loses its height, as in Unreal, which for these clips is the dodges' side
      * steps ending 0.2 lower or higher than they began.
      *
-     * <p>⚠️ Only that one setting is touched, and the uuid is carried across — it keys the cache,
+     * <p>⭐ <b>And its helper joint baked</b> ({@code ImportSettings.bakeHelperJoints}): the rig is the
+     * Wither Queen's, whose {@code Bone001_All} carries no skin and faces anywhere up to 158° apart
+     * from one clip's first frame to another's, its children making up for it — so every blend between
+     * two clips swung what hangs off it through the air. See {@code AresWitherQueenExample.importSettings}.
+     *
+     * <p>⚠️ Only those two settings are touched, and the uuid is carried across — it keys the cache,
      * and every reference into this import goes through it (SkirtExample corrects its source the
      * same way). The author's own answers, the height it is fitted to and which way it faces, stay
      * theirs.
@@ -319,11 +325,11 @@ public final class WitheredExample {
             if (found == null) {
                 continue;
             }
-            if (found.settings().extractVerticalRootMotion()) {
+            ImportSettings wanted = found.settings().withVerticalRootMotion(true).withHelperJointsBaked(true);
+            if (found.settings().equals(wanted)) {
                 return found;
             }
-            SourceModel lifted = new SourceModel(found.fileName(), found.uuid(),
-                    found.settings().withVerticalRootMotion(true));
+            SourceModel lifted = new SourceModel(found.fileName(), found.uuid(), wanted);
             SourceCache.ensureParsed(lifted);
             CharacterExample.writeAsset(SourceModelResource.INSTANCE, entry.getValue(), lifted);
             return lifted;
