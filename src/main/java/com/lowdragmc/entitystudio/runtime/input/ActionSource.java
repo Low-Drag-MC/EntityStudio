@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.input;
 
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 
 /**
  * How a component asks what an input action is worth, without knowing where the answer comes from.
@@ -32,6 +33,21 @@ public interface ActionSource {
      * genuinely knows the answer is the one that would have been quietly wrong.
      */
     ViewPerspective perspective();
+
+    /**
+     * Which perspective the person at this machine is looking through — first person, over the shoulder, facing the
+     * body, or none where there is no camera: a server, a fixture. For the one handler with two behaviours — "left
+     * click: a light attack in third person, and nothing of ours in first"; wire it into Switch on View Perspective.
+     * Inside an input handler it is the perspective the action fired in. To gate a whole binding on the perspective,
+     * filter its input context instead: no node needed.
+     *
+     * <p>⚠️ This machine's camera, as there is one keyboard: never branch on it to decide anything a server also has
+     * to agree with.
+     */
+    @ScriptCallable(name = "getViewPerspective", pure = true, category = "es_input")
+    static ViewPerspective viewPerspective() {
+        return Holder.get().perspective();
+    }
 
     /**
      * A shared instance that is not doing anything.

@@ -2,7 +2,10 @@ package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.input.MappingContexts;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventCall;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
@@ -253,6 +256,49 @@ public final class ScriptContext {
     public boolean isLocallyControlled() {
         Entity host = hostEntity();
         return host != null && ESEntityRuntime.isLocallyControlled(host);
+    }
+
+    // ---- the local player's keys ----
+
+    /**
+     * Adds an input context to the player's for a while — Unreal's {@code AddMappingContext}: its keys mean what it
+     * says above every context of lower priority, until Remove Mapping Context takes it away. An ability that aims
+     * adds one in which the mouse buttons confirm and cancel.
+     *
+     * <p>⚠️ On the machine whose player steers this body and nowhere else — on a server, or another player's copy, it
+     * does nothing, as Unreal's local player subsystem is only there. Counted: a context added twice is removed twice;
+     * leaving the world takes every one away.
+     *
+     * @param mappingContext the input context
+     * @param ignoreAllPressedKeysUntilRelease a key already down as the context takes effect means nothing to an
+     *                                         on/off action it binds until it has been let go. Unreal's
+     *                                         {@code bIgnoreAllPressedKeysUntilRelease}, on by default there too
+     */
+    @ScriptCallable(category = "es_input", keywords = "enhanced input")
+    public void addMappingContext(@ScriptPin(kind = "asset:" + ESAssetKinds.INPUT_CONTEXT_ID) String mappingContext,
+                                  @ScriptPin(defaultValue = "true") boolean ignoreAllPressedKeysUntilRelease) {
+        if (isClient() && isLocallyControlled()) {
+            MappingContexts.add(mappingContext, ignoreAllPressedKeysUntilRelease);
+        }
+    }
+
+    /**
+     * Unreal's {@code RemoveMappingContext}: one of the times the context was added, taken back — for the player
+     * steering this body, on their machine. Removing one never added does nothing.
+     *
+     * @param mappingContext the input context
+     * @param ignoreAllPressedKeysUntilRelease a key already down as the context goes means nothing to what it binds
+     *                                         underneath until it has been let go: the click that put an aim down is
+     *                                         not also a swing. Unreal's {@code bIgnoreAllPressedKeysUntilRelease},
+     *                                         on by default there too
+     */
+    @ScriptCallable(category = "es_input", keywords = "enhanced input")
+    public void removeMappingContext(@ScriptPin(kind = "asset:" + ESAssetKinds.INPUT_CONTEXT_ID)
+                                     String mappingContext,
+                                     @ScriptPin(defaultValue = "true") boolean ignoreAllPressedKeysUntilRelease) {
+        if (isClient() && isLocallyControlled()) {
+            MappingContexts.remove(mappingContext, ignoreAllPressedKeysUntilRelease);
+        }
     }
 
     // ---- the run itself ----

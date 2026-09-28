@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
@@ -19,7 +21,11 @@ import java.util.function.Supplier;
  *
  * <p>A binding is one node listening to one event on one source: a firing runs that node again, at its
  * {@code On Fired} pin.
+ *
+ * <p>From a script (doc 47) these are the run's own — the graph's bindings, which its host holds — with no target pin
+ * ({@code BuiltInMemberTargets}).
  */
+@ScriptClass(category = "es_event")
 public final class BoundEvents {
 
     /**
@@ -87,16 +93,24 @@ public final class BoundEvents {
         return false;
     }
 
-    /** Unreal's {@code Unbind Event}: what one {@code Bind Event} run bound, off again. */
-    public int unbind(Handle handle) {
-        if (handle == null || !handle.isSet()) {
+    /**
+     * What one Bind Event bound, off again, by the Binding it handed back — Unreal's {@code Unbind Event from}, which
+     * names the event and the dispatcher where this takes the handle, as Clear Timer by Handle does. Nothing for a
+     * binding already let go.
+     *
+     * @param binding what Bind Event handed back
+     * @return how many listenings ended
+     */
+    @ScriptCallable(name = "unbindEvent")
+    public int unbind(Handle binding) {
+        if (binding == null || !binding.isSet()) {
             return 0;
         }
         int removed = 0;
-        for (Object source : handle.sources()) {
+        for (Object source : binding.sources()) {
             for (int i = bindings.size() - 1; i >= 0; i--) {
-                Binding binding = bindings.get(i);
-                if (binding.event() == handle.event() && binding.source() == source && binding.owner() == handle.owner()) {
+                Binding bound = bindings.get(i);
+                if (bound.event() == binding.event() && bound.source() == source && bound.owner() == binding.owner()) {
                     bindings.remove(i).subscription().close();
                     removed++;
                 }

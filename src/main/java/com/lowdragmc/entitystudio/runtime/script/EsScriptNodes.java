@@ -363,69 +363,8 @@ public final class EsScriptNodes {
         }
     }
 
-    /** Whether a component is switched on — the reading half of {@code Set ESComponent Enabled}. */
-    @NodeAttribute(name = "es_is_component_enabled", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class IsComponentEnabled extends AnnotatedNode {
-
-        @InputPort
-        public ESComponent component;
-        @OutputPort
-        public boolean enabled;
-
-        @Override
-        public void evaluate(EvalContext ctx) {
-            ESComponent component = ctx.getInput("component", ESComponent.class, null);
-            ctx.setOutput("enabled", component != null && component.isEnabled());
-        }
-    }
-
-    /** The object a component sits on — back from a component to an {@code ESObject} pin. */
-    @NodeAttribute(name = "es_get_component_owner", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class GetComponentOwner extends AnnotatedNode {
-
-        @InputPort
-        public ESComponent component;
-        @OutputPort
-        public ESObject object;
-
-        @Override
-        public void evaluate(EvalContext ctx) {
-            ESComponent component = ctx.getInput("component", ESComponent.class, null);
-            ctx.setOutput("object", component == null ? null : component.owner());
-        }
-    }
-
-    /**
-     * Unity's {@code Behaviour.enabled} from a graph: switches a component on or off — the same
-     * switch as the one on its bar in the Inspector. Off, a component stops ticking, a script stops
-     * hearing input, rpc and montage events, a renderer stops drawing. The first consumer of an
-     * {@code ESComponent} pin, which is what {@code Get ESComponent} is for.
-     */
-    @NodeAttribute(name = "es_set_component_enabled", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class SetComponentEnabled extends AnnotatedNode {
-
-        @ExecInputPort
-        public ExecutionFlow trigger;
-        @ExecOutputPort
-        public ExecutionFlow next;
-        @InputPort
-        public ESComponent component;
-        @InputPort
-        public boolean enabled = true;
-        /** False when no component arrived. */
-        @OutputPort
-        public boolean ok;
-
-        @Override
-        public void execute(ExecContext ctx) {
-            ESComponent component = ctx.getInput("component", ESComponent.class, null);
-            if (component != null) {
-                component.setEnabled(ctx.getInput("enabled", Boolean.class, true));
-            }
-            ctx.setOutput("ok", component != null);
-            ctx.flow("next");
-        }
-    }
+    // Is Component Enabled / Get Component Owner / Set Component Enabled are what every component has: ESComponent's
+    // script functions (doc 47), called on a component wired in
 
     // ---- another script's exposed variables (doc 24 §12.3): Unreal's Target.Var ----
 

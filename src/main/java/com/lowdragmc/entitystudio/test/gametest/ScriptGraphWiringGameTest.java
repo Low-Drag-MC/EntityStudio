@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
@@ -151,10 +152,11 @@ public final class ScriptGraphWiringGameTest {
                 GraphAuthoring.port(object, "object", false), "Get Object into Get Component's target");
         assertRefuses(helper, model, target, GraphAuthoring.port(host, MemberNodes.RESULT, false),
                 "an entity into a target pin");
-        // and the other direction still refuses: a target is not narrow enough to BE a component
+        // and the other direction still refuses: a target is not narrow enough to BE a component — not even on a
+        // member node, whose component pins take an object for the kind they name, since ESComponent names none
         assertRefuses(helper, model, GraphAuthoring.port(
-                        GraphAuthoring.addNode(model, EsScriptNodes.IsComponentEnabled.class, new Vector2f(300, 240)),
-                        "component", true),
+                        GraphAuthoring.addFunction(model, ESComponent.class, "isComponentEnabled", new Vector2f(300, 240)),
+                        ScriptTargets.PORT, true),
                 ownerOut, "an object into an ESComponent pin");
         GraphAuthoring.wire(model, owner, MemberNodes.RESULT, play, ScriptTargets.PORT);
         helper.succeed();

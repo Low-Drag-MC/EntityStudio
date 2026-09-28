@@ -433,29 +433,7 @@ public final class EsDelegateNodes {
         }
     }
 
-    /**
-     * <b>Unbind Event</b> — what one {@code Bind Event} run bound, off again, by the {@code Binding} it handed
-     * back: Unreal's {@code Unbind Event from}, which names the event and the dispatcher where this takes the
-     * handle, as {@code Clear Timer by Handle} does. Nothing for a binding already let go.
-     */
-    @NodeAttribute(name = "es_unbind_event", group = GROUP, graphTypes = {EsScriptGraph.class, EsAbilityGraph.class})
-    public static class UnbindEvent extends AnnotatedNode {
-        @ExecInputPort
-        public ExecutionFlow trigger;
-        @ExecOutputPort
-        public ExecutionFlow next;
-        @InputPort
-        public BoundEvents.Handle binding;
-
-        @Override
-        public void execute(ExecContext ctx) {
-            LatentHost host = hostOf(ctx, "Unbind Event");
-            if (host != null) {
-                host.boundEvents().unbind(ctx.getInput(BINDING_PIN, BoundEvents.Handle.class, null));
-            }
-            ctx.flow("next");
-        }
-    }
+    // Unbind Event is the graph's bindings' own: BoundEvents' script function (doc 47)
 
     /**
      * <b>Unbind All Events</b> — Unreal's {@code Unbind all Events from}: every event this graph bound to the event on

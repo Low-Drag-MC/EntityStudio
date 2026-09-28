@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.event.ESEventBinding;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.script.BoundEvents;
 import com.lowdragmc.entitystudio.runtime.script.EsDelegateNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
@@ -114,7 +115,7 @@ public final class EventBindingGameTest {
 
         NodeModel stop = addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 400));
         setOption(stop, "name", "stop");
-        NodeModel unbind = addNode(model, EsDelegateNodes.UnbindEvent.class, new Vector2f(300, 400));
+        NodeModel unbind = GraphAuthoring.addFunction(model, BoundEvents.class, "unbindEvent", new Vector2f(300, 400));
         wire(model, stop, "next", unbind, "trigger");
         wire(model, bind, EsDelegateNodes.BINDING_PIN, unbind, EsDelegateNodes.BINDING_PIN);
 
@@ -123,7 +124,8 @@ public final class EventBindingGameTest {
         wire(model, begin, "next", once, "trigger");
         NodeModel onceTag = setFrom(model, "onceTag", once, "tag", 600, 700);
         wire(model, once, EsDelegateNodes.ON_FIRED, onceTag, "trigger");
-        NodeModel unbindSelf = addNode(model, EsDelegateNodes.UnbindEvent.class, new Vector2f(800, 700));
+        NodeModel unbindSelf = GraphAuthoring.addFunction(model, BoundEvents.class, "unbindEvent",
+                new Vector2f(800, 700));
         wire(model, onceTag, "next", unbindSelf, "trigger");
         wire(model, once, EsDelegateNodes.BINDING_PIN, unbindSelf, EsDelegateNodes.BINDING_PIN);
 
@@ -146,7 +148,7 @@ public final class EventBindingGameTest {
         model.createWire(GraphAuthoring.port(multi, "target", true), readWho.getOutputPort());
         NodeModel multiCount = increment(model, "multiFired", 600, 1350);
         wire(model, multi, EsDelegateNodes.ON_FIRED, multiCount, "trigger");
-        NodeModel letGo = addNode(model, EsDelegateNodes.UnbindEvent.class, new Vector2f(900, 1350));
+        NodeModel letGo = GraphAuthoring.addFunction(model, BoundEvents.class, "unbindEvent", new Vector2f(900, 1350));
         wire(model, multiCount, "next", letGo, "trigger");
         wire(model, multi, EsDelegateNodes.BINDING_PIN, letGo, EsDelegateNodes.BINDING_PIN);
 

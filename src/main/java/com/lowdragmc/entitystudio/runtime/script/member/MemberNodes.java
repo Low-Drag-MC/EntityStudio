@@ -372,7 +372,7 @@ public final class MemberNodes {
         }
         IInputPortBuilder<?> port = ctx.addInputPort(ScriptTargets.PORT, type)
                 .withDisplayName(Component.translatable("es.node.member.target"));
-        if (MemberTargets.ruleFor(owner).ownWhenUnwired()) {
+        if (MemberTargets.ruleFor(owner).ownWhenUnwired(owner)) {
             port.withConfigurable(EsScriptTypeHandles.OWN_TARGET);
         } else {
             port.withoutConfigurator();

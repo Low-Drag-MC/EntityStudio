@@ -87,15 +87,18 @@ public final class MemberTargets {
             return false;
         }
 
-        /** Whether an unwired pin means the script's own, which its label then says. A plain value has no "own". */
-        default boolean ownWhenUnwired() {
+        /**
+         * Whether an unwired pin means the script's own, which its label then says, for a member of {@code owner}. A
+         * plain value has no "own"; nor has the bare {@code ESComponent}, which names no kind to look for.
+         */
+        default boolean ownWhenUnwired(Class<?> owner) {
             return true;
         }
 
         /** What the pin means, for the node's description. */
         default Component describe(Class<?> owner, boolean each) {
-            return Component.translatable(ownWhenUnwired() ? "es.node.member.target.own" : "es.node.member.target.plain",
-                    owner.getSimpleName());
+            return Component.translatable(ownWhenUnwired(owner) ? "es.node.member.target.own"
+                    : "es.node.member.target.plain", owner.getSimpleName());
         }
 
         /**
@@ -294,7 +297,7 @@ public final class MemberTargets {
             if (owner.isInstance(wired)) {
                 return wired;
             }
-            ESObject at = searchedFrom(wired, context);
+            ESObject at = anyKind(owner) ? null : searchedFrom(wired, context);
             return at == null ? null : cache.componentBelow(at, owner);
         }
 
@@ -304,8 +307,22 @@ public final class MemberTargets {
             if (owner.isInstance(wired)) {
                 return cache.one(wired);
             }
-            ESObject at = searchedFrom(wired, context);
+            ESObject at = anyKind(owner) ? null : searchedFrom(wired, context);
             return at == null ? NONE : cache.componentsBelow(at, owner);
+        }
+
+        /**
+         * A member of every component — declared on {@code ESComponent} itself: there is no one kind to look for below
+         * an object, so the component has to be wired in, as Unreal's component functions want their target; unwired
+         * is nothing, and the pin takes a component only ({@link #acceptsTreeReference}).
+         */
+        private static boolean anyKind(Class<?> owner) {
+            return owner == ESComponent.class;
+        }
+
+        @Override
+        public boolean ownWhenUnwired(Class<?> owner) {
+            return !anyKind(owner);
         }
 
         /** Unwired, the script's owner; wired, the object a reference names. */
@@ -320,11 +337,13 @@ public final class MemberTargets {
         /** The hand-written nodes' sentences ({@code ScriptTargets}): a removed component, or none of the kind below. */
         @Override
         public void warnNone(@Nullable Object wired, ScriptContext context, Class<?> owner, String what) {
-            ESObject at = searchedFrom(wired, context);
+            ESObject at = anyKind(owner) ? null : searchedFrom(wired, context);
             if (at != null) {
                 ScriptTargets.warnNoComponent(what, owner, at);
-            } else if (wired instanceof ESTarget) {
+            } else if (wired instanceof ESTarget && !anyKind(owner)) {
                 ScriptTargets.warnOrphan(what, context);
+            } else {
+                Rule.super.warnNone(wired, context, owner, what);
             }
         }
 
@@ -335,6 +354,9 @@ public final class MemberTargets {
 
         @Override
         public Component describe(Class<?> owner, boolean each) {
+            if (anyKind(owner)) {
+                return Component.translatable("es.node.member.target.plain", owner.getSimpleName());
+            }
             return Component.translatable(each ? "es.node.member.target.each" : "es.node.member.target.component",
                     owner.getSimpleName());
         }
@@ -407,7 +429,7 @@ public final class MemberTargets {
         }
 
         @Override
-        public boolean ownWhenUnwired() {
+        public boolean ownWhenUnwired(Class<?> owner) {
             return false;
         }
     }

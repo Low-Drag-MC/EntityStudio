@@ -359,10 +359,9 @@ public final class EsInputNodes {
     /**
      * The perspective pin, on whichever node asked for it.
      *
-     * <p>⚠️ One place, because two would be two answers: the event node, the
-     * {@link GetViewPerspective} reader and {@link SwitchOnViewPerspective}'s unwired case all publish
-     * the same measurement, so a graph that reads one and branches on another cannot disagree with
-     * itself.
+     * <p>⚠️ One place, because two would be two answers: the event node and {@link SwitchOnViewPerspective}'s
+     * unwired case publish the measurement {@code Get View Perspective} ({@link ActionSource#viewPerspective}) reads,
+     * so a graph that reads one and branches on another cannot disagree with itself.
      */
     private static void publishPerspective(BiConsumer<String, Object> sink) {
         sink.accept("perspective", ActionSource.Holder.get().perspective());
@@ -548,43 +547,8 @@ public final class EsInputNodes {
         }
     }
 
-    /**
-     * <b>Which perspective the player is looking through.</b>
-     *
-     * <p>The graph half of {@link InputContextDef#perspective}: an author who wants "this ability only
-     * from behind the shoulder" says so on the <i>context</i> and needs no node at all, and this is for
-     * the case that is genuinely one handler with two behaviours — "left click: a light attack in third
-     * person, and nothing of ours in first".
-     *
-     * <p><b>One pin carrying the perspective</b>, which {@link SwitchOnViewPerspective} branches on —
-     * Unreal's enum pin plus Switch on Enum, which is the pair this is. It was three booleans for one
-     * round; one value cannot disagree with itself, and "what is it" and "is it this" are different
-     * questions that a switch answers both of.
-     *
-     * <p><b>Read inside an input handler it is the perspective the action fired in</b>, because the
-     * handler runs on the frame the action fired and this is that frame's camera. There is no second
-     * clock involved and therefore no window in which the two could disagree.
-     *
-     * <p>⚠️ <b>This machine's camera.</b> There is one camera, exactly as there is one keyboard
-     * ({@link ActionSource}), so every answer is false on a server and on a dedicated-server script —
-     * which is the honest answer there, and the reason a graph should not branch on it to decide
-     * anything the server also has to agree with.
-     */
-    @NodeAttribute(name = "es_view_perspective", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class GetViewPerspective extends AnnotatedNode {
-
-        @OutputPort
-        public ViewPerspective perspective;
-
-        @Override
-        public void evaluate(EvalContext ctx) {
-            // ⚠️ Straight from the machine's answerer rather than through a host: the perspective is
-            // not a property of a body, and a target pin here would promise a per-object answer that
-            // cannot exist. It is also why this reads correctly from a Tick handler, where the input
-            // host of a frame is not installed at all.
-            publishPerspective(ctx::setOutput);
-        }
-    }
+    // Get View Perspective is the machine's: ActionSource's script function (doc 47) — no target pin, since the
+    // perspective is not a property of a body, and so it reads correctly from a Tick handler too
 
     /**
      * <b>One exec output per perspective</b> — Unreal's {@code Switch on Enum}, and the thing an author

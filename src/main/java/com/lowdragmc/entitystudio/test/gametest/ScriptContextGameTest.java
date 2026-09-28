@@ -20,6 +20,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
@@ -1613,12 +1614,15 @@ public final class ScriptContextGameTest {
         NodeModel scripts = GraphAuthoring.addNode(model, EsScriptNodes.GetComponents.class, new Vector2f(300, 850));
         GraphAuthoring.setInputConstant(scripts, EsScriptNodes.TYPE_PIN, ScriptComponent.TYPE);
         GraphAuthoring.wire(model, brain, "object", scripts, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
-        NodeModel firstEnabled = GraphAuthoring.addNode(model, EsScriptNodes.IsComponentEnabled.class, new Vector2f(600, 750));
-        GraphAuthoring.wire(model, first, "component", firstEnabled, "component");
-        NodeModel secondEnabled = GraphAuthoring.addNode(model, EsScriptNodes.IsComponentEnabled.class, new Vector2f(600, 550));
-        GraphAuthoring.wire(model, second, "component", secondEnabled, "component");
-        NodeModel ownerOfSecond = GraphAuthoring.addNode(model, EsScriptNodes.GetComponentOwner.class, new Vector2f(600, 600));
-        GraphAuthoring.wire(model, second, "component", ownerOfSecond, "component");
+        NodeModel firstEnabled = GraphAuthoring.addFunction(model, ESComponent.class, "isComponentEnabled",
+                new Vector2f(600, 750));
+        GraphAuthoring.wire(model, first, "component", firstEnabled, ScriptTargets.PORT);
+        NodeModel secondEnabled = GraphAuthoring.addFunction(model, ESComponent.class, "isComponentEnabled",
+                new Vector2f(600, 550));
+        GraphAuthoring.wire(model, second, "component", secondEnabled, ScriptTargets.PORT);
+        NodeModel ownerOfSecond = GraphAuthoring.addFunction(model, ESComponent.class, "getComponentOwner",
+                new Vector2f(600, 600));
+        GraphAuthoring.wire(model, second, "component", ownerOfSecond, ScriptTargets.PORT);
 
         NodeModel chain = setFrom(model, "pathOk", path, "ok", 300, 0);
         GraphAuthoring.wire(model, tick, "next", chain, "trigger");
@@ -1634,9 +1638,9 @@ public final class ScriptContextGameTest {
                 setFrom(model, "secondScript", second, "component", 1100, 0),
                 setFrom(model, "scriptCount", scripts, "count", 1300, 0),
                 setFrom(model, "thirdOk", third, "ok", 1500, 0),
-                setFrom(model, "firstEnabled", firstEnabled, "enabled", 1700, 0),
-                setFrom(model, "secondEnabled", secondEnabled, "enabled", 1900, 0),
-                setFrom(model, "ownerOfSecond", ownerOfSecond, "object", 2100, 0),
+                setFrom(model, "firstEnabled", firstEnabled, MemberNodes.RESULT, 1700, 0),
+                setFrom(model, "secondEnabled", secondEnabled, MemberNodes.RESULT, 1900, 0),
+                setFrom(model, "ownerOfSecond", ownerOfSecond, MemberNodes.RESULT, 2100, 0),
         };
         for (NodeModel step : steps) {
             GraphAuthoring.wire(model, chain, "next", step, "trigger");
@@ -1713,9 +1717,10 @@ public final class ScriptContextGameTest {
         NodeModel getScript = GraphAuthoring.addNode(model, EsScriptNodes.GetComponent.class, new Vector2f(1500, 350));
         GraphAuthoring.setInputConstant(getScript, EsScriptNodes.TYPE_PIN, ScriptComponent.TYPE);
         GraphAuthoring.wire(model, brain, "object", getScript, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
-        NodeModel off = GraphAuthoring.addNode(model, EsScriptNodes.SetComponentEnabled.class, new Vector2f(1800, 0));
+        NodeModel off = GraphAuthoring.addFunction(model, ESComponent.class, "setComponentEnabled",
+                new Vector2f(1800, 0));
         GraphAuthoring.setInputConstant(off, "enabled", false);
-        GraphAuthoring.wire(model, getScript, "component", off, "component");
+        GraphAuthoring.wire(model, getScript, "component", off, ScriptTargets.PORT);
         GraphAuthoring.wire(model, branch, "trueExec", off, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }

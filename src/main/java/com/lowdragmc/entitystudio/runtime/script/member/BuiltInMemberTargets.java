@@ -8,7 +8,9 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.script.BoundEvents;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
+import com.lowdragmc.entitystudio.runtime.script.LatentHost;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import net.minecraft.network.chat.Component;
@@ -28,6 +30,11 @@ public final class BuiltInMemberTargets {
         // the run's own queries — which copy, which object, which world — are asked of the run itself, Unreal's
         // hidden WorldContext; with no run behind a pull, of the standalone context, as the nodes answered before
         MemberTargets.register(ScriptContext.class, MemberTargets.fromRun(context -> context, true));
+        // what a graph bound is its host's — the script component's, or an ability activation's — as the run's own
+        MemberTargets.register(BoundEvents.class, MemberTargets.fromRun(context -> {
+            LatentHost host = context.latent();
+            return host == null ? null : host.boundEvents();
+        }, false));
         // a tree's timers are the tree the script runs on — there is no other one to aim at, as Unreal's timer
         // functions take a hidden WorldContext; off a tree (the editor drawing pins) there are none, silently
         MemberTargets.register(ESTimers.class, MemberTargets.fromRun(context -> {

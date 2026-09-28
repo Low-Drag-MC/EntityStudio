@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.core.state.ESStateShadow;
@@ -37,7 +39,11 @@ import java.util.UUID;
  * and the test side cannot fix it either: NeoForge's {@code FeatureFlags} needs FML's mod list.
  * Default such a field to <b>null</b> and resolve it where it is used — LDLib2 persists and restores
  * a null field as one ({@code IDirectAccessor.readField}), so the saved shape is unaffected.
+ *
+ * <p><b>From a script</b> (doc 47) what every component has — its switch, its object — is called on a component
+ * wired in: there is no one kind of component to look for below an object ({@code MemberTargets}).
  */
+@ScriptClass(category = "es_script")
 public abstract class ESComponent implements IConfigurable, IPersistedSerializable, ESTarget {
 
     /** {@link #updates} bit: this class overrides {@link #updateTick}. */
@@ -202,7 +208,13 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
                 .getBytes(StandardCharsets.UTF_8));
     }
 
+    /**
+     * The object this component sits on — the way back from a component to an object pin.
+     *
+     * @return the object, or nothing for a component on none
+     */
     @Nullable
+    @ScriptCallable(name = "getComponentOwner", pure = true)
     public ESObject owner() {
         return owner;
     }
@@ -285,7 +297,11 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
 
     // ---- the switch ----
 
-    /** This component's own flag, ignoring whether its object is running. */
+    /**
+     * Whether this component is switched on — the reading half of Set Component Enabled, its own switch whatever its
+     * object's is.
+     */
+    @ScriptCallable(name = "isComponentEnabled", pure = true)
     public boolean isEnabled() {
         return enabled;
     }
@@ -328,7 +344,14 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
         return enabled && owner != null && owner.isActiveInTree();
     }
 
-    /** Turns this component on or off, delivering {@link #onEnable} or {@link #onDisable} now. */
+    /**
+     * Switches this component on or off — Unity's {@code Behaviour.enabled}, the switch on its bar in the Inspector.
+     * Off, a component stops ticking, a script stops hearing input, rpc and montage events, a renderer stops drawing.
+     *
+     * @param enabled on or off
+     * @implNote Delivering {@link #onEnable} or {@link #onDisable} now.
+     */
+    @ScriptCallable(name = "setComponentEnabled")
     public void setEnabled(boolean enabled) {
         if (this.enabled == enabled) {
             return;

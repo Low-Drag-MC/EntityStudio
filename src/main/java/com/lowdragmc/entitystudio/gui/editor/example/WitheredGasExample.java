@@ -33,7 +33,6 @@ import com.lowdragmc.entitystudio.runtime.ability.target.WorldReticleComponent;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask;
 import com.lowdragmc.entitystudio.runtime.asset.AbilityCodec;
 import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
-import com.lowdragmc.entitystudio.runtime.input.EsMappingContextNodes;
 import com.lowdragmc.entitystudio.runtime.input.InputBinding;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
@@ -57,6 +56,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsTargetDataNodes;
+import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.SpawnClassPins;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
@@ -476,9 +476,9 @@ public final class WitheredGasExample {
 
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
         // the two mouse buttons confirm and cancel for as long as the circle is up
-        NodeModel keysOn = addNode(model, EsMappingContextNodes.AddMappingContext.class, new Vector2f(260, 0));
+        NodeModel keysOn = addFunction(model, ScriptContext.class, "addMappingContext", new Vector2f(260, 0));
         wire(model, activate, "next", keysOn, "trigger");
-        setInputConstant(keysOn, EsMappingContextNodes.CONTEXT_PIN, targetingRef);
+        setInputConstant(keysOn, "mappingContext", targetingRef);
 
         NodeModel aimFrom = addNode(model, EsScriptNodes.GetObject.class, new Vector2f(260, 300));
         setInputConstant(aimFrom, "path", AIM_ORIGIN);
@@ -540,9 +540,9 @@ public final class WitheredGasExample {
         // ⚠️ The keys go back here and only here, however it ends — an ability cancelled from outside never reaches
         // the pins above, and the stack counts: a second remove would take away a count somebody else holds
         NodeModel ended = addNode(model, EsAbilityGraphNodes.OnEnd.class, new Vector2f(0, 900));
-        NodeModel keysBack = addNode(model, EsMappingContextNodes.RemoveMappingContext.class, new Vector2f(260, 900));
+        NodeModel keysBack = addFunction(model, ScriptContext.class, "removeMappingContext", new Vector2f(260, 900));
         wire(model, ended, "next", keysBack, "trigger");
-        setInputConstant(keysBack, EsMappingContextNodes.CONTEXT_PIN, targetingRef);
+        setInputConstant(keysBack, "mappingContext", targetingRef);
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
