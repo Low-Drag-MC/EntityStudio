@@ -13,12 +13,15 @@ import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -370,6 +373,96 @@ public final class EsDamage {
         }
         Entity from = source == null ? null : source.getEntity();
         return from == null || victim == null ? Vec3.ZERO : safeNormal(victim.position().subtract(from.position()));
+    }
+
+    // ---- where it came from, seen from the body it is arriving at ----
+
+    /**
+     * <b>Where the damage came from</b> — Minecraft's own {@code DamageSource.getSourcePosition}: the
+     * position it was given (an explosion's centre), else where the thing that did it is (the zombie,
+     * the arrow). Null for what comes from nowhere — a fall, starving, the void.
+     */
+    @Nullable
+    public static Vec3 sourcePosition(@Nullable DamageSource source) {
+        return source == null ? null : source.getSourcePosition();
+    }
+
+    /**
+     * <b>Where the damage came from, as an angle off the way {@code victim}'s body faces</b>, in
+     * degrees: 0 straight ahead, ±180 straight behind, positive to its right — the sign
+     * {@code Calculate Direction} gives a walk. Measured flat, as Minecraft's shield measures it.
+     *
+     * <p>⚠️ The <b>body</b>'s facing ({@code yBodyRot}, which a mover writes every tick), not the head's.
+     * Minecraft's shield asks where the head looks ({@code LivingEntity.isDamageSourceBlocked} reads
+     * {@code getYHeadRot}); a character whose camera looks one way while its body holds its guard
+     * another is guarded where the body is.
+     *
+     * @return NaN when the damage says nowhere it came from, or came from exactly where the victim stands
+     */
+    public static float angleFrom(@Nullable DamageSource source, @Nullable Entity victim) {
+        Vec3 from = sourcePosition(source);
+        if (from == null || victim == null) {
+            return Float.NaN;
+        }
+        double dx = from.x - victim.getX();
+        double dz = from.z - victim.getZ();
+        if (dx * dx + dz * dz < 1.0E-8) {
+            return Float.NaN;
+        }
+        float facing = victim instanceof LivingEntity living ? living.yBodyRot : victim.getYRot();
+        // Minecraft's yaw of a direction: 0 is +Z, and it grows turning right
+        float toward = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        return Mth.wrapDegrees(toward - facing);
+    }
+
+    /**
+     * <b>Whether nothing held up in front could stop it</b> — the two exceptions Minecraft's shield makes:
+     * a damage type tagged {@code minecraft:bypasses_shield} (magic, starving, the void, a falling anvil…)
+     * and an arrow that pierces.
+     */
+    public static boolean bypassesGuard(@Nullable DamageSource source) {
+        if (source == null) {
+            return true;
+        }
+        if (source.is(DamageTypeTags.BYPASSES_SHIELD)) {
+            return true;
+        }
+        return source.getDirectEntity() instanceof AbstractArrow arrow && arrow.getPierceLevel() > 0;
+    }
+
+    /**
+     * <b>Whether a guard held up in front of {@code victim} takes this</b> — Minecraft's shield rule
+     * ({@code LivingEntity.isDamageSourceBlocked}) without the shield: it came from somewhere, less than
+     * {@code halfAngle} off the way the body faces, and nothing about it gets past a guard. A raised
+     * shield is {@code 90}.
+     */
+    public static boolean isGuardable(@Nullable DamageSource source, @Nullable Entity victim, float halfAngle) {
+        float angle = angleFrom(source, victim);
+        return !Float.isNaN(angle) && Math.abs(angle) < halfAngle && !bypassesGuard(source);
+    }
+
+    /**
+     * <b>Minecraft's own knockback</b> — the push taking a hit gives ({@code LivingEntity.knockback}), away
+     * from {@code from} along the ground, with the body's knockback resistance and its ability system's
+     * dial on it as for any other. What a raised shield does to whoever struck it
+     * ({@code LivingEntity.blockedByShield}: {@code 0.5}); a hit's own is {@code 0.4}.
+     *
+     * <p>⚠️ And the client is told at once, as a hit's push is ({@code markHurt}): a push nobody sends
+     * reaches a player's own client only when something else moves them.
+     *
+     * @return whether anything was pushed: false for a body that is not living, a server that is not
+     *         this one, or a strength of nothing
+     */
+    public static boolean knockBack(@Nullable Entity target, float strength, @Nullable Vec3 from) {
+        if (!(target instanceof LivingEntity living) || from == null || !(strength > 0f)
+                || target.level().isClientSide() || !target.isAlive()) {
+            return false;
+        }
+        // towards what it is pushed away from — Minecraft's argument order; one standing exactly on top of
+        // it is pushed some random way, by knockback itself
+        living.knockback(strength, from.x - target.getX(), from.z - target.getZ());
+        living.hurtMarked = true;
+        return true;
     }
 
     /** The attack of ours behind a damage — its window's Name, its tags — or null. */

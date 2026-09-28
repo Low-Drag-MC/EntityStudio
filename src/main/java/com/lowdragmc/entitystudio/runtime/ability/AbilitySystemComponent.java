@@ -2599,9 +2599,22 @@ public class AbilitySystemComponent extends ESComponent
      * are asked once. See {@link EffectSpec#withStacks}.
      */
     public boolean applyEffectToSelf(EffectDef effect, int level, int stacks) {
-        return effect != null && applyEffect(new EffectSpec(effect, level, EffectContext.NONE, attributes)
-                .fromLibrary(this::resolveEffect, this::calculation)
+        return effect != null && applyEffect(makeOutgoingSpec(effect, level, EffectContext.NONE)
                 .withStacks(stacks), 0) >= 0;
+    }
+
+    /**
+     * <b>A spec of {@code effect} from this body</b>, to be filled in and then applied — Unreal's
+     * {@code UAbilitySystemComponent::MakeOutgoingSpec}: this body is the source (its numbers, and its
+     * library for whatever the effect names in turn), at {@code level}, from {@code context}.
+     *
+     * <p>What a number only the caller knows goes into first — {@link EffectSpec#setByCaller}, Unreal's
+     * {@code AssignTagSetByCallerMagnitude} — and what {@link #applyEffect(EffectSpec, int, PredictionKey)}
+     * then puts on whoever it is for.
+     */
+    public EffectSpec makeOutgoingSpec(EffectDef effect, int level, @Nullable EffectContext context) {
+        return new EffectSpec(effect, level, context == null ? EffectContext.NONE : context, attributes)
+                .fromLibrary(this::resolveEffect, this::calculation);
     }
 
     /**

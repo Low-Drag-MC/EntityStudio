@@ -79,6 +79,13 @@ public final class EsScriptTypeHandles {
     /** Where an effect came from — Unreal's {@code FGameplayEffectContextHandle}. */
     public static final TypeHandle EFFECT_CONTEXT = TypeHandleHelpers.fromType(
             com.lowdragmc.entitystudio.core.effects.EffectContext.class, "Effect Context");
+    /**
+     * An effect made ready to apply, with the numbers only its caller knows — Unreal's
+     * {@code FGameplayEffectSpecHandle}: what {@code Make Outgoing Spec} makes, {@code Assign Set By Caller
+     * Magnitude} fills in and {@code Apply Effect Spec} applies.
+     */
+    public static final TypeHandle EFFECT_SPEC = TypeHandleHelpers.fromType(
+            com.lowdragmc.entitystudio.core.effects.EffectSpec.class, "Effect Spec");
 
     /** What one {@code Bind Event} bound — what it returns and {@code Unbind Event} takes, as a timer's handle is. */
     public static final TypeHandle EVENT_BINDING = TypeHandleHelpers.fromType(BoundEvents.Handle.class, "Event Binding");
@@ -126,6 +133,7 @@ public final class EsScriptTypeHandles {
         TypeHandleHelpers.setCustomColor(TARGETING_LOCATION, 0xFFD1B06F);
         TypeHandleHelpers.setCustomColor(GAMEPLAY_EVENT_DATA, 0xFFB98FE0);
         TypeHandleHelpers.setCustomColor(EFFECT_CONTEXT, 0xFF8F9FE0);
+        TypeHandleHelpers.setCustomColor(EFFECT_SPEC, 0xFF9F8FE0);
         TypeHandleHelpers.setCustomColor(EVENT_BINDING, 0xFFD98F8F);
         // Unlabelled, as every inline editor here is: the pin draws its own name beside it
         TypeHandleHelpers.setCustomColor(COMPONENT_TYPE, 0xFF8FD18F);

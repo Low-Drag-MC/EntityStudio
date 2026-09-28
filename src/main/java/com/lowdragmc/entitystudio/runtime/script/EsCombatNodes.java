@@ -876,6 +876,108 @@ public final class EsCombatNodes {
     }
 
     /**
+     * <b>Where a damage came from, seen from the body it arrives at</b> — the angle between the way the
+     * body faces and the way to the damage's source ({@link EsDamage#angleFrom}), and whether a guard held
+     * up in front would take it ({@link EsDamage#isGuardable}): Minecraft's shield rule, with the width of
+     * the guard a pin. What a block is decided by, and a hit reaction's direction.
+     */
+    @NodeAttribute(name = "es_get_damage_angle", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class GetDamageAngle extends AnnotatedNode {
+        /** Unwired, the damage this run is answering. */
+        @InputPort
+        public DamageSource source;
+        /** Whose facing; unwired, the victim of the damage this run is answering, else this body. */
+        @InputPort
+        public Entity victim;
+        /** How far either side of straight ahead still counts as in front — a raised shield's is 90. */
+        @InputPort
+        public float halfAngle = 90f;
+        /** Degrees off straight ahead, positive to the right; 0 when {@code known} is false. */
+        @OutputPort
+        public float angle;
+        /** Whether the damage says where it came from: false for a fall, starving, the void. */
+        @OutputPort
+        public boolean known;
+        /** Known, and less than {@code halfAngle} off straight ahead. */
+        @OutputPort
+        public boolean inFront;
+        /** In front, and nothing about it gets past a guard — see {@link EsDamage#bypassesGuard}. */
+        @OutputPort
+        public boolean blockable;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
+            DamageEvents.Info info = damageOf(context);
+            DamageSource source = ctx.getInput("source", DamageSource.class, null);
+            if (source == null && info != null) {
+                source = info.source();
+            }
+            Entity victim = ctx.getInput("victim", Entity.class, null);
+            if (victim == null) {
+                victim = info != null ? info.victim() : context == null ? null : context.hostEntity();
+            }
+            Float half = ctx.getInput("halfAngle", Float.class, 90f);
+            float halfAngle = half == null ? 90f : half;
+            float angle = EsDamage.angleFrom(source, victim);
+            boolean known = !Float.isNaN(angle);
+            boolean inFront = known && Math.abs(angle) < halfAngle;
+            ctx.setOutput("angle", known ? angle : 0f);
+            ctx.setOutput("known", known);
+            ctx.setOutput("inFront", inFront);
+            ctx.setOutput("blockable", inFront && !EsDamage.bypassesGuard(source));
+        }
+    }
+
+    /**
+     * <b>Knocks a body back</b> — Minecraft's own knockback ({@link EsDamage#knockBack}), the push a hit
+     * gives, away from {@code from} along the ground: what a raised shield does to whoever struck it. The
+     * body's knockback resistance and its ability system's dial apply, as to any other push.
+     *
+     * <p>⚠️ The server's, as damage is: a push on a client would be undone by the next position the
+     * server sends.
+     */
+    @NodeAttribute(name = "es_knock_back", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class KnockBack extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+        /** Who to push. */
+        @InputPort
+        public Entity target;
+        /** Minecraft's units: a hit's own push is 0.4, a raised shield's 0.5. */
+        @InputPort
+        public float strength = 0.4f;
+        /** What it is pushed away from; unwired, this body. */
+        @InputPort
+        public Entity from;
+        /** False for a body that is not living, on a client, or for a strength of nothing. */
+        @OutputPort
+        public boolean pushed;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
+            Entity target = ctx.getInput("target", Entity.class, null);
+            Entity from = ctx.getInput("from", Entity.class, null);
+            if (from == null && context != null) {
+                from = context.hostEntity();
+            }
+            Float strength = ctx.getInput("strength", Float.class, 0.4f);
+            boolean pushed = EsDamage.knockBack(target, strength == null ? 0f : strength,
+                    from == null ? null : from.position());
+            if (!pushed && target != null && target.level().isClientSide()
+                    && !com.lowdragmc.entitystudio.runtime.ability.AbilityActivation.isClientRun(context)) {
+                WarnOnce.warn("knock-back-client", "[es] Knock Back ran on a client and did nothing: a push "
+                        + "is the server's. Gate the graph on Has Authority.");
+            }
+            ctx.setOutput("pushed", pushed);
+            ctx.flow("next");
+        }
+    }
+
+    /**
      * <b>Whether two bodies are on the same side</b> — the rule an attack's Hit Allies leaves out by
      * ({@link AttackExclusion#allied}): what an aura that helps only friends filters the bodies in it
      * with (doc 41 §15 #12).

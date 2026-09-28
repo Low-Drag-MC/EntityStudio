@@ -309,6 +309,161 @@ public final class EsEffectNodes {
         }
     }
 
+    // ---- a spec, filled in before it is applied ----
+
+    /**
+     * <b>Make Outgoing Spec</b> — Unreal's {@code UAbilitySystemComponent::MakeOutgoingSpec}
+     * ({@code AbilitySystemComponent.h:370-372}): the effect made ready from this body, for what only the
+     * graph knows to go into it before it is applied — {@link AssignSetByCallerMagnitude}, then
+     * {@link ApplyEffectSpec}.
+     *
+     * <p>The source is this script's own body, as {@link ApplyEffect}'s is: its numbers, its library, the
+     * ability the run is inside and the hit it is answering ({@link #contextFrom}).
+     */
+    @NodeAttribute(name = "es_make_outgoing_spec", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class MakeOutgoingSpec extends AnnotatedNode {
+        @ExecInputPort
+        public TypeHandles.ExecutionFlow trigger;
+        @ExecOutputPort
+        public TypeHandles.ExecutionFlow next;
+        /** Which effect — the asset pin {@link #onDefineDynamicPorts} defines, as {@link ApplyEffect}'s. */
+        @SuppressWarnings("unused")
+        public String effect = "";
+        /** The effect's level — what every scalable magnitude in it reads. */
+        @InputPort
+        public int level = 1;
+        /** Null when the effect is not in the library, or this body has no ability system to make it from. */
+        @OutputPort
+        public EffectSpec spec;
+
+        @Override
+        protected void onDefineDynamicPorts(
+                com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext ctx) {
+            defineEffectPin(ctx);
+        }
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
+            AbilitySystemComponent source = context == null ? null : AbilitySystems.of(context.owner());
+            String ref = ctx.getInput(EFFECT_PIN, String.class, "");
+            EffectSpec made = null;
+            if (source == null) {
+                ESRpc.warnOnce("make-spec-no-asc", "Make Outgoing Spec ran on a body with no Ability System "
+                        + "component; there is nothing to make an effect from");
+            } else if (ref != null && !ref.isEmpty()) {
+                EffectDef def = resolve(source, ref);
+                if (def == null) {
+                    ESRpc.warnOnce("make-spec-missing:" + ref,
+                            "Make Outgoing Spec names '{}', which is not an effect in the library", ref);
+                } else {
+                    Integer level = ctx.getInput("level", Integer.class, 1);
+                    made = source.makeOutgoingSpec(def, level == null ? 1 : level, contextFrom(source, context));
+                }
+            }
+            ctx.setOutput("spec", made);
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * <b>Assign Tag Set By Caller Magnitude</b> — Unreal's {@code AssignTagSetByCallerMagnitude}
+     * ({@code AbilitySystemBlueprintLibrary.h:425-427}): the number a Set By Caller magnitude in the effect
+     * reads under {@code tag} — the blow a guard took, the distance a charge covered.
+     *
+     * <p>Into the spec itself, which it hands on: every node the spec reaches afterwards sees the number.
+     */
+    @NodeAttribute(name = "es_assign_set_by_caller_magnitude", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class AssignSetByCallerMagnitude extends AnnotatedNode {
+        public static final String TAG_PIN = "tag";
+
+        @ExecInputPort
+        public TypeHandles.ExecutionFlow trigger;
+        @ExecOutputPort
+        public TypeHandles.ExecutionFlow next;
+        @InputPort
+        public EffectSpec spec;
+        @InputPort
+        public float magnitude;
+        /** The same spec, with the number in it. */
+        @OutputPort
+        public EffectSpec out;
+
+        /** Unreal's {@code DataTag}, picked from the tag list as every tag pin is. */
+        @Override
+        protected void onDefineDynamicPorts(
+                com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext ctx) {
+            ctx.addInputPort(TAG_PIN, EsTagTypeHandles.TAG).withDefaultValue("").build();
+        }
+
+        @Override
+        public void execute(ExecContext ctx) {
+            EffectSpec spec = ctx.getInput("spec", EffectSpec.class, null);
+            com.lowdragmc.entitystudio.core.tags.GameplayTag tag =
+                    com.lowdragmc.entitystudio.core.tags.GameplayTag.tryOf(ctx.getInput(TAG_PIN, String.class, ""));
+            if (spec != null && tag != null && tag.isValid()) {
+                Float magnitude = ctx.getInput("magnitude", Float.class, 0f);
+                spec.setByCaller(tag.name(), magnitude == null ? 0f : magnitude);
+            } else if (spec != null) {
+                ESRpc.warnOnce("assign-set-by-caller-no-tag",
+                        "Assign Set By Caller Magnitude has no tag, so the number it was given goes nowhere");
+            }
+            ctx.setOutput("out", spec);
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * <b>Apply Effect Spec</b> — Unreal's {@code ApplyGameplayEffectSpecToTarget} and {@code …ToSelf}
+     * ({@code AbilitySystemComponent.h:335-343}): puts a spec {@link MakeOutgoingSpec} made on a body. The
+     * same receiver ladder as {@link ApplyEffect} — the {@code entity} pin, else the hit this run answers,
+     * else the {@code target} pin, which unwired is this body — and the same authority rule.
+     */
+    @NodeAttribute(name = "es_apply_effect_spec", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class ApplyEffectSpec extends AnnotatedNode {
+        @ExecInputPort
+        public TypeHandles.ExecutionFlow trigger;
+        @ExecOutputPort
+        public TypeHandles.ExecutionFlow next;
+        @InputPort
+        public EffectSpec spec;
+        /** Who to put it on; unwired, the script's own body. */
+        @InputPort
+        public ESTarget target;
+        /** Who to put it on, as an entity — see {@link ApplyEffect#entity}. */
+        @InputPort
+        public net.minecraft.world.entity.Entity entity;
+        @OutputPort
+        public boolean applied;
+        /** What {@code Remove Effect} takes — see {@link ApplyEffect#handle}. */
+        @OutputPort
+        public int handle;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            EffectSpec spec = ctx.getInput("spec", EffectSpec.class, null);
+            AbilitySystemComponent system = spec == null ? null : ApplyEffect.victimOf(ctx);
+            int handle = -1;
+            if (system != null) {
+                AbilitySystemComponent source = ApplyEffect.sourceOf(ctx);
+                AbilitySystemComponent from = source != null ? source : system;
+                PredictionKey key = from == system ? from.predictionKeyForNewAction() : from.targetPredictionKey();
+                if (!system.isAuthority() && !key.isValidForMorePrediction()) {
+                    if (!com.lowdragmc.entitystudio.runtime.ability.AbilityActivation.isClientRun(EsScriptEnv.contextOf(ctx))) {
+                        ESRpc.warnOnce("apply-effect-spec-client", "Apply Effect Spec ran on a client outside a "
+                                + "prediction window and did nothing: attributes are the server's. Gate the graph "
+                                + "on Has Authority.");
+                    }
+                } else {
+                    handle = system.applyEffect(spec, ApplyEffect.sourceId(source), key);
+                }
+            }
+            ctx.setOutput("applied", handle >= 0);
+            ctx.setOutput("handle", handle);
+            ctx.flow("next");
+        }
+    }
+
     /**
      * <b>Remove Effect</b> — takes one off by the handle {@code Apply Effect} handed back.
      *
