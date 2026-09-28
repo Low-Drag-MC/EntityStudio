@@ -246,6 +246,37 @@ public final class EsShape implements IConfigurable {
         return dest;
     }
 
+    /**
+     * <b>This shape under a scale that differs per axis</b> — its own axes' — written into {@code dest}.
+     * Unreal's shape components, rule for rule, because a primitive cannot be stretched into anything but
+     * another primitive of its kind:
+     *
+     * <ul>
+     *   <li>a box takes each axis's scale on that axis's half extent
+     *       ({@code UBoxComponent::GetScaledBoxExtent}, {@code BoxComponent.h:75});</li>
+     *   <li>a sphere takes the smallest ({@code USphereComponent::GetShapeScale},
+     *       {@code SphereComponent.h:81}) — it stays inside the ellipsoid the scale describes;</li>
+     *   <li>a capsule's radius takes the smaller of the two axes across it and its whole length the one
+     *       along it ({@code UCapsuleComponent}, {@code CapsuleComponent.h:202-210}). Unreal's capsule
+     *       runs along Z and its half height includes the cap; ours runs along Y and {@link #halfHeight}
+     *       is the straight part, so the length scaled is {@code halfHeight + radius} and the straight
+     *       part what is left of it after the new radius.</li>
+     * </ul>
+     *
+     * <p>A uniform scale gives exactly what {@link #scaled(float, EsShape)} does.
+     */
+    public EsShape scaled(org.joml.Vector3fc scale, EsShape dest) {
+        float sx = Math.abs(scale.x()), sy = Math.abs(scale.y()), sz = Math.abs(scale.z());
+        float across = Math.min(sx, sz);
+        float length = (halfHeight + radius) * sy;
+        dest.kind = kind;
+        dest.halfExtents.set(size(halfExtents.x * sx), size(halfExtents.y * sy), size(halfExtents.z * sz));
+        float r = kind == Kind.CAPSULE ? size(radius * across) : size(radius * Math.min(sy, across));
+        dest.radius = r;
+        dest.halfHeight = size(Math.max(0f, length - r));
+        return dest;
+    }
+
     /** Whether every number of this shape is a size: finite and not negative — what {@link #scaled} makes of it. */
     public boolean isSized() {
         return sized(radius) && sized(halfHeight) && sized(halfExtents.x) && sized(halfExtents.y)

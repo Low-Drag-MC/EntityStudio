@@ -705,7 +705,8 @@ public final class OverlapEventsGameTest {
 
             trigger.owner().transform().localScale(1.2f, 1.2f, 1.2f);
             ticks(2, cloud, pig);
-            assertEq(helper, "scaled, the volume is bigger", 1.2f, trigger.worldScale(), 1e-3f);
+            assertEq(helper, "scaled, the volume is bigger", 1.2f,
+                    trigger.worldScale(new org.joml.Vector3f()).x, 1e-3f);
             trigger.shape().radius = 1.4f;
             ticks(2, cloud, pig);
             trigger.setResponse(CollisionChannels.ATTACK_ID, trigger.responseTo(CollisionChannels.ATTACK_ID)

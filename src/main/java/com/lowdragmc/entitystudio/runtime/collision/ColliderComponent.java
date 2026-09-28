@@ -305,7 +305,6 @@ public class ColliderComponent extends ESComponent {
     private transient PrefabInstance carriedOn;
     @Nullable
     private transient Placement placement;
-    private final transient Matrix4f placementScratch = new Matrix4f();
 
     /**
      * <b>A volume no object carries</b> — what an attack window makes for its own Shape (doc 41 §7.2):
@@ -1138,7 +1137,10 @@ public class ColliderComponent extends ESComponent {
     private transient long registeredMask;
     /** The world's origin generation this volume was placed in — see {@link CollisionWorld#generation()}. */
     private transient int registeredGeneration = -1;
-    private transient float registeredScale;
+    /** The per-axis scale {@link #volume} was made at — zero before it was made. */
+    private final transient Vector3f registeredScale = new Vector3f();
+    /** The shape {@link #volume} was made with: the authored one at {@link #registeredScale}. */
+    private final transient EsShape placedShape = new EsShape();
     /**
      * The world itself, by identity: a level's world can be closed and a new one made for it (a backend
      * swapped), and the new one counts its generations from the start again.
@@ -1545,9 +1547,9 @@ public class ColliderComponent extends ESComponent {
         if (host != null) {
             world.anchorNear(host.getX(), host.getY(), host.getZ());
         }
-        float wantScale = worldScale();
-        boolean sameScale = registeredScale > 0f
-                && Math.abs(wantScale - registeredScale) <= registeredScale * 1.0E-3f;
+        Vector3f wantScale = worldScale(new Vector3f());
+        boolean sameScale = registeredScale.x > 0f && close(wantScale.x, registeredScale.x)
+                && close(wantScale.y, registeredScale.y) && close(wantScale.z, registeredScale.z);
         // a dead volume is kept only where no volume can be made: one from a write on the wrong thread
         // would otherwise stand for this collider for good
         boolean sameWorld = volume != null && registeredWorld == world && registeredIn == level
@@ -1572,49 +1574,89 @@ public class ColliderComponent extends ESComponent {
         } else {
             release();
         }
-        volume = world.add(scaledShape(wantScale), wantChannel, wantMask, this);
+        volume = world.add(shape.scaled(wantScale, new EsShape()), wantChannel, wantMask, this);
         registeredIn = level;
         registeredWorld = world;
         registeredChannel = wantChannel;
         registeredMask = wantMask;
         registeredGeneration = world.generation();
-        registeredScale = wantScale;
+        registeredScale.set(wantScale);
+        shape.scaled(wantScale, placedShape);
         shape.scaled(1f, registeredShape);
         writtenPosition.set(Float.NaN, Float.NaN, Float.NaN);
         Body.volumesChanged(host);
     }
 
     /**
-     * <b>How much bigger this volume is than the numbers on it</b> — the object's chain times the
-     * mount's scale. Uniform, because a physics shape is: a non-uniform scale gets its largest axis.
+     * <b>How much bigger this volume is than the numbers on it, along each of its own axes</b> — the
+     * object's chain times the mount's scale, measured through the collider's own rotation: the length
+     * each of the shape's axes comes out at in the world. Unreal's {@code GetComponentTransform().GetScale3D()}
+     * under the rules of {@link EsShape#scaled(org.joml.Vector3fc, EsShape)}: a box is stretched along
+     * the axis it is stretched along, and a sphere or a capsule stays one.
+     *
+     * <p>⚠️ It used to be one number, the largest axis — "uniform, because a physics shape is" — so a box
+     * scaled (1, 2.2, 1.3) to make a blade went into the world as a cube 2.2 times the size in every
+     * direction, while the editor drew the blade. A volume ahead of the blade, and one beside it, hit.
+     *
+     * <p>A shear — a non-uniform scale above a rotated child — cannot be a box, and comes out as the
+     * box its axes' lengths describe, as Unreal's transforms, which carry no shear, have it.
      */
-    public float worldScale() {
+    public Vector3f worldScale(Vector3f dest) {
+        Matrix4f frame = new Matrix4f();
         if (placement != null) {
             // the bone's own scale, which is the host's and the rig's: the shape is sized in the rig's units
-            return placement.place(placementScratch, 1f, 0, 0, 0) ? uniformScale(placementScratch) : 1f;
+            if (!placement.place(frame, 1f, 0, 0, 0)) {
+                return dest.set(1f);
+            }
+        } else {
+            ESObject owner = owner();
+            if (owner == null) {
+                return dest.set(1f);
+            }
+            PrefabInstance tree = tree();
+            frame.scaling(tree == null ? 1f : tree.hostScale()).mul(owner.transform().localToWorld());
         }
-        ESObject owner = owner();
-        if (owner == null) {
-            return 1f;
-        }
-        float chain = uniformScale(owner.transform().localToWorld());
-        PrefabInstance tree = tree();
-        return chain * (tree == null ? 1f : tree.hostScale());
+        return axisScales(frame.rotate(turn(new Quaternionf())), dest);
     }
 
-    /** The shape at {@code scale}, sizes made positive — a copy, made once per volume the world gets. */
-    private EsShape scaledShape(float scale) {
-        return shape.scaled(scale, new EsShape());
+    /** The collider's own rotation, in the order the runtime composes it — YXZ. */
+    private Quaternionf turn(Quaternionf dest) {
+        return dest.identity()
+                .rotateY((float) Math.toRadians(rotation.y))
+                .rotateX((float) Math.toRadians(rotation.x))
+                .rotateZ((float) Math.toRadians(rotation.z));
+    }
+
+    private static boolean close(float want, float had) {
+        return Math.abs(want - had) <= had * 1.0E-3f;
     }
 
     /** The shape as it is in the world right now, written into {@code dest}. */
     public EsShape worldShape(EsShape dest) {
-        return shape.scaled(worldScale(), dest);
+        return shape.scaled(worldScale(new Vector3f()), dest);
     }
 
-    /** The scale the volume in the world was made at — {@link #worldScale()} as of its last placing; 1 before. */
-    float placedScale() {
-        return registeredScale > 0f ? registeredScale : 1f;
+    /**
+     * The shape the volume in the world was made with — {@link #worldShape} as of its last placing; the
+     * authored shape before there was one. Live: read, not kept.
+     */
+    public EsShape placedShape() {
+        return registeredScale.x > 0f ? placedShape : shape;
+    }
+
+    /**
+     * The length each axis of {@code matrix} comes out at — its columns' — kept to a size: not a number
+     * reads as 1, and nothing collapses below a ten-thousandth.
+     */
+    public static Vector3f axisScales(Matrix4f matrix, Vector3f dest) {
+        return dest.set(axis(matrix.m00(), matrix.m01(), matrix.m02()),
+                axis(matrix.m10(), matrix.m11(), matrix.m12()),
+                axis(matrix.m20(), matrix.m21(), matrix.m22()));
+    }
+
+    private static float axis(float x, float y, float z) {
+        float length = (float) Math.sqrt(x * x + y * y + z * z);
+        return Float.isFinite(length) ? Math.max(length, 1.0E-4f) : 1f;
     }
 
     /** The largest axis of a matrix's scale. */
@@ -1745,10 +1787,7 @@ public class ColliderComponent extends ESComponent {
         } else {
             tree.hostToWorld(dest, partialTicks, ox, oy, oz).mul(owner.transform().localToWorld());
         }
-        localTurn.identity()
-                .rotateY((float) Math.toRadians(rotation.y))
-                .rotateX((float) Math.toRadians(rotation.x))
-                .rotateZ((float) Math.toRadians(rotation.z));
+        turn(localTurn);
         local.translationRotateScale(offset.x, offset.y, offset.z,
                 localTurn.x, localTurn.y, localTurn.z, localTurn.w, 1f, 1f, 1f);
         dest.mul(local);
@@ -1829,7 +1868,7 @@ public class ColliderComponent extends ESComponent {
         registeredChannel = 0L;
         registeredMask = 0L;
         registeredGeneration = -1;
-        registeredScale = 0f;
+        registeredScale.zero();
         inWorld = false;
         drawnThisFrame = false;
         if (hadVolume) {

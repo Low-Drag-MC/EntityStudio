@@ -66,6 +66,45 @@ class ColliderShapeAndRuleTest {
      * asset on disk. Aliasing a mutable field through a copy method is the shape of that bug and it
      * costs one line to rule out.
      */
+    /**
+     * ⭐⭐ <b>A scale per axis, Unreal's shape components' rules</b>: a box takes each axis's scale on that
+     * axis ({@code GetScaledBoxExtent}), a sphere the smallest ({@code USphereComponent::GetShapeScale}),
+     * a capsule's radius the smaller of the two across it and its length the one along it — ours runs
+     * along Y and its half height is the straight part, so the cap is counted into the length scaled.
+     */
+    @Test
+    void aScalePerAxisStretchesABoxAndKeepsASphereAndACapsuleRound() {
+        org.joml.Vector3f scale = new org.joml.Vector3f(1f, 3f, 2f);
+
+        EsShape box = EsShape.box(0.25f, 0.25f, 0.5f).scaled(scale, new EsShape());
+        assertEquals(new org.joml.Vector3f(0.25f, 0.75f, 1f), box.halfExtents, "each axis by its own scale");
+
+        assertEquals(0.25f, EsShape.sphere(0.25f).scaled(scale, new EsShape()).radius, 1.0E-6,
+                "a sphere by its smallest axis — it stays inside the ellipsoid the scale describes");
+
+        EsShape capsule = EsShape.capsule(0.5f, 1f).scaled(scale, new EsShape());
+        assertEquals(0.5f, capsule.radius, 1.0E-6, "across: the smaller of X and Z");
+        assertEquals(1.5f * 3f, capsule.halfHeight + capsule.radius, 1.0E-5,
+                "along: the whole length, cap included, by Y");
+
+        EsShape thin = EsShape.capsule(0.5f, 0f).scaled(new org.joml.Vector3f(4f, 0.5f, 4f), new EsShape());
+        assertEquals(2f, thin.radius, 1.0E-6);
+        assertEquals(0f, thin.halfHeight, 1.0E-6, "a radius past the length leaves no straight part, never a negative one");
+    }
+
+    /** A uniform scale is exactly the one-number version, for every kind. */
+    @Test
+    void aUniformScalePerAxisIsTheUniformScale() {
+        org.joml.Vector3f twice = new org.joml.Vector3f(2f, 2f, 2f);
+        for (EsShape shape : new EsShape[]{EsShape.box(0.1f, 0.2f, 0.3f), EsShape.sphere(0.4f), EsShape.capsule(0.3f, 0.7f)}) {
+            EsShape one = shape.scaled(2f, new EsShape());
+            EsShape three = shape.scaled(twice, new EsShape());
+            assertTrue(one.halfExtents.distance(three.halfExtents) < 1.0E-5f
+                    && Math.abs(one.radius - three.radius) < 1.0E-5f
+                    && Math.abs(one.halfHeight - three.halfHeight) < 1.0E-5f, one + " vs " + three);
+        }
+    }
+
     @Test
     void copyingAShapeCopiesItsVector() {
         EsShape original = EsShape.box(0.1f, 0.2f, 0.3f);

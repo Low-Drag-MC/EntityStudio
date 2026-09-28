@@ -494,7 +494,8 @@ public final class CollisionQueryGameTest {
         ball.owner().transform().localScale(2f, 2f, 2f);
         ESGameTestHelpers.tick(body);
         ESGameTestHelpers.tick(body);
-        assertEq(helper, "the component knows what it is scaled by", 2f, ball.worldScale(), 1e-3f);
+        assertTrue(helper, "the component knows what it is scaled by",
+                ball.worldScale(new Vector3f()).distance(2f, 2f, 2f) < 1e-3f);
         assertTrue(helper, "and the volume now reaches out there",
                 volumesAt(body, probe, justOutside).stream().anyMatch(r -> r.volume() == ball));
 
@@ -505,6 +506,72 @@ public final class CollisionQueryGameTest {
         assertTrue(helper, "and shrinks again when the object does",
                 volumesAt(body, probe, justOutside).isEmpty());
         helper.succeed();
+    }
+
+    /**
+     * ⭐⭐⭐ <b>A scale that differs per axis stretches a box along that axis and nowhere else — and keeps a
+     * sphere a sphere</b>, of its smallest axis: Unreal's shape components ({@code GetScaledBoxExtent},
+     * {@code USphereComponent::GetShapeScale}).
+     *
+     * <p>⚠️ It used to take the largest axis for every shape. A box scaled (1, 3, 1) to make a blade went
+     * into the world as a cube three times the size — as wide as it was long — and F3+B drew the cube
+     * while the editor drew the blade. Both probes beside the blade and the one along the ball's long
+     * axis met a volume that is not there.
+     *
+     * <p>Probed along each collider's own axes, from where the world put it, so the body's heading and
+     * the prefab's half turn cannot be what decides.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aScaleThatDiffersPerAxisStretchesABoxAndKeepsASphereRound(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        CollisionProfiles.bootstrap();
+        ESGameTestHelpers.buildFloor(helper);
+        Pig body = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        var tree = MoverPrefabs.giveBody(body, () -> {
+            var root = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("body");
+            var blade = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("Blade");
+            blade.transform().localPosition(1.5f, 1.5f, 0f);
+            blade.transform().localScale(1f, 3f, 1f);
+            blade.addComponent(ColliderComponent.hurtBox(EsShape.box(0.25f, 0.25f, 0.25f)));
+            root.addChild(blade);
+            var ball = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("Ball");
+            ball.transform().localPosition(-1.5f, 1.5f, 0f);
+            ball.transform().localScale(1f, 3f, 1f);
+            ball.addComponent(ColliderComponent.hurtBox(EsShape.sphere(0.25f)));
+            root.addChild(ball);
+            return root;
+        });
+        assertTrue(helper, "the tree built", tree != null);
+        List<ColliderComponent> on = new java.util.ArrayList<>();
+        tree.root().getComponentsInChildren(ColliderComponent.class, on);
+        assertEq(helper, "two volumes are on it", 2, on.size());
+        ColliderComponent blade = on.stream().filter(c -> c.owner().name().equals("Blade")).findFirst().orElseThrow();
+        ColliderComponent ball = on.stream().filter(c -> c.owner().name().equals("Ball")).findFirst().orElseThrow();
+        ESGameTestHelpers.tick(body);
+        ESGameTestHelpers.tick(body);
+        assertTrue(helper, "the blade knows it is three times as long as it is wide: " + blade.worldScale(new Vector3f()),
+                blade.worldScale(new Vector3f()).distance(1f, 3f, 1f) < 1e-3f);
+
+        EsShape probe = EsShape.sphere(0.05f);
+        assertTrue(helper, "the blade reaches 0.6 along its length (0.75 there)",
+                volumesAt(body, probe, along(blade, 0f, 0.6f, 0f)).stream().anyMatch(r -> r.volume() == blade));
+        assertTrue(helper, "and not 0.6 across it (0.25 there) — the largest axis made it a cube that did",
+                volumesAt(body, probe, along(blade, 0.6f, 0f, 0f)).stream().noneMatch(r -> r.volume() == blade));
+        assertTrue(helper, "the ball is where it is",
+                volumesAt(body, probe, along(ball, 0f, 0.15f, 0f)).stream().anyMatch(r -> r.volume() == ball));
+        assertTrue(helper, "and still a ball of its smallest axis: not 0.6 along the long one",
+                volumesAt(body, probe, along(ball, 0f, 0.6f, 0f)).stream().noneMatch(r -> r.volume() == ball));
+        helper.succeed();
+    }
+
+    /** A point {@code (x, y, z)} out from a volume's centre along its own axes, in the level. */
+    private static Vec3 along(ColliderComponent volume, float x, float y, float z) {
+        Vector3f offset = new Quaternionf(volume.worldRotation()).transform(new Vector3f(x, y, z));
+        return volume.worldPositionAbsolute().add(offset.x, offset.y, offset.z);
     }
 
     /**
@@ -917,7 +984,7 @@ public final class CollisionQueryGameTest {
         ESGameTestHelpers.tick(pig);
         Vec3 centre = crate.worldPositionAbsolute();
         Quaternionf turn = new Quaternionf(crate.worldRotation());
-        float half = 0.3f * crate.worldScale();
+        float half = 0.3f * crate.worldScale(new Vector3f()).y;
         Vector3f start = turn.transform(new Vector3f(-1f, half + 0.03f, 0f));
         Vector3f end = turn.transform(new Vector3f(1f, half + 0.03f, 0f));
 

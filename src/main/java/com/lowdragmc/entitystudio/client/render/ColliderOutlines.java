@@ -250,17 +250,13 @@ public final class ColliderOutlines {
         };
     }
 
-    /** The collider's shape at its object's world scale, or the shape itself when there is none. */
+    /**
+     * The collider's shape at its object's world scale — per axis, as the volume is built
+     * ({@code ColliderComponent.worldScale}): a box stretched along its object's longer axis is drawn
+     * stretched, not as a cube of the largest.
+     */
     private static EsShape scaled(ColliderComponent collider) {
-        float scale = collider.worldScale();
-        if (Math.abs(scale - 1f) < 1.0E-4f) {
-            return collider.shape();
-        }
-        EsShape shape = collider.shape().copy();
-        shape.radius *= scale;
-        shape.halfHeight *= scale;
-        shape.halfExtents.mul(scale);
-        return shape;
+        return collider.worldShape(new EsShape());
     }
 
     private static Vector3f place(float x, float y, float z, Quaternionf turn, Vector3f at) {

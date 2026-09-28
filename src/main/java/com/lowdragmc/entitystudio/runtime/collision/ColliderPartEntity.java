@@ -76,7 +76,7 @@ public class ColliderPartEntity extends PartEntity<Entity> {
      * given was never refreshed out of them.
      */
     public void refreshSize() {
-        float r = collider.shape().boundingRadius() * collider.placedScale();
+        float r = collider.placedShape().boundingRadius();
         float wanted = Math.max(0.01f, r * 2f);
         if (Math.abs(wanted - getBbWidth()) > 1.0E-4f || Math.abs(wanted - getBbHeight()) > 1.0E-4f) {
             size = EntityDimensions.scalable(wanted, wanted);

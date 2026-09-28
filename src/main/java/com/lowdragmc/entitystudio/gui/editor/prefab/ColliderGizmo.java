@@ -8,6 +8,7 @@ import com.lowdragmc.lowdraglib2.client.utils.RenderBufferUtils;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import oshi.util.tuples.Pair;
@@ -52,7 +53,7 @@ public class ColliderGizmo implements IComponentGizmo<ColliderComponent> {
     @Override
     public void draw(ColliderComponent collider, ESObject owner, GizmoContext context) {
         var buffer = context.lines();
-        RenderBufferUtils.drawEdges(context.poseStack(), buffer, edges(collider),
+        RenderBufferUtils.drawEdges(context.poseStack(), buffer, edges(collider, owner),
                 context.selected() ? SELECTED : IDLE);
     }
 
@@ -79,8 +80,24 @@ public class ColliderGizmo implements IComponentGizmo<ColliderComponent> {
      * volume, because the pictures have to be the same picture. This is the part that is the
      * <b>collider's</b>: its own rotation, its own offset, and the pair type this buffer wants.
      */
-    static List<Pair<Vector3f, Vector3f>> edges(ColliderComponent collider) {
-        return edges(collider.shape(), turnOf(collider), collider.offset());
+    static List<Pair<Vector3f, Vector3f>> edges(ColliderComponent collider, ESObject owner) {
+        Quaternionf turn = turnOf(collider);
+        // ⚠️ The shape the volume is BUILT as, not the authored one pushed through the object's scale.
+        // The drawing is in the object's space and so goes through its scale; a box stretched that way
+        // is the box the runtime builds, but a sphere became an ellipsoid and a capsule a flattened
+        // one, which no volume is (EsShape.scaled(Vector3fc, …)). So: the built shape, with the
+        // object's per-axis scale divided back out for the matrix to put in again.
+        Vector3f scale = ColliderComponent.axisScales(
+                new Matrix4f(owner.transform().localToWorld()).rotate(turn), new Vector3f());
+        EsShape built = collider.shape().scaled(scale, new EsShape());
+        List<float[]> rows = ShapeOutline.edges(built);
+        Vector3f at = collider.offset();
+        List<Pair<Vector3f, Vector3f>> lines = new ArrayList<>(rows.size());
+        for (float[] row : rows) {
+            lines.add(new Pair<>(place(row[0] / scale.x, row[1] / scale.y, row[2] / scale.z, turn, at),
+                    place(row[3] / scale.x, row[4] / scale.y, row[5] / scale.z, turn, at)));
+        }
+        return lines;
     }
 
     /** Any shape, turned and placed — also what the attack-volume drawings in the editor use. */

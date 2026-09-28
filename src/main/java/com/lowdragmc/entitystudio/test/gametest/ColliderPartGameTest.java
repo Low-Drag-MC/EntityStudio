@@ -125,7 +125,7 @@ public final class ColliderPartGameTest {
         ESGameTestHelpers.buildFloor(helper);
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
         ColliderComponent collider = subject(helper, pig, true);
-        float asPlaced = 2f * collider.shape().boundingRadius() * collider.worldScale();
+        float asPlaced = 2f * collider.worldShape(new com.lowdragmc.entitystudio.core.collision.EsShape()).boundingRadius();
         float plain = (float) scan(helper, pig).get(0).getBoundingBox().getXsize();
 
         collider.owner().transform().localScale(2f, 2f, 2f);
