@@ -136,19 +136,19 @@ class InputLockTest {
      */
     @Test
     void eachRemoteCallTakesItsOwnLock() {
-        assertTrue(controller.rpc("ignore_move", true), "ran, with nothing to send it to");
+        assertTrue(controller.rpc(ControllerComponent.IGNORE_MOVE, true), "ran, with nothing to send it to");
         assertTrue(controller.isMoveInputIgnored(), "ignore_move is the walk's");
         assertFalse(controller.isLookInputIgnored(), "and not the view's");
 
-        controller.rpc("ignore_look", true);
+        controller.rpc(ControllerComponent.IGNORE_LOOK, true);
         assertTrue(controller.isLookInputIgnored(), "ignore_look is the view's");
 
-        controller.rpc("ignore_move", false);
+        controller.rpc(ControllerComponent.IGNORE_MOVE, false);
         assertFalse(controller.isMoveInputIgnored(), "false gives one back");
         assertTrue(controller.isLookInputIgnored(), "the view's only");
 
-        controller.rpc("ignore_move", true);
-        controller.rpc("reset_ignore");
+        controller.rpc(ControllerComponent.IGNORE_MOVE, true);
+        controller.rpc(ControllerComponent.RESET_IGNORE);
         assertFalse(controller.isLookInputIgnored(), "reset_ignore frees the view");
         assertFalse(controller.isMoveInputIgnored(), "and the walk");
     }

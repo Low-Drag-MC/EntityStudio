@@ -8,12 +8,13 @@ import java.lang.annotation.Target;
 
 /**
  * <b>What a parameter's pin looks like</b>, where the parameter's own name and type are not the whole
- * story. On a method it describes the return value's pin. Every attribute is optional; most parameters
- * need none of them.
+ * story. On a method it describes the return value's pin; on a {@link ScriptStruct} record's component, the
+ * component's pin on its Make — kept on the component, so it holds however much of the record is written out.
+ * Every attribute is optional; most parameters need none of them.
  */
 @Documented
 @Retention(RetentionPolicy.RUNTIME)
-@Target({ElementType.PARAMETER, ElementType.METHOD})
+@Target({ElementType.PARAMETER, ElementType.METHOD, ElementType.RECORD_COMPONENT})
 public @interface ScriptPin {
 
     /** The pin's label, as a lang key or literal text. Empty: the parameter's name, split into words. */

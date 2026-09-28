@@ -23,9 +23,11 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.animal.Wolf;
+import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -33,6 +35,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 
+import java.util.List;
 import java.util.function.Consumer;
 
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
@@ -158,34 +161,52 @@ public final class ControllerScriptGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A body a player owns but does not steer is locked here too</b> — a tamed wolf: its owner may make its
-     * server calls, but its walk is its AI's, made on the server, so a lock sent to the owner's machine would stop
-     * nothing. Only a body a player steers — the player, or what they drive — is locked on theirs.
+     * ⭐⭐ <b>A body a player owns or drives, but is not, is locked here</b> — where its input is made, the server: a
+     * tamed wolf's walk is its AI's, whatever its owner may call; a boat's controller is read here, its driver steering
+     * through their own. A lock sent to the player's machine would stop nothing on either. Only a player's own body is
+     * locked on theirs ({@code es_mp_input_lock}).
+     *
+     * <p>In the mock-player batch, with the player taken away after: a mock player is a broadcast target that can
+     * receive nothing ({@link VanillaMovementGameTest#MOCK_PLAYER_BATCH}).
      */
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
     @PrefixGameTestTemplate(false)
-    public static void aLockOnABodyAPlayerOwnsButDoesNotSteerIsTakenHere(GameTestHelper helper) {
+    public static void aLockOnABodyAPlayerOwnsOrDrivesIsTakenHere(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
-        var owner = helper.makeMockServerPlayerInLevel();
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
         Wolf wolf = helper.spawn(EntityType.WOLF, new BlockPos(1, 2, 1));
-        wolf.tame(owner);
-        ESObject tree = MoverPrefabs.give(wolf).owner();
-        ControllerComponent steering = MoverPrefabs.controller(wolf);
-        assertTrue(helper, "the wolf has a controller", steering != null);
-        assertEq(helper, "and is owned by the player", owner, ESEntityRuntime.owningPlayer(wolf));
-        assertTrue(helper, "who does not steer it", ESEntityRuntime.controllingPlayer(wolf) == null);
-        EsScriptRunner runner = run(tree, beginPlay((model, begin) -> {
-            NodeModel lock = controller(model, "clientIgnoreMoveInput", 300, 0);
-            GraphAuthoring.setInputConstant(lock, "ignore", true);
-            then(model, begin, lock);
-            NodeModel look = controller(model, "clientIgnoreLookInput", 500, 0);
-            GraphAuthoring.setInputConstant(look, "ignore", true);
-            then(model, lock, look);
-            return look;
-        }), null);
-        assertTrue(helper, "its walk is locked where its AI makes it", steering.isMoveInputIgnored());
-        assertTrue(helper, "and its view", steering.isLookInputIgnored());
-        assertTrue(helper, "the script never gave up", !runner.hasFailed());
+        Boat boat = helper.spawn(EntityType.BOAT, new BlockPos(3, 2, 1));
+        try {
+            wolf.tame(player);
+            var wolfMover = MoverPrefabs.give(wolf);
+            var boatMover = MoverPrefabs.give(boat);
+            assertTrue(helper, "both carry the tree", wolfMover != null && boatMover != null);
+            assertTrue(helper, "the player got aboard", player.startRiding(boat, true));
+            assertEq(helper, "the wolf is the player's", player, ESEntityRuntime.owningPlayer(wolf));
+            assertEq(helper, "and the boat is driven by them", player, ESEntityRuntime.controllingPlayer(boat));
+            CompoundTag lock = beginPlay((model, begin) -> {
+                NodeModel walk = controller(model, "clientIgnoreMoveInput", 300, 0);
+                GraphAuthoring.setInputConstant(walk, "ignore", true);
+                then(model, begin, walk);
+                NodeModel look = controller(model, "clientIgnoreLookInput", 500, 0);
+                GraphAuthoring.setInputConstant(look, "ignore", true);
+                then(model, walk, look);
+                return look;
+            });
+            for (var body : List.of(wolf, boat)) {
+                ControllerComponent steering = MoverPrefabs.controller(body);
+                assertTrue(helper, "the " + body.getType().getDescriptionId() + " has a controller", steering != null);
+                EsScriptRunner runner = run(body == wolf ? wolfMover.owner() : boatMover.owner(), lock, null);
+                assertTrue(helper, "the " + body.getType().getDescriptionId() + "'s walk is locked here",
+                        steering.isMoveInputIgnored());
+                assertTrue(helper, "and its view", steering.isLookInputIgnored());
+                assertTrue(helper, "the script never gave up", !runner.hasFailed());
+            }
+        } finally {
+            wolf.discard();
+            boat.discard();
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
         helper.succeed();
     }
 

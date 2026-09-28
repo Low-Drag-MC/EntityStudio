@@ -89,13 +89,15 @@ public final class BuiltInMemberTargets {
         // "that body", and which mover drives it is its mounts' business
         MemberTargets.register(MovementComponent.class, MemberTargets.drivingBody(
                 (body, owner) -> DrivenEntities.drivingMover(body),
-                "add a movement component to the prefab"));
+                "add a movement component to the prefab (a body riding something is moved by what it rides, not "
+                        + "its own)"));
         // a mover's settings bundle of the member's own class — Unreal's FindSharedSettings_Mutable, and then its
         // BlueprintReadWrite fields — found through the mover driving the body
         MemberTargets.register(MovementSettings.class, MemberTargets.drivingBody((body, owner) -> {
             MovementComponent mover = DrivenEntities.drivingMover(body);
             MovementSettingsType<?> type = mover == null ? null : MovementSettingsTypes.byClass(owner);
             return type == null ? null : mover.settings().get(type);
-        }, "add a movement component to the prefab, with a mode that uses these settings"));
+        }, "add a movement component to the prefab, with a mode that uses these settings (a body riding something "
+                + "is moved by what it rides, not its own)"));
     }
 }

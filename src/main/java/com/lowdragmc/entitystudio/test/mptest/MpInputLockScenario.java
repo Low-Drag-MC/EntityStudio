@@ -1,0 +1,117 @@
+package com.lowdragmc.entitystudio.test.mptest;
+
+import com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient;
+import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
+import com.lowdragmc.lowdraglib2.uitest.mp.MPScenario;
+import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
+
+/**
+ * <b>A lock the server takes on a player reaches the machine that makes their input.</b>
+ *
+ * <p>A player's walk and view are made on their own client and only replayed on the server, so a lock taken on the
+ * server's copy of their controller gates nothing — which is how {@code /es lock} once reported success and changed
+ * nothing. Client Ignore Move / Look Input (doc 47) send it to that player instead. This is the whole trip: taken
+ * from the server, it is held on the driver's own copy and not on the server's, so the driver's W goes nowhere; the
+ * watcher's copy of the driver is not told; and Client Reset Ignore Input Flags lets the driver walk again.
+ */
+@LDLRegister(name = "es_mp_input_lock", group = "entitystudio", registry = MPScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class MpInputLockScenario implements MPScenario {
+
+    @Override
+    public void configure(MPScenarioOptions options) {
+        options.clients(EsMpStage.DRIVER, EsMpStage.WATCHER)
+                .tags("entitystudio", "input", "controller", "rpc")
+                .scenarioTimeoutMs(300_000);
+    }
+
+    @Override
+    public void define(MPScenarioBuilder s) {
+        s.server("author the fixture prefabs on the server", sc -> EsMpFixtures.install());
+        s.allClients("author them on each client too", b -> b
+                .step("write", ctx -> EsMpFixtures.install()));
+
+        s.server("stand the driver facing +Z, the watcher behind",
+                sc -> EsMpStage.stand(sc, 0, -6, 0f));
+        s.serverSettle(20);
+
+        s.server("give the driver a controller",
+                sc -> EsMpStage.mount(sc, EsMpFixtures.MOUNT, EsMpFixtures.STRAFE_LOCKED, "control"));
+        s.serverWaitUntil("the server has one", sc -> EsMpStage.driverController(sc) != null);
+
+        s.client(EsMpStage.DRIVER, "the driver takes the controls and stands still", b -> b
+                .timeoutMs(20_000)
+                .waitUntil("the mount arrives", ctx -> EsMpClient.ownController(ctx) != null)
+                .timeoutMs(15_000)
+                .waitUntil("and this copy is the one predicting", ctx -> {
+                    MovementComponent mover = EsMpClient.ownMover(ctx);
+                    return mover != null && mover.role() == MovementRole.AUTONOMOUS;
+                })
+                .settleMs(500));
+
+        s.server("lock the driver's walk and view, from the server", sc -> {
+            ControllerComponent controller = EsMpStage.driverController(sc);
+            sc.check("the walk's lock was sent", controller.clientIgnoreMoveInput(true));
+            sc.check("and the view's", controller.clientIgnoreLookInput(true));
+            // ⭐ the server makes none of the driver's input: a lock held here is the one that gates nothing
+            sc.check("the server's copy holds neither",
+                    !controller.isMoveInputIgnored() && !controller.isLookInputIgnored());
+        });
+
+        s.client(EsMpStage.DRIVER, "the driver's own copy holds them, and W goes nowhere", b -> b
+                .timeoutMs(5_000)
+                .waitUntil("the walk is locked on this machine", ctx -> {
+                    ControllerComponent controller = EsMpClient.ownController(ctx);
+                    return controller != null && controller.isMoveInputIgnored();
+                })
+                .check("and the view", ctx -> EsMpClient.ownController(ctx).isLookInputIgnored())
+                .step("hold W", EsMpClient::holdForward)
+                .settleMs(1_000)
+                .check("standing still", ctx -> {
+                    MovementComponent mover = EsMpClient.ownMover(ctx);
+                    double speed = mover == null ? Double.NaN : mover.horizontalSpeed();
+                    ctx.log("locked, holding W: " + speed);
+                    return speed < 0.1;
+                })
+                .step("let go", EsMpClient::release));
+
+        // a client call goes to the player it is for, not to everyone who can see them
+        s.client(EsMpStage.WATCHER, "the watcher's copy of the driver was not told", b -> b
+                .check("no lock on it", ctx -> {
+                    ControllerComponent controller = EsMpClient.controllerOf(ctx, EsMpStage.DRIVER_NAME);
+                    return controller != null && !controller.isMoveInputIgnored() && !controller.isLookInputIgnored();
+                }));
+
+        s.server("free them, from the server", sc -> sc.check("the release was sent",
+                EsMpStage.driverController(sc).clientResetIgnoreInputFlags()));
+
+        s.client(EsMpStage.DRIVER, "and the driver walks again", b -> b
+                .timeoutMs(5_000)
+                .waitUntil("nothing is held on this machine", ctx -> {
+                    ControllerComponent controller = EsMpClient.ownController(ctx);
+                    return controller != null && !controller.isMoveInputIgnored() && !controller.isLookInputIgnored();
+                })
+                .step("hold W", EsMpClient::holdForward)
+                .settleMs(1_000)
+                .check("walking", ctx -> {
+                    MovementComponent mover = EsMpClient.ownMover(ctx);
+                    double speed = mover == null ? Double.NaN : mover.horizontalSpeed();
+                    ctx.log("free, holding W: " + speed);
+                    return speed > 1.0;
+                })
+                .step("let go", EsMpClient::release));
+
+        s.teardownAllClients("give the keyboard back", b -> b
+                .step("release", EsMpClient::release)
+                .step("first person", EsMpClient::firstPerson));
+        s.teardownServer("unmount", sc -> {
+            EsMpStage.unmount(sc, EsMpFixtures.MOUNT);
+            EsMpStage.creative(sc);
+        });
+    }
+}

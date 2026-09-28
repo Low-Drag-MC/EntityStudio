@@ -90,9 +90,11 @@ public record HitResult(@ScriptProperty(name = "actor") @Nullable Entity entity,
 
     /**
      * <b>A hit put together by a script</b> — Unreal's {@code MakeHitResult}, the struct's own Make
-     * ({@code GameplayStatics.h:1101}): for what takes a hit when nothing was struck. The object type is read off
-     * what was met, as a query's is — the volume's, the body's profile's, the world's for a block — and a block's
-     * face off the impact normal. The volume that asked is none.
+     * ({@code GameplayStatics.h:1101}): for what takes a hit when nothing was struck. A volume given without an actor
+     * was met on its body, as a query's hit on it is — Unreal's handle takes the component's owner then
+     * ({@code ActorInstanceHandle.cpp:82-94}). The object type is read off what was met, as a query's is — the
+     * volume's, the body's profile's, the world's for a block — and a block's face off the impact normal. The volume
+     * that asked is none.
      *
      * @param blocking         whether it stops the query — Unreal's Blocking Hit
      * @param startPenetrating whether the shape started inside it — Unreal's Initial Overlap
@@ -102,7 +104,7 @@ public record HitResult(@ScriptProperty(name = "actor") @Nullable Entity entity,
      * @param impactPoint      where the two touched
      * @param normal           for a sweep, from the contact towards the travelling shape's middle
      * @param impactNormal     out of the surface of what was met
-     * @param actor            the entity met; none for a block
+     * @param actor            the entity met; none for a block, and left out for a volume, whose body it is then
      * @param component        the volume met; none for a body or a block
      * @param blockPos         the block met; none otherwise
      * @param traceStart       where the query started
@@ -115,13 +117,14 @@ public record HitResult(@ScriptProperty(name = "actor") @Nullable Entity entity,
                                  @ScriptPin(defaultValue = "0, 1, 0") Vector3f impactNormal, @Nullable Entity actor,
                                  @Nullable ColliderComponent component, @Nullable BlockPos blockPos,
                                  Vector3f traceStart, Vector3f traceEnd) {
+        Entity met = actor != null ? actor : component != null ? component.host() : null;
         String type = component != null ? component.objectType()
-                : actor != null ? Body.profileOf(actor).objectType()
+                : met != null ? Body.profileOf(met).objectType()
                 : blockPos != null ? CollisionChannels.WORLD_ID : "";
         Direction face = blockPos == null ? null : Direction.getNearest(impactNormal.x, impactNormal.y, impactNormal.z);
-        return new HitResult(actor, component, blockPos, face, type, place(location), place(impactPoint),
-                new Vector3f(normal), new Vector3f(impactNormal), time, distance, place(traceStart), place(traceEnd),
-                blocking, startPenetrating, null);
+        return new HitResult(met, component, blockPos == null ? null : blockPos.immutable(), face, type,
+                place(location), place(impactPoint), new Vector3f(normal), new Vector3f(impactNormal), time, distance,
+                place(traceStart), place(traceEnd), blocking, startPenetrating, null);
     }
 
     /** Whether what was met is an entity's own box rather than one of its parts. */

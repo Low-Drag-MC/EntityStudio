@@ -131,6 +131,12 @@ public final class EsMpStage {
         return ESEntityRuntime.drivingMover(sc.player(DRIVER));
     }
 
+    /** The controller the dedicated server holds for the driver, or null when it has none. */
+    @Nullable
+    public static com.lowdragmc.entitystudio.runtime.control.ControllerComponent driverController(ServerContext sc) {
+        return ESEntityRuntime.drivingController(sc.player(DRIVER));
+    }
+
     /**
      * One number off the driver's mover, for a {@code fetch}, or <b>NaN</b> when there is no mover.
      *

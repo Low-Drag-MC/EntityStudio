@@ -11,6 +11,7 @@ import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.Modifier;
 import javax.lang.model.element.NestingKind;
 import javax.lang.model.element.PackageElement;
+import javax.lang.model.element.RecordComponentElement;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.element.VariableElement;
 import javax.lang.model.type.DeclaredType;
@@ -474,7 +475,7 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
          * A {@code @ScriptStruct}: it has something to take apart, and a record a script can give every component of
          * is made by its canonical constructor — Unreal's Make node for it, each pin the component's property, named
          * and kinded as its Break shows it. What only the Make could not have leaves the Make out rather than refusing
-         * the struct: its Break stands alone.
+         * the struct: its Break stands alone. A static {@code make<Name>} returning it is its own Make instead.
          */
         private void struct() {
             if (propertyNames.isEmpty()) {
@@ -485,38 +486,58 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             if (!isRecord()) {
                 return;
             }
-            String name = "make" + owner.getSimpleName();
-            if (functionNames.contains(name)) {
-                // the record makes itself — Unreal's HasNativeMake, a function of the struct's own in place of the node
-                return;
-            }
+            var components = owner.getRecordComponents();
             ExecutableElement canonical = null;
             for (ExecutableElement constructor : ElementFilter.constructorsIn(owner.getEnclosedElements())) {
                 if (isCanonical(constructor)) {
                     canonical = constructor;
                 }
             }
-            if (canonical == null || canonical.getModifiers().contains(Modifier.PRIVATE)) {
-                return;
-            }
-            var components = owner.getRecordComponents();
-            List<? extends VariableElement> parameters = canonical.getParameters();
-            List<VariableElement> fields = new ArrayList<>(components.size());
+            boolean makeable = canonical != null && !canonical.getModifiers().contains(Modifier.PRIVATE);
+            List<Element> properties = new ArrayList<>(components.size());
+            List<AnnotationMirror> pins = new ArrayList<>(components.size());
             for (int i = 0; i < components.size(); i++) {
-                VariableElement field = componentField(components.get(i).getSimpleName().toString());
-                AnnotationMirror property = field == null ? null : mirror(field, PROPERTY);
+                RecordComponentElement component = components.get(i);
+                Element property = componentProperty(component);
+                AnnotationMirror pin = canonical == null ? null : mirror(canonical.getParameters().get(i), PIN);
+                if (pin == null) {
+                    // on the component itself, where it stays however much of the record is written out
+                    pin = mirror(component, PIN);
+                }
+                // checked whether or not there turns out to be a Make for it to describe
+                if (pin != null) {
+                    checkComponentPin(component, property, pin);
+                }
                 if (property == null) {
                     // a record is made from every one of its components, and this one has no pin to be given by.
-                    // Unreal makes any Blueprint struct (K2Node_MakeStruct.cpp:326), leaving a member its Make does
-                    // not show at the struct's default (:129) — a record has no default to leave it at
-                    return;
-                }
-                if (propertyName(field, property).equals(RESULT) || !takeable(parameters.get(i).asType())) {
+                    // Unreal makes any Blueprint struct without a native Make (K2Node_MakeStruct.cpp:291, :326) and
+                    // leaves a member with no pin at the struct's default — only pinned members are assigned
+                    // (MakeStructHandler.cpp:145-166) — and a record has no default to leave it at
+                    makeable = false;
+                } else if (propertyName(property, mirror(property, PROPERTY)).equals(RESULT)
+                        || !takeable(component.asType())) {
                     // a pin by the result's name, or a type a wire cannot be made into: its Break shows it, and
                     // nothing can give it
-                    return;
+                    makeable = false;
                 }
-                fields.add(field);
+                properties.add(property);
+                pins.add(pin);
+            }
+            String name = "make" + owner.getSimpleName();
+            ExecutableElement own = scriptFunction(name);
+            if (own != null) {
+                // the record makes itself — Unreal's HasNativeMake, a function in place of the node
+                var types = processingEnv.getTypeUtils();
+                if (!own.getModifiers().contains(Modifier.STATIC)
+                        || !types.isSameType(types.erasure(own.getReturnType()), types.erasure(owner.asType()))) {
+                    error(own, owner.getSimpleName() + " already has a script function called '" + name
+                            + "', which is what its Make is called — a struct's own Make is static and returns "
+                            + owner.getSimpleName() + "; rename it, or make it one");
+                }
+                return;
+            }
+            if (!makeable) {
+                return;
             }
             functionNames.add(name);
             Javadocs.Doc doc = Javadocs.parse(processingEnv.getElementUtils().getDocComment(owner));
@@ -526,35 +547,23 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             call.append("\n                .pure()");
             appendIf(call, "doc", doc.body());
             List<String> arguments = new ArrayList<>();
+            List<? extends VariableElement> parameters = canonical.getParameters();
             for (int i = 0; i < parameters.size(); i++) {
-                VariableElement parameter = parameters.get(i);
-                VariableElement field = fields.get(i);
-                AnnotationMirror property = mirror(field, PROPERTY);
-                String kind = kindOf(field, property);
-                TypeMirror type = parameter.asType();
-                call.append("\n                .param(").append(literal(propertyName(field, property))).append(", ")
-                        .append(erasure(type)).append(".class)");
+                Element property = properties.get(i);
+                AnnotationMirror annotation = mirror(property, PROPERTY);
+                TypeMirror type = parameters.get(i).asType();
+                call.append("\n                .param(").append(literal(propertyName(property, annotation)))
+                        .append(", ").append(erasure(type)).append(".class)");
                 if (isGeneric(type)) {
                     call.append("\n                .paramGeneric(").append(literal(pretty(type))).append(")");
                 }
                 appendElement(call, "paramElement", type);
-                appendIf(call, "paramDoc", doc.params().getOrDefault(field.getSimpleName().toString(), ""));
-                appendIf(call, "paramKind", kind);
-                AnnotationMirror pin = mirror(parameter, PIN);
-                if (pin == null) {
-                    // a constructor written out has parameters of its own; the component's annotation is on its accessor
-                    pin = mirror(components.get(i).getAccessor(), PIN);
-                }
+                appendIf(call, "paramDoc", doc.params().getOrDefault(components.get(i).getSimpleName().toString(), ""));
+                appendIf(call, "paramKind", kindOf(property, annotation));
+                AnnotationMirror pin = pins.get(i);
                 if (pin != null) {
                     appendIf(call, "paramName", string(pin, "name"));
                     appendIf(call, "paramDefault", string(pin, "defaultValue"));
-                    if (!string(pin, "kind").isEmpty() && !string(pin, "kind").equals(kind)) {
-                        error(components.get(i), "a component's kind is its property's, which its Break shows it by "
-                                + "— say it on @ScriptProperty");
-                    }
-                    if (bool(pin, "defaultToSelf")) {
-                        error(components.get(i), "a component of a struct is a value, not the script's self");
-                    }
                 }
                 arguments.add(argument("call", type, i));
             }
@@ -562,6 +571,48 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             call.append("\n                .invoker((self, call) -> call.returnValue(new ").append(ownerName).append('(')
                     .append(String.join(", ", arguments)).append(")));\n");
             body.append(call);
+        }
+
+        /**
+         * What makes a record's component a property: its field's {@code @ScriptProperty} — the component's own, which
+         * reaches the field — or, when only its accessor is annotated, that. Null for a component no script sees.
+         */
+        private Element componentProperty(RecordComponentElement component) {
+            VariableElement field = componentField(component.getSimpleName().toString());
+            if (field != null && mirror(field, PROPERTY) != null) {
+                return field;
+            }
+            ExecutableElement accessor = component.getAccessor();
+            return accessor != null && mirror(accessor, PROPERTY) != null ? accessor : null;
+        }
+
+        /** A component's {@code @ScriptPin} describes its pin on the Make, which is its property's — kind and all. */
+        private void checkComponentPin(RecordComponentElement component, Element property, AnnotationMirror pin) {
+            if (property == null) {
+                error(component, "@ScriptPin describes a component's pin on its struct's Make, and no script sees this "
+                        + "component — mark it @ScriptProperty, or drop the pin");
+                return;
+            }
+            String kind = string(pin, "kind");
+            if (!kind.isEmpty() && !kind.equals(kindOf(property, mirror(property, PROPERTY)))) {
+                error(component, "a component's kind is its property's, which its Break shows it by — say it on "
+                        + "@ScriptProperty");
+            }
+            if (bool(pin, "defaultToSelf")) {
+                error(component, "a component of a struct is a value, not the script's self");
+            }
+        }
+
+        /** This class's script function called {@code name}, or null. */
+        private ExecutableElement scriptFunction(String name) {
+            for (ExecutableElement method : ElementFilter.methodsIn(owner.getEnclosedElements())) {
+                AnnotationMirror callable = mirror(method, CALLABLE);
+                if (callable != null && (string(callable, "name").isEmpty() ? method.getSimpleName().toString()
+                        : string(callable, "name")).equals(name)) {
+                    return method;
+                }
+            }
+            return null;
         }
 
         /** The field of the record's component {@code name}. */
@@ -685,6 +736,34 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             if (elementOf(type) instanceof DeclaredType element && nameable((TypeElement) element.asElement())) {
                 out.append("\n                .").append(call).append('(').append(erasure(element)).append(".class)");
             }
+        }
+
+        /**
+         * Argument {@code index} of {@code call}, cast to its whole type when the table can name all of it — so javac
+         * picks the overload the member is, where a raw cast would make {@code f(List<Integer>)} and an
+         * {@code f(Iterable<String>)} beside it ambiguous — and to its erasure when it cannot (a private class among
+         * the type arguments), rather than write a table that does not compile.
+         */
+        private String argument(String call, TypeMirror type, int index) {
+            return ScriptMemberProcessor.argument(call, type, index,
+                    nameableThroughout(type) ? source(type) : erasure(type));
+        }
+
+        /** Whether the table can name every class {@code type} mentions, its type arguments' included. */
+        private boolean nameableThroughout(TypeMirror type) {
+            return switch (type.getKind()) {
+                case DECLARED -> {
+                    DeclaredType declared = (DeclaredType) type;
+                    yield nameable((TypeElement) declared.asElement())
+                            && declared.getTypeArguments().stream().allMatch(this::nameableThroughout);
+                }
+                case WILDCARD -> {
+                    WildcardType wildcard = (WildcardType) type;
+                    yield (wildcard.getExtendsBound() == null || nameableThroughout(wildcard.getExtendsBound()))
+                            && (wildcard.getSuperBound() == null || nameableThroughout(wildcard.getSuperBound()));
+                }
+                default -> true;
+            };
         }
 
         /**
@@ -900,6 +979,28 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
         return type instanceof DeclaredType declared && !declared.getTypeArguments().isEmpty();
     }
 
+    /** The type as a cast would write it, annotations left out. */
+    static String source(TypeMirror type) {
+        return switch (type.getKind()) {
+            case DECLARED -> {
+                DeclaredType declared = (DeclaredType) type;
+                String base = ((TypeElement) declared.asElement()).getQualifiedName().toString();
+                yield declared.getTypeArguments().isEmpty() ? base : base + "<"
+                        + declared.getTypeArguments().stream().map(ScriptMemberProcessor::source)
+                        .collect(Collectors.joining(", ")) + ">";
+            }
+            case WILDCARD -> {
+                WildcardType wildcard = (WildcardType) type;
+                if (wildcard.getExtendsBound() != null) {
+                    yield "? extends " + source(wildcard.getExtendsBound());
+                }
+                yield wildcard.getSuperBound() != null ? "? super " + source(wildcard.getSuperBound()) : "?";
+            }
+            default -> type.getKind().isPrimitive() ? type.getKind().name().toLowerCase(Locale.ROOT)
+                    : type.toString();
+        };
+    }
+
     /** The type as a class literal writes it. */
     static String erasure(TypeMirror type) {
         if (type.getKind().isPrimitive()) {
@@ -931,10 +1032,10 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
     }
 
     /**
-     * Argument {@code index} of {@code call}, read as the parameter's type — a primitive through its own getter, and
-     * anything else cast to its erasure, so a type argument the table could not name is never written.
+     * Argument {@code index} of {@code call}, read as the parameter's type — a primitive through its own getter,
+     * anything else cast as {@code cast} writes it.
      */
-    private static String argument(String call, TypeMirror type, int index) {
+    private static String argument(String call, TypeMirror type, int index, String cast) {
         String getter = switch (type.getKind()) {
             case BOOLEAN -> "getBoolean";
             case BYTE -> "getByte";
@@ -947,7 +1048,7 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             default -> null;
         };
         return getter != null ? call + "." + getter + "(" + index + ")"
-                : "(" + erasure(type) + ") " + call + ".get(" + index + ")";
+                : "(" + cast + ") " + call + ".get(" + index + ")";
     }
 
     /** {@code value}, a value of {@code type}, handed to {@code call} as the result — a primitive through its own lane. */

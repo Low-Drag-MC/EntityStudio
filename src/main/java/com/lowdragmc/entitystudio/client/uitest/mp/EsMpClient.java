@@ -89,6 +89,21 @@ public final class EsMpClient {
         return player == null ? null : ESEntityRuntime.drivingMover(player);
     }
 
+    /** This client's own player's controller — the one whose locks gate what this machine sends. */
+    @Nullable
+    public static com.lowdragmc.entitystudio.runtime.control.ControllerComponent ownController(TestContext ctx) {
+        LocalPlayer player = ctx.mc().player;
+        return player == null ? null : ESEntityRuntime.drivingController(player);
+    }
+
+    /** The controller on this client's copy of somebody else. */
+    @Nullable
+    public static com.lowdragmc.entitystudio.runtime.control.ControllerComponent controllerOf(TestContext ctx,
+                                                                                            String username) {
+        Player player = playerNamed(ctx, username);
+        return player == null ? null : ESEntityRuntime.drivingController(player);
+    }
+
     /**
      * The angle this client would <b>draw</b> {@code username} at, or NaN if it does not have them.
      *

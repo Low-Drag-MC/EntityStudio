@@ -767,6 +767,16 @@ public final class ScriptMembersGameTest {
         HitResult volume = HitResult.make(true, false, 1f, 0f, zero, zero, zero, zero, null, blade, null, zero, zero);
         assertEq(helper, "a volume's object type is its own", CollisionChannels.ATTACK_ID, volume.objectType());
         assertTrue(helper, "and no face", volume.face() == null);
+        // ⭐ a volume given without an actor was met on its body, as a query's hit on one is — Unreal's handle takes
+        // the component's owner (ActorInstanceHandle.cpp:82-94); without it, target data from the hit affects nobody
+        Pig victim = pig(helper, new BlockPos(3, 2, 1));
+        ColliderComponent hurt = ColliderGameTest.mounted(helper, victim, collider -> {
+        });
+        HitResult onItsBody = HitResult.make(true, false, 1f, 0f, zero, zero, zero, zero, null, hurt, null, zero, zero);
+        assertTrue(helper, "a volume on a body was met on that body: " + onItsBody.entity(),
+                onItsBody.entity() == victim);
+        assertEq(helper, "as the volume's kind of thing", hurt.objectType(), onItsBody.objectType());
+        assertTrue(helper, "a part of the body, not the body's own box", !onItsBody.isBody());
         helper.succeed();
     }
 

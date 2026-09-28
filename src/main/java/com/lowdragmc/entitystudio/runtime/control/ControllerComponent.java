@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -330,78 +331,83 @@ public class ControllerComponent extends ESComponent {
     /**
      * Takes a lock on walking, or gives one back, <b>on the machine that makes the walk</b> — Unreal's
      * {@code ClientIgnoreMoveInput}, and what gameplay on the server wants: a player's walk is made on their own
-     * machine and only replayed on the server, so a lock taken on the server's copy stops nothing. Sent to the
-     * player steering the body — the player it is, or the one driving it; run here when this is that player's
-     * machine; and for a body no player steers — an AI, a tamed animal whose owner is not riding it, whose walk is
-     * made where it runs — taken here.
+     * machine and only replayed on the server, so a lock taken on the server's copy stops nothing. Sent to the player
+     * whose body this is on, and run here when this is that player's machine. Any other body's input is made where
+     * it runs, on the server, and the lock is taken here: an AI's, a tamed animal's, a vehicle's — whose driver
+     * steers through their own body's controller, locked through that.
      *
      * @param ignore true takes a lock, false gives one back
      * @return whether it was taken or sent — false on another player's machine, where there is nothing to do
-     * @implNote Routed by {@code RpcKind.CLIENT}, to the owning player — who, for a body a player steers, is that
-     * player. Before a body no player steers was taken here, it was dropped with a warning and the Set Input Lock
-     * node made the choice instead; Unreal's is on {@code APlayerController} alone and not {@code BlueprintCallable},
-     * so its callers make it.
+     * @implNote Routed by {@code RpcKind.CLIENT}, to the owning player — the player themself. The one controller a
+     * client reads is its own player's ({@code ESClientInput}). Before any other body's lock was taken here, it was
+     * dropped with a warning and the Set Input Lock node made the choice instead. Unreal's is on
+     * {@code APlayerController} alone and not {@code BlueprintCallable}, so its callers make it.
      */
     @ScriptCallable
     public boolean clientIgnoreMoveInput(boolean ignore) {
-        if (!steeredByAPlayer()) {
+        if (!onAPlayer()) {
             setIgnoreMoveInput(ignore);
             return true;
         }
-        return rpc("ignore_move", ignore);
+        return rpc(IGNORE_MOVE, ignore);
     }
 
     /**
      * The view's half of Client Ignore Move Input — Unreal's {@code ClientIgnoreLookInput}: the lock taken where the
-     * view is turned, the steering player's machine, or here for a body no player steers.
+     * view is turned, the machine of the player whose body this is on, or here for any other body.
      *
      * @param ignore true takes a lock, false gives one back
      * @return whether it was taken or sent — false on another player's machine
      */
     @ScriptCallable
     public boolean clientIgnoreLookInput(boolean ignore) {
-        if (!steeredByAPlayer()) {
+        if (!onAPlayer()) {
             setIgnoreLookInput(ignore);
             return true;
         }
-        return rpc("ignore_look", ignore);
+        return rpc(IGNORE_LOOK, ignore);
     }
 
     /**
-     * Releases every lock, on walking and on the view, where they are held — the steering player's machine, or here
-     * for a body no player steers. Not in Unreal, where the way out of a camera locked twice is a console command
-     * that already runs on the machine with the problem; here a command runs on the server, and this is what reaches
-     * the stuck player.
+     * Releases every lock, on walking and on the view, where they are held — the machine of the player whose body this
+     * is on, or here for any other body. Not in Unreal, where the way out of a camera locked twice is a console
+     * command that already runs on the machine with the problem; here a command runs on the server, and this is what
+     * reaches the stuck player.
      *
      * @return whether it was released or sent — false on another player's machine
      */
     @ScriptCallable
     public boolean clientResetIgnoreInputFlags() {
-        if (!steeredByAPlayer()) {
+        if (!onAPlayer()) {
             resetIgnoreInputFlags();
             return true;
         }
-        return rpc("reset_ignore");
+        return rpc(RESET_IGNORE);
     }
 
     /**
-     * Whether a player steers the body this is on — whose machine, then, makes its input. Not whether one owns it: a
-     * tamed wolf's owner may make its server calls, but its walk is its AI's, on the server.
+     * Whether this is on a player's own body — the one controller a client reads, so the one whose input that
+     * player's machine makes. Not whether a player owns the body (a tamed wolf's walk is its AI's, on the server),
+     * nor drives it (a vehicle's controller is read on the server; the driver's own is on the driver).
      */
-    private boolean steeredByAPlayer() {
-        Entity host = hostEntity();
-        return host != null && ESEntityRuntime.controllingPlayer(host) != null;
+    private boolean onAPlayer() {
+        return hostEntity() instanceof Player;
     }
+
+    /** The remote calls the three above send, by the names they are declared under. */
+    static final String IGNORE_MOVE = "ignore_move";
+    static final String IGNORE_LOOK = "ignore_look";
+    static final String RESET_IGNORE = "reset_ignore";
 
     @Override
     protected void defineRpcs(ESRpcSchema.Builder<ESComponent> builder) {
         super.defineRpcs(builder);
         builder.as(ControllerComponent.class)
-                .client("ignore_move", RpcArgs.of(RpcArgTypes.BOOL),
+                .client(IGNORE_MOVE, RpcArgs.of(RpcArgTypes.BOOL),
                         (self, args, call) -> self.setIgnoreMoveInput((Boolean) args[0]))
-                .client("ignore_look", RpcArgs.of(RpcArgTypes.BOOL),
+                .client(IGNORE_LOOK, RpcArgs.of(RpcArgTypes.BOOL),
                         (self, args, call) -> self.setIgnoreLookInput((Boolean) args[0]))
-                .client("reset_ignore", RpcArgs.of(),
+                .client(RESET_IGNORE, RpcArgs.of(),
                         (self, args, call) -> self.resetIgnoreInputFlags());
     }
 

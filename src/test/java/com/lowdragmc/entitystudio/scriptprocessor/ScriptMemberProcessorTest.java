@@ -226,13 +226,17 @@ class ScriptMemberProcessorTest {
 
     /**
      * ⭐ A collection of something the table beside the class cannot name — a private record — still compiles: the
-     * element is left unsaid and the argument is cast to its erasure, so the private class is never written.
+     * element is left unsaid and the value is cast to its erasure, so the private class is never written — a result,
+     * a parameter, and a property a script writes.
      */
     @Test
     void aCollectionOfAPrivateClassIsNotNamed() throws IOException {
         Compiled compiled = compileMembers("""
                 private record Secret(int x) {
                 }
+
+                @ScriptProperty
+                public java.util.List<Secret> kept = java.util.List.of();
 
                 @ScriptCallable
                 public java.util.List<Secret> secrets() {
@@ -250,6 +254,29 @@ class ScriptMemberProcessorTest {
                 "the private record is named nowhere in the table:\n" + table);
         assertTrue(table.contains(".invoker((self, call) -> ((demo.Case) self).keep((java.util.List) call.get(0)))"),
                 table);
+        assertTrue(table.contains(".fieldSetter((self, in) -> ((demo.Case) self).kept = (java.util.List) in.get(0))"),
+                "a property a script writes too:\n" + table);
+    }
+
+    /**
+     * ⭐ A value is cast to its whole type when the table can name it, so javac calls the overload the member is: cast
+     * to a raw {@code List}, {@code f(List<Integer>)} and an {@code f(Iterable<String>)} beside it would both fit.
+     */
+    @Test
+    void anOverloadBesideTheMemberIsNotConfusedWithIt() throws IOException {
+        Compiled compiled = compileMembers("""
+                /** Takes numbers. @param numbers the numbers */
+                @ScriptCallable
+                public void f(java.util.List<Integer> numbers) {
+                }
+
+                public void f(Iterable<String> names) {
+                }
+                """);
+        assertEquals(List.of(), compiled.errors(), "the class and its table compile");
+        String table = compiled.generated().get("demo/Case_ScriptMembers.java");
+        assertNotNull(table, compiled.generated().keySet().toString());
+        assertTrue(table.contains("((demo.Case) self).f((java.util.List<java.lang.Integer>) call.get(0))"), table);
     }
 
     // ---- what it refuses ----
@@ -294,14 +321,23 @@ class ScriptMemberProcessorTest {
                         "are called 'a'"),
                 Arguments.of("private record Secret(int x) {} @ScriptCallable public Secret a() { return null; }",
                         "cannot name Secret"),
-                Arguments.of("private static class Secret {} @ScriptProperty public java.util.List<Secret> xs; "
-                        + "@ScriptCallable public void a(Secret s) {}", "cannot name Secret"),
-                Arguments.of("@com.lowdragmc.entitystudio.core.script.ScriptStruct "
-                        + "public record S(@ScriptProperty int struct) {}", "cannot be called 'struct'"),
-                Arguments.of("@com.lowdragmc.entitystudio.core.script.ScriptStruct "
-                        + "public record S(@ScriptProperty @ScriptPin(kind = \"color\") int argb) {}",
-                        "a component's kind is its property's"));
+                Arguments.of("private static class Secret {} @ScriptCallable public void a(Secret s) {}",
+                        "cannot name Secret"),
+                Arguments.of(STRUCT + "public record S(@ScriptProperty int struct) {}", "cannot be called 'struct'"),
+                Arguments.of(STRUCT + "public record S(@ScriptProperty @ScriptPin(kind = \"color\") int argb) {}",
+                        "a component's kind is its property's"),
+                // checked with no Make to describe too — the hidden component leaves this record without one
+                Arguments.of(STRUCT + "public record S(@ScriptProperty @ScriptPin(kind = \"color\") int argb, "
+                        + "int hidden) {}", "a component's kind is its property's"),
+                Arguments.of(STRUCT + "public record S(@ScriptProperty int shown, @ScriptPin(defaultValue = \"1\") "
+                        + "int hidden) {}", "no script sees this component"),
+                Arguments.of(STRUCT + "public record S(@ScriptProperty int x) { @ScriptCallable public S makeS() "
+                        + "{ return this; } }", "a struct's own Make is static"),
+                Arguments.of(STRUCT + "public record S(@ScriptProperty int x) { @ScriptCallable public static int "
+                        + "makeS() { return 0; } }", "a struct's own Make is static and returns S"));
     }
+
+    private static final String STRUCT = "@com.lowdragmc.entitystudio.core.script.ScriptStruct ";
 
     /** ⭐ What a script could not use is refused at compile time, with what to do instead — not left out at run time. */
     @ParameterizedTest
@@ -310,8 +346,8 @@ class ScriptMemberProcessorTest {
         Compiled compiled = compileMembers(members);
         assertTrue(compiled.errors().stream().anyMatch(error -> error.contains(message)),
                 "expected an error containing \"" + message + "\", got " + compiled.errors());
-        assertTrue(compiled.generated().values().stream().noneMatch(source -> source.contains("class Case_ScriptMembers")),
-                "and no table for a class with a refused member");
+        assertTrue(compiled.generated().keySet().stream().noneMatch(path -> path.endsWith("_ScriptMembers.java")),
+                "and no table for the class with the refused member, nor for any other: " + compiled.generated().keySet());
     }
 
     // ---- structs ----
@@ -409,7 +445,88 @@ class ScriptMemberProcessorTest {
         assertTrue(table.contains(".param(\"colour\", int.class)\n                .paramDoc(\"the colour\")\n"
                         + "                .paramKind(\"color\")\n                .paramDefault(\"0xFFFFFFFF\")"),
                 "the Make's pin is the property, and the @ScriptPin comes off the accessor:\n" + table);
-        assertTrue(table.contains(".param(\"target\", java.lang.String.class)"), "'target' is no Make's pin:\n" + table);
+        assertTrue(table.contains(".param(\"target\", java.lang.String.class)"),
+                "a component may be called 'target': a Make has no target pin of its own for it to collide with:\n"
+                        + table);
+    }
+
+    /**
+     * ⭐ A component's {@code @ScriptPin} holds with both the constructor and the accessor written out, where javac
+     * gives neither of them the component's annotations — it is kept on the component itself. A component that is a
+     * property through its accessor alone is one the Make gives too.
+     */
+    @Test
+    void aStructWrittenOutKeepsItsPins() throws IOException {
+        Compiled compiled = compile("demo.Dial", """
+                package demo;
+
+                import com.lowdragmc.entitystudio.core.script.ScriptPin;
+                import com.lowdragmc.entitystudio.core.script.ScriptProperty;
+                import com.lowdragmc.entitystudio.core.script.ScriptStruct;
+
+                /**
+                 * A dial.
+                 *
+                 * @param turns how far it is turned
+                 * @param label what it says
+                 */
+                @ScriptStruct
+                public record Dial(@ScriptProperty @ScriptPin(defaultValue = "3") int turns, String label) {
+
+                    public Dial(int turns, String label) {
+                        this.turns = turns;
+                        this.label = label;
+                    }
+
+                    @Override
+                    public int turns() {
+                        return turns;
+                    }
+
+                    /** What it says. */
+                    @ScriptProperty(name = "caption")
+                    @Override
+                    public String label() {
+                        return label;
+                    }
+                }
+                """);
+        assertEquals(List.of(), compiled.errors(), "the record and its table compile");
+        String table = compiled.generated().get("demo/Dial_ScriptMembers.java");
+        assertNotNull(table, String.valueOf(compiled.generated().keySet()));
+        assertTrue(table.contains(".param(\"turns\", int.class)\n                .paramDoc(\"how far it is turned\")\n"
+                + "                .paramDefault(\"3\")"), "the pin's default, off the component:\n" + table);
+        assertTrue(table.contains("sink.property(\"caption\", java.lang.String.class)"),
+                "the accessor is a property:\n" + table);
+        assertTrue(table.contains(".param(\"caption\", java.lang.String.class)"),
+                "and the Make gives it, by its property's name:\n" + table);
+    }
+
+    /** A Make's pin is of the kind its property is, read off {@code @ConfigColor} and {@code @ESAssetRef} as its Break's is. */
+    @Test
+    void aStructsMakeTakesItsPropertiesKinds() throws IOException {
+        Compiled compiled = compile("demo.Paint", """
+                package demo;
+
+                import com.lowdragmc.entitystudio.core.script.ScriptProperty;
+                import com.lowdragmc.entitystudio.core.script.ScriptStruct;
+                import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
+                import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigColor;
+
+                /** Paint, and what plays as it dries. */
+                @ScriptStruct
+                public record Paint(@ScriptProperty @ConfigColor int tint, @ScriptProperty @ESAssetRef("montage") String drying) {
+                }
+                """);
+        assertEquals(List.of(), compiled.errors(), "the record and its table compile");
+        String table = compiled.generated().get("demo/Paint_ScriptMembers.java");
+        assertNotNull(table, String.valueOf(compiled.generated().keySet()));
+        assertTrue(table.contains("sink.property(\"tint\", int.class)\n                .readOnly()\n"
+                + "                .kind(\"color\")"), "the Break's pin is a colour:\n" + table);
+        assertTrue(table.contains(".param(\"tint\", int.class)\n                .paramKind(\"color\")"),
+                "and so is the Make's:\n" + table);
+        assertTrue(table.contains(".param(\"drying\", java.lang.String.class)\n                .paramKind(\"asset:montage\")"),
+                "an asset reference picks from its kind of asset:\n" + table);
     }
 
     static Stream<Arguments> unmade() {
