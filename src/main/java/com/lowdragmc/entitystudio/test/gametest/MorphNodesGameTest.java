@@ -13,11 +13,11 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
-import com.lowdragmc.entitystudio.runtime.script.EsMorphNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
@@ -117,14 +117,66 @@ public final class MorphNodesGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aScriptReachesTheMorphWeights(GameTestHelper helper) {
-        var nodes = new EsScriptGraph().getSupportNodes();
         var renderer = ScriptMembers.of(MeshRendererBase.class);
         assertTrue(helper, "a renderer's Set Morph Weight is a script function",
                 renderer.function("setMorphWeight") != null);
-        assertTrue(helper, "script graph has Get Morph Weight",
-                nodes.contains(EsMorphNodes.GetMorphWeight.class));
+        assertTrue(helper, "and Get Morph Weight", renderer.function("getMorphWeight") != null);
         assertTrue(helper, "a renderer's Clear Morph Weights is a script function",
                 renderer.function("clearMorphWeights") != null);
+        helper.succeed();
+    }
+
+    /** Tick: weight = Get Morph Weight(Smile), the body pin unwired; ticked = its delta. */
+    private static CompoundTag readingScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel tick = GraphAuthoring.addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 0));
+        NodeModel get = GraphAuthoring.addFunction(model, MeshRendererBase.class, "getMorphWeight",
+                new Vector2f(300, 200));
+        GraphAuthoring.setInputConstant(get, "morph", SHAPE);
+        NodeModel weight = ESGameTestHelpers.setFrom(model, "weight", get, MemberNodes.RESULT, 300, 0);
+        GraphAuthoring.wire(model, tick, "next", weight, "trigger");
+        GraphAuthoring.wire(model, weight, "next", ESGameTestHelpers.setFrom(model, "ticked", tick, "deltaSeconds",
+                600, 0), "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * ⭐ <b>A body of two renderers answers with the one that has the shape</b> — the first in the tree has no
+     * weight for it, so "the first renderer below" would read zero; the body's second, the face, is what answers.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aScriptReadsTheWeightFromTheRendererThatHasIt(GameTestHelper helper) {
+        buildFloor(helper);
+        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        CompoundTag graph = readingScript();
+        var blueprint = giveBlueprint(pig, clipBlueprint("a"),
+                clipAssets(ref -> clipWithoutCurve(), ref -> SCRIPT_REF.equals(ref) ? graph : null, ref -> null)
+                        .source(AssetSource.of(ESAssetKinds.MESH, ref -> faceMesh())).build(),
+                root -> {
+                    var body = new SkinnedMeshRendererComponent();
+                    body.setMeshName(MESH_REF);
+                    root.addComponent(body);
+                    ESObject head = new ESObject("head");
+                    var face = new SkinnedMeshRendererComponent();
+                    face.setMeshName(MESH_REF);
+                    head.addComponent(face);
+                    root.addChild(head);
+                    var script = new ScriptComponent();
+                    script.setScriptRef(SCRIPT_REF);
+                    root.addComponent(script);
+                });
+        MeshRendererBase face = blueprint.owner().findByName("head").getComponent(SkinnedMeshRendererComponent.class);
+        face.setMorphWeight(SHAPE, 0.6f);
+        ScriptComponent script = blueprint.owner().getComponent(ScriptComponent.class);
+        // ⚠️ a fixed count, not "until it has ticked": building the body already ran a tick, before the weight was set
+        for (int i = 0; i < 3; i++) {
+            frameThenTick(pig);
+        }
+        assertTrue(helper, "the script ran", script.runner() != null && script.runner().variable("ticked") != null);
+        assertEq(helper, "the face's weight, not the body's nothing", 0.6f,
+                ((Number) script.runner().variable("weight")).floatValue(), 1e-4f);
         helper.succeed();
     }
 

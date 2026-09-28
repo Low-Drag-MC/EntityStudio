@@ -10,9 +10,10 @@ import com.lowdragmc.entitystudio.runtime.prefab.WorldUIFacing;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUITickMode;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsWorldUINodes;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.kilagraph.blueprint.nodes.ui.ctx.UIContextNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.ui.element.UIQueryNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.ui.element.UIValueNodes;
 import com.lowdragmc.lowdraglib2.Platform;
@@ -225,16 +226,19 @@ public class WorldUIScriptScenario implements UIScenario {
     }
 
     /**
-     * Begin Play: Set Text(Select By Id(Get User Widget Object.root, "status").first, "SCRIPTED")
+     * Begin Play: Set Text(Select By Id(MUI Info(Get User Widget Object).root, "status").first, "SCRIPTED")
      * → Request Redraw. Nothing after that touches the label again.
      */
     private static CompoundTag script() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
-        NodeModel widget = GraphAuthoring.addNode(model, EsWorldUINodes.GetUserWidgetObject.class, new Vector2f(0, 200));
+        NodeModel widget = GraphAuthoring.addFunction(model, WorldUIComponent.class, "getUserWidgetObject",
+                new Vector2f(-300, 200));
+        NodeModel info = GraphAuthoring.addNode(model, UIContextNodes.MuiInfo.class, new Vector2f(0, 200));
+        GraphAuthoring.wire(model, widget, MemberNodes.RESULT, info, "mui");
         NodeModel select = GraphAuthoring.addNode(model, UIQueryNodes.SelectId.class, new Vector2f(300, 200));
-        GraphAuthoring.wire(model, widget, "root", select, "root");
+        GraphAuthoring.wire(model, info, "root", select, "root");
         GraphAuthoring.setInputConstant(select, "id", LABEL_ID);
         NodeModel setText = GraphAuthoring.addNode(model, UIValueNodes.SetText.class, new Vector2f(600, 0));
         GraphAuthoring.wire(model, begin, "next", setText, "trigger");

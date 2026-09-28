@@ -8,11 +8,11 @@ import com.lowdragmc.entitystudio.runtime.prefab.WorldUIWidgets;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
-import com.lowdragmc.entitystudio.runtime.script.EsWorldUINodes;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
@@ -41,7 +41,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
  *
  * <p>The client's real interfaces are exercised by {@code es_world_ui_script}; what is pinned here is
  * what the design promises everywhere else: a server-side script asks for a World UI's widget and
- * gets {@code ok = false} rather than an exception — Unreal never creates the widget on a dedicated
+ * gets nothing back rather than an exception — Unreal never creates the widget on a dedicated
  * server either — while the nodes that are about the component itself still reach it. And, with a
  * stand-in installed the way a client installs {@code WorldUIs.ACCESS}, that the nodes hand it the
  * script's own component and pass on exactly what it answers.
@@ -59,7 +59,7 @@ public final class WorldUINodesGameTest {
     }
 
     /**
-     * Begin Play: widget = Get User Widget Object.ok; Request Redraw; visible = Is Widget Visible;
+     * Begin Play: widget = whether Get User Widget Object answered; Request Redraw; visible = Is Widget Visible;
      * width, height = Get Current Draw Width / Height; setWidget = Set Widget's answer.
      */
     private static CompoundTag script() {
@@ -67,8 +67,11 @@ public final class WorldUINodesGameTest {
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
 
-        NodeModel widget = GraphAuthoring.addNode(model, EsWorldUINodes.GetUserWidgetObject.class, new Vector2f(300, 200));
-        NodeModel gotWidget = setFrom(model, "widget", widget, "ok", 300, 0);
+        NodeModel widget = GraphAuthoring.addFunction(model, WorldUIComponent.class, "getUserWidgetObject",
+                new Vector2f(300, 300));
+        NodeModel answered = GraphAuthoring.addNode(model, NotNullNode.class, new Vector2f(300, 200));
+        GraphAuthoring.wire(model, widget, MemberNodes.RESULT, answered, "in");
+        NodeModel gotWidget = setFrom(model, "widget", answered, "out", 300, 0);
         GraphAuthoring.wire(model, begin, "next", gotWidget, "trigger");
 
         NodeModel redraw = GraphAuthoring.addFunction(model, WorldUIComponent.class, "requestRedraw", new Vector2f(600, 0));
@@ -138,7 +141,8 @@ public final class WorldUINodesGameTest {
             ScriptComponent scripted = runScript(helper);
             EsScriptRunner runner = scripted.runner();
             WorldUIComponent ui = scripted.owner().getComponent(WorldUIComponent.class);
-            assertEq(helper, "Get User Widget Object is not ok: nothing is drawn here", false, runner.variable("widget"));
+            assertEq(helper, "Get User Widget Object answers nothing: nothing is drawn here", false,
+                    runner.variable("widget"));
             assertEq(helper, "Request Redraw reached the component and asked it for exactly one redraw", 1,
                     ui.redrawRequests());
             assertEq(helper, "nothing is visible on a server", false, runner.variable("visible"));

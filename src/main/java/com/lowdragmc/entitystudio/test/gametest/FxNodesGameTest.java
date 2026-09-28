@@ -7,7 +7,6 @@ import com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlayer;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
-import com.lowdragmc.entitystudio.runtime.script.EsFxNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
@@ -16,6 +15,8 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.list.ListSizeNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -48,8 +49,8 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
  *
  * <p>The client's real playback is exercised by the editor scenarios ({@code es_fx_player},
  * {@code es_notify_tracks}); what is pinned here is the seam the nodes go through and the split
- * the design promises: a server-side script that plays an effect gets {@code ok = false} and a
- * null handle, not an exception and not a silent half-effect.
+ * the design promises: a server-side script that plays an effect gets a null handle, not an
+ * exception and not a silent half-effect.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class FxNodesGameTest {
@@ -71,8 +72,9 @@ public final class FxNodesGameTest {
     }
 
     /**
-     * Begin Play: Spawn FX(photon:test, bone, tag) → spawned = ok; Play FX; Get Tagged FX(tag) → tagged = count;
-     * Set FX Float(instance, "emitter", "rate", 0.5) → setOk; Stop FX Instance(instance, force) → Stop All FX.
+     * Begin Play: Spawn FX(photon:test, bone, tag) → spawned = its playback is not null; Play FX; Get Tagged FX(tag)
+     * → tagged = how many; Set FX Float(playback, "emitter", "rate", 0.5) → setOk; Stop FX Instance(playback, force)
+     * → Stop All FX. Every body pin unwired: the script's own object.
      *
      * @param bone empty for the {@code spawnAt} branch, a name for the {@code spawnAtBone} one
      */
@@ -81,7 +83,7 @@ public final class FxNodesGameTest {
         CustomGraphModelImpl model = graph.graphModel;
 
         NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
-        NodeModel spawn = GraphAuthoring.addNode(model, EsFxNodes.SpawnFx.class, new Vector2f(300, 0));
+        NodeModel spawn = GraphAuthoring.addFunction(model, FxPlaybacks.class, "spawnFX", new Vector2f(300, 0));
         GraphAuthoring.setInputConstant(spawn, "fx", "photon:test");
         GraphAuthoring.setInputConstant(spawn, "tag", TAG);
         GraphAuthoring.setInputConstant(spawn, "bone", bone);
@@ -89,19 +91,24 @@ public final class FxNodesGameTest {
         GraphAuthoring.setInputConstant(spawn, "rotation", new Vector3f(ROTATION));
         GraphAuthoring.setInputConstant(spawn, "scale", new Vector3f(SCALE));
         GraphAuthoring.wire(model, begin, "next", spawn, "trigger");
-        NodeModel spawned = setFrom(model, "spawned", spawn, "ok", 600, 0);
+        // a function has no ok of its own, as Unreal's have none: its result, asked whether there is one
+        NodeModel some = GraphAuthoring.addNode(model, NotNullNode.class, new Vector2f(600, 200));
+        GraphAuthoring.wire(model, spawn, MemberNodes.RESULT, some, "in");
+        NodeModel spawned = setFrom(model, "spawned", some, "out", 600, 0);
         GraphAuthoring.wire(model, spawn, "next", spawned, "trigger");
 
         NodeModel play = GraphAuthoring.addFunction(model, FxPlayer.class, "playFX", new Vector2f(900, 0));
         GraphAuthoring.wire(model, spawned, "next", play, "trigger");
 
-        NodeModel tagged = GraphAuthoring.addNode(model, EsFxNodes.GetTaggedFx.class, new Vector2f(1500, 200));
+        NodeModel tagged = GraphAuthoring.addFunction(model, FxPlaybacks.class, "getTaggedFX", new Vector2f(1200, 200));
         GraphAuthoring.setInputConstant(tagged, "tag", TAG);
-        NodeModel taggedCount = setFrom(model, "tagged", tagged, "count", 1500, 0);
+        NodeModel howMany = GraphAuthoring.addNode(model, ListSizeNode.class, new Vector2f(1500, 200));
+        GraphAuthoring.wire(model, tagged, MemberNodes.RESULT, howMany, "list");
+        NodeModel taggedCount = setFrom(model, "tagged", howMany, "size", 1500, 0);
         GraphAuthoring.wire(model, play, "next", taggedCount, "trigger");
 
         NodeModel set = GraphAuthoring.addFunction(model, FxHandle.class, "setFXFloat", new Vector2f(1800, 0));
-        GraphAuthoring.wire(model, spawn, "instance", set, ScriptTargets.PORT);
+        GraphAuthoring.wire(model, spawn, MemberNodes.RESULT, set, ScriptTargets.PORT);
         GraphAuthoring.setInputConstant(set, "object", "emitter");
         GraphAuthoring.setInputConstant(set, "path", "rate");
         GraphAuthoring.setInputConstant(set, "value", 0.5f);
@@ -110,10 +117,10 @@ public final class FxNodesGameTest {
         GraphAuthoring.wire(model, set, "next", setOk, "trigger");
 
         NodeModel stop = GraphAuthoring.addFunction(model, FxHandle.class, "stopFXInstance", new Vector2f(2400, 0));
-        GraphAuthoring.wire(model, spawn, "instance", stop, ScriptTargets.PORT);
+        GraphAuthoring.wire(model, spawn, MemberNodes.RESULT, stop, ScriptTargets.PORT);
         GraphAuthoring.setInputConstant(stop, "force", true);
         GraphAuthoring.wire(model, setOk, "next", stop, "trigger");
-        NodeModel stopAll = GraphAuthoring.addNode(model, EsFxNodes.StopAllFx.class, new Vector2f(2700, 0));
+        NodeModel stopAll = GraphAuthoring.addFunction(model, FxPlaybacks.class, "stopAllFX", new Vector2f(2700, 0));
         GraphAuthoring.wire(model, stop, "next", stopAll, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }

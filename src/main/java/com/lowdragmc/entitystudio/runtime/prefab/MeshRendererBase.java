@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.MorphDeformer;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
@@ -179,6 +180,34 @@ public abstract class MeshRendererBase extends ESComponent {
         }
         Float weight = morphWeights.get(name);
         return weight == null ? 0f : weight;
+    }
+
+    /** Whether a weight is in force for that name, scripted or curve-driven. */
+    public boolean hasMorphWeight(String name) {
+        return curveMorphWeights.containsKey(name) || morphWeights.containsKey(name);
+    }
+
+    /**
+     * What a named morph target's weight is right now — Unreal's {@code GetMorphTarget}, asked of the whole body the
+     * way Set Morph Weight reaches it: the first renderer at or below that has a weight for the name answers, with an
+     * animation curve's while one drives it, else what Set Morph Weight left.
+     *
+     * @param body  a renderer, or an object whose renderers to ask
+     * @param morph the morph target's name
+     * @return the weight; 0 when nothing there has one
+     */
+    @ScriptCallable(name = "getMorphWeight", pure = true, category = "es_morph")
+    public static float morphWeightOf(@ScriptPin(defaultToSelf = true) @Nullable ESTarget body, String morph) {
+        if (body == null || morph == null || morph.isEmpty()) {
+            return 0f;
+        }
+        if (body instanceof MeshRendererBase renderer) {
+            return renderer.morphWeight(morph);
+        }
+        ESObject object = body.targetObject();
+        MeshRendererBase found = object == null ? null
+                : object.getComponentInChildren(MeshRendererBase.class, renderer -> renderer.hasMorphWeight(morph));
+        return found == null ? 0f : found.morphWeight(morph);
     }
 
     /** What a script set, ignoring any curve on top of it — what the inspector's row edits. */

@@ -16,7 +16,6 @@ import com.lowdragmc.entitystudio.core.warp.WarpRotationType;
 import com.lowdragmc.entitystudio.core.warp.WarpTarget;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.script.EsMotionWarpingNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
@@ -771,7 +770,7 @@ public class MotionWarpingGameTest {
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel bend = GraphAuthoring.addEvent(model, WarpEvents.ON_ROOT_MOTION, new Vector2f(0, 0));
         GraphAuthoring.setFilter(bend, "event", "bend");
-        NodeModel travel = GraphAuthoring.addFunction(model, EsMotionWarpingNodes.RootMotionCall.class,
+        NodeModel travel = GraphAuthoring.addFunction(model, WarpEvents.RootMotionCall.class,
                 "setRootMotion", new Vector2f(300, 0));
         GraphAuthoring.setInputConstant(travel, "travel", new Vector3f(1f, 2f, 3f));
         GraphAuthoring.setInputConstant(travel, "yaw", 45f);
@@ -779,13 +778,13 @@ public class MotionWarpingGameTest {
 
         NodeModel judge = GraphAuthoring.addEvent(model, WarpEvents.ON_WARP_CONDITION, new Vector2f(0, 300));
         GraphAuthoring.setFilter(judge, "event", "judge");
-        NodeModel holds = GraphAuthoring.addFunction(model, EsMotionWarpingNodes.ConditionCall.class,
+        NodeModel holds = GraphAuthoring.addFunction(model, WarpEvents.ConditionCall.class,
                 "setWarpCondition", new Vector2f(300, 300));
         GraphAuthoring.setInputConstant(holds, "holds", true);
         wire(model, judge, "next", holds, "trigger");
 
         NodeModel tick = addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 600));
-        NodeModel stray = GraphAuthoring.addFunction(model, EsMotionWarpingNodes.RootMotionCall.class,
+        NodeModel stray = GraphAuthoring.addFunction(model, WarpEvents.RootMotionCall.class,
                 "setRootMotion", new Vector2f(300, 600));
         wire(model, tick, "next", stray, "trigger");
         wire(model, stray, "next", setFrom(model, "ticked", tick, "deltaSeconds", 600, 600), "trigger");

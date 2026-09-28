@@ -9,12 +9,12 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.script.BoundEvents;
-import com.lowdragmc.entitystudio.runtime.script.EsMotionWarpingNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.LatentHost;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpings;
+import com.lowdragmc.entitystudio.runtime.warp.WarpEvents;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
@@ -68,9 +68,9 @@ public final class BuiltInMemberTargets {
                 "add the Motion Warping component to the prefab"));
         // the two questions a warp asks a script are answered by the run of the entry that asked them; anywhere
         // else there is nothing to answer, and saying so is the rule's own warning
-        MemberTargets.register(EsMotionWarpingNodes.RootMotionCall.class,
-                MemberTargets.fromRun(context -> context.extra(EsMotionWarpingNodes.RootMotionCall.class), false));
-        MemberTargets.register(EsMotionWarpingNodes.ConditionCall.class,
-                MemberTargets.fromRun(context -> context.extra(EsMotionWarpingNodes.ConditionCall.class), false));
+        MemberTargets.register(WarpEvents.RootMotionCall.class,
+                MemberTargets.fromRun(context -> context.extra(WarpEvents.RootMotionCall.class), false));
+        MemberTargets.register(WarpEvents.ConditionCall.class,
+                MemberTargets.fromRun(context -> context.extra(WarpEvents.ConditionCall.class), false));
     }
 }

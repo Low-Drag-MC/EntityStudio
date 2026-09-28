@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.ability.target;
 
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
@@ -26,7 +29,11 @@ import org.joml.Vector3f;
  *
  * <p>⚠️ Two of the events fire only on a <b>change</b>, as Unreal's do: a reticle starts out valid and not on a
  * body, so a first "valid" says nothing and a first "invalid" does.
+ *
+ * <p>From a script (doc 47), Unreal's Blueprint side of it: Face Toward Source, the two facing settings, and what
+ * the target actor told it.
  */
+@ScriptClass(category = "es_reticle")
 public class WorldReticleComponent extends ESComponent {
 
     public static final String TYPE = "world_reticle";
@@ -47,6 +54,7 @@ public class WorldReticleComponent extends ESComponent {
      * Turns to face the caster about the up axis only, every frame — Unreal's {@code bFaceOwnerFlat}, on by
      * default. Off, it faces the caster fully, tipping up or down with the slope between them.
      */
+    @ScriptProperty(getter = "faceOwnerFlat", setter = "setFaceOwnerFlat")
     @Configurable(name = "es.world_reticle.face_owner_flat", tips = "es.world_reticle.face_owner_flat.tips")
     private boolean faceOwnerFlat = true;
 
@@ -54,6 +62,7 @@ public class WorldReticleComponent extends ESComponent {
      * Sits on the body being aimed at rather than where the aim landed — Unreal's {@code bSnapToTargetedActor},
      * which the target actors that aim at bodies read.
      */
+    @ScriptProperty(getter = "snapToTargetedActor", setter = "setSnapToTargetedActor")
     @Configurable(name = "es.world_reticle.snap_to_targeted_actor", tips = "es.world_reticle.snap_to_targeted_actor.tips")
     private boolean snapToTargetedActor = false;
 
@@ -206,10 +215,15 @@ public class WorldReticleComponent extends ESComponent {
     }
 
     /**
-     * Unreal's {@code FaceTowardSource} ({@code GameplayAbilityWorldReticle.cpp:59-93}): turned towards the caster
-     * — about the up axis alone when {@code flat} — or towards the target actor when it has no caster.
+     * Turns the reticle towards the caster — Unreal's {@code FaceTowardSource} — or towards the target actor when it
+     * has no caster. A reticle already does it every frame the way Face Owner Flat says; this is for a script that
+     * wants it the other way.
+     *
+     * @param faceIn2D about the up axis only
+     * @implNote {@code GameplayAbilityWorldReticle.cpp:59-93}.
      */
-    public void faceTowardSource(boolean flat) {
+    @ScriptCallable
+    public void faceTowardSource(boolean faceIn2D) {
         PrefabInstance tree = tree();
         Vec3 facing = facingPoint();
         if (tree == null || facing == null) {
@@ -217,7 +231,7 @@ public class WorldReticleComponent extends ESComponent {
         }
         Vec3 here = tree.placedPosition();
         Vec3 toward = facing.subtract(here);
-        if (flat) {
+        if (faceIn2D) {
             toward = new Vec3(toward.x, 0, toward.z);
         }
         if (toward.lengthSqr() < 1e-8) {
@@ -225,7 +239,7 @@ public class WorldReticleComponent extends ESComponent {
         }
         toward = toward.normalize();
         float yaw = (float) (Mth.atan2(-toward.x, toward.z) * Mth.RAD_TO_DEG);
-        float pitch = flat ? 0f : (float) (-Math.asin(Mth.clamp(toward.y, -1, 1)) * Mth.RAD_TO_DEG);
+        float pitch = faceIn2D ? 0f : (float) (-Math.asin(Mth.clamp(toward.y, -1, 1)) * Mth.RAD_TO_DEG);
         tree.place(here, new Quaternionf().rotationYXZ(-yaw * Mth.DEG_TO_RAD, pitch * Mth.DEG_TO_RAD, 0f));
     }
 
@@ -271,19 +285,32 @@ public class WorldReticleComponent extends ESComponent {
         return tree == null || tree.isDestroyed();
     }
 
+    /** Whether the target actor considers where it is aiming a valid target — Unreal's {@code bIsTargetValid}. */
+    @ScriptCallable(pure = true)
     public boolean isTargetValid() {
         return targetValid;
     }
 
+    /** Whether the aim is on a body rather than on the ground — Unreal's {@code bIsTargetAnActor}. */
+    @ScriptCallable(pure = true)
     public boolean isTargetAnActor() {
         return targetAnActor;
     }
 
+    /**
+     * How large the area it marks is — Unreal's {@code Parameters.AOEScale}, as the target actor put it up with.
+     *
+     * @implNote Read-only where Unreal's is read-write: setting it would change nothing, as it is told once, with On
+     * Parameters Initialized.
+     */
+    @ScriptCallable(name = "getAOEScale", pure = true)
     public Vector3f aoeScale() {
         return new Vector3f(aoeScale);
     }
 
+    /** The player it is shown to — Unreal's {@code PrimaryPC}; nothing before it is put up. */
     @Nullable
+    @ScriptCallable(name = "getPrimaryPC", pure = true)
     public Player primaryPC() {
         return primaryPC;
     }

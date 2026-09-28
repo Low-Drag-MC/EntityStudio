@@ -491,8 +491,9 @@ public class WorldUIComponent extends ESComponent {
      * <b>The live interface this component shows</b> — Unreal's {@code GetUserWidgetObject}.
      *
      * <p>What a script or a mod reaches into to change what the interface says: find an element,
-     * set its text, bind it to something. It is the same object that is drawn, so a change shows at
-     * the next redraw — straight away for a running interface, after {@link #requestRedraw()} for a
+     * set its text, bind it to something — from a script, its Root (MUI Info) into the UI nodes, Select By Id,
+     * Set Text and the rest. It is the same object that is drawn, so a change shows at
+     * the next redraw — straight away for a running interface, after Request Redraw for a
      * {@code DISABLED} or manually redrawn one.
      *
      * <p>It lives as long as this component runs, as Unreal's widget lives from {@code BeginPlay} to
@@ -500,10 +501,11 @@ public class WorldUIComponent extends ESComponent {
      * first time it is asked for or drawn, whichever comes first, and built again only when the
      * reference is repointed or the asset re-saved — which is Unreal's {@code SetWidgetClass}.
      *
-     * @return null on a server, where nothing draws; on a component that is not running; and when
+     * @return nothing on a server, where nothing draws; on a component that is not running; and when
      *         the reference names nothing this side can build
      */
     @Nullable
+    @ScriptCallable(name = "getUserWidgetObject", pure = true)
     public ModularUI userWidget() {
         WorldUIWidgets.Access access = WorldUIWidgets.current();
         return access == null ? null : access.userWidget(this);

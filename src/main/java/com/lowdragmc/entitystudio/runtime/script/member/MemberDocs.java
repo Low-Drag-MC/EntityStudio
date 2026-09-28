@@ -49,8 +49,9 @@ public final class MemberDocs {
             if (i > 0) {
                 char previous = name.charAt(i - 1);
                 boolean nextLower = i + 1 < name.length() && Character.isLowerCase(name.charAt(i + 1));
+                // a capital after a digit starts a word only when a lower-case run follows: "2D" stays whole
                 boolean wordStart = Character.isUpperCase(c) && (Character.isLowerCase(previous)
-                        || Character.isDigit(previous) || Character.isUpperCase(previous) && nextLower)
+                        || (Character.isDigit(previous) || Character.isUpperCase(previous)) && nextLower)
                         || Character.isDigit(c) && Character.isLetter(previous);
                 if (wordStart) {
                     out.append(' ');
