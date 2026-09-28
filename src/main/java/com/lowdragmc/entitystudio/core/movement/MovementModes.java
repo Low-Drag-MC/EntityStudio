@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import com.lowdragmc.entitystudio.core.movement.modes.*;
+import com.lowdragmc.entitystudio.core.movement.transitions.*;
+
 /** The ids this package ships, so nothing has to spell them as literals. */
 public final class MovementModes {
 
@@ -91,34 +94,29 @@ public final class MovementModes {
      * safe to obey.
      */
     public static ModeTable character(ModeTable table) {
-        table.put(new com.lowdragmc.entitystudio.core.movement.modes.WalkingMode())
-                .put(new com.lowdragmc.entitystudio.core.movement.modes.FallingMode())
-                .put(new com.lowdragmc.entitystudio.core.movement.modes.SwimmingMode())
-                .put(new com.lowdragmc.entitystudio.core.movement.modes.ClimbingMode())
-                .put(new com.lowdragmc.entitystudio.core.movement.modes.FlyingMode())
-                .put(new com.lowdragmc.entitystudio.core.movement.modes.GlidingMode())
+        table.put(new WalkingMode())
+                .put(new FallingMode())
+                .put(new SwimmingMode())
+                .put(new ClimbingMode())
+                .put(new FlyingMode())
+                .put(new GlidingMode())
                 .starting(FALLING);   // start airborne; the first tick finds the floor
         // a fresh rule per placement, not one shared: each placement's numbers are its own.
         // ⚠️ Flight first — the order a mode's rules are added in is the order they are asked in
         for (String mode : java.util.List.of(WALKING, FALLING, SWIMMING, CLIMBING, GLIDING)) {
-            table.transition(mode, new com.lowdragmc.entitystudio.core.movement.transitions
-                    .EnterFlightTransition());
+            table.transition(mode, new EnterFlightTransition());
         }
         for (String mode : java.util.List.of(WALKING, FALLING, CLIMBING, GLIDING)) {
-            table.transition(mode, new com.lowdragmc.entitystudio.core.movement.transitions
-                    .EnterFluidTransition());
+            table.transition(mode, new EnterFluidTransition());
         }
         for (String mode : java.util.List.of(WALKING, FALLING, CLIMBING)) {
-            table.transition(mode, new com.lowdragmc.entitystudio.core.movement.transitions
-                    .EnterGlideTransition());
+            table.transition(mode, new EnterGlideTransition());
         }
         for (String mode : java.util.List.of(WALKING, CLIMBING)) {
-            table.transition(mode, new com.lowdragmc.entitystudio.core.movement.transitions
-                    .LevitationTransition());
+            table.transition(mode, new LevitationTransition());
         }
         for (String mode : java.util.List.of(WALKING, FALLING)) {
-            table.transition(mode, new com.lowdragmc.entitystudio.core.movement.transitions
-                    .EnterClimbableTransition());
+            table.transition(mode, new EnterClimbableTransition());
         }
         return table;
     }

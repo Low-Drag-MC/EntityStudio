@@ -295,10 +295,12 @@ public final class DebuggerWindow extends ModularUIWindow {
         Button maximize = (Button) new Button().setOnClick(e -> toggleMaximized())
                 .noText()
                 .addPreIcon(DynamicTexture.of(() -> isMaximized() ? Icons.WINDOW_RESTORE : Icons.WINDOW_MAXIMIZE))
+                .addClass("__white_icon__")
                 .layout(l -> l.height(12).setAspectRatio(1f));
         Button close = (Button) new Button().setOnClick(e -> onCloseRequested())
                 .noText()
                 .addPreIcon(Icons.WINDOW_CLOSE)
+                .addClass("__white_icon__")
                 .layout(l -> l.height(12).setAspectRatio(1f));
 
         titleBar.layout(l -> {
