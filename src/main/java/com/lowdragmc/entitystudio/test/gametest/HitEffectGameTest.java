@@ -649,6 +649,37 @@ public class HitEffectGameTest {
     }
 
     /**
+     * ⚠️⚠️ <b>And on a body with no ability system.</b> The replace rule was kept by an ability system's
+     * knockback handler, which a zombie has not got, so on a plain body an authored shove landed on top of
+     * Minecraft's 0.4 and zero was not zero — a beam striking five times a second pushed what it struck out of
+     * its own far end. The hit's source says it now ({@code EsDamageSource.shoveSaid}).
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPlainBodyIsShovedByWhatTheEffectSaysAndOnlyThat(GameTestHelper helper) {
+        Fixture attacker = attacker(helper);
+        var plain = withPlayerHealth(pig(helper, new BlockPos(5, 2, 5)));
+        plain.setDeltaMovement(0, 0, 0);
+        float before = plain.getHealth();
+
+        land(hit(attacker, plain, doing(PLANTED, 3f)));
+        assertEq(helper, "zero is zero: it did not move", 0f,
+                (float) plain.getDeltaMovement().horizontalDistance(), 1e-3f);
+        assertEq(helper, "and still took the hit", 3f, before - plain.getHealth(), EPS);
+
+        plain.setDeltaMovement(0, 0, 0);
+        land(hit(attacker, plain, doing(SHOVE, 3f)));
+        assertEq(helper, "and 1.2 is 1.2, not that and vanilla's", 1.2f,
+                (float) plain.getDeltaMovement().horizontalDistance(), 1e-3f);
+
+        plain.setDeltaMovement(0, 0, 0);
+        land(hit(attacker, plain, doing(STRIKE, 3f)));
+        assertEq(helper, "and an effect that says nothing leaves Minecraft's own", 0.4f,
+                (float) plain.getDeltaMovement().horizontalDistance(), 1e-3f);
+        helper.succeed();
+    }
+
+    /**
      * ⚠️ And the shove is a number an author can put on the attack, like the damage — so one effect
      * asset serves a light swing and a heavy one.
      */

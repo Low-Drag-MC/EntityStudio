@@ -262,6 +262,15 @@ public final class EsDamage {
      * @param fallback who is responsible when the spec names nobody
      */
     public static EsDamageSource effectSource(Entity victim, @Nullable EffectSpec spec, @Nullable Entity fallback) {
+        return effectSource(victim, spec, fallback, false);
+    }
+
+    /**
+     * The same, saying whether the effect already said what the hit's shove is — see
+     * {@link EsDamageSource#shoveSaid()}.
+     */
+    public static EsDamageSource effectSource(Entity victim, @Nullable EffectSpec spec, @Nullable Entity fallback,
+                                              boolean shoveSaid) {
         Level level = victim.level();
         Entity instigator = spec == null ? null : spec.context().instigator(level);
         if (instigator == null) {
@@ -270,7 +279,7 @@ public final class EsDamage {
         Entity causer = spec == null ? null : spec.context().causer(level);
         EsDamageSource.Builder source = EsDamageSource.builder(type(level, instigator, ""))
                 .instigator(instigator).causer(causer == null ? instigator : causer)
-                .origin(EsDamageSource.Origin.EFFECT).spec(spec).computed(true);
+                .origin(EsDamageSource.Origin.EFFECT).spec(spec).computed(true).shoveSaid(shoveSaid);
         KeptHit kept = spec == null ? null : spec.context().hit();
         if (kept != null && kept.isOn(victim)) {
             // rebuilt with whoever is still there — the context keeps ids, not bodies (KeptHit)

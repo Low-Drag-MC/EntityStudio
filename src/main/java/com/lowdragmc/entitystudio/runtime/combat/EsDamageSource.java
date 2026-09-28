@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.runtime.combat;
 import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import net.minecraft.core.Holder;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.entity.Entity;
@@ -57,6 +59,7 @@ public class EsDamageSource extends DamageSource {
     @Nullable
     private final RadialDamage radial;
     private final boolean computed;
+    private final boolean shoveSaid;
     /** What got through the last time this was dealt — {@link EsDamage#deal} reads it back. */
     private float dealt;
 
@@ -69,6 +72,16 @@ public class EsDamageSource extends DamageSource {
         this.spec = builder.spec;
         this.radial = builder.radial;
         this.computed = builder.computed;
+        this.shoveSaid = builder.shoveSaid;
+    }
+
+    /**
+     * ⚠️ Reads as {@code minecraft:no_knockback} once an effect has said what this hit's shove is
+     * ({@link #shoveSaid()}) — Minecraft's own way of leaving a hurt unshoved ({@code LivingEntity.hurt}).
+     */
+    @Override
+    public boolean is(TagKey<DamageType> tag) {
+        return shoveSaid && DamageTypeTags.NO_KNOCKBACK.equals(tag) || super.is(tag);
     }
 
     public static Builder builder(Holder<DamageType> type) {
@@ -118,6 +131,15 @@ public class EsDamageSource extends DamageSource {
         return computed;
     }
 
+    /**
+     * <b>Whether an effect already said what this hit's shove is</b> ({@code AttributeSets.KNOCKBACK}) and
+     * pushed the body itself — so Minecraft's own {@code 0.4} does not also happen, and zero is zero. On the
+     * source, as {@link #computed()} is, because a body with no ability system has nowhere else to keep it.
+     */
+    public boolean shoveSaid() {
+        return shoveSaid;
+    }
+
     public float dealt() {
         return dealt;
     }
@@ -161,6 +183,7 @@ public class EsDamageSource extends DamageSource {
         @Nullable
         private RadialDamage radial;
         private boolean computed;
+        private boolean shoveSaid;
 
         private Builder(Holder<DamageType> type) {
             this.type = type;
@@ -220,6 +243,12 @@ public class EsDamageSource extends DamageSource {
 
         public Builder computed(boolean computed) {
             this.computed = computed;
+            return this;
+        }
+
+        /** See {@link EsDamageSource#shoveSaid()}. */
+        public Builder shoveSaid(boolean shoveSaid) {
+            this.shoveSaid = shoveSaid;
             return this;
         }
 

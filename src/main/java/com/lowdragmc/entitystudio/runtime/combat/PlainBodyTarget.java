@@ -74,6 +74,8 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
      */
     @Nullable
     private final Entity attacker;
+    /** Whether the effect being applied has said what its shove is, for the rest of its pass — see {@link #knockback}. */
+    private boolean shoveSaid;
 
     private PlainBodyTarget(LivingEntity body, @Nullable Entity attacker, boolean parked) {
         this.body = body;
@@ -263,7 +265,7 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
         // ⚠️ The spec's instigator first: a parked body is shared by everything that has poisoned it,
         // so the attacker field names whoever landed the FIRST bite and the kill credit would go to
         // them for ever.
-        EsDamage.deal(body, amount, EsDamage.effectSource(body, spec, attacker));
+        EsDamage.deal(body, amount, EsDamage.effectSource(body, spec, attacker, shoveSaid));
         seed(AttributeSets.HEALTH, body.getHealth());
     }
 
@@ -274,18 +276,18 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
     }
 
     /**
-     * ⚠️ A plain body gets the author's shove too, and Minecraft's own is <b>not</b> suppressed here:
-     * the suppression lives on an ability system's knockback event handler, and this body has none.
-     * So an authored knockback on a vanilla mob lands <i>on top of</i> vanilla's 0.4.
+     * A plain body gets the author's shove, and <b>only</b> the author's: the damage that follows in the
+     * same pass is dealt with a source that says so ({@link EsDamageSource#shoveSaid()}), which Minecraft
+     * reads as {@code no_knockback} and leaves unshoved.
      *
-     * <p>Said out loud rather than quietly different, because it is the one place the rule bends.
-     * Closing it would mean a global handler keyed on the entity, which is a second source of truth
-     * about "whose shove is this" for the sake of a case that reads as slightly-too-much knockback
-     * on mobs that have no ability system.
+     * <p>⚠️ It used to land on top of Minecraft's 0.4 — the replace rule was kept by an ability system's
+     * knockback handler, and this body has none — so zero was not zero on any mob in the game: a beam that
+     * strikes five times a second pushed what it struck out of its own far end.
      */
     @Override
     public void knockback(float amount, EffectSpec spec) {
         Level level = body.level();
+        shoveSaid = true;
         if (level == null || amount <= 0f) {
             return;
         }
@@ -293,6 +295,11 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
         double dx = from == null ? 0d : from.getX() - body.getX();
         double dz = from == null ? 0d : from.getZ() - body.getZ();
         body.knockback(amount, dx, dz);
+    }
+
+    @Override
+    public void finishMetaPass() {
+        shoveSaid = false;
     }
 
     /** Writing {@code es:health} writes the health bar, as it does for one of ours. */
