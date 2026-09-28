@@ -1,0 +1,41 @@
+package com.lowdragmc.entitystudio.core.script;
+
+import java.lang.annotation.Documented;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
+
+/**
+ * <b>What a parameter's pin looks like</b>, where the parameter's own name and type are not the whole
+ * story. On a method it describes the return value's pin. Every attribute is optional; most parameters
+ * need none of them.
+ */
+@Documented
+@Retention(RetentionPolicy.RUNTIME)
+@Target({ElementType.PARAMETER, ElementType.METHOD})
+public @interface ScriptPin {
+
+    /** The pin's label, as a lang key or literal text. Empty: the parameter's name, split into words. */
+    String name() default "";
+
+    /**
+     * What kind of value it is when the Java type does not say: {@code "color"} for an ARGB {@code int}
+     * (the pin is a 0..1 colour), {@code "asset:<kind>"} for an asset reference — {@code "asset:montage"}.
+     * A mod registers its own kinds with the runtime; an unknown one keeps the member out of the menu and
+     * says why.
+     */
+    String kind() default "";
+
+    /** The pin's value until something is typed or wired, as text: {@code "1"}, {@code "true"}, an enum constant's name. */
+    String defaultValue() default "";
+
+    /** Folded away under the node's arrow until asked for — Unreal's {@code AdvancedDisplay}. */
+    boolean advanced() default false;
+
+    /**
+     * Left unwired, the script's own object — Unreal's {@code DefaultToSelf}. For a parameter that takes
+     * an object of the tree (the script's owner) or an entity (the body the script runs on).
+     */
+    boolean defaultToSelf() default false;
+}

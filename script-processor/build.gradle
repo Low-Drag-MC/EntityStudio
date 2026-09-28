@@ -1,0 +1,12 @@
+plugins {
+    id 'java-library'
+}
+
+// Plain Java, no Minecraft and no dependencies: it runs inside javac, reads the annotations by name, and
+// writes source. Whatever it generates is compiled against the mod's classpath, not this one.
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(21)
+}
+
+group = rootProject.group
+version = rootProject.version

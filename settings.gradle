@@ -11,3 +11,8 @@ plugins {
 }
 
 rootProject.name = 'entitystudio'
+
+// The compile-time half of the script reflection (doc 47): reads @ScriptCallable / @ScriptProperty and
+// writes each class's member table. A separate project because a processor has to be compiled before
+// the code it processes.
+include 'script-processor'
