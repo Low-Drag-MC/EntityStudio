@@ -29,7 +29,9 @@ public final class ClipBinding {
         this.rootJoint = rootJoint;
         this.rootBasis = rootBasis;
         this.rootBasisInverse = new Matrix4f(rootBasis).invert();
-        this.rootBasisRotation = rootBasis.getNormalizedRotation(new Quaternionf());
+        // unnormalized: the basis is scaled (a Mixamo Armature's by 0.01), and JOML's "normalized"
+        // is an assumption about the matrix, not something it does
+        this.rootBasisRotation = rootBasis.getUnnormalizedRotation(new Quaternionf());
         this.unresolved = List.copyOf(unresolved);
     }
 

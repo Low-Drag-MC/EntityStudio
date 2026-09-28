@@ -528,4 +528,141 @@ class RootMotionImportTest {
         Files.writeString(file, json);
         return file;
     }
+
+    /**
+     * ⚠️ <b>The heading of a root under a Mixamo Armature</b> — Z-up, and scaled 0.01. Its rotation
+     * was read off the basis with JOML's {@code getNormalizedRotation}, which does not normalise
+     * anything: it assumes unit columns, and on a basis a hundredth the size it answers "about 1° round
+     * X" for a quarter turn. The turn about the model's up was then looked for about the joint's own
+     * Z-up axes, found to be nothing, and every turning clip of such a rig kept its turn in the pose.
+     * The runtime's way back ({@link ClipBinding#addRootTurn}) read the same basis the same way.
+     */
+    @Test
+    void aRootUnderAScaledZUpArmatureHasItsHeadingLiftedAndPutBack() throws IOException {
+        ImportResult result = new GltfImporter().importModel(writeArmatureTurnGltf().toFile(),
+                new ImportSettings(1f, false, false, true, 0f));
+        assertTrue(result.success(), "issues: " + result.issues());
+        Clip clip = result.clips().get(0);
+        RootMotionTrack motion = clip.rootMotion();
+        assertNotNull(motion);
+        assertEquals("Hips", motion.jointName());
+        assertEquals(2f, motion.deltaBetween(0f, 1f, false, new Vector3f()).z, 1e-3f, "the travel, in blocks");
+        assertEquals((float) Math.PI / 2, Math.abs(motion.deltaYawBetween(0f, 1f, false)), 1e-3f,
+                "the quarter turn about the model's up is lifted");
+
+        // and put back: turning the pose's root by a quarter about the model's up
+        int hips = result.skeleton().indexOf("Hips");
+        LocalPose pose = poseAt(result, clip, 0f);
+        Quaternionf before = modelRotation(result, pose, hips);
+        ClipBinding.bind(clip, result.skeleton()).addRootTurn(pose, (float) Math.PI / 2);
+        Quaternionf after = modelRotation(result, pose, hips);
+        Quaternionf expected = new Quaternionf().rotationY((float) Math.PI / 2).mul(before);
+        assertEquals(1f, Math.abs(after.dot(expected)), 1e-4f, "turned about the model's up: " + after
+                + " for " + expected);
+    }
+
+    private static Quaternionf modelRotation(ImportResult result, LocalPose pose, int joint) {
+        var model = new com.lowdragmc.entitystudio.core.skeleton.ModelPose(result.skeleton().jointCount());
+        model.computeFrom(result.skeleton(), pose);
+        return model.matrix(joint).getUnnormalizedRotation(new Quaternionf());
+    }
+
+    /**
+     * {@code Armature → Hips}, Mixamo's shape: the Armature turned −90° about X (Z-up to Y-up) and
+     * scaled 0.01, the Hips a hundred units up its Z and skinned. The one clip walks the Hips two
+     * blocks along the model's +Z (−200 along the Armature's Y) and turns them a quarter about the
+     * model's up (the Armature's Z).
+     */
+    private Path writeArmatureTurnGltf() throws IOException {
+        ByteBuffer buffer = ByteBuffer.allocate(296).order(ByteOrder.LITTLE_ENDIAN);
+        // positions @0, around the hips
+        buffer.putFloat(0).putFloat(1).putFloat(0);
+        buffer.putFloat(0.3f).putFloat(1).putFloat(0);
+        buffer.putFloat(0).putFloat(1.3f).putFloat(0);
+        // JOINTS_0 @36: every vertex on Hips (joint 1)
+        buffer.put(new byte[]{1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0});
+        // WEIGHTS_0 @48
+        for (int v = 0; v < 3; v++) {
+            buffer.putFloat(1).putFloat(0).putFloat(0).putFloat(0);
+        }
+        // indices @96 (+2 bytes padding)
+        buffer.putShort((short) 0).putShort((short) 1).putShort((short) 2).putShort((short) 0);
+        // inverse binds @104
+        org.joml.Matrix4f armature = new org.joml.Matrix4f().rotationX((float) Math.toRadians(-90)).scale(0.01f);
+        org.joml.Matrix4f hips = new org.joml.Matrix4f(armature).translate(0, 0, 100);
+        for (org.joml.Matrix4f bind : new org.joml.Matrix4f[]{armature, hips}) {
+            for (float value : bind.invert(new org.joml.Matrix4f()).get(new float[16])) {
+                buffer.putFloat(value);
+            }
+        }
+        // times @232
+        buffer.putFloat(0).putFloat(1);
+        // hips translation @240
+        buffer.putFloat(0).putFloat(0).putFloat(100);
+        buffer.putFloat(0).putFloat(-200).putFloat(100);
+        // hips rotation @264: identity -> a quarter about the Armature's Z
+        float half = (float) Math.PI / 4;
+        buffer.putFloat(0).putFloat(0).putFloat(0).putFloat(1);
+        buffer.putFloat(0).putFloat(0).putFloat((float) Math.sin(half)).putFloat((float) Math.cos(half));
+
+        String b64 = Base64.getEncoder().encodeToString(buffer.array());
+        float armatureHalf = (float) Math.toRadians(-90) / 2;
+        String json = """
+                {
+                  "asset": {"version": "2.0"},
+                  "scene": 0,
+                  "scenes": [{"nodes": [0, 2]}],
+                  "nodes": [
+                    {"name": "Armature", "rotation": [$AX$, 0, 0, $AW$], "scale": [0.01, 0.01, 0.01],
+                     "children": [1]},
+                    {"name": "Hips", "translation": [0, 0, 100]},
+                    {"name": "MeshNode", "mesh": 0, "skin": 0}
+                  ],
+                  "skins": [{"joints": [0, 1], "inverseBindMatrices": 4}],
+                  "meshes": [{"primitives": [{
+                    "attributes": {"POSITION": 0, "JOINTS_0": 1, "WEIGHTS_0": 2},
+                    "indices": 3
+                  }]}],
+                  "animations": [
+                    {"name": "turn",
+                     "channels": [
+                       {"sampler": 0, "target": {"node": 1, "path": "translation"}},
+                       {"sampler": 1, "target": {"node": 1, "path": "rotation"}}
+                     ],
+                     "samplers": [
+                       {"input": 5, "interpolation": "LINEAR", "output": 6},
+                       {"input": 5, "interpolation": "LINEAR", "output": 7}
+                     ]}
+                  ],
+                  "accessors": [
+                    {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3",
+                     "min": [0, 1, 0], "max": [0.3, 1.3, 0]},
+                    {"bufferView": 1, "componentType": 5121, "count": 3, "type": "VEC4"},
+                    {"bufferView": 2, "componentType": 5126, "count": 3, "type": "VEC4"},
+                    {"bufferView": 3, "componentType": 5123, "count": 3, "type": "SCALAR"},
+                    {"bufferView": 4, "componentType": 5126, "count": 2, "type": "MAT4"},
+                    {"bufferView": 5, "componentType": 5126, "count": 2, "type": "SCALAR",
+                     "min": [0], "max": [1]},
+                    {"bufferView": 6, "componentType": 5126, "count": 2, "type": "VEC3"},
+                    {"bufferView": 7, "componentType": 5126, "count": 2, "type": "VEC4"}
+                  ],
+                  "bufferViews": [
+                    {"buffer": 0, "byteOffset": 0, "byteLength": 36},
+                    {"buffer": 0, "byteOffset": 36, "byteLength": 12},
+                    {"buffer": 0, "byteOffset": 48, "byteLength": 48},
+                    {"buffer": 0, "byteOffset": 96, "byteLength": 6},
+                    {"buffer": 0, "byteOffset": 104, "byteLength": 128},
+                    {"buffer": 0, "byteOffset": 232, "byteLength": 8},
+                    {"buffer": 0, "byteOffset": 240, "byteLength": 24},
+                    {"buffer": 0, "byteOffset": 264, "byteLength": 32}
+                  ],
+                  "buffers": [{"byteLength": 296, "uri": "data:application/octet-stream;base64,$B64$"}]
+                }
+                """.replace("$B64$", b64)
+                .replace("$AX$", String.valueOf((float) Math.sin(armatureHalf)))
+                .replace("$AW$", String.valueOf((float) Math.cos(armatureHalf)));
+        Path file = tempDir.resolve("armature_turn.gltf");
+        Files.writeString(file, json);
+        return file;
+    }
 }

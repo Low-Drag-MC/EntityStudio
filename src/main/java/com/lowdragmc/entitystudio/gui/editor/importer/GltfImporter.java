@@ -72,11 +72,13 @@ public final class GltfImporter implements ModelImporter {
      * that hangs under a joint is bound to that joint instead of standing still at its bind position.
      * 9: the root motion joint is chosen once for the whole file, not clip by clip — a clip whose root
      * stands still has no root motion, instead of having a lower joint's sway and turn lifted out of it.
+     * 10: the heading is lifted through the root's parent basis read as the scaled matrix it is — under
+     * a Mixamo Armature (Z-up, 0.01) a quarter turn used to come out as 2° and stay in the pose.
      *
      * <p>Every cache written before the current number holds geometry, bind poses and clips at the
      * wrong scale and has to be built again, which is exactly what bumping this does.
      */
-    public static final int FORMAT_VERSION = 9;
+    public static final int FORMAT_VERSION = 10;
     public static final int MAX_JOINTS = 256;
     private static final int GL_TRIANGLES = 4;
 
@@ -1266,7 +1268,9 @@ public final class GltfImporter implements ModelImporter {
                 return null;
             }
 
-            Quaternionf parentRot = toModel.getNormalizedRotation(new Quaternionf());
+            // ⚠️ unnormalized — see decompose: a Mixamo Armature's basis is a hundredth the size, and
+            // read as unit columns its quarter turn came out as 2°, so no heading was ever lifted
+            Quaternionf parentRot = toModel.getUnnormalizedRotation(new Quaternionf());
             Quaternionf parentInv = new Quaternionf(parentRot).conjugate();
             float[] times = rotation.copyTimes();
             float[] local = rotation.copyValues();
