@@ -933,12 +933,214 @@ public final class GltfImporter implements ModelImporter {
             // right, snapped front at its loop and ended facing left. Now such a clip has no root
             // motion, and its pose is as authored
             String rootJoint = rootMotionJoint(animated, translated);
+            if (settings.bakeHelperJoints()) {
+                bakeHelperJoints(read, rootJoint);
+            }
             for (ReadClip clip : read) {
                 // after the bake, so the lifted curve and the pose it was lifted from share one frame
                 RootMotionTrack rootMotion = extractRootMotion(clip.name(), clip.tracks(), rootJoint, clip.duration());
                 clips.add(new Clip(clip.name(), clip.duration(), settings.defaultLoop(),
                         clip.tracks().toArray(Track[]::new), Clip.NO_NOTIFIES, rootMotion));
             }
+        }
+
+        /**
+         * {@link ImportSettings#bakeHelperJoints}: every helper joint's animation moved onto the
+         * joints under it, clip by clip, so that each helper stands at its bind pose in all of them.
+         *
+         * <p>A helper is a joint no vertex is weighted to that has weighted joints below it. For a
+         * helper {@code H} and a child {@code C}, the child's new local transform at each key is
+         * {@code bind(H)⁻¹ · H(t) · C(t)} — what puts it where it was, under a parent that no longer
+         * moves. Helpers are visited root first, so one under another (the Wither Queen's Pelvis
+         * under her {@code Bone001_All}) hands the motion it has just been given on down — which is
+         * also why a helper no clip animates is still a candidate: it is animated once the one above
+         * it has been folded into it.
+         *
+         * <p>Before the root motion is lifted, and never the root motion joint or anything above it:
+         * what is lifted is that joint's own travel, through its ancestors' bind pose
+         * ({@link #rootParentBasis}), and folding either away would leave nothing to lift.
+         */
+        void bakeHelperJoints(List<ReadClip> read, @Nullable String rootJoint) {
+            int root = rootJoint == null ? -1 : skeleton.indexOf(rootJoint);
+            List<Integer> helpers = new ArrayList<>();
+            for (int joint = 0; joint < skeleton.jointCount(); joint++) {   // topological, root first
+                if (!deformJoints.contains(joint) && headsSomethingWeighted(joint)
+                        && (root < 0 || !descends(root, joint))) {
+                    helpers.add(joint);
+                }
+            }
+            LocalPose bind = new LocalPose(skeleton.jointCount());
+            skeleton.copyBindPoseTo(bind);
+            java.util.Set<Integer> baked = new java.util.TreeSet<>();
+            for (ReadClip clip : read) {
+                for (int helper : helpers) {
+                    if (foldIntoChildren(clip.tracks(), helper, bind)) {
+                        baked.add(helper);
+                    }
+                }
+            }
+            if (!baked.isEmpty()) {
+                List<String> names = new ArrayList<>();
+                for (int helper : baked) {
+                    names.add(jointNames[helper]);
+                }
+                issues.add(ImportIssue.info("helper_joints_baked",
+                        "Helper joints baked into the joints under them: " + String.join(", ", names) + "."));
+            }
+        }
+
+        /**
+         * One helper of one clip — see {@link #bakeHelperJoints}. Keyed at every time either curve
+         * has a key, and every sixtieth of a second where one of them is not linear: the product of
+         * two curves between their keys is only what linear keys say it is when the keys are dense,
+         * and a stepped or cubic curve's shape is not in its keys at all.
+         *
+         * @return whether this clip animated the helper at all
+         */
+        private boolean foldIntoChildren(List<Track> tracks, int helper, LocalPose bind) {
+            Track[] own = channels(tracks, jointNames[helper]);
+            if (own[0] == null && own[1] == null && own[2] == null) {
+                return false;   // this clip leaves it at its bind pose already
+            }
+            Matrix4f unbind = localMatrix(helper, bind, new Track[3], 0f, new Matrix4f()).invertAffine();
+            Matrix4f parent = new Matrix4f();
+            Matrix4f local = new Matrix4f();
+            Vector3f t = new Vector3f();
+            Vector3f s = new Vector3f();
+            Quaternionf q = new Quaternionf();
+            for (int child = helper + 1; child < skeleton.jointCount(); child++) {
+                if (skeleton.joint(child).parent() != helper) {
+                    continue;
+                }
+                Track[] theirs = channels(tracks, jointNames[child]);
+                float[] times = foldTimes(own, theirs);
+                float[] translation = new float[times.length * 3];
+                float[] rotation = new float[times.length * 4];
+                float[] scale = new float[times.length * 3];
+                // written when it was there or now differs from the bind: a unit scale stays implicit
+                boolean scaled = theirs[2] != null;
+                for (int k = 0; k < times.length; k++) {
+                    localMatrix(helper, bind, own, times[k], parent);
+                    localMatrix(child, bind, theirs, times[k], local);
+                    unbind.mulAffine(parent, parent).mulAffine(local, local);
+                    local.getTranslation(t);
+                    local.getScale(s);
+                    // ⚠️ UNnormalized: JOML's "normalized" means it assumes unit columns, and her
+                    // skulls are scaled 1.65 — read that way their turn came out 12° wrong
+                    local.getUnnormalizedRotation(q);
+                    translation[k * 3] = t.x;
+                    translation[k * 3 + 1] = t.y;
+                    translation[k * 3 + 2] = t.z;
+                    rotation[k * 4] = q.x;
+                    rotation[k * 4 + 1] = q.y;
+                    rotation[k * 4 + 2] = q.z;
+                    rotation[k * 4 + 3] = q.w;
+                    scale[k * 3] = s.x;
+                    scale[k * 3 + 1] = s.y;
+                    scale[k * 3 + 2] = s.z;
+                    scaled |= Math.abs(s.x - bind.sx(child)) > TRAVEL_EPSILON
+                            || Math.abs(s.y - bind.sy(child)) > TRAVEL_EPSILON
+                            || Math.abs(s.z - bind.sz(child)) > TRAVEL_EPSILON;
+                }
+                hemisphereFix(rotation, Interpolation.LINEAR);
+                String name = jointNames[child];
+                put(tracks, new Track(name, TrackPath.TRANSLATION, Interpolation.LINEAR, times, translation));
+                put(tracks, new Track(name, TrackPath.ROTATION, Interpolation.LINEAR, times, rotation));
+                if (scaled) {
+                    put(tracks, new Track(name, TrackPath.SCALE, Interpolation.LINEAR, times, scale));
+                }
+            }
+            tracks.removeIf(track -> track.jointName().equals(jointNames[helper]));
+            return true;
+        }
+
+        /** A joint's translation, rotation and scale curves in {@code tracks}, by path; null where it has none. */
+        private static Track[] channels(List<Track> tracks, String joint) {
+            Track[] found = new Track[TrackPath.values().length];
+            for (Track track : tracks) {
+                if (track.jointName().equals(joint)) {
+                    found[track.path().ordinal()] = track;
+                }
+            }
+            return found;
+        }
+
+        /** A joint's local matrix at {@code time}: its curves where it has them, its bind pose where not. */
+        private static Matrix4f localMatrix(int joint, LocalPose bind, Track[] curves, float time, Matrix4f dest) {
+            float[] value = new float[4];
+            float tx = bind.tx(joint), ty = bind.ty(joint), tz = bind.tz(joint);
+            float rx = bind.rx(joint), ry = bind.ry(joint), rz = bind.rz(joint), rw = bind.rw(joint);
+            float sx = bind.sx(joint), sy = bind.sy(joint), sz = bind.sz(joint);
+            if (curves[TrackPath.TRANSLATION.ordinal()] != null) {
+                curves[TrackPath.TRANSLATION.ordinal()].sample(time, -1, value);
+                tx = value[0];
+                ty = value[1];
+                tz = value[2];
+            }
+            if (curves[TrackPath.ROTATION.ordinal()] != null) {
+                curves[TrackPath.ROTATION.ordinal()].sample(time, -1, value);
+                rx = value[0];
+                ry = value[1];
+                rz = value[2];
+                rw = value[3];
+            }
+            if (curves[TrackPath.SCALE.ordinal()] != null) {
+                curves[TrackPath.SCALE.ordinal()].sample(time, -1, value);
+                sx = value[0];
+                sy = value[1];
+                sz = value[2];
+            }
+            return dest.translationRotateScale(tx, ty, tz, rx, ry, rz, rw, sx, sy, sz);
+        }
+
+        /** Every key time of the helper's and the child's curves, and a 60 Hz grid where one is not linear. */
+        private static float[] foldTimes(Track[] own, Track[] theirs) {
+            java.util.TreeSet<Float> times = new java.util.TreeSet<>();
+            boolean dense = false;
+            float first = Float.POSITIVE_INFINITY;
+            float last = Float.NEGATIVE_INFINITY;
+            for (Track[] curves : List.of(own, theirs)) {
+                for (Track curve : curves) {
+                    if (curve == null) {
+                        continue;
+                    }
+                    for (float time : curve.copyTimes()) {
+                        times.add(time);
+                    }
+                    dense |= curve.interp() != Interpolation.LINEAR;
+                    first = Math.min(first, curve.startTime());
+                    last = Math.max(last, curve.endTime());
+                }
+            }
+            if (dense) {
+                for (int step = 1; first + step / 60f < last; step++) {
+                    float time = first + step / 60f;
+                    Float below = times.floor(time);
+                    Float above = times.ceiling(time);
+                    // not a hair's breadth from a key: an interval that short divides by nearly zero
+                    if ((below == null || time - below > 1e-4f) && (above == null || above - time > 1e-4f)) {
+                        times.add(time);
+                    }
+                }
+            }
+            float[] out = new float[times.size()];
+            int i = 0;
+            for (float time : times) {
+                out[i++] = time;
+            }
+            return out;
+        }
+
+        /** Replaces the curve on the same joint and path, or adds it when there was none. */
+        private static void put(List<Track> tracks, Track track) {
+            for (int i = 0; i < tracks.size(); i++) {
+                Track old = tracks.get(i);
+                if (old.jointName().equals(track.jointName()) && old.path() == track.path()) {
+                    tracks.set(i, track);
+                    return;
+                }
+            }
+            tracks.add(track);
         }
 
         /** One animation as read, its root motion still in it: lifting that waits for every clip of the file. */

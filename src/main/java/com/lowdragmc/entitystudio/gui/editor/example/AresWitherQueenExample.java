@@ -385,14 +385,19 @@ public final class AresWitherQueenExample {
     /**
      * <b>The file's import facts, over whatever else an entry says</b> — the ones the importer cannot
      * know and she cannot do without: authored facing −Z (so not turned round — seen from behind the
-     * shoulder, she shows her back), and her root's travel taken out of the pose, height and all,
-     * because her moves carry her and half of them rise off the ground.
+     * shoulder, she shows her back), her root's travel taken out of the pose, height and all,
+     * because her moves carry her and half of them rise off the ground — and her helper joints baked
+     * ({@link ImportSettings#bakeHelperJoints}): {@code Bone001_All} and {@code Bone001 Pelvis} carry
+     * no skin and turn to a different orientation in every clip (57° and 109° between the block's
+     * start and its loop) with everything under them making up for it, so every blend between two
+     * of her clips swung her skulls and her weapon through the air on the way.
      *
      * <p>⚠️ Only those. Her size and everything else stay the author's, as {@code WitheredExample}
      * leaves them ({@code liftingHeight}); {@link #FIT_HEIGHT} is what an entry this registers starts at.
      */
     static ImportSettings importSettings(ImportSettings over) {
-        return over.facingAuthoredForward().withRootMotion(true).withVerticalRootMotion(true);
+        return over.facingAuthoredForward().withRootMotion(true).withVerticalRootMotion(true)
+                .withHelperJointsBaked(true);
     }
 
     /**

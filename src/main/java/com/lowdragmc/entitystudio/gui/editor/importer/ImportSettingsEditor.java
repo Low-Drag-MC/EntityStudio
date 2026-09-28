@@ -104,6 +104,9 @@ public final class ImportSettingsEditor {
                 "es.import.extract_vertical_root_motion.tips",
                 () -> settings.get().extractVerticalRootMotion(),
                 value -> onChange.accept(settings.get().withVerticalRootMotion(value))));
+        group.addConfigurator(bool("es.import.bake_helper_joints", "es.import.bake_helper_joints.tips",
+                () -> settings.get().bakeHelperJoints(),
+                value -> onChange.accept(settings.get().withHelperJointsBaked(value))));
     }
 
     /**

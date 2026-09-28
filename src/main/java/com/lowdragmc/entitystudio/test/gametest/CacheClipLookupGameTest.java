@@ -112,6 +112,16 @@ public final class CacheClipLookupGameTest {
         old.getCompound("settings").remove("extractVerticalRootMotion");
         helper.assertTrue(resource.deserializeResource(old, registries).settings().extractVerticalRootMotion(),
                 "a source saved before the option reads it as the default, on");
+
+        // the helper-joint bake is the other way round: on survives a save, and absent is off
+        SourceModel baked = new SourceModel("probe.glb", FIRST_UUID,
+                ImportSettings.DEFAULT.withHelperJointsBaked(true));
+        helper.assertTrue(resource.deserializeResource(resource.serializeResource(baked, registries), registries)
+                .settings().bakeHelperJoints(), "switched on, it came back on");
+        CompoundTag before = (CompoundTag) resource.serializeResource(baked, registries);
+        before.getCompound("settings").remove("bakeHelperJoints");
+        helper.assertTrue(!resource.deserializeResource(before, registries).settings().bakeHelperJoints(),
+                "a source saved before the option bakes nothing");
         helper.succeed();
     }
 

@@ -89,6 +89,7 @@ public class SourceModelResource extends Resource<SourceModel> {
         settings.putFloat("fitHeight", source.settings().fitHeight());
         settings.putBoolean("extractVerticalRootMotion", source.settings().extractVerticalRootMotion());
         settings.put("selection", source.settings().selection().toTag());
+        settings.putBoolean("bakeHelperJoints", source.settings().bakeHelperJoints());
         tag.put("settings", settings);
         return tag;
     }
@@ -119,7 +120,9 @@ public class SourceModelResource extends Resource<SourceModel> {
                             !settings.contains("extractVerticalRootMotion")
                                     ? ImportSettings.DEFAULT.extractVerticalRootMotion()
                                     : settings.getBoolean("extractVerticalRootMotion"),
-                            ImportSelection.fromTag(settings.getCompound("selection"))));
+                            ImportSelection.fromTag(settings.getCompound("selection")),
+                            // absent reads as false, which is the default: nothing baked
+                            settings.getBoolean("bakeHelperJoints")));
         }
         return SourceModel.create("missing.glb");
     }
