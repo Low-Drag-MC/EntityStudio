@@ -794,7 +794,7 @@ public final class ESCommands {
         boolean sent = controller.clientResetIgnoreInputFlags();
         source.sendSuccess(() -> Component.literal(sent
                 ? "look and move locks released"
-                : "nothing owns that body, so there is no client to tell"), false);
+                : "the release could not be sent to your client"), false);
         return sent ? 1 : 0;
     }
 

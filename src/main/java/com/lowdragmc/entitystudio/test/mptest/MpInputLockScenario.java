@@ -65,13 +65,14 @@ public class MpInputLockScenario implements MPScenario {
 
         s.client(EsMpStage.DRIVER, "the driver's own copy holds them, and W goes nowhere", b -> b
                 .timeoutMs(5_000)
-                .waitUntil("the walk is locked on this machine", ctx -> {
+                .waitUntil("the walk and the view are locked on this machine", ctx -> {
                     ControllerComponent controller = EsMpClient.ownController(ctx);
-                    return controller != null && controller.isMoveInputIgnored();
+                    return controller != null && controller.isMoveInputIgnored() && controller.isLookInputIgnored();
                 })
-                .check("and the view", ctx -> EsMpClient.ownController(ctx).isLookInputIgnored())
                 .step("hold W", EsMpClient::holdForward)
                 .settleMs(1_000)
+                // the stillness below is the lock's only if the walk was asked for
+                .check("W is held, as the actions read it", EsMpClient::forwardHeld)
                 .check("standing still", ctx -> {
                     MovementComponent mover = EsMpClient.ownMover(ctx);
                     double speed = mover == null ? Double.NaN : mover.horizontalSpeed();

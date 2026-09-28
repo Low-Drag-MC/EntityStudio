@@ -14,7 +14,9 @@ import javax.lang.model.element.PackageElement;
 import javax.lang.model.element.RecordComponentElement;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.element.VariableElement;
+import javax.lang.model.type.ArrayType;
 import javax.lang.model.type.DeclaredType;
+import javax.lang.model.type.ExecutableType;
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
 import javax.lang.model.type.WildcardType;
@@ -373,11 +375,18 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             if (!getter.isEmpty()) {
                 checkAccessor(field, getter, type, true);
             }
+            // what the setter is handed is its own parameter's type, as the owner sees it: it fits the field's by
+            // erasure, and may differ in its arguments (a List<Number> setter for a List<? extends Number> field)
+            TypeMirror taken = type;
             if (!setter.isEmpty()) {
                 if (readOnly) {
                     error(field, "readOnly = true and a setter contradict each other");
                 }
-                checkAccessor(field, setter, type, false);
+                ExecutableElement setterMethod = checkAccessor(field, setter, type, false);
+                if (setterMethod != null) {
+                    taken = ((ExecutableType) processingEnv.getTypeUtils().asMemberOf((DeclaredType) owner.asType(),
+                            setterMethod)).getParameterTypes().getFirst();
+                }
             }
 
             String kind = kindOf(field, annotation);
@@ -403,7 +412,7 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             String read = self + "." + (getter.isEmpty() ? field.getSimpleName() : getter + "()");
             declaration.append("\n                .getter((self, out) -> ").append(returning("out", type, read)).append(")");
             if (!readOnly) {
-                String value = argument("in", type, 0);
+                String value = argument("in", taken, 0);
                 if (!setter.isEmpty()) {
                     declaration.append("\n                .setter((self, in) -> ").append(self).append('.')
                             .append(setter).append('(').append(value).append("))");
@@ -499,14 +508,19 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             for (int i = 0; i < components.size(); i++) {
                 RecordComponentElement component = components.get(i);
                 Element property = componentProperty(component);
-                AnnotationMirror pin = canonical == null ? null : mirror(canonical.getParameters().get(i), PIN);
-                if (pin == null) {
-                    // on the component itself, where it stays however much of the record is written out
-                    pin = mirror(component, PIN);
+                // the constructor's parameter is what the Make hands the value to; the component is where the pin is
+                // written, and where it stays however much of the record is written out
+                VariableElement parameter = canonical == null ? null : canonical.getParameters().get(i);
+                AnnotationMirror onParameter = parameter == null ? null : mirror(parameter, PIN);
+                AnnotationMirror onComponent = mirror(component, PIN);
+                AnnotationMirror pin = onParameter != null ? onParameter : onComponent;
+                if (onParameter != null && onComponent != null && !onParameter.toString().equals(onComponent.toString())) {
+                    error(parameter, "this component has two different @ScriptPins, on it and on the constructor's "
+                            + "parameter — keep one");
                 }
-                // checked whether or not there turns out to be a Make for it to describe
+                // checked whether or not there turns out to be a Make for it to describe, where it is written
                 if (pin != null) {
-                    checkComponentPin(component, property, pin);
+                    checkComponentPin(onComponent != null ? component : parameter, property, pin);
                 }
                 if (property == null) {
                     // a record is made from every one of its components, and this one has no pin to be given by.
@@ -586,20 +600,23 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             return accessor != null && mirror(accessor, PROPERTY) != null ? accessor : null;
         }
 
-        /** A component's {@code @ScriptPin} describes its pin on the Make, which is its property's — kind and all. */
-        private void checkComponentPin(RecordComponentElement component, Element property, AnnotationMirror pin) {
+        /**
+         * A component's {@code @ScriptPin} describes its pin on the Make, which is its property's — kind and all. Said at
+         * {@code where} it is written.
+         */
+        private void checkComponentPin(Element where, Element property, AnnotationMirror pin) {
             if (property == null) {
-                error(component, "@ScriptPin describes a component's pin on its struct's Make, and no script sees this "
+                error(where, "@ScriptPin describes a component's pin on its struct's Make, and no script sees this "
                         + "component — mark it @ScriptProperty, or drop the pin");
                 return;
             }
             String kind = string(pin, "kind");
             if (!kind.isEmpty() && !kind.equals(kindOf(property, mirror(property, PROPERTY)))) {
-                error(component, "a component's kind is its property's, which its Break shows it by — say it on "
+                error(where, "a component's kind is its property's, which its Break shows it by — say it on "
                         + "@ScriptProperty");
             }
             if (bool(pin, "defaultToSelf")) {
-                error(component, "a component of a struct is a value, not the script's self");
+                error(where, "a component of a struct is a value, not the script's self");
             }
         }
 
@@ -645,9 +662,9 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
         /**
          * A named getter or setter exists, fits the field, and can be called from beside the class — public, or
          * declared in the class's own package: one inherited as protected from another package is the subclass's to
-         * call, not the table's.
+         * call, not the table's. It fits by erasure; the one found is handed back, or null after saying why not.
          */
-        private void checkAccessor(VariableElement field, String name, TypeMirror type, boolean getter) {
+        private ExecutableElement checkAccessor(VariableElement field, String name, TypeMirror type, boolean getter) {
             var types = processingEnv.getTypeUtils();
             for (ExecutableElement method : ElementFilter.methodsIn(
                     processingEnv.getElementUtils().getAllMembers(owner))) {
@@ -660,21 +677,22 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                     error(field, name + " is not public and is declared in another package ("
                             + method.getEnclosingElement().getSimpleName() + "), so the generated table beside "
                             + owner.getSimpleName() + " cannot call it — make it public, or name another");
-                    return;
+                    return null;
                 }
                 if (getter && method.getParameters().isEmpty()
                         && types.isSameType(types.erasure(method.getReturnType()), types.erasure(type))) {
-                    return;
+                    return method;
                 }
                 if (!getter && method.getParameters().size() == 1
                         && types.isSameType(types.erasure(method.getParameters().getFirst().asType()),
                         types.erasure(type))) {
-                    return;
+                    return method;
                 }
             }
             error(field, (getter ? "no getter " + name + "() returning " : "no setter " + name + "(")
                     + type + (getter ? "" : ")") + " on " + owner.getSimpleName()
                     + " that the generated table could call");
+            return null;
         }
 
         // ---- shared ----
@@ -739,31 +757,47 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
         }
 
         /**
-         * Argument {@code index} of {@code call}, cast to its whole type when the table can name all of it — so javac
+         * Argument {@code index} of {@code call}, cast to its whole type when the table can write all of it — so javac
          * picks the overload the member is, where a raw cast would make {@code f(List<Integer>)} and an
-         * {@code f(Iterable<String>)} beside it ambiguous — and to its erasure when it cannot (a private class among
-         * the type arguments), rather than write a table that does not compile.
+         * {@code f(Iterable<String>)} beside it ambiguous — and to its erasure when it cannot, rather than write a table
+         * that does not compile. ⚠️ That erasure is itself raw: a private class among the type arguments and such an
+         * overload beside the member is the one shape that still does not compile — rename one of the two.
          */
         private String argument(String call, TypeMirror type, int index) {
-            return ScriptMemberProcessor.argument(call, type, index,
-                    nameableThroughout(type) ? source(type) : erasure(type));
+            return ScriptMemberProcessor.argument(call, type, index, writableWhole(type) ? source(type) : erasure(type));
         }
 
-        /** Whether the table can name every class {@code type} mentions, its type arguments' included. */
-        private boolean nameableThroughout(TypeMirror type) {
+        /**
+         * Whether {@link #source} writes {@code type} as a cast that compiles beside the owner: every class it mentions
+         * — through type arguments, wildcard bounds and array components — nameable from there, and none of them inside
+         * a parameterized class, whose type arguments a qualified name loses ({@code Outer<String>.Inner} is not
+         * {@code Outer.Inner}). A type variable is never written.
+         */
+        private boolean writableWhole(TypeMirror type) {
             return switch (type.getKind()) {
                 case DECLARED -> {
                     DeclaredType declared = (DeclaredType) type;
-                    yield nameable((TypeElement) declared.asElement())
-                            && declared.getTypeArguments().stream().allMatch(this::nameableThroughout);
+                    yield !insideAParameterizedClass(declared) && nameable((TypeElement) declared.asElement())
+                            && declared.getTypeArguments().stream().allMatch(this::writableWhole);
                 }
+                case ARRAY -> writableWhole(((ArrayType) type).getComponentType());
                 case WILDCARD -> {
                     WildcardType wildcard = (WildcardType) type;
-                    yield (wildcard.getExtendsBound() == null || nameableThroughout(wildcard.getExtendsBound()))
-                            && (wildcard.getSuperBound() == null || nameableThroughout(wildcard.getSuperBound()));
+                    yield (wildcard.getExtendsBound() == null || writableWhole(wildcard.getExtendsBound()))
+                            && (wildcard.getSuperBound() == null || writableWhole(wildcard.getSuperBound()));
                 }
-                default -> true;
+                default -> type.getKind().isPrimitive();
             };
+        }
+
+        private boolean insideAParameterizedClass(DeclaredType type) {
+            for (TypeMirror outer = type.getEnclosingType(); outer instanceof DeclaredType enclosing;
+                 outer = enclosing.getEnclosingType()) {
+                if (!enclosing.getTypeArguments().isEmpty()) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /**

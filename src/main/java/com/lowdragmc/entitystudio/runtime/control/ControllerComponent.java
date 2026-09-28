@@ -56,9 +56,16 @@ import org.joml.Vector3f;
  * <h2>⚠️ A component, where Unreal has a separate actor</h2>
  *
  * <p>{@code AController} is an {@code AActor} that <b>possesses</b> a pawn and can be handed a
- * different one — get in a car, switch character, spectate after dying — carrying its control
- * rotation and its locks across. A component travels with the body instead, so changing bodies here
- * changes controllers, and a lock taken on the old one does not follow.
+ * different one — get in a car, switch character, spectate after dying. The new pawn starts clean:
+ * possessing it resets the locks ({@code ClientRestart} → {@code ResetIgnoreInputFlags},
+ * {@code PlayerController.cpp:820}) and turns the control rotation to the pawn's ({@code :893}), and
+ * from then on the pawn reads its locks off that controller ({@code Pawn.cpp:810-812}). A component
+ * travels with the body instead, so changing bodies here changes controllers.
+ *
+ * <p>⚠️ So one thing does not carry over: a player riding something steers it with nothing of
+ * ours. Their own body's controller is still theirs — its view lock still holds the camera — but no
+ * rider's input reaches what they ride, and locking a driver does not stop their vehicle, where
+ * locking a controller that possessed one would.
  *
  * <p>That is a real difference and it is the honest one to accept: a prefab tree has one root, and
  * "two independent objects that point at each other" is not something this project has anywhere.
@@ -333,11 +340,12 @@ public class ControllerComponent extends ESComponent {
      * {@code ClientIgnoreMoveInput}, and what gameplay on the server wants: a player's walk is made on their own
      * machine and only replayed on the server, so a lock taken on the server's copy stops nothing. Sent to the player
      * whose body this is on, and run here when this is that player's machine. Any other body's input is made where
-     * it runs, on the server, and the lock is taken here: an AI's, a tamed animal's, a vehicle's — whose driver
-     * steers through their own body's controller, locked through that.
+     * it runs, on the server, and the lock is taken here: an AI's, a tamed animal's, a vehicle's — which its own mover
+     * reads there; nothing a rider presses reaches it (see the class note).
      *
      * @param ignore true takes a lock, false gives one back
-     * @return whether it was taken or sent — false on another player's machine, where there is nothing to do
+     * @return whether it was taken or sent — false only for a player's body on another player's machine, where there
+     * is nothing to do
      * @implNote Routed by {@code RpcKind.CLIENT}, to the owning player — the player themself. The one controller a
      * client reads is its own player's ({@code ESClientInput}). Before any other body's lock was taken here, it was
      * dropped with a warning and the Set Input Lock node made the choice instead. Unreal's is on
@@ -357,7 +365,7 @@ public class ControllerComponent extends ESComponent {
      * view is turned, the machine of the player whose body this is on, or here for any other body.
      *
      * @param ignore true takes a lock, false gives one back
-     * @return whether it was taken or sent — false on another player's machine
+     * @return whether it was taken or sent — false only for a player's body on another player's machine
      */
     @ScriptCallable
     public boolean clientIgnoreLookInput(boolean ignore) {
@@ -374,7 +382,7 @@ public class ControllerComponent extends ESComponent {
      * command that already runs on the machine with the problem; here a command runs on the server, and this is what
      * reaches the stuck player.
      *
-     * @return whether it was released or sent — false on another player's machine
+     * @return whether it was released or sent — false only for a player's body on another player's machine
      */
     @ScriptCallable
     public boolean clientResetIgnoreInputFlags() {
@@ -388,7 +396,7 @@ public class ControllerComponent extends ESComponent {
     /**
      * Whether this is on a player's own body — the one controller a client reads, so the one whose input that
      * player's machine makes. Not whether a player owns the body (a tamed wolf's walk is its AI's, on the server),
-     * nor drives it (a vehicle's controller is read on the server; the driver's own is on the driver).
+     * nor drives it (a vehicle's controller is read by its own mover, on the server).
      */
     private boolean onAPlayer() {
         return hostEntity() instanceof Player;

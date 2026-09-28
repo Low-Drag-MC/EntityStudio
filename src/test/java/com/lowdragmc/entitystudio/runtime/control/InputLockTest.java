@@ -108,7 +108,7 @@ class InputLockTest {
     /**
      * <b>The client calls land on the same counters</b> — {@code ClientIgnoreLookInput} is
      * {@code SetIgnoreLookInput} with a wire in front of it, and this is the "without a wire" half: a
-     * controller on no body is steered by no player, so each is taken where it is called, never sent.
+     * controller on no body is on no player's, so each is taken where it is called, never sent.
      */
     @Test
     void theClientCallsTakeTheSameLocks() {
@@ -125,7 +125,7 @@ class InputLockTest {
 
     /**
      * <b>What the client calls send lands on the right counter</b> — each remote call by the name the client calls
-     * send it under, each onto its own lock. The calls above never send on a body no player steers, so the
+     * send it under, each onto its own lock. The calls above never send for a controller on no player, so the
      * declarations are reached here directly.
      *
      * <p>⚠️ Reachable because a component with no entity behind it is the standalone case and {@code ESRpc} runs

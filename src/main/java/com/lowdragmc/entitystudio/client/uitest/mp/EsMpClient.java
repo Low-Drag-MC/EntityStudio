@@ -134,6 +134,12 @@ public final class EsMpClient {
         }
     }
 
+    /** Whether W is held as the actions read it — so a body standing still was asked to walk. */
+    public static boolean forwardHeld(TestContext ctx) {
+        return com.lowdragmc.entitystudio.client.input.ClientKeys.sample(
+                com.lowdragmc.entitystudio.runtime.input.KeySpec.vanilla("key.forward")).value().magnitude() > 0.5f;
+    }
+
     /** Holds W and a raw key together — the example's roll is V tapped while walking. */
     public static void holdForwardAnd(TestContext ctx, String inputConstantsName) {
         LocalPlayer player = ctx.mc().player;

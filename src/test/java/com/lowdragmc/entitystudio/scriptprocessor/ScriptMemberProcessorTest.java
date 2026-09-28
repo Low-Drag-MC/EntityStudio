@@ -259,6 +259,74 @@ class ScriptMemberProcessorTest {
     }
 
     /**
+     * ⭐ A type a cast could not write whole falls back to its erasure, rather than a table that does not compile: an
+     * inner class of a parameterized class ({@code Outer<String>.Inner}, which a qualified name loses the
+     * {@code <String>} of) and an array of a private class among the type arguments.
+     */
+    @Test
+    void aTypeACastCannotWriteWholeFallsBackToItsErasure() throws IOException {
+        Compiled compiled = compileMembers("""
+                public static class Outer<T> {
+                    public class Inner {
+                    }
+
+                    public class Holder<U> {
+                    }
+                }
+
+                private record Secret(int x) {
+                }
+
+                @ScriptProperty
+                public java.util.List<Secret[]> hidden = java.util.List.of();
+
+                /** Takes inner ones. @param inners the inner ones */
+                @ScriptCallable
+                public void inners(java.util.List<Outer<String>.Inner> inners) {
+                }
+
+                /** Takes a holder. @param holder the holder */
+                @ScriptCallable
+                public void holder(Outer<String>.Holder<Integer> holder) {
+                }
+
+                /** Takes arrays. @param arrays the arrays */
+                @ScriptCallable
+                public void arrays(java.util.List<Secret[]> arrays) {
+                }
+                """);
+        assertEquals(List.of(), compiled.errors(), "the class and its table compile");
+        String table = compiled.generated().get("demo/Case_ScriptMembers.java");
+        assertNotNull(table, compiled.generated().keySet().toString());
+        assertTrue(table.contains("((demo.Case) self).inners((java.util.List) call.get(0))"), table);
+        assertTrue(table.contains("((demo.Case) self).holder((demo.Case.Outer.Holder) call.get(0))"), table);
+        assertTrue(table.contains("((demo.Case) self).arrays((java.util.List) call.get(0))"), table);
+        assertTrue(table.contains(".fieldSetter((self, in) -> ((demo.Case) self).hidden = (java.util.List) in.get(0))"),
+                table);
+    }
+
+    /**
+     * A setter is handed its own parameter's type, which may differ from the field's in its type arguments — the two
+     * are matched by erasure.
+     */
+    @Test
+    void aSetterIsHandedItsOwnParametersType() throws IOException {
+        Compiled compiled = compileMembers("""
+                /** Some numbers. */
+                @ScriptProperty(setter = "setNumbers")
+                public java.util.List<? extends Number> numbers = java.util.List.of();
+
+                public void setNumbers(java.util.List<Number> numbers) {
+                }
+                """);
+        assertEquals(List.of(), compiled.errors(), "the class and its table compile");
+        String table = compiled.generated().get("demo/Case_ScriptMembers.java");
+        assertNotNull(table, compiled.generated().keySet().toString());
+        assertTrue(table.contains(".setter((self, in) -> ((demo.Case) self).setNumbers("
+                + "(java.util.List<java.lang.Number>) in.get(0)))"), table);
+    }
+
+    /**
      * ⭐ A value is cast to its whole type when the table can name it, so javac calls the overload the member is: cast
      * to a raw {@code List}, {@code f(List<Integer>)} and an {@code f(Iterable<String>)} beside it would both fit.
      */
@@ -334,7 +402,9 @@ class ScriptMemberProcessorTest {
                 Arguments.of(STRUCT + "public record S(@ScriptProperty int x) { @ScriptCallable public S makeS() "
                         + "{ return this; } }", "a struct's own Make is static"),
                 Arguments.of(STRUCT + "public record S(@ScriptProperty int x) { @ScriptCallable public static int "
-                        + "makeS() { return 0; } }", "a struct's own Make is static and returns S"));
+                        + "makeS() { return 0; } }", "a struct's own Make is static and returns S"),
+                Arguments.of(STRUCT + "public record S(@ScriptProperty @ScriptPin(defaultValue = \"1\") int x) { "
+                        + "public S(@ScriptPin(defaultValue = \"2\") int x) { this.x = x; } }", "two different @ScriptPins"));
     }
 
     private static final String STRUCT = "@com.lowdragmc.entitystudio.core.script.ScriptStruct ";
@@ -409,8 +479,8 @@ class ScriptMemberProcessorTest {
 
     /**
      * ⭐ A Make's pins are the struct's properties as its Break shows them — the property's name and kind, not the
-     * Java component's — so a Break wires straight back into a Make. A constructor written out keeps the component's
-     * {@code @ScriptPin} on its accessor, which is read then; and a component may be called what a function's
+     * Java component's — so a Break wires straight back into a Make. A constructor written out does not carry the
+     * component's {@code @ScriptPin}, which is read off the component then; and a component may be called what a function's
      * parameter may not, as a Make has no target and no flow.
      */
     @Test
@@ -444,7 +514,7 @@ class ScriptMemberProcessorTest {
         assertTrue(table.contains("sink.property(\"colour\", int.class)"), "its Break shows the property:\n" + table);
         assertTrue(table.contains(".param(\"colour\", int.class)\n                .paramDoc(\"the colour\")\n"
                         + "                .paramKind(\"color\")\n                .paramDefault(\"0xFFFFFFFF\")"),
-                "the Make's pin is the property, and the @ScriptPin comes off the accessor:\n" + table);
+                "the Make's pin is the property, and the @ScriptPin comes off the component:\n" + table);
         assertTrue(table.contains(".param(\"target\", java.lang.String.class)"),
                 "a component may be called 'target': a Make has no target pin of its own for it to collide with:\n"
                         + table);
