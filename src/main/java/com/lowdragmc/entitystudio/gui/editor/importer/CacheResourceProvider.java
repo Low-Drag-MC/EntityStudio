@@ -163,6 +163,15 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
     }
 
     /**
+     * What has been decoded, without decoding anything — what LDLib2 asks when it looks for where a value
+     * lives, so that finding one does not decode every file in front of it.
+     */
+    @Override
+    public @Nullable T getLoadedResource(IResourcePath path) {
+        return contents.get(path);
+    }
+
+    /**
      * Only used by add/copy flows this provider refuses anyway; the path is intentionally NOT a
      * valid cache location (no uuid/kind segment) so nothing can be smuggled into the cache.
      */

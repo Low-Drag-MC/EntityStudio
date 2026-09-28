@@ -72,9 +72,12 @@ public class MontageProviderContainer extends ResourceProviderContainer<Montage>
         MontageDocument document = fromDisk != null ? fromDisk : MontageDocument.fromAsset(montage);
         MontageEditorState state = new MontageEditorState(document, isWritable(path));
         // a montage with no preview rig recorded borrows the guess its first segment's clip would
-        // get — quietly, without dirtying the tab
-        PreviewSubject subject = PreviewSubjects.forLegacyMesh(document.legacyPreviewMeshRef());
-        state.setPreviewIfUnset(subject.isEmpty() ? inferredSubject(document) : subject, "");
+        // get — quietly, without dirtying the tab. ⚠️ Only then: one that records its rig has nothing
+        // to guess, and the guess is not free
+        if (document.previewSubject().isEmpty()) {
+            PreviewSubject subject = PreviewSubjects.forLegacyMesh(document.legacyPreviewMeshRef());
+            state.setPreviewIfUnset(subject.isEmpty() ? inferredSubject(document) : subject, "");
+        }
 
         UUID uuid = UUID.randomUUID();
         AtomicReference<IResourcePath> pathCache = new AtomicReference<>(path);
@@ -97,12 +100,17 @@ public class MontageProviderContainer extends ResourceProviderContainer<Montage>
         bringToFront(view);
     }
 
-    /** What the first clip on the first slot previews on, or nothing — the montage borrows its guess. */
+    /**
+     * What the first clip on the first slot previews on, or nothing — the montage borrows its guess.
+     *
+     * <p>⚠️ The clip's path is its reference ({@link AssetLookup#pathOf}), not a search of the library for
+     * the clip — which read every clip in front of it: 16.7 s for one of hers, whose folder is listed last.
+     */
     private static PreviewSubject inferredSubject(MontageDocument document) {
         for (MontageDocument.Slot slot : document.slots()) {
             for (MontageDocument.Segment segment : slot.segments()) {
                 var clip = AssetLookup.findByRef(ClipResource.INSTANCE, segment.clipRef());
-                var path = ClipResource.INSTANCE.getResourceInstance().findResourcePath(clip);
+                var path = AssetLookup.pathOf(ClipResource.INSTANCE, segment.clipRef());
                 if (clip != null && path != null) {
                     return PreviewSubjects.infer(path, clip, null, "");
                 }

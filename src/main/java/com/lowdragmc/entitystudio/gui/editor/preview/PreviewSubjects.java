@@ -95,8 +95,9 @@ public final class PreviewSubjects {
     /** What a skeleton asset recorded for itself — the sidecar, or the source it was imported from. */
     public static PreviewSubject recordedForSkeleton(String skeletonRef) {
         Skeleton skeleton = AssetLookup.findByRef(SkeletonResource.INSTANCE, skeletonRef);
-        IResourcePath path = skeleton == null ? null
-                : SkeletonResource.INSTANCE.getResourceInstance().findResourcePath(skeleton);
+        // its path is its reference — not a search of the library for it, which reads every skeleton
+        // in front of it (AssetLookup.pathOf)
+        IResourcePath path = skeleton == null ? null : AssetLookup.pathOf(SkeletonResource.INSTANCE, skeletonRef);
         if (path == null) {
             return PreviewSubject.NONE;
         }
@@ -141,8 +142,9 @@ public final class PreviewSubjects {
         }
         for (String ref : clipRefs) {
             Clip clip = AssetLookup.findByRef(com.lowdragmc.entitystudio.gui.editor.resource.ClipResource.INSTANCE, ref);
+            // its path is its reference — not a search of the library for the clip (AssetLookup.pathOf)
             IResourcePath clipPath = clip == null ? null
-                    : com.lowdragmc.entitystudio.gui.editor.resource.ClipResource.INSTANCE.getResourceInstance().findResourcePath(clip);
+                    : AssetLookup.pathOf(com.lowdragmc.entitystudio.gui.editor.resource.ClipResource.INSTANCE, ref);
             if (clip != null && clipPath != null) {
                 PreviewSubject ofClip = infer(clipPath, clip, null, "");
                 if (!ofClip.isEmpty()) {

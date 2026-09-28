@@ -59,6 +59,33 @@ public final class AssetLookup {
     }
 
     /**
+     * <b>Where a reference points</b> — its path, found without reading the asset or anything else in the
+     * library: the path form is its own answer, a legacy name is the first entry listed under it, as
+     * {@link #findByRef} resolves them.
+     *
+     * <p>⚠️⚠️⚠️ <b>Not {@code ResourceInstance.findResourcePath(value)}</b>, which answers a different
+     * question — where a <i>value</i> lives — by reading every entry until one is the same object. With the
+     * providers reading lazily that is the whole library off disk, on the render thread: opening her big
+     * laser's montage read all 46 of the library's clips and the import cache's 300-odd behind them — 16.7 s
+     * — to find the path of a clip whose reference already was that path.
+     */
+    @Nullable
+    public static <T> IResourcePath pathOf(Resource<T> resource, @Nullable String ref) {
+        if (ref == null || ref.isEmpty()) return null;
+        refresh(resource);
+        IResourcePath path = IResourcePath.parse(ref);
+        if (path != null) {
+            return path;
+        }
+        for (var entry : resource.getResourceInstance().listAllResourceEntries()) {
+            if (ref.equals(entry.getResourceName())) {
+                return entry.path();
+            }
+        }
+        return null;
+    }
+
+    /**
      * Says out loud that a name reference had more than one candidate.
      *
      * <p>This is the failure the path form exists to prevent, and it is invisible from the outside:
