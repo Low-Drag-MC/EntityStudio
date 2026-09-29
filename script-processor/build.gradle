@@ -1,12 +1,35 @@
 plugins {
     id 'java-library'
+    id 'maven-publish'
 }
 
 // Plain Java, no Minecraft and no dependencies: it runs inside javac, reads the annotations by name, and
 // writes source. Whatever it generates is compiled against the mod's classpath, not this one.
 java {
     toolchain.languageVersion = JavaLanguageVersion.of(21)
+    withSourcesJar()
 }
 
 group = rootProject.group
 version = rootProject.version
+
+// Published beside the mod, at the mod's version: a mod that marks its own classes with @ScriptCallable /
+// @ScriptProperty / @ScriptStruct puts this on its annotationProcessor path (README). `publish` and
+// `publishToMavenLocal` run from the root publish it along with the mod.
+publishing {
+    publications {
+        register('mavenJava', MavenPublication) {
+            artifactId = 'entitystudio-script-processor'
+            from components.java
+        }
+    }
+    repositories {
+        maven {
+            url "https://maven.firstdark.dev/snapshots"
+            credentials {
+                username System.getenv("MAVEN_USER")
+                password System.getenv("MAVEN_PASS")
+            }
+        }
+    }
+}

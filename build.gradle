@@ -445,7 +445,13 @@ dependencies {
     // ⚠️ The version here is what this workspace compiles, runs and bundles. The `*_version_range`
     // properties in gradle.properties are a different statement — what `neoforge.mods.toml` will
     // *accept* — and are not set from here.
-    jarJar(implementation(group: 'com.lowdragmc.ldlib2',
+    //
+    // `api`, not `implementation`, for all three: this mod's public types are built on them
+    // (`ESComponent` implements LDLib2's `IConfigurable`, a script node is a KilaGraph node), so a mod
+    // compiling against EntityStudio needs them on its compile classpath too. As `implementation`
+    // the published POM listed them `runtime` only, and depending on EntityStudio took a second line
+    // per library (README).
+    jarJar(api(group: 'com.lowdragmc.ldlib2',
             name: "ldlib2-neoforge-${minecraft_version}", classifier: 'all')) {
         version {
             require "${ldlib2_version}"
@@ -503,14 +509,14 @@ dependencies {
 
     // KilaGraph — no `all` classifier is published; see the LDLib2 note above. `require` for the
     // same reason: Photon depends on KilaGraph, so a preference here would lose to it.
-    jarJar(implementation(group: 'com.lowdragmc.kilagraph',
+    jarJar(api(group: 'com.lowdragmc.kilagraph',
             name: "kilagraph-neoforge-${minecraft_version}")) {
         version {
             require "${kilagraph_version}"
         }
     }
     // Photon
-    jarJar(implementation(group: 'com.lowdragmc.photon',
+    jarJar(api(group: 'com.lowdragmc.photon',
             name: "photon-neoforge-${minecraft_version}", classifier: 'all')) {
         version {
             require "${photon_version}"
