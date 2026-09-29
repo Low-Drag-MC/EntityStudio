@@ -2,6 +2,9 @@ package com.lowdragmc.entitystudio.core.effects;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -14,6 +17,7 @@ import java.util.List;
  * them by the same path an ordinary modifier takes. That is what keeps clamps, listeners and
  * replication in one place.
  */
+@ScriptClass(category = "es_calculation_graph")
 public final class ExecutionOutput {
 
     /** One asked-for change — Unreal's {@code FGameplayModifierEvaluatedData}. */
@@ -75,5 +79,47 @@ public final class ExecutionOutput {
 
     public boolean isStackCountHandledManually() {
         return stackCountHandledManually;
+    }
+
+    // ---- what a calculation graph writes (doc 47) ----
+
+    /**
+     * The formula's answer — Unreal's {@code AddOutputModifier}. Almost always onto {@code es:damage} rather than
+     * {@code es:health}: the meta attribute is what lets "how much damage" and "what damage does to this body" be two
+     * decisions, and what carries the number out to Minecraft's health bar. Called several times, the amounts add up.
+     *
+     * @param attribute the attribute, {@code es:damage} style
+     * @param op        how it combines
+     * @param magnitude how much
+     */
+    @ScriptCallable(name = "addOutputModifier")
+    public void addOutputModifierFromScript(String attribute, @ScriptPin(defaultValue = "ADD_BASE") ModOp op,
+                                            float magnitude) {
+        if (attribute != null && !attribute.isEmpty()) {
+            addOutputModifier(attribute, op == null ? ModOp.ADD_BASE : op, magnitude);
+        }
+    }
+
+    /**
+     * Whether the effect row's "and also apply these" happens — Unreal's {@code MarkConditionalGameplayEffectsToTrigger}.
+     * ⚠️⚠️ What a blocked hit has to turn off: armour at or above the damage produces nothing, and "and also set them
+     * on fire" off a hit that did nothing is the bug that makes players say the armour is not working.
+     *
+     * @param shouldTrigger whether they follow
+     */
+    @ScriptCallable(name = "setTriggerConditionalEffects")
+    public void setTriggerConditionalEffectsFromScript(@ScriptPin(defaultValue = "true") boolean shouldTrigger) {
+        setTriggerConditionalEffects(shouldTrigger);
+    }
+
+    /**
+     * Stops the engine multiplying this formula's answer by the stack count — Unreal's
+     * {@code MarkStackCountHandledManually}. Right to leave alone for almost everything — three stacks of a poison hurt
+     * three times as much — and wrong for anything with a curve, where the formula reads the stacks off its entry and
+     * decides for itself.
+     */
+    @ScriptCallable(name = "markStackCountHandledManually")
+    public void markStackCountHandledManuallyFromScript() {
+        markStackCountHandledManually();
     }
 }

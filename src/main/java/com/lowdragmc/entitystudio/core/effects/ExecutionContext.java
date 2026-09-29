@@ -1,6 +1,10 @@
 package com.lowdragmc.entitystudio.core.effects;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeContainer;
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import org.jetbrains.annotations.Nullable;
 
@@ -24,6 +28,7 @@ import java.util.Map;
  * armour" — and there is nothing but this sentence stopping a Java execution from writing to one,
  * which is why the script-graph flavour (M3c) will not offer setters at all.
  */
+@ScriptClass(category = "es_calculation_graph")
 public final class ExecutionContext {
 
     private final EffectSpec spec;
@@ -193,22 +198,111 @@ public final class ExecutionContext {
     }
 
     /**
-     * A temporary variable the effect set for this execution, or {@code fallback} if it set none —
-     * {@code AttemptCalculateTransientAggregatorMagnitude}.
+     * A number the effect's row set for this run only, or {@code fallback} when it set none — Unreal's transient
+     * scoped modifier ({@code AttemptCalculateTransientAggregatorMagnitude}): how a head shot, a crit or a combo
+     * finisher gets its multiplier without every one of them needing its own effect asset.
+     *
+     * @param name     the value's name
+     * @param fallback what an unset one reads
      */
+    @ScriptCallable(name = "getScopedValue", pure = true)
     public float transientValue(String name, float fallback) {
         Float value = name == null ? null : transients.get(name.toLowerCase(Locale.ROOT));
         return value == null ? fallback : value;
     }
 
+    /**
+     * Whether the effect's row set a scoped value of this name at all, so "unset" and "set to zero" are two answers.
+     *
+     * @param name the value's name
+     */
+    @ScriptCallable(name = "hasScopedValue", pure = true)
     public boolean hasTransient(String name) {
         return name != null && transients.containsKey(name.toLowerCase(Locale.ROOT));
     }
 
-    /** What the ability set by name, or {@code fallback} — {@code SetSetByCallerMagnitude}. */
+    /**
+     * A number the ability that applied this effect worked out itself, or {@code fallback} — Unreal's
+     * {@code GetSetByCallerMagnitude}. With a fallback, as "the caller said nothing" is ordinary rather than an error:
+     * the shipped damage formula falls back to the attacker's attack power, and an incoming vanilla hit arrives under
+     * the name {@code damage}.
+     *
+     * @param name     what the caller set it under — a tag's name, or a plain name
+     * @param fallback what an unset one reads
+     */
+    @ScriptCallable(name = "getSetByCallerMagnitude", pure = true)
     public float setByCaller(String name, float fallback) {
         Float value = name == null ? null : spec.callerMagnitudes().get(name);
         return value == null ? fallback : value;
+    }
+
+    // ---- what a calculation graph reads (doc 47) ----
+
+    /** Which of a calculation's three tag sets {@link #hasCapturedTag} asks. */
+    public enum TagSet {
+        /** The attacker's — what the engine captured off the source. */
+        SOURCE,
+        /** Whoever is being hit. */
+        TARGET,
+        /** The tags the effect's row carries. */
+        PASSED_IN
+    }
+
+    /**
+     * Where the effect being calculated came from — Unreal's {@code ExecutionParams.GetOwningSpec().GetContext()}.
+     * Break Effect Context reads the hit off it — which part, which point, which way — so a headshot is a branch in
+     * the formula.
+     */
+    @ScriptCallable(pure = true)
+    public EffectContext getEffectContext() {
+        return spec.context();
+    }
+
+    /**
+     * One number off one of the two bodies — Unreal's {@code AttemptCalculateCapturedAttributeMagnitude}, with this
+     * execution's scoped modifiers folded in.
+     *
+     * <p>⚠️⚠️ Which side is the whole question: a formula that read armour off the attacker is right by accident on any
+     * single body and wrong in every fight.
+     *
+     * @param attribute   the attribute, {@code es:armor} style
+     * @param side        the attacker (SOURCE) or whoever is being hit (TARGET)
+     * @param calculation the current value (MAGNITUDE), the base, or the buffs alone (BONUS_MAGNITUDE)
+     * @param snapshot    as it was when the effect was made rather than now — a hit is as strong as the swing that
+     *                    threw it. Only means anything on the source side: a target is read live
+     */
+    @ScriptCallable(pure = true)
+    public float captureAttribute(String attribute,
+                                  @ScriptPin(defaultValue = "TARGET") AttributeCapture.Side side,
+                                  @ScriptPin(defaultValue = "MAGNITUDE") AttributeCapture.Calculation calculation,
+                                  @ScriptPin(defaultValue = "true") boolean snapshot) {
+        if (attribute == null || attribute.isEmpty()) {
+            return 0f;
+        }
+        return capture(new AttributeCapture(com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(attribute),
+                side == null ? AttributeCapture.Side.TARGET : side,
+                calculation == null ? AttributeCapture.Calculation.MAGNITUDE : calculation, snapshot));
+    }
+
+    /**
+     * Whether one of the two bodies in this hit holds a tag — for a formula that cares. Asked of the tag sets the engine
+     * captured for it: a calculation has no body, and the ability system's Has Matching Gameplay Tag would ask none.
+     *
+     * @param side which set: the attacker's (SOURCE), whoever is being hit (TARGET), or the tags the effect's row
+     *             carries (PASSED_IN)
+     * @param tag  the tag
+     */
+    @ScriptCallable(pure = true)
+    public boolean hasCapturedTag(@ScriptPin(defaultValue = "TARGET") TagSet side, GameplayTag tag) {
+        if (tag == null || tag.isNone()) {
+            return false;
+        }
+        GameplayTagContainer tags = switch (side == null ? TagSet.TARGET : side) {
+            case SOURCE -> sourceTags();
+            case PASSED_IN -> passedInTags();
+            case TARGET -> targetTags();
+        };
+        return tags.hasTag(tag);
     }
 
     /**

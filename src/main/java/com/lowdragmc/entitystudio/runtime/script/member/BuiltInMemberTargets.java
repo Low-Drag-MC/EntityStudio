@@ -4,7 +4,11 @@ import com.lowdragmc.entitystudio.core.movement.MovementSettings;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.core.effects.ExecutionContext;
+import com.lowdragmc.entitystudio.core.effects.ExecutionOutput;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsCalculationGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsCalculationNodes;
 import com.lowdragmc.entitystudio.core.movement.MovementSettingsType;
 import com.lowdragmc.entitystudio.core.movement.MovementSettingsTypes;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
@@ -86,6 +90,18 @@ public final class BuiltInMemberTargets {
         MemberTargets.register(AbilityActivation.class, MemberTargets.onlyIn(EsAbilityGraph.class,
                 MemberTargets.fromRun(context -> context.latent() instanceof AbilityActivation running ? running : null,
                         true)));
+        // what a formula reads and what it writes are its run's, in a calculation's graph alone — Unreal's execution
+        // parameters and output, handed to Execute
+        MemberTargets.register(ExecutionContext.class, MemberTargets.onlyIn(EsCalculationGraph.class,
+                MemberTargets.fromRun(context -> {
+                    EsCalculationNodes.Run run = context.extra(EsCalculationNodes.Run.class);
+                    return run == null ? null : run.context();
+                }, true)));
+        MemberTargets.register(ExecutionOutput.class, MemberTargets.onlyIn(EsCalculationGraph.class,
+                MemberTargets.fromRun(context -> {
+                    EsCalculationNodes.Run run = context.extra(EsCalculationNodes.Run.class);
+                    return run == null ? null : run.output();
+                }, true)));
         // the two questions a warp asks a script are answered by the run of the entry that asked them; anywhere
         // else there is nothing to answer, and saying so is the rule's own warning
         MemberTargets.register(WarpEvents.RootMotionCall.class,

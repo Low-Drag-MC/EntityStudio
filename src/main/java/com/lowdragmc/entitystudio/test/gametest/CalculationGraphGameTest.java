@@ -10,7 +10,10 @@ import com.lowdragmc.entitystudio.core.effects.ConditionalEffect;
 import com.lowdragmc.entitystudio.runtime.asset.CalculationCodec;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.effects.ExecutionContext;
 import com.lowdragmc.entitystudio.core.effects.ExecutionDef;
+import com.lowdragmc.entitystudio.core.effects.ExecutionOutput;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
@@ -85,19 +88,19 @@ public class CalculationGraphGameTest {
         CustomGraphModelImpl model = graph.graphModel;
 
         NodeModel entry = addNode(model, EsCalculationNodes.OnCalculate.class, new Vector2f(0, 0));
-        NodeModel power = addNode(model, EsCalculationNodes.Capture.class, new Vector2f(0, 220));
+        NodeModel power = addFunction(model, ExecutionContext.class, "captureAttribute", new Vector2f(0, 220));
         setInputConstant(power, "attribute", AttributeSets.ATTACK_POWER);
         setInputConstant(power, "side", AttributeCapture.Side.SOURCE);
-        NodeModel armour = addNode(model, EsCalculationNodes.Capture.class, new Vector2f(0, 360));
+        NodeModel armour = addFunction(model, ExecutionContext.class, "captureAttribute", new Vector2f(0, 360));
         setInputConstant(armour, "attribute", AttributeSets.ARMOR);
         setInputConstant(armour, "side", AttributeCapture.Side.TARGET);
 
         NodeModel minus = addNode(model,
                 com.lowdragmc.kilagraph.blueprint.nodes.math.SubtractNode.class, new Vector2f(300, 280));
-        wire(model, power, "value", minus, "a");
-        wire(model, armour, "value", minus, "b");
+        wire(model, power, MemberNodes.RESULT, minus, "a");
+        wire(model, armour, MemberNodes.RESULT, minus, "b");
 
-        NodeModel out = addNode(model, EsCalculationNodes.AddOutput.class, new Vector2f(600, 0));
+        NodeModel out = addFunction(model, ExecutionOutput.class, "addOutputModifier", new Vector2f(600, 0));
         setInputConstant(out, "attribute", AttributeSets.DAMAGE);
         setInputConstant(out, "op", ModOp.ADD_BASE);
         wire(model, entry, "next", out, "trigger");
@@ -122,14 +125,14 @@ public class CalculationGraphGameTest {
         CustomGraphModelImpl model = graph.graphModel;
 
         NodeModel entry = addNode(model, EsCalculationNodes.OnCalculate.class, new Vector2f(0, 0));
-        NodeModel has = addNode(model, EsCalculationNodes.HasTag.class, new Vector2f(0, 220));
-        setInputConstant(has, EsCalculationNodes.HasTag.TAG_PIN, PASSED_TAG);
-        setInputConstant(has, "side", EsCalculationNodes.TagSet.PASSED_IN);
+        NodeModel has = addFunction(model, ExecutionContext.class, "hasCapturedTag", new Vector2f(0, 220));
+        setInputConstant(has, "tag", PASSED_TAG);
+        setInputConstant(has, "side", ExecutionContext.TagSet.PASSED_IN);
         NodeModel branch = addNode(model,
                 com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(300, 0));
         wire(model, entry, "next", branch, "in");
-        wire(model, has, "has", branch, "cond");
-        NodeModel out = addNode(model, EsCalculationNodes.AddOutput.class, new Vector2f(600, 0));
+        wire(model, has, MemberNodes.RESULT, branch, "cond");
+        NodeModel out = addFunction(model, ExecutionOutput.class, "addOutputModifier", new Vector2f(600, 0));
         setInputConstant(out, "attribute", AttributeSets.DAMAGE);
         setInputConstant(out, "op", ModOp.ADD_BASE);
         setInputConstant(out, "magnitude", 5f);
@@ -146,8 +149,8 @@ public class CalculationGraphGameTest {
         CustomGraphModelImpl model = graph.graphModel;
 
         NodeModel entry = addNode(model, EsCalculationNodes.OnCalculate.class, new Vector2f(0, 0));
-        NodeModel off = addNode(model, EsCalculationNodes.SetTriggerConditionals.class, new Vector2f(300, 0));
-        setInputConstant(off, "should", false);
+        NodeModel off = addFunction(model, ExecutionOutput.class, "setTriggerConditionalEffects", new Vector2f(300, 0));
+        setInputConstant(off, "shouldTrigger", false);
         wire(model, entry, "next", off, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
