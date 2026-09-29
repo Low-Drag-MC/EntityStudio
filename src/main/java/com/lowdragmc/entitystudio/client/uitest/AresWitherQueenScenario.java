@@ -40,6 +40,7 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.combat.EsDamage;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
@@ -47,6 +48,11 @@ import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
+import com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent;
+import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -127,15 +133,14 @@ public class AresWitherQueenScenario implements UIScenario {
     private static final String PRESSED_FRAMES = "es.ares.pressed_frames";
     /** Well past the hold's threshold. */
     private static final int HOLD_MS = (int) (AresWitherQueenInput.HOLD_SECONDS * 1000f) + 250;
-    /** What she is granted: every move, the dodge, the block and the parry, and the three reactions to a blow. */
-    private static final int ABILITIES = AresMoves.MOVES.size() + 6;
-    /** What plays: every move, the dodge, the block and the parry, the stagger and the guard break. */
-    private static final int MONTAGES = AresMoves.MOVES.size() + 5;
+    /** What she is granted: every move, the dodge, the block and the parry, and the two reactions to a blow. */
+    private static final int ABILITIES = AresMoves.MOVES.size() + 5;
+    /** What plays: every move, the dodge, the block and the parry, and the stagger. */
+    private static final int MONTAGES = AresMoves.MOVES.size() + 4;
     private static final String STRUCK = "es.ares.struck";
     private static final String DIFFICULTY = "es.ares.difficulty";
     private static final String SPAWNING = "es.ares.spawning";
     private static final String ARROWS = "es.ares.arrows";
-    private static final String ARROW_ANGLES = "es.ares.arrow_angles";
     private static final String ARROW_COUNTER = "es.ares.arrow_counter";
     private static final String SKELETON = "es.ares.skeleton";
     private static final String HEALTH_BEFORE = "es.ares.health_before";
@@ -144,6 +149,10 @@ public class AresWitherQueenScenario implements UIScenario {
     private static final String OPEN_MS = "es.ares.open_ms";
     private static final String OPEN_STARTED = "es.ares.open_started";
     private static final String HEALTH_AFTER = "es.ares.health_after";
+    private static final String TRAIL_BEFORE = "es.ares.trail_before";
+    private static final String BAR_WORN_AT = "es.ares.bar_worn_at";
+    private static final String STRUCK_AT = "es.ares.struck_at";
+    private static final String GROUND = "es.ares.ground";
     /** A zombie's blow on normal. */
     private static final float BLOW = 3f;
 
@@ -441,8 +450,8 @@ public class AresWitherQueenScenario implements UIScenario {
                             }
                         } else if (event.instance() instanceof com.lowdragmc.entitystudio.runtime.notify.MontageNotify notify) {
                             seen.add(track + " " + notify.name() + " at " + event.time());
-                            float wanted = AresMoves.PULL.equals(notify.name()) ? aimed.vortex().pullAt()
-                                    : AresMoves.BLAST.equals(notify.name()) ? aimed.vortex().blastAt() : -1f;
+                            // the pull, and nothing else: the vortex bursts by itself
+                            float wanted = AresMoves.PULL.equals(notify.name()) ? aimed.vortex().pullAt() : -1f;
                             if (wanted < 0f || Math.abs(event.time() - wanted) > 1e-4f
                                     || !AresWitherQueenExample.CAST_TRACK.equals(track)) {
                                 wrong.add(notify.name() + " at " + event.time() + " on " + track);
@@ -455,14 +464,18 @@ public class AresWitherQueenScenario implements UIScenario {
                             : vortex.getComponent(com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent.class);
                     var look = vortex == null ? null
                             : vortex.getComponent(com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent.class);
+                    var own = vortex == null ? null
+                            : vortex.getComponent(com.lowdragmc.entitystudio.runtime.script.ScriptComponent.class);
                     AresMoves.Vortex table = aimed.vortex();
                     ctx.log("seen " + seen + "; wrong " + wrong + "; vortex " + (force == null ? "missing"
                             : force.radius() + " eye " + force.innerRadius() + " pull " + force.forceStrength()
-                            + " shove " + force.impulseStrength()) + ", showing " + (look == null ? "nothing" : look.fx()));
-                    return wrong.isEmpty() && windows == aimed.warps().size() && seen.size() == windows + 2
+                            + " shove " + force.impulseStrength()) + ", showing " + (look == null ? "nothing" : look.fx())
+                            + ", run by " + (own == null ? "nothing" : own.scriptRef()));
+                    return wrong.isEmpty() && windows == aimed.warps().size() && seen.size() == windows + 1
                             && force != null && force.radius() == table.radius() && force.innerRadius() == table.eye()
                             && force.forceStrength() == table.pull() && force.impulseStrength() == table.blastImpulse()
-                            && look != null && table.fx().equals(look.fx()) && look.playOnEnable() && !look.loop();
+                            && look != null && table.fx().equals(look.fx()) && look.playOnEnable() && !look.loop()
+                            && own != null && !own.scriptRef().isEmpty();
                 })
                 // ⭐ every FX as it was fitted in the editor: each row of the table, fired once or over its stretch,
                 // placed, scaled and paced as it says, on the move's vfx track
@@ -541,10 +554,9 @@ public class AresWitherQueenScenario implements UIScenario {
                             && !montage.section(end).hasNext();
                 })
                 // the server alone knows a blow landed: it starts them, and her player's client runs them after it
-                .check("the three reactions are the server's to start", ctx -> {
+                .check("the two reactions are the server's to start", ctx -> {
                     List<String> wrong = new ArrayList<>();
-                    for (String reaction : List.of(AresWitherQueenExample.BLOCKED, AresWitherQueenExample.HIT_REACT,
-                            AresWitherQueenExample.GUARD_BREAK)) {
+                    for (String reaction : List.of(AresWitherQueenExample.BLOCKED, AresWitherQueenExample.HIT_REACT)) {
                         var def = AssetPickers.find(ESAssetKinds.ABILITY, built(ctx).abilities().get(reaction));
                         var policy = def == null ? null : def.settings().net().executionPolicy();
                         if (policy != com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy.SERVER_INITIATED) {
@@ -674,6 +686,7 @@ public class AresWitherQueenScenario implements UIScenario {
         });
 
         locomotion(s);
+        flight(s);
         normalA(s);
         normalB(s);
         heavyIntoTheThird(s);
@@ -853,6 +866,51 @@ public class AresWitherQueenScenario implements UIScenario {
             g.step("let go", ctx -> release(ctx));
             g.timeoutMs(10_000).waitUntil("and stands", ctx -> standing(ctx));
         });
+    }
+
+    /**
+     * <b>She flies as a creative player does</b> — space tapped twice — and walks and runs in the air as on the
+     * ground; out of creative, flight goes, and she falls.
+     */
+    private static void flight(ScenarioBuilder s) {
+        s.group("in creative a double tap of space flies her, walking and running in the air; survival drops her", g -> {
+            g.server("creative", sc -> sc.player().setGameMode(GameType.CREATIVE));
+            g.timeoutMs(5_000).waitUntil("her client may fly", ctx -> ctx.mc().player.getAbilities().mayfly);
+            g.step("note the ground", ctx -> ctx.put(GROUND, ctx.mc().player.getY()));
+            HeldKeys.tapThenHoldJump(g, "tap space, then hold it");
+            g.timeoutMs(3_000).waitUntil("she flies", ctx -> flying(ctx));
+            g.settleMs(500).step("and climbs a while", ctx -> { });
+            g.step("let go", ctx -> release(ctx));
+            g.check("well off the ground", ctx -> {
+                double up = ctx.mc().player.getY() - ctx.<Double>get(GROUND);
+                ctx.log(up + " blocks up");
+                return up > 1.0;
+            });
+            g.step("clear the record, and hold W", ctx -> {
+                ctx.put(STATES, new ArrayList<String>());
+                HeldKeys.forward(ctx.mc().player);
+            });
+            g.timeoutMs(10_000).waitUntil("she walks through the air", ctx -> reached(ctx, AresWitherQueenExample.WALK));
+            g.step("and sprints", ctx -> ClientKeys.hold(SPRINT, 1f));
+            g.timeoutMs(10_000).waitUntil("and runs", ctx -> reached(ctx, AresWitherQueenExample.RUN));
+            g.check("flying all along", ctx -> flying(ctx) && !ctx.mc().player.onGround());
+            g.screenshot("74_ares_fly_run");
+            g.step("let go", ctx -> release(ctx));
+            g.server("back to survival", sc -> sc.player().setGameMode(GameType.SURVIVAL));
+            g.timeoutMs(5_000).waitUntil("flight goes", ctx -> !flying(ctx));
+            g.checkServer("on the server too", sc -> {
+                MovementComponent mover = ESEntityRuntime.drivingMover(sc.player());
+                return mover != null && !MovementModes.FLYING.equals(mover.modeId());
+            });
+            g.timeoutMs(10_000).waitUntil("and she falls to the ground", ctx -> ctx.mc().player.onGround());
+            g.timeoutMs(10_000).waitUntil("and stands", ctx -> standing(ctx));
+            heal(g);
+        });
+    }
+
+    private static boolean flying(TestContext ctx) {
+        MovementComponent mover = EsUiTest.playerMover(ctx);
+        return mover != null && MovementModes.FLYING.equals(mover.modeId());
     }
 
     // ---- the chain ----
@@ -1193,12 +1251,14 @@ public class AresWitherQueenScenario implements UIScenario {
     /**
      * ⭐⭐⭐ <b>The ultimate, aimed, and what it does there</b>: she is carried above the circle and hovers, a vortex
      * rises where it was put down and draws in whatever stands within its radius — every living thing but her — and
-     * blows apart as she lands. Read on the server, where bodies move and lose health: two pigs inside the radius, on
-     * either side of the circle, and one well outside it. The blast's own hits are told apart from her blade's by
-     * their source, which says radial damage.
+     * bursts as its FX does ({@link AresMoves#VORTEX_BLAST_AFTER} after it rose, 7.1 into her montage): one blow of
+     * {@link AresMoves#BLAST_DAMAGE}, enough for anything ordinary, to all in {@link AresMoves#BLAST_RADIUS}. Read on
+     * the server, where bodies move and lose health: two ordinary pigs inside the radius, on either side of the
+     * circle, and one outside the burst. <b>Every</b> blow each takes is written down — the burst's is the only
+     * one there may be: her blade strikes nothing on the way.
      */
     private static void vortex(ScenarioBuilder s) {
-        s.group("⭐ the ultimate, aimed: carried above the circle, she pulls what is in it to the middle and blows it apart", g -> {
+        s.group("⭐ the ultimate, aimed: carried above the circle, she pulls what is in it to the middle and bursts it", g -> {
             startRecording(g);
             g.server("two pigs inside the vortex's reach round a spot ahead of her, one outside it", sc -> {
                 net.minecraft.server.level.ServerPlayer player = sc.player();
@@ -1210,34 +1270,29 @@ public class AresWitherQueenScenario implements UIScenario {
                 List<net.minecraft.world.phys.Vec3> spots = List.of(
                         ground(sc, centre.add(side.scale(VORTEX_ASIDE))),
                         ground(sc, centre.add(side.scale(-VORTEX_ASIDE))),
-                        ground(sc, centre.add(ahead.scale(AresMoves.VORTEX_RADIUS + 4.0))));
+                        ground(sc, centre.add(ahead.scale(AresMoves.BLAST_RADIUS + 1.5))));
                 List<Integer> pigs = new ArrayList<>();
                 for (net.minecraft.world.phys.Vec3 spot : spots) {
                     var pig = net.minecraft.world.entity.EntityType.PIG.create(sc.level());
                     if (pig == null) {
                         throw new IllegalStateException("no pig");
                     }
-                    // goals removed rather than no-AI: no-AI skips travel(), so no pull could move it
+                    // goals removed rather than no-AI: no-AI skips travel(), so no pull could move it. Ordinary
+                    // pigs, ten health: the burst is to finish them
                     pig.goalSelector.removeAllGoals(goal -> true);
-                    // hardy: her blade finds them too as she comes down on them
-                    var maxHealth = pig.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH);
-                    if (maxHealth != null) {
-                        maxHealth.setBaseValue(60d);
-                    }
-                    pig.setHealth(60f);
                     pig.moveTo(spot.x, spot.y, spot.z, 0f, 0f);
                     sc.level().addFreshEntity(pig);
                     pigs.add(pig.getId());
                 }
-                // what the blast struck: radial damage, which is its and not her blade's
+                // every blow anything takes, and whether it was a burst's (radial) — for her too
                 Map<Integer, List<Float>> blasted = new ConcurrentHashMap<>();
                 java.util.function.Consumer<net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent> ear =
                         event -> {
-                            if (event.getSource() instanceof com.lowdragmc.entitystudio.runtime.combat.EsDamageSource es
-                                    && es.radial() != null) {
-                                blasted.computeIfAbsent(event.getEntity().getId(), id -> new CopyOnWriteArrayList<>())
-                                        .add(event.getAmount());
-                            }
+                            boolean radial = event.getSource() instanceof com.lowdragmc.entitystudio.runtime.combat.EsDamageSource es
+                                    && es.radial() != null;
+                            // a blow that is not the burst's goes in as a negative, so one of those is never missed
+                            blasted.computeIfAbsent(event.getEntity().getId(), id -> new CopyOnWriteArrayList<>())
+                                    .add(radial ? event.getAmount() : -event.getAmount());
                         };
                 NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, true,
                         net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent.class, ear);
@@ -1278,7 +1333,13 @@ public class AresWitherQueenScenario implements UIScenario {
                 return horizontal(at, circle) < 1.0 && at.y - circle.y > 3.0;
             });
             g.checkServer("and the server's vortex is there too, pulling", sc -> vortexOn(sc.level()) != null);
-            watch(g, "most of the way through the pull", ctx -> position(ctx, "Ultimate") > 7.9f, 15_000);
+            // the burst is 7.1 into the montage (2.40 + 4.7): half a second short of it, all pulled and none struck
+            watch(g, "most of the way through the pull", ctx -> position(ctx, "Ultimate") > 6.6f, 15_000);
+            g.checkServer("not struck yet — by the burst or by her blade", sc -> {
+                Map<Integer, List<Float>> blasted = sc.get(BLASTED);
+                sc.log("struck so far " + blasted);
+                return sc.<List<Integer>>get(VORTEX_PIGS).stream().noneMatch(blasted::containsKey);
+            });
             g.checkServer("⭐ the two inside are drawn in to the middle, and the one outside is where it was", sc -> {
                 net.minecraft.world.phys.Vec3 centre = sc.get(CIRCLE);
                 List<net.minecraft.world.phys.Vec3> starts = sc.get(VORTEX_STARTS);
@@ -1298,16 +1359,23 @@ public class AresWitherQueenScenario implements UIScenario {
                 }
                 return ok;
             });
-            watch(g, "past the blast", ctx -> position(ctx, "Ultimate") > 8.7f, 5_000);
-            g.checkServer("⭐ the blast struck the two inside, and not the one outside, nor her", sc -> {
+            watch(g, "past the burst", ctx -> position(ctx, "Ultimate") > 7.6f, 5_000);
+            g.checkServer("⭐ the burst struck the two inside once each, for all of it, and killed them — not the one "
+                    + "outside, nor her", sc -> {
                 Map<Integer, List<Float>> blasted = sc.get(BLASTED);
                 List<Integer> ids = sc.get(VORTEX_PIGS);
-                sc.log("blasted " + blasted + " — the pigs " + ids + ", she is " + sc.player().getId());
-                return blasted.containsKey(ids.get(0)) && blasted.containsKey(ids.get(1))
-                        && !blasted.containsKey(ids.get(2)) && !blasted.containsKey(sc.player().getId())
-                        && blasted.values().stream().flatMap(List::stream).allMatch(amount ->
-                        amount >= AresMoves.BLAST_MINIMUM_DAMAGE - 0.01f && amount <= AresMoves.BLAST_DAMAGE + 0.01f);
+                sc.log("struck " + blasted + " — the pigs " + ids + ", she is " + sc.player().getId());
+                boolean once = true;
+                for (int i = 0; i < 2; i++) {
+                    List<Float> blows = blasted.get(ids.get(i));
+                    Entity pig = sc.level().getEntity(ids.get(i));
+                    sc.log("pig " + i + ": " + blows + ", " + (pig == null ? "gone" : pig.isAlive() ? "alive" : "dead"));
+                    once &= blows != null && blows.equals(List.of(AresMoves.BLAST_DAMAGE))
+                            && (pig == null || !pig.isAlive());
+                }
+                return once && !blasted.containsKey(ids.get(2)) && !blasted.containsKey(sc.player().getId());
             });
+            watch(g, "past the slam", ctx -> position(ctx, "Ultimate") > 8.6f, 5_000);
             g.checkServer("⭐ and the slam brought her down onto it", sc -> {
                 net.minecraft.world.phys.Vec3 circle = sc.get(CIRCLE);
                 net.minecraft.world.phys.Vec3 at = sc.player().position();
@@ -1315,7 +1383,9 @@ public class AresWitherQueenScenario implements UIScenario {
                         + horizontal(at, circle) + " off it");
                 return Math.abs(at.y - circle.y) < 0.5;
             });
-            watch(g, "and the vortex is gone from her client", ctx -> vortexOn(ctx.mc().level) == null);
+            g.checkServer("⭐ the vortex outlives her move, its burst still fading", sc -> vortexOn(sc.level()) != null);
+            // it goes twelve seconds after it rose — its FX's last wave — which is some six after she lands
+            watch(g, "and then it is gone from her client", ctx -> vortexOn(ctx.mc().level) == null, 15_000);
             g.checkServer("and from the server", sc -> vortexOn(sc.level()) == null);
             settle(g, 30_000);
             g.check("the ultimate, and nothing else, on both sides — the click that put the circle down swung nothing",
@@ -1521,7 +1591,7 @@ public class AresWitherQueenScenario implements UIScenario {
             });
             // ⚠️ At once: vanilla forgets the last damage source 40 ticks after it (LivingEntity
             // .getLastDamageSource), and her swing takes longer than that to finish
-            g.server("read what hurt it, and take it away", sc -> {
+            g.server("read what hurt it", sc -> {
                 var entity = sc.level().getEntity(sc.<Integer>get(PIG));
                 if (!(entity instanceof net.minecraft.world.entity.LivingEntity pig)) {
                     throw new IllegalStateException("the pig is gone");
@@ -1530,7 +1600,49 @@ public class AresWitherQueenScenario implements UIScenario {
                 sc.put(PIG_LOST, sc.<Float>get(PIG_HEALTH) - pig.getHealth());
                 sc.put(PIG_BLAMED, source == null || source.getEntity() == null ? ""
                         : source.getEntity().getName().getString());
-                pig.discard();
+                // the tick of the blow, by its own age: its hurt flash counts down from the blow. ⚠️ Not
+                // getLastHurtByMobTimestamp — vanilla stamps that again as it forgets the striker, 100 ticks on
+                if (pig.hurtTime <= 0) {
+                    throw new IllegalStateException("the blow is too long ago to date");
+                }
+                sc.put(STRUCK_AT, pig.tickCount - (pig.hurtDuration - pig.hurtTime));
+            });
+            // what she struck wears a bar with its health over its head, for everyone who sees it
+            g.timeoutMs(5_000).waitUntil("a health bar hangs over the pig's head, here too", ctx -> {
+                var pig = pig(ctx);
+                PrefabInstance bar = pig == null ? null
+                        : ESEntityRuntime.instance(pig, AresWitherQueenExample.TARGET_HEALTH_MOUNT);
+                WorldUIComponent ui = bar == null ? null : bar.root().getComponent(WorldUIComponent.class);
+                if (ui == null) {
+                    return false;
+                }
+                float over = bar.root().transform().localPosition().y();
+                float head = pig.getType().getDimensions().height();
+                ctx.log("the bar " + over + " up, the pig " + head + " tall");
+                return ui.isActive() && Math.abs(over - head - AresWitherQueenExample.TARGET_HEALTH_CLEARANCE) < 1e-3f;
+            });
+            g.screenshot("82_ares_target_health");
+            g.timeoutMs(9_000).waitUntilServer("and comes off a while after the blow", sc -> {
+                var pig = sc.level().getEntity(sc.<Integer>get(PIG));
+                if (pig != null && IESEntity.of(pig).esMount(AresWitherQueenExample.TARGET_HEALTH_MOUNT) == null) {
+                    sc.put(BAR_WORN_AT, pig.tickCount - sc.<Integer>get(STRUCK_AT));
+                    return true;
+                }
+                return false;
+            });
+            g.check("five seconds after it", ctx -> {
+                int worn = ctx.get(BAR_WORN_AT);
+                ctx.log("worn " + worn + " ticks after the blow");
+                return worn >= AresWitherQueenExample.TARGET_HEALTH_SECONDS * 20 - 1
+                        && worn <= AresWitherQueenExample.TARGET_HEALTH_SECONDS * 20 + 5;
+            });
+            g.timeoutMs(3_000).waitUntil("and is gone here too", ctx -> pig(ctx) != null
+                    && ESEntityRuntime.instance(pig(ctx), AresWitherQueenExample.TARGET_HEALTH_MOUNT) == null);
+            g.server("take the pig away", sc -> {
+                var pig = sc.level().getEntity(sc.<Integer>get(PIG));
+                if (pig != null) {
+                    pig.discard();
+                }
             });
             settle(g);
             g.check("it lost exactly one light blow", ctx -> {
@@ -1990,15 +2102,24 @@ public class AresWitherQueenScenario implements UIScenario {
                     AresWitherQueenExample.BLOCK + "/" + AresMoves.BLOCK_HIT));
             watch(g, "and holds again after it", ctx -> AresMoves.BLOCK_LOOP.equals(section(ctx, AresWitherQueenExample.BLOCK)));
             g.check("blocking all along", ctx -> hasTag(ctx, AresMoves.BLOCKING));
-            // ⚠️ Not at once: every blow the block takes holds her guard back a while. Half a second on, a guard
-            // recovering at ten a second would be whole again — so still short here is the pause, not a slow rate
-            g.checkServer("her guard has not come back yet", sc -> {
+            // her guard's bar over her head, on her own screen while she blocks: the fill as wide as what is left
+            g.timeoutMs(3_000).waitUntil("her guard's bar is up, filled to what is left of it", ctx -> {
+                float filled = guardBarFill(ctx);
+                ctx.log("guard bar " + filled);
+                return Math.abs(filled - (20f - BLOW) / 20f) < 0.03f;
+            });
+            g.screenshot("80_ares_guard_bar");
+            // ⚠️ Not while the block is up — not even once the blow is long past: a guard comes back lowered
+            g.timeoutMs(5_000).waitUntilServer("the blow's pause is over", sc -> !serverHas(sc, AresMoves.GUARD_SHAKEN));
+            g.settleMs(1000).step("keep the block up a second more", ctx -> ClientKeys.hold(BLOCK, 1f));
+            g.checkServer("her guard has not come back while it is up", sc -> {
                 float stamina = stamina(sc);
                 sc.log("stamina " + stamina);
-                return stamina < 20f - BLOW + 0.5f;
+                return stamina < 20f - BLOW + 1e-3f && serverHas(sc, AresMoves.BLOCKING);
             });
-            g.timeoutMs(8_000).waitUntilServer("and does once it has been left alone a while", sc -> stamina(sc) >= 20f - 1e-3f);
             g.step("let go", ctx -> release(ctx));
+            g.timeoutMs(5_000).waitUntilServer("lowered, it comes back", sc -> stamina(sc) >= 20f - 1e-3f);
+            g.timeoutMs(3_000).waitUntil("and her guard's bar is down", ctx -> guardBarFill(ctx) < 0f);
             settle(g);
             g.check("the block, and nothing else, on both sides", ctx -> started(ctx, List.of(AresWitherQueenExample.BLOCK)));
         });
@@ -2050,26 +2171,21 @@ public class AresWitherQueenScenario implements UIScenario {
             settle(g);
         });
 
-        s.group("a blow from behind lands through the raised block, staggers her, and the block is up again after", g -> {
+        s.group("a blow from behind is blocked as well: her guard is all the way round", g -> {
             startRecording(g);
             heal(g);
             raiseTheBlock(g);
             strike(g, "a pig behind strikes her", 0, -2, BLOW);
-            g.check("all of it reached her health, none her guard", ctx -> {
+            g.check("none of it reached her health, all of it her guard", ctx -> {
                 Struck struck = ctx.get(STRUCK);
                 ctx.log("health lost " + struck.health() + ", stamina lost " + struck.stamina());
-                return Math.abs(struck.health() - BLOW) < 1e-3f && Math.abs(struck.stamina()) < 1e-3f;
+                return Math.abs(struck.health()) < 1e-3f && Math.abs(struck.stamina() - BLOW) < 1e-3f;
             });
-            watch(g, "she staggers", ctx -> started(ctx, AresWitherQueenExample.HIT_REACT));
-            g.step("keep holding right click", ctx -> ClientKeys.hold(BLOCK, 1f));
-            watch(g, "and once the stagger is over the block is up again", ctx -> ctx.<Recorder>get(CLIENT).starts.equals(
-                    List.of(AresWitherQueenExample.BLOCK, AresWitherQueenExample.HIT_REACT, AresWitherQueenExample.BLOCK)));
+            watch(g, "the block reels", ctx -> AresMoves.BLOCK_HIT.equals(section(ctx, AresWitherQueenExample.BLOCK)));
             g.step("let go", ctx -> release(ctx));
+            g.timeoutMs(8_000).waitUntilServer("and her guard comes back", sc -> stamina(sc) >= 20f - 1e-3f);
             settle(g);
-            g.check("block, stagger, block, on both sides", ctx -> started(ctx, List.of(AresWitherQueenExample.BLOCK,
-                    AresWitherQueenExample.HIT_REACT, AresWitherQueenExample.BLOCK)));
-            g.check("the block came back only once the stagger was over", ctx ->
-                    waitedFor(ctx, AresWitherQueenExample.BLOCK, AresMoves.HIT_STAGGER_SECONDS));
+            g.check("the block, and no stagger, on both sides", ctx -> started(ctx, List.of(AresWitherQueenExample.BLOCK)));
         });
 
         s.group("a blow staggers her out of an attack", g -> {
@@ -2099,7 +2215,7 @@ public class AresWitherQueenScenario implements UIScenario {
             g.check("the skill, and no stagger, on both sides", ctx -> started(ctx, List.of("SkillA")));
         });
 
-        s.group("a blow that empties her guard breaks it: the block goes, she is dazed, and blows land without staggering her", g -> {
+        s.group("the blow that empties her guard is still blocked, and cracks it: the next lands through the block and staggers her", g -> {
             startRecording(g);
             heal(g);
             raiseTheBlock(g);
@@ -2110,43 +2226,48 @@ public class AresWitherQueenScenario implements UIScenario {
                 ctx.log("health lost " + struck.health() + ", stamina lost " + struck.stamina());
                 return Math.abs(struck.health()) < 1e-3f && Math.abs(struck.stamina() - 20f) < 1e-3f;
             });
-            watch(g, "her guard breaks", ctx -> started(ctx, AresWitherQueenExample.GUARD_BREAK));
-            watch(g, "and her client hears it break", ctx -> heard.contains(AresWitherQueenExample.BREAK_SOUND));
-            g.check("and the block is down", ctx -> !hasTag(ctx, AresMoves.BLOCKING));
-            g.timeoutMs(5_000).waitUntilServer("dazed on the server", sc -> serverHas(sc, AresMoves.BROKEN_DAZED));
-            strike(g, "a blow from in front while she is dazed", 0, 2, BLOW);
-            g.check("lands", ctx -> Math.abs(ctx.<Struck>get(STRUCK).health() - BLOW) < 1e-3f);
-            g.step("keep holding right click", ctx -> ClientKeys.hold(BLOCK, 1f));
-            watch(g, "and once the daze is over the block is up again", ctx -> ctx.<Recorder>get(CLIENT).starts.equals(
-                    List.of(AresWitherQueenExample.BLOCK, AresWitherQueenExample.GUARD_BREAK,
-                            AresWitherQueenExample.BLOCK)), 12_000);
-            g.checkServer("with her guard whole again", sc -> {
-                sc.log("stamina " + stamina(sc));
-                return stamina(sc) >= 20f - 1e-3f;
+            watch(g, "her client hears it crack", ctx -> heard.contains(AresWitherQueenExample.BREAK_SOUND));
+            watch(g, "the block reels, and holds again after it",
+                    ctx -> AresMoves.BLOCK_LOOP.equals(section(ctx, AresWitherQueenExample.BLOCK))
+                            && ctx.<Recorder>get(CLIENT).entered.contains(AresWitherQueenExample.BLOCK + "/" + AresMoves.BLOCK_HIT));
+            g.timeoutMs(3_000).waitUntil("her guard's bar is up, and empty", ctx -> {
+                float filled = guardBarFill(ctx);
+                ctx.log("guard bar " + filled);
+                return filled >= 0f && filled < 0.03f;
             });
+            strike(g, "a blow from in front on the empty guard", 0, 2, BLOW);
+            g.check("lands, all of it", ctx -> {
+                Struck struck = ctx.get(STRUCK);
+                ctx.log("health lost " + struck.health() + ", stamina lost " + struck.stamina());
+                return Math.abs(struck.health() - BLOW) < 1e-3f && Math.abs(struck.stamina()) < 1e-3f;
+            });
+            watch(g, "she staggers", ctx -> started(ctx, AresWitherQueenExample.HIT_REACT));
+            g.step("keep holding right click", ctx -> ClientKeys.hold(BLOCK, 1f));
+            watch(g, "and once the stagger is over the block is up again", ctx -> ctx.<Recorder>get(CLIENT).starts.equals(
+                    List.of(AresWitherQueenExample.BLOCK, AresWitherQueenExample.HIT_REACT, AresWitherQueenExample.BLOCK)));
             g.step("let go", ctx -> release(ctx));
+            g.timeoutMs(10_000).waitUntilServer("lowered, her guard comes back whole", sc -> stamina(sc) >= 20f - 1e-3f);
             settle(g);
-            g.check("block, break, block, and no stagger, on both sides", ctx -> started(ctx, List.of(
-                    AresWitherQueenExample.BLOCK, AresWitherQueenExample.GUARD_BREAK, AresWitherQueenExample.BLOCK)));
-            g.check("the block came back only once the daze was over", ctx ->
-                    waitedFor(ctx, AresWitherQueenExample.BLOCK, AresMoves.BROKEN_SECONDS));
+            g.check("block, stagger, block, on both sides", ctx -> started(ctx, List.of(AresWitherQueenExample.BLOCK,
+                    AresWitherQueenExample.HIT_REACT, AresWitherQueenExample.BLOCK)));
+            g.check("the block came back only once the stagger was over", ctx ->
+                    waitedFor(ctx, AresWitherQueenExample.BLOCK, AresMoves.HIT_STAGGER_SECONDS));
         });
 
         // ⭐⭐ A real skeleton, drawing its own bow: its arrows are Minecraft's, blamed on it, flying and
-        // landing by themselves — every one that arrives while the block is up is counted, and refused
-        s.group("a skeleton's arrows from in front land nothing on the raised block", g -> {
+        // landing by themselves — every one that arrives while the block is up is counted, and refused. Four of
+        // them are four blows her guard pays, well inside the twenty it has
+        s.group("a skeleton's arrows land nothing on the raised block", g -> {
             startRecording(g);
             heal(g);
             raiseTheBlock(g);
             g.server("a skeleton ten blocks in front of her, with a bow and a helmet, drawing on her", sc -> {
                 net.minecraft.server.level.ServerPlayer player = sc.player();
                 List<String> arrows = new CopyOnWriteArrayList<>();
-                List<Float> angles = new CopyOnWriteArrayList<>();
                 java.util.function.Consumer<net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent> counter =
                         event -> {
                             if (event.getEntity() == player
                                     && event.getSource().is(net.minecraft.world.damagesource.DamageTypes.ARROW)) {
-                                angles.add(EsDamage.angleFrom(event.getSource(), player));
                                 arrows.add((event.isCanceled() ? "refused" : "landed " + event.getAmount())
                                         + " (" + guardSaw(player, event.getSource()) + ")");
                             }
@@ -2155,7 +2276,6 @@ public class AresWitherQueenScenario implements UIScenario {
                 NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, true,
                         net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent.class, counter);
                 sc.put(ARROWS, arrows);
-                sc.put(ARROW_ANGLES, angles);
                 sc.put(ARROW_COUNTER, counter);
                 MovementComponent mover = ESEntityRuntime.drivingMover(player);
                 double yaw = Math.toRadians(mover == null ? player.yBodyRot : mover.yaw());
@@ -2205,15 +2325,14 @@ public class AresWitherQueenScenario implements UIScenario {
                 return arrows.size() >= 4 && arrows.stream().allMatch(arrow -> arrow.startsWith("refused"))
                         && Math.abs(before - after) < 1e-3f;
             });
-            // what the check above is about: one that had come round her side would be another question
-            g.check("and every one of them came from in front", ctx ->
-                    ctx.<List<Float>>get(ARROW_ANGLES).stream().allMatch(angle -> Math.abs(angle) < 45f));
             g.step("let go", ctx -> release(ctx));
+            g.timeoutMs(10_000).waitUntilServer("and her guard comes back", sc -> stamina(sc) >= 20f - 1e-3f);
             settle(g);
         });
 
-        s.group("the summon gives her ten health back", g -> {
+        s.group("the summon gives her ten health back, and her ghost trail for half a minute", g -> {
             startRecording(g);
+            g.check("no trail before it", ctx -> trailsPlaying(ctx) == 0);
             // nothing else giving her any back meanwhile: below eighteen food she does not regenerate
             g.server("hurt her down to five, and hungry enough not to heal", sc -> {
                 sc.player().getFoodData().setFoodLevel(17);
@@ -2229,8 +2348,43 @@ public class AresWitherQueenScenario implements UIScenario {
                 sc.log("health " + sc.player().getHealth());
                 return Math.abs(sc.player().getHealth() - 15f) < 0.01f;
             });
+            g.timeoutMs(3_000).waitUntil("her ghost trail streams from both bones", ctx ->
+                    trailsPlaying(ctx) == AresMoves.GHOST_TRAIL_BONES.size());
+            g.screenshot("81_ares_ghost_trail");
+            g.checkServer("for half a minute", sc -> {
+                var time = trailTime(sc);
+                sc.log("the trail has " + time.remaining() + " of " + time.duration() + " s");
+                return Math.abs(time.duration() - AresMoves.GHOST_TRAIL_SECONDS) < 1e-3f
+                        && time.remaining() > AresMoves.GHOST_TRAIL_SECONDS - 3f;
+            });
             settle(g, 12_000);
             g.check("the summon, and nothing else", ctx -> started(ctx, List.of("SkillB")));
+            // cast again while it streams: its time starts over, and it is still the one trail. Given as the
+            // summon gives it — one more summon would be seconds more for the same application
+            g.server("the trail given again, a while into it", sc -> {
+                AbilitySystemComponent system = AbilitySystems.of(sc.player());
+                sc.put(TRAIL_BEFORE, trailTime(sc).remaining());
+                var trail = AssetPickers.find(ESAssetKinds.EFFECT,
+                        ((AresWitherQueenExample.Installed) sc.get(BUILT)).effects().get(AresWitherQueenExample.GHOST_TRAIL_EFFECT));
+                if (system == null || trail == null || !system.applyEffectToSelf(trail)) {
+                    throw new IllegalStateException("the trail could not be given again");
+                }
+            });
+            g.checkServer("its time started over, and it is still one", sc -> {
+                float before = sc.get(TRAIL_BEFORE);
+                float after = trailTime(sc).remaining();
+                long trails = trails(sc).size();
+                sc.log("the trail had " + before + " s left, " + after + " after; " + trails + " of it");
+                return before < AresMoves.GHOST_TRAIL_SECONDS - 1f && after > AresMoves.GHOST_TRAIL_SECONDS - 0.5f
+                        && trails == 1;
+            });
+            g.server("its half minute up: taken off", sc -> {
+                AbilitySystemComponent system = AbilitySystems.of(sc.player());
+                for (int handle : trails(sc)) {
+                    system.removeEffect(handle);
+                }
+            });
+            g.timeoutMs(3_000).waitUntil("and her trail stops on both bones", ctx -> trailsPlaying(ctx) == 0);
             g.server("fed and whole again", sc -> {
                 sc.player().getFoodData().setFoodLevel(20);
                 sc.player().setHealth(sc.player().getMaxHealth());
@@ -2358,6 +2512,66 @@ public class AresWitherQueenScenario implements UIScenario {
     private static float stamina(ServerContext sc) {
         AbilitySystemComponent system = AbilitySystems.of(sc.player());
         return system == null ? Float.NaN : system.attribute(AttributeSets.STAMINA);
+    }
+
+    /** Her tree on this client, or null before it is built. */
+    @Nullable
+    private static PrefabInstance clientTree(TestContext ctx) {
+        return ctx.mc().player == null ? null : ESEntityRuntime.instance(ctx.mc().player, MOUNT);
+    }
+
+    /**
+     * How full her guard's bar is on her own screen, as its fill's width over its track's; -1 while it is off. Read
+     * off the laid-out interface, which is what is drawn.
+     */
+    private static float guardBarFill(TestContext ctx) {
+        PrefabInstance tree = clientTree(ctx);
+        ESObject bar = tree == null ? null : tree.root().findByName(AresWitherQueenExample.GUARD_BAR);
+        WorldUIComponent ui = bar == null ? null : bar.getComponent(WorldUIComponent.class);
+        var widget = ui == null || !ui.isActive() ? null : ui.userWidget();
+        if (widget == null) {
+            return -1f;
+        }
+        var track = widget.ui.rootElement;
+        var fill = track.selectId(AresWitherQueenExample.GUARD_BAR_FILL).findFirst().orElse(null);
+        return fill == null || track.getSizeWidth() <= 0f ? -1f : fill.getSizeWidth() / track.getSizeWidth();
+    }
+
+    /** How many of the bones her ghost trail streams from are streaming it, on this client. */
+    private static int trailsPlaying(TestContext ctx) {
+        PrefabInstance tree = clientTree(ctx);
+        int playing = 0;
+        for (String bone : AresMoves.GHOST_TRAIL_BONES) {
+            ESObject at = tree == null ? null : tree.root().findByName(bone);
+            PhotonFxPlayerComponent fx = at == null ? null : at.getComponent(PhotonFxPlayerComponent.class);
+            if (fx != null && fx.isPlaying()) {
+                playing++;
+            }
+        }
+        return playing;
+    }
+
+    /** How long her ghost trail has left, and was given for — the server's. */
+    private static AbilitySystemComponent.EffectTime trailTime(ServerContext sc) {
+        AbilitySystemComponent system = AbilitySystems.of(sc.player());
+        return system == null ? AbilitySystemComponent.EffectTime.NONE
+                : system.longestEffectTime(GameplayTagContainer.parse(AresMoves.GHOST_TRAIL));
+    }
+
+    /** The handles of the ghost trail effects on her server copy. */
+    private static List<Integer> trails(ServerContext sc) {
+        AbilitySystemComponent system = AbilitySystems.of(sc.player());
+        String id = EffectDef.idOf(((AresWitherQueenExample.Installed) sc.get(BUILT)).effects()
+                .get(AresWitherQueenExample.GHOST_TRAIL_EFFECT));
+        List<Integer> handles = new ArrayList<>();
+        if (system != null) {
+            for (var effect : system.effects().list()) {
+                if (effect.def().id().equals(id)) {
+                    handles.add(effect.handle());
+                }
+            }
+        }
+        return handles;
     }
 
     /** Whether her server copy holds {@code tag} — the server's thread only. */

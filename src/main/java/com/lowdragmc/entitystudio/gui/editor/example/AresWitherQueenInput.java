@@ -175,14 +175,16 @@ public final class AresWitherQueenInput {
 
     private static InputContextDef controls(Map<String, String> actions, String sprinting, String crouching,
                                             String dodge, String block) {
-        // a copy of the built-in controls, keeping the walk, the jump and the sprint — sneak is not
-        // kept: nothing here would set its flag (she has no crouch to play), and the crouch row's
-        // modifier is its own action on the key itself (see the class javadoc)
+        // a copy of the built-in controls, keeping the walk, the jump, the sprint, creative flight's
+        // double tap and the sneak — the sneak only to sink while she flies: she has no crouch to play,
+        // and the crouch row's modifier is its own action on the key itself (see the class javadoc)
         InputContextDef context = InputCodecs.readContext(InputCodecs.writeContext(
                 BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS)));
         context.bindings().removeIf(binding -> !BuiltinInputs.MOVE.equals(binding.actionId())
                 && !BuiltinInputs.JUMP.equals(binding.actionId())
-                && !BuiltinInputs.SPRINT.equals(binding.actionId()));
+                && !BuiltinInputs.SPRINT.equals(binding.actionId())
+                && !BuiltinInputs.TOGGLE_FLY.equals(binding.actionId())
+                && !BuiltinInputs.SNEAK.equals(binding.actionId()));
         context.perspective(PerspectiveFilter.THIRD_PERSON);
         context.bind(new InputBinding(KeySpec.axis(KeyCatalogue.MOUSE_X),
                 new InputMappingDef(BuiltinInputs.LOOK)));
@@ -293,6 +295,10 @@ public final class AresWitherQueenInput {
 
         InputExample.inputEvent(model, BuiltinInputs.JUMP, 200, CharacterIntentBlock.JUMP);
         InputExample.inputEvent(model, BuiltinInputs.SPRINT, 320, CharacterIntentBlock.SPRINT);
+        // creative flight: jump tapped twice flips it (a survival player's mover refuses — MoveEnv.mayFly), and her
+        // walk and run play in the air as on the ground; shift sinks her while she flies, and asks nothing on foot
+        InputExample.inputEvent(model, BuiltinInputs.TOGGLE_FLY, -280, CharacterIntentBlock.TOGGLE_FLIGHT);
+        InputExample.inputEvent(model, BuiltinInputs.SNEAK, -140, CharacterIntentBlock.DESCEND);
         NodeModel look = InputExample.event(model, BuiltinInputs.LOOK, 440);
         NodeModel turn = addNode(model, EsInputNodes.AddControlRotation.class, new Vector2f(320, 440));
         wire(model, look, "triggered", turn, "trigger");

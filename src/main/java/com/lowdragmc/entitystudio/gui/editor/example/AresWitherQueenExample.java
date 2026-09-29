@@ -20,6 +20,7 @@ import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectDuration;
 import com.lowdragmc.entitystudio.core.effects.MagnitudeType;
+import com.lowdragmc.entitystudio.core.effects.Stacking;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageSection;
@@ -94,19 +95,32 @@ import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.prefab.ServerPoseEvaluation;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUIFacing;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityTaskNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsCombatNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsEffectNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsFxNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsPrefabNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsSpawnNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsTagNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsWorldUINodes;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityInfoBlocks;
+import com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityInfoNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityTypeNodes;
+import com.lowdragmc.kilagraph.blueprint.nodes.convert.NumberFormatNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.ui.element.UIQueryNodes;
+import com.lowdragmc.kilagraph.blueprint.nodes.ui.style.UIStyleNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.LessThanNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SequenceNode;
@@ -127,6 +141,10 @@ import com.lowdragmc.kilagraph.blueprint.nodes.string.MatchesNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes;
 import com.lowdragmc.kilagraph.graph.core.PortIds;
 import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.editor.resource.UIResource;
+import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.UITemplate;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
@@ -294,14 +312,12 @@ public final class AresWitherQueenExample {
     static final float BLOCK_BLEND = 0.15f;
     /** A blow's stagger comes in all but at once: it is the blow landing, and a stagger eased into reads as a flinch late. */
     static final float HIT_BLEND_IN = 0.08f;
-    static final float BROKEN_BLEND_IN = 0.1f;
     public static final String DODGE = "Dodge";
     public static final String BLOCK = "Block";
     public static final String PARRY = "Parry";
     /** The block's reaction to a blow it took — an ability, no montage of its own: it plays the block's. */
     public static final String BLOCKED = "Blocked";
     public static final String HIT_REACT = "HitReact";
-    public static final String GUARD_BREAK = "GuardBreak";
 
     // ---- the guard ----
 
@@ -339,9 +355,33 @@ public final class AresWitherQueenExample {
     /** The tracks an aimed move's montage has more of: its carry, its turn toward the point. */
     public static final String WARP_TRACK = "Warp";
     public static final String TURN_TRACK = "Turn";
-    /** Whether this run still holds the aiming keys; and the vortex it raised, while it stands. */
+    /** The vortex's own script, by asset suffix — see {@link #vortexScript}. */
+    public static final String VORTEX = "Vortex";
+
+    // ---- what she shows: her trail, a bar over what she strikes, her guard ----
+
+    /** The trail's effect, and the script that shows it while its tag holds ({@link #trailScript}), by asset suffix. */
+    public static final String GHOST_TRAIL_EFFECT = "GhostTrail";
+    public static final String TRAIL = "Trail";
+    /** The script that hangs a bar over whatever she strikes ({@link #marksScript}), by asset suffix. */
+    public static final String MARKS = "Marks";
+    /** That bar: its prefab beside hers, its script's asset suffix, and the mount it is worn under by whoever she struck. */
+    public static final String TARGET_HEALTH_SUFFIX = "_target_health";
+    public static final String TARGET_HEALTH = "TargetHealth";
+    public static final String TARGET_HEALTH_MOUNT = "ares_target_health";
+    /** How long it stays, after the last blow its wearer took from anyone. */
+    public static final float TARGET_HEALTH_SECONDS = 5f;
+    /** How far over its wearer's head the bar hangs — vanilla's name tag clearance ({@code getNameTagOffsetY}). */
+    public static final float TARGET_HEALTH_CLEARANCE = 0.5f;
+    /** Her guard's bar: its object over her head, its interface and script by asset suffix, and its fill's id. */
+    public static final String GUARD_BAR = "GuardBar";
+    public static final String GUARD_BAR_FILL = "fill";
+    static final float GUARD_BAR_HEIGHT = 2.35f;
+    /** Its canvas, in interface pixels: 64 of them is 1.6 blocks, the width of a health bar over a head. */
+    static final int GUARD_BAR_WIDTH = 64;
+    static final int GUARD_BAR_THICKNESS = 6;
+    /** Whether this run still holds the aiming keys. */
     static final String AIMING_VAR = "aiming";
-    static final String VORTEX_VAR = "vortex";
 
     /**
      * What an aimed move's graph names beyond its montage — see {@link AresMoves.Aimed}: the context the two mouse
@@ -422,8 +462,6 @@ public final class AresWitherQueenExample {
             AresMoves.startingTag(AresMoves.PARRY_COMMITTED));
     /** A blow's stagger: at once. */
     static final Turn HIT_TURN = Turn.reaction(AresMoves.startingTag(AresMoves.HIT_COMMITTED));
-    /** A broken guard: at once. */
-    static final Turn BROKEN_TURN = Turn.reaction(AresMoves.startingTag(AresMoves.BROKEN_COMMITTED));
 
     /** What {@link #install} wrote, and the folder of the library it wrote it into. */
     public record Installed(ResourceLocation prefabRef,
@@ -438,7 +476,17 @@ public final class AresWitherQueenExample {
                             String guardScriptRef,
                             AresWitherQueenInput.Built input,
                             ResourceLocation reticleRef,
-                            @Nullable ResourceLocation vortexRef) {
+                            @Nullable ResourceLocation vortexRef,
+                            ResourceLocation targetHealthRef,
+                            Looks looks) {
+    }
+
+    /**
+     * What she shows, by asset reference: the script that shows her ghost trail ({@link #trailScript}), the one that
+     * hangs a bar over whatever she strikes ({@link #marksScript}), and her guard's bar — its interface and the
+     * script that fills it ({@link #guardBarScript}).
+     */
+    public record Looks(String trailScriptRef, String marksScriptRef, String guardBarUiRef, String guardBarScriptRef) {
     }
 
     public static Installed install() {
@@ -484,6 +532,9 @@ public final class AresWitherQueenExample {
         // and what a move's heal gives her back: the healing, by how much its row says
         String healRef = write(EffectResource.INSTANCE, folder, prefix + HEAL_EFFECT, heal());
         effects.put(HEAL_EFFECT, healRef);
+        // the ghost trail a move leaves behind her: half a minute of its tag, from the start again when cast again
+        String trailRef = write(EffectResource.INSTANCE, folder, prefix + GHOST_TRAIL_EFFECT, ghostTrail());
+        effects.put(GHOST_TRAIL_EFFECT, trailRef);
 
         // her keys first: an aimed move adds the targeting context they wrote
         AresWitherQueenInput.Built input = AresWitherQueenInput.build(prefix, folder);
@@ -503,13 +554,17 @@ public final class AresWitherQueenExample {
             montages.put(move.name(), montage);
             Aiming aiming = null;
             if (move.aimed() != null) {
-                vortexRef = CharacterExample.writePrefab(prefabName + VORTEX_SUFFIX, vortex(move.aimed().vortex()));
+                String vortexScriptRef = write(ScriptResource.INSTANCE, folder, prefix + VORTEX,
+                        vortexScript(move.aimed().vortex()));
+                vortexRef = CharacterExample.writePrefab(prefabName + VORTEX_SUFFIX,
+                        vortex(move.aimed().vortex(), vortexScriptRef));
                 aiming = new Aiming(move.aimed(), input.targetingRef(), reticleRef, vortexRef,
                         riseOver(montage, move.aimed()));
             }
             String ability = writeAbility(folder, prefix + move.name(),
                     moveGraph(montage, moveTurn(move), move.committedTag(), move.flies(), false,
-                            new RootMotionMix(MoveMixMode.OVERRIDE_ALL, move.turning()), move.heal(), healRef, aiming),
+                            new RootMotionMix(MoveMixMode.OVERRIDE_ALL, move.turning()), move.heal(), healRef, aiming,
+                            move.trails() ? trailRef : null),
                     moveSettings(move));
             abilities.put(move.name(), ability);
             rows.add(new AbilitySetDef.Entry(ability, AbilitySpec.NO_INPUT));
@@ -551,16 +606,6 @@ public final class AresWitherQueenExample {
         abilities.put(HIT_REACT, hit);
         rows.add(new AbilitySetDef.Entry(hit, AbilitySpec.NO_INPUT));
 
-        String brokenMontage = writeReactionMontage(prefix, folder, GUARD_BREAK,
-                clips.require(AresMoves.BROKEN_CLIP, GUARD_BREAK), AresMoves.BROKEN_SECONDS, AresMoves.BROKEN_DAZED,
-                BROKEN_BLEND_IN);
-        montages.put(GUARD_BREAK, brokenMontage);
-        String broken = writeAbility(folder, prefix + GUARD_BREAK,
-                moveGraph(brokenMontage, BROKEN_TURN, AresMoves.BROKEN_DAZED, false, false, REACTION_MIX),
-                guardBreakSettings());
-        abilities.put(GUARD_BREAK, broken);
-        rows.add(new AbilitySetDef.Entry(broken, AbilitySpec.NO_INPUT));
-
         effects.put(GUARD_RECOVERY_EFFECT,
                 write(EffectResource.INSTANCE, folder, prefix + GUARD_RECOVERY_EFFECT, guardRecovery()));
         effects.put(GUARD_COST_EFFECT, write(EffectResource.INSTANCE, folder, prefix + GUARD_COST_EFFECT, guardCost()));
@@ -578,13 +623,22 @@ public final class AresWitherQueenExample {
         String tagsRef = write(TagTableResource.INSTANCE, folder, prefix + "Tags", TagTableDocument.of(tags));
         tags.applyTo("example:" + prefabName);
 
-        ESObject root = buildPrefab(prefabName, source, blueprintRef, setRef, input, guardRef);
+        // what she shows: the trail while its tag holds, a bar over whatever she strikes, her guard while she blocks
+        ResourceLocation targetHealthRef = CharacterExample.writePrefab(prefabName + TARGET_HEALTH_SUFFIX,
+                targetHealth(write(ScriptResource.INSTANCE, folder, prefix + TARGET_HEALTH, targetHealthScript())));
+        Looks looks = new Looks(
+                write(ScriptResource.INSTANCE, folder, prefix + TRAIL, trailScript()),
+                write(ScriptResource.INSTANCE, folder, prefix + MARKS, marksScript(targetHealthRef)),
+                write(UIResource.INSTANCE, folder, prefix + GUARD_BAR, UITemplate.of(guardBarPanel())),
+                write(ScriptResource.INSTANCE, folder, prefix + GUARD_BAR, guardBarScript()));
+
+        ESObject root = buildPrefab(prefabName, source, blueprintRef, setRef, input, guardRef, looks);
         ResourceLocation prefabRef = CharacterExample.writePrefab(prefabName, root);
         // the folders' listings are read once and kept: a library that has just been written under them
         // is re-read by whoever asks next
         AssetLookup.invalidate();
         return new Installed(prefabRef, folder, blueprintRef, walkRef, montages, abilities, effects, setRef, tagsRef,
-                guardRef, input, reticleRef, vortexRef);
+                guardRef, input, reticleRef, vortexRef, targetHealthRef, looks);
     }
 
     /**
@@ -1001,8 +1055,6 @@ public final class AresWitherQueenExample {
                 AresMoves.Vortex vortex = move.aimed().vortex();
                 notifies.add(NotifyEvent.instant(0, Math.min(vortex.pullAt(), duration), castTrack,
                         new MontageNotify(AresMoves.PULL)));
-                notifies.add(NotifyEvent.instant(0, Math.min(vortex.blastAt(), duration), castTrack,
-                        new MontageNotify(AresMoves.BLAST)));
             }
         }
         if (move.aimed() != null) {
@@ -1388,25 +1440,16 @@ public final class AresWitherQueenExample {
 
     /**
      * <b>The stagger</b> — cuts an attack, and whatever else is only recovering: a skill,
-     * the dodge or a parry past its committed part, and the block. Refused while a skill, the dodge, a parry
-     * or a broken guard is committed — those are not interrupted, the blow simply lands. A blow during a
-     * stagger starts it again.
+     * the dodge or a parry past its committed part, and the block — which an empty guard holds up for nothing.
+     * Refused while a skill, the dodge or a parry is committed — those are not interrupted, the blow simply lands. A
+     * blow during a stagger starts it again.
      */
     private static AbilitySettings hitSettings() {
         return reactionSettings(AresMoves.HIT_ABILITY, AresMoves.HIT_EVENT,
-                List.of(AresMoves.SKILL_COMMITTED, AresMoves.DODGE_COMMITTED, AresMoves.PARRY_COMMITTED,
-                        AresMoves.BROKEN_COMMITTED),
+                List.of(AresMoves.SKILL_COMMITTED, AresMoves.DODGE_COMMITTED, AresMoves.PARRY_COMMITTED),
                 List.of(AresMoves.ATTACK_ABILITY, AresMoves.SKILL_ABILITY, AresMoves.DODGE_ABILITY,
                         AresMoves.PARRY_ABILITY, AresMoves.BLOCK_ABILITY),
                 true);
-    }
-
-    /** <b>A broken guard</b> — cuts everything she is doing, a stagger included; a second break waits for the first. */
-    private static AbilitySettings guardBreakSettings() {
-        return reactionSettings(AresMoves.GUARD_BREAK_ABILITY, AresMoves.GUARD_BREAK_EVENT, List.of(),
-                List.of(AresMoves.ATTACK_ABILITY, AresMoves.SKILL_ABILITY, AresMoves.DODGE_ABILITY,
-                        AresMoves.PARRY_ABILITY, AresMoves.BLOCK_ABILITY, AresMoves.HIT_ABILITY),
-                false);
     }
 
     /**
@@ -1458,7 +1501,7 @@ public final class AresWitherQueenExample {
      */
     private static CompoundTag moveGraph(String montageRef, Turn turn, String window, boolean flies, boolean dodge,
                                          RootMotionMix mix) {
-        return moveGraph(montageRef, turn, window, flies, dodge, mix, null, null, null);
+        return moveGraph(montageRef, turn, window, flies, dodge, mix, null, null, null, null);
     }
 
     /**
@@ -1481,32 +1524,40 @@ public final class AresWitherQueenExample {
      *   Valid Data ─► Remove Mapping Context ─► Add Warp Target(Aim, where it was put down)
      *                 ─► Add Warp Target(Aim Above, that point + her clip's rise) ─► (the move, as above)
      *   Cancelled  ─► Cancel Ability
-     * On Notify Begin(Pull)  ─► [server] Spawn Prefab(vortex, there, replicates, instigator = her) ─► vortex = it
-     * On Notify Begin(Blast) ─► Apply Radial Damage With Falloff(half a block over there) ─► [server] Fire Impulse(vortex)
-     *                           ─► Destroy Prefab(vortex)
-     * On End ─► [still aiming] Remove Mapping Context;  [a vortex up] Destroy Prefab(vortex)
+     * On Notify Begin(Pull) ─► [server] Spawn Prefab(vortex, there, instigator = her)
+     * On End ─► [still aiming] Remove Mapping Context
      * </pre>
      *
      * <p>⚠️ <b>Both copies aim</b>, the player's and the server's, each doing its part — the player's puts the circle
      * up and sends where it was put down, the server's waits for that — so both set the same warp target and
-     * both are carried there alike. The vortex is the server's alone: it pushes bodies, and it is sent to the
-     * players near it, who put up a copy of their own to draw ({@code Replicates}).
+     * both are carried there alike. The vortex is the server's to spawn, on a body of its own the players near it
+     * are told about; from then on it is its own ({@link #vortexScript}): it bursts and goes by itself, and a move
+     * cut short leaves it to.
+     *
+     * <p><b>A wake</b> ({@code wakeRef}) — the ghost trail, as it is cast: {@code [server] Apply Effect(the trail)}. The
+     * effect's tag is what the trail shows by, on every client ({@link #trailScript}).
      */
     private static CompoundTag moveGraph(String montageRef, Turn turn, String window, boolean flies, boolean dodge,
                                          RootMotionMix mix, @Nullable AresMoves.Heal heal, @Nullable String healRef,
-                                         @Nullable Aiming aiming) {
+                                         @Nullable Aiming aiming, @Nullable String wakeRef) {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         Map<String, VariableDeclarationModelBase> flags = aiming == null
                 ? flags(model, QUEUED_VAR, STARTING_VAR, FLYING_VAR)
                 : flags(model, QUEUED_VAR, STARTING_VAR, FLYING_VAR, AIMING_VAR);
-        VariableDeclarationModelBase vortexUp = aiming == null ? null : (VariableDeclarationModelBase) model.createVariable(
-                VORTEX_VAR, ESObject.class, null, VariableKind.LOCAL);
 
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
         AimNodes aimed = aiming == null ? null : aim(model, activate, aiming);
-        NodeModel fork = aimed == null ? sequence(model, activate, "next", 2, 240, 0)
-                : sequence(model, aimed.warped(), "next", 2, 240, 0);
+        int branches = wakeRef != null ? 3 : 2;
+        NodeModel fork = aimed == null ? sequence(model, activate, "next", branches, 240, 0)
+                : sequence(model, aimed.warped(), "next", branches, 240, 0);
+        if (wakeRef != null) {
+            NodeModel server = addNode(model, EsScriptNodes.SwitchHasAuthority.class, new Vector2f(480, -600));
+            wire(model, fork, PortIds.out(3), server, "trigger");
+            NodeModel wake = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(720, -600));
+            setInputConstant(wake, EsEffectNodes.EFFECT_PIN, wakeRef);
+            wire(model, server, "authority", wake, "trigger");
+        }
 
         NodeModel play = InputExample.montageNode(model, EsAbilityTaskNodes.PlayMontageAndWait.class,
                 montageRef, 3120, 0);
@@ -1544,12 +1595,12 @@ public final class AresWitherQueenExample {
                 new Vector2f(3920, 120)), "trigger");
         // what the montage's notifies are answered with: one straight off the pin, several in sequence
         boolean heals = heal != null && healRef != null;
-        int answers = (heals ? 1 : 0) + (aimed != null ? 2 : 0);
+        int answers = (heals ? 1 : 0) + (aimed != null ? 1 : 0);
         NodeModel notified = answers > 1 ? sequence(model, play, "onNotifyBegin", answers, 3920, -1200) : play;
         int answer = 0;
         if (aimed != null) {
-            answerPull(model, play, notified, PortIds.out(++answer), aiming, aimed.point(), 4160, -1600);
-            answerBlast(model, play, notified, PortIds.out(++answer), aiming, aimed.point(), vortexUp, 4160, -2200);
+            answerPull(model, play, notified, answers > 1 ? PortIds.out(++answer) : "onNotifyBegin", aiming,
+                    aimed.point(), 4160, -1600);
         }
         if (heals) {
             NodeModel named = addNode(model, MatchesNode.class, new Vector2f(3920, -520));
@@ -1603,13 +1654,13 @@ public final class AresWitherQueenExample {
                 new Vector2f(1920, 600)), "trigger");
 
         int marked = turn.waits() ? 1 : 0;
-        int aimedEnds = aiming == null ? 0 : 2;
+        int aimedEnds = aiming == null ? 0 : 1;
         NodeModel after = sequence(model, addNode(model, EsAbilityGraphNodes.OnEnd.class, new Vector2f(0, 1200)),
                 "next", marked + (flies ? 2 : 1) + aimedEnds, 240, 1200);
         if (aiming != null) {
             // ⚠️ However it ends — put down, taken away, cancelled from outside, cut mid-air: the keys go back if
-            // they are still out, and a vortex still standing goes
-            putAway(model, after, 1, flags.get(AIMING_VAR), vortexUp, aiming, 480, 2000);
+            // they are still out
+            putAway(model, after, 1, flags.get(AIMING_VAR), aiming, 480, 2000);
         }
         if (turn.waits()) {
             letGo(model, after, aimedEnds + 1, flags.get(QUEUED_VAR), turn.marker(), 480, 1200);
@@ -1721,44 +1772,6 @@ public final class AresWitherQueenExample {
         NodeModel her = addNode(model, EsScriptNodes.GetHostEntity.class, new Vector2f(x + 240, y + 240));
         wire(model, her, "entity", raise, "instigator");
         wire(model, server, "authority", raise, "trigger");
-        NodeModel keep = addNode(model, SetVarNode.class, new Vector2f(x + 760, y));
-        setOption(keep, "varName", VORTEX_VAR);
-        wire(model, raise, "spawned", keep, "value");
-        wire(model, raise, "next", keep, "trigger");
-    }
-
-    /**
-     * <b>The blast</b> as the montage's {@link AresMoves#BLAST} fires: radial damage from where she aimed, lifted off
-     * the ground ({@link AresMoves#BLAST_HEIGHT}) — which spares her and does nothing on a client's run — then, on the
-     * server, the vortex's one shove outward, and the vortex gone.
-     */
-    private static void answerBlast(CustomGraphModelImpl model, NodeModel play, NodeModel notified, String port,
-                                    Aiming aiming, NodeModel point, VariableDeclarationModelBase vortexVar,
-                                    float x, float y) {
-        AresMoves.Vortex vortex = aiming.aimed().vortex();
-        NodeModel which = named(model, play, notified, port, AresMoves.BLAST, x, y);
-        NodeModel blast = addNode(model, EsCombatNodes.ApplyRadialDamageWithFalloff.class, new Vector2f(x + 240, y));
-        setInputConstant(blast, "baseDamage", vortex.blastDamage());
-        setInputConstant(blast, "minimumDamage", vortex.blastMinimumDamage());
-        setInputConstant(blast, "damageInnerRadius", vortex.eye());
-        setInputConstant(blast, "damageOuterRadius", vortex.radius());
-        setInputConstant(blast, "damageFalloff", 1f);
-        NodeModel lifted = addNode(model, VectorNodes.Add.class, new Vector2f(x, y + 320));
-        wire(model, point, "endPoint", lifted, "a");
-        setInputConstant(lifted, "b", new Vector3f(0f, vortex.blastHeight(), 0f));
-        wire(model, lifted, "out", blast, "origin");
-        wire(model, which, "trueExec", blast, "trigger");
-        NodeModel server = addNode(model, EsScriptNodes.SwitchHasAuthority.class, new Vector2f(x + 480, y));
-        wire(model, blast, "next", server, "trigger");
-        var standing = model.createVariableNode(vortexVar, new Vector2f(x + 480, y + 240), null, null);
-        NodeModel shove = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsRadialForceNodes.FireImpulse.class,
-                new Vector2f(x + 720, y));
-        model.createWire(port(shove, "target", true), standing.getOutputPort());
-        wire(model, server, "authority", shove, "trigger");
-        NodeModel gone = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsSpawnNodes.DestroyPrefab.class,
-                new Vector2f(x + 960, y));
-        model.createWire(port(gone, "target", true), standing.getOutputPort());
-        wire(model, shove, "next", gone, "trigger");
     }
 
     /** {@code Branch(Notify Name matches name)} off one of the notified answers. */
@@ -1773,13 +1786,9 @@ public final class AresWitherQueenExample {
         return which;
     }
 
-    /**
-     * <b>What an aimed move puts away as it ends</b>, however it ends: the targeting keys if it is still aiming, and
-     * the vortex if one is still standing — a move cut mid-air never reaches its blast.
-     */
+    /** <b>What an aimed move puts away as it ends</b>, however it ends: the targeting keys, if it is still aiming. */
     private static void putAway(CustomGraphModelImpl model, NodeModel after, int firstOut,
-                                VariableDeclarationModelBase aimingFlag, VariableDeclarationModelBase vortexVar,
-                                Aiming aiming, float x, float y) {
+                                VariableDeclarationModelBase aimingFlag, Aiming aiming, float x, float y) {
         NodeModel stillAiming = addNode(model, BranchNode.class, new Vector2f(x, y));
         wire(model, after, PortIds.out(firstOut), stillAiming, "in");
         model.createWire(port(stillAiming, "cond", true),
@@ -1790,25 +1799,14 @@ public final class AresWitherQueenExample {
         setInputConstant(keysOff, com.lowdragmc.entitystudio.runtime.input.EsMappingContextNodes.CONTEXT_PIN,
                 aiming.targetingRef());
         wire(model, stillAiming, "trueExec", keysOff, "trigger");
-
-        var standing = model.createVariableNode(vortexVar, new Vector2f(x - 240, y + 360), null, null);
-        NodeModel up = addNode(model, NotNullNode.class, new Vector2f(x, y + 360));
-        model.createWire(port(up, "in", true), standing.getOutputPort());
-        NodeModel stillUp = addNode(model, BranchNode.class, new Vector2f(x + 240, y + 240));
-        wire(model, after, PortIds.out(firstOut + 1), stillUp, "in");
-        wire(model, up, "out", stillUp, "cond");
-        NodeModel gone = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsSpawnNodes.DestroyPrefab.class,
-                new Vector2f(x + 480, y + 240));
-        model.createWire(port(gone, "target", true), standing.getOutputPort());
-        wire(model, stillUp, "trueExec", gone, "trigger");
     }
 
     /**
      * <b>The vortex</b> — what the ultimate raises where she aimed: a Radial Force pulling everything within its
-     * radius but her toward its still eye, and an FX Player showing it — on every client it is sent to, as its pull
-     * acts on the server's.
+     * radius but her toward its still eye, an FX Player showing it on every client it is sent to, and its own
+     * script ({@link #vortexScript}), which bursts it and takes it away.
      */
-    static ESObject vortex(AresMoves.Vortex vortex) {
+    static ESObject vortex(AresMoves.Vortex vortex, String scriptRef) {
         ESObject root = new ESObject("Vortex");
         root.addComponent(new com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent()
                 .setRadius(vortex.radius())
@@ -1818,7 +1816,70 @@ public final class AresWitherQueenExample {
         var look = new com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent();
         look.setFx(vortex.fx());
         root.addComponent(look);
+        ScriptComponent script = new ScriptComponent();
+        script.setScriptRef(scriptRef);
+        root.addComponent(script);
         return root;
+    }
+
+    /**
+     * <b>The vortex's own life</b>, on the server — when its FX bursts, one blow to everything in reach but the one
+     * it was raised for, and the shove outward; then the pull stops, and once the burst has faded it goes.
+     *
+     * <pre>
+     * Begin Play ─► Switch Has Authority ─► Delay(burst)
+     *   ─► Apply Radial Damage(full, the burst's reach, half a block over where it stands,
+     *                          causer and attacker = Get Instigator — spared, and blamed)
+     *   ─► Fire Impulse ─► Set Component Enabled(its Radial Force, off) ─► Delay(the rest of its life) ─► Destroy Prefab
+     * </pre>
+     *
+     * <p>Its own, not her montage's: raised, it is a thing in the world, and a move of hers cut short does not
+     * take it back. The damage goes to whom it was raised for, as Unreal's instigator does.
+     */
+    static CompoundTag vortexScript(AresMoves.Vortex vortex) {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        NodeModel server = addNode(model, EsScriptNodes.SwitchHasAuthority.class, new Vector2f(240, 0));
+        wire(model, begin, "next", server, "trigger");
+        NodeModel ripen = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.Delay.class,
+                new Vector2f(480, 0));
+        setInputConstant(ripen, "duration", vortex.blastAfter());
+        wire(model, server, "authority", ripen, "trigger");
+
+        NodeModel here = addNode(model, EsPrefabNodes.GetTransform.class, new Vector2f(480, 240));
+        NodeModel lifted = addNode(model, VectorNodes.Add.class, new Vector2f(720, 240));
+        wire(model, here, "worldPosition", lifted, "a");
+        setInputConstant(lifted, "b", new Vector3f(0f, vortex.blastHeight(), 0f));
+        NodeModel raisedFor = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsSpawnNodes.GetInstigator.class,
+                new Vector2f(720, 400));
+        NodeModel burst = addNode(model, EsCombatNodes.ApplyRadialDamage.class, new Vector2f(960, 0));
+        setInputConstant(burst, "baseDamage", vortex.blastDamage());
+        setInputConstant(burst, "damageRadius", vortex.blastRadius());
+        setInputConstant(burst, "doFullDamage", true);
+        wire(model, lifted, "out", burst, "origin");
+        wire(model, raisedFor, "instigator", burst, "causer");
+        wire(model, raisedFor, "instigator", burst, "attacker");
+        wire(model, ripen, "completed", burst, "trigger");
+
+        NodeModel shove = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsRadialForceNodes.FireImpulse.class,
+                new Vector2f(1200, 0));
+        wire(model, burst, "next", shove, "trigger");
+        NodeModel pull = addNode(model, EsScriptNodes.GetComponent.class, new Vector2f(1200, 240));
+        setInputConstant(pull, EsScriptNodes.TYPE_PIN,
+                com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent.TYPE);
+        NodeModel still = addNode(model, EsScriptNodes.SetComponentEnabled.class, new Vector2f(1440, 0));
+        setInputConstant(still, "enabled", false);
+        wire(model, pull, "component", still, "component");
+        wire(model, shove, "next", still, "trigger");
+        NodeModel fade = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.Delay.class,
+                new Vector2f(1680, 0));
+        setInputConstant(fade, "duration", vortex.lifetime() - vortex.blastAfter());
+        wire(model, still, "next", fade, "trigger");
+        NodeModel gone = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsSpawnNodes.DestroyPrefab.class,
+                new Vector2f(1920, 0));
+        wire(model, fade, "completed", gone, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
     /**
@@ -2110,9 +2171,10 @@ public final class AresWitherQueenExample {
 
     /**
      * <b>Her guard coming back</b>: a point of stamina every {@link AresMoves#GUARD_RECOVERY_PERIOD} for as
-     * long as she lives — ten a second, so an empty guard is whole again in two — and none while
-     * {@link AresMoves#GUARD_SHAKEN} is held (its ongoing requirement: an inhibited effect's ticks do nothing,
-     * as Unreal's). Her stamina is the vitals' {@code es:stamina}, twenty, never above its maximum.
+     * long as she lives — four a second, so an empty guard is whole again in five — and none while her block is up
+     * ({@link AresMoves#BLOCKING}) or {@link AresMoves#GUARD_SHAKEN} is held (its ongoing requirement: an inhibited
+     * effect's ticks do nothing, as Unreal's). Her stamina is the vitals' {@code es:stamina}, twenty, never above
+     * its maximum.
      */
     static EffectDocument guardRecovery() {
         EffectDocument document = new EffectDocument();
@@ -2126,8 +2188,25 @@ public final class AresWitherQueenExample {
         document.rows().add(row);
         EffectComponentRow paused = new EffectComponentRow();
         paused.kind = EffectComponents.TargetTagRequirements.KIND;
-        paused.ignoreOngoing.set(GameplayTagContainer.parse(AresMoves.GUARD_SHAKEN));
+        paused.ignoreOngoing.set(GameplayTagContainer.parse(AresMoves.GUARD_SHAKEN + "," + AresMoves.BLOCKING));
         document.componentRows().add(paused);
+        return document;
+    }
+
+    /**
+     * <b>The ghost trail's half minute</b>: {@link AresMoves#GHOST_TRAIL} for {@link AresMoves#GHOST_TRAIL_SECONDS}.
+     * One at a time on her, and cast again it starts its time over — Unreal's stacking by target to one, its duration
+     * refreshed on application.
+     */
+    static EffectDocument ghostTrail() {
+        EffectDocument document = new EffectDocument();
+        document.setDuration(EffectDuration.HAS_DURATION);
+        document.setDurationSeconds(AresMoves.GHOST_TRAIL_SECONDS);
+        document.setStacking(Stacking.Type.AGGREGATE_BY_TARGET, 1);
+        EffectComponentRow tag = new EffectComponentRow();
+        tag.kind = EffectComponents.GrantTagsToTarget.KIND;
+        tag.tags.set(GameplayTagContainer.parse(AresMoves.GHOST_TRAIL));
+        document.componentRows().add(tag);
         return document;
     }
 
@@ -2167,14 +2246,16 @@ public final class AresWitherQueenExample {
      *
      * <pre>
      * Begin Play ─► Switch Has Authority ─► Apply Effect(GuardRecovery)
-     * On Damage Incoming ─► Branch(Has Any Tags(parry, blocking)) ─► Branch(Get Damage Angle: blockable)
-     *   ─► Cancel Damage ─► Branch(Has Tag(parry))
-     *        ├ yes ─► Knock Back(causer, 1.0) ─► Play Sound(a ring)
-     *        └ no ──► Knock Back(causer, 0.5) ─► Make Outgoing Spec(GuardCost)
-     *                 ─► Assign Set By Caller Magnitude(guard cost, −amount) ─► Apply Effect Spec
-     *                 ─► Apply Effect(GuardShaken) ─► Branch(Get Attribute(stamina) &gt; 0)
-     *                      ├ yes ─► Play Sound(shield block) ─► Send Gameplay Event(blocked)
-     *                      └ no ──► Play Sound(shield break) ─► Send Gameplay Event(guard break)
+     * On Damage Incoming ─► Branch(Has Any Tags(parry, blocking)) ─► Branch(Get Damage Angle: guardable)
+     *   ─► Branch(Has Tag(parry))
+     *        ├ yes ─► Cancel Damage ─► Knock Back(causer, 1.0) ─► Play Sound(a ring)
+     *        └ no ──► Branch(Get Attribute(stamina) &gt; 0)
+     *                   ├ yes ─► Cancel Damage ─► Knock Back(causer, 0.5) ─► Make Outgoing Spec(GuardCost)
+     *                   │        ─► Assign Set By Caller Magnitude(guard cost, −amount) ─► Apply Effect Spec
+     *                   │        ─► Apply Effect(GuardShaken) ─► Branch(Get Attribute(stamina) &gt; 0)
+     *                   │             ├ yes ─► Play Sound(shield block) ─► Send Gameplay Event(blocked)
+     *                   │             └ no ──► Play Sound(shield break) ─► Send Gameplay Event(blocked)
+     *                   └ no ──► (nothing: the blow lands)
      * On Any Damage ─► Branch(Not Null(attacker)) ─► Send Gameplay Event(hit)
      * </pre>
      *
@@ -2182,22 +2263,24 @@ public final class AresWitherQueenExample {
      *   <li><b>Every blow, whoever struck it</b>: On Damage Incoming is Minecraft's own
      *       {@code LivingIncomingDamageEvent} — a zombie's swing, a skeleton's arrow, a creeper, another mod's
      *       spell and our own blades all pass through it.</li>
-     *   <li><b>From the front</b>: Minecraft's shield rule — the front half, and not what gets past a shield
-     *       (magic, starving, a piercing arrow; a fall comes from nowhere). Measured from her body's facing.</li>
-     *   <li><b>Blocked, all of it</b>, and her guard pays the blow instead — its damage off her stamina, and
-     *       none of it back for {@link AresMoves#GUARD_RECOVERY_DELAY}. The striker is pushed back as a raised
-     *       shield pushes it; an arrow bounces off, which is Minecraft's own answer to a refused arrow.</li>
+     *   <li><b>From every side</b> — but not what gets past a shield (magic, starving, a piercing arrow; a fall comes
+     *       from nowhere): Get Damage Angle's {@code guardable}.</li>
+     *   <li><b>Blocked, all of it</b>, while her guard has anything left — and it pays the blow instead: its damage
+     *       off her stamina, and none of it back for {@link AresMoves#GUARD_RECOVERY_DELAY}, nor while the block is
+     *       up. The striker is pushed back as a raised shield pushes it; an arrow bounces off, which is Minecraft's
+     *       own answer to a refused arrow. The blow that empties it is blocked too, and cracks it.</li>
+     *   <li><b>An empty guard</b> blocks nothing: the blow lands, and staggers her as any that lands does — until it
+     *       has come back, which it does only with the block down.</li>
      *   <li><b>Parried</b> — in the block's opening or a parry's swing ({@link AresMoves#PARRY}): all of it, for
-     *       nothing, and the striker thrown back twice as far.</li>
-     *   <li><b>Broken</b> — a blocked blow that empties the guard: taken all the same, and the guard breaks.</li>
-     *   <li><b>A blow that lands</b> — from behind, past the guard, with no guard up — tells her it did, and
-     *       her hit reaction decides whether it staggers her. Only a blow somebody struck: a fall or a fire
-     *       hurts without a stagger.</li>
+     *       nothing, and the striker thrown back twice as far; a parry is a swing, not the guard.</li>
+     *   <li><b>A blow that lands</b> — past the guard, with no guard up or none left — tells her it did, and her hit
+     *       reaction decides whether it staggers her. Only a blow somebody struck: a fall or a fire hurts without a
+     *       stagger.</li>
      * </ul>
      *
      * <p>⚠️ <b>Decided here and done by abilities</b>: this sends events, and what she does about them —
-     * the reel, the stagger, the break — are abilities the server starts and her player's client runs after
-     * it ({@link #reactionSettings}). Nothing here plays a montage.
+     * the reel, the stagger — are abilities the server starts and her player's client runs after it
+     * ({@link #reactionSettings}). Nothing here plays a montage.
      */
     private static CompoundTag guardScript(String recoveryRef, String costRef, String shakenRef) {
         EsScriptGraph graph = new EsScriptGraph();
@@ -2223,26 +2306,36 @@ public final class AresWitherQueenExample {
         wire(model, incoming, "next", up, "in");
         wire(model, guarding, "has", up, "cond");
         NodeModel angle = addNode(model, EsCombatNodes.GetDamageAngle.class, new Vector2f(260, 900));
-        setInputConstant(angle, "halfAngle", AresMoves.GUARD_HALF_ANGLE);
-        NodeModel facing = addNode(model, BranchNode.class, new Vector2f(520, 600));
-        wire(model, up, "trueExec", facing, "in");
-        wire(model, angle, "blockable", facing, "cond");
-        NodeModel refuse = addNode(model, EsCombatNodes.CancelDamage.class, new Vector2f(780, 600));
-        wire(model, facing, "trueExec", refuse, "trigger");
+        NodeModel guardable = addNode(model, BranchNode.class, new Vector2f(520, 600));
+        wire(model, up, "trueExec", guardable, "in");
+        wire(model, angle, "guardable", guardable, "cond");
         NodeModel parrying = addNode(model, EsTagNodes.HasTag.class, new Vector2f(780, 800));
         setInputConstant(parrying, EsTagNodes.TAG_PIN, AresMoves.PARRY);
-        NodeModel which = addNode(model, BranchNode.class, new Vector2f(1040, 600));
-        wire(model, refuse, "next", which, "in");
+        NodeModel which = addNode(model, BranchNode.class, new Vector2f(780, 600));
+        wire(model, guardable, "trueExec", which, "in");
         wire(model, parrying, "has", which, "cond");
 
         // parried: thrown back twice as far, for nothing
+        NodeModel deflect = addNode(model, EsCombatNodes.CancelDamage.class, new Vector2f(1040, 450));
+        wire(model, which, "trueExec", deflect, "trigger");
         NodeModel throwBack = knockBack(model, incoming, AresMoves.PARRY_PUSH, 1300, 450);
-        wire(model, which, "trueExec", throwBack, "trigger");
+        wire(model, deflect, "next", throwBack, "trigger");
         wire(model, throwBack, "next", sound(model, level, at, PARRY_SOUND, 0.6f, 1.8f, 1600, 450), "trigger");
 
-        // blocked: pushed back as a shield pushes, and the guard pays
+        // blocked, while there is guard left: pushed back as a shield pushes, and the guard pays. ⚠️ Its own read of
+        // the stamina, apart from the one after the payment below: a pure node answers once for the whole run
+        NodeModel before = addNode(model, EsEffectNodes.GetAttribute.class, new Vector2f(780, 1000));
+        setInputConstant(before, "attribute", AttributeSets.STAMINA);
+        NodeModel anyLeft = addNode(model, GreaterThanNode.class, new Vector2f(1040, 1000));
+        wire(model, before, "value", anyLeft, "a");
+        setInputConstant(anyLeft, "b", 0f);
+        NodeModel holding = addNode(model, BranchNode.class, new Vector2f(1040, 700));
+        wire(model, which, "falseExec", holding, "in");
+        wire(model, anyLeft, "out", holding, "cond");
+        NodeModel refuse = addNode(model, EsCombatNodes.CancelDamage.class, new Vector2f(1300, 900));
+        wire(model, holding, "trueExec", refuse, "trigger");
         NodeModel pushBack = knockBack(model, incoming, AresMoves.BLOCK_PUSH, 1300, 700);
-        wire(model, which, "falseExec", pushBack, "trigger");
+        wire(model, refuse, "next", pushBack, "trigger");
         NodeModel make = addNode(model, EsEffectNodes.MakeOutgoingSpec.class, new Vector2f(1560, 700));
         setInputConstant(make, EsEffectNodes.EFFECT_PIN, costRef);
         wire(model, pushBack, "next", make, "trigger");
@@ -2270,9 +2363,10 @@ public final class AresWitherQueenExample {
         NodeModel ring = sound(model, level, at, BLOCK_SOUND, 1f, 1f, 2860, 600);
         wire(model, holds, "trueExec", ring, "trigger");
         wire(model, ring, "next", sendEvent(model, AresMoves.BLOCKED_EVENT, 3120, 600), "trigger");
+        // the blow that empties it: blocked all the same — and cracked
         NodeModel crack = sound(model, level, at, BREAK_SOUND, 1f, 1f, 2860, 800);
         wire(model, holds, "falseExec", crack, "trigger");
-        wire(model, crack, "next", sendEvent(model, AresMoves.GUARD_BREAK_EVENT, 3120, 800), "trigger");
+        wire(model, crack, "next", sendEvent(model, AresMoves.BLOCKED_EVENT, 3120, 800), "trigger");
 
         // a blow that got through, from somebody
         NodeModel damaged = GraphAuthoring.addEvent(model, Body.ON_ANY_DAMAGE, new Vector2f(0, 1300));
@@ -2311,10 +2405,213 @@ public final class AresWitherQueenExample {
         return send;
     }
 
+    // ---- what she shows ----
+
+    /**
+     * <b>Her ghost trail</b>, shown while {@link AresMoves#GHOST_TRAIL} is on her and put away when it goes — on every
+     * copy of her, as the tag is: the effect that grants it is sent to everyone who sees her, the way Unreal's
+     * GameplayCue rides the effect that carries it.
+     *
+     * <pre>
+     * On Tag Changed(ghost trail) ─► Branch(held)
+     *   ├ yes ─► Play FX(Bone091) ─► Play FX(Bone093)
+     *   └ no ──► Stop FX(Bone091) ─► Stop FX(Bone093)
+     * </pre>
+     */
+    static CompoundTag trailScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel changed = GraphAuthoring.addEvent(model, AbilitySystemComponent.ON_TAG_CHANGED, new Vector2f(0, 0));
+        GraphAuthoring.setFilter(changed, "tag", AresMoves.GHOST_TRAIL);
+        NodeModel held = addNode(model, BranchNode.class, new Vector2f(260, 0));
+        wire(model, changed, "next", held, "in");
+        wire(model, changed, "held", held, "cond");
+        NodeModel shown = held;
+        NodeModel hidden = held;
+        String shownPin = "trueExec";
+        String hiddenPin = "falseExec";
+        float x = 520;
+        for (String bone : AresMoves.GHOST_TRAIL_BONES) {
+            NodeModel find = addNode(model, EsScriptNodes.GetObject.class, new Vector2f(x, 400));
+            setInputConstant(find, "path", bone);
+            NodeModel play = addNode(model, EsFxNodes.PlayFx.class, new Vector2f(x, -120));
+            wire(model, find, "object", play, "target");
+            wire(model, shown, shownPin, play, "trigger");
+            NodeModel stop = addNode(model, EsFxNodes.StopFx.class, new Vector2f(x, 160));
+            wire(model, find, "object", stop, "target");
+            wire(model, hidden, hiddenPin, stop, "trigger");
+            shown = play;
+            hidden = stop;
+            shownPin = "next";
+            hiddenPin = "next";
+            x += 260;
+        }
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * <b>A bar over whatever she strikes</b>, on the server, where damage is: each blow of hers that lands puts
+     * {@link #targetHealth} on the one it landed on, under {@link #TARGET_HEALTH_MOUNT} — a mount, so everyone who sees
+     * it sees the bar. A second blow finds it worn already and leaves it be; the bar keeps its own time.
+     *
+     * <pre>
+     * On Instigated Any Damage ─► Mount Prefab(victim, the bar, under its id)
+     * </pre>
+     */
+    static CompoundTag marksScript(ResourceLocation targetHealthRef) {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel dealt = GraphAuthoring.addEvent(model, Body.ON_INSTIGATED_ANY_DAMAGE, new Vector2f(0, 0));
+        NodeModel mark = addNode(model, EsSpawnNodes.MountPrefab.class, new Vector2f(300, 0));
+        wire(model, dealt, "next", mark, "trigger");
+        wire(model, dealt, "victim", mark, "target");
+        setInputConstant(mark, "mountId", TARGET_HEALTH_MOUNT);
+        setInputConstant(mark, EsSpawnNodes.MountPrefab.PREFAB_PIN, targetHealthRef.toString());
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * <b>The bar over what she struck</b> — the built-in {@code entitystudio:health_bar}, which reads the health of
+     * whoever wears it, laid out as the built-in {@code HealthBarPrefab} lays it; set over its wearer's head by its
+     * script ({@link #targetHealthScript}), which also takes it off again.
+     */
+    static ESObject targetHealth(String scriptRef) {
+        ESObject root = new ESObject("TargetHealth");
+        WorldUIComponent ui = new WorldUIComponent();
+        ui.setTemplate(AssetRef.of(EntityStudio.MODID + ":health_bar"));
+        ui.setDrawSize(64, 20);
+        ui.setPivot(0.5f, 1f);
+        ui.setFacing(WorldUIFacing.BILLBOARD);
+        ui.setDepthTest(false);
+        root.addComponent(ui);
+        ScriptComponent script = new ScriptComponent();
+        script.setScriptRef(scriptRef);
+        root.addComponent(script);
+        return root;
+    }
+
+    /**
+     * <b>The bar's own life</b>: over its wearer's head, where vanilla puts a name — its kind's standing height and
+     * {@link #TARGET_HEALTH_CLEARANCE} — on every copy; and gone {@link #TARGET_HEALTH_SECONDS} after the last blow
+     * the wearer took from anyone, on the server, which alone may take a mount off.
+     *
+     * <pre>
+     * Begin Play ─► Set Local Position(0, Entity Type Props(Entity Info(Get Host Entity).type).height + clearance, 0)
+     *   ─► Switch Has Authority ─► Retriggerable Delay(5 s) ─► Destroy Prefab
+     * On Any Damage ─────────────────────► (the same delay, from the start)
+     * </pre>
+     */
+    static CompoundTag targetHealthScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        NodeModel wearer = addNode(model, EsScriptNodes.GetHostEntity.class, new Vector2f(0, 300));
+        NodeModel about = addNode(model, EntityInfoNode.class, new Vector2f(240, 300));
+        wire(model, wearer, "entity", about, "target");
+        NodeModel kind = GraphAuthoring.addBlock(model, about, EntityInfoBlocks.Type.class);
+        NodeModel props = addNode(model, EntityTypeNodes.Props.class, new Vector2f(480, 300));
+        wire(model, kind, "value", props, "in");
+        NodeModel over = addNode(model, AddNode.class, new Vector2f(720, 300));
+        wire(model, props, "height", over, "in1");
+        setInputConstant(over, "in2", TARGET_HEALTH_CLEARANCE);
+        NodeModel where = addNode(model, VectorNodes.Make.class, new Vector2f(960, 300));
+        wire(model, over, "out", where, "y");
+        NodeModel place = addNode(model, EsPrefabNodes.SetLocalPosition.class, new Vector2f(260, 0));
+        wire(model, begin, "next", place, "trigger");
+        wire(model, where, "out", place, "position");
+
+        NodeModel server = addNode(model, EsScriptNodes.SwitchHasAuthority.class, new Vector2f(520, 0));
+        wire(model, place, "next", server, "trigger");
+        NodeModel linger = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.RetriggerableDelay.class,
+                new Vector2f(780, 0));
+        setInputConstant(linger, "duration", TARGET_HEALTH_SECONDS);
+        wire(model, server, "authority", linger, "trigger");
+        NodeModel struck = GraphAuthoring.addEvent(model, Body.ON_ANY_DAMAGE, new Vector2f(520, -300));
+        wire(model, struck, "next", linger, "trigger");
+        NodeModel gone = addNode(model, EsSpawnNodes.DestroyPrefab.class, new Vector2f(1040, 0));
+        wire(model, linger, "completed", gone, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /** Her guard's bar: a dark track, and the fill its script sizes to what is left of her guard. */
+    static UIElement guardBarPanel() {
+        UIElement track = new UIElement();
+        track.layout(layout -> {
+            layout.widthPercent(100);
+            layout.heightPercent(100);
+        });
+        track.style(style -> style.backgroundTexture(new ColorRectTexture(0xA0101010)));
+        UIElement fill = new UIElement();
+        fill.setId(GUARD_BAR_FILL);
+        fill.layout(layout -> layout.heightPercent(100));
+        fill.style(style -> style.backgroundTexture(new ColorRectTexture(0xFFE0B040)));
+        track.addChild(fill);
+        return track;
+    }
+
+    /**
+     * <b>Her guard, shown while she blocks</b>: the bar is on while {@link AresMoves#BLOCKING} is held, its fill as
+     * wide as her stamina is of its maximum; off when she lowers it. Every tick, where she is blocking — her own
+     * client and the server, as the block's tag is; only her player's screen draws it.
+     *
+     * <pre>
+     * Tick ─► Branch(Has Tag(blocking))
+     *   ├ yes ─► Set Component Enabled(the World UI, on) ─► LSS Set(fill, width, Format(stamina ÷ max × 100, "0%"))
+     *   │        ─► Request Redraw
+     *   └ no ──► Set Component Enabled(the World UI, off)
+     * </pre>
+     */
+    static CompoundTag guardBarScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel tick = addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 0));
+        NodeModel blocking = addNode(model, EsTagNodes.HasTag.class, new Vector2f(0, 200));
+        setInputConstant(blocking, EsTagNodes.TAG_PIN, AresMoves.BLOCKING);
+        NodeModel up = addNode(model, BranchNode.class, new Vector2f(260, 0));
+        wire(model, tick, "next", up, "in");
+        wire(model, blocking, "has", up, "cond");
+        NodeModel bar = addNode(model, EsScriptNodes.GetComponent.class, new Vector2f(260, 300));
+        setInputConstant(bar, EsScriptNodes.TYPE_PIN, WorldUIComponent.TYPE);
+        NodeModel show = addNode(model, EsScriptNodes.SetComponentEnabled.class, new Vector2f(520, -100));
+        setInputConstant(show, "enabled", true);
+        wire(model, bar, "component", show, "component");
+        wire(model, up, "trueExec", show, "trigger");
+        NodeModel hide = addNode(model, EsScriptNodes.SetComponentEnabled.class, new Vector2f(520, 150));
+        setInputConstant(hide, "enabled", false);
+        wire(model, bar, "component", hide, "component");
+        wire(model, up, "falseExec", hide, "trigger");
+
+        NodeModel stamina = addNode(model, EsEffectNodes.GetAttribute.class, new Vector2f(520, 400));
+        setInputConstant(stamina, "attribute", AttributeSets.STAMINA);
+        NodeModel most = addNode(model, EsEffectNodes.GetAttribute.class, new Vector2f(520, 550));
+        setInputConstant(most, "attribute", AttributeSets.MAX_STAMINA);
+        NodeModel share = addNode(model, DivideNode.class, new Vector2f(780, 400));
+        wire(model, stamina, "value", share, "a");
+        wire(model, most, "value", share, "b");
+        NodeModel percent = addNode(model, MultiplyNode.class, new Vector2f(1000, 400));
+        wire(model, share, "out", percent, "in1");
+        setInputConstant(percent, "in2", 100f);
+        NodeModel width = addNode(model, NumberFormatNode.class, new Vector2f(1220, 400));
+        setOption(width, "pattern", "0'%'");
+        wire(model, percent, "out", width, "in");
+        NodeModel widget = addNode(model, EsWorldUINodes.GetUserWidgetObject.class, new Vector2f(780, 200));
+        NodeModel fill = addNode(model, UIQueryNodes.SelectId.class, new Vector2f(1000, 200));
+        wire(model, widget, "root", fill, "root");
+        setInputConstant(fill, "id", GUARD_BAR_FILL);
+        NodeModel size = addNode(model, UIStyleNodes.LssSet.class, new Vector2f(1220, -100));
+        setOption(size, "property", "width");
+        wire(model, show, "next", size, "trigger");
+        wire(model, fill, "first", size, "element");
+        wire(model, width, "out", size, "value");
+        NodeModel redraw = addNode(model, EsWorldUINodes.RequestRedraw.class, new Vector2f(1480, -100));
+        wire(model, size, "next", redraw, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
     // ---- the prefab ----
 
     private static ESObject buildPrefab(String name, SourceModel source, String blueprintRef, String setRef,
-                                        AresWitherQueenInput.Built input, String guardRef) {
+                                        AresWitherQueenInput.Built input, String guardRef, Looks looks) {
         ESObject root = PrefabBuilder.instantiate(new ESObject(name), source);
         if (root == null) {
             throw new IllegalStateException("the importer produced nothing for " + source.fileName());
@@ -2362,6 +2659,13 @@ public final class AresWitherQueenExample {
         ScriptComponent guard = new ScriptComponent();
         guard.setScriptRef(guardRef);
         root.addComponent(guard);
+        // what she shows: her trail while its tag holds, and a bar over whatever she strikes
+        ScriptComponent trail = new ScriptComponent();
+        trail.setScriptRef(looks.trailScriptRef());
+        root.addComponent(trail);
+        ScriptComponent marks = new ScriptComponent();
+        marks.setScriptRef(looks.marksScriptRef());
+        root.addComponent(marks);
         InputContextComponent controls = new InputContextComponent();
         controls.setContextRef(input.contextRef());
         root.addComponent(controls);
@@ -2370,6 +2674,34 @@ public final class AresWitherQueenExample {
         ESObject aimFrom = new ESObject(AIM_ORIGIN);
         aimFrom.transform().localPosition(0f, 1.3f, 0f);
         root.addChild(aimFrom);
+
+        // the ghost trail, on the two bones it streams from: still until her trail script starts it
+        for (String bone : AresMoves.GHOST_TRAIL_BONES) {
+            ESObject on = root.findByName(bone);
+            if (on == null) {
+                throw new IllegalStateException("the model has no " + bone + " to hang her ghost trail on");
+            }
+            var streak = new com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent();
+            streak.setFx(AresMoves.GHOST_TRAIL_FX);
+            streak.setPlayOnEnable(false);
+            on.addComponent(streak);
+        }
+
+        // her guard's bar over her head, off until she blocks — its script turns it on and fills it
+        ESObject guardBar = new ESObject(GUARD_BAR);
+        guardBar.transform().localPosition(0f, GUARD_BAR_HEIGHT, 0f);
+        WorldUIComponent guardUi = new WorldUIComponent();
+        guardUi.setTemplate(AssetRef.of(looks.guardBarUiRef()));
+        guardUi.setDrawSize(GUARD_BAR_WIDTH, GUARD_BAR_THICKNESS);
+        guardUi.setPivot(0.5f, 1f);
+        guardUi.setFacing(WorldUIFacing.BILLBOARD);
+        guardUi.setDepthTest(false);
+        guardUi.setEnabled(false);
+        guardBar.addComponent(guardUi);
+        ScriptComponent guardBarScript = new ScriptComponent();
+        guardBarScript.setScriptRef(looks.guardBarScriptRef());
+        guardBar.addComponent(guardBarScript);
+        root.addChild(guardBar);
 
         ESObject boom = new ESObject("CameraBoom");
         SpringArmComponent arm = new SpringArmComponent();

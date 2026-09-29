@@ -259,24 +259,28 @@ public final class AresMoves {
      * @param heal           the health it gives her back, and when — see {@link Heal}; null for none
      * @param aimed          aimed on the ground before it plays, and what happens where — see {@link Aimed};
      *                       null for a move that is not
+     * @param trails         cast, it leaves the ghost trail behind her ({@link #GHOST_TRAIL}) for
+     *                       {@link #GHOST_TRAIL_SECONDS} — or that long again, cast while it shows
      */
     public record Move(String name, String clip, Kind kind, String event, float committedUntil,
                        @Nullable String chainTag, float chainFrom, float chainUntil,
                        List<String> requires, List<String> refuses,
                        boolean flies, boolean restarts, float blendIn, RootMotionTurn turning,
                        float damage, List<Blow> blows, @Nullable Beam beam, List<Fx> fx, @Nullable Heal heal,
-                       @Nullable Aimed aimed) {
+                       @Nullable Aimed aimed, boolean trails) {
 
         /** The same move, played with {@code turning}. */
         public Move turning(RootMotionTurn turning) {
             return new Move(name, clip, kind, event, committedUntil, chainTag, chainFrom, chainUntil,
-                    requires, refuses, flies, restarts, blendIn, turning, damage, blows, beam, fx, heal, aimed);
+                    requires, refuses, flies, restarts, blendIn, turning, damage, blows, beam, fx, heal, aimed,
+                    trails);
         }
 
         /** The same move, aimed on the ground first — see {@link Aimed}. */
         public Move aimed(Aimed aimed) {
             return new Move(name, clip, kind, event, committedUntil, chainTag, chainFrom, chainUntil,
-                    requires, refuses, flies, restarts, blendIn, turning, damage, blows, beam, fx, heal, aimed);
+                    requires, refuses, flies, restarts, blendIn, turning, damage, blows, beam, fx, heal, aimed,
+                    trails);
         }
 
         /** The same move, its blade swinging over each {@code from, to} pair, each blow worth {@code damage}. */
@@ -287,13 +291,14 @@ public final class AresMoves {
             }
             return new Move(name, clip, kind, event, committedUntil, chainTag, chainFrom, chainUntil,
                     requires, refuses, flies, restarts, blendIn, turning, damage, List.copyOf(windows),
-                    beam, fx, heal, aimed);
+                    beam, fx, heal, aimed, trails);
         }
 
         /** The same move, casting {@code beam}. */
         public Move beaming(Beam beam) {
             return new Move(name, clip, kind, event, committedUntil, chainTag, chainFrom, chainUntil,
-                    requires, refuses, flies, restarts, blendIn, turning, damage, blows, beam, fx, heal, aimed);
+                    requires, refuses, flies, restarts, blendIn, turning, damage, blows, beam, fx, heal, aimed,
+                    trails);
         }
 
         /** The same move, showing {@code shown} as well. */
@@ -302,14 +307,20 @@ public final class AresMoves {
             all.add(shown);
             return new Move(name, clip, kind, event, committedUntil, chainTag, chainFrom, chainUntil,
                     requires, refuses, flies, restarts, blendIn, turning, damage, blows, beam, List.copyOf(all),
-                    heal, aimed);
+                    heal, aimed, trails);
         }
 
         /** The same move, giving her {@code amount} of health back {@code at} seconds in. */
         public Move healing(float at, float amount) {
             return new Move(name, clip, kind, event, committedUntil, chainTag, chainFrom, chainUntil,
                     requires, refuses, flies, restarts, blendIn, turning, damage, blows, beam, fx,
-                    new Heal(at, amount), aimed);
+                    new Heal(at, amount), aimed, trails);
+        }
+
+        /** The same move, leaving the ghost trail behind her as it is cast. */
+        public Move trailing() {
+            return new Move(name, clip, kind, event, committedUntil, chainTag, chainFrom, chainUntil,
+                    requires, refuses, flies, restarts, blendIn, turning, damage, blows, beam, fx, heal, aimed, true);
         }
 
         /** The window this move holds while it is committed — its own, so it can refuse to restart inside it. */
@@ -327,7 +338,7 @@ public final class AresMoves {
                              List<String> refuses, boolean flies, boolean restarts, float blendIn) {
         return new Move(name, clip, kind, event, committedUntil, chainTag, CHAIN_OPEN, chainUntil,
                 requires, refuses, flies, restarts, blendIn, RootMotionTurn.MOVER_SETTING, 0f, List.of(),
-                null, List.of(), null, null);
+                null, List.of(), null, null, false);
     }
 
     // ---- the blows ----
@@ -491,13 +502,14 @@ public final class AresMoves {
     /**
      * <b>The vortex</b> — a prefab raised where she aimed when the montage reaches {@code pullAt}, whose Radial
      * Force pulls everything within {@code radius} but her toward its still eye ({@code eye}) at {@code pull}
-     * blocks a second a second; and at {@code blastAt} the blast: radial damage from {@code blastDamage} at the
-     * middle down to {@code blastMinimumDamage} at the edge, from {@code blastHeight} above the ground there, one
-     * shove of {@code blastImpulse} blocks a second outward, and the vortex gone. It shows as {@code fx}, played
-     * where it stands for as long as it does.
+     * blocks a second a second. It shows as {@code fx}, and bursts when that does: {@code blastAfter} seconds
+     * after it rises, one blow of {@code blastDamage} to every living thing but her within {@code blastRadius},
+     * from {@code blastHeight} above the ground there, and one shove of {@code blastImpulse} blocks a second
+     * outward; the pull stops, and the vortex goes {@code lifetime} seconds after it rose, as the burst's last
+     * wave fades. Its own script does all of it — it is not her montage's: cut her short, and it bursts anyway.
      */
-    public record Vortex(float pullAt, float blastAt, float radius, float eye, float pull, float blastDamage,
-                         float blastMinimumDamage, float blastImpulse, float blastHeight, String fx) {
+    public record Vortex(float pullAt, float radius, float eye, float pull, float blastAfter, float blastRadius,
+                         float blastDamage, float blastImpulse, float blastHeight, float lifetime, String fx) {
     }
 
     /** How far from her the ultimate may be aimed, blocks — the withered blast's reach. */
@@ -511,9 +523,18 @@ public final class AresMoves {
      * blocks a second, the whole radius in two or three — well inside the six seconds she hovers.
      */
     public static final float VORTEX_PULL = -30f;
-    /** The blast at the middle, and at the edge. */
-    public static final float BLAST_DAMAGE = 12f;
-    public static final float BLAST_MINIMUM_DAMAGE = 4f;
+    /**
+     * When it bursts, after it rises: its FX's own burst ({@link #VORTEX_FX}'s explosion emitters start 90 ticks in,
+     * and are at their height by 4.7 s) — which at her montage's {@code pullAt} of 2.40 is 7.10 into it, before she
+     * slams down.
+     */
+    public static final float VORTEX_BLAST_AFTER = 4.7f;
+    /** How long it stands, after it rises: the FX's last burst wave runs 150 ticks from the 90th, twelve seconds in all. */
+    public static final float VORTEX_LIFETIME = 12f;
+    /** How far the burst reaches: half as far again as the pull. */
+    public static final float BLAST_RADIUS = VORTEX_RADIUS * 1.5f;
+    /** One blow, the same all through its reach — as much as anything ordinary has: a zombie 20, an iron golem 100. */
+    public static final float BLAST_DAMAGE = 40f;
     /** And its shove outward, blocks a second. */
     public static final float BLAST_IMPULSE = 12f;
     /**
@@ -532,10 +553,8 @@ public final class AresMoves {
      * up to it — see {@link Warp#above}.
      */
     public static final String WARP_TARGET_ABOVE = "AimAbove";
-    /** The Montage Notify that raises the vortex — what the move's ability answers. */
+    /** The Montage Notify that raises the vortex — what the move's ability answers. It bursts by itself. */
     public static final String PULL = "Pull";
-    /** And the one that bursts it. */
-    public static final String BLAST = "Blast";
 
     /** The blend a stage of the chain comes in with: from the pose it was drawn to follow, so it barely has to. */
     static final float CHAIN_BLEND_IN = 0.12f;
@@ -624,10 +643,11 @@ public final class AresMoves {
                     .striking(SKILL_DAMAGE, 0.93f, 1.22f, 1.63f, 2.27f, 2.58f, 2.77f, 3.48f, 3.65f),
             // the summon: the blow is at 0.82, but it lands from its hop at 2.35. No window: it is a
             // cast, and its blade swipe is not a blow (taken out in the editor). It gives her ten health
-            // back as it is cast — at the swipe
+            // back as it is cast — at the swipe — and leaves the ghost trail behind her for half a minute
             move("SkillB", "skills7", Kind.SKILL, SPRINT_SKILL_TAP, 2.35f, null, 0f,
                     List.of(), List.of(), true, true, MOVE_BLEND_IN)
-                    .healing(0.82f, SUMMON_HEAL),
+                    .healing(0.82f, SUMMON_HEAL)
+                    .trailing(),
             move("SkillC", "skills5", Kind.SKILL, CROUCH_SKILL_TAP, 4.43f, null, 0f,
                     List.of(), List.of(), false, true, MOVE_BLEND_IN)
                     .striking(SKILL_DAMAGE, 1.05f, 1.19f, 1.81f, 1.95f, 2.68f, 2.89f, 3.18f, 3.35f),
@@ -635,18 +655,19 @@ public final class AresMoves {
             // before it plays instead. The clip lunges forward 1.27–1.73, rises to 4.45 by 2.40, hovers, and slams
             // down onto the ground at 8.40, drifting 2.4 back as it falls (measured off the file): she turns to the
             // point as the lunge begins, the lunge and the rise are bent to arrive over it, the hover and the slam
-            // to stay there. The vortex rises once she is up, and bursts as she lands
+            // to stay there. The vortex rises once she is up, and does the damage itself when it bursts: her blade
+            // strikes nothing on the way (no window)
             move("Ultimate", "skillsx", Kind.SKILL, SKILL_HOLD, 8.70f, null, 0f,
                     List.of(), List.of(), true, true, MOVE_BLEND_IN).turning(RootMotionTurn.LOCKED)
-                    .striking(SKILL_DAMAGE, 1.96f, 2.27f, 5.55f, 5.69f, 8.18f, 8.35f, 8.45f, 8.85f)
                     .aimed(new Aimed(ULTIMATE_RANGE, VORTEX_RADIUS,
                             // turned to it; carried up to over it by the top of her rise; held there
                             // through the hover and brought down onto it by the slam
                             List.of(new Warp(1.25f, 1.55f, false, true, false),
                                     new Warp(1.25f, 2.40f, true, false, true),
                                     new Warp(2.40f, 8.40f, true, false, false)),
-                            new Vortex(2.40f, 8.40f, VORTEX_RADIUS, VORTEX_EYE, VORTEX_PULL, BLAST_DAMAGE,
-                                    BLAST_MINIMUM_DAMAGE, BLAST_IMPULSE, BLAST_HEIGHT, VORTEX_FX))));
+                            new Vortex(2.40f, VORTEX_RADIUS, VORTEX_EYE, VORTEX_PULL, VORTEX_BLAST_AFTER,
+                                    BLAST_RADIUS, BLAST_DAMAGE, BLAST_IMPULSE, BLAST_HEIGHT, VORTEX_LIFETIME,
+                                    VORTEX_FX))));
 
     // ---- the dodge ----
 
@@ -700,8 +721,9 @@ public final class AresMoves {
     // what she does about it is the reactions' business, started by those events on the server and
     // mirrored on her player's client (Server Initiated).
 
-    /** How far either side of straight ahead her guard reaches, in degrees: the whole front half, as a shield's. */
-    public static final float GUARD_HALF_ANGLE = 90f;
+    // Her guard — the block's poise — is the vitals' stamina, twenty: a blocked blow costs its damage, from any side,
+    // and an empty guard blocks nothing, so every blow lands and staggers her until it has come back.
+
     /** How hard a blocked blow's striker is pushed back — a raised shield's push ({@code LivingEntity.blockedByShield}). */
     public static final float BLOCK_PUSH = 0.5f;
     /** How hard a parried one's is: twice the shield's. */
@@ -711,8 +733,11 @@ public final class AresMoves {
      * {@link #GUARD_SHAKEN} this long again, so under a stream of blows it does not recover at all.
      */
     public static final float GUARD_RECOVERY_DELAY = 1.5f;
-    /** How often it recovers, and how much each time: ten a second, so an empty guard is whole in two. */
-    public static final float GUARD_RECOVERY_PERIOD = 0.1f;
+    /**
+     * How often it recovers, and how much each time — only while the block is down: four a second, so an empty
+     * guard is whole in five.
+     */
+    public static final float GUARD_RECOVERY_PERIOD = 0.25f;
     public static final float GUARD_RECOVERY_STEP = 1f;
     /** The number a blocked blow costs the guard is read under — its damage, as it arrived. */
     public static final String GUARD_COST = "data.ares.guard_cost";
@@ -721,14 +746,22 @@ public final class AresMoves {
     public static final String BLOCKED_EVENT = "event.ares.blocked";
     /** A blow landed: the hit reaction ({@link #HIT_ABILITY}). */
     public static final String HIT_EVENT = "event.ares.hit";
-    /** A blow her block took emptied her guard: the guard break ({@link #GUARD_BREAK_ABILITY}). */
-    public static final String GUARD_BREAK_EVENT = "event.ares.guard_break";
 
     /**
      * Held for {@link #GUARD_RECOVERY_DELAY} after every blow the block took — granted by an effect —
      * and her guard does not recover while it is.
      */
     public static final String GUARD_SHAKEN = "state.ares.guard_shaken";
+
+    // ---- the ghost trail: skill B's wake ----
+
+    /** Held while the trail behind her shows — granted by {@link #GHOST_TRAIL_SECONDS} of an effect skill B applies. */
+    public static final String GHOST_TRAIL = "state.ares.ghost_trail";
+    /** How long the trail shows after skill B — and again from the start, if she casts it again meanwhile. */
+    public static final float GHOST_TRAIL_SECONDS = 30f;
+    /** Its look, as the author put it on her in the editor: an FX Player on each of these bones, the rest as it comes. */
+    public static final String GHOST_TRAIL_FX = "photon:ares_wither_queen/ghost_trail";
+    public static final List<String> GHOST_TRAIL_BONES = List.of("Bone091", "Bone093");
 
     /**
      * <b>The hit reaction's committed part</b> — the stagger. Firm, as a skill's is: the dodge, the block
@@ -737,14 +770,9 @@ public final class AresMoves {
     public static final String HIT_COMMITTED = FIRM_COMMITTED + ".hit";
     /** The hit reaction's committed window. */
     public static final String HIT_STAGGER = HIT_COMMITTED + ".stagger";
-    /** <b>The guard break's committed part</b> — dazed, and firm: nothing but a blow reaches her meanwhile. */
-    public static final String BROKEN_COMMITTED = FIRM_COMMITTED + ".broken";
-    /** The guard break's committed window. */
-    public static final String BROKEN_DAZED = BROKEN_COMMITTED + ".dazed";
 
     public static final String BLOCKED_ABILITY = "ability.ares.reaction.blocked";
     public static final String HIT_ABILITY = "ability.ares.reaction.hit";
-    public static final String GUARD_BREAK_ABILITY = "ability.ares.reaction.guard_break";
 
     /** The block montage's section a blow the block takes plays — {@code block_hit}, back to the loop after. */
     public static final String BLOCK_HIT = "hit";
@@ -754,15 +782,9 @@ public final class AresMoves {
      * at 0.4), so what follows may cut in from here.
      */
     public static final float HIT_STAGGER_SECONDS = 0.45f;
-    /**
-     * How long a broken guard holds her: {@code break} reels her back over 0.4 s, holds her dazed to
-     * 3.8 and has her stand up over the second after — the standing up is the part a move may cut.
-     */
-    public static final float BROKEN_SECONDS = 3.8f;
-    /** The three clips, by their names in the file. */
+    /** The two clips, by their names in the file. */
     public static final String BLOCK_HIT_CLIP = "block_hit";
     public static final String HIT_CLIP = "stiffness";
-    public static final String BROKEN_CLIP = "break";
 
     /**
      * <b>Every tag above, declared</b> — what the example writes as its tag table, so the editor's tag
@@ -788,9 +810,8 @@ public final class AresMoves {
         row.accept(DODGE, "The dodge; its magnitude is the way: 0 forward, 1 back, 2 left, 3 right");
         row.accept(PARRY_EVENT, "The block key with a side held: a parry that way; its magnitude is 2 left, 3 right");
         row.accept(MOVE, "The player asks to move, every frame the move keys are held");
-        row.accept(BLOCKED_EVENT, "Her block took a blow from the front: the block plays its hit");
+        row.accept(BLOCKED_EVENT, "Her block took a blow: the block plays its hit");
         row.accept(HIT_EVENT, "A blow got through to her: the hit reaction, unless something firm is playing");
-        row.accept(GUARD_BREAK_EVENT, "A blow her block took emptied her guard: the guard break");
         row.accept(GUARD_COST, "What a blocked blow costs her guard: the blow's damage, set on the cost effect");
         row.accept(HEAL_AMOUNT, "How much a move's heal gives her back, set on the heal effect");
 
@@ -800,7 +821,7 @@ public final class AresMoves {
         row.accept(COMMITTED, "Something is in the part nothing may cut into; moves wait for all of it");
         row.accept(ATTACK_COMMITTED, "An attack-key move's committed part: the dodge and the block cut it");
         row.accept(FIRM_COMMITTED, "What the dodge, the block and a parry wait for instead of cutting: a skill, "
-                + "the dodge, a parry, a stagger, a broken guard");
+                + "the dodge, a parry, a stagger");
         row.accept(SKILL_COMMITTED, "A skill's committed part");
         row.accept(DODGE_COMMITTED, "The dodge's committed part, or its start");
         row.accept(DODGE_TRAVEL, "The dodge's committed window: the stretch its travel is spent over");
@@ -817,12 +838,10 @@ public final class AresMoves {
         row.accept(BLOCKING, "The block is up");
         row.accept(PARRY, "The opening of the block, or a parry's swing: a blow landing now would be parried");
         row.accept(GUARD_SHAKEN, "Her block took a blow a moment ago: her guard does not recover yet");
+        row.accept(GHOST_TRAIL, "Skill B's wake: the ghost trail shows behind her while this is held");
         row.accept(HIT_COMMITTED, "A stagger, or its start");
         row.accept(HIT_STAGGER, "The hit reaction's committed window: the stagger");
         row.accept(startingTag(HIT_COMMITTED), "A hit reaction is played and its committed window has not opened yet");
-        row.accept(BROKEN_COMMITTED, "A broken guard's daze, or its start");
-        row.accept(BROKEN_DAZED, "The guard break's committed window: dazed");
-        row.accept(startingTag(BROKEN_COMMITTED), "A guard break is played and its committed window has not opened yet");
 
         row.accept(ATTACK_ABILITY, "Every attack-key move");
         row.accept(SKILL_ABILITY, "Every skill-key move");
@@ -831,7 +850,6 @@ public final class AresMoves {
         row.accept(PARRY_ABILITY, "A parry to one side");
         row.accept(BLOCKED_ABILITY, "The block's reaction to a blow it took");
         row.accept(HIT_ABILITY, "The hit reaction");
-        row.accept(GUARD_BREAK_ABILITY, "The guard break");
         for (Move move : MOVES) {
             row.accept(move.committedTag(), move.name() + " (" + move.clip() + ") is committed");
             row.accept(move.abilityTag(), move.name() + " (" + move.clip() + ")");
