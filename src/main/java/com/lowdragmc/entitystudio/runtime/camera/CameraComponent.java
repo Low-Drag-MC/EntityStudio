@@ -81,7 +81,7 @@ public class CameraComponent extends ESComponent {
      */
     @Configurable(name = "es.camera.roll", tips = "es.camera.roll.tip")
     @ConfigNumber(range = {-180f, 180f}, wheel = 5f)
-    @ScriptProperty(name = "cameraRoll", keywords = {"tilt", "bank"})
+    @ScriptProperty(keywords = {"tilt", "bank"})
     public float roll = 0f;
 
     /**
@@ -95,7 +95,7 @@ public class CameraComponent extends ESComponent {
      */
     @Configurable(name = "es.camera.pitch_min", tips = "es.camera.pitch_limit.tip")
     @ConfigNumber(range = {-90f, 90f}, wheel = 5f)
-    @ScriptProperty(name = "viewPitchMin")
+    @ScriptProperty(keywords = "view pitch min")
     public float pitchMin = -90f;
 
     /**
@@ -104,7 +104,7 @@ public class CameraComponent extends ESComponent {
      */
     @Configurable(name = "es.camera.pitch_max", tips = "es.camera.pitch_limit.tip")
     @ConfigNumber(range = {-90f, 90f}, wheel = 5f)
-    @ScriptProperty(name = "viewPitchMax")
+    @ScriptProperty(keywords = "view pitch max")
     public float pitchMax = 90f;
 
     /**
@@ -119,7 +119,7 @@ public class CameraComponent extends ESComponent {
      * consulted there.
      */
     @Configurable(name = "es.camera.follow_view", tips = "es.camera.follow_view.tip")
-    @ScriptProperty(name = "usePawnControlRotation", keywords = "follow view")
+    @ScriptProperty(keywords = "use pawn control rotation")
     public boolean followViewRotation = true;
 
     @Override

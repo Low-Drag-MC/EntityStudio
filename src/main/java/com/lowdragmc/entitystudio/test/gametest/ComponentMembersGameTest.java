@@ -121,12 +121,12 @@ public final class ComponentMembersGameTest {
 
         EsScriptRunner runner = run(helper, root, beginPlay((model, begin) -> {
             NodeModel zoom = set(model, begin, SpringArmComponent.class, "targetArmLength", 7f, 200);
-            NodeModel fixed = set(model, zoom, SpringArmComponent.class, "usePawnControlRotation", false, 400);
+            NodeModel fixed = set(model, zoom, SpringArmComponent.class, "followViewRotation", false, 400);
             NodeModel shoulder = set(model, fixed, SpringArmComponent.class, "socketOffset", new Vector3f(1, 2, 3), 600);
             NodeModel wide = set(model, shoulder, CameraComponent.class, "fieldOfView", 50f, 800);
-            NodeModel slot = set(model, wide, InventoryRendererComponent.class, "itemSlot", EntityItemSlot.CONTAINER, 1000);
+            NodeModel slot = set(model, wide, InventoryRendererComponent.class, "slot", EntityItemSlot.CONTAINER, 1000);
             NodeModel index = set(model, slot, InventoryRendererComponent.class, "containerSlot", 3, 1200);
-            NodeModel rate = set(model, index, AnimationComponent.class, "playRate", 2f, 1400);
+            NodeModel rate = set(model, index, AnimationComponent.class, "speed", 2f, 1400);
             NodeModel pause = call(model, rate, AnimationComponent.class, "pause", 1600);
             NodeModel scrub = call(model, pause, AnimationComponent.class, "setPosition", 1800);
             GraphAuthoring.setInputConstant(scrub, "newTime", 0.5f);

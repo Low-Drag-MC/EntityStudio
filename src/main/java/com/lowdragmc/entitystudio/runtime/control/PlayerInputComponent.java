@@ -397,8 +397,9 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      */
     @Configurable(name = "es.player_input.orient_to_movement",
             tips = "es.player_input.orient_to_movement.tips")
-    @ScriptProperty(getter = "orientRotationToMovement", setter = "setOrientRotationToMovement", category = "es_input",
-            keywords = {"strafe", "aim"})
+    @ScriptProperty(name = "orientToMovement", getter = "orientRotationToMovement",
+            setter = "setOrientRotationToMovement", category = "es_input",
+            keywords = {"orient rotation to movement", "strafe", "aim"})
     private boolean orientRotationToMovement = true;
 
     /**
@@ -411,8 +412,9 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      */
     @Configurable(name = "es.player_input.maintain_last_orientation",
             tips = "es.player_input.maintain_last_orientation.tips")
-    @ScriptProperty(getter = "maintainLastInputOrientation", setter = "setMaintainLastInputOrientation",
-            category = "es_input")
+    @ScriptProperty(name = "finishTurns", getter = "maintainLastInputOrientation",
+            setter = "setMaintainLastInputOrientation", category = "es_input",
+            keywords = "maintain last input orientation")
     private boolean maintainLastInputOrientation = true;
 
     /**
@@ -427,7 +429,8 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      */
     @Configurable(name = "es.player_input.base_relative_movement",
             tips = "es.player_input.base_relative_movement.tips")
-    @ScriptProperty(getter = "useBaseRelativeMovement", setter = "setUseBaseRelativeMovement", category = "es_input")
+    @ScriptProperty(name = "baseRelativeMovement", getter = "useBaseRelativeMovement",
+            setter = "setUseBaseRelativeMovement", category = "es_input", keywords = "use base relative movement")
     private boolean useBaseRelativeMovement = true;
 
     public boolean useBaseRelativeMovement() {

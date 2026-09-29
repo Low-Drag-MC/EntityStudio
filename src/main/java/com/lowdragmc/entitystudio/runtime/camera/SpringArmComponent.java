@@ -99,7 +99,7 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
      * look, the way the rig faces, so an unrotated object looks where the body does.
      */
     @Configurable(name = "es.spring_arm.follow_view", tips = "es.spring_arm.follow_view.tip")
-    @ScriptProperty(name = "usePawnControlRotation", keywords = "follow view")
+    @ScriptProperty(keywords = "use pawn control rotation")
     public boolean followViewRotation = true;
 
     /**
@@ -136,7 +136,7 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
      */
     @Configurable(name = "es.spring_arm.rotation_lag", tips = "es.spring_arm.rotation_lag.tip")
     @ConfigNumber(range = {0f, 100f}, wheel = 0.5f)
-    @ScriptProperty(name = "cameraRotationLagSpeed")
+    @ScriptProperty(name = "rotationLag", keywords = "camera rotation lag speed")
     public float rotationLagSpeed = 0f;
 
     /**
@@ -149,13 +149,13 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
      */
     @Configurable(name = "es.spring_arm.position_lag", tips = "es.spring_arm.position_lag.tip")
     @ConfigNumber(range = {0f, 100f}, wheel = 0.5f)
-    @ScriptProperty(name = "cameraLagSpeed")
+    @ScriptProperty(name = "positionLag", keywords = "camera lag speed")
     public float positionLagSpeed = 0f;
 
     /** How far the pivot may fall behind, in blocks; 0 is no limit. Unreal's {@code CameraLagMaxDistance}. */
     @Configurable(name = "es.spring_arm.lag_max_distance", tips = "es.spring_arm.lag_max_distance.tip")
     @ConfigNumber(range = {0f, 16f}, wheel = 0.5f)
-    @ScriptProperty(name = "cameraLagMaxDistance")
+    @ScriptProperty(keywords = "camera lag max distance")
     public float lagMaxDistance = 0f;
 
     @Override

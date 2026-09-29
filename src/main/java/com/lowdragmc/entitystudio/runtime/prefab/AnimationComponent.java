@@ -39,7 +39,8 @@ public class AnimationComponent extends PoseSourceComponent {
     private AssetRef skeleton = AssetRef.EMPTY;
     /** How fast the clip plays — 1 as authored, 2 twice as fast; Unreal's {@code Get/SetPlayRate} on a skeletal mesh. */
     @Configurable(name = "speed")
-    @ScriptProperty(name = "playRate", getter = "playRate", setter = "setPlayRate", category = "es_animation_playback")
+    @ScriptProperty(getter = "playRate", setter = "setPlayRate", category = "es_animation_playback",
+            keywords = "play rate")
     private float speed = 1f;
 
     // playback state (runtime-only, not serialized)

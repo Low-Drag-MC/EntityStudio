@@ -32,7 +32,7 @@ public class InventoryRendererComponent extends ItemRendererBase {
      * only the equipment slots of an entity that is not its own player.
      */
     @Configurable(name = "entitystudio.renderer.item_slot", tips = "entitystudio.renderer.item_slot.tips")
-    @ScriptProperty(name = "itemSlot", getter = "slot", setter = "setSlot", category = "es_rendering")
+    @ScriptProperty(getter = "slot", setter = "setSlot", category = "es_rendering")
     private EntityItemSlot slot = EntityItemSlot.MAIN_HAND;
 
     /** Which of the container's slots, when Item Slot is Container; from 0. */
