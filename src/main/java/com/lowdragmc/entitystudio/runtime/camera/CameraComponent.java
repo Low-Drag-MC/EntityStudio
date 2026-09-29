@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.camera;
 
 import com.lowdragmc.entitystudio.core.movement.Stance;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
@@ -51,9 +53,13 @@ import java.util.List;
  * and other clients draw your body from the replicated orientation. Unreal draws the line in the same
  * place — {@code AController::ControlRotation} is not replicated ({@code Controller.h:92-94}).
  */
+@ScriptClass(category = "es_camera")
 public class CameraComponent extends ESComponent {
 
     public static final String TYPE = "camera";
+
+    // ⚠️ What a script sets here is set on the copy it runs on, as Unreal's camera replicates nothing: the view is the
+    // client's.
 
     /**
      * <b>The field of view this camera renders at</b>, in degrees; <b>0 leaves the player's own
@@ -65,6 +71,7 @@ public class CameraComponent extends ESComponent {
      */
     @Configurable(name = "es.camera.fov", tips = "es.camera.fov.tip")
     @ConfigNumber(range = {0f, 170f}, wheel = 5f)
+    @ScriptProperty(name = "fieldOfView", keywords = {"fov", "zoom"})
     public float fov = 0f;
 
     /**
@@ -74,6 +81,7 @@ public class CameraComponent extends ESComponent {
      */
     @Configurable(name = "es.camera.roll", tips = "es.camera.roll.tip")
     @ConfigNumber(range = {-180f, 180f}, wheel = 5f)
+    @ScriptProperty(name = "cameraRoll", keywords = {"tilt", "bank"})
     public float roll = 0f;
 
     /**
@@ -87,10 +95,16 @@ public class CameraComponent extends ESComponent {
      */
     @Configurable(name = "es.camera.pitch_min", tips = "es.camera.pitch_limit.tip")
     @ConfigNumber(range = {-90f, 90f}, wheel = 5f)
+    @ScriptProperty(name = "viewPitchMin")
     public float pitchMin = -90f;
 
+    /**
+     * <b>How far down the view may be aimed</b>, in degrees — Unreal's {@code APlayerCameraManager.ViewPitchMax}; the
+     * other half of {@link #pitchMin}. Minecraft's own is 90, and wider does not work.
+     */
     @Configurable(name = "es.camera.pitch_max", tips = "es.camera.pitch_limit.tip")
     @ConfigNumber(range = {-90f, 90f}, wheel = 5f)
+    @ScriptProperty(name = "viewPitchMax")
     public float pitchMax = 90f;
 
     /**
@@ -105,6 +119,7 @@ public class CameraComponent extends ESComponent {
      * consulted there.
      */
     @Configurable(name = "es.camera.follow_view", tips = "es.camera.follow_view.tip")
+    @ScriptProperty(name = "usePawnControlRotation", keywords = "follow view")
     public boolean followViewRotation = true;
 
     @Override

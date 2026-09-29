@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
@@ -26,17 +27,19 @@ public class InventoryRendererComponent extends ItemRendererBase {
 
     public static final String TYPE = "inventory_renderer";
 
+    /**
+     * <b>Which of the wearer's slots it draws</b> — a hand, an armour slot, or one of its container's. ⚠️ A client knows
+     * only the equipment slots of an entity that is not its own player.
+     */
     @Configurable(name = "entitystudio.renderer.item_slot", tips = "entitystudio.renderer.item_slot.tips")
+    @ScriptProperty(name = "itemSlot", getter = "slot", setter = "setSlot", category = "es_rendering")
     private EntityItemSlot slot = EntityItemSlot.MAIN_HAND;
 
-    /**
-     * Which slot, when {@link #slot} is {@link EntityItemSlot#CONTAINER}.
-     *
-     * <p>Persisted but not configurable: the row exists for that one choice and is built in
-     * {@link #buildConfigurator}. A number box that does nothing for seven of the eight choices is
-     * the kind of row this project has paid for before.
-     */
+    /** Which of the container's slots, when Item Slot is Container; from 0. */
+    // Persisted but not configurable: the row exists for that one choice and is built in buildConfigurator. A number
+    // box that does nothing for seven of the eight choices is the kind of row this project has paid for before.
     @Persisted
+    @ScriptProperty(getter = "containerSlot", setter = "setContainerSlot", category = "es_rendering")
     private int containerSlot;
 
     @Override

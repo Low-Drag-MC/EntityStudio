@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.control;
 
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
@@ -390,9 +391,14 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      * <p>Only decides <i>where</i> the body is asked to face. How fast it gets there is the mode's
      * turn rate or turn generator, and a {@code LeashedTurnGenerator} is what makes "face the camera"
      * drag the body round while standing still, as vanilla does.
+     *
+     * <p>⚠️ Read where the input is made — the controlling player's own copy, as Unreal's is read in
+     * {@code ProduceInput}: a script that turns it off to strafe while aiming sets it there.
      */
     @Configurable(name = "es.player_input.orient_to_movement",
             tips = "es.player_input.orient_to_movement.tips")
+    @ScriptProperty(getter = "orientRotationToMovement", setter = "setOrientRotationToMovement", category = "es_input",
+            keywords = {"strafe", "aim"})
     private boolean orientRotationToMovement = true;
 
     /**
@@ -405,6 +411,8 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      */
     @Configurable(name = "es.player_input.maintain_last_orientation",
             tips = "es.player_input.maintain_last_orientation.tips")
+    @ScriptProperty(getter = "maintainLastInputOrientation", setter = "setMaintainLastInputOrientation",
+            category = "es_input")
     private boolean maintainLastInputOrientation = true;
 
     /**
@@ -419,6 +427,7 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      */
     @Configurable(name = "es.player_input.base_relative_movement",
             tips = "es.player_input.base_relative_movement.tips")
+    @ScriptProperty(getter = "useBaseRelativeMovement", setter = "setUseBaseRelativeMovement", category = "es_input")
     private boolean useBaseRelativeMovement = true;
 
     public boolean useBaseRelativeMovement() {

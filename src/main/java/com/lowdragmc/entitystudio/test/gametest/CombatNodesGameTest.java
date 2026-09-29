@@ -17,7 +17,6 @@ import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
 import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.combat.CombatLibrary;
-import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
@@ -97,7 +96,7 @@ public final class CombatNodesGameTest {
      * </pre>
      *
      * ⚠️ The damage is <b>not</b> a constant here: it is read back out of the notify's Set By Caller
-     * row with the hit's {@code Get Set By Caller Magnitude}, which is the arrangement the sword example ships for its
+     * row with {@code Get Hit Set By Caller Magnitude}, which is the arrangement the sword example ships for its
      * launch height and the one that would break silently if the row did not survive the window.
      */
     private static CompoundTag script(org.joml.Vector3f lungeFrom, org.joml.Vector3f lungeTo) {
@@ -106,7 +105,8 @@ public final class CombatNodesGameTest {
 
         NodeModel hit = GraphAuthoring.addEvent(model, Body.ON_HIT, new Vector2f(0, 0));
         GraphAuthoring.setFilter(hit, "window", WINDOW);
-        NodeModel carried = GraphAuthoring.addFunction(model, Hit.class, "getSetByCallerMagnitude", new Vector2f(0, 200));
+        NodeModel carried = GraphAuthoring.addFunction(model, CombatLibrary.class, "getHitSetByCallerMagnitude",
+                new Vector2f(0, 200));
         GraphAuthoring.setInputConstant(carried, "dataTag", DAMAGE_TAG.name());
         GraphAuthoring.setInputConstant(carried, "defaultIfNotFound", 1f);
         NodeModel damage = GraphAuthoring.addFunction(model, CombatLibrary.class, "applyDamage", new Vector2f(300, 0));

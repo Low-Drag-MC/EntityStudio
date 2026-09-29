@@ -19,7 +19,7 @@ import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
 import com.lowdragmc.entitystudio.runtime.input.VanillaInteraction;
 import com.lowdragmc.entitystudio.runtime.script.EsAnimVariableNodes;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
-import com.lowdragmc.entitystudio.runtime.combat.Hit;
+import com.lowdragmc.entitystudio.runtime.combat.CombatLibrary;
 import com.lowdragmc.entitystudio.runtime.script.EsMovementNodes;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
@@ -945,7 +945,8 @@ public final class SwordInputExample {
                 new Vector2f(1000, y + 800));
         // ⚠️ The asset first: naming it is what gives this node its height pin.
         setOption(throwUp, EsMovementNodes.QueueLayeredMove.GRAPH_OPTION, knockUp);
-        NodeModel height = addFunction(model, Hit.class, "getSetByCallerMagnitude", new Vector2f(660, y + 1000));
+        NodeModel height = addFunction(model, CombatLibrary.class, "getHitSetByCallerMagnitude",
+                new Vector2f(660, y + 1000));
         setInputConstant(height, "dataTag", CharacterExample.LAUNCH_TAG.name());
         wire(model, side, "authority", throwUp, "trigger");
         wire(model, hit, "target", throwUp, "target");

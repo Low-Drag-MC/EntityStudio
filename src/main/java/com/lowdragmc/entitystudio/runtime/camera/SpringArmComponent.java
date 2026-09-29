@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.camera;
 
 import com.lowdragmc.entitystudio.core.movement.Orientation;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -43,9 +45,13 @@ import org.joml.Vector3f;
  * <p>The arm folds away: vanilla puts a first-person camera at the eyes and nothing about a boom
  * means anything there. What still applies is where the pivot is and where the arm aims.
  */
+@ScriptClass(category = "es_camera")
 public class SpringArmComponent extends ESComponent implements IChildSpace {
 
     public static final String TYPE = "spring_arm";
+
+    // ⚠️ What a script sets here is set on the copy it runs on, as Unreal's arm replicates nothing: the view is the
+    // client's, so an arm that should change for its player changes there — a zoom on aim, from the input's own run.
 
     /**
      * <b>How far back the arm reaches</b>, in blocks. Unreal's {@code TargetArmLength}. Vanilla's
@@ -53,6 +59,7 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
      */
     @Configurable(name = "es.spring_arm.length", tips = "es.spring_arm.length.tip")
     @ConfigNumber(range = {0f, 16f}, wheel = 0.5f)
+    @ScriptProperty(keywords = {"zoom", "distance"})
     public float targetArmLength = 4f;
 
     /**
@@ -62,6 +69,7 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
      */
     @Configurable(name = "es.spring_arm.socket_offset", tips = "es.spring_arm.socket_offset.tip")
     @ConfigNumber(range = {-8f, 8f}, wheel = 0.25f)
+    @ScriptProperty(keywords = "over the shoulder")
     public Vector3f socketOffset = new Vector3f();
 
     /**
@@ -71,6 +79,7 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
      */
     @Configurable(name = "es.spring_arm.target_offset", tips = "es.spring_arm.target_offset.tip")
     @ConfigNumber(range = {-8f, 8f}, wheel = 0.25f)
+    @ScriptProperty
     public Vector3f targetOffset = new Vector3f();
 
     /**
@@ -79,6 +88,7 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
      * can be seen.
      */
     @Configurable(name = "es.spring_arm.collision_test", tips = "es.spring_arm.collision_test.tip")
+    @ScriptProperty
     public boolean doCollisionTest = true;
 
     /**
@@ -89,6 +99,7 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
      * look, the way the rig faces, so an unrotated object looks where the body does.
      */
     @Configurable(name = "es.spring_arm.follow_view", tips = "es.spring_arm.follow_view.tip")
+    @ScriptProperty(name = "usePawnControlRotation", keywords = "follow view")
     public boolean followViewRotation = true;
 
     /**
@@ -98,12 +109,20 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
      * is the isometric arm: it swings round with the player and keeps the angle it was set at.
      */
     @Configurable(name = "es.spring_arm.inherit_yaw", tips = "es.spring_arm.inherit.tip")
+    @ScriptProperty
     public boolean inheritYaw = true;
 
+    /**
+     * <b>Whether the view decides the arm's pitch</b> — Unreal's {@code bInheritPitch}. Off while following is the
+     * isometric arm: it swings round with the player and keeps the angle it was set at.
+     */
     @Configurable(name = "es.spring_arm.inherit_pitch", tips = "es.spring_arm.inherit.tip")
+    @ScriptProperty
     public boolean inheritPitch = true;
 
+    /** <b>Whether the view decides the arm's roll</b> — Unreal's {@code bInheritRoll}. */
     @Configurable(name = "es.spring_arm.inherit_roll", tips = "es.spring_arm.inherit.tip")
+    @ScriptProperty
     public boolean inheritRoll = true;
 
     /**
@@ -117,6 +136,7 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
      */
     @Configurable(name = "es.spring_arm.rotation_lag", tips = "es.spring_arm.rotation_lag.tip")
     @ConfigNumber(range = {0f, 100f}, wheel = 0.5f)
+    @ScriptProperty(name = "cameraRotationLagSpeed")
     public float rotationLagSpeed = 0f;
 
     /**
@@ -129,11 +149,13 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
      */
     @Configurable(name = "es.spring_arm.position_lag", tips = "es.spring_arm.position_lag.tip")
     @ConfigNumber(range = {0f, 100f}, wheel = 0.5f)
+    @ScriptProperty(name = "cameraLagSpeed")
     public float positionLagSpeed = 0f;
 
     /** How far the pivot may fall behind, in blocks; 0 is no limit. Unreal's {@code CameraLagMaxDistance}. */
     @Configurable(name = "es.spring_arm.lag_max_distance", tips = "es.spring_arm.lag_max_distance.tip")
     @ConfigNumber(range = {0f, 16f}, wheel = 0.5f)
+    @ScriptProperty(name = "cameraLagMaxDistance")
     public float lagMaxDistance = 0f;
 
     @Override

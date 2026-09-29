@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemDisplayContext;
@@ -10,6 +11,10 @@ import org.jetbrains.annotations.Nullable;
  * What the two item renderers share: <b>a display context, and one question about where the stack
  * comes from.</b> None of this mod's mesh pipeline is involved — see {@code client/prefab/
  * VanillaDrawing}, which is also where the drawing lives.
+ *
+ * <p>⚠️ What a script sets on a renderer is set on the copy it runs on — nothing here replicates, as Unreal's
+ * components do not unless told to — so a change every player should see is made on every copy: a multicast, or the
+ * state it follows from.
  */
 public abstract class ItemRendererBase extends ESComponent {
 
@@ -24,6 +29,7 @@ public abstract class ItemRendererBase extends ESComponent {
      */
     @Configurable(name = "entitystudio.renderer.display_context",
             tips = "entitystudio.renderer.display_context.tips")
+    @ScriptProperty(getter = "displayContext", setter = "setDisplayContext", category = "es_rendering")
     private ItemDisplayContext displayContext = ItemDisplayContext.NONE;
 
     public ItemDisplayContext displayContext() {

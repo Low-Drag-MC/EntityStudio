@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
@@ -19,14 +20,15 @@ public class BlockRendererComponent extends ESComponent {
     public static final String TYPE = "block_renderer";
 
     /**
-     * Null until an author picks one, which is also what a freshly added component draws: nothing.
-     *
-     * <p>⚠️ Null rather than {@code Blocks.AIR.defaultBlockState()} — see {@link ESComponent}'s note
-     * on field initialisers.
+     * <b>The block state it draws</b>, which way it is turned included; none draws nothing, as air would. ⚠️ Set on the
+     * copy it is called on: nothing here replicates.
      */
+    // Null until an author picks one, which is also what a freshly added component draws: nothing. ⚠️ Null rather than
+    // Blocks.AIR.defaultBlockState() — see ESComponent's note on field initialisers.
     @Nullable
     @Configurable(name = "entitystudio.renderer.block_state",
             tips = "entitystudio.renderer.block_state.tips")
+    @ScriptProperty(getter = "blockState", setter = "setBlockState", category = "es_rendering")
     private BlockState blockState;
 
     @Override

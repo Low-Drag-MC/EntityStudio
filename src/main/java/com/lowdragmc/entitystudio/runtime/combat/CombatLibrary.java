@@ -28,9 +28,8 @@ import java.util.List;
 
 /**
  * <b>Combat's script library</b> — Unreal's damage functions ({@code UGameplayStatics}' "Game|Damage"), and what a
- * script does around them: an attack run with no notify, where a damage came from, a push (doc 32 §3.4, doc 47). What a
- * script asks of the hit it answers is {@link Hit}'s; what it does to damage being offered is
- * {@link DamageEvents.Incoming}'s.
+ * script does around them: what the hit it answers carries, an attack run with no notify, where a damage came from, a
+ * push (doc 32 §3.4, doc 47). What it does to damage being offered is {@link DamageEvents.Incoming}'s.
  *
  * <p>⚠️ <b>Damage is the server's.</b> Health is a replicated field the server owns; a client that changed it would be
  * a client deciding everyone else's health, and all it would achieve locally is a health bar that snaps back. So damage
@@ -40,6 +39,50 @@ import java.util.List;
 public final class CombatLibrary {
 
     private CombatLibrary() {
+    }
+
+    // ---- the hit this run answers: On Hit, On Take Hit ----
+
+    /**
+     * A number the attack carries — one of its Set By Caller rows, by tag: the same number its effects read (Unreal's
+     * {@code GetSetByCallerMagnitude}, asked of the hit this run answers rather than of a spec).
+     *
+     * <p>What it is for: "this blow launches its victim eight blocks" lives on the montage beside the animation, and the
+     * graph that queues the launch reads it here. Outside a hit's run there is nothing to read, and it answers the
+     * default.
+     *
+     * @param dataTag           the row's tag
+     * @param defaultIfNotFound what it answers when the attack carries no such row
+     */
+    @ScriptCallable(pure = true, keywords = "set by caller")
+    public static float getHitSetByCallerMagnitude(ScriptContext context, GameplayTag dataTag, float defaultIfNotFound) {
+        Hit hit = context.extra(Hit.class);
+        return hit != null && hit.actions().hasSetByCaller(dataTag)
+                ? hit.actions().setByCallerMagnitude(dataTag, defaultIfNotFound) : defaultIfNotFound;
+    }
+
+    /**
+     * Whether the attack this run answers carries a Set By Caller row under the tag at all; false outside a hit's run.
+     *
+     * @param dataTag the row's tag
+     */
+    @ScriptCallable(pure = true, keywords = "set by caller")
+    public static boolean hitHasSetByCallerMagnitude(ScriptContext context, GameplayTag dataTag) {
+        Hit hit = context.extra(Hit.class);
+        return hit != null && hit.actions().hasSetByCaller(dataTag);
+    }
+
+    /**
+     * Whether the attack this run answers is tagged so — its Attack Tags, hierarchically ({@code attack} matches an
+     * attack tagged {@code attack.heavy}): what a graph branches on to tell a heavy blow from a light one without a chain
+     * of name comparisons. False outside a hit's run.
+     *
+     * @param tagToCheck the tag
+     */
+    @ScriptCallable(pure = true)
+    public static boolean hitHasAttackTag(ScriptContext context, GameplayTag tagToCheck) {
+        Hit hit = context.extra(Hit.class);
+        return hit != null && tagToCheck.isValid() && hit.actions().attackTags.hasTag(tagToCheck);
     }
 
     // ---- damage ----

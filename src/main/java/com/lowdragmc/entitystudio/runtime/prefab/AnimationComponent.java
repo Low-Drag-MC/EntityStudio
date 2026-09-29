@@ -1,6 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.clip.ClipBinding;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
@@ -34,7 +37,9 @@ public class AnimationComponent extends PoseSourceComponent {
     @Configurable(name = "es.abp.skeleton")
     @ESAssetRef(ESAssetKinds.SKELETON_ID)
     private AssetRef skeleton = AssetRef.EMPTY;
+    /** How fast the clip plays — 1 as authored, 2 twice as fast; Unreal's {@code Get/SetPlayRate} on a skeletal mesh. */
     @Configurable(name = "speed")
+    @ScriptProperty(name = "playRate", getter = "playRate", setter = "setPlayRate", category = "es_animation_playback")
     private float speed = 1f;
 
     // playback state (runtime-only, not serialized)
@@ -123,32 +128,54 @@ public class AnimationComponent extends PoseSourceComponent {
         return poseVersion;
     }
 
-    // ---- playback API (used by the preview transport) ----
+    // ---- playback API (used by the preview transport, and by scripts as Unreal's single-node animation functions) ----
+    //
+    // ⚠️ On the copy it is called on: the playhead is not replicated, as Unreal's single-node instance's is not.
 
+    /** Plays the clip from where it is — Unreal's {@code Play} on a skeletal mesh; whether it loops is the clip's. */
+    @ScriptCallable(category = "es_animation_playback")
     public void play() {
         resolve();
         playing = true;
     }
 
+    /** Holds the clip where it is. Unreal's {@code Stop} on a skeletal mesh does this; ours rewinds too. */
+    @ScriptCallable(category = "es_animation_playback")
     public void pause() {
         playing = false;
     }
 
+    /**
+     * Stops the clip and rewinds it to the start, cutting every open notify state short.
+     *
+     * <p>⚠️ Unreal's {@code Stop} leaves the position where it was — that is Pause here.
+     */
+    @ScriptCallable(category = "es_animation_playback")
     public void stop() {
         playing = false;
         setTime(0);
         endNotifyStates();   // a rewind cuts every open window short; nothing will tick it again
     }
 
+    /** Whether the clip is advancing — Unreal's {@code IsPlaying} on a skeletal mesh. */
+    @ScriptCallable(category = "es_animation_playback", pure = true)
     public boolean isPlaying() {
         return playing;
     }
 
+    /** Where the playhead is, in seconds — Unreal's {@code GetPosition} on a skeletal mesh. */
+    @ScriptCallable(name = "getPosition", category = "es_animation_playback", pure = true)
     public float getTime() {
         return time;
     }
 
-    /** Scrub: jumps to a time and applies the pose immediately (works while paused). */
+    /**
+     * Jumps the playhead, in seconds, and poses the body there at once, playing or not — Unreal's {@code SetPosition}
+     * on a skeletal mesh. The notifies it jumps over do not fire, as Unreal's with Fire Notifies off.
+     *
+     * @param newTime where to, in seconds; below zero is the start
+     */
+    @ScriptCallable(name = "setPosition", category = "es_animation_playback")
     public void setTime(float newTime) {
         resolveIfLive();
         time = Math.max(0, newTime);
@@ -196,6 +223,45 @@ public class AnimationComponent extends PoseSourceComponent {
         this.clip = next;
         invalidate();
         InspectorRefresh.request();   // clip-dependent rows follow the new reference
+    }
+
+    /**
+     * Puts another clip on, from its start, playing or not as it was — Unreal's {@code SetAnimation} on a skeletal mesh.
+     * The same clip again changes nothing.
+     *
+     * @param newAnimToPlay the clip
+     */
+    @ScriptCallable(category = "es_animation_playback")
+    public void setAnimation(@ScriptPin(kind = "asset:" + ESAssetKinds.CLIP_ID) String newAnimToPlay) {
+        if (newAnimToPlay == null || newAnimToPlay.equals(clip.ref())) {
+            return;
+        }
+        setClipName(newAnimToPlay);
+        // the new clip resolved before the pose is put at its start: Apply Pose samples what is resolved
+        resolve();
+        setTime(0);
+    }
+
+    /**
+     * Puts a clip on and plays it from its start — Unreal's {@code PlayAnimation} on a skeletal mesh: Set Animation,
+     * then Play. The same clip again plays on from where it is. Whether it loops is the clip's own setting, where
+     * Unreal's takes a Looping pin.
+     *
+     * @param newAnimToPlay the clip
+     */
+    @ScriptCallable(category = "es_animation_playback")
+    public void playAnimation(@ScriptPin(kind = "asset:" + ESAssetKinds.CLIP_ID) String newAnimToPlay) {
+        setAnimation(newAnimToPlay);
+        play();
+    }
+
+    /** How fast the clip plays — 1 as authored, 2 twice as fast; Unreal's {@code Get/SetPlayRate} on a skeletal mesh. */
+    public float playRate() {
+        return speed;
+    }
+
+    public void setPlayRate(float rate) {
+        this.speed = rate;
     }
 
     public String skeletonRef() {
