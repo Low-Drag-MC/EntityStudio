@@ -13,6 +13,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.ItemLibrary;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.ItemLibraryItem;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.NodeModelLibraryItem;
 import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -41,7 +42,11 @@ final class MemberLibrary {
             return;
         }
         for (Map.Entry<String, List<Member>> category : ScriptMembers.byCategory(graphType).entrySet()) {
-            TreeNode<ItemLibraryItem, Void> folder = folder(root, category.getKey());
+            Class<?> owner = category.getValue().getFirst().owner();
+            // a class that names no folder has one of its own, called what the class is called
+            Component className = category.getKey().equals(ScriptMembers.defaultCategory(owner))
+                    ? MemberDocs.name(owner) : null;
+            TreeNode<ItemLibraryItem, Void> folder = folder(root, category.getKey(), className);
             List<Entry> entries = entries(category.getValue());
             // two members of one title in one folder — Get Overlapping Actors on a volume and on a body — are told
             // apart by what they are called on, as Unreal's menu says "Target is …"
@@ -56,8 +61,7 @@ final class MemberLibrary {
                 NodeModelLibraryItem item = new NodeModelLibraryItem(entry.member().ref(),
                         data -> MemberNodes.create(data, entry.member(), entry.set()));
                 item.setDisplayName(shown);
-                item.setSearchableName(shown.getString() + " " + entry.member().owner().getSimpleName() + " "
-                        + String.join(" ", entry.member().keywords()));
+                item.setSearchableName(MemberDocs.searchTerms(entry.member(), shown));
                 folder.createChild(item);
             }
         }
@@ -88,12 +92,16 @@ final class MemberLibrary {
      * The folder for {@code category} — {@code a/b} is a folder in a folder — made when the tree has none yet.
      * ⚠️ Found by the path LDLib2 gives the hand-written nodes' folders ({@code ItemLibrary.getNodeGroupPath}, which
      * is private): the two must stay the same, or a member lands in a second folder of the same name.
+     *
+     * @param className what the last folder is called when it is a class's own, not a lang key
      */
-    private static TreeNode<ItemLibraryItem, Void> folder(TreeNode<ItemLibraryItem, Void> root, String category) {
+    private static TreeNode<ItemLibraryItem, Void> folder(TreeNode<ItemLibraryItem, Void> root, String category,
+                                                          @Nullable Component className) {
         TreeNode<ItemLibraryItem, Void> at = root;
         StringBuilder path = new StringBuilder();
-        for (String part : category.split("/")) {
-            String segment = part.strip();
+        String[] parts = category.split("/");
+        for (int i = 0; i < parts.length; i++) {
+            String segment = parts[i].strip();
             if (segment.isEmpty()) {
                 continue;
             }
@@ -102,6 +110,7 @@ final class MemberLibrary {
             }
             path.append(segment);
             String wanted = path.toString();
+            Component shown = className != null && i == parts.length - 1 ? className : Component.translatable(segment);
             TreeNode<ItemLibraryItem, Void> found = null;
             for (TreeNode<ItemLibraryItem, Void> child : at.getChildren()) {
                 if (wanted.equals(child.getKey().getPath())) {
@@ -113,8 +122,8 @@ final class MemberLibrary {
                 found = at.createChild(new ItemLibraryItem()
                         .setPath(wanted)
                         .setIcon(Icons.FOLDER)
-                        .setDisplayName(Component.translatable(segment))
-                        .setSearchableName(segment));
+                        .setDisplayName(shown)
+                        .setSearchableName(shown.getString() + " " + segment));
             }
             at = found;
         }

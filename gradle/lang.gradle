@@ -1,0 +1,284 @@
+// Translations — Unreal's localization dashboard, cut down to what a mod needs: gather, export, import, and a report
+// of what is missing or out of date.
+//
+//   ./gradlew langReport  [-Plang=zh_cn]                    what is missing, out of date, or broken
+//   ./gradlew langExport  [-Plang=zh_cn] [-PlangChunk=40000] the missing and out-of-date English, in chunks to translate
+//                         [-PlangMaxChars=N / -PlangMinChars=N]  only the short (names, labels) or the long (prose)
+//   ./gradlew langImport  -PlangFrom=<file or directory>      merge translated chunks in (checked first, all or nothing)
+//   ./gradlew langStamp   [-Plang=zh_cn]                    after editing <lang>.json by hand: this is up to date now
+//   ./gradlew langPrune   [-Plang=zh_cn]                    drop translations of keys the English no longer has
+//
+// ⭐ The English is two things: en_us.json, for everything written by hand, and the script members' manifests
+// (META-INF/es-script-members/*.lang.json, written by the script processor beside each member table from the
+// javadoc — MemberDocs, doc 47 §11). en_us wins where both have a key: that is an override of the javadoc's English.
+//
+// ⭐ Out of date is Unreal's rule: a translation remembers the English it was made from (the archive's source
+// string), and an English that changed since makes it stale. Here that memory is src/main/i18n/<lang>.sources.json —
+// per key, a hash of the English when it was translated and of the translation itself. Import writes both;
+// langStamp writes them for a translation edited by hand, which is how an edit says "this is for the current
+// English". A stale translation still shows — Minecraft has no other — until it is translated again.
+
+import groovy.json.JsonGenerator
+import groovy.json.JsonSlurper
+
+import java.security.MessageDigest
+
+def langDir = file('src/main/resources/assets/entitystudio/lang')
+def langSidecarDir = file('src/main/i18n')
+def langOutDir = layout.buildDirectory.dir('lang').get().asFile
+def langTarget = { (project.findProperty('lang') ?: 'zh_cn').toString() }
+def langManifestDir = { new File(sourceSets.main.java.destinationDirectory.get().asFile, 'META-INF/es-script-members') }
+
+def langJson = new JsonGenerator.Options().disableUnicodeEscaping().build()
+
+def langRead = { File f ->
+    if (!f.exists()) return new LinkedHashMap<String, String>()
+    def parsed = new JsonSlurper().parse(f, 'UTF-8')
+    def out = new LinkedHashMap<String, String>()
+    parsed.each { k, v -> out[k.toString()] = v.toString() }
+    return out
+}
+
+// one entry a line, in the order given — how a hand-edited lang file reads, and what a diff can follow
+def langWrite = { File f, Map<String, String> entries ->
+    f.parentFile.mkdirs()
+    def text = new StringBuilder('{\n')
+    def list = entries.entrySet().toList()
+    list.eachWithIndex { e, i ->
+        text << '  ' << langJson.toJson(e.key) << ': ' << langJson.toJson(e.value) << (i < list.size() - 1 ? ',\n' : '\n')
+    }
+    text << '}\n'
+    f.setText(text.toString(), 'UTF-8')
+}
+
+def langHash = { String text ->
+    MessageDigest.getInstance('SHA-1').digest(text.getBytes('UTF-8')).encodeHex().toString().substring(0, 12)
+}
+
+// the dev-only fixtures' members (GameTest, uitest) are not shipped — build.gradle leaves those packages out of the jar
+def langDevOnly = ['com.lowdragmc.entitystudio.test.', 'com.lowdragmc.entitystudio.client.uitest.']
+
+/** Every key with its English, hand-written first, then the shipped members' in class order. */
+def langSource = {
+    def source = langRead(new File(langDir, 'en_us.json'))
+    def manifests = langManifestDir()
+    if (manifests.isDirectory()) {
+        manifests.listFiles().findAll { f -> f.name.endsWith('.lang.json') && !langDevOnly.any { f.name.startsWith(it) } }
+                .sort { it.name }.each { manifest ->
+            langRead(manifest).each { k, v -> source.putIfAbsent(k, v) }
+        }
+    }
+    return source
+}
+
+/**
+ * What a text hands Minecraft's formatter, as the argument each placeholder takes — %s in turn, %2$s by number
+ * (TranslatableContents.FORMAT_PATTERN). A translation must take the same ones, in whatever order it likes.
+ */
+def langFormat = java.util.regex.Pattern.compile('%(?:(\\d+)\\$)?([A-Za-z%]|$)')
+def langArguments = { String text ->
+    def taken = []
+    int next = 0
+    def matcher = langFormat.matcher(text)
+    while (matcher.find()) {
+        if (matcher.group(2) == '%') continue
+        taken << (matcher.group(1) != null ? matcher.group(1).toInteger() - 1 : next++) + ':' + matcher.group(2)
+    }
+    return taken.sort()
+}
+
+/** The state of every key of the target language. */
+def langState = { String lang ->
+    def source = langSource()
+    def target = langRead(new File(langDir, "${lang}.json"))
+    def sidecar = langRead(new File(langSidecarDir, "${lang}.sources.json"))
+    def state = [source: source, target: target, sidecar: sidecar,
+                 missing: [], stale: [], unstamped: [], broken: [], extra: []]
+    source.each { key, english ->
+        def translated = target[key]
+        if (translated == null || translated.isBlank()) {
+            state.missing << key
+            return
+        }
+        if (langArguments(english) != langArguments(translated)) {
+            state.broken << key
+        }
+        def stamp = sidecar[key]?.split('/')
+        if (stamp == null || stamp.length != 2 || stamp[1] != langHash(translated)) {
+            state.unstamped << key
+        } else if (stamp[0] != langHash(english)) {
+            state.stale << key
+        }
+    }
+    target.keySet().each { if (!source.containsKey(it)) state.extra << it }
+    return state
+}
+
+def langWriteSidecar = { String lang, Map<String, String> source, Map<String, String> sidecar ->
+    // in the source's order, then whatever else the target has, as the target itself is written
+    def ordered = new LinkedHashMap<String, String>()
+    source.keySet().each { if (sidecar.containsKey(it)) ordered[it] = sidecar[it] }
+    sidecar.each { k, v -> ordered.putIfAbsent(k, v) }
+    langWrite(new File(langSidecarDir, "${lang}.sources.json"), ordered)
+}
+
+def langWriteTarget = { String lang, Map<String, String> source, Map<String, String> target ->
+    def ordered = new LinkedHashMap<String, String>()
+    source.keySet().each { if (target.containsKey(it)) ordered[it] = target[it] }
+    // a key the English does not have — a .tooltip overriding a member's first sentence, say — stays, at the end
+    target.keySet().findAll { !source.containsKey(it) }.sort().each { ordered[it] = target[it] }
+    langWrite(new File(langDir, "${lang}.json"), ordered)
+}
+
+// The members' English goes into the en_us.json the jar carries — the source file stays hand-written — so whoever
+// translates from the jar, a resource pack or a community translation project, sees every key there is.
+tasks.named('processResources', ProcessResources) {
+    dependsOn 'compileJava'
+    inputs.files(fileTree(langManifestDir()))
+    doLast {
+        langWrite(new File(destinationDir, 'assets/entitystudio/lang/en_us.json'), langSource())
+    }
+}
+
+tasks.register('langReport') {
+    group = 'lang'
+    description = 'Reports what a translation is missing, what is out of date, and what is broken.'
+    dependsOn 'compileJava'
+    doLast {
+        def lang = langTarget()
+        def s = langState(lang)
+        def members = s.source.size() - langRead(new File(langDir, 'en_us.json')).size()
+        def report = new StringBuilder()
+        report << "${lang}: ${s.target.size()} entries; the English has ${s.source.size()} keys " +
+                "(${s.source.size() - members} en_us, ${members} from script members)\n"
+        report << "  missing   ${s.missing.size()}\n"
+        report << "  stale     ${s.stale.size()}    (the English changed since it was translated)\n"
+        report << "  unstamped ${s.unstamped.size()}    (edited by hand — langStamp once it is right)\n"
+        report << "  broken    ${s.broken.size()}    (takes other arguments than the English)\n"
+        report << "  extra     ${s.extra.size()}    (keys the English does not have)\n"
+        def detail = new StringBuilder(report)
+        ['missing', 'stale', 'unstamped', 'broken', 'extra'].each { kind ->
+            if (!s[kind].isEmpty()) {
+                detail << "\n## ${kind}\n"
+                s[kind].each { detail << it << '\n' }
+            }
+        }
+        def out = new File(langOutDir, "${lang}-report.txt")
+        out.parentFile.mkdirs()
+        out.setText(detail.toString(), 'UTF-8')
+        logger.lifecycle(report.toString() + "  details: ${out}")
+        if (!s.broken.isEmpty()) {
+            throw new GradleException("${s.broken.size()} ${lang} entries take other arguments than their English: " +
+                    s.broken.take(10).join(', '))
+        }
+    }
+}
+
+tasks.register('langExport') {
+    group = 'lang'
+    description = 'Writes the missing and out-of-date English of a translation, in chunks to translate.'
+    dependsOn 'compileJava'
+    doLast {
+        def lang = langTarget()
+        def s = langState(lang)
+        int budget = (project.findProperty('langChunk') ?: '40000').toString().toInteger()
+        // names first, then the prose that mentions them: -PlangMaxChars=40 for the labels, -PlangMinChars=41 for the rest
+        int minChars = (project.findProperty('langMinChars') ?: '0').toString().toInteger()
+        int maxChars = (project.findProperty('langMaxChars') ?: Integer.MAX_VALUE.toString()).toString().toInteger()
+        def dir = new File(langOutDir, "${lang}/todo")
+        project.delete(dir)
+        dir.mkdirs()
+        def chunks = []
+        def chunk = new LinkedHashMap<String, String>()
+        int size = 0
+        (s.missing + s.stale).findAll { s.source[it].length() >= minChars && s.source[it].length() <= maxChars }.each { key ->
+            def english = s.source[key]
+            if (!chunk.isEmpty() && size + english.length() > budget) {
+                chunks << chunk
+                chunk = new LinkedHashMap<String, String>()
+                size = 0
+            }
+            chunk[key] = english
+            size += english.length() + key.length()
+        }
+        if (!chunk.isEmpty()) chunks << chunk
+        chunks.eachWithIndex { entries, i -> langWrite(new File(dir, String.format('%03d.json', i + 1)), entries) }
+        logger.lifecycle("${s.missing.size()} missing and ${s.stale.size()} stale ${lang} entries in ${chunks.size()} " +
+                "chunk(s): ${dir}")
+    }
+}
+
+tasks.register('langImport') {
+    group = 'lang'
+    description = 'Merges translated chunks (-PlangFrom=<file or directory>) into a translation, checked first.'
+    dependsOn 'compileJava'
+    doLast {
+        def lang = langTarget()
+        def from = file(project.findProperty('langFrom') ?: new File(langOutDir, "${lang}/done"))
+        def files = from.isDirectory() ? from.listFiles().findAll { it.name.endsWith('.json') }.sort { it.name } : [from]
+        def s = langState(lang)
+        def incoming = new LinkedHashMap<String, String>()
+        def problems = []
+        files.each { f ->
+            langRead(f).each { key, translated ->
+                def english = s.source[key]
+                if (english == null) {
+                    problems << "${f.name}: ${key} is not a key the English has"
+                } else if (translated.isBlank()) {
+                    problems << "${f.name}: ${key} is blank"
+                } else if (langArguments(english) != langArguments(translated)) {
+                    problems << "${f.name}: ${key} takes ${langArguments(translated)}, the English ${langArguments(english)}"
+                } else {
+                    incoming[key] = translated
+                }
+            }
+        }
+        if (!problems.isEmpty()) {
+            throw new GradleException("nothing imported — ${problems.size()} problem(s):\n  " + problems.join('\n  '))
+        }
+        def target = new LinkedHashMap<String, String>(s.target)
+        def sidecar = new LinkedHashMap<String, String>(s.sidecar)
+        incoming.each { key, translated ->
+            target[key] = translated
+            sidecar[key] = langHash(s.source[key]) + '/' + langHash(translated)
+        }
+        langWriteTarget(lang, s.source, target)
+        langWriteSidecar(lang, s.source, sidecar)
+        logger.lifecycle("imported ${incoming.size()} ${lang} entries from ${files.size()} file(s)")
+    }
+}
+
+tasks.register('langPrune') {
+    group = 'lang'
+    description = 'Drops the translations of keys the English no longer has — a member renamed or removed.'
+    dependsOn 'compileJava'
+    doLast {
+        def lang = langTarget()
+        def s = langState(lang)
+        // a .tooltip is a translation's own override of a member's first sentence, which the English never lists
+        def doomed = s.extra.findAll { !it.endsWith('.tooltip') }
+        def target = new LinkedHashMap<String, String>(s.target)
+        def sidecar = new LinkedHashMap<String, String>(s.sidecar)
+        doomed.each { target.remove(it); sidecar.remove(it) }
+        langWriteTarget(lang, s.source, target)
+        langWriteSidecar(lang, s.source, sidecar)
+        logger.lifecycle("dropped ${doomed.size()} ${lang} entries the English no longer has" +
+                (doomed.isEmpty() ? '' : ': ' + doomed.take(5).join(', ') + (doomed.size() > 5 ? ', …' : '')))
+    }
+}
+
+tasks.register('langStamp') {
+    group = 'lang'
+    description = 'Marks a translation edited by hand as made from the current English.'
+    dependsOn 'compileJava'
+    doLast {
+        def lang = langTarget()
+        def s = langState(lang)
+        def sidecar = new LinkedHashMap<String, String>(s.sidecar)
+        s.unstamped.each { key -> sidecar[key] = langHash(s.source[key]) + '/' + langHash(s.target[key]) }
+        // a translation's key that the English no longer has leaves the memory too
+        sidecar.keySet().removeIf { !s.target.containsKey(it) }
+        langWriteSidecar(lang, s.source, sidecar)
+        logger.lifecycle("stamped ${s.unstamped.size()} ${lang} entries")
+    }
+}

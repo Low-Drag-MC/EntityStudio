@@ -282,7 +282,7 @@ public class ScriptMembersScenario implements UIScenario {
     // ---- the editor ----
 
     @Nullable
-    private static GraphEditorView scriptView(TestContext ctx) {
+    static GraphEditorView scriptView(TestContext ctx) {
         for (var view : EsUiTest.editor(ctx).rootWindow.getAllViews()) {
             if (view instanceof GraphEditorView graph && graph.getGraph() instanceof EsScriptGraph) {
                 return graph;
@@ -291,18 +291,18 @@ public class ScriptMembersScenario implements UIScenario {
         return null;
     }
 
-    private static ItemLibrary library(TestContext ctx) {
+    static ItemLibrary library(TestContext ctx) {
         return scriptView(ctx).getCurrentView().itemLibrary;
     }
 
     /** A point on the canvas, as fractions of its width and height. */
-    private static Vector2f canvasPoint(TestContext ctx, float across, float down) {
+    static Vector2f canvasPoint(TestContext ctx, float across, float down) {
         GraphView view = scriptView(ctx).getCurrentView();
         return new Vector2f(view.getPositionX() + view.getSizeWidth() * across,
                 view.getPositionY() + view.getSizeHeight() * down);
     }
 
-    private static float[] toArray(Vector2f point) {
+    static float[] toArray(Vector2f point) {
         return new float[]{point.x, point.y};
     }
 
@@ -347,7 +347,7 @@ public class ScriptMembersScenario implements UIScenario {
      * Where an element is drawn. ⚠️ Not {@code getPositionX()}: that is layout space, and the graph canvas is
      * scaled and panned — a press aimed at a pin's layout position lands in empty canvas.
      */
-    private static float[] centre(UIElement element) {
+    static float[] centre(UIElement element) {
         ElementBounds bounds = ElementBounds.of(element);
         return new float[]{bounds.centerX(), bounds.centerY()};
     }
@@ -356,7 +356,7 @@ public class ScriptMembersScenario implements UIScenario {
 
     /** The drawn row of an entry titled {@code title}, or null while there is none. */
     @Nullable
-    private static UIElement row(TreeList<TreeNode<ItemLibraryItem, Void>> tree, String title) {
+    static UIElement row(TreeList<TreeNode<ItemLibraryItem, Void>> tree, String title) {
         for (var entry : tree.getNodeUIs().entrySet()) {
             ItemLibraryItem item = entry.getKey().getKey();
             if (item != null && title.equals(item.getDisplayName().getString())) {
@@ -367,7 +367,7 @@ public class ScriptMembersScenario implements UIScenario {
     }
 
     /** What the panel beside the list says. */
-    private static String description(TestContext ctx) {
+    static String description(TestContext ctx) {
         return EsUiTest.textOf(library(ctx).descriptionView);
     }
 
@@ -491,7 +491,7 @@ public class ScriptMembersScenario implements UIScenario {
         return onPin;
     }
 
-    private static <T> void collect(UIElement element, Class<T> type, List<T> out) {
+    static <T> void collect(UIElement element, Class<T> type, List<T> out) {
         if (type.isInstance(element)) {
             out.add(type.cast(element));
         }

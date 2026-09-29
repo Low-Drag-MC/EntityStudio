@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
 import com.lowdragmc.entitystudio.gui.editor.configurator.BlendCurveConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.BoneNameConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.configurator.EnumLabels;
 import com.lowdragmc.entitystudio.runtime.script.PinnableValue;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorAccessors;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
@@ -324,12 +325,13 @@ final class SettingsRows {
             var selector = new SelectorConfigurator<AlphaBlendOption>(configurable.name(),
                     () -> AlphaBlendOption.parse(node.readStringOption(id, first.name()), first),
                     chosen -> write(id, chosen.name()), first, configurable.forceUpdate(),
-                    List.of(AlphaBlendOption.values()), Enum::name);
+                    List.of(AlphaBlendOption.values()), option -> EnumLabels.key(configurable.name(), option));
             // the shape beside the name, as the transition panel draws it: "Circular In Out" is
             // not something anyone can picture
             selector.selector.setCandidateUIProvider(option -> {
                 BlendCurveConfigurator.Sampler shape = option == null ? alpha -> alpha : option::apply;
-                return new BlendCurveConfigurator.Swatch(() -> shape, () -> option == null ? "---" : option.name());
+                return new BlendCurveConfigurator.Swatch(() -> shape, () -> option == null ? "---"
+                        : Component.translatable(EnumLabels.key(configurable.name(), option)).getString());
             });
             selector.selector.layout(layout -> layout.minWidth(82));
             row = selector;
@@ -340,7 +342,7 @@ final class SettingsRows {
             row = new SelectorConfigurator<>(configurable.name(),
                     () -> node.rawOption(id) instanceof String saved && names.contains(saved) ? saved : first,
                     chosen -> write(id, chosen), first, configurable.forceUpdate(), names,
-                    choice -> Component.translatable(configurable.name() + "." + choice).getString());
+                    choice -> EnumLabels.key(configurable.name(), Enum.valueOf((Class<Enum>) type, choice)));
         } else if (type == BlendCurve.class) {
             BlendCurve fallback = (BlendCurve) defaultOf(field, owner);
             IConfiguratorAccessor accessor = ConfiguratorAccessors.findByType(BlendCurve.class);

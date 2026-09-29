@@ -110,6 +110,16 @@ class ScriptMemberProcessorTest {
                             Files.readString(file, StandardCharsets.UTF_8));
                 }
             }
+            // and the resources it wrote among the classes: the lang manifests
+            Path manifests = classes.resolve(ScriptMemberProcessor.LANG_DIR);
+            if (Files.isDirectory(manifests)) {
+                try (Stream<Path> walk = Files.list(manifests)) {
+                    for (Path file : walk.toList()) {
+                        written.put(classes.relativize(file).toString().replace('\\', '/'),
+                                Files.readString(file, StandardCharsets.UTF_8));
+                    }
+                }
+            }
             return new Compiled(errors, written);
         } finally {
             try (Stream<Path> walk = Files.walk(out)) {
@@ -1141,6 +1151,75 @@ class ScriptMemberProcessorTest {
                 + (char) 0x2014 + " done.", doc.body());
         assertEquals("the count", doc.returns());
         assertEquals(Map.of("x", "the x"), doc.params());
+    }
+
+    /**
+     * ⭐ <b>Every key a member's text is translated under, with its English</b> — what a translation is checked
+     * against. The name in words, the javadoc whole, the keywords; a parameter's label under the shared
+     * {@code es.pin.<name>} unless it names its own, and its line; the result's; never the hidden run parameter; and
+     * the class's own name when its folder is its own.
+     */
+    @Test
+    void aClassListsEveryKeyItsTextIsUnder() throws IOException {
+        Compiled compiled = compile("demo.Lamp", "package demo;\n" + IMPORTS + """
+                public class Lamp {
+                    /**
+                     * Switches it. A second sentence.
+                     *
+                     * @param on whether to light it
+                     * @param tags which to light
+                     * @return what it was before
+                     */
+                    @ScriptCallable(keywords = {"light", "lamp"})
+                    public boolean setLit(boolean on, @ScriptPin(name = "Gameplay Tags") java.util.List<String> tags,
+                                          com.lowdragmc.entitystudio.runtime.script.ScriptContext context) {
+                        return on;
+                    }
+
+                    @ScriptCallable
+                    @ScriptPin(name = "Glow")
+                    public float brightness() {
+                        return 1;
+                    }
+
+                    /** How bright. */
+                    @ScriptProperty(category = "es_lamps")
+                    public float level;
+                }
+                """);
+        assertEquals(List.of(), compiled.errors());
+        String manifest = compiled.generated().get("META-INF/es-script-members/demo.Lamp.lang.json");
+        assertNotNull(manifest, "written beside the classes: " + compiled.generated().keySet());
+        String key = "es.member.demo.Lamp.";
+        for (String line : List.of(
+                "\"es.member.demo.Lamp\": \"Lamp\"",
+                "\"" + key + "setLit\": \"Set Lit\"",
+                "\"" + key + "setLit.desc\": \"Switches it. A second sentence.\"",
+                "\"" + key + "setLit.keywords\": \"light lamp\"",
+                "\"es.pin.on\": \"On\"",
+                "\"" + key + "setLit.in.on\": \"whether to light it\"",
+                "\"" + key + "setLit.in.tags.name\": \"Gameplay Tags\"",
+                "\"" + key + "setLit.in.tags\": \"which to light\"",
+                "\"" + key + "setLit.out.returnValue\": \"what it was before\"",
+                "\"" + key + "brightness.out.returnValue.name\": \"Glow\"",
+                "\"" + key + "level\": \"Level\"",
+                "\"" + key + "level.desc\": \"How bright.\"")) {
+            assertTrue(manifest.contains(line), line + " in:\n" + manifest);
+        }
+        assertTrue(!manifest.contains("es.pin.tags"), "a parameter that names its label is not under the shared one");
+        assertTrue(!manifest.contains("context"), "the run parameter is never drawn, so has no text");
+    }
+
+    /**
+     * ⚠️ The processor lists a name's English as {@link ScriptMemberProcessor#words}, the node shows
+     * {@code MemberDocs.words}: two copies of one rule (the processor depends on nothing), held together here.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"setMorphWeight", "setFXRate", "getHitResult2D", "is3DView", "URLPath", "max_draw_distance",
+            "x", "HTTPServerURL", "vector3f", "a1B2", "__odd__", "setUVs", "getAABB"})
+    void theEnglishOfANameIsWhatTheNodeShows(String name) {
+        assertEquals(com.lowdragmc.entitystudio.runtime.script.member.MemberDocs.words(name),
+                ScriptMemberProcessor.words(name));
     }
 
     /** Everything outside printable ASCII is escaped, so the table reads the same in any encoding javac is given. */

@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.EntryEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RuleResultEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.configurator.BlendCurveConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator;
@@ -334,7 +335,7 @@ public class StateMachineCanvas extends GraphView {
                             result.readStringOption("blendMode", AlphaBlendOption.DEFAULT.name()),
                             AlphaBlendOption.DEFAULT),
                     value -> AnimEditorNode.writeOption(resultModel, "blendMode", value.name()),
-                    AlphaBlendOption.DEFAULT, false, List.of(AlphaBlendOption.values()), Enum::name,
+                    AlphaBlendOption.DEFAULT, false, List.of(AlphaBlendOption.values()), EnumAccessor::getEnumDisplayKey,
                     (option, container) -> {
                         if (option != AlphaBlendOption.CUSTOM) {
                             return;
@@ -345,7 +346,7 @@ public class StateMachineCanvas extends GraphView {
                                 () -> readCurve(result).interp(),
                                 mode -> writeCurve(resultModel, readCurve(result).withInterp(mode)),
                                 Interpolation.LINEAR, false, List.of(Interpolation.values()),
-                                Enum::name);
+                                EnumAccessor::getEnumDisplayKey);
                         interp.selector.setId("es_transition_curve_interp");
                         // ⚠️ Wide enough for the longest mode name (the selector sizes itself to
                         // its slot, and in this pane that clipped "LINEAR" to "L"), and the tip on

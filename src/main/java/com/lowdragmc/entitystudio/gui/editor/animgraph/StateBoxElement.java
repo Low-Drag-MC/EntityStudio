@@ -153,9 +153,9 @@ public class StateBoxElement extends UIElement {
 
     private Component title() {
         if (entry) {
-            return Component.literal("Entry");
+            return Component.translatable("es.node.entry");
         }
-        return node.getTitle() == null ? Component.literal("State") : node.getTitle();
+        return node.getTitle() == null ? Component.translatable("es.anim.state.default_title") : node.getTitle();
     }
 
     /** Pushes the model position into the layout (also called by the canvas tick for undo/redo). */

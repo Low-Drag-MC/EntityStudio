@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.configurator.BoneNameConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.configurator.EnumLabels;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorAccessors;
 import com.lowdragmc.lowdraglib2.configurator.accessors.IConfiguratorAccessor;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
@@ -10,7 +11,6 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
-import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 import java.lang.reflect.Field;
@@ -100,7 +100,7 @@ public final class RowListConfigurator<T> extends ArrayConfiguratorGroup<T> {
                     () -> ((Enum<?>) getter.get()).name(),
                     chosen -> setter.accept(Enum.valueOf((Class<Enum>) type, chosen)),
                     names.getFirst(), configurable.forceUpdate(), names,
-                    choice -> Component.translatable(configurable.name() + "." + choice).getString());
+                    choice -> EnumLabels.key(configurable.name(), Enum.valueOf((Class<Enum>) type, choice)));
         } else {
             IConfiguratorAccessor accessor = ConfiguratorAccessors.findByType(field.getGenericType());
             editor = accessor.create(configurable.name(), getter,

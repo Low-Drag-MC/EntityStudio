@@ -396,11 +396,11 @@ public final class MemberNodes {
     }
 
     /** An argument's pin: its label and doc, and the value it starts with when it has an editor. */
-    private static void inputPin(IPortDefinitionContext ctx, MemberParam param, Component label, String doc) {
+    private static void inputPin(IPortDefinitionContext ctx, MemberParam param, Component label, @Nullable Component doc) {
         PinType pin = param.pin();
         IInputPortBuilder<?> port = ctx.addInputPort(param.name(), pin.handle()).withDisplayName(label);
-        if (!doc.isEmpty()) {
-            port.withTooltips(Tooltips.of(Component.literal(doc)));
+        if (doc != null) {
+            port.withTooltips(Tooltips.of(doc));
         }
         if (param.defaultToSelf()) {
             port.withConfigurable(EsScriptTypeHandles.OWN_TARGET);
@@ -521,14 +521,15 @@ public final class MemberNodes {
             targetPin(ctx, function.owner(), function.isStatic());
             for (MemberParam param : function.params()) {
                 if (!param.runContext()) {
-                    inputPin(ctx, param, MemberDocs.label(param), param.doc());
+                    inputPin(ctx, param, MemberDocs.label(function, param), MemberDocs.doc(function, param));
                 }
             }
             if (function.result() != null) {
                 var port = ctx.addOutputPort(RESULT, function.result().pin().handle())
-                        .withDisplayName(MemberDocs.label(function.result()));
-                if (!function.result().doc().isEmpty()) {
-                    port.withTooltips(Tooltips.of(Component.literal(function.result().doc())));
+                        .withDisplayName(MemberDocs.label(function, function.result()));
+                Component doc = MemberDocs.doc(function, function.result());
+                if (doc != null) {
+                    port.withTooltips(Tooltips.of(doc));
                 }
                 port.build();
             }
@@ -591,7 +592,7 @@ public final class MemberNodes {
         protected void definePins(IPortDefinitionContext ctx, MemberProperty property) {
             targetPin(ctx, property.owner(), false);
             ctx.addOutputPort(VALUE, property.pin().handle())
-                    .withDisplayName(Component.literal(MemberDocs.words(property.name())))
+                    .withDisplayName(MemberDocs.name(property))
                     .build();
         }
 
@@ -635,8 +636,8 @@ public final class MemberNodes {
         protected void definePins(IPortDefinitionContext ctx, MemberProperty property) {
             execPins(ctx);
             targetPin(ctx, property.owner(), false);
-            Component label = Component.literal(MemberDocs.words(property.name()));
-            inputPin(ctx, property.argument().getFirst(), label, MemberDocs.summary(property.doc()));
+            Component label = MemberDocs.name(property);
+            inputPin(ctx, property.argument().getFirst(), label, MemberDocs.tooltip(property));
             ctx.addOutputPort(OUTPUT, property.pin().handle()).withDisplayName(label).build();
         }
 
@@ -696,14 +697,15 @@ public final class MemberNodes {
         @Override
         protected void definePins(IPortDefinitionContext ctx, MemberStruct struct) {
             ctx.addInputPort(STRUCT, struct.pin().handle())
-                    .withDisplayName(Component.literal(MemberDocs.words(struct.owner().getSimpleName())))
+                    .withDisplayName(MemberDocs.name(struct))
                     .withoutConfigurator()
                     .build();
             for (MemberProperty field : struct.fields()) {
                 var port = ctx.addOutputPort(field.name(), field.pin().handle())
-                        .withDisplayName(Component.literal(MemberDocs.words(field.name())));
-                if (!field.doc().isEmpty()) {
-                    port.withTooltips(Tooltips.of(Component.literal(MemberDocs.summary(field.doc()))));
+                        .withDisplayName(MemberDocs.name(field));
+                Component tooltip = MemberDocs.tooltip(field);
+                if (tooltip != null) {
+                    port.withTooltips(Tooltips.of(tooltip));
                 }
                 port.build();
             }

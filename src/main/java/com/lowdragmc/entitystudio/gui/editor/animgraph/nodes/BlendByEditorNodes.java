@@ -54,11 +54,11 @@ public final class BlendByEditorNodes {
         public void onDefinePorts(IPortDefinitionContext context) {
             blendTimePort(context, this);
             context.addInputPort("true", AnimTypeHandles.POSE_LOCAL)
-                    .withDisplayName(Component.literal("True")).build();
+                    .withDisplayName(Component.translatable("es.node.port.true")).build();
             context.addInputPort("false", AnimTypeHandles.POSE_LOCAL)
-                    .withDisplayName(Component.literal("False")).build();
+                    .withDisplayName(Component.translatable("es.node.port.false")).build();
             context.addInputPort("active", TypeHandles.BOOL)
-                    .withDisplayName(Component.literal("Active")).withDefaultValue(false).build();
+                    .withDisplayName(Component.translatable("es.node.port.active")).withDefaultValue(false).build();
             context.addOutputPort("pose", AnimTypeHandles.POSE_LOCAL)
                     .withDisplayName(Component.translatable("es.node.port.pose")).build();
         }
@@ -86,10 +86,10 @@ public final class BlendByEditorNodes {
             int count = Math.max(1, Math.min(16, readIntOption("count", 2)));
             for (int i = 0; i < count; i++) {
                 context.addInputPort("pose" + i, AnimTypeHandles.POSE_LOCAL)
-                        .withDisplayName(Component.literal("Pose " + i)).build();
+                        .withDisplayName(Component.translatable("es.node.port.pose_n", i)).build();
             }
             context.addInputPort("index", TypeHandles.INT)
-                    .withDisplayName(Component.literal("Index")).withDefaultValue(0).build();
+                    .withDisplayName(Component.translatable("es.node.port.index")).withDefaultValue(0).build();
             context.addOutputPort("pose", AnimTypeHandles.POSE_LOCAL)
                     .withDisplayName(Component.translatable("es.node.port.pose")).build();
         }

@@ -24,12 +24,14 @@ import javax.lang.model.type.IntersectionType;
 import javax.lang.model.type.TypeVariable;
 import javax.lang.model.util.ElementFilter;
 import javax.tools.Diagnostic;
+import javax.tools.StandardLocation;
 import java.io.IOException;
 import java.io.Writer;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -41,7 +43,8 @@ import java.util.stream.Collectors;
  * <b>Writes each class's script member table</b> — the compile-time half of doc 47, and the counterpart
  * of Unreal's UHT: it reads {@code @ScriptCallable}, {@code @ScriptProperty} and {@code @ScriptStruct}, refuses
  * what a script could not use, and writes {@code <Owner>_ScriptMembers} next to the class, with a direct call per
- * member and the member's javadoc as text.
+ * member and the member's javadoc as text — and, as a resource, the lang keys that text is translated under with its
+ * English ({@link #LANG_DIR}), which is Unreal's localization gather of the same metadata.
  *
  * <p>The annotations are matched by name, so this project depends on nothing; what it writes is compiled
  * against the mod's own classpath like any other source.
@@ -61,6 +64,10 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
     private static final String SINK = PKG + "ScriptMemberSink";
     private static final String SIDE = PKG + "ScriptSide";
     private static final String SUFFIX = "_ScriptMembers";
+    /** Where each class's lang manifest goes, in the class output. */
+    static final String LANG_DIR = "META-INF/es-script-members/";
+    /** A parameter the node never draws: the run itself ({@code MemberParam.runContext}). */
+    private static final String CONTEXT = "com.lowdragmc.entitystudio.runtime.script.ScriptContext";
 
     /** Read for a property's kind when {@code @ScriptProperty} names none. */
     private static final String CONFIG_COLOR = "com.lowdragmc.lowdraglib2.configurator.annotation.ConfigColor";
@@ -146,15 +153,22 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
     private final class Table {
         private final TypeElement owner;
         private final String ownerName;
+        /** The class's own lang key, which every member's is under — {@code MemberDocs.key}. */
+        private final String classKey;
         private final StringBuilder body = new StringBuilder();
         private final Set<String> functionNames = new HashSet<>();
         private final Set<String> propertyNames = new HashSet<>();
+        /** Every lang key the members' text is under, with its English — the class's lang manifest. */
+        private final Map<String, String> lang = new LinkedHashMap<>();
+        /** Whether a member is in the class's own menu folder, which is called what the class is. */
+        private boolean classFolder;
         private Javadocs.Doc ownerDoc;
         private boolean failed;
 
         Table(TypeElement owner) {
             this.owner = owner;
             this.ownerName = owner.getQualifiedName().toString();
+            this.classKey = "es.member." + processingEnv.getElementUtils().getBinaryName(owner);
         }
 
         void write() {
@@ -263,6 +277,7 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                 call.append("\n                .side(").append(SIDE).append('.').append(side).append(")");
             }
             appendCommon(call, callable, doc.body());
+            langMember(name, doc.body(), callable);
 
             List<String> arguments = new ArrayList<>();
             List<? extends VariableElement> parameters = method.getParameters();
@@ -280,6 +295,9 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                 appendParam(call, pinName, type);
                 appendIf(call, "paramDoc", doc.params().getOrDefault(pinName, ""));
                 AnnotationMirror pin = mirror(parameter, PIN);
+                if (!isContext(type)) {
+                    langParam(name, pinName, doc.params().getOrDefault(pinName, ""), pin == null ? "" : string(pin, "name"));
+                }
                 if (pin != null) {
                     appendIf(call, "paramName", string(pin, "name"));
                     appendIf(call, "paramKind", string(pin, "kind"));
@@ -304,6 +322,7 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                 appendElement(call, "returnElement", returned);
                 appendIf(call, "returnDoc", doc.returns());
                 AnnotationMirror pin = mirror(method, PIN);
+                langResult(name, doc.returns(), pin == null ? "" : string(pin, "name"));
                 if (pin != null) {
                     appendIf(call, "returnName", string(pin, "name"));
                     appendIf(call, "returnKind", string(pin, "kind"));
@@ -434,6 +453,7 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                     : Javadocs.parse(processingEnv.getElementUtils().getDocComment(field)).body();
             StringBuilder declaration = startProperty(name, type, readOnly, kindOf(field, annotation), annotation,
                     docText);
+            langMember(name, docText, annotation);
             String self = "((" + ownerName + ") self)";
             String read = self + "." + (getter.isEmpty() ? field.getSimpleName() : getter + "()");
             declaration.append("\n                .getter((self, out) -> ").append(returning("out", type, read)).append(")");
@@ -467,6 +487,50 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             appendIf(declaration, "kind", kind);
             appendCommon(declaration, annotation, doc);
             return declaration;
+        }
+
+        // ---- the lang manifest: every key the members' text is under, with its English (MemberDocs) ----
+
+        /** A member's name and javadoc; {@code annotation} null for the Make, which names no folder. */
+        private void langMember(String name, String doc, AnnotationMirror annotation) {
+            String key = classKey + "." + name;
+            lang.put(key, words(name));
+            putIfAny(key + ".desc", doc);
+            if (annotation != null) {
+                putIfAny(key + ".keywords", String.join(" ", strings(annotation, "keywords")));
+            }
+            if ((annotation == null || string(annotation, "category").isEmpty()) && classCategory().isEmpty()) {
+                classFolder = true;
+            }
+        }
+
+        /** A parameter's label — the shared one, or its own when it names one — and its line. */
+        private void langParam(String member, String parameter, String doc, String label) {
+            String key = classKey + "." + member + ".in." + parameter;
+            if (label.isEmpty()) {
+                lang.put("es.pin." + parameter, words(parameter));
+            } else {
+                lang.put(key + ".name", label);
+            }
+            putIfAny(key, doc);
+        }
+
+        /** The result's label when it names one, and its line. */
+        private void langResult(String member, String doc, String label) {
+            String key = classKey + "." + member + ".out." + RESULT;
+            putIfAny(key + ".name", label);
+            putIfAny(key, doc);
+        }
+
+        private void putIfAny(String key, String english) {
+            if (!english.isEmpty()) {
+                lang.put(key, english);
+            }
+        }
+
+        private String classCategory() {
+            AnnotationMirror scriptClass = mirror(owner, CLASS);
+            return scriptClass == null ? "" : string(scriptClass, "category");
         }
 
         /** The owner's own javadoc, read once: a record's {@code @param}s are its components'. */
@@ -519,8 +583,9 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                 return;
             }
             Javadocs.Doc doc = Javadocs.parse(processingEnv.getElementUtils().getDocComment(method));
-            StringBuilder declaration = startProperty(name, type, true, kindOf(method, annotation), annotation,
-                    doc.body().isEmpty() ? doc.returns() : doc.body());
+            String docText = doc.body().isEmpty() ? doc.returns() : doc.body();
+            StringBuilder declaration = startProperty(name, type, true, kindOf(method, annotation), annotation, docText);
+            langMember(name, docText, annotation);
             String read = "((" + ownerName + ") self)." + method.getSimpleName() + "()";
             declaration.append("\n                .getter((self, out) -> ").append(returning("out", type, read)).append(")");
             declaration.append("\n                .end();\n");
@@ -613,16 +678,19 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             call.append("\n                .isStatic()");
             call.append("\n                .pure()");
             appendIf(call, "doc", doc.body());
+            langMember(name, doc.body(), null);
             List<String> arguments = new ArrayList<>();
             List<? extends VariableElement> parameters = canonical.getParameters();
             for (int i = 0; i < parameters.size(); i++) {
                 Element property = properties.get(i);
                 AnnotationMirror annotation = mirror(property, PROPERTY);
                 TypeMirror type = parameters.get(i).asType();
+                String componentDoc = doc.params().getOrDefault(components.get(i).getSimpleName().toString(), "");
                 appendParam(call, propertyName(property, annotation), type);
-                appendIf(call, "paramDoc", doc.params().getOrDefault(components.get(i).getSimpleName().toString(), ""));
+                appendIf(call, "paramDoc", componentDoc);
                 appendIf(call, "paramKind", kindOf(property, annotation));
                 AnnotationMirror pin = pins.get(i);
+                langParam(name, propertyName(property, annotation), componentDoc, pin == null ? "" : string(pin, "name"));
                 if (pin != null) {
                     appendIf(call, "paramName", string(pin, "name"));
                     appendIf(call, "paramDefault", string(pin, "defaultValue"));
@@ -1052,6 +1120,38 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             } catch (IOException e) {
                 error(owner, "could not write " + qualified + ": " + e.getMessage());
             }
+            emitLang(binary);
+        }
+
+        /**
+         * The lang manifest beside the table: {@code META-INF/es-script-members/<owner>.lang.json}, every key the
+         * members' text is under with its English — Unreal's gathered metadata, what a translation is checked against
+         * ({@code langReport}). A struct's class key names its Break; a class key also names the class's own folder.
+         */
+        private void emitLang(String binary) {
+            Map<String, String> manifest = new LinkedHashMap<>();
+            boolean struct = mirror(owner, STRUCT) != null;
+            if (struct || classFolder) {
+                manifest.put(classKey, words(owner.getSimpleName().toString()));
+            }
+            if (struct && !ownerDoc().body().isEmpty()) {
+                manifest.put(classKey + ".desc", ownerDoc().body());
+            }
+            manifest.putAll(lang);
+            StringBuilder json = new StringBuilder("{\n");
+            int i = 0;
+            for (Map.Entry<String, String> entry : manifest.entrySet()) {
+                json.append("  ").append(literal(entry.getKey())).append(": ").append(literal(entry.getValue()))
+                        .append(++i < manifest.size() ? ",\n" : "\n");
+            }
+            json.append("}\n");
+            String path = LANG_DIR + binary + ".lang.json";
+            try (Writer writer = processingEnv.getFiler()
+                    .createResource(StandardLocation.CLASS_OUTPUT, "", path, owner).openWriter()) {
+                writer.write(json.toString());
+            } catch (IOException e) {
+                error(owner, "could not write " + path + ": " + e.getMessage());
+            }
         }
 
         private void error(Element where, String message) {
@@ -1211,6 +1311,43 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             }
         }
         return out;
+    }
+
+    // ---- words ----
+
+    /**
+     * A name in words — {@code setFXRate} → {@code Set FX Rate} — the English a lang manifest lists for a name. ⚠️ The
+     * runtime's {@code MemberDocs.words} is what the node shows; the two split alike, and
+     * {@code ScriptMemberProcessorTest} holds them together.
+     */
+    static String words(String name) {
+        StringBuilder out = new StringBuilder(name.length() + 8);
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            if (c == '_') {
+                out.append(' ');
+                continue;
+            }
+            if (i > 0) {
+                char previous = name.charAt(i - 1);
+                boolean nextLower = i + 1 < name.length() && Character.isLowerCase(name.charAt(i + 1));
+                // a capital after a digit starts a word only when a lower-case run follows: "2D" stays whole
+                boolean wordStart = Character.isUpperCase(c) && (Character.isLowerCase(previous)
+                        || (Character.isDigit(previous) || Character.isUpperCase(previous)) && nextLower)
+                        || Character.isDigit(c) && Character.isLetter(previous);
+                if (wordStart) {
+                    out.append(' ');
+                }
+            }
+            boolean startsWord = out.isEmpty() || out.charAt(out.length() - 1) == ' ';
+            out.append(startsWord ? Character.toUpperCase(c) : c);
+        }
+        return out.toString().strip().replaceAll(" +", " ");
+    }
+
+    private static boolean isContext(TypeMirror type) {
+        return type instanceof DeclaredType declared
+                && ((TypeElement) declared.asElement()).getQualifiedName().contentEquals(CONTEXT);
     }
 
     // ---- literals ----

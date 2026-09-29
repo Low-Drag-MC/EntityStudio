@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.core.effects.Stacking;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AttributeConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
@@ -263,7 +264,7 @@ public class EffectDocument implements IConfigurable {
         timing.addConfigurators(tipped("es.effect.duration.tips",
                 new SelectorConfigurator<>("es.effect.duration",
                         this::duration, this::setDuration, EffectDuration.INSTANT, true,
-                        List.of(EffectDuration.values()), EffectDuration::name)));
+                        List.of(EffectDuration.values()), EnumAccessor::getEnumDisplayKey)));
         timing.addConfigurators(tipped("es.effect.duration_seconds.tips",
                 new NumberConfigurator("es.effect.duration_seconds",
                         () -> durationSeconds, value -> durationSeconds = value.floatValue(), 5f, true)));
@@ -276,7 +277,7 @@ public class EffectDocument implements IConfigurable {
                 new SelectorConfigurator<>("es.effect.period_inhibition_policy",
                         () -> periodInhibitionPolicy, value -> periodInhibitionPolicy = value,
                         PeriodInhibitionPolicy.NEVER_RESET, true,
-                        List.of(PeriodInhibitionPolicy.values()), PeriodInhibitionPolicy::name)));
+                        List.of(PeriodInhibitionPolicy.values()), EnumAccessor::getEnumDisplayKey)));
         father.addConfigurators(timing);
 
         ArrayConfiguratorGroup<Row> lines = tipped("es.effect.modifiers.tips",
@@ -299,7 +300,7 @@ public class EffectDocument implements IConfigurable {
         stack.addConfigurators(tipped("es.effect.stacking_type.tips",
                 new SelectorConfigurator<>("es.effect.stacking_type",
                         () -> stacking, value -> stacking = value, Stacking.Type.NONE, true,
-                        List.of(Stacking.Type.values()), Stacking.Type::name)));
+                        List.of(Stacking.Type.values()), EnumAccessor::getEnumDisplayKey)));
         stack.addConfigurators(tipped("es.effect.stack_limit.tips",
                 new NumberConfigurator("es.effect.stack_limit",
                         () -> stackLimit, value -> stackLimit = value.intValue(), 0, true)));
@@ -307,16 +308,16 @@ public class EffectDocument implements IConfigurable {
                 new SelectorConfigurator<>("es.effect.stack_duration",
                         () -> stackDuration, value -> stackDuration = value,
                         Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION, true,
-                        List.of(Stacking.DurationPolicy.values()), Stacking.DurationPolicy::name)));
+                        List.of(Stacking.DurationPolicy.values()), EnumAccessor::getEnumDisplayKey)));
         stack.addConfigurators(tipped("es.effect.stack_period.tips",
                 new SelectorConfigurator<>("es.effect.stack_period",
                         () -> stackPeriod, value -> stackPeriod = value, Stacking.PeriodPolicy.NEVER_RESET, true,
-                        List.of(Stacking.PeriodPolicy.values()), Stacking.PeriodPolicy::name)));
+                        List.of(Stacking.PeriodPolicy.values()), EnumAccessor::getEnumDisplayKey)));
         stack.addConfigurators(tipped("es.effect.stack_expiration.tips",
                 new SelectorConfigurator<>("es.effect.stack_expiration",
                         () -> stackExpiration, value -> stackExpiration = value,
                         Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK, true,
-                        List.of(Stacking.ExpirationPolicy.values()), Stacking.ExpirationPolicy::name)));
+                        List.of(Stacking.ExpirationPolicy.values()), EnumAccessor::getEnumDisplayKey)));
         stack.addConfigurators(tipped("es.effect.factor_in_stack_count.tips",
                 new BooleanConfigurator("es.effect.factor_in_stack_count",
                         () -> factorInStackCount, value -> factorInStackCount = value, true, true)));
@@ -382,7 +383,7 @@ public class EffectDocument implements IConfigurable {
                     get.get().op = op == null ? ModOp.ADD_BASE : op;
                     set.accept(get.get());
                 },
-                ModOp.ADD_BASE, true, List.of(ModOp.values()), ModOp::name)
+                ModOp.ADD_BASE, true, List.of(ModOp.values()), EnumAccessor::getEnumDisplayKey)
                 .setTips("es.effect.op.tips"));
         row.addConfigurators(new SelectorConfigurator<>("es.effect.magnitude_type",
                 () -> get.get().magnitudeType,
@@ -390,7 +391,7 @@ public class EffectDocument implements IConfigurable {
                     get.get().magnitudeType = type == null ? MagnitudeType.SCALABLE_FLOAT : type;
                     set.accept(get.get());
                 },
-                MagnitudeType.SCALABLE_FLOAT, true, List.of(MagnitudeType.values()), MagnitudeType::name)
+                MagnitudeType.SCALABLE_FLOAT, true, List.of(MagnitudeType.values()), EnumAccessor::getEnumDisplayKey)
                 .setTips("es.effect.magnitude_type.tips"));
         row.addConfigurators(new NumberConfigurator("es.effect.magnitude",
                 () -> get.get().value,
@@ -415,7 +416,7 @@ public class EffectDocument implements IConfigurable {
                     get.get().captureSide = side == null ? AttributeCapture.Side.TARGET : side;
                     set.accept(get.get());
                 }, AttributeCapture.Side.TARGET, true,
-                List.of(AttributeCapture.Side.values()), AttributeCapture.Side::name)
+                List.of(AttributeCapture.Side.values()), EnumAccessor::getEnumDisplayKey)
                 .setTips("es.effect.capture_side.tips"));
         capture.addConfigurators(new SelectorConfigurator<>("es.effect.capture_calculation",
                 () -> get.get().captureCalculation,
@@ -424,7 +425,7 @@ public class EffectDocument implements IConfigurable {
                             ? AttributeCapture.Calculation.MAGNITUDE : value;
                     set.accept(get.get());
                 }, AttributeCapture.Calculation.MAGNITUDE, true,
-                List.of(AttributeCapture.Calculation.values()), AttributeCapture.Calculation::name)
+                List.of(AttributeCapture.Calculation.values()), EnumAccessor::getEnumDisplayKey)
                 .setTips("es.effect.capture_calculation.tips"));
         capture.addConfigurators(new BooleanConfigurator("es.effect.snapshot",
                 () -> get.get().snapshot,

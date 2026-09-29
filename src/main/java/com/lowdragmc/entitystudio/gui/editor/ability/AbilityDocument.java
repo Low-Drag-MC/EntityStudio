@@ -20,6 +20,7 @@ import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.lowdraglib2.Platform;
 import org.joml.Vector2f;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
@@ -308,11 +309,11 @@ public class AbilityDocument implements IConfigurable {
         advanced.addConfigurators(
                 new SelectorConfigurator<>("es.ability.net_execution_policy", () -> netExecutionPolicy,
                         changed(value -> netExecutionPolicy = value), NetExecutionPolicy.LOCAL_PREDICTED, true,
-                        List.of(NetExecutionPolicy.values()), NetExecutionPolicy::name)
+                        List.of(NetExecutionPolicy.values()), EnumAccessor::getEnumDisplayKey)
                         .setTips("es.ability.net_execution_policy.tips"),
                 new SelectorConfigurator<>("es.ability.net_security_policy", () -> netSecurityPolicy,
                         changed(value -> netSecurityPolicy = value), NetSecurityPolicy.CLIENT_OR_SERVER, true,
-                        List.of(NetSecurityPolicy.values()), NetSecurityPolicy::name)
+                        List.of(NetSecurityPolicy.values()), EnumAccessor::getEnumDisplayKey)
                         .setTips("es.ability.net_security_policy.tips"),
                 new BooleanConfigurator("es.ability.server_respects_remote_cancellation",
                         () -> serverRespectsRemoteAbilityCancellation,

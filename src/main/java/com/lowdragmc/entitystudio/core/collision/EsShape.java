@@ -122,7 +122,7 @@ public final class EsShape implements IConfigurable {
         // look unlike the rest of the Inspector.
         Configurator kinds = new ConfiguratorSelectorConfigurator<>("es.collider.kind",
                 () -> kind, chosen -> kind = chosen == null ? Kind.BOX : chosen, Kind.BOX, true,
-                List.of(Kind.values()), EnumAccessor::getEnumName, this::kindRows);
+                List.of(Kind.values()), EnumAccessor::getEnumDisplayKey, this::kindRows);
         kinds.setTips("es.collider.kind.tips");
         father.addConfigurator(kinds);
     }

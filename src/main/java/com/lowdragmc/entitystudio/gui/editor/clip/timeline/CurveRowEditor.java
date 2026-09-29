@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
 import com.lowdragmc.entitystudio.gui.editor.clip.KeyedDocument;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -1508,7 +1509,7 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
             ClipTimelineContext.curveDocument(ctx).setInterpolation(channel, value);
             ctx.refreshLaneLayout();
             ctx.refreshPreview();
-        }, channel.interp(), readOnly, List.of(Interpolation.values()), Interpolation::name);
+        }, channel.interp(), readOnly, List.of(Interpolation.values()), EnumAccessor::getEnumDisplayKey);
         interp.setTips(Component.translatable("es.clip.channel.interp.tips"));
         return interp;
     }

@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.runtime.animation.EsVarTypes;
 import com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults;
 import com.lowdragmc.entitystudio.runtime.prefab.VarTypeRows;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
@@ -771,7 +772,7 @@ public class ABPEditorView extends View {
                         revalidate();
                     },
                     variable.getScope(), false,
-                    List.of(VariableScope.EXPOSED, VariableScope.LOCAL), VariableScope::name));
+                    List.of(VariableScope.EXPOSED, VariableScope.LOCAL), EnumAccessor::getEnumDisplayKey));
             // ⚠️ Offered whenever the type can actually carry a value across (doc 39 §7).
             //
             // ⚠️⚠️⚠️ <b>Not gated on the scope, and that gate was a real bug.</b> It used to be

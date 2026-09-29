@@ -17,7 +17,10 @@ import java.lang.annotation.Target;
 @Target({ElementType.PARAMETER, ElementType.METHOD, ElementType.RECORD_COMPONENT})
 public @interface ScriptPin {
 
-    /** The pin's label, as a lang key or literal text. Empty: the parameter's name, split into words. */
+    /**
+     * The pin's label, in English — Unreal's {@code DisplayName} meta. Empty: the parameter's name, split into words.
+     * A language file translates it under the member's key ({@code MemberDocs}), not this text.
+     */
     String name() default "";
 
     /**

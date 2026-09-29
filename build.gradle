@@ -190,6 +190,10 @@ apply from: rootProject.file('gradle/ldlib2-uitest-par.gradle')
 // every process (EsMpFixtures) instead of leaning on this machine's library — see that class.
 apply from: rootProject.file('gradle/ldlib2-mptest.gradle')
 
+// Translations: langReport / langExport / langImport / langStamp, and the script members' English merged into the
+// en_us.json the jar carries. See the file.
+apply from: rootProject.file('gradle/lang.gradle')
+
 // The second client needs the first one's asset library, and this is the part of the two-client
 // setup that is a design consequence rather than a build detail.
 //
@@ -577,6 +581,9 @@ tasks.withType(Jar).configureEach {
     if (name == 'jar' || name == 'jarJar') {
         exclude 'com/lowdragmc/entitystudio/test/**'
         exclude 'com/lowdragmc/entitystudio/client/uitest/**'
+        // and those classes' script-member lang manifests (gradle/lang.gradle leaves them out of the English too)
+        exclude 'META-INF/es-script-members/com.lowdragmc.entitystudio.test.*'
+        exclude 'META-INF/es-script-members/com.lowdragmc.entitystudio.client.uitest.*'
     }
 }
 

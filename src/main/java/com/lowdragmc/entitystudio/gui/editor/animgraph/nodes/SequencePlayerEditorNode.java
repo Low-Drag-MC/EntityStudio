@@ -48,7 +48,7 @@ public class SequencePlayerEditorNode extends AnimEditorNode {
         // to say, so the pin carries the two that do.
         PinnableOptions.define(context, "loop", TypeHandles.STRING, LOOP_USE_CLIP, Codec.STRING,
                 Component.translatable("es.node.option.loop"),
-                (get, set) -> ChoiceOptions.build(get, set, LOOP_MODES));
+                (get, set) -> ChoiceOptions.build(get, set, LOOP_MODES, mode -> "es.node.option.loop." + mode));
         PinnableOptions.defineFloat(context, "startPosition", 0f,
                 Component.translatable("es.node.option.start_position"));
         SyncOptions.define(context);

@@ -102,6 +102,11 @@ public final class ScriptMembers {
     private ScriptMembers() {
     }
 
+    /** The menu folder of a member whose class names none and which names none itself: the class's own. */
+    public static String defaultCategory(Class<?> owner) {
+        return MemberNodes.GROUP + "/" + owner.getSimpleName();
+    }
+
     /** What a node saves to find a member again. */
     public static String ref(Class<?> owner, String name) {
         return owner.getName() + "#" + name;
@@ -337,7 +342,7 @@ public final class ScriptMembers {
             if (!own.isEmpty()) {
                 return own;
             }
-            return classCategory.isEmpty() ? MemberNodes.GROUP + "/" + owner.getSimpleName() : classCategory;
+            return classCategory.isEmpty() ? defaultCategory(owner) : classCategory;
         }
 
         void reject(String member, String why) {

@@ -100,6 +100,28 @@ Lombok's `annotationProcessor` first: processors run in the order they are decla
 The annotations — `ScriptCallable`, `ScriptProperty`, `ScriptStruct`, `ScriptPin` and `ScriptClass` in
 `com.lowdragmc.entitystudio.core.script` — document every option.
 
+#### Translating your members
+
+The javadoc is the English a node shows, and every piece of it has a lang key a language file can translate —
+Unreal's display names and tooltips work the same way. With the class above in a package `com.example.lantern`, in
+your mod's `assets/<modid>/lang/zh_cn.json`:
+
+```json
+{
+  "es.member.com.example.lantern.LanternComponent.light": "点亮",
+  "es.member.com.example.lantern.LanternComponent.light.desc": "让灯笼亮一段时间。",
+  "es.member.com.example.lantern.LanternComponent.light.in.seconds": "亮多久",
+  "es.member.com.example.lantern.LanternComponent.brightness": "亮度",
+  "es.pin.seconds": "秒数"
+}
+```
+
+`es.member.<class>.<name>` is a member's name, `.desc` its whole javadoc (the hover is its first sentence),
+`.in.<parameter>` / `.out.returnValue` a pin's line, `.keywords` more words to search by, and `es.pin.<parameter>`
+a parameter's label, shared by every member with a parameter of that name. The processor lists every key your
+classes have, with its English, in `META-INF/es-script-members/<class>.lang.json` in your build output — that is the
+list to translate from. A key a language file does not have shows the javadoc's English.
+
 ## Building from Source
 
 JDK 21. The versions of LDLib2, KilaGraph and Photon are pinned in `gradle.properties`.

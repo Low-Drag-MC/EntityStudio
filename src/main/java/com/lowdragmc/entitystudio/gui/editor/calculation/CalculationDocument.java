@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.runtime.script.EsCalculationNodes;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
@@ -181,7 +182,7 @@ public class CalculationDocument implements IConfigurable {
                         side == null ? AttributeCapture.Side.TARGET : side,
                         get.get().calculation(), get.get().snapshot())),
                 AttributeCapture.Side.TARGET, true,
-                List.of(AttributeCapture.Side.values()), AttributeCapture.Side::name)
+                List.of(AttributeCapture.Side.values()), EnumAccessor::getEnumDisplayKey)
                 .setTips("es.effect.capture_side.tips"));
         group.addConfigurators(new com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator<>(
                 "es.effect.capture_calculation", () -> get.get().calculation(),
@@ -189,7 +190,7 @@ public class CalculationDocument implements IConfigurable {
                         value == null ? AttributeCapture.Calculation.MAGNITUDE : value,
                         get.get().snapshot())),
                 AttributeCapture.Calculation.MAGNITUDE, true,
-                List.of(AttributeCapture.Calculation.values()), AttributeCapture.Calculation::name)
+                List.of(AttributeCapture.Calculation.values()), EnumAccessor::getEnumDisplayKey)
                 .setTips("es.effect.capture_calculation.tips"));
         group.addConfigurators(new BooleanConfigurator("es.effect.snapshot",
                 () -> get.get().snapshot(),

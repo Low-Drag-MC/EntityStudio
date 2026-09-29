@@ -158,10 +158,10 @@ public class LayeredBlendPerBoneEditorNode extends AnimEditorNode {
         int layers = layerCount();
         for (int i = 0; i < layers; i++) {
             context.addInputPort("blend" + i, AnimTypeHandles.POSE_LOCAL)
-                    .withDisplayName(Component.literal("Blend " + i))
+                    .withDisplayName(Component.translatable("es.node.port.blend_n", i))
                     .build();
             context.addInputPort("weight" + i, TypeHandles.FLOAT)
-                    .withDisplayName(Component.literal("Weight " + i))
+                    .withDisplayName(Component.translatable("es.node.port.weight_n", i))
                     .withDefaultValue(1f)
                     .build();
         }

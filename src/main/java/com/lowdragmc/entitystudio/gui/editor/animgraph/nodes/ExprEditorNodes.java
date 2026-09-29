@@ -37,7 +37,7 @@ public final class ExprEditorNodes {
                     : Float.valueOf(defaultValue);
             context.addInputPort("a", inType).withDisplayName(Component.literal("A")).withDefaultValue(def).build();
             context.addInputPort("b", inType).withDisplayName(Component.literal("B")).withDefaultValue(def).build();
-            context.addOutputPort("out", outType).withDisplayName(Component.literal("Out")).build();
+            context.addOutputPort("out", outType).withDisplayName(Component.translatable("es.node.port.out")).build();
         }
     }
 
@@ -183,8 +183,8 @@ public final class ExprEditorNodes {
         @Override
         public void onDefinePorts(IPortDefinitionContext context) {
             context.addInputPort("in", TypeHandles.BOOL)
-                    .withDisplayName(Component.literal("In")).withDefaultValue(false).build();
-            context.addOutputPort("out", TypeHandles.BOOL).withDisplayName(Component.literal("Out")).build();
+                    .withDisplayName(Component.translatable("es.node.port.in")).withDefaultValue(false).build();
+            context.addOutputPort("out", TypeHandles.BOOL).withDisplayName(Component.translatable("es.node.port.out")).build();
         }
     }
 
@@ -198,12 +198,12 @@ public final class ExprEditorNodes {
         @Override
         public void onDefinePorts(IPortDefinitionContext context) {
             context.addInputPort("value", TypeHandles.FLOAT)
-                    .withDisplayName(Component.literal("Value")).withDefaultValue(0f).build();
+                    .withDisplayName(Component.translatable("es.node.port.value")).withDefaultValue(0f).build();
             context.addInputPort("min", TypeHandles.FLOAT)
-                    .withDisplayName(Component.literal("Min")).withDefaultValue(0f).build();
+                    .withDisplayName(Component.translatable("es.node.port.min")).withDefaultValue(0f).build();
             context.addInputPort("max", TypeHandles.FLOAT)
-                    .withDisplayName(Component.literal("Max")).withDefaultValue(1f).build();
-            context.addOutputPort("out", TypeHandles.FLOAT).withDisplayName(Component.literal("Out")).build();
+                    .withDisplayName(Component.translatable("es.node.port.max")).withDefaultValue(1f).build();
+            context.addOutputPort("out", TypeHandles.FLOAT).withDisplayName(Component.translatable("es.node.port.out")).build();
         }
     }
 
@@ -217,12 +217,12 @@ public final class ExprEditorNodes {
         @Override
         public void onDefinePorts(IPortDefinitionContext context) {
             context.addInputPort("cond", TypeHandles.BOOL)
-                    .withDisplayName(Component.literal("Cond")).withDefaultValue(false).build();
+                    .withDisplayName(Component.translatable("es.node.port.cond")).withDefaultValue(false).build();
             context.addInputPort("true", TypeHandles.FLOAT)
-                    .withDisplayName(Component.literal("True")).withDefaultValue(0f).build();
+                    .withDisplayName(Component.translatable("es.node.port.true")).withDefaultValue(0f).build();
             context.addInputPort("false", TypeHandles.FLOAT)
-                    .withDisplayName(Component.literal("False")).withDefaultValue(0f).build();
-            context.addOutputPort("out", TypeHandles.FLOAT).withDisplayName(Component.literal("Out")).build();
+                    .withDisplayName(Component.translatable("es.node.port.false")).withDefaultValue(0f).build();
+            context.addOutputPort("out", TypeHandles.FLOAT).withDisplayName(Component.translatable("es.node.port.out")).build();
         }
     }
 
@@ -236,9 +236,9 @@ public final class ExprEditorNodes {
         @Override
         public void onDefinePorts(IPortDefinitionContext context) {
             context.addInputPort("in", TypeHandles.FLOAT)
-                    .withDisplayName(Component.literal("In")).withDefaultValue(0f).build();
+                    .withDisplayName(Component.translatable("es.node.port.in")).withDefaultValue(0f).build();
             context.addOutputPort("out", TypeHandles.FLOAT)
-                    .withDisplayName(Component.literal("Out")).build();
+                    .withDisplayName(Component.translatable("es.node.port.out")).build();
         }
     }
 
@@ -252,9 +252,9 @@ public final class ExprEditorNodes {
         @Override
         public void onDefinePorts(IPortDefinitionContext context) {
             context.addInputPort("in", TypeHandles.FLOAT)
-                    .withDisplayName(Component.literal("In")).withDefaultValue(0f).build();
+                    .withDisplayName(Component.translatable("es.node.port.in")).withDefaultValue(0f).build();
             context.addOutputPort("out", TypeHandles.FLOAT)
-                    .withDisplayName(Component.literal("Out")).build();
+                    .withDisplayName(Component.translatable("es.node.port.out")).build();
         }
     }
 
@@ -268,9 +268,9 @@ public final class ExprEditorNodes {
         @Override
         public void onDefinePorts(IPortDefinitionContext context) {
             context.addInputPort("in", TypeHandles.FLOAT)
-                    .withDisplayName(Component.literal("In")).withDefaultValue(0f).build();
+                    .withDisplayName(Component.translatable("es.node.port.in")).withDefaultValue(0f).build();
             context.addOutputPort("out", TypeHandles.FLOAT)
-                    .withDisplayName(Component.literal("Out")).build();
+                    .withDisplayName(Component.translatable("es.node.port.out")).build();
         }
     }
 
@@ -284,9 +284,9 @@ public final class ExprEditorNodes {
         @Override
         public void onDefinePorts(IPortDefinitionContext context) {
             context.addInputPort("in", TypeHandles.FLOAT)
-                    .withDisplayName(Component.literal("In")).withDefaultValue(0f).build();
+                    .withDisplayName(Component.translatable("es.node.port.in")).withDefaultValue(0f).build();
             context.addOutputPort("out", TypeHandles.FLOAT)
-                    .withDisplayName(Component.literal("Out")).build();
+                    .withDisplayName(Component.translatable("es.node.port.out")).build();
         }
     }
 
@@ -300,9 +300,9 @@ public final class ExprEditorNodes {
         @Override
         public void onDefinePorts(IPortDefinitionContext context) {
             context.addInputPort("in", TypeHandles.FLOAT)
-                    .withDisplayName(Component.literal("In")).withDefaultValue(0f).build();
+                    .withDisplayName(Component.translatable("es.node.port.in")).withDefaultValue(0f).build();
             context.addOutputPort("out", TypeHandles.FLOAT)
-                    .withDisplayName(Component.literal("Out")).build();
+                    .withDisplayName(Component.translatable("es.node.port.out")).build();
         }
     }
 

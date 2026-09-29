@@ -1,0 +1,208 @@
+# EntityStudio 简体中文术语表
+
+翻译 `zh_cn.json` 时照这张表用词（`./gradlew langExport` → 翻译 → `./gradlew langImport`，见 `gradle/lang.gradle`）。
+原则：**UE 官方中文本地化怎么叫就怎么叫**（UE 5 编辑器中文界面 / 中文文档），UE 没有的按 Unity 中文版，再没有的按
+Minecraft 官方中文。宁可一致，不要每处各想一个词。
+
+## 写法
+
+- 简洁、自然的中文，意思对就行，不要逐词硬译；英文原文句式很"书面"（破折号、倒装），译成顺的中文。
+- 中文标点（，。：；（）！？），但代码、键名、数字、单位、文件路径保持 ASCII。英文破折号 `—` / ` - ` 译成 `——` 或改写成逗号/冒号。
+- **原样保留**：`%s` `%1$s` 这类占位符（个数、编号必须和英文一致，顺序可以调）、`§` 颜色码、`\n` 换行、⚠️ ⭐ 等符号、
+  代码标识符（`QueueNextMode`、`SetMorphTarget`、`bRemoveZeroWeight`）、源码位置（`SkeletalMeshComponent.cpp:4042-4054`）、
+  按键名（`Shift`、`Alt`）、命令（`/es mount …`）、产品名（Unreal、Unity、Minecraft、LDLib2、KilaGraph、Photon、Iris、GAS、Mover）。
+- "Unreal's X" → "即 Unreal 的 X" / "对应 Unreal 的 X"；X 是标识符就原样保留。
+- 布尔引脚说明里的 "On: … / Off: …" → "开：… / 关：…"。
+- 节点标题、字段名用短词（UI 空间有限），`Get X` → `获取X`，`Set X` → `设置X`，`Is X` / `Has X` → `是否X` / `是否有X`，
+  `On X`（事件）→ `当X时` 或 `X时`，`Break X` → `拆分X`，`Make X` → `构建X`，`Add X` → `添加X`，`Remove X` → `移除X`，
+  `Clear X` → `清除X`，`Find X` → `查找X`，`Play X` → `播放X`，`Stop X` → `停止X`。
+- 描述里提到别的节点/字段时，用它在本表或已翻译条目里的中文名；实在拿不准就保留英文名。
+- 单独一个英文字母 / 轴名（A、B、X、Y、Z、W、R、G）不译。
+- **Actor 不译**（UE 中文版就保留 Actor）：`Sphere Overlap Actors` → `球体重叠 Actor`；说明文字里的 body 才是"身体"。
+- 事件节点：`Event X` → `事件X`（不加空格，= UE 的"事件开始运行"）；Begin Play / End Play → 开始运行 / 结束运行；Tick → 每刻。
+- `Queue X` → `排入X`；Details（面板）→ 细节；Set By Caller 保留英文（GAS 原名）。
+- 已定的个别词：montage segment → 区段；Anim Dynamics 的 Body → 刚体；Look At → 注视；collision Block → 阻挡（盾牌的 block 才是格挡）；
+  Collision Profile / Preset → 预设；片段编辑器里的 duration → 时长（GAS 的仍是持续时间）；FOV → 视场角。
+- 预制体挂在实体上的 mount（`/es mount`、`body` 那种挂载位）→ 挂载点；骑乘关系的 mount → 骑乘。Timer → 定时器；Label → 标注（Tag 已是标签）；
+  Count → 计数、Amount → 数量；同名单复数节点用「多个 / 所有」区分（添加多个 Gameplay 标签、查找所有对象）。
+
+## 通用
+
+| English | 中文 |
+|---|---|
+| prefab | 预制体 |
+| asset | 资产 |
+| resource | 资源 |
+| source model | 源模型 |
+| component | 组件 |
+| object (ESObject) | 对象 |
+| tree (object tree) | 对象树 |
+| entity | 实体 |
+| body (an entity's) | 身体 |
+| script | 脚本 |
+| graph | 图表 |
+| event graph | 事件图表 |
+| node | 节点 |
+| pin / port | 引脚 |
+| exec pin / exec | 执行引脚 / 执行 |
+| wire / wired / unwired | 连线 / 已连线 / 未连线 |
+| option (node option) | 选项 |
+| function | 函数 |
+| property | 属性 |
+| variable | 变量 |
+| struct | 结构体 |
+| member (script member) | 成员 |
+| target | 目标 |
+| self / owner | 自身 / 拥有者 |
+| event | 事件 |
+| latent (node) | 延迟（节点） |
+| pure | 纯（节点） |
+| editor | 编辑器 |
+| inspector | 检视面板 |
+| hierarchy | 层级 |
+| viewport / preview | 视口 / 预览 |
+| gizmo | 控制柄 |
+| toolbar | 工具栏 |
+| asset browser / resource browser | 资源浏览器 |
+| library (node library) | 节点库 |
+| category | 分类 |
+| default | 默认 |
+| enabled / disabled | 启用 / 禁用 |
+| tick | 刻（游戏刻）；"per tick" = 每刻 |
+| frame | 帧 |
+| second(s) | 秒 |
+| block (Minecraft) | 方块（距离单位也是"格"：`1.5 blocks` = 1.5 格） |
+| item | 物品 |
+| player | 玩家 |
+| mob | 生物 |
+| world / level | 世界 |
+| dimension | 维度 |
+| vanilla | 原版 |
+| mod | 模组 |
+| server / client | 服务端 / 客户端 |
+| authority | 权威端 |
+| owner (network) / owning client | 拥有者 / 拥有者客户端 |
+| simulated proxy | 模拟代理 |
+| replicate / replication | 复制 |
+| predict / prediction | 预测 |
+| correction | 纠正 |
+| RPC / multicast | RPC / 多播 |
+| debug / debugger | 调试 / 调试器 |
+
+## 动画
+
+| English | 中文 |
+|---|---|
+| animation | 动画 |
+| animation clip / clip | 动画片段 / 片段 |
+| skeleton | 骨架 |
+| bone / joint | 骨骼 / 关节 |
+| root (bone) | 根骨骼 |
+| socket | 插槽 |
+| mesh | 网格体 |
+| skinned mesh | 蒙皮网格体 |
+| material / shader / texture | 材质 / 着色器 / 纹理 |
+| renderer | 渲染器 |
+| animation blueprint (ABP) | 动画蓝图 |
+| anim graph | 动画图表 |
+| state machine / state / transition | 状态机 / 状态 / 过渡 |
+| transition rule | 过渡规则 |
+| entry (state machine) | 入口 |
+| blend / blend space / blend profile | 混合 / 混合空间 / 混合配置 |
+| blend time / blend in / blend out | 混合时间 / 混入 / 混出 |
+| pose | 姿势 |
+| sequence player | 序列播放器 |
+| additive | 叠加 |
+| aim offset | 瞄准偏移 |
+| root motion | 根运动 |
+| curve | 曲线 |
+| layer / linked anim layer | 层 / 链接动画层 |
+| montage | 蒙太奇 |
+| montage section | 分段 |
+| slot (montage) | 槽位 |
+| notify / notify state | 通知 / 通知状态 |
+| track | 轨道 |
+| playhead / timeline | 播放头 / 时间轴 |
+| play rate | 播放速率 |
+| loop | 循环 |
+| morph target | 变形目标 |
+| IK / two bone IK / foot placement | IK / 双骨骼 IK / 脚部放置 |
+| motion warping / warp target | 运动扭曲 / 扭曲目标 |
+| anim dynamics (physics bones) | 动画动力学 |
+| update rate optimization (URO) | 更新频率优化（URO） |
+
+## 移动（Mover）
+
+| English | 中文 |
+|---|---|
+| mover / movement component | Mover / 移动组件 |
+| movement mode | 移动模式 |
+| walking / falling / flying / swimming | 行走 / 下落 / 飞行 / 游泳 |
+| sprint / crouch (sneak) / prone / jump | 疾跑 / 潜行 / 匍匐 / 跳跃 |
+| layered move | 分层移动 |
+| instant move effect | 即时移动效果 |
+| intent / move input | 意图 / 移动输入 |
+| velocity / speed / acceleration | 速度 / 速度 / 加速度（UE 中文两个都叫速度：Max Walk Speed = 最大行走速度）；rate 才是"速率"（play rate = 播放速率） |
+| gravity / up direction | 重力 / 上方向 |
+| orientation / facing / yaw / pitch / roll | 朝向 / 面向 / 偏航 / 俯仰 / 翻滚 |
+| mount / rider / vehicle | 骑乘 / 骑手 / 载具 |
+| controller / player controller | 控制器 / 玩家控制器 |
+| control rotation | 控制旋转 |
+| camera / spring arm | 摄像机 / 弹簧臂 |
+
+## 输入
+
+| English | 中文 |
+|---|---|
+| input action | 输入动作 |
+| input mapping context | 输入映射上下文 |
+| binding / key | 绑定 / 按键 |
+| trigger (input) | 触发器 |
+| modifier (input) | 修饰器 |
+| dead zone | 死区 |
+| hold / tap / pressed / released | 按住 / 轻按 / 按下 / 松开 |
+
+## 碰撞与命中
+
+| English | 中文 |
+|---|---|
+| collider / collision | 碰撞体 / 碰撞 |
+| body shape | 身体形状 |
+| hit / hit result | 命中 / 命中结果 |
+| overlap | 重叠 |
+| trace / sweep | 追踪 / 扫掠 |
+| channel / object type | 通道 / 对象类型 |
+| attack volume / attack window | 攻击体积 / 攻击窗口 |
+| projectile | 投射物 |
+| knockback | 击退 |
+| block (a hit, with a shield) / parry | 格挡 / 弹反 |
+
+## GAS（Gameplay 技能系统）
+
+| English | 中文 |
+|---|---|
+| ability / gameplay ability | 技能 / Gameplay 技能 |
+| ability system component (ASC) | 技能系统组件（ASC） |
+| gameplay effect (GE) | Gameplay 效果 / 效果 |
+| attribute / attribute set | 属性 / 属性集 |
+| gameplay tag / tag container / tag query | Gameplay 标签 / 标签容器 / 标签查询 |
+| gameplay cue | Gameplay 提示 |
+| modifier (GE) | 修饰器 |
+| magnitude | 数值 |
+| execution (calculation) | 执行计算 |
+| duration / period / stack | 持续时间 / 周期 / 堆叠 |
+| cooldown / cost | 冷却 / 消耗 |
+| spec / handle | 规格 / 句柄 |
+| ability task | 技能任务 |
+| activate / commit / cancel / end | 激活 / 提交 / 取消 / 结束 |
+| targeting / target data | 瞄准 / 目标数据 |
+| damage | 伤害 |
+
+## 界面
+
+| English | 中文 |
+|---|---|
+| world UI | 世界 UI |
+| widget | 控件 |
+| billboard | 广告牌 |
+| VFX / particle / effect (visual) | 视觉特效 / 粒子 / 特效 |

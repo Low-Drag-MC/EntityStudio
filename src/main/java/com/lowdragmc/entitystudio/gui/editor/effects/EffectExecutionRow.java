@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AttributeConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.CalculationConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
@@ -231,13 +232,13 @@ public class EffectExecutionRow {
                     get.get().side = value == null ? AttributeCapture.Side.TARGET : value;
                     set.accept(get.get());
                 }, AttributeCapture.Side.TARGET, true,
-                List.of(AttributeCapture.Side.values()), AttributeCapture.Side::name));
+                List.of(AttributeCapture.Side.values()), EnumAccessor::getEnumDisplayKey));
         row.addConfigurators(new SelectorConfigurator<>("es.effect.scoped_op",
                 () -> get.get().op,
                 value -> {
                     get.get().op = value == null ? ModOp.ADD_BASE : value;
                     set.accept(get.get());
-                }, ModOp.ADD_BASE, true, List.of(ModOp.values()), ModOp::name));
+                }, ModOp.ADD_BASE, true, List.of(ModOp.values()), EnumAccessor::getEnumDisplayKey));
         row.addConfigurators(new NumberConfigurator("es.effect.scoped_magnitude",
                 () -> get.get().magnitude,
                 value -> {

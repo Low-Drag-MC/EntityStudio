@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.core.material.ShaderDescription;
 import com.lowdragmc.entitystudio.core.material.TextureBinding;
 import com.lowdragmc.entitystudio.gui.editor.input.StructureChanging;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ColorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
@@ -166,7 +167,7 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
         state.addConfigurator(new SelectorConfigurator<>("es.material.blend",
                 () -> blend != null ? blend : defaults.blend(),
                 value -> blend = value == null || value == defaults.blend() ? null : value,
-                defaults.blend(), false, List.of(BlendMode.values()), BlendMode::name)
+                defaults.blend(), false, List.of(BlendMode.values()), EnumAccessor::getEnumDisplayKey)
                 .setTips("es.material.blend.tip"));
         state.addConfigurator(new BooleanConfigurator("es.material.two_sided",
                 () -> twoSided != null ? twoSided : defaults.twoSided(),

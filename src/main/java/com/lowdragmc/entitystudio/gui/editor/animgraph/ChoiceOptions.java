@@ -27,6 +27,12 @@ public final class ChoiceOptions {
      */
     public static IConfigurable build(Supplier<String> get, java.util.function.Consumer<String> set,
                                       List<String> choices) {
+        return build(get, set, choices, s -> s);
+    }
+
+    /** The same, {@code label} mapping a stored choice to the lang key it is shown by. */
+    public static IConfigurable build(Supplier<String> get, java.util.function.Consumer<String> set,
+                                      List<String> choices, java.util.function.Function<String, String> label) {
         String fallback = choices.isEmpty() ? "" : choices.getFirst();
         return IConfigurable.create(group -> group.addConfigurator(new SelectorConfigurator<>(
                 "",
@@ -34,7 +40,7 @@ public final class ChoiceOptions {
                     String value = get.get();
                     return value == null || value.isEmpty() ? fallback : value;
                 },
-                set, fallback, true, choices, s -> s)));
+                set, fallback, true, choices, label)));
     }
 
     public static IConfigurable build(IFieldValueConfigurable value, Supplier<List<String>> choices) {

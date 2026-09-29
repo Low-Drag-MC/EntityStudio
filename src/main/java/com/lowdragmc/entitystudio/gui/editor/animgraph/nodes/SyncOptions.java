@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 
 import com.lowdragmc.entitystudio.core.animgraph.nodes.SyncRole;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.ChoiceOptions;
+import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 
@@ -27,7 +28,8 @@ public final class SyncOptions {
         context.addOption("syncGroup", TypeHandles.STRING).withDefaultValue("")
                 .showInInspectorOnly().build();
         context.addOption("syncRole", TypeHandles.STRING).withDefaultValue(SyncRole.CAN_BE_LEADER.name())
-                .withConfigurable((value, type) -> ChoiceOptions.build(value, ROLES))
+                .withConfigurable((value, type) -> ChoiceOptions.build(value, () -> ROLES,
+                        role -> EnumAccessor.getEnumDisplayKey(SyncRole.valueOf(role))))
                 .showInInspectorOnly().build();
     }
 }
