@@ -27,15 +27,14 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionF
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The montage half of a script's vocabulary (doc 24 §4.8, §4.9.3): the calls that play and steer
- * montages on the prefab's animation blueprint component — Unreal's {@code PlayMontage} /
- * {@code Montage_*} calls. What a montage does is heard through the declared montage events
- * ({@code MontageEvents}: started, blending out, blended in, ended, section changed, notify begin / end)
+ * <b>Playing a montage from a script</b> (doc 24 §4.8, §4.9.3) — Unreal's {@code Play Montage} node, whose callback pins
+ * a function could not have. Steering the play afterwards — Montage_Stop, Montage_JumpToSection and the rest — is
+ * {@link AnimationBlueprintComponent}'s script functions (doc 47). What a montage does is heard through the declared
+ * montage events ({@code MontageEvents}: started, blending out, blended in, ended, section changed, notify begin / end)
  * on the {@code Event} node, and a play through the {@code Play Montage} node's own pins.
  *
- * <p>The steering calls act on their {@code target} pin (doc 24 §12.3): the object's own
- * {@link AnimationBlueprintComponent}, else the first below it; unwired, the target is the
- * script's owner.
+ * <p>It acts on its {@code target} pin (doc 24 §12.3): the object's own {@link AnimationBlueprintComponent}, else the
+ * first below it; unwired, the target is the script's owner.
  */
 public final class EsMontageNodes {
 
@@ -64,13 +63,6 @@ public final class EsMontageNodes {
         return blueprint == null ? null : blueprint.montages();
     }
 
-    @Nullable
-    private static MontagePlayer playerFor(EvalContext ctx, @Nullable ScriptContext context, String what) {
-        AnimationBlueprintComponent blueprint =
-                ScriptTargets.component(ctx, context, what, AnimationBlueprintComponent.class);
-        return blueprint == null ? null : blueprint.montages();
-    }
-
     /** The name to blame in a warning, without assuming a context has an owner. */
     private static String ownerName(@Nullable ScriptContext context) {
         return context == null || context.owner() == null ? "?" : context.owner().name();
@@ -83,32 +75,6 @@ public final class EsMontageNodes {
             return null;
         }
         return context.tree().assets().get(ESAssetKinds.MONTAGE, ref);
-    }
-
-    /**
-     * What a node's {@code montage} input pin means for the calls below: {@code null} is "every
-     * montage" and is only ever the answer for an <b>empty</b> pin.
-     *
-     * <p>⚠️ A reference that names a montage the library cannot resolve is NOT "every montage".
-     * Collapsing the two is how a Stop Montage whose asset was renamed comes to stop everything
-     * the character is playing, and how Montage Is Playing on a missing asset reports true because
-     * something unrelated is running. This throws the call away instead, and says so once.
-     */
-    private record Selection(@Nullable Montage montage, boolean valid) {
-        static final Selection ALL = new Selection(null, true);
-    }
-
-    private static Selection selectionOf(@Nullable ScriptContext context, String ref, String what) {
-        if (ref.isEmpty()) {
-            return Selection.ALL;
-        }
-        Montage montage = montageOf(context, ref);
-        if (montage == null) {
-            ESRpc.warnOnce("montage-ref:" + what + ":" + ref,
-                    "{} names a montage the library cannot resolve: '{}' — the call was dropped", what, ref);
-            return new Selection(null, false);
-        }
-        return new Selection(montage, true);
     }
 
     /**
@@ -126,11 +92,6 @@ public final class EsMontageNodes {
     public static final String MONTAGE_PIN = "montage";
 
     private static String montageRef(ExecContext ctx) {
-        String ref = ctx.getInput(MONTAGE_PIN, String.class, "");
-        return ref == null ? "" : ref;
-    }
-
-    private static String montageRef(EvalContext ctx) {
         String ref = ctx.getInput(MONTAGE_PIN, String.class, "");
         return ref == null ? "" : ref;
     }
@@ -192,18 +153,6 @@ public final class EsMontageNodes {
         ctx.flow(callback.pin());
         return true;
     }
-
-    /** Whether {@code section} is a section of the montage being steered (or of the playing one). */
-    private static boolean namesASection(MontagePlayer player, @Nullable Montage montage, String section) {
-        Montage subject = montage;
-        if (subject == null) {
-            MontageInstance instance = player.instances().isEmpty() ? null : player.instances().get(0);
-            subject = instance == null ? null : instance.montage();
-        }
-        return subject != null && subject.isValidSectionName(section);
-    }
-
-    // ---- steering: Montage_* on the component's player ----
 
     /**
      * {@code Montage_Play}, in the shape of Unreal's {@code Play Montage} node: the montage is a
@@ -433,311 +382,6 @@ public final class EsMontageNodes {
         return new Played(player, id, length, key);
     }
 
-    /**
-     * {@code Montage_Stop}: blends out the active instance of the named montage, or every active
-     * montage when the reference is empty. {@code blendOut < 0} means the montage's own time.
-     */
-    @NodeAttribute(name = "es_stop_montage", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class StopMontage extends AnnotatedNode {
-        @Override
-        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
-            defineMontagePin(ctx);
-        }
-
-        @ExecInputPort
-        public ExecutionFlow trigger;
-        @ExecOutputPort
-        public ExecutionFlow next;
-        /**
-         * What to act on: an object of the tree, or its blueprint component; unwired, the script's
-         * owner. See {@link ScriptTargets}.
-         */
-        @InputPort
-        public ESTarget target;
-        @InputPort
-        public float blendOut = -1f;
-
-        @Override
-        public void execute(ExecContext ctx) {
-            ScriptContext context = EsScriptEnv.contextOf(ctx);
-            MontagePlayer player = playerFor(ctx, context, "Stop Montage");
-            Selection which = selectionOf(context, montageRef(ctx), "Stop Montage");
-            if (player != null && which.valid()) {
-                Float time = ctx.getInput("blendOut", Float.class, -1f);
-                player.stop(time == null ? -1f : time, which.montage());
-            }
-            ctx.flow("next");
-        }
-    }
-
-    /** {@code Montage_JumpToSection}; {@code ok} is false when nothing is playing or the section is unknown. */
-    @NodeAttribute(name = "es_montage_jump_to_section", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class MontageJumpToSection extends AnnotatedNode {
-        @Override
-        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
-            defineMontagePin(ctx);
-        }
-
-        @ExecInputPort
-        public ExecutionFlow trigger;
-        @ExecOutputPort
-        public ExecutionFlow next;
-        /**
-         * What to act on: an object of the tree, or its blueprint component; unwired, the script's
-         * owner. See {@link ScriptTargets}.
-         */
-        @InputPort
-        public ESTarget target;
-        @InputPort
-        public String section = "";
-        @OutputPort
-        public boolean ok;
-
-        @Override
-        public void execute(ExecContext ctx) {
-            ScriptContext context = EsScriptEnv.contextOf(ctx);
-            MontagePlayer player = playerFor(ctx, context, "Montage Jump To Section");
-            Selection which = selectionOf(context, montageRef(ctx), "Montage Jump To Section");
-            String section = ctx.getInput("section", String.class, "");
-            // the owning client jumps ahead of the server it is about to ask, exactly as it plays
-            // ahead of it: the jump is a prediction, and the authority's older records must not
-            // pull it back to the section it left (MontageReplication)
-            boolean predicted = context != null && context.isClient() && context.isLocallyControlled();
-            boolean ok = player != null && which.valid() && section != null && !section.isEmpty()
-                    && player.jumpToSection(section, which.montage(), predicted);
-            ctx.setOutput("ok", ok);
-            ctx.flow("next");
-        }
-    }
-
-    /** {@code Montage_SetNextSection}: relinks {@code from → to} on the playing instance; an empty {@code to} unlinks. */
-    @NodeAttribute(name = "es_montage_set_next_section", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class MontageSetNextSection extends AnnotatedNode {
-        @Override
-        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
-            defineMontagePin(ctx);
-        }
-
-        @ExecInputPort
-        public ExecutionFlow trigger;
-        @ExecOutputPort
-        public ExecutionFlow next;
-        /**
-         * What to act on: an object of the tree, or its blueprint component; unwired, the script's
-         * owner. See {@link ScriptTargets}.
-         */
-        @InputPort
-        public ESTarget target;
-        @InputPort
-        public String from = "";
-        @InputPort
-        public String to = "";
-        @OutputPort
-        public boolean ok;
-
-        @Override
-        public void execute(ExecContext ctx) {
-            ScriptContext context = EsScriptEnv.contextOf(ctx);
-            MontagePlayer player = playerFor(ctx, context, "Montage Set Next Section");
-            Selection which = selectionOf(context, montageRef(ctx), "Montage Set Next Section");
-            String from = ctx.getInput("from", String.class, "");
-            String to = ctx.getInput("to", String.class, "");
-            boolean ok = player != null && which.valid() && from != null && !from.isEmpty()
-                    && namesASection(player, which.montage(), from)
-                    // ⚠️ An empty `to` is a deliberate unlink; a `to` that names nothing is a typo,
-                    // and passing it through would unlink too — silently cutting a combo chain and
-                    // reporting success. Unreal validates both ends.
-                    && (to == null || to.isEmpty() || namesASection(player, which.montage(), to))
-                    && player.setNextSection(from, to == null ? "" : to, which.montage());
-            ctx.setOutput("ok", ok);
-            ctx.flow("next");
-        }
-    }
-
-    /** {@code Montage_IsPlaying}: of the named montage, or of any when the reference is empty. */
-    @NodeAttribute(name = "es_montage_is_playing", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class MontageIsPlaying extends AnnotatedNode {
-        @Override
-        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
-            defineMontagePin(ctx);
-        }
-        /**
-         * What to act on: an object of the tree, or its blueprint component; unwired, the script's
-         * owner. See {@link ScriptTargets}.
-         */
-        @InputPort
-        public ESTarget target;
-
-        @OutputPort
-        public boolean playing;
-
-        @Override
-        public void evaluate(EvalContext ctx) {
-            ScriptContext context = EsScriptEnv.contextOf(ctx);
-            MontagePlayer player = playerFor(ctx, context, "Montage Is Playing");
-            Selection which = selectionOf(context, montageRef(ctx), "Montage Is Playing");
-            ctx.setOutput("playing", player != null && which.valid() && player.isPlaying(which.montage()));
-        }
-    }
-
-    /**
-     * <b>Whether a named montage window is open right now</b> — the pull beside
-     * {@code On Montage Notify Begin}'s push.
-     *
-     * <p><b>What it is for: interrupting a montage part-way.</b> An author marks the stretch of a
-     * montage that may be cut short with a window notify — the recovery after a heavy swing, the tail
-     * of a roll — and then asks this before letting the next action start. A light attack pressed there
-     * plays over the roll (a play stops what is in its group, as Unreal's {@code bStopAllMontages}
-     * does); movement there stops it with {@code Stop Montage}.
-     *
-     * <p>⚠️ <b>Unreal has no such window and neither does GAS</b> — the engine has
-     * {@code Montage_Stop} and a {@code bInterrupted} flag on the way out, and nothing that says when a
-     * montage is <i>willing</i> to be stopped. GAS's equivalent is an ability holding a blocking tag
-     * until it is prepared to be cancelled. So the window is ours, and the decision it feeds stays in
-     * the graph: the montage says "this part is interruptible", not "anybody may interrupt me".
-     *
-     * <p>⚠️ <b>Asked of the whole tree, not of one play.</b> "Am I inside a cancel window" is the
-     * question, and which play opened it is not part of it — see {@link MontagePlayer#isWindowOpen}.
-     *
-     * <p>⚠️ <b>A variable fed by the Begin and End entries is not the same thing.</b> That is what this
-     * replaces, and it has to be closed on every path a montage can leave a window by — its end, a
-     * section jump, a stop, an interruption, the entity going away — which is bookkeeping an author
-     * gets right four times out of five. This is closed by the montage runtime itself.
-     */
-    @NodeAttribute(name = "es_montage_in_window", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class MontageInWindow extends AnnotatedNode {
-
-        /** The notify's name, as {@code On Montage Notify Begin}'s filter spells it. */
-        @InputPort
-        public String window = "";
-
-        /**
-         * What to act on: an object of the tree, or its blueprint component; unwired, the script's
-         * owner. See {@link ScriptTargets}.
-         */
-        @InputPort
-        public ESTarget target;
-
-        @OutputPort
-        public boolean open;
-
-        @Override
-        public void evaluate(EvalContext ctx) {
-            ScriptContext context = EsScriptEnv.contextOf(ctx);
-            MontagePlayer player = MontageEvents.playerOn(ScriptTargets.of(ctx, context, "Montage In Window"));
-            String window = ctx.getInput("window", String.class, "");
-            ctx.setOutput("open", player != null && window != null && player.isWindowOpen(window));
-        }
-    }
-
-    /**
-     * {@code Montage_SetPlayRate}: changes the speed of a montage that is <b>already playing</b>,
-     * which {@code Play Montage}'s own rate pin can only do at the start.
-     *
-     * <p>With no montage named it sets every active one, as Unreal's does
-     * ({@code AnimInstance.cpp:3100-3111}).
-     *
-     * <p>⚠️ Runs where it is called and is <b>replicated by state, not by call</b>: the rate is part
-     * of a montage's replicated record ({@code MontageReplication}), so a server-side script's
-     * change reaches the clients on the next update — and an owning client that changes it alone
-     * will be pulled back to the authority's rate. A Timed Photon FX with Follow Animation Rate on
-     * follows the new rate on its next tick (doc 27 §9.14).
-     */
-    @NodeAttribute(name = "es_montage_set_play_rate", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class MontageSetPlayRate extends AnnotatedNode {
-        @Override
-        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
-            defineMontagePin(ctx);
-        }
-
-        @ExecInputPort
-        public ExecutionFlow trigger;
-        @ExecOutputPort
-        public ExecutionFlow next;
-        /**
-         * What to act on: an object of the tree, or its blueprint component; unwired, the script's
-         * owner. See {@link ScriptTargets}.
-         */
-        @InputPort
-        public ESTarget target;
-        /** 1 is normal speed; negative plays backwards, as {@code Montage_SetPlayRate} allows. */
-        @InputPort
-        public float playRate = 1f;
-        /** False when nothing was playing to be sped up. */
-        @OutputPort
-        public boolean ok;
-
-        @Override
-        public void execute(ExecContext ctx) {
-            ScriptContext context = EsScriptEnv.contextOf(ctx);
-            MontagePlayer player = playerFor(ctx, context, "Set Montage Play Rate");
-            Selection which = selectionOf(context, montageRef(ctx), "Set Montage Play Rate");
-            Float rate = ctx.getInput("playRate", Float.class, 1f);
-            boolean ok = player != null && which.valid()
-                    && player.setPlayRate(rate == null ? 1f : rate, which.montage());
-            ctx.setOutput("ok", ok);
-            ctx.flow("next");
-        }
-    }
-
-    /**
-     * {@code Montage_GetPlayRate}: the speed the montage is playing at, <b>0 when it is not
-     * playing</b> — Unreal's own answer, and what tells "stopped" from "frozen at rate 0".
-     */
-    @NodeAttribute(name = "es_montage_get_play_rate", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class GetMontagePlayRate extends AnnotatedNode {
-        @Override
-        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
-            defineMontagePin(ctx);
-        }
-        /**
-         * What to act on: an object of the tree, or its blueprint component; unwired, the script's
-         * owner. See {@link ScriptTargets}.
-         */
-        @InputPort
-        public ESTarget target;
-
-        @OutputPort
-        public float playRate;
-
-        @Override
-        public void evaluate(EvalContext ctx) {
-            ScriptContext context = EsScriptEnv.contextOf(ctx);
-            MontagePlayer player = playerFor(ctx, context, "Get Montage Play Rate");
-            Selection which = selectionOf(context, montageRef(ctx), "Get Montage Play Rate");
-            ctx.setOutput("playRate", player != null && which.valid() ? player.playRate(which.montage()) : 0f);
-        }
-    }
-
-    /** {@code Montage_GetPosition} and {@code Montage_GetCurrentSection}: 0 and empty when nothing plays. */
-    @NodeAttribute(name = "es_get_montage_position", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class GetMontagePosition extends AnnotatedNode {
-        @Override
-        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
-            defineMontagePin(ctx);
-        }
-        /**
-         * What to act on: an object of the tree, or its blueprint component; unwired, the script's
-         * owner. See {@link ScriptTargets}.
-         */
-        @InputPort
-        public ESTarget target;
-
-        @OutputPort
-        public float position;
-        @OutputPort
-        public String section = "";
-
-        @Override
-        public void evaluate(EvalContext ctx) {
-            ScriptContext context = EsScriptEnv.contextOf(ctx);
-            MontagePlayer player = playerFor(ctx, context, "Get Montage Position");
-            Selection which = selectionOf(context, montageRef(ctx), "Get Montage Position");
-            boolean answerable = player != null && which.valid();
-            ctx.setOutput("position", answerable ? player.position(which.montage()) : 0f);
-            ctx.setOutput("section", answerable ? player.currentSection(which.montage()) : "");
-        }
-    }
-
-    // ---- the montage events are MontageEvents' declared events, heard through the Event node ----
+    // ---- steering a montage once it plays — Montage_Stop and the rest — is AnimationBlueprintComponent's script
+    // functions (doc 47); what a montage does is MontageEvents' declared events, heard through the Event node ----
 }

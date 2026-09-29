@@ -388,12 +388,12 @@ public final class SwordInputExample {
         // needs the montage's permission for anything else.
         NodeModel cancelable = cancelable(model, 320, 260);
         NodeModel recovering = branch(model, move, "triggered", cancelable, MemberNodes.RESULT, 560, 0);
-        NodeModel cut = InputExample.montageNode(model, EsMontageNodes.StopMontage.class, "", 560, 120);
+        NodeModel cut = InputExample.montageFunction(model, "montageStop", "", 560, 120);
         // ⚠️⚠️ An explicit, SHORT blend-out — not the montage's own (−1). A cancel that fades over the
         // dodge's authored 0.15 s keeps playing the dodge, root motion included, for three ticks after
         // the player asked to walk out of it: "it still plays a bit of the montage at the end". The
         // montage's own time is right for a montage ending; a cancel is not an ending.
-        setInputConstant(cut, "blendOut", CANCEL_BLEND_OUT);
+        setInputConstant(cut, "inBlendOutTime", CANCEL_BLEND_OUT);
         wire(model, recovering, "trueExec", cut, "trigger");
         // both ways lead to the same statement: a request to move is made either way, and the cut is
         // only about what was playing while it was made
@@ -414,7 +414,7 @@ public final class SwordInputExample {
         // ⚠️ Before any block that calls one — see declareRpcs
         Map<String, NodeModel> rpcs = declareRpcs(model, montages);
 
-        NodeModel anyPlaying = InputExample.montageNode(model, EsMontageNodes.MontageIsPlaying.class, "", -320, 1000);
+        NodeModel anyPlaying = InputExample.montageFunction(model, "montageIsPlaying", "", -320, 1000);
         NodeModel armed = animVar(model, -320, 1080);
         LightState light = lightState(model, montages, -320, 1160);
 
@@ -486,7 +486,7 @@ public final class SwordInputExample {
         // target the chain was aimed at stays, so the later stages lunge onto the same thing
         float cy = y + 780;
         NodeModel chainable = addNode(model, AndNode.class, new Vector2f(0, cy + 80));
-        wire(model, light.playing(), "playing", chainable, "in1");
+        wire(model, light.playing(), MemberNodes.RESULT, chainable, "in1");
         wire(model, comboWindowOpen(model, -320, cy + 80), MemberNodes.RESULT, chainable, "in2");
         NodeModel notLast = addNode(model, LessThanNode.class, new Vector2f(0, cy + 180));
         wire(model, light.stage(), "out", notLast, "a");
@@ -602,9 +602,8 @@ public final class SwordInputExample {
         key(model, askJump, null);
         wire(model, nextName, "out", askJump, EventParams.portId(1));
         setInputConstant(askJump, EventParams.portId(2), true);
-        NodeModel jump = InputExample.montageNode(model, EsMontageNodes.MontageJumpToSection.class,
-                montages.light(), x + 780, y);
-        wire(model, nextName, "out", jump, "section");
+        NodeModel jump = InputExample.montageFunction(model, "montageJumpToSection", montages.light(), x + 780, y);
+        wire(model, nextName, "out", jump, "sectionName");
         // the jump leaves the stage's tag window, so the tag is let go of by the notify runtime
         wire(model, askJump, "next", jump, "trigger");
     }
@@ -666,17 +665,17 @@ public final class SwordInputExample {
         // draw all cut in there. A set with no finisher had no queue path at all, so its heavy key was
         // inert for the whole window. Found in review, not in play, because "nothing happened" is what a
         // recovery looks like anyway.
-        NodeModel heavyRecovering = InputExample.montageNode(model,
-                EsMontageNodes.MontageIsPlaying.class, montages.heavy(), 0, y + 320);
+        NodeModel heavyRecovering = InputExample.montageFunction(model, "montageIsPlaying", montages.heavy(), 0,
+                y + 320);
         NodeModel notCancelable = addNode(model, NotNode.class, new Vector2f(160, y + 240));
         wire(model, cancelable(model, 0, y + 240), MemberNodes.RESULT, notCancelable, "in");
         NodeModel blocked = addNode(model, AndNode.class, new Vector2f(480, y + 220));
-        wire(model, anyPlaying, "playing", blocked, "in1");
+        wire(model, anyPlaying, MemberNodes.RESULT, blocked, "in1");
         if (montages.finisher()) {
             // the queue path exists, so the press is kept for it — but only while it is REACHABLE,
             // which is the heavy playing and its combo window still open
             NodeModel queueable = addNode(model, AndNode.class, new Vector2f(160, y + 360));
-            wire(model, heavyRecovering, "playing", queueable, "in1");
+            wire(model, heavyRecovering, MemberNodes.RESULT, queueable, "in1");
             wire(model, comboWindowOpen(model, 0, y + 400), MemberNodes.RESULT, queueable, "in2");
             NodeModel mineOrLocked = addNode(model, OrNode.class, new Vector2f(320, y + 280));
             wire(model, notCancelable, "out", mineOrLocked, "in1");
@@ -702,7 +701,7 @@ public final class SwordInputExample {
         // the finisher: out of the first light stage, inside its window
         float cy = y + 640;
         NodeModel chainable = addNode(model, AndNode.class, new Vector2f(0, cy + 80));
-        wire(model, light.playing(), "playing", chainable, "in1");
+        wire(model, light.playing(), MemberNodes.RESULT, chainable, "in1");
         wire(model, comboWindowOpen(model, -320, cy + 80), MemberNodes.RESULT, chainable, "in2");
         NodeModel firstStage = addNode(model, LessThanNode.class, new Vector2f(0, cy + 180));
         wire(model, light.stage(), "out", firstStage, "a");
@@ -710,7 +709,7 @@ public final class SwordInputExample {
         // and far enough into it: the finisher's first frame matches the first stage later than
         // the next light stage's does, so the shared window is not enough on its own
         NodeModel farEnough = addNode(model, GreaterEqualNode.class, new Vector2f(0, cy + 280));
-        wire(model, light.position(), "position", farEnough, "a");
+        wire(model, light.position(), MemberNodes.RESULT, farEnough, "a");
         setInputConstant(farEnough, "b", montages.finisherWindow());
         NodeModel inFirst = addNode(model, AndNode.class, new Vector2f(240, cy + 180));
         wire(model, firstStage, "out", inFirst, "in1");
@@ -735,16 +734,15 @@ public final class SwordInputExample {
         // matched the two poses. Queueing also cancels the automatic blend-out — the montage re-reads
         // the link every sub-step — so the heavy that would have ended simply carries on.
         float qy = cy + 500;
-        NodeModel heavyPlaying = InputExample.montageNode(model, EsMontageNodes.MontageIsPlaying.class,
+        NodeModel heavyPlaying = InputExample.montageFunction(model, "montageIsPlaying",
                 montages.heavy(), -320, qy + 80);
         NodeModel canQueue = addNode(model, AndNode.class, new Vector2f(0, qy + 80));
-        wire(model, heavyPlaying, "playing", canQueue, "in1");
+        wire(model, heavyPlaying, MemberNodes.RESULT, canQueue, "in1");
         wire(model, comboWindowOpen(model, -320, qy + 200), MemberNodes.RESULT, canQueue, "in2");
         NodeModel queue = branch(model, finish, "falseExec", canQueue, "out", 560, qy);
-        NodeModel link = InputExample.montageNode(model, EsMontageNodes.MontageSetNextSection.class,
-                montages.heavy(), 820, qy);
-        setInputConstant(link, "from", HEAVY_SECTION);
-        setInputConstant(link, "to", FINISHER_SECTION);
+        NodeModel link = InputExample.montageFunction(model, "montageSetNextSection", montages.heavy(), 820, qy);
+        setInputConstant(link, "sectionNameToChange", HEAVY_SECTION);
+        setInputConstant(link, "nextSection", FINISHER_SECTION);
         wire(model, queue, "trueExec", link, "trigger");
         // ⚠️ The heavy's window stays open after the link is queued — the heavy is still playing it —
         // so a second press inside it queues the same link again, which Set Next Section makes a
@@ -808,8 +806,8 @@ public final class SwordInputExample {
         NodeModel which = addNode(model, BranchNode.class, new Vector2f(500, y));
         wire(model, lightRequest, "next", which, "in");
         wire(model, lightRequest, EventParams.portId(2), which, "cond");
-        NodeModel jump = InputExample.montageNode(model, EsMontageNodes.MontageJumpToSection.class, montages.light(), 760, y);
-        wire(model, lightRequest, EventParams.portId(1), jump, "section");
+        NodeModel jump = InputExample.montageFunction(model, "montageJumpToSection", montages.light(), 760, y);
+        wire(model, lightRequest, EventParams.portId(1), jump, "sectionName");
         wire(model, which, "trueExec", jump, "trigger");
         // ⚠️ Aimed here too, by the server's own search: the client's target was its prediction, and
         // the one the component replicates back — to every client, the predicting one included — is
@@ -834,10 +832,10 @@ public final class SwordInputExample {
                 // this entry declares the section alone.
                 y += 300;
                 NodeModel nextRequest = place(entries.get(RPC_HEAVY_NEXT), 0, y);
-                NodeModel serveLink = InputExample.montageNode(model,
-                        EsMontageNodes.MontageSetNextSection.class, montages.heavy(), 620, y);
-                setInputConstant(serveLink, "from", HEAVY_SECTION);
-                wire(model, nextRequest, EventParams.portId(0), serveLink, "to");
+                NodeModel serveLink = InputExample.montageFunction(model, "montageSetNextSection",
+                        montages.heavy(), 620, y);
+                setInputConstant(serveLink, "sectionNameToChange", HEAVY_SECTION);
+                wire(model, nextRequest, EventParams.portId(0), serveLink, "nextSection");
                 wire(model, nextRequest, "next", serveLink, "trigger");
             }
         }
@@ -1019,7 +1017,7 @@ public final class SwordInputExample {
         NodeModel free = addNode(model, NotNode.class, new Vector2f(x + 160, y + 200));
         wire(model, cancelable, MemberNodes.RESULT, free, "in");
         NodeModel blocked = addNode(model, AndNode.class, new Vector2f(x + 160, y + 100));
-        wire(model, anyPlaying, "playing", blocked, "in1");
+        wire(model, anyPlaying, MemberNodes.RESULT, blocked, "in1");
         wire(model, free, "out", blocked, "in2");
         return blocked;
     }
@@ -1045,10 +1043,12 @@ public final class SwordInputExample {
 
     /** Is the light chain playing, and which stage — {@code Parse Number} of the section's name. */
     private static LightState lightState(CustomGraphModelImpl model, Montages montages, float x, float y) {
-        NodeModel playing = InputExample.montageNode(model, EsMontageNodes.MontageIsPlaying.class, montages.light(), x, y);
-        NodeModel position = InputExample.montageNode(model, EsMontageNodes.GetMontagePosition.class, montages.light(), x, y + 80);
+        NodeModel playing = InputExample.montageFunction(model, "montageIsPlaying", montages.light(), x, y);
+        NodeModel position = InputExample.montageFunction(model, "montageGetPosition", montages.light(), x, y + 80);
+        NodeModel section = InputExample.montageFunction(model, "montageGetCurrentSection", montages.light(), x,
+                y + 160);
         NodeModel stage = addNode(model, ParseNumberNode.class, new Vector2f(x + 240, y + 80));
-        wire(model, position, "section", stage, "in");
+        wire(model, section, MemberNodes.RESULT, stage, "in");
         return new LightState(playing, position, stage);
     }
 
@@ -1172,7 +1172,7 @@ public final class SwordInputExample {
         setInputConstant(pressed, "b", 0f);
         NodeModel chainable = addNode(model, AndNode.class, new Vector2f(800, y + 320));
         wire(model, pressed, "out", chainable, "in1");
-        wire(model, light.playing(), "playing", chainable, "in2");
+        wire(model, light.playing(), MemberNodes.RESULT, chainable, "in2");
         NodeModel notLast = addNode(model, LessThanNode.class, new Vector2f(800, y + 440));
         wire(model, light.stage(), "out", notLast, "a");
         setInputConstant(notLast, "b", (float) montages.lightStages());

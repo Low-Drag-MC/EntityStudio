@@ -907,9 +907,9 @@ public final class ScriptContextGameTest {
             if (!(node instanceof ICustomNodeModel custom && node instanceof NodeModel model)) {
                 continue;
             }
-            boolean montageNode = custom.getNode() instanceof com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.PlayMontage
-                    || custom.getNode() instanceof com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.StopMontage
-                    || custom.getNode() instanceof com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.MontageIsPlaying;
+            // Play Montage alone: the save's Stop Montage and Montage Is Playing are script functions now, which an old
+            // save's nodes of those kinds do not load as — no redirects before the first release (doc 47 §7)
+            boolean montageNode = custom.getNode() instanceof com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.PlayMontage;
             if (!montageNode) {
                 continue;
             }
@@ -928,7 +928,7 @@ public final class ScriptContextGameTest {
             }
             pins++;
         }
-        assertTrue(helper, "the old save holds the example's nine montage pins, found " + pins, pins >= 9);
+        assertTrue(helper, "the old save holds the example's four Play Montage pins, found " + pins, pins >= 4);
         helper.succeed();
     }
 

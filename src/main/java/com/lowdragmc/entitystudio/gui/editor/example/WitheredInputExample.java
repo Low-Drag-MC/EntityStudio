@@ -449,17 +449,15 @@ public final class WitheredInputExample {
         // the body standing back up, and without this the standing up has to finish and then fade
         // before a held direction does anything. The montage says which part of itself it is willing
         // to be cut out of (WitheredExample.writeDodgeMontage); this says what does the cutting.
-        NodeModel cancelable = addNode(model, EsMontageNodes.MontageInWindow.class,
-                new Vector2f(320, 260));
-        setInputConstant(cancelable, "window", CharacterExample.CANCEL_WINDOW);
+        NodeModel cancelable = windowOpen(model, 320, 260);
         NodeModel recovering = addNode(model, BranchNode.class, new Vector2f(560, 0));
         wire(model, move, "triggered", recovering, "in");
-        wire(model, cancelable, "open", recovering, "cond");
-        NodeModel cut = InputExample.montageNode(model, EsMontageNodes.StopMontage.class, "", 560, 120);
+        wire(model, cancelable, MemberNodes.RESULT, recovering, "cond");
+        NodeModel cut = InputExample.montageFunction(model, "montageStop", "", 560, 120);
         // ⚠️ An explicit SHORT blend-out, not the montage's own (−1). Fading over the dodge's
         // authored 0.15 s keeps playing the dodge — pose and root motion — for three more ticks
         // after the player asked to walk out of it, which is the same pause wearing a different hat.
-        setInputConstant(cut, "blendOut", CANCEL_BLEND_OUT);
+        setInputConstant(cut, "inBlendOutTime", CANCEL_BLEND_OUT);
         wire(model, recovering, "trueExec", cut, "trigger");
         // both ways reach the same statement: the request to move is made either way, and the cut is
         // only about what happened to be playing while it was made
@@ -534,13 +532,13 @@ public final class WitheredInputExample {
 
             NodeModel ended = addEvent(model, MontageEvents.ENDED, new Vector2f(0, row + 200));
             setFilter(ended, "filter", montage);
-            NodeModel heavyPlaying = InputExample.montageNode(model, EsMontageNodes.MontageIsPlaying.class,
-                    heavyMontage, 0, row + 360);
-            NodeModel skillsPlaying = InputExample.montageNode(model, EsMontageNodes.MontageIsPlaying.class,
-                    skillsMontage, 0, row + 460);
+            NodeModel heavyPlaying = InputExample.montageFunction(model, "montageIsPlaying", heavyMontage, 0,
+                    row + 360);
+            NodeModel skillsPlaying = InputExample.montageFunction(model, "montageIsPlaying", skillsMontage, 0,
+                    row + 460);
             NodeModel either = addNode(model, OrNode.class, new Vector2f(300, row + 400));
-            wire(model, heavyPlaying, "playing", either, "in1");
-            wire(model, skillsPlaying, "playing", either, "in2");
+            wire(model, heavyPlaying, MemberNodes.RESULT, either, "in1");
+            wire(model, skillsPlaying, MemberNodes.RESULT, either, "in2");
             NodeModel stillFlying = branch(model, ended, "next", either, "out", 560, row + 200);
             NodeModel land = addNode(model, EsMovementNodes.QueueNextMode.class, new Vector2f(820, row + 200));
             setInputConstant(land, "mode", MovementModes.FALLING);
@@ -630,17 +628,15 @@ public final class WitheredInputExample {
      *
      * <p>Built once and shared, because the key handler and the window's own Begin both ask.
      */
-    private record Chain(NodeModel playing, NodeModel position, NodeModel stage) {
+    private record Chain(NodeModel playing, NodeModel section, NodeModel stage) {
     }
 
     private static Chain chain(CustomGraphModelImpl model, String montage, float x, float y) {
-        NodeModel playing = InputExample.montageNode(model, EsMontageNodes.MontageIsPlaying.class,
-                montage, x, y);
-        NodeModel position = InputExample.montageNode(model, EsMontageNodes.GetMontagePosition.class,
-                montage, x, y + 120);
+        NodeModel playing = InputExample.montageFunction(model, "montageIsPlaying", montage, x, y);
+        NodeModel section = InputExample.montageFunction(model, "montageGetCurrentSection", montage, x, y + 120);
         NodeModel stage = addNode(model, ParseNumberNode.class, new Vector2f(x + 240, y + 120));
-        wire(model, position, "section", stage, "in");
-        return new Chain(playing, position, stage);
+        wire(model, section, MemberNodes.RESULT, stage, "in");
+        return new Chain(playing, section, stage);
     }
 
     /** {@code the chain is playing AND its window is open AND this is not the last stage}. */
@@ -649,7 +645,7 @@ public final class WitheredInputExample {
                                         float x, float y) {
         var inWindow = model.createVariableNode(window, new Vector2f(x - 300, y + 240), null, null);
         NodeModel chainable = addNode(model, AndNode.class, new Vector2f(x, y));
-        wire(model, chain.playing(), "playing", chainable, "in1");
+        wire(model, chain.playing(), MemberNodes.RESULT, chainable, "in1");
         model.createWire(port(chainable, "in2", true), inWindow.getOutputPort());
         NodeModel notLast = addNode(model, LessThanNode.class, new Vector2f(x, y + 120));
         wire(model, chain.stage(), "out", notLast, "a");
@@ -694,12 +690,11 @@ public final class WitheredInputExample {
         NodeModel nextName = addNode(model, ToStringNode.class, new Vector2f(x - 220, y + 320));
         wire(model, whole, "out", nextName, "in");
 
-        NodeModel link = InputExample.montageNode(model, EsMontageNodes.MontageSetNextSection.class,
-                montage, x, y);
+        NodeModel link = InputExample.montageFunction(model, "montageSetNextSection", montage, x, y);
         // ⚠️ The section the playhead is actually in, read back rather than remembered: the link is
         // stored against that section, and one set against the wrong section does nothing at all.
-        wire(model, chain.position(), "section", link, "from");
-        wire(model, nextName, "out", link, "to");
+        wire(model, chain.section(), MemberNodes.RESULT, link, "sectionNameToChange");
+        wire(model, nextName, "out", link, "nextSection");
         wire(model, from, port, link, "trigger");
         NodeModel closed = setWindow(model, link, "next", false, x + 280, y);
         NodeModel ask = callServer(model, closed, "next", RPC_LIGHT, x + 780, y);
@@ -708,7 +703,7 @@ public final class WitheredInputExample {
         wire(model, nextName, "out", ask, EventParams.portId(1));
         setInputConstant(ask, EventParams.portId(2), true);
         // the same "from" this copy just linked against, so the server links the identical pair
-        wire(model, chain.position(), "section", ask, EventParams.portId(3));
+        wire(model, chain.section(), MemberNodes.RESULT, ask, EventParams.portId(3));
     }
 
     /**
@@ -773,12 +768,11 @@ public final class WitheredInputExample {
         NodeModel which = addNode(model, BranchNode.class, new Vector2f(500, ly));
         wire(model, lightRpc, "next", which, "in");
         wire(model, lightRpc, EventParams.portId(2), which, "cond");
-        NodeModel link = InputExample.montageNode(model, EsMontageNodes.MontageSetNextSection.class,
-                lightMontage, 760, ly);
+        NodeModel link = InputExample.montageFunction(model, "montageSetNextSection", lightMontage, 760, ly);
         // ⚠️⚠️ BOTH names come from the client — see FROM. Filling this one in from the server's own
         // playhead assumed the two copies were in the same stage, which mashing breaks.
-        wire(model, lightRpc, EventParams.portId(3), link, "from");
-        wire(model, lightRpc, EventParams.portId(1), link, "to");
+        wire(model, lightRpc, EventParams.portId(3), link, "sectionNameToChange");
+        wire(model, lightRpc, EventParams.portId(1), link, "nextSection");
         wire(model, which, "trueExec", link, "trigger");
         NodeModel play = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class,
                 lightMontage, 760, ly + 220);
@@ -840,14 +834,14 @@ public final class WitheredInputExample {
         // another heavy behind a boundary that is never coming. A montage that ends <b>naturally</b>
         // does clear it ("ran off the end with nowhere to go"), which is why a press during the
         // chain's own fade correctly plays on the spot instead.
-        NodeModel chaining = InputExample.montageNode(model, EsMontageNodes.MontageIsPlaying.class,
-                wiring.lightMontage(), 0, y + 460);
-        NodeModel heavyGoing = InputExample.montageNode(model, EsMontageNodes.MontageIsPlaying.class,
-                wiring.heavyMontage(), 0, y + 560);
+        NodeModel chaining = InputExample.montageFunction(model, "montageIsPlaying", wiring.lightMontage(), 0,
+                y + 460);
+        NodeModel heavyGoing = InputExample.montageFunction(model, "montageIsPlaying", wiring.heavyMontage(), 0,
+                y + 560);
         NodeModel notHeavy = addNode(model, NotNode.class, new Vector2f(220, y + 560));
-        wire(model, heavyGoing, "playing", notHeavy, "in");
+        wire(model, heavyGoing, MemberNodes.RESULT, notHeavy, "in");
         NodeModel finishable = addNode(model, AndNode.class, new Vector2f(400, y + 500));
-        wire(model, chaining, "playing", finishable, "in1");
+        wire(model, chaining, MemberNodes.RESULT, finishable, "in1");
         wire(model, notHeavy, "out", finishable, "in2");
 
         NodeModel notFinishable = addNode(model, NotNode.class, new Vector2f(560, y + 500));
@@ -858,7 +852,7 @@ public final class WitheredInputExample {
         NodeModel busy = branch(model, pressed, "started", blocked, "out", 700, y);
 
         // which heavy: the light stage that is PLAYING, as the section's name — and 0 when none is
-        NodeModel reached = select(model, TypeHandles.FLOAT, chaining, "playing", 740, y + 700);
+        NodeModel reached = select(model, TypeHandles.FLOAT, chaining, MemberNodes.RESULT, 740, y + 700);
         wire(model, chain.stage(), "out", reached, "ifTrue");
         setInputConstant(reached, "ifFalse", 0f);
         NodeModel whole = addNode(model, ToIntNode.class, new Vector2f(920, y + 700));
@@ -1092,16 +1086,22 @@ public final class WitheredInputExample {
      * decide, and the answer here is "whatever the player pressed".
      */
     private static NodeModel blockedGate(CustomGraphModelImpl model, float x, float y) {
-        NodeModel cancelable = addNode(model, EsMontageNodes.MontageInWindow.class, new Vector2f(x, y + 200));
-        setInputConstant(cancelable, "window", CharacterExample.CANCEL_WINDOW);
+        NodeModel cancelable = windowOpen(model, x, y + 200);
         NodeModel free = addNode(model, NotNode.class, new Vector2f(x + 160, y + 200));
-        wire(model, cancelable, "open", free, "in");
-        NodeModel anyPlaying = InputExample.montageNode(model, EsMontageNodes.MontageIsPlaying.class,
-                "", x, y + 100);
+        wire(model, cancelable, MemberNodes.RESULT, free, "in");
+        NodeModel anyPlaying = InputExample.montageFunction(model, "montageIsPlaying", "", x, y + 100);
         NodeModel blocked = addNode(model, AndNode.class, new Vector2f(x + 320, y + 100));
-        wire(model, anyPlaying, "playing", blocked, "in1");
+        wire(model, anyPlaying, MemberNodes.RESULT, blocked, "in1");
         wire(model, free, "out", blocked, "in2");
         return blocked;
+    }
+
+    /** {@code Is Montage Window Open(CancelWindow)} on the script's own blueprint. */
+    private static NodeModel windowOpen(CustomGraphModelImpl model, float x, float y) {
+        NodeModel node = addFunction(model, com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.class,
+                "isMontageWindowOpen", new Vector2f(x, y));
+        setInputConstant(node, "window", CharacterExample.CANCEL_WINDOW);
+        return node;
     }
 
     private static NodeModel branch(CustomGraphModelImpl model, NodeModel from, String port,

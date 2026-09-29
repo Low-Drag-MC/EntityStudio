@@ -27,6 +27,7 @@ import com.lowdragmc.entitystudio.runtime.input.triggers.PressedTrigger;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EventParams;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
@@ -308,10 +309,10 @@ public final class InputExample {
     private static void attackGraph(CustomGraphModelImpl model, String attack, String montage) {
         // 1. the press: unless something is already playing, predict locally and ask the server
         NodeModel pressed = event(model, attack, 1100);
-        NodeModel busyHere = montageNode(model, EsMontageNodes.MontageIsPlaying.class, "", 160, 1260);
+        NodeModel busyHere = montageFunction(model, "montageIsPlaying", "", 160, 1260);
         NodeModel gateHere = GraphAuthoring.addNode(model, BranchNode.class, new Vector2f(320, 1100));
         GraphAuthoring.wire(model, pressed, "started", gateHere, "in");
-        GraphAuthoring.wire(model, busyHere, "playing", gateHere, "cond");
+        GraphAuthoring.wire(model, busyHere, MemberNodes.RESULT, gateHere, "cond");
         NodeModel predict = montageNode(model, EsMontageNodes.PlayMontage.class, montage, 560, 1100);
         GraphAuthoring.wire(model, gateHere, "falseExec", predict, "trigger");
         // 2. the server: serves it under the client's key — the client owns the decision, see the javadoc.
@@ -358,7 +359,7 @@ public final class InputExample {
     private static void dodgeGraph(CustomGraphModelImpl model, String dodge, String montage, float[] starts) {
         float y = 2600;
         NodeModel pressed = event(model, dodge, y);
-        NodeModel busyHere = montageNode(model, EsMontageNodes.MontageIsPlaying.class, "", 160, y + 160);
+        NodeModel busyHere = montageFunction(model, "montageIsPlaying", "", 160, y + 160);
         NodeModel gateHere = GraphAuthoring.addNode(model, BranchNode.class, new Vector2f(320, y));
         // ⚠️ Triggered, not Started. Started means "this action began being evaluated", and for a
         // chorded action that is the moment the chord is met: the player starts walking, the Dodge
@@ -366,7 +367,7 @@ public final class InputExample {
         // on W and did nothing on the tap, whose transition is Ongoing → Triggered. The attack above
         // can listen to Started because it has no chord: its None → Triggered raises both.
         GraphAuthoring.wire(model, pressed, "triggered", gateHere, "in");
-        GraphAuthoring.wire(model, busyHere, "playing", gateHere, "cond");
+        GraphAuthoring.wire(model, busyHere, MemberNodes.RESULT, gateHere, "cond");
         NodeModel predict = montageNode(model, EsMontageNodes.PlayMontage.class, montage, 560, y);
         GraphAuthoring.setInputConstant(predict, "startAt", starts[0]);
         GraphAuthoring.wire(model, gateHere, "falseExec", predict, "trigger");
@@ -401,6 +402,18 @@ public final class InputExample {
                                          Class<? extends com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node> type,
                                          String montage, float x, float y) {
         NodeModel node = GraphAuthoring.addNode(model, type, new Vector2f(x, y));
+        GraphAuthoring.setInputConstant(node, EsMontageNodes.MONTAGE_PIN, montage);
+        return node;
+    }
+
+    /**
+     * One of the animation blueprint's {@code Montage_*} functions — {@code montageIsPlaying}, {@code montageStop} —
+     * with its montage pin set; the target unwired, which is the script's own blueprint.
+     */
+    static NodeModel montageFunction(CustomGraphModelImpl model, String function, String montage, float x, float y) {
+        NodeModel node = GraphAuthoring.addFunction(model,
+                com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.class, function,
+                new Vector2f(x, y));
         GraphAuthoring.setInputConstant(node, EsMontageNodes.MONTAGE_PIN, montage);
         return node;
     }

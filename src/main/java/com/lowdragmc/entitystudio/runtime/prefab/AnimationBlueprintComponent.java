@@ -15,6 +15,9 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.montage.MontagePose;
 import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontageListener;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
@@ -1187,6 +1190,209 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     /** The montages playing on this component; play, stop and steer them through it. */
     public MontagePlayer montages() {
         return montages;
+    }
+
+    // ---- steering montages, from a script (doc 47): Unreal's UAnimInstance Montage_* functions ----
+    //
+    // A montage pin left empty means every montage, as Unreal's null does; one naming a montage the library cannot
+    // resolve is NOT "every montage" — that is how a Stop Montage whose asset was renamed would stop everything the body
+    // plays — and the call is dropped and said once.
+
+    /**
+     * Blends a montage out — Unreal's {@code Montage_Stop}: the playing instance of the montage named, or every playing
+     * one with none named.
+     *
+     * @param inBlendOutTime how long the blend-out takes, in seconds; below zero, the montage's own
+     * @param montage        which
+     */
+    @ScriptCallable(category = "es_montage")
+    public void montageStop(@ScriptPin(defaultValue = "-1") float inBlendOutTime,
+                            @ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montage) {
+        Selection which = select(montage, "Montage Stop");
+        if (which.valid()) {
+            montages.stop(inBlendOutTime, which.montage());
+        }
+    }
+
+    /**
+     * Jumps a playing montage to a section — Unreal's {@code Montage_JumpToSection}: to its start, or its end when
+     * playing backwards. The copy steering the body jumps ahead of the server it is about to ask, as it plays ahead of
+     * it: the jump is a prediction, and the server's older records do not pull it back.
+     *
+     * @param sectionName the section
+     * @param montage     which; empty for the one playing
+     */
+    @ScriptCallable(category = "es_montage")
+    public void montageJumpToSection(ScriptContext context, String sectionName,
+                                     @ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montage) {
+        Selection which = select(montage, "Montage Jump To Section");
+        if (which.valid() && sectionName != null && !sectionName.isEmpty()) {
+            montages.jumpToSection(sectionName, which.montage(), context.isClient() && context.isLocallyControlled());
+        }
+    }
+
+    /**
+     * Relinks which section plays after another — Unreal's {@code Montage_SetNextSection}: a combo's next swing queued
+     * while this one plays. An empty next section unlinks; one that names no section of the montage is refused, as
+     * Unreal checks both ends.
+     *
+     * @param sectionNameToChange the section whose next one changes
+     * @param nextSection         what plays after it
+     * @param montage             which; empty for the one playing
+     */
+    @ScriptCallable(category = "es_montage")
+    public void montageSetNextSection(String sectionNameToChange, String nextSection,
+                                      @ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montage) {
+        Selection which = select(montage, "Montage Set Next Section");
+        if (!which.valid() || sectionNameToChange == null || sectionNameToChange.isEmpty()
+                || !namesASection(which.montage(), sectionNameToChange)) {
+            return;
+        }
+        String to = nextSection == null ? "" : nextSection;
+        if (to.isEmpty() || namesASection(which.montage(), to)) {
+            montages.setNextSection(sectionNameToChange, to, which.montage());
+        }
+    }
+
+    /**
+     * Whether a montage is playing and not blending out — Unreal's {@code Montage_IsPlaying}; with none named, whether
+     * any is.
+     *
+     * @param montage which
+     */
+    @ScriptCallable(category = "es_montage", pure = true)
+    public boolean montageIsPlaying(@ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montage) {
+        Selection which = select(montage, "Montage Is Playing");
+        return which.valid() && montages.isPlaying(which.montage());
+    }
+
+    /**
+     * Whether a montage is on at all, blending out included — Unreal's {@code Montage_IsActive}.
+     *
+     * @param montage which; empty for any
+     */
+    @ScriptCallable(category = "es_montage", pure = true)
+    public boolean montageIsActive(@ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montage) {
+        Selection which = select(montage, "Montage Is Active");
+        return which.valid() && montages.isActive(which.montage());
+    }
+
+    /**
+     * Changes the speed of a montage already playing — Unreal's {@code Montage_SetPlayRate}; with none named, of every
+     * active one. Replicated as state, not as a call: a server's change reaches the clients on the next update, and an
+     * owning client that changes it alone is pulled back to the server's rate.
+     *
+     * @param montage     which
+     * @param newPlayRate 1 is normal speed; below zero plays backwards
+     */
+    @ScriptCallable(category = "es_montage")
+    public void montageSetPlayRate(@ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montage,
+                                   @ScriptPin(defaultValue = "1") float newPlayRate) {
+        Selection which = select(montage, "Montage Set Play Rate");
+        if (which.valid()) {
+            montages.setPlayRate(newPlayRate, which.montage());
+        }
+    }
+
+    /**
+     * The speed a montage is playing at, 0 when it is not playing — Unreal's {@code Montage_GetPlayRate}, and what
+     * tells "stopped" from "frozen at rate 0".
+     *
+     * @param montage which; empty for the one playing
+     */
+    @ScriptCallable(category = "es_montage", pure = true)
+    public float montageGetPlayRate(@ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montage) {
+        Selection which = select(montage, "Montage Get Play Rate");
+        return which.valid() ? montages.playRate(which.montage()) : 0f;
+    }
+
+    /**
+     * Where a playing montage is, in seconds, 0 when it is not playing — Unreal's {@code Montage_GetPosition}.
+     *
+     * @param montage which; empty for the one playing
+     */
+    @ScriptCallable(category = "es_montage", pure = true)
+    public float montageGetPosition(@ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montage) {
+        Selection which = select(montage, "Montage Get Position");
+        return which.valid() ? montages.position(which.montage()) : 0f;
+    }
+
+    /**
+     * Moves a playing montage to a point, in seconds — Unreal's {@code Montage_SetPosition}.
+     *
+     * @param montage     which; empty for the one playing
+     * @param newPosition where
+     */
+    @ScriptCallable(category = "es_montage")
+    public void montageSetPosition(@ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montage,
+                                   float newPosition) {
+        Selection which = select(montage, "Montage Set Position");
+        if (which.valid()) {
+            montages.setPosition(newPosition, which.montage());
+        }
+    }
+
+    /**
+     * The section a playing montage is in, empty when it is not playing — Unreal's {@code Montage_GetCurrentSection}.
+     *
+     * @param montage which; empty for the one playing
+     */
+    @ScriptCallable(category = "es_montage", pure = true)
+    public String montageGetCurrentSection(@ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montage) {
+        Selection which = select(montage, "Montage Get Current Section");
+        return which.valid() ? montages.currentSection(which.montage()) : "";
+    }
+
+    /** Whether any montage is playing — Unreal's {@code IsAnyMontagePlaying}. */
+    @ScriptCallable(category = "es_montage", pure = true)
+    public boolean isAnyMontagePlaying() {
+        return montages.isPlaying(null);
+    }
+
+    /**
+     * Whether a named montage window is open right now — the question beside On Montage Notify Begin's event, and what
+     * interrupting a montage part-way is made of: the author marks the stretch that may be cut short — a heavy swing's
+     * recovery, a roll's tail — and a key pressed there asks this before the next action starts.
+     *
+     * <p>⚠️ Unreal has no such window and neither does GAS, where an ability holds a blocking tag until it may be
+     * cancelled; the window is ours, and asked of every montage on the body rather than of one play. Closed by the
+     * montage itself on every path it leaves the window by — its end, a jump, a stop, an interruption.
+     *
+     * @param window the notify's name, as On Montage Notify Begin's filter spells it
+     */
+    @ScriptCallable(category = "es_montage", pure = true, keywords = "montage in window")
+    public boolean isMontageWindowOpen(String window) {
+        return window != null && !window.isEmpty() && montages.isWindowOpen(window);
+    }
+
+    /** What a montage pin names: every montage when empty, else the one the library resolves — or nothing valid. */
+    private record Selection(@Nullable Montage montage, boolean valid) {
+        static final Selection ALL = new Selection(null, true);
+        static final Selection NONE = new Selection(null, false);
+    }
+
+    private Selection select(@Nullable String ref, String what) {
+        if (ref == null || ref.isEmpty()) {
+            return Selection.ALL;
+        }
+        PrefabInstance tree = owner == null ? null : owner.tree();
+        Montage montage = tree == null ? null : tree.assets().get(ESAssetKinds.MONTAGE, ref);
+        if (montage == null) {
+            com.lowdragmc.entitystudio.runtime.rpc.ESRpc.warnOnce("montage-ref:" + what + ":" + ref,
+                    "{} names a montage the library cannot resolve: '{}' — the call was dropped", what, ref);
+            return Selection.NONE;
+        }
+        return new Selection(montage, true);
+    }
+
+    /** Whether {@code section} is a section of the montage being steered, or of the one playing when none is named. */
+    private boolean namesASection(@Nullable Montage montage, String section) {
+        Montage subject = montage;
+        if (subject == null) {
+            List<com.lowdragmc.entitystudio.core.montage.MontageInstance> playing = montages.instances();
+            subject = playing.isEmpty() ? null : playing.get(0).montage();
+        }
+        return subject != null && subject.isValidSectionName(section);
     }
 
     @Nullable

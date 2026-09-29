@@ -91,25 +91,31 @@ public final class MontageScriptGameTest {
 
         // Tick -> playing = Montage Is Playing, position = Get Montage Position
         NodeModel tick = addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 1500));
-        NodeModel isPlaying = addNode(model, EsMontageNodes.MontageIsPlaying.class, new Vector2f(200, 1650));
-        NodeModel setPlaying = setFrom(model, "playing", isPlaying, "playing", 300, 1500);
+        NodeModel isPlaying = addFunction(model, AnimationBlueprintComponent.class, "montageIsPlaying",
+                new Vector2f(200, 1650));
+        NodeModel setPlaying = setFrom(model, "playing", isPlaying, MemberNodes.RESULT, 300, 1500);
         wire(model, tick, "next", setPlaying, "trigger");
-        NodeModel position = addNode(model, EsMontageNodes.GetMontagePosition.class, new Vector2f(400, 1650));
-        NodeModel setPosition = setFrom(model, "position", position, "position", 600, 1500);
+        NodeModel position = addFunction(model, AnimationBlueprintComponent.class, "montageGetPosition",
+                new Vector2f(400, 1650));
+        NodeModel setPosition = setFrom(model, "position", position, MemberNodes.RESULT, 600, 1500);
         wire(model, setPlaying, "next", setPosition, "trigger");
-        NodeModel setCurrent = setFrom(model, "current", position, "section", 800, 1500);
+        NodeModel currentSection = addFunction(model, AnimationBlueprintComponent.class, "montageGetCurrentSection",
+                new Vector2f(600, 1650));
+        NodeModel setCurrent = setFrom(model, "current", currentSection, MemberNodes.RESULT, 800, 1500);
         wire(model, setPosition, "next", setCurrent, "trigger");
 
         // ⚠️ The pull beside the Begin/End entries above: "am I inside that window right now", which is
         // what an interruptible recovery is read with. Both a name that exists and one that does not,
         // because a node that answered yes to everything would satisfy the first on its own.
-        NodeModel inWindow = addNode(model, EsMontageNodes.MontageInWindow.class, new Vector2f(1000, 1650));
+        NodeModel inWindow = addFunction(model, AnimationBlueprintComponent.class, "isMontageWindowOpen",
+                new Vector2f(1000, 1650));
         setInputConstant(inWindow, "window", "DamageWindow");
-        NodeModel setInWindow = setFrom(model, "inWindow", inWindow, "open", 1000, 1500);
+        NodeModel setInWindow = setFrom(model, "inWindow", inWindow, MemberNodes.RESULT, 1000, 1500);
         wire(model, setCurrent, "next", setInWindow, "trigger");
-        NodeModel inNothing = addNode(model, EsMontageNodes.MontageInWindow.class, new Vector2f(1200, 1650));
+        NodeModel inNothing = addFunction(model, AnimationBlueprintComponent.class, "isMontageWindowOpen",
+                new Vector2f(1200, 1650));
         setInputConstant(inNothing, "window", "NotAWindow");
-        NodeModel setNothing = setFrom(model, "inNothing", inNothing, "open", 1200, 1500);
+        NodeModel setNothing = setFrom(model, "inNothing", inNothing, MemberNodes.RESULT, 1200, 1500);
         wire(model, setInWindow, "next", setNothing, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -732,12 +738,14 @@ public final class MontageScriptGameTest {
         wire(model, started, "next", setFrom(model, "started", started, "montage", 300, 400), "trigger");
         // Tick: the pure nodes, aimed and unaimed
         NodeModel tick = addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 600));
-        NodeModel weaponPlaying = addNode(model, EsMontageNodes.MontageIsPlaying.class, new Vector2f(200, 750));
+        NodeModel weaponPlaying = addFunction(model, AnimationBlueprintComponent.class, "montageIsPlaying",
+                new Vector2f(200, 750));
         wire(model, weapon, MemberNodes.RESULT, weaponPlaying, ScriptTargets.PORT);
-        NodeModel setWeaponPlaying = setFrom(model, "weaponPlaying", weaponPlaying, "playing", 300, 600);
+        NodeModel setWeaponPlaying = setFrom(model, "weaponPlaying", weaponPlaying, MemberNodes.RESULT, 300, 600);
         wire(model, tick, "next", setWeaponPlaying, "trigger");
-        NodeModel ownPlaying = addNode(model, EsMontageNodes.MontageIsPlaying.class, new Vector2f(500, 750));
-        NodeModel setOwnPlaying = setFrom(model, "ownPlaying", ownPlaying, "playing", 600, 600);
+        NodeModel ownPlaying = addFunction(model, AnimationBlueprintComponent.class, "montageIsPlaying",
+                new Vector2f(500, 750));
+        NodeModel setOwnPlaying = setFrom(model, "ownPlaying", ownPlaying, MemberNodes.RESULT, 600, 600);
         wire(model, setWeaponPlaying, "next", setOwnPlaying, "trigger");
         NodeModel weaponBlueprint = GraphAuthoring.addFunction(model, ESObject.class, "getComponent",
                 new Vector2f(800, 750));
@@ -989,14 +997,17 @@ public final class MontageScriptGameTest {
         setInputConstant(play, EsMontageNodes.MONTAGE_PIN, MONTAGE_REF);
         setInputConstant(play, "playRate", 2f);
         wire(model, begin, "next", play, "trigger");
-        NodeModel readBefore = addNode(model, EsMontageNodes.GetMontagePlayRate.class, new Vector2f(600, 150));
-        NodeModel startRate = setFrom(model, "startRate", readBefore, "playRate", 600, 0);
+        NodeModel readBefore = addFunction(model, AnimationBlueprintComponent.class, "montageGetPlayRate",
+                new Vector2f(600, 150));
+        NodeModel startRate = setFrom(model, "startRate", readBefore, MemberNodes.RESULT, 600, 0);
         wire(model, play, "next", startRate, "trigger");
-        NodeModel set = addNode(model, EsMontageNodes.MontageSetPlayRate.class, new Vector2f(900, 0));
-        setInputConstant(set, "playRate", 0.5f);
+        NodeModel set = addFunction(model, AnimationBlueprintComponent.class, "montageSetPlayRate",
+                new Vector2f(900, 0));
+        setInputConstant(set, "newPlayRate", 0.5f);
         wire(model, startRate, "next", set, "trigger");
-        NodeModel readAfter = addNode(model, EsMontageNodes.GetMontagePlayRate.class, new Vector2f(1200, 150));
-        wire(model, set, "next", setFrom(model, "afterRate", readAfter, "playRate", 1200, 0), "trigger");
+        NodeModel readAfter = addFunction(model, AnimationBlueprintComponent.class, "montageGetPlayRate",
+                new Vector2f(1200, 150));
+        wire(model, set, "next", setFrom(model, "afterRate", readAfter, MemberNodes.RESULT, 1200, 0), "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
@@ -1011,9 +1022,10 @@ public final class MontageScriptGameTest {
                 com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.MONTAGE));
         attackVar.setScope(com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope.EXPOSED);
         NodeModel tick = addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 0));
-        NodeModel playing = addNode(model, EsMontageNodes.MontageIsPlaying.class, new Vector2f(0, 150));
+        NodeModel playing = addFunction(model, AnimationBlueprintComponent.class, "montageIsPlaying",
+                new Vector2f(0, 150));
         NodeModel branch = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(300, 0));
-        wire(model, playing, "playing", branch, "cond");
+        wire(model, playing, MemberNodes.RESULT, branch, "cond");
         wire(model, tick, "next", branch, "in");
         var read = model.createVariableNode(attackVar, new Vector2f(300, 150), null, null);
         NodeModel play = addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(600, 0));

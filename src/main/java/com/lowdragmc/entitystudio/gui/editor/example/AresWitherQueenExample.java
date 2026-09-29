@@ -1641,11 +1641,10 @@ public final class AresWitherQueenExample {
         setInputConstant(asked, EsAbilityTaskNodes.WaitGameplayEvent.TAG_PIN, AresMoves.MOVE);
         setInputConstant(asked, "onlyTriggerOnce", true);
         wire(model, spent, "removed", asked, "trigger");
-        NodeModel playing = InputExample.montageNode(model, EsMontageNodes.MontageIsPlaying.class,
-                montageRef, 1440, 780);
+        NodeModel playing = InputExample.montageFunction(model, "montageIsPlaying", montageRef, 1440, 780);
         NodeModel walkOut = addNode(model, BranchNode.class, new Vector2f(1680, 600));
         wire(model, asked, "received", walkOut, "in");
-        wire(model, playing, "playing", walkOut, "cond");
+        wire(model, playing, MemberNodes.RESULT, walkOut, "cond");
         wire(model, walkOut, "trueExec", endAbility(model,
                 new Vector2f(1920, 600)), "trigger");
 
@@ -1909,13 +1908,12 @@ public final class AresWitherQueenExample {
         NodeModel released = addNode(model, EsAbilityTaskNodes.WaitInputRelease.class, new Vector2f(480, 600));
         setInputConstant(released, "testAlreadyReleased", true);
         wire(model, fork, PortIds.out(2), released, "trigger");
-        NodeModel up = InputExample.montageNode(model, EsMontageNodes.MontageIsPlaying.class, montageRef, 480, 780);
+        NodeModel up = InputExample.montageFunction(model, "montageIsPlaying", montageRef, 480, 780);
         NodeModel lowering = addNode(model, BranchNode.class, new Vector2f(760, 600));
         wire(model, released, "onRelease", lowering, "in");
-        wire(model, up, "playing", lowering, "cond");
-        NodeModel lower = InputExample.montageNode(model, EsMontageNodes.MontageJumpToSection.class,
-                montageRef, 1040, 560);
-        setInputConstant(lower, "section", AresMoves.BLOCK_END);
+        wire(model, up, MemberNodes.RESULT, lowering, "cond");
+        NodeModel lower = InputExample.montageFunction(model, "montageJumpToSection", montageRef, 1040, 560);
+        setInputConstant(lower, "sectionName", AresMoves.BLOCK_END);
         wire(model, lowering, "trueExec", lower, "trigger");
         wire(model, lower, "next", endAbility(model,
                 new Vector2f(1320, 560)), "trigger");
@@ -1954,17 +1952,15 @@ public final class AresWitherQueenExample {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel where = InputExample.montageNode(model, EsMontageNodes.GetMontagePosition.class,
-                blockMontageRef, 0, 200);
+        NodeModel where = InputExample.montageFunction(model, "montageGetCurrentSection", blockMontageRef, 0, 200);
         NodeModel inLoop = addNode(model, MatchesNode.class, new Vector2f(280, 200));
-        wire(model, where, "section", inLoop, "in");
+        wire(model, where, MemberNodes.RESULT, inLoop, "in");
         setInputConstant(inLoop, "pattern", AresMoves.BLOCK_LOOP);
         NodeModel looping = addNode(model, BranchNode.class, new Vector2f(280, 0));
         wire(model, activate, "next", looping, "in");
         wire(model, inLoop, "out", looping, "cond");
-        NodeModel reel = InputExample.montageNode(model, EsMontageNodes.MontageJumpToSection.class,
-                blockMontageRef, 560, -80);
-        setInputConstant(reel, "section", AresMoves.BLOCK_HIT);
+        NodeModel reel = InputExample.montageFunction(model, "montageJumpToSection", blockMontageRef, 560, -80);
+        setInputConstant(reel, "sectionName", AresMoves.BLOCK_HIT);
         wire(model, looping, "trueExec", reel, "trigger");
         wire(model, reel, "next", endAbility(model,
                 new Vector2f(840, -80)), "trigger");
