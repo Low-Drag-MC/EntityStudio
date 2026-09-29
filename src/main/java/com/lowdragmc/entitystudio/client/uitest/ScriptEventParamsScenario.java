@@ -94,6 +94,10 @@ public class ScriptEventParamsScenario implements UIScenario {
                     view.getPositionX() + 420f, view.getPositionY() + 360f)));
             callModel(ctx).setPosition(container.worldToLocalLayoutOffset(new Vector2f(
                     view.getPositionX() + view.getSizeWidth() - 720f, view.getPositionY() + 640f)));
+            // ⚠️ and the Play Montage out from under the event's parameter list: its pins are labelled (On Blended In,
+            // Stop All Montages…), and a node that wide at its saved place covered the + a click is aimed at
+            nodeOf(ctx, com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.PlayMontage.class).setPosition(
+                    container.worldToLocalLayoutOffset(new Vector2f(view.getPositionX() + 60f, view.getPositionY() + 520f)));
             view.clearAllSelected();
             view.addSelected(eventModel(ctx));
         }).settleMs(500)
@@ -312,8 +316,9 @@ public class ScriptEventParamsScenario implements UIScenario {
         s.step("bring the Play Montage node into the canvas and select it", ctx -> {
             GraphView view = scriptView(ctx).getCurrentView();
             NodeModel play = nodeOf(ctx, com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.PlayMontage.class);
+            // clear of the event node, the notify entry below it and the canvas's bottom edge: the node is tall
             play.setPosition(view.getContentViewContainer().worldToLocalLayoutOffset(new Vector2f(
-                    view.getPositionX() + 420f, view.getPositionY() + 560f)));
+                    view.getPositionX() + 700f, view.getPositionY() + 250f)));
             view.clearAllSelected();
             view.addSelected(play);
         }).settleMs(400);

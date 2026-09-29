@@ -23,7 +23,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
-import net.minecraft.client.resources.language.ClientLanguage;
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.locale.Language;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
@@ -38,9 +38,9 @@ import java.util.List;
  * dropdown are Chinese, and the Add Node menu finds a member by its Chinese name, by its English one too, and
  * describes it in Chinese.
  *
- * <p>The unit tests hold the lookups; this is the half only a client can show — the shipped zh_cn.json loaded the way
- * Minecraft loads a language ({@code ClientLanguage.loadFrom} over en_us, which is what choosing it in the options
- * does), and every one of those texts reaching the widgets that draw them.
+ * <p>The unit tests hold the lookups; this is the half only a client can show — the shipped zh_cn.json selected and
+ * loaded through the language manager as the options screen does it (into both {@code I18n} and {@code Language}), and
+ * every one of those texts reaching the widgets that draw them.
  */
 @LDLRegisterClient(name = "es_zh_cn", group = "entitystudio", registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
@@ -52,9 +52,9 @@ public class ZhCnScenario implements UIScenario {
     /** LDLib2's zh_cn for the canvas menu's "Add Node" ({@code graph.commands.add_node}). */
     private static final String ADD_NODE = "添加节点";
 
-    /** The language the client had, put back in teardown. */
+    /** The language the client had selected, put back in teardown. */
     @Nullable
-    private static Language before;
+    private static String before;
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -64,10 +64,15 @@ public class ZhCnScenario implements UIScenario {
 
     @Override
     public void define(ScenarioBuilder s) {
+        // what choosing a language in the options does, short of reloading every other resource: select it, and let the
+        // language manager load it — into I18n (what LDLib2's LocalizationUtils asks) and Language (what a Component asks)
         s.step("switch the client to Simplified Chinese", ctx -> {
-            before = Language.getInstance();
-            Language.inject(ClientLanguage.loadFrom(ctx.mc().getResourceManager(), List.of("en_us", "zh_cn"), false));
-        }).check("our zh_cn.json is what it reads", ctx -> chinese(Language.getInstance().getOrDefault("es_prefab")));
+            var languages = ctx.mc().getLanguageManager();
+            before = languages.getSelected();
+            languages.setSelected("zh_cn");
+            languages.onResourceManagerReload(ctx.mc().getResourceManager());
+        }).check("our zh_cn.json is what it reads, through both", ctx ->
+                chinese(Language.getInstance().getOrDefault("es_prefab")) && chinese(I18n.get("es_prefab")));
 
         EsUiTest.openEditorWithProject(s);
         s.settleMs(600)
@@ -92,6 +97,10 @@ public class ZhCnScenario implements UIScenario {
             String title = handWritten(ctx).getTitle().getString();
             ctx.log("hand-written title: " + title);
             return chinese(title) && title.equals(translated("es_queue_next_mode"));
+        }).check("whose annotated pins are labelled from KilaGraph's kg.pin.<id> keys", ctx -> {
+            String label = handWritten(ctx).getInputsById().get("reenter").getDisplayName().getString();
+            ctx.log("reenter pin: " + label);
+            return chinese(label) && label.equals(translated("kg.pin.reenter"));
         }).check("the member's pin is labelled from the shared es.pin key", ctx -> {
             String label = responsePin(ctx).getDisplayName().getString();
             ctx.log("pin label: " + label);
@@ -136,7 +145,8 @@ public class ZhCnScenario implements UIScenario {
 
         s.teardown("put the client's language back", ctx -> {
             if (before != null) {
-                Language.inject(before);
+                ctx.mc().getLanguageManager().setSelected(before);
+                ctx.mc().getLanguageManager().onResourceManagerReload(ctx.mc().getResourceManager());
                 before = null;
             }
         });

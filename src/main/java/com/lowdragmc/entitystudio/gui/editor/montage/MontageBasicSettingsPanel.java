@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRows;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
@@ -224,7 +225,8 @@ public class MontageBasicSettingsPanel extends UIElement {
                     view.editRow("es.montage.edit.blend", () -> setter.accept(
                             getter.get().withOption(AlphaBlendOption.parse(name, AlphaBlendOption.DEFAULT))));
                 },
-                getter.get().option().name(), false, MontageDocument.blendOptionNames(), name -> name);
+                getter.get().option().name(), false, MontageDocument.blendOptionNames(),
+                name -> EnumAccessor.getEnumDisplayKey(AlphaBlendOption.parse(name, AlphaBlendOption.DEFAULT)));
         curve.selector.layout(l -> l.widthPercent(100));
         rows.addConfigurator(curve);
         SelectorConfigurator<String> profile = new SelectorConfigurator<>("es.montage.blend.profile",

@@ -329,7 +329,9 @@ public class MovementNodesScenario implements UIScenario {
                     ctx.log("the node reads " + drawn);
                     return drawn.contains(BuiltInMoveGraphs.MIX_MODE)
                             && drawn.contains(BuiltInMoveGraphs.FINISH_VELOCITY_MODE)
-                            && drawn.contains(MoveMixMode.OVERRIDE_VELOCITY.name());
+                            // by its display name, not the constant (EnumAccessor.getEnumDisplayKey)
+                            && drawn.contains(Component.translatable(com.lowdragmc.lowdraglib2.configurator.accessors
+                                    .EnumAccessor.getEnumDisplayKey(MoveMixMode.OVERRIDE_VELOCITY)).getString());
                 }))
                 .screenshot("83_built_in_layered_move");
 

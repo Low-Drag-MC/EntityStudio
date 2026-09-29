@@ -178,7 +178,7 @@ public final class EsEffectNodes {
          * <p>⚠️ Clamped up to 1 by {@code EffectSpec}: level 0 is not "no effect", it is an
          * un-set pin, and a scalable magnitude evaluated at 0 is a silent zero.
          */
-        @InputPort
+        @InputPort(display = "es.pin.level")
         public int level = 1;
         /**
          * How many stacks this one application is worth — Unreal's {@code Stacks}.
@@ -646,7 +646,7 @@ public final class EsEffectNodes {
         @OutputPort
         public float value;
         /** What a permanent change has left it at, before any modifier. */
-        @OutputPort
+        @OutputPort(display = "es.pin.base")
         public float base;
 
         @Override
@@ -686,7 +686,7 @@ public final class EsEffectNodes {
         /** The bodies to put it on — an Overlap Sphere's, a Trace's, a Sweep's. */
         @InputPort
         public java.util.List<net.minecraft.world.entity.Entity> targets;
-        @InputPort
+        @InputPort(display = "es.pin.level")
         public int level = 1;
         /** How many stacks each body takes at once — see {@code Apply Effect}'s pin of this name. */
         @InputPort

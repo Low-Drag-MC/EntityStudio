@@ -210,7 +210,8 @@ public final class EsScriptNodes {
         @Override
         protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
             ctx.addOutputPort("value", variablePinType(optionValue(SCRIPT_OPTION, String.class, ""),
-                    optionValue(VARIABLE_OPTION, String.class, ""))).build();
+                    optionValue(VARIABLE_OPTION, String.class, "")))
+                    .withDisplayName(Component.translatable("kg.pin.value")).build();
         }
 
         @Override
@@ -256,7 +257,8 @@ public final class EsScriptNodes {
             // no build(): an input builder is registered as it is made — KilaGraph's own Set Var
             // and Print declare theirs this way, and building it again leaves the node without it
             ctx.addInputPort("value", variablePinType(optionValue(SCRIPT_OPTION, String.class, ""),
-                    optionValue(VARIABLE_OPTION, String.class, "")));
+                    optionValue(VARIABLE_OPTION, String.class, "")))
+                    .withDisplayName(Component.translatable("kg.pin.value"));
         }
 
         @Override

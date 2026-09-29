@@ -312,7 +312,7 @@ public final class EsAbilityNodes {
         /** Which ability — an asset-typed pin, defined in {@link #onDefineDynamicPorts}. */
         @SuppressWarnings("unused")
         public String ability = "";
-        @InputPort
+        @InputPort(display = "es.pin.level")
         public int level = 1;
         /** The input it answers to; {@code -1} for none. */
         @InputPort

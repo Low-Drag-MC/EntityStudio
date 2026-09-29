@@ -215,7 +215,7 @@ public final class EsCombatNodes {
         @InputPort
         public boolean bypassCooldown = false;
         /** Whether any of it got through: vanilla refuses an invulnerable, dead or immune target. */
-        @OutputPort
+        @OutputPort(display = "es.pin.damaged")
         public boolean damaged;
         /** What got through — Unreal's return value: after armour, absorption and a Set Damage. */
         @OutputPort

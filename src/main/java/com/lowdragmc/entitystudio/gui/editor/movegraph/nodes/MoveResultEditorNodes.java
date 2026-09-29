@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraph;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Tooltips;
@@ -78,10 +79,20 @@ public final class MoveResultEditorNodes {
      * that ran, replicated, and mixed the wrong way, with nothing said anywhere.
      */
     private static SelectorConfigurator<String> choice(String nameKey, IFieldValueConfigurable value,
-                                                       List<String> candidates, String fallback) {
+                                                       Enum<?>[] constants, String fallback) {
         return new SelectorConfigurator<>(nameKey,
                 () -> value.getValue() instanceof String chosen ? chosen : fallback,
-                value::setValue, fallback, false, candidates, MoveResultEditorNodes::humanise);
+                value::setValue, fallback, false, names(constants), name -> label(constants, name));
+    }
+
+    /** A persisted name's dropdown label — its constant's display key; a name none has is shown as it is. */
+    private static String label(Enum<?>[] constants, String name) {
+        for (Enum<?> constant : constants) {
+            if (constant.name().equals(name)) {
+                return EnumAccessor.getEnumDisplayKey(constant);
+            }
+        }
+        return name;
     }
 
     /**
@@ -129,24 +140,6 @@ public final class MoveResultEditorNodes {
     /** What "no mode is asked for" reads as, rather than an empty row that looks like a bug. */
     private static Component blankLabel() {
         return Component.translatable("es.move.setting.mode.none");
-    }
-
-    /** {@code OVERRIDE_VELOCITY} reads as "Override Velocity" — a screaming enum is not a label. */
-    private static String humanise(String name) {
-        StringBuilder out = new StringBuilder(name.length());
-        boolean capitalise = true;
-        for (int i = 0; i < name.length(); i++) {
-            char character = name.charAt(i);
-            if (character == '_') {
-                out.append(' ');
-                capitalise = true;
-                continue;
-            }
-            out.append(capitalise ? Character.toUpperCase(character)
-                    : Character.toLowerCase(character));
-            capitalise = false;
-        }
-        return out.toString();
     }
 
     /**
@@ -216,8 +209,7 @@ public final class MoveResultEditorNodes {
                     .withDefaultValue(MoveMixMode.ADDITIVE_VELOCITY.name())
                     .withConfigurable((value, type) -> IConfigurable.create(group ->
                             group.addConfigurator(choice("es.move.setting.mix_mode", value,
-                                    names(MoveMixMode.values()),
-                                    MoveMixMode.ADDITIVE_VELOCITY.name()))))
+                                    MoveMixMode.values(), MoveMixMode.ADDITIVE_VELOCITY.name()))))
                     .build();
             context.addOption("priority", TypeHandles.INT)
                     .withDisplayName(Component.translatable("es.move.setting.priority"))
@@ -234,8 +226,7 @@ public final class MoveResultEditorNodes {
                     .withDefaultValue(FinishVelocity.Mode.MAINTAIN.name())
                     .withConfigurable((value, type) -> IConfigurable.create(group ->
                             group.addConfigurator(choice("es.move.setting.finish_mode", value,
-                                    names(FinishVelocity.Mode.values()),
-                                    FinishVelocity.Mode.MAINTAIN.name()))))
+                                    FinishVelocity.Mode.values(), FinishVelocity.Mode.MAINTAIN.name()))))
                     .build();
             // ⚠️ Only one of these four is read, and which depends on the mode above: Set uses the
             // three, Clamp uses the fourth, Maintain uses none — see FinishVelocity.

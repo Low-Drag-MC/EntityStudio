@@ -753,7 +753,8 @@ public class EsMovementNodes {
         /** A movement mode to switch to first, or blank to leave the mode alone — picked, not typed in. */
         @Override
         protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
-            ctx.addInputPort("forceMode", EsMovementTypeHandles.MOVEMENT_MODE).withDefaultValue("").build();
+            ctx.addInputPort("forceMode", EsMovementTypeHandles.MOVEMENT_MODE)
+                    .withDisplayName(Component.translatable("kg.pin.forceMode")).withDefaultValue("").build();
         }
 
         @Override
@@ -807,7 +808,8 @@ public class EsMovementNodes {
         /** Which mode — picked from the modes the movers have ({@link EsMovementTypeHandles}), not typed in. */
         @Override
         protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
-            ctx.addInputPort("mode", EsMovementTypeHandles.MOVEMENT_MODE).withDefaultValue("").build();
+            ctx.addInputPort("mode", EsMovementTypeHandles.MOVEMENT_MODE)
+                    .withDisplayName(Component.translatable("kg.pin.mode")).withDefaultValue("").build();
         }
 
         @Override

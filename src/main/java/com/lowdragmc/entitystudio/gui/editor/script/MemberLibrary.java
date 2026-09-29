@@ -56,7 +56,7 @@ final class MemberLibrary {
             }
             for (Entry entry : entries) {
                 Component shown = titles.get(entry.title().getString()) > 1
-                        ? entry.title().copy().append(" (" + entry.member().owner().getSimpleName() + ")")
+                        ? entry.title().copy().append(" (").append(MemberDocs.name(entry.member().owner())).append(")")
                         : entry.title();
                 NodeModelLibraryItem item = new NodeModelLibraryItem(entry.member().ref(),
                         data -> MemberNodes.create(data, entry.member(), entry.set()));

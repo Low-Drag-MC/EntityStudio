@@ -581,9 +581,9 @@ tasks.withType(Jar).configureEach {
     if (name == 'jar' || name == 'jarJar') {
         exclude 'com/lowdragmc/entitystudio/test/**'
         exclude 'com/lowdragmc/entitystudio/client/uitest/**'
-        // and those classes' script-member lang manifests (gradle/lang.gradle leaves them out of the English too)
-        exclude 'META-INF/es-script-members/com.lowdragmc.entitystudio.test.*'
-        exclude 'META-INF/es-script-members/com.lowdragmc.entitystudio.client.uitest.*'
+        // the script members' lang manifests: nothing reads them at run time, the en_us.json they are merged into
+        // carries their English (gradle/lang.gradle)
+        exclude 'META-INF/es-script-members/**'
     }
 }
 

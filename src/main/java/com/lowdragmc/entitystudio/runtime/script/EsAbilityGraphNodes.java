@@ -88,7 +88,7 @@ public final class EsAbilityGraphNodes {
         @ExecOutputPort
         public ExecutionFlow next;
         /** What it was granted at — the same number every scalable magnitude in an effect reads. */
-        @OutputPort
+        @OutputPort(display = "es.pin.level")
         public int level;
 
         /**
@@ -323,7 +323,7 @@ public final class EsAbilityGraphNodes {
         @InputPort
         public TargetDataHandle targetData;
         /** Unreal's {@code GameplayEffectLevel}. */
-        @InputPort
+        @InputPort(display = "es.pin.level")
         public int level = 1;
         @InputPort
         public int stacks = 1;
@@ -462,7 +462,7 @@ public final class EsAbilityGraphNodes {
      */
     @NodeAttribute(name = "es_ability_get_level", group = GROUP, graphTypes = EsAbilityGraph.class)
     public static class GetLevel extends AnnotatedNode {
-        @OutputPort
+        @OutputPort(display = "es.pin.level")
         public int level;
 
         @Override

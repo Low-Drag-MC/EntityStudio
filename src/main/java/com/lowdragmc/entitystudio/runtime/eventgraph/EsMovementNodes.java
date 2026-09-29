@@ -132,7 +132,9 @@ public final class EsMovementNodes {
 
         @Override
         protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
-            ctx.addInputPort("tag", EsTagTypeHandles.TAG).withDefaultValue("").build();
+            ctx.addInputPort("tag", EsTagTypeHandles.TAG)
+                    .withDisplayName(net.minecraft.network.chat.Component.translatable("kg.pin.tag"))
+                    .withDefaultValue("").build();
         }
 
         @Override
@@ -469,6 +471,7 @@ public final class EsMovementNodes {
         @Override
         protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
             ctx.addInputPort("mode", EsMovementTypeHandles.MOVEMENT_MODE)
+                    .withDisplayName(net.minecraft.network.chat.Component.translatable("kg.pin.mode"))
                     .withDefaultValue(MovementModes.WALKING).build();
         }
 

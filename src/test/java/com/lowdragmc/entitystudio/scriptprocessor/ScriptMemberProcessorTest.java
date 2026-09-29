@@ -1210,6 +1210,23 @@ class ScriptMemberProcessorTest {
         assertTrue(!manifest.contains("context"), "the run parameter is never drawn, so has no text");
     }
 
+    /** A member's name is its lang key, so a function and a property of one name would be one title and one description. */
+    @Test
+    void aFunctionAndAPropertyCannotShareAName() throws IOException {
+        Compiled compiled = compile("demo.Lamp", "package demo;\n" + IMPORTS + """
+                public class Lamp {
+                    @ScriptProperty
+                    public float glow;
+
+                    @ScriptCallable
+                    public void glow(float to) {
+                    }
+                }
+                """);
+        assertTrue(compiled.errors().stream().anyMatch(error -> error.contains("both called 'glow'")),
+                compiled.errors().toString());
+    }
+
     /**
      * ⚠️ The processor lists a name's English as {@link ScriptMemberProcessor#words}, the node shows
      * {@code MemberDocs.words}: two copies of one rule (the processor depends on nothing), held together here.

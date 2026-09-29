@@ -83,11 +83,15 @@ public final class EsTagNodes {
     }
 
     private static void defineTagInput(IPortDefinitionContext ctx, String pin) {
-        ctx.addInputPort(pin, EsTagTypeHandles.TAG).withDefaultValue("").build();
+        ctx.addInputPort(pin, EsTagTypeHandles.TAG)
+                .withDisplayName(net.minecraft.network.chat.Component.translatable("kg.pin." + pin))
+                .withDefaultValue("").build();
     }
 
     private static void defineContainerInput(IPortDefinitionContext ctx, String pin) {
-        ctx.addInputPort(pin, EsTagTypeHandles.TAG_CONTAINER).withDefaultValue("").build();
+        ctx.addInputPort(pin, EsTagTypeHandles.TAG_CONTAINER)
+                .withDisplayName(net.minecraft.network.chat.Component.translatable("kg.pin." + pin))
+                .withDefaultValue("").build();
     }
 
     // ---- pure, over a body ----

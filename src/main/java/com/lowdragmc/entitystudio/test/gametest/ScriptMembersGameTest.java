@@ -45,6 +45,7 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.entitystudio.runtime.script.member.Member;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberDocs;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberFunction;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberProperty;
@@ -549,6 +550,68 @@ public final class ScriptMembersGameTest {
             }
         }
         assertEq(helper, "no member of any table was refused a pin", List.of(), ScriptMembers.rejected());
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>The keys a member's node asks for are the keys the build lists, with the English it would fall back to.</b>
+     * Two halves write them — the processor lists each class's keys and English beside its table, and the build merges
+     * that into en_us; {@code MemberDocs} asks for them at run time — and a translation is made against the first and
+     * read through the second. A key named one way on each side would be translated and never shown.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theKeysAMemberAsksForAreTheOnesTheBuildListed(GameTestHelper helper) {
+        net.minecraft.locale.Language english = net.minecraft.locale.Language.getInstance();
+        List<String> wrong = new ArrayList<>();
+        java.util.function.BiConsumer<String, String> expect = (key, text) -> {
+            if (!english.has(key) || !english.getOrDefault(key).equals(text)) {
+                wrong.add(key + (english.has(key) ? " reads '" + english.getOrDefault(key) + "'" : " is missing"));
+            }
+        };
+        for (Class<?> owner : OURS) {
+            if (owner.getName().contains(".test.")) {
+                continue; // a fixture's manifest is dev-only, and not in the English
+            }
+            ScriptMembers.ClassMembers members = ScriptMembers.of(owner);
+            expect.accept(MemberDocs.key(owner), MemberDocs.words(owner.getSimpleName()));
+            List<Member> all = new ArrayList<>(members.functions());
+            all.addAll(members.properties());
+            if (members.struct() != null) {
+                all.add(members.struct());
+            }
+            for (Member member : all) {
+                if (!(member instanceof MemberStruct)) {
+                    expect.accept(MemberDocs.key(member), MemberDocs.words(member.name()));
+                }
+                if (!member.doc().isEmpty()) {
+                    expect.accept(MemberDocs.key(member) + ".desc", member.doc());
+                }
+                if (member instanceof MemberFunction function) {
+                    for (MemberFunction.MemberParam param : function.params()) {
+                        if (param.runContext()) {
+                            continue;
+                        }
+                        if (param.label().isEmpty()) {
+                            expect.accept(MemberDocs.pinKey(param.name()), MemberDocs.words(param.name()));
+                        } else {
+                            expect.accept(MemberDocs.paramKey(function, param.name()) + ".name", param.label());
+                        }
+                        if (!param.doc().isEmpty()) {
+                            expect.accept(MemberDocs.paramKey(function, param.name()), param.doc());
+                        }
+                    }
+                    if (function.result() != null && !function.result().doc().isEmpty()) {
+                        expect.accept(MemberDocs.resultKey(function), function.result().doc());
+                    }
+                    if (function.result() != null && !function.result().label().isEmpty()) {
+                        expect.accept(MemberDocs.resultKey(function) + ".name", function.result().label());
+                    }
+                }
+            }
+        }
+        assertEq(helper, "every key a member node asks for is listed, with its fallback", List.of(),
+                wrong.subList(0, Math.min(10, wrong.size())));
         helper.succeed();
     }
 

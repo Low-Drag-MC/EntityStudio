@@ -110,7 +110,8 @@ public final class EsAnimVariableNodes {
         @Override
         protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
             // no build(): an input builder is registered as it is made — see SetScriptVariable
-            ctx.addInputPort("value", optionValue(TYPE_OPTION, VarKind.class, VarKind.BOOL).handle());
+            ctx.addInputPort("value", optionValue(TYPE_OPTION, VarKind.class, VarKind.BOOL).handle())
+                    .withDisplayName(net.minecraft.network.chat.Component.translatable("kg.pin.value"));
         }
 
         @Override
@@ -163,7 +164,8 @@ public final class EsAnimVariableNodes {
 
         @Override
         protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
-            ctx.addOutputPort("value", optionValue(TYPE_OPTION, VarKind.class, VarKind.BOOL).handle()).build();
+            ctx.addOutputPort("value", optionValue(TYPE_OPTION, VarKind.class, VarKind.BOOL).handle())
+                    .withDisplayName(net.minecraft.network.chat.Component.translatable("kg.pin.value")).build();
         }
 
         @Override

@@ -225,6 +225,10 @@ public final class MemberDocs {
 
     /** The library's and the inspector's description of a member's node. */
     public static UIElement describe(Node node, String group, Member member, @Nullable TypeHandle target) {
+        // the header translates each folder as a key: a class's own folder is its simple name, and its key is the class's
+        if (group.equals(ScriptMembers.defaultCategory(member.owner()))) {
+            group = MemberNodes.GROUP + "/" + key(member.owner());
+        }
         NodeDescriptionUI ui = NodeDescriptionUI.create().header(node, group);
         for (String paragraph : desc(member).split("\n\n")) {
             if (!paragraph.isBlank()) {

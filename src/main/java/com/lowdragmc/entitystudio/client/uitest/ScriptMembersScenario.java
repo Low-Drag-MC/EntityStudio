@@ -8,6 +8,8 @@ import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberDocs;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
 import com.lowdragmc.lowdraglib2.Platform;
@@ -103,7 +105,8 @@ public class ScriptMembersScenario implements UIScenario {
                     ctx.log("description: " + said);
                     return said.contains("Two states rather than Unreal's six") && said.contains("Do not gate it on authority");
                 })
-                .check("and says what the target means", ctx -> description(ctx).contains("the first ColliderComponent"));
+                .check("and says what the target means, naming the class as the menu does", ctx -> description(ctx)
+                        .contains("the first " + MemberDocs.name(ColliderComponent.class).getString()));
         EsUiTest.doubleClick(s, "place Set Collision Enabled", ctx -> centre(row(library(ctx).searchTree, SET_COLLISION)));
         s.waitUntil("the menu closed and the node is in the graph", ctx -> library(ctx).getParent() == null
                         && placed(ctx, "setCollisionEnabled") != null)

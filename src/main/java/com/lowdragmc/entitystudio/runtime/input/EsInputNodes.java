@@ -300,7 +300,8 @@ public final class EsInputNodes {
          */
         @Override
         protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
-            ctx.addOutputPort("value", valuePinFor(actionId())).build();
+            ctx.addOutputPort("value", valuePinFor(actionId()))
+                    .withDisplayName(Component.translatable("kg.pin.value")).build();
         }
 
         @Override
@@ -469,7 +470,8 @@ public final class EsInputNodes {
         @Override
         protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
             ctx.addOutputPort("value",
-                    valuePinFor(optionValue(ACTION_OPTION, String.class, ""))).build();
+                    valuePinFor(optionValue(ACTION_OPTION, String.class, "")))
+                    .withDisplayName(Component.translatable("kg.pin.value")).build();
         }
 
         @Override

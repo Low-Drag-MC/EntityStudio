@@ -312,7 +312,8 @@ public final class EsEventNodes {
 
         @Override
         protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
-            ctx.addOutputPort("out", pinTypeFor(this, optionValue("var", String.class, "")));
+            ctx.addOutputPort("out", pinTypeFor(this, optionValue("var", String.class, "")))
+                    .withDisplayName(net.minecraft.network.chat.Component.translatable("kg.pin.out"));
         }
 
         @Override
@@ -386,7 +387,8 @@ public final class EsEventNodes {
 
         @Override
         protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
-            ctx.addInputPort("value", pinTypeFor(this, optionValue("var", String.class, "")));
+            ctx.addInputPort("value", pinTypeFor(this, optionValue("var", String.class, "")))
+                    .withDisplayName(net.minecraft.network.chat.Component.translatable("kg.pin.value"));
         }
 
         @Override

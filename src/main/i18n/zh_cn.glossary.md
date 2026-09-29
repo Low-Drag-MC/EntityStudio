@@ -25,6 +25,10 @@ Minecraft 官方中文。宁可一致，不要每处各想一个词。
   Collision Profile / Preset → 预设；片段编辑器里的 duration → 时长（GAS 的仍是持续时间）；FOV → 视场角。
 - 预制体挂在实体上的 mount（`/es mount`、`body` 那种挂载位）→ 挂载点；骑乘关系的 mount → 骑乘。Timer → 定时器；Label → 标注（Tag 已是标签）；
   Count → 计数、Amount → 数量；同名单复数节点用「多个 / 所有」区分（添加多个 Gameplay 标签、查找所有对象）。
+- 骑的那个 mount（马、载具）→ 坐骑；vertical（方向）→ 竖直（"垂直"只用于"垂直于"）；landing → 着地；dedicated server → 专用服务端；
+  插值 Step → 步进；ID 大写。**检视面板的字段名和同一属性的脚本成员名必须同一个词**（两边各有一个键，翻的时候对照）。
+- 手写节点的引脚标签键是 `kg.pin.<端口 id>`（KilaGraph 的约定，所有节点共用一个词）；脚本成员的参数标签是 `es.pin.<参数名>`。
+  id 和 KilaGraph 的撞了、意思又不同的（`level` 我们是等级、KG 是世界），节点上写 `display = "es.pin.<id>"` 用自己的键，别改共享键的译法。
 
 ## 通用
 

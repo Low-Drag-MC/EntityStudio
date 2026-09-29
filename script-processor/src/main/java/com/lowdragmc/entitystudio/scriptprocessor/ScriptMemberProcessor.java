@@ -160,8 +160,6 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
         private final Set<String> propertyNames = new HashSet<>();
         /** Every lang key the members' text is under, with its English — the class's lang manifest. */
         private final Map<String, String> lang = new LinkedHashMap<>();
-        /** Whether a member is in the class's own menu folder, which is called what the class is. */
-        private boolean classFolder;
         private Javadocs.Doc ownerDoc;
         private boolean failed;
 
@@ -245,6 +243,7 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                         + "' — give one of them @ScriptCallable(name = \"…\"), as Unreal's IsOverlappingActor and "
                         + "IsOverlappingComponent are two names for two overloads");
             }
+            checkNotBoth(method, name);
             if (pure && isVoid) {
                 error(method, "pure = true is for a method that returns something: a pure node runs when its "
                         + "result is read, and this one has none");
@@ -491,16 +490,13 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
 
         // ---- the lang manifest: every key the members' text is under, with its English (MemberDocs) ----
 
-        /** A member's name and javadoc; {@code annotation} null for the Make, which names no folder. */
+        /** A member's name and javadoc; {@code annotation} null for the Make, which has no keywords. */
         private void langMember(String name, String doc, AnnotationMirror annotation) {
             String key = classKey + "." + name;
             lang.put(key, words(name));
             putIfAny(key + ".desc", doc);
             if (annotation != null) {
                 putIfAny(key + ".keywords", String.join(" ", strings(annotation, "keywords")));
-            }
-            if ((annotation == null || string(annotation, "category").isEmpty()) && classCategory().isEmpty()) {
-                classFolder = true;
             }
         }
 
@@ -526,11 +522,6 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             if (!english.isEmpty()) {
                 lang.put(key, english);
             }
-        }
-
-        private String classCategory() {
-            AnnotationMirror scriptClass = mirror(owner, CLASS);
-            return scriptClass == null ? "" : string(scriptClass, "category");
         }
 
         /** The owner's own javadoc, read once: a record's {@code @param}s are its components'. */
@@ -842,9 +833,18 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             if (!propertyNames.add(name)) {
                 error(where, "two script properties on " + owner.getSimpleName() + " are called '" + name + "'");
             }
+            checkNotBoth(where, name);
             if (name.equals(STRUCT_PIN) && mirror(owner, STRUCT) != null) {
                 error(where, "a struct's property cannot be called '" + STRUCT_PIN + "': that is its Break node's input "
                         + "— rename it");
+            }
+        }
+
+        /** A member's name is its lang key ({@code es.member.<class>.<name>}): a function and a property cannot share it. */
+        private void checkNotBoth(Element where, String name) {
+            if (functionNames.contains(name) && propertyNames.contains(name)) {
+                error(where, "a script function and a script property on " + owner.getSimpleName() + " are both called '"
+                        + name + "' — their names and descriptions would be one text; rename one");
             }
         }
 
@@ -1126,14 +1126,13 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
         /**
          * The lang manifest beside the table: {@code META-INF/es-script-members/<owner>.lang.json}, every key the
          * members' text is under with its English — Unreal's gathered metadata, what a translation is checked against
-         * ({@code langReport}). A struct's class key names its Break; a class key also names the class's own folder.
+         * ({@code langReport}). The class key is the class's name: a struct's on its Break, the class's own menu folder,
+         * the "Target is" line of every member's description.
          */
         private void emitLang(String binary) {
             Map<String, String> manifest = new LinkedHashMap<>();
             boolean struct = mirror(owner, STRUCT) != null;
-            if (struct || classFolder) {
-                manifest.put(classKey, words(owner.getSimpleName().toString()));
-            }
+            manifest.put(classKey, words(owner.getSimpleName().toString()));
             if (struct && !ownerDoc().body().isEmpty()) {
                 manifest.put(classKey + ".desc", ownerDoc().body());
             }

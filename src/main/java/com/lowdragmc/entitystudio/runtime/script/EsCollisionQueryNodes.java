@@ -92,6 +92,7 @@ public final class EsCollisionQueryNodes {
                 try {
                     Field field = QueryNode.class.getField(id);
                     ctx.addInputPort(id, KGTypeHandles.handleFor(field.getGenericType()))
+                            .withDisplayName(Component.translatable("kg.pin." + id))
                             .withDefaultValue(field.get(this))
                             .withFieldContext(field, this)
                             .build();

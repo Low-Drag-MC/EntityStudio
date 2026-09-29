@@ -74,7 +74,7 @@ public final class EsCalculationNodes {
         @ExecOutputPort
         public ExecutionFlow next;
         /** The effect's level — the same number every scalable magnitude in it reads. */
-        @OutputPort
+        @OutputPort(display = "es.pin.level")
         public int level;
         /** How many stacks are on the body. ⚠️ The engine scales the output by this unless you say not to. */
         @OutputPort
@@ -126,7 +126,7 @@ public final class EsCalculationNodes {
         @InputPort
         public String attribute = "";
         /** {@code SOURCE} (the attacker) or {@code TARGET} (whoever is being hit). */
-        @InputPort
+        @InputPort(display = "es.pin.side")
         public AttributeCapture.Side side = AttributeCapture.Side.TARGET;
         /** {@code MAGNITUDE} (current), {@code BASE_VALUE}, or {@code BONUS_MAGNITUDE} (the buffs alone). */
         @InputPort
@@ -220,7 +220,7 @@ public final class EsCalculationNodes {
         public static final String TAG_PIN = "tag";
 
         /** {@code SOURCE}, {@code TARGET}, or {@code PASSED_IN} for the tags the effect's row carries. */
-        @InputPort
+        @InputPort(display = "es.pin.side")
         public TagSet side = TagSet.TARGET;
         @OutputPort
         public boolean has;

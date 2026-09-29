@@ -17,20 +17,11 @@ public final class ChoiceOptions {
     private ChoiceOptions() {
     }
 
-    public static IConfigurable build(IFieldValueConfigurable value, List<String> choices) {
-        return build(value, () -> choices, s -> s);
-    }
-
     /**
-     * The same from a plain getter and setter — for a setting whose value is wrapped, and so cannot
-     * hand over its {@code IFieldValueConfigurable} directly (see {@code PinnableOptions}).
+     * From a plain getter and setter — for a setting whose value is wrapped, and so cannot hand over its
+     * {@code IFieldValueConfigurable} directly (see {@code PinnableOptions}); {@code label} maps a stored choice to the
+     * lang key it is shown by.
      */
-    public static IConfigurable build(Supplier<String> get, java.util.function.Consumer<String> set,
-                                      List<String> choices) {
-        return build(get, set, choices, s -> s);
-    }
-
-    /** The same, {@code label} mapping a stored choice to the lang key it is shown by. */
     public static IConfigurable build(Supplier<String> get, java.util.function.Consumer<String> set,
                                       List<String> choices, java.util.function.Function<String, String> label) {
         String fallback = choices.isEmpty() ? "" : choices.getFirst();

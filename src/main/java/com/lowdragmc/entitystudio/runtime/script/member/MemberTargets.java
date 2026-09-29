@@ -102,7 +102,7 @@ public final class MemberTargets {
         /** What the pin means, for the node's description. */
         default Component describe(Class<?> owner, boolean each) {
             return Component.translatable(ownWhenUnwired(owner) ? "es.node.member.target.own"
-                    : "es.node.member.target.plain", owner.getSimpleName());
+                    : "es.node.member.target.plain", MemberDocs.name(owner));
         }
 
         /**
@@ -427,10 +427,10 @@ public final class MemberTargets {
         @Override
         public Component describe(Class<?> owner, boolean each) {
             if (anyKind(owner)) {
-                return Component.translatable("es.node.member.target.plain", owner.getSimpleName());
+                return Component.translatable("es.node.member.target.plain", MemberDocs.name(owner));
             }
             return Component.translatable(each ? "es.node.member.target.each" : "es.node.member.target.component",
-                    owner.getSimpleName());
+                    MemberDocs.name(owner));
         }
     }
 
@@ -517,7 +517,7 @@ public final class MemberTargets {
 
             @Override
             public Component describe(Class<?> owner, boolean each) {
-                return Component.translatable("es.node.member.target.searched", owner.getSimpleName());
+                return Component.translatable("es.node.member.target.searched", MemberDocs.name(owner));
             }
         };
     }
@@ -568,7 +568,7 @@ public final class MemberTargets {
 
             @Override
             public Component describe(Class<?> owner, boolean each) {
-                return Component.translatable("es.node.member.target.driving", owner.getSimpleName());
+                return Component.translatable("es.node.member.target.driving", MemberDocs.name(owner));
             }
         };
     }

@@ -28,8 +28,15 @@ public final class SyncOptions {
         context.addOption("syncGroup", TypeHandles.STRING).withDefaultValue("")
                 .showInInspectorOnly().build();
         context.addOption("syncRole", TypeHandles.STRING).withDefaultValue(SyncRole.CAN_BE_LEADER.name())
-                .withConfigurable((value, type) -> ChoiceOptions.build(value, () -> ROLES,
-                        role -> EnumAccessor.getEnumDisplayKey(SyncRole.valueOf(role))))
+                .withConfigurable((value, type) -> ChoiceOptions.build(value, () -> ROLES, SyncOptions::roleLabel))
                 .showInInspectorOnly().build();
+    }
+
+    /**
+     * A role's dropdown label — asked of whatever the option holds too, which the selector draws as its current value,
+     * so it reads it the way the compiler does ({@link SyncRole#parse}: any case, blank or unknown as the default).
+     */
+    private static String roleLabel(String role) {
+        return EnumAccessor.getEnumDisplayKey(SyncRole.parse(role));
     }
 }
