@@ -32,8 +32,9 @@ import org.jetbrains.annotations.Nullable;
  * <p>The component owns at most one {@link PhotonFxInstance} at a time and is that instance's
  * {@link PhotonFxSource.Component source} in the tree's {@link LivePhotonFx}, so a script's
  * <i>Get Component FX</i> finds it and the tree's end stops it. Where it plays: the host entity's
- * level in a world, the level a preview bound to the tree ({@link LivePhotonFx#bindLevel}) in an
- * editor — a preview that bound none shows nothing, and says so once.
+ * level in a world, the level a placed tree stands in, the level a preview bound to the tree
+ * ({@link LivePhotonFx#bindLevel}) in an editor — a preview that bound none shows nothing, and says
+ * so once.
  */
 public final class PhotonFxPlayerComponent extends ESComponent implements FxPlayer {
 
@@ -195,7 +196,7 @@ public final class PhotonFxPlayerComponent extends ESComponent implements FxPlay
             if (!warnedNoLevel) {
                 warnedNoLevel = true;
                 com.lowdragmc.entitystudio.EntityStudio.LOGGER.warn(
-                        "FX Player on '{}' has no level to play into: the tree rides no entity and no preview bound one",
+                        "FX Player on '{}' has no level to play into: the tree rides no entity, stands in no level and no preview bound one",
                         object.name());
             }
             return;

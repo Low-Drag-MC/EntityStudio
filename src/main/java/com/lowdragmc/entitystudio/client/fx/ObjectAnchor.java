@@ -9,7 +9,7 @@ import org.joml.Matrix4f;
  * An object of a prefab tree — what a component's effect hangs from, and what a script may name.
  *
  * <p>The object's own {@code localToWorld}, lifted into the level through the tree's host when it
- * has one. A bone object driven by an animation answers with the pose's matrix ({@code
+ * has one, or through where it stands when it is placed. A bone object driven by an animation answers with the pose's matrix ({@code
  * ESTransform.localToWorld} for a driven bone), so anchoring an effect to the object under
  * {@code hand.R} and anchoring it to the bone {@code hand.R} put it in the same place; the
  * difference is only who names it — a prefab's structure, or a skeleton-level asset.
@@ -49,7 +49,7 @@ public final class ObjectAnchor implements FxAnchor {
             return false;
         }
         dest.set(object.transform().localToWorld());
-        if (tree.host() != null) {
+        if (tree.host() != null || tree.isPlaced()) {
             tree.hostToWorld(scratch, partialTicks).mul(dest, dest);
         }
         return true;

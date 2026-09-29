@@ -6,7 +6,9 @@ import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.prefab.ReplicatedPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.UnknownComponent;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -17,7 +19,10 @@ import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /**
  * <b>An FX Player on a prefab, in a single-player world</b>: one process, two sides, one registry.
@@ -37,6 +42,8 @@ public class FxPlayerWorldScenario implements UIScenario {
     private static final String PREFAB = "es.fx_world.prefab";
     private static final String PARTICLES_BEFORE = "es.fx_world.particles_before";
     private static final String EMITTER = "Emitter";
+    private static final String PLACED = "es.fx_world.placed";
+    private static final String PLACED_AT = "es.fx_world.placed_at";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -104,6 +111,50 @@ public class FxPlayerWorldScenario implements UIScenario {
                     return now > ctx.<Integer>get(PARTICLES_BEFORE);
                 })
                 .screenshot("98_fx_player_world");
+
+        // ---- the same prefab standing in the level by itself, with no entity under it
+        // ⚠️⚠️ Reported as "the FX I put on her vortex never shows": the FX player asked the tree's HOST for a level
+        // and lifted the object into the level through the host, and a placed tree has none — so it played nowhere,
+        // and had it found a level it would have played at the level's origin
+        s.teardownServer("take the placed copy down", sc -> LocalPrefabs.destroy(sc.get(PLACED)));
+        s.server("put a copy of it in the level by itself, as a prefab spawned to replicate", sc -> {
+            Vec3 at = sc.player().position().add(3, -2, 3);
+            sc.put(PLACED_AT, at);
+            sc.put(PLACED, ReplicatedPrefabs.spawn(sc.level(), sc.get(PREFAB), at, new Quaternionf(), null));
+            sc.check("the server put it up", sc.get(PLACED) != null);
+        });
+        s.timeoutMs(15_000).waitUntil("the client's copy plays its FX, where the copy stands", ctx -> {
+            PhotonFxPlayerComponent player = placedPlayer(ctx);
+            Vector3f root = new Vector3f();
+            if (player == null || !player.isPlaying() || player.fxInstance() == null
+                    || !player.fxInstance().rootPosition(root)) {
+                ctx.log("client-side placed copy: " + (player == null ? "no FX player yet" : "not playing"));
+                return false;
+            }
+            Vec3 at = ctx.get(PLACED_AT);
+            double away = at.distanceTo(new Vec3(root.x, root.y, root.z));
+            ctx.log("the FX's root " + root + ", " + String.format("%.3f", away) + " from where the copy stands " + at);
+            return player.fxInstance().isAlive() && away < 1.5;
+        });
+    }
+
+    /** The FX player of the client's placed copy of the prefab, or null before it is up. */
+    @Nullable
+    private static PhotonFxPlayerComponent placedPlayer(TestContext ctx) {
+        ResourceLocation prefab = ctx.get(PREFAB);
+        for (PrefabInstance placed : LocalPrefabs.in(ctx.mc().level)) {
+            ESObject emitter = placed.isDestroyed() || !prefab.equals(placed.prefabRef()) ? null
+                    : childNamed(placed.root(), EMITTER);
+            if (emitter == null) {
+                continue;
+            }
+            for (ESComponent component : emitter.components()) {
+                if (component instanceof PhotonFxPlayerComponent player) {
+                    return player;
+                }
+            }
+        }
+        return null;
     }
 
     @Nullable

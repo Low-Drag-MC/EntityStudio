@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.client.fx;
 
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.photon.client.fx.FX;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
@@ -35,8 +34,9 @@ public final class FxSpawns {
     }
 
     /**
-     * <b>Where this tree's effects go</b>: the host entity's level in a world, the level a preview
-     * bound to the tree in an editor ({@link LivePhotonFx#bindLevel}), else none.
+     * <b>Where this tree's effects go</b>: the host entity's level in a world, the level a placed
+     * tree stands in ({@link PrefabInstance#isPlaced}), the level a preview bound to the tree in an
+     * editor ({@link LivePhotonFx#bindLevel}), else none.
      *
      * <p>⚠️ Asks {@link LivePhotonFx#existing} and not {@code of}: {@code of} <i>creates</i> the
      * registry and hangs a listener on the tree, and this is called from both sides of a
@@ -46,9 +46,9 @@ public final class FxSpawns {
      */
     @Nullable
     public static Level levelOf(PrefabInstance tree) {
-        Entity host = tree.host();
-        if (host != null) {
-            return host.level();
+        Level level = tree.level();
+        if (level != null) {
+            return level;
         }
         LivePhotonFx effects = LivePhotonFx.existing(tree);
         return effects == null ? null : effects.previewLevel();
