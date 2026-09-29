@@ -1756,7 +1756,7 @@ public final class AresWitherQueenExample {
         NodeModel raise = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsSpawnNodes.SpawnPrefab.class,
                 new Vector2f(x + 480, y));
         setOption(raise, com.lowdragmc.entitystudio.runtime.script.SpawnClassPins.CLASS_OPTION, aiming.vortex().toString());
-        wire(model, point, "endPoint", raise, "location");
+        wire(model, point, MemberNodes.RESULT, raise, "location");
         NodeModel her = addFunction(model, ScriptContext.class, "getHostEntity", new Vector2f(x + 240, y + 240));
         wire(model, her, MemberNodes.RESULT, raise, "instigator");
         wire(model, server, "authority", raise, "trigger");
