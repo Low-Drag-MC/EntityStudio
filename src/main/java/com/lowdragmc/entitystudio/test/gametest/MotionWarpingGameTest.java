@@ -720,7 +720,9 @@ public class MotionWarpingGameTest {
                 new Vector2f(1200, 300));
         wire(model, found, MemberNodes.RESULT, following, "target");
         NodeModel keep = setFrom(model, "following", following, MemberNodes.RESULT, 1200, 0);
-        wire(model, giveUp, "next", keep, "trigger");
+        // Find Warp Target has execution pins, as Unreal's: it runs in the line, and what it found is read after
+        wire(model, giveUp, "next", found, "trigger");
+        wire(model, found, "next", keep, "trigger");
         wire(model, keep, "next", setFrom(model, "ticked", tick, "deltaSeconds", 1500, 0), "trigger");
         return model.serializeNBT(com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry());
     }

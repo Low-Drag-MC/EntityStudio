@@ -70,9 +70,10 @@ public abstract class MeshRendererBase extends ESComponent {
      * traffic for something the receiver already knows, and two sources of truth for one face. What
      * replicates is {@link #morphWeights}, the ones gameplay <i>decided</i>.
      *
-     * <p>While a curve of a name exists it <b>wins</b> over a scripted weight of the same name: the
-     * animation is the authority on what it animates, and the alternative — a script's value
-     * fighting a curve every tick — has no stable answer.
+     * <p>A <b>scripted weight of the same name overrides it</b>, as Unreal's {@code SetMorphTarget} overrides the
+     * animation's morph curves ({@code SkeletalMeshComponent.h:1774-1776}; its overrides are appended after the
+     * animation's, {@code SkeletalMeshComponent.cpp:2016-2023}): a script that sets a face means it, and taking it
+     * back — a weight of 0 set to be removed, or Clear Morph Weights — hands the shape back to the curve.
      */
     private final transient java.util.Map<String, Float> curveMorphWeights = new java.util.LinkedHashMap<>();
     /** Bumped on every weight change — what a renderer compares to know its buffer is stale. */
@@ -111,34 +112,39 @@ public abstract class MeshRendererBase extends ESComponent {
      * renderer is about to be pointed at is an ordinary thing for a script to set.
      *
      * <p>From a script it reaches every renderer of the target — a character whose head and body are two
-     * meshes takes one call. An animation curve of the same name wins while it drives the weight.
+     * meshes takes one call. It overrides an animation curve of the same name, as Unreal's does.
      *
-     * @param morph  the morph target's name — Unreal's {@code MorphTargetName}; empty sets nothing
-     * @param weight how far, 0 to 1
-     * @implNote Unreal's: {@code AnimInstance.cpp:4506-4511}. A weight of zero is <b>removed</b> rather than
-     * stored: the map is what the renderer walks to decide whether to take the morph path at all, and a table of
-     * zeroes would keep an entity on the per-entity buffer path for ever after one expression had faded out.
+     * @param morph             the morph target's name — Unreal's {@code MorphTargetName}; empty sets nothing
+     * @param weight            how far, 0 to 1
+     * @param removeZeroWeight  a weight of 0 takes the override away, handing the shape back to any curve that drives
+     *                          it — Unreal's {@code bRemoveZeroWeight}; off, it holds the shape at 0 over the curve
+     * @implNote Unreal's: {@code SkeletalMeshComponent.cpp:4011-4035}. A weight of zero is <b>removed</b> rather than
+     * stored, unless asked to be kept: the map is what the renderer walks to decide whether to take the morph path at
+     * all, and a table of zeroes would keep an entity on the per-entity buffer path for ever after one expression had
+     * faded out.
      */
-    @ScriptCallable(each = true, category = "es_morph")
-    public void setMorphWeight(String morph, float weight) {
+    @ScriptCallable(name = "setMorphWeight", each = true, category = "es_morph")
+    public void setMorphWeight(String morph, float weight, @ScriptPin(defaultValue = "true") boolean removeZeroWeight) {
         if (morph == null || morph.isEmpty()) {
             return;
         }
-        Float previous = Math.abs(weight) <= MorphDeformer.WEIGHT_EPS
-                ? morphWeights.remove(morph)
-                : morphWeights.put(morph, weight);
-        boolean changed = Math.abs(weight) <= MorphDeformer.WEIGHT_EPS
-                ? previous != null
-                : previous == null || previous != weight;
+        boolean remove = removeZeroWeight && Math.abs(weight) <= MorphDeformer.WEIGHT_EPS;
+        Float previous = remove ? morphWeights.remove(morph) : morphWeights.put(morph, weight);
+        boolean changed = remove ? previous != null : previous == null || previous != weight;
         if (changed) {
             morphVersion++;
             markStateDirty();
         }
     }
 
+    /** {@link #setMorphWeight(String, float, boolean)} with a weight of 0 taking the override away, as Unreal's default. */
+    public void setMorphWeight(String morph, float weight) {
+        setMorphWeight(morph, weight, true);
+    }
+
     /**
-     * Sets a weight an animation curve is driving — not replicated, not saved, and it wins over a
-     * scripted weight of the same name while it lasts (see {@link #curveMorphWeights}).
+     * Sets a weight an animation curve is driving — not replicated, not saved, and drawn only where no scripted
+     * weight of the same name overrides it (see {@link #curveMorphWeights}).
      */
     public void setCurveMorphWeight(String name, float weight) {
         if (name == null || name.isEmpty()) {
@@ -170,16 +176,16 @@ public abstract class MeshRendererBase extends ESComponent {
     }
 
     /**
-     * The weight in force for that name: the curve's while one is driving it, else what
-     * {@link #setMorphWeight} left, else 0.
+     * The weight drawn for that name: what {@link #setMorphWeight} left, overriding any curve; else the curve's while
+     * one is driving it; else 0.
      */
     public float morphWeight(String name) {
-        Float curve = curveMorphWeights.get(name);
-        if (curve != null) {
-            return curve;
-        }
         Float weight = morphWeights.get(name);
-        return weight == null ? 0f : weight;
+        if (weight != null) {
+            return weight;
+        }
+        Float curve = curveMorphWeights.get(name);
+        return curve == null ? 0f : curve;
     }
 
     /** Whether a weight is in force for that name, scripted or curve-driven. */
@@ -188,17 +194,13 @@ public abstract class MeshRendererBase extends ESComponent {
     }
 
     /**
-     * What a named morph target's weight is right now — named for Unreal's {@code GetMorphTarget}, asked of the whole
-     * body the way Set Morph Weight reaches it: the first renderer at or below that has a weight for the name answers,
-     * with an animation curve's while one drives it, else what Set Morph Weight left.
-     *
-     * <p>⚠️ Unreal's is the other way round: a weight set with {@code SetMorphTarget} overrides the animation's curve
-     * of the same name, and {@code GetMorphTarget} reads only what was set ({@code SkeletalMeshComponent.h:1774-1776},
-     * {@code SkeletalMeshComponent.cpp:4042-4054}). Here the curve wins (doc 31 §3.4), and this answers what is drawn.
+     * The weight Set Morph Weight left on a named morph target — Unreal's {@code GetMorphTarget}, which reads only
+     * what was set, never an animation curve ({@code SkeletalMeshComponent.cpp:4042-4054}). Asked of the whole body
+     * the way Set Morph Weight reaches it: the first renderer at or below that has one set for the name answers.
      *
      * @param body  a renderer, or an object whose renderers to ask
      * @param morph the morph target's name
-     * @return the weight; 0 when nothing there has one
+     * @return the weight; 0 when nothing there has one set
      */
     @ScriptCallable(name = "getMorphWeight", pure = true, category = "es_morph")
     public static float morphWeightOf(@ScriptPin(defaultToSelf = true) @Nullable ESTarget body, String morph) {
@@ -206,18 +208,23 @@ public abstract class MeshRendererBase extends ESComponent {
             return 0f;
         }
         if (body instanceof MeshRendererBase renderer) {
-            return renderer.morphWeight(morph);
+            return renderer.scriptedMorphWeight(morph);
         }
         ESObject object = body.targetObject();
         MeshRendererBase found = object == null ? null
-                : object.getComponentInChildren(MeshRendererBase.class, renderer -> renderer.hasMorphWeight(morph));
-        return found == null ? 0f : found.morphWeight(morph);
+                : object.getComponentInChildren(MeshRendererBase.class, renderer -> renderer.hasScriptedMorphWeight(morph));
+        return found == null ? 0f : found.scriptedMorphWeight(morph);
     }
 
-    /** What a script set, ignoring any curve on top of it — what the inspector's row edits. */
+    /** What a script set, whatever a curve is doing — what Get Morph Weight answers. */
     public float scriptedMorphWeight(String name) {
         Float weight = morphWeights.get(name);
         return weight == null ? 0f : weight;
+    }
+
+    /** Whether a script has set a weight for that name — a kept 0 included. */
+    public boolean hasScriptedMorphWeight(String name) {
+        return morphWeights.containsKey(name);
     }
 
     /** Every name with a weight in force, scripted or curve-driven. Never null, usually empty. */
@@ -230,7 +237,10 @@ public abstract class MeshRendererBase extends ESComponent {
         return java.util.Collections.unmodifiableSet(all);
     }
 
-    /** Forgets every scripted weight — what "back to the neutral face" means. Curves keep driving what they drive. */
+    /**
+     * Forgets every scripted weight — what "back to the neutral face" means — and with them every override: curves
+     * drive what they drive again. Unreal's {@code ClearMorphTargets}.
+     */
     @ScriptCallable(each = true, category = "es_morph")
     public void clearMorphWeights() {
         if (morphWeights.isEmpty()) {
@@ -287,11 +297,8 @@ public abstract class MeshRendererBase extends ESComponent {
         morphWeights.clear();
         int count = in.varInt();
         for (int i = 0; i < count; i++) {
-            String name = in.utf();
-            float weight = in.f32();
-            if (Math.abs(weight) > MorphDeformer.WEIGHT_EPS) {
-                morphWeights.put(name, weight);
-            }
+            // a 0 kept here is an override holding the shape at 0 over a curve, and comes back as one
+            morphWeights.put(in.utf(), in.f32());
         }
         morphVersion++;
     }
@@ -582,9 +589,8 @@ public abstract class MeshRendererBase extends ESComponent {
      * reason the material rows are built from its slots: the mesh decides what exists, and a row per
      * stored weight would show nothing at all on the neutral face an author wants to start posing.
      *
-     * <p>⚠️ A shape an animation curve is driving is shown with its curve's value and marked as
-     * such: an author dragging that slider would see it snap back on the next frame, and the honest
-     * answer to "why" is a label rather than a row that silently does nothing.
+     * <p>⚠️ A shape an animation curve is driving is marked as such, and shows what is drawn: the curve's, until a
+     * value set here overrides it (Unreal's {@code SetMorphTarget}); dragging it back to 0 hands it to the curve.
      */
     private void addMorphRows(ConfiguratorGroup father) {
         Mesh resolved = mesh();

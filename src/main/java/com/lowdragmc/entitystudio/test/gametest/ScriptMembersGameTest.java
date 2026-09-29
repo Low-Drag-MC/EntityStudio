@@ -317,6 +317,16 @@ public final class ScriptMembersGameTest {
         }
 
         /**
+         * The side it was handed, by name — "none" for nothing.
+         *
+         * @param side the side
+         */
+        @ScriptCallable(pure = true)
+        public static String sideName(ScriptSide side) {
+            return side == null ? "none" : side.name();
+        }
+
+        /**
          * Adds one to the list it was handed and counts it — a member changing what it was given, its own to change.
          *
          * @param numbers the numbers; unwired, an empty list of its own
@@ -1222,6 +1232,27 @@ public final class ScriptMembersGameTest {
         assertTrue(helper, "the Get said so", WarnOnce.said("member-missing:" + goneProperty));
         assertTrue(helper, "and the Break", WarnOnce.said("member-missing:" + goneStruct));
         assertTrue(helper, "without switching the script off", !run.runner().hasFailed());
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ An enum a saved graph names by a constant the enum no longer has reaches the member as nothing — not as its
+     * first constant, which the member could not tell from a choice.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anEnumThatCannotBeReadIsNothing(GameTestHelper helper) {
+        CompoundTag script = script(chain -> {
+            NodeModel name = chain.pure(Fixture.class, "sideName");
+            GraphAuthoring.setInputConstant(name, "side", ScriptSide.AUTHORITY_ONLY);
+            chain.keep("side", name, MemberNodes.RESULT);
+        });
+        CompoundTag side = saved(savedNode(script, ScriptMembers.ref(Fixture.class, "sideName")))
+                .getCompound("inputConstants").getCompound("side");
+        assertTrue(helper, "the pin saved its constant by name: " + side, side.toString().contains("AUTHORITY_ONLY"));
+        side.putString("value", "NO_SUCH_SIDE");
+        Run run = run(helper, script);
+        assertEq(helper, "the member was handed nothing", "none", run.read("side"));
         helper.succeed();
     }
 

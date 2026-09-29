@@ -210,14 +210,15 @@ public class MotionWarpingComponent extends ESComponent {
     }
 
     /**
-     * The warp target of this name as it stands — Unreal's {@code FindWarpTarget}: read its place, facing and whether
-     * it follows off the target itself; nothing when there is none.
+     * The warp target of this name as it stands — Unreal's {@code FindWarpTarget}, with execution pins as Unreal's
+     * has ({@code MotionWarpingComponent.h:158-159}): read its place, facing and whether it follows off the target
+     * itself; nothing when there is none.
      *
      * @param name the warp target's name
      * @return the target, or nothing
      */
     @Nullable
-    @ScriptCallable(pure = true)
+    @ScriptCallable
     public WarpTarget findWarpTarget(String name) {
         return targets.find(name);
     }

@@ -12,7 +12,9 @@ import com.lowdragmc.entitystudio.runtime.script.member.MemberFunction.MemberPar
 import com.lowdragmc.entitystudio.runtime.script.member.MemberFunction.MemberResult;
 import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.constant.Constant;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -33,10 +35,11 @@ import java.util.List;
  * Each call binds itself for as long as it runs and puts back what it found ({@link #call}), and the result is
  * read the moment the invoker hands it over, so a nested call leaves nothing the outer one still needs.
  *
- * <p>⚠️ <b>Holds nothing after a run.</b> The call's binding is put back when it returns; a pull's result once it is
- * published; an exec call's, kept for a pull after it, when its runner lets the run's memo go
- * ({@link #releaseResult}); and what the node was aimed at when a runner shared by every entity is done with a run
- * ({@link #forgetTargets}).
+ * <p>⚠️ <b>What it keeps between calls, and for how long.</b> A call's binding is put back when it returns, and a
+ * pull's result once it is published — neither is anything the node remembers. What an exec call handed back is kept
+ * for a pull after it, as Unreal's ubergraph frame keeps an impure node's outputs, and what the node was aimed at is
+ * kept to find it again: both go with the runner, which goes with its tree — or, for a notify's, which the asset
+ * holds, when the client leaves the world ({@code ScriptNotifyRunner.releaseClientSide}).
  *
  * <p>⚠️ <b>A member that throws drops that one call and says so once</b> — the node goes on. Every other node lets an
  * exception out and the runner switches the whole script off for its host; a script author cannot fix a Java
@@ -80,6 +83,11 @@ final class MemberCall implements ScriptCall {
     private static final byte WIRED = 3;
     /** Which argument pins have a wire, a bit each — asked once, as the target pin is; see {@link #argWired}. */
     private long wiredArgs;
+    /**
+     * Which argument pins hold a value the save could not be read back into — a name the enum no longer has — a bit
+     * each, found with {@link #wiredArgs}. LDLib2 puts the pin's default in its place and flags it.
+     */
+    private long unreadArgs;
     private boolean wiredArgsKnown;
 
     /** Forgets what the node was defined for: its member's rule, and which of its pins are wired. */
@@ -90,18 +98,10 @@ final class MemberCall implements ScriptCall {
         releaseResult();
     }
 
-    /** Lets go of what the last exec call handed back — its runner let the run's memo go, references and all. */
-    void releaseResult() {
+    /** Lets go of the last call's result. */
+    private void releaseResult() {
         lane = NO_RESULT;
         value = null;
-    }
-
-    /**
-     * Lets go of what the node was last aimed at: for a runner every entity playing an asset shares, which outlives
-     * the world it last ran in, and whose next run is most likely another entity's anyway.
-     */
-    void forgetTargets() {
-        cache.clear();
     }
 
     /**
@@ -125,18 +125,36 @@ final class MemberCall implements ScriptCall {
 
     /** Whether argument {@code index}'s pin has a wire into it — found for every argument at once, the first time. */
     private boolean argWired(int index) {
-        if (!wiredArgsKnown) {
-            NodeModel node = node(exec, eval);
-            long wired = 0L;
-            for (int i = 0; i < args.size() && i < Long.SIZE; i++) {
-                if (ScriptTargets.wired(node, args.get(i).name())) {
-                    wired |= 1L << i;
-                }
-            }
-            wiredArgs = wired;
-            wiredArgsKnown = true;
-        }
+        knowArgs();
         return (wiredArgs & 1L << index) != 0L;
+    }
+
+    /** Whether argument {@code index}'s saved value could not be read back, and holds the pin's default instead. */
+    private boolean argUnread(int index) {
+        knowArgs();
+        return (unreadArgs & 1L << index) != 0L;
+    }
+
+    private void knowArgs() {
+        if (wiredArgsKnown) {
+            return;
+        }
+        NodeModel node = node(exec, eval);
+        long wired = 0L;
+        long unread = 0L;
+        for (int i = 0; i < args.size() && i < Long.SIZE; i++) {
+            String name = args.get(i).name();
+            if (ScriptTargets.wired(node, name)) {
+                wired |= 1L << i;
+            }
+            PortModel port = node == null ? null : node.getInputsById().get(name);
+            if (port != null && port.getEmbeddedValue() instanceof Constant constant && constant.isDeserializeFailed()) {
+                unread |= 1L << i;
+            }
+        }
+        wiredArgs = wired;
+        unreadArgs = unread;
+        wiredArgsKnown = true;
     }
 
     // ---- a function ----
@@ -367,7 +385,8 @@ final class MemberCall implements ScriptCall {
     /**
      * Argument {@code index} as the member takes it. Its pin's value, converted; the script's self for a
      * {@code DefaultToSelf} parameter whose pin is <b>unwired</b> — wired, what arrived is what is passed, null
-     * included, as Unreal fills in self only for a pin with no link; and its type's zero for nothing at all.
+     * included, as Unreal fills in self only for a pin with no link; and its type's zero for nothing at all — but
+     * null for an enum, whose first constant would pass for a choice.
      */
     @Override
     @Nullable
@@ -375,6 +394,11 @@ final class MemberCall implements ScriptCall {
         MemberParam param = args.get(index);
         if (param.runContext()) {
             return context != null ? context : ScriptContext.STANDALONE;
+        }
+        if (param.type().isEnum() && argUnread(index) && !argWired(index)) {
+            // saved as a name the enum no longer has: LDLib2 put the pin's first constant in its place, which the
+            // member could not tell from a choice — it gets nothing instead
+            return null;
         }
         Object raw = raw(param.name());
         if (raw == null && param.defaultToSelf()) {
@@ -388,6 +412,11 @@ final class MemberCall implements ScriptCall {
         Object converted = param.pin().java(raw);
         if (converted == null && raw != null) {
             warnUnreadable(param, raw);
+        }
+        if (converted == null && param.type().isEnum()) {
+            // an enum that cannot be read — a saved name no constant has any more reads as nothing — is nothing, not
+            // its first constant: the member can tell, and a first constant it cannot tell from a choice would lie
+            return null;
         }
         return converted != null ? converted : PinTypes.zero(param.type());
     }

@@ -53,6 +53,9 @@ public final class ESClientRuntime {
             com.lowdragmc.entitystudio.runtime.targeting.Targeting.forgetClient();
             // and what waited on keys that server will never acknowledge now — each holding the old world's bodies
             com.lowdragmc.entitystudio.core.ability.PredictionKeyDelegates.clear();
+            // and the notifies' scripts, which the assets hold for the life of the game: what they kept between
+            // runs — the last entity one ran for among it — is the old world's
+            com.lowdragmc.entitystudio.runtime.notify.ScriptNotifyRunner.releaseClientSide();
         }
 
         /** The client's own targeting queue — a predicting ability's async requests (see {@code Targeting}). */

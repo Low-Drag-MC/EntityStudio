@@ -16,7 +16,10 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Set;
+import java.util.WeakHashMap;
 
 /**
  * The part of a script notify that runs the script — shared by {@link ScriptNotify} and
@@ -26,12 +29,38 @@ import java.util.List;
  * lives on the asset, so every entity playing it shares the runner — and its graph keeps no memory
  * per entity. Two sides, because a single-player world is one process holding a client and an
  * integrated server, each delivering notifies on its own thread, and an executor is not
- * thread-safe. Held on the notify, which lives on the asset — for as long as the game runs, so
- * the runner holds nothing of a run past it: its memo and its member nodes' results go when the
- * run ends, and what those nodes were aimed at too ({@link EsScriptRunner#forgetTargetsAfterEachRun}).
- * Otherwise the last entity it ran for would keep its world after the world unloads.
+ * thread-safe.
+ *
+ * <p>⚠️ <b>Let go with the world, not with the asset.</b> The notify lives on the asset, and a client's
+ * library lives as long as the game does; the runner keeps what a script keeps between runs — its
+ * variables, what a node remembers, what a member node last handed back or was aimed at — so it would
+ * keep the last entity it ran for, and that world, after the client left it. The client's are dropped
+ * when it does ({@link #releaseClientSide}), and made again by the next world's first notify. The
+ * server's go with the server's library, which is made anew when the server stops.
  */
-final class ScriptNotifyRunner {
+public final class ScriptNotifyRunner {
+
+    /** Every notify's runner, weakly: a notify goes with its asset. */
+    private static final Set<ScriptNotifyRunner> LIVE =
+            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+
+    ScriptNotifyRunner() {
+        LIVE.add(this);
+    }
+
+    /**
+     * Drops every notify's client-side runner — the client left its world. On the client's thread, which is
+     * the one its notifies are delivered on.
+     */
+    public static void releaseClientSide() {
+        List<ScriptNotifyRunner> all;
+        synchronized (LIVE) {
+            all = new ArrayList<>(LIVE);
+        }
+        for (ScriptNotifyRunner notify : all) {
+            notify.client.release();
+        }
+    }
 
     /** The runner and its entries for one side. */
     private static final class Side {
@@ -59,14 +88,22 @@ final class ScriptNotifyRunner {
             tag = current;
             attempted = true;
             runner = EsScriptRunner.of(current);
-            if (runner != null) {
-                runner.forgetTargetsAfterEachRun();
-            }
             EsScriptGraph graph = runner == null ? null : runner.graph();
             point = graph == null ? List.of() : graph.notifyEntries(NotifyPhase.POINT);
             begin = graph == null ? List.of() : graph.notifyEntries(NotifyPhase.BEGIN);
             tick = graph == null ? List.of() : graph.notifyEntries(NotifyPhase.TICK);
             end = graph == null ? List.of() : graph.notifyEntries(NotifyPhase.END);
+        }
+
+        /** Drops the runner and everything it kept; the next notify builds one afresh. */
+        void release() {
+            tag = null;
+            attempted = false;
+            runner = null;
+            point = List.of();
+            begin = List.of();
+            tick = List.of();
+            end = List.of();
         }
 
         List<NodeModel> entries(NotifyPhase phase) {

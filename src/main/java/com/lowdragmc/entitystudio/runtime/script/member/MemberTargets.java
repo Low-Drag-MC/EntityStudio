@@ -196,8 +196,8 @@ public final class MemberTargets {
      *
      * <p>⚠️ What the node was last aimed at is held until it is aimed elsewhere or its runner goes with its tree —
      * one of each per node, never more: an entity a script last aimed at stays reachable from here after it is
-     * removed, for that long and no longer. A runner that is not a tree's — a notify's, shared by every entity playing
-     * the asset and outliving the world — {@link #clear clears} it after each run.
+     * removed, for that long and no longer. A notify's runner is the asset's, not a tree's, and is dropped when the
+     * client leaves the world ({@code ScriptNotifyRunner.releaseClientSide}).
      */
     public static final class TargetCache {
         @Nullable
@@ -263,20 +263,6 @@ public final class MemberTargets {
                 adaptedFrom = source;
             }
             return adapted;
-        }
-
-        /** Forgets everything it found: the next call finds it again. */
-        public void clear() {
-            oneAt = null;
-            oneType = null;
-            one = null;
-            allAt = null;
-            allType = null;
-            all = NONE;
-            single = null;
-            singleArray = NONE;
-            adaptedFrom = null;
-            adapted = null;
         }
     }
 

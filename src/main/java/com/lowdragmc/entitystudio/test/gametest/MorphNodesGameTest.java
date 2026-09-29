@@ -44,7 +44,8 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
 /**
  * Morph target weights on a real entity — design doc 31 §3.4: an animation <b>curve</b> of the
  * shape's own name drives it (Unreal's {@code ApplyAnimationCurvesToComponent}), a script's
- * {@code Set Morph Weight} sets it, and while a curve is driving, the curve wins.
+ * {@code Set Morph Weight} sets it, and a scripted weight overrides a curve of the same name — Unreal's
+ * {@code SetMorphTarget}.
  *
  * <p>⚠️ Driven through {@link ESGameTestHelpers#frameThenTick} on a live entity rather than by
  * poking the component: the curve half only happens because the blueprint hands its curves to the
@@ -354,13 +355,15 @@ public final class MorphNodesGameTest {
     }
 
     /**
-     * ⚠️⚠️ Both at once: the script sets a quarter and the curve ramps past it, and the <b>curve</b>
-     * is what shows — "the animation is the authority on what it animates" (doc 31 §3.4). Without
-     * this, the two channels could each work alone and still fight in the only case that matters.
+     * ⚠️⚠️ Both at once: the script sets a quarter and the curve ramps past it, and the <b>script's</b>
+     * quarter is what shows — Unreal's {@code SetMorphTarget} overrides the animation's curve of the same
+     * name ({@code SkeletalMeshComponent.h:1774-1776}). Setting 0 takes the override away and the curve shows
+     * again; kept at 0, it holds the shape shut over the curve. Without this, the two channels could each work
+     * alone and still fight in the only case that matters.
      */
     @GameTest(template = "empty", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
-    public static void aCurveOverridesAScriptedWeightOfTheSameName(GameTestHelper helper) {
+    public static void aScriptedWeightOverridesACurveOfTheSameName(GameTestHelper helper) {
         buildFloor(helper);
         var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
         CompoundTag graph = script();
@@ -383,11 +386,17 @@ public final class MorphNodesGameTest {
             frameThenTick(pig);
         }
 
-        assertTrue(helper, "the curve is in charge", renderer.isCurveDriven(SHAPE));
-        assertTrue(helper, "so the weight is the curve's, past the script's 0.25: "
-                + renderer.morphWeight(SHAPE), renderer.morphWeight(SHAPE) > 0.3f);
-        assertEq(helper, "and the script's value is still there, waiting for the curve to stop",
-                0.25f, renderer.scriptedMorphWeight(SHAPE), 1e-4f);
+        assertTrue(helper, "the curve is driving the shape", renderer.isCurveDriven(SHAPE));
+        assertEq(helper, "and the script's 0.25 is what shows, over it", 0.25f, renderer.morphWeight(SHAPE), 1e-4f);
+
+        // the script lets go: 0 takes the override away, and the curve — well past a quarter by now — shows
+        renderer.setMorphWeight(SHAPE, 0f);
+        assertTrue(helper, "let go, the weight is the curve's again: " + renderer.morphWeight(SHAPE),
+                renderer.morphWeight(SHAPE) > 0.3f);
+        // and 0 kept rather than removed holds the shape shut over the curve
+        renderer.setMorphWeight(SHAPE, 0f, false);
+        assertEq(helper, "held at 0 over the curve", 0f, renderer.morphWeight(SHAPE), 1e-4f);
+        assertTrue(helper, "a kept 0 is a weight the script set", renderer.hasScriptedMorphWeight(SHAPE));
         helper.succeed();
     }
 

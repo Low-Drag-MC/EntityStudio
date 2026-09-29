@@ -25,7 +25,6 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.AbstractNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.SubgraphNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import com.lowdragmc.lowdraglib2.syncdata.AccessorRegistries;
@@ -86,54 +85,6 @@ public final class MemberNodes {
     /** The four classes — which a graph keeps out of its menu, since its members are there instead. */
     public static final List<Class<?>> CLASSES = List.of(CallFunction.class, GetProperty.class, SetProperty.class,
             BreakStruct.class);
-
-    // ---- what they hold past a call ----
-
-    /**
-     * What the member nodes of {@code graph} hold past a call — its functions' included — for a runner to let go of.
-     * Collected once: a graph that runs is never rewired, so letting go is a walk of an array.
-     */
-    public static Held heldBy(GraphModel graph) {
-        List<MemberCall> calls = new ArrayList<>();
-        collect(graph, calls, java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>()));
-        return new Held(calls.toArray(MemberCall[]::new));
-    }
-
-    private static void collect(GraphModel graph, List<MemberCall> calls, java.util.Set<GraphModel> seen) {
-        if (!seen.add(graph)) {
-            return;
-        }
-        for (var model : graph.getNodeModels()) {
-            if (model instanceof ICustomNodeModel custom && custom.getNode() instanceof MemberNode<?> node) {
-                calls.add(node.call);
-            } else if (model instanceof SubgraphNodeModel subgraph && subgraph.getSubgraphModel() instanceof GraphModel inner) {
-                collect(inner, calls, seen);
-            }
-        }
-    }
-
-    /** One runner's member nodes. */
-    public static final class Held {
-        private final MemberCall[] calls;
-
-        private Held(MemberCall[] calls) {
-            this.calls = calls;
-        }
-
-        /** What their exec calls handed back — the runner let the run's memo go, references and all. */
-        public void releaseResults() {
-            for (MemberCall call : calls) {
-                call.releaseResult();
-            }
-        }
-
-        /** What they were last aimed at — for a runner every entity playing an asset shares. */
-        public void forgetTargets() {
-            for (MemberCall call : calls) {
-                call.forgetTargets();
-            }
-        }
-    }
 
     // ---- placing one ----
 

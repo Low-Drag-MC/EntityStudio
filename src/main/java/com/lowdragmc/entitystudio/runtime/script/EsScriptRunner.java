@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.kilagraph.graph.exec.GraphExecutor;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -49,25 +48,9 @@ public final class EsScriptRunner {
     /** @see #retainExecOutputsWhile */
     private BooleanSupplier retainExecOutputs = () -> false;
 
-    /** What the member nodes hold past a call, let go of with the memo ({@link #settleExecOutputs}). */
-    private final MemberNodes.Held members;
-    /** @see #forgetTargetsAfterEachRun */
-    private boolean forgetTargets;
-
     private EsScriptRunner(EsScriptGraph graph) {
         this.graph = graph;
         this.executor = new GraphExecutor(graph, environment);
-        this.members = MemberNodes.heldBy(graph.graphModel);
-    }
-
-    /**
-     * <b>After each run, forget what the member nodes were aimed at</b> — for a runner that is not a tree's: a
-     * notify's, shared by every entity playing the asset, held by the asset for as long as the game runs. It
-     * would otherwise hold the last entity it ran for, and through it that world, after the world is gone; and
-     * its next run is most likely another entity's anyway.
-     */
-    public void forgetTargetsAfterEachRun() {
-        this.forgetTargets = true;
     }
 
     /**
@@ -177,11 +160,6 @@ public final class EsScriptRunner {
         executor.retainExecOutputs(retain);
         if (!retain) {
             executor.clearCache();
-            // what a member node's exec call handed back is the same memo, kept on the node
-            members.releaseResults();
-        }
-        if (forgetTargets) {
-            members.forgetTargets();
         }
     }
 

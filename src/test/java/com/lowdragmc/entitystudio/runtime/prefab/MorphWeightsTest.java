@@ -104,25 +104,45 @@ class MorphWeightsTest {
     }
 
     /**
-     * ⚠️⚠️ Both sources at once, which is the only case where the precedence means anything: while a
-     * curve is driving a name it <b>wins</b>, and the scripted value is still there underneath for
-     * when it stops (doc 31 §3.4). A mutation that dropped the precedence survived every other test
-     * in this file, because none of them had a curve.
+     * ⚠️⚠️ Both sources at once, which is the only case where the precedence means anything: a scripted
+     * weight <b>overrides</b> the curve, as Unreal's {@code SetMorphTarget} overrides the animation's
+     * morph curves (doc 31 §3.4), and taking it away hands the shape back to the curve. A mutation that
+     * dropped the precedence survived every other test in this file, because none of them had a curve.
      */
     @Test
-    void aCurveDrivenWeightWinsOverAScriptedOneAndGivesItBackAfterwards() {
+    void aScriptedWeightOverridesACurveAndGivesItBackWhenRemoved() {
         SkinnedMeshRendererComponent renderer = renderer();
         renderer.setMorphWeight("Smile", 0.25f);
         renderer.setCurveMorphWeight("Smile", 0.75f);
 
         assertTrue(renderer.isCurveDriven("Smile"));
-        assertEquals(0.75f, renderer.morphWeight("Smile"), EPS, "the curve is what shows");
-        assertEquals(0.25f, renderer.scriptedMorphWeight("Smile"), EPS, "and the script's value is kept");
-        assertEquals(0.75f, renderer.morphWeightsFor(face())[0], EPS, "the deformer gets the curve's");
+        assertEquals(0.25f, renderer.morphWeight("Smile"), EPS, "the script's value is what shows");
+        assertEquals(0.25f, renderer.morphWeightsFor(face())[0], EPS, "and what the deformer gets");
 
-        renderer.setCurveMorphWeight("Smile", 0f);
-        assertFalse(renderer.isCurveDriven("Smile"));
-        assertEquals(0.25f, renderer.morphWeight("Smile"), EPS, "and the script's comes back");
+        renderer.setMorphWeight("Smile", 0f);
+        assertEquals(0.75f, renderer.morphWeight("Smile"), EPS, "a 0 removes the override and the curve comes back");
+        assertFalse(renderer.hasScriptedMorphWeight("Smile"));
+    }
+
+    /**
+     * Unreal's {@code bRemoveZeroWeight = false}: a 0 that is kept is still an override, so it holds the
+     * shape flat against the curve — and it is state like any other scripted weight, so it travels.
+     */
+    @Test
+    void aZeroKeptAsAnOverrideHoldsTheShapeFlatAgainstTheCurveAndTravels() {
+        SkinnedMeshRendererComponent renderer = renderer();
+        renderer.setCurveMorphWeight("Smile", 0.75f);
+        renderer.setMorphWeight("Smile", 0f, false);
+
+        assertTrue(renderer.hasScriptedMorphWeight("Smile"));
+        assertEquals(0f, renderer.morphWeight("Smile"), EPS);
+        assertNull(renderer.morphWeightsFor(face()), "nothing left to deform with, so the shared buffer is drawn");
+
+        SkinnedMeshRendererComponent restored = renderer();
+        assertTrue(ESStateSync.restore(List.of(restored), ESStateSync.capture(List.of(renderer))));
+        restored.setCurveMorphWeight("Smile", 0.75f);
+        assertTrue(restored.hasScriptedMorphWeight("Smile"), "the kept zero arrives as a kept zero");
+        assertEquals(0f, restored.morphWeight("Smile"), EPS);
     }
 
     @Test

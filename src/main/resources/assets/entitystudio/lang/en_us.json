@@ -661,7 +661,7 @@
   "entitystudio.renderer.sort_mode.tips": "'distance' reorders this mesh's own triangles back to front before drawing, which is what a translucent model needs when its surfaces overlap each other — opaque and cutout are settled by the depth buffer and gain nothing. It costs an index buffer per copy and takes this renderer out of instanced batching.",
   "entitystudio.renderer.deform_cache": "Deformation Cache",
   "entitystudio.renderer.deform_cache.tips": "Whether this character's skinned vertices are computed once into a shared buffer and drawn from it, or skinned again by every vertex of every pass. Both look identical; they differ in cost. 'enabled' is cheaper for a detailed or many-boned character, for one that rarely moves, and for every extra pass a shader pack adds — it costs 16 bytes of video memory per vertex. 'disabled' skins in the vertex shader, which measured cheaper in an ordinary single-pass frame. 'auto' follows the default, which today is disabled. Enabling is a request: a character that does not fit the buffer draws the other way regardless.",
-  "entitystudio.renderer.morph.curve_driven": "An animation curve of this name is driving this shape; a value typed here applies only while nothing is.",
+  "entitystudio.renderer.morph.curve_driven": "An animation curve of this name is driving this shape; a value set here overrides it, as Unreal's Set Morph Target does. 0 hands it back to the curve.",
   "entitystudio.renderer.item": "Item",
   "entitystudio.renderer.item.tips": "The item to draw, saved into the prefab — so every entity spawned from it carries this one. Its data components are saved too, so an enchanted or damaged item draws as one.",
   "entitystudio.renderer.item_slot": "Slot",
