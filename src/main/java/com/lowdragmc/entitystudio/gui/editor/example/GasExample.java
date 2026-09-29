@@ -344,7 +344,7 @@ public final class GasExample {
         return root;
     }
 
-    /** Every tick: Set Text(the label, Literal(Format("'Mana '0 / 20", Get Attribute(mana)))) → Request Render Update. */
+    /** Every tick: Set Text(the label, Literal(Format("'Mana '0 / 20", Get Float Attribute(mana)))) → Request Render Update. */
     private static CompoundTag manaScript() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
@@ -467,7 +467,7 @@ public final class GasExample {
      * <b>The ability itself, as its own graph</b> — the asset an author double-clicks:
      *
      * <pre>
-     *   [Event Activate Ability] → (Delay castSeconds) → Apply Effect → End Ability
+     *   [Event Activate Ability] → (Delay castSeconds) → Apply Gameplay Effect To Self → End Ability
      * </pre>
      *
      * <p>⚠️⚠️ <b>This is the part that used to live in the character's script</b>, as a Custom Script
@@ -550,7 +550,7 @@ public final class GasExample {
      * </pre>
      *
      * <p>⚠️⚠️ <b>The ability's body is not here, and that is M4.</b> It used to be
-     * {@code Custom Script Event(Swing) → Apply Effect → End Ability} sitting right here, in the
+     * {@code Custom Script Event(Swing) → Apply Gameplay Effect To Self → End Ability} sitting right here, in the
      * <i>character's</i> graph, with the ability asset naming it by string. It lives in the ability
      * now ({@link #abilityGraph}). What this file keeps is the only part that is genuinely the
      * character's business: which key asks for which ability.

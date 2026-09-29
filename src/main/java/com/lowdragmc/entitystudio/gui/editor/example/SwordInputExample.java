@@ -166,7 +166,7 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  * playing (doc 32 §8.5, doc 33 §4.8).
  *
  * <p><b>The stage is the montage's section, not a counter.</b> The next stage's name is the
- * current section's number plus one ({@code Get Montage Position → Parse Number → + 1 → To Int →
+ * current section's number plus one ({@code Montage Get Current Section → Parse Number → + 1 → To Int →
  * To String}), so the script keeps nothing that could drift from what is actually playing, and a
  * proxy or the server, which never run the key handlers, know the stage the same way.
  *

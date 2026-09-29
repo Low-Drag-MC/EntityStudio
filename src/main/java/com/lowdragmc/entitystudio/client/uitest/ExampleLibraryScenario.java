@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
@@ -41,7 +42,17 @@ public class ExampleLibraryScenario implements UIScenario {
         for (String example : EXAMPLES) {
             s.settleMs(500).step("/entitystudio_example " + example, ctx -> {
                 long before = System.currentTimeMillis();
-                ctx.require("the command ran", ClientCommandHandler.runCommand("entitystudio_example " + example));
+                // ⚠️ through the dispatcher for its answer: Run Command says only whether the command exists, and a
+                // generator that threw is caught by the command and answered as 0 — a half-built example otherwise
+                // passes, and is what gets copied into a library
+                int built;
+                try {
+                    built = ClientCommandHandler.getDispatcher().execute("entitystudio_example " + example,
+                            ClientCommandHandler.getSource());
+                } catch (CommandSyntaxException e) {
+                    throw new IllegalStateException(e.getMessage(), e);
+                }
+                ctx.require(example + " was built — see the chat line above for what stopped it", built == 1);
                 ctx.log(example + " built in " + (System.currentTimeMillis() - before) + " ms");
             });
         }

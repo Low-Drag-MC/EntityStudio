@@ -36,7 +36,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
  * <b>A guard, as an author builds one out of general nodes</b> — {@code Is Damage Blockable} deciding what
  * comes from the front, {@code Knock Back} throwing the striker back, and a spec made, filled in with the
  * blow and applied ({@code Make Outgoing Spec} → {@code Assign Set By Caller Magnitude} →
- * {@code Apply Effect Spec}) paying for it out of stamina.
+ * {@code Apply Gameplay Effect Spec To Self}) paying for it out of stamina.
  *
  * <pre>
  * On Damage Incoming ─► Get Damage Angle, Is Damage Direction Known ─► Branch(Is Damage Blockable) ─► Cancel Damage

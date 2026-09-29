@@ -88,8 +88,8 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  * one. That is the same shape the effect registry just fixed, one layer over, and it is written
  * down rather than worked around.
  *
- * <p>⭐ The script is worth reading anyway: its {@code Activate Ability} and the ability's own
- * {@code Apply Effect} name things that <b>only exist in Java</b>. Both resolve registry-first, so a
+ * <p>⭐ The script is worth reading anyway: its {@code Try Activate Ability By Class} and the ability's own
+ * {@code Apply Gameplay Effect To Self} name things that <b>only exist in Java</b>. Both resolve registry-first, so a
  * graph and a registration meet at the reference — which is the whole claim, seen from the side an
  * author is most likely to doubt it from.
  */
@@ -252,7 +252,7 @@ public final class JavaGasExample {
 
     /**
      * {@code [client] On Input Action(Swing).started → Call Server RPC} /
-     * {@code [server] Server RPC entry → Activate Ability(esjava:swing)}.
+     * {@code [server] Server RPC entry → Try Activate Ability By Class(esjava:swing)}.
      *
      * <p>⚠️ The ability pin holds a reference to something that <b>only exists in Java</b>. A graph
      * naming a registration, resolving through the same lookup an asset would — which is the claim

@@ -1320,7 +1320,8 @@ public final class AresWitherQueenExample {
         if (clip == null || clip.enableRootMotion()) {
             return ref;
         }
-        return write(ClipResource.INSTANCE, folder, assetName, clip.withRootMotionEnabled(true));
+        return CharacterExample.copiedFrom(ref,
+                write(ClipResource.INSTANCE, folder, assetName, clip.withRootMotionEnabled(true)));
     }
 
     private static NotifyEvent tagWindow(float start, float length, String tag, int track) {
@@ -1472,9 +1473,10 @@ public final class AresWitherQueenExample {
      *   └─► Wait Tag Added(my window) ─► Remove Loose Tag(starting) ─► Wait Tag Removed(my window)
      *         ─► Wait Gameplay Event(move) ─► Branch(my montage playing) ─► End Ability
      * On End ─► Sequence
-     *   ├─► Branch(queued) ─► Remove Loose Tag(its marker)
-     *   ├─► Branch(starting) ─► Remove Loose Tag(starting)
-     *   └─► [Branch(flying) ─► Remove Loose Tag(flying) ─► Branch(Has Tag(flying)) ─no─► Queue Next Mode(falling)]
+     *   ├─► Branch(queued) ─► Remove Loose Gameplay Tag(its marker)
+     *   ├─► Branch(starting) ─► Remove Loose Gameplay Tag(starting)
+     *   └─► [Branch(flying) ─► Remove Loose Gameplay Tag(flying) ─► Branch(Has Matching Gameplay Tag(flying))
+     *            ─no─► Queue Next Mode(falling)]
      * </pre>
      *
      * <p>⚠️ <b>End on Completed, not on Blend Out.</b> Ending on the blend-out stops the montage as the
@@ -1520,11 +1522,11 @@ public final class AresWitherQueenExample {
      *
      * <pre>
      * Play Montage And Wait ─On Notify Begin─► Branch(Notify Name matches Heal)
-     *   ─► Make Outgoing Spec(heal) ─► Assign Set By Caller Magnitude(heal amount) ─► Apply Effect Spec
+     *   ─► Make Outgoing Spec(heal) ─► Assign Set By Caller Magnitude(heal amount) ─► Apply Gameplay Effect Spec To Self
      * </pre>
      *
      * On the server's run, which alone may change her health; the player's run makes the spec and applies
-     * nothing ({@code Apply Effect Spec} outside a prediction window).
+     * nothing ({@code Apply Gameplay Effect Spec To Self} outside a prediction window).
      *
      * <p><b>An aim</b> ({@link AresMoves.Aimed}), before anything else — the withered blast's circle:
      *
@@ -1543,7 +1545,7 @@ public final class AresWitherQueenExample {
      * are told about; from then on it is its own ({@link #vortexScript}): it bursts and goes by itself, and a move
      * cut short leaves it to.
      *
-     * <p><b>A wake</b> ({@code wakeRef}) — the ghost trail, as it is cast: {@code [server] Apply Effect(the trail)}. The
+     * <p><b>A wake</b> ({@code wakeRef}) — the ghost trail, as it is cast: {@code [server] Apply Gameplay Effect To Self(the trail)}. The
      * effect's tag is what the trail shows by, on every client ({@link #trailScript}).
      */
     private static CompoundTag moveGraph(String montageRef, Turn turn, String window, boolean flies, boolean dodge,
@@ -1935,7 +1937,7 @@ public final class AresWitherQueenExample {
      * starts this on as well ({@link #reactionSettings}).
      *
      * <pre>
-     * Activate ─► Branch(Get Montage Position(block).section matches loop)
+     * Activate ─► Branch(Montage Get Current Section(block) matches loop)
      *               ├ yes ─► Montage Jump To Section(block, hit) ─► End Ability
      *               └ no ──► End Ability
      * </pre>
@@ -1974,9 +1976,10 @@ public final class AresWitherQueenExample {
      * <b>Waiting its turn</b>, and taking it:
      *
      * <pre>
-     * Add Loose Tag(marker) ─► queued = true ─► Wait Tag Removed(behind — keeps listening)
-     *   ─► Branch(queued) ─► Branch(Has Tag(behind)) ─no─► [Add Loose Tag(starting) ─► starting = true]
-     *   ─► Remove Loose Tag(marker) ─► queued = false ─► Commit ─► Branch(committed)
+     * Add Loose Gameplay Tag(marker) ─► queued = true ─► Wait Tag Removed(behind — keeps listening)
+     *   ─► Branch(queued) ─► Branch(Has Matching Gameplay Tag(behind))
+     *        ─no─► [Add Loose Gameplay Tag(starting) ─► starting = true]
+     *   ─► Remove Loose Gameplay Tag(marker) ─► queued = false ─► Commit ─► Branch(committed)
      * </pre>
      *
      * The returned branch's true side goes on to play; its false side cancels — a cost or a cooldown
@@ -2279,18 +2282,19 @@ public final class AresWitherQueenExample {
      * <b>Her guard</b> — what a blow does to her, decided before it lands, where damage is decided: the server.
      *
      * <pre>
-     * Begin Play ─► Switch Has Authority ─► Apply Effect(GuardRecovery)
-     * On Damage Incoming ─► Branch(Has Any Tags(parry, blocking)) ─► Branch(Get Damage Angle: guardable)
-     *   ─► Branch(Has Tag(parry))
+     * Begin Play ─► Switch Has Authority ─► Apply Gameplay Effect To Self(GuardRecovery)
+     * On Damage Incoming ─► Branch(Has Any Matching Gameplay Tags(parry, blocking)) ─► Branch(Is Damage Guardable)
+     *   ─► Branch(Has Matching Gameplay Tag(parry))
      *        ├ yes ─► Cancel Damage ─► Knock Back(causer, 1.0) ─► Play Sound(a ring)
-     *        └ no ──► Branch(Get Attribute(stamina) &gt; 0)
+     *        └ no ──► Branch(Get Float Attribute(stamina) &gt; 0)
      *                   ├ yes ─► Cancel Damage ─► Knock Back(causer, 0.5) ─► Make Outgoing Spec(GuardCost)
-     *                   │        ─► Assign Set By Caller Magnitude(guard cost, −amount) ─► Apply Effect Spec
-     *                   │        ─► Apply Effect(GuardShaken) ─► Branch(Get Attribute(stamina) &gt; 0)
-     *                   │             ├ yes ─► Play Sound(shield block) ─► Send Gameplay Event(blocked)
-     *                   │             └ no ──► Play Sound(shield break) ─► Send Gameplay Event(blocked)
+     *                   │        ─► Assign Set By Caller Magnitude(guard cost, −amount)
+     *                   │        ─► Apply Gameplay Effect Spec To Self ─► Apply Gameplay Effect To Self(GuardShaken)
+     *                   │        ─► Branch(Get Float Attribute(stamina) &gt; 0)
+     *                   │             ├ yes ─► Play Sound(shield block) ─► Send Gameplay Event To Actor(blocked)
+     *                   │             └ no ──► Play Sound(shield break) ─► Send Gameplay Event To Actor(blocked)
      *                   └ no ──► (nothing: the blow lands)
-     * On Any Damage ─► Branch(Not Null(attacker)) ─► Send Gameplay Event(hit)
+     * On Any Damage ─► Branch(Not Null(attacker)) ─► Send Gameplay Event To Actor(hit)
      * </pre>
      *
      * <ul>
@@ -2298,7 +2302,7 @@ public final class AresWitherQueenExample {
      *       {@code LivingIncomingDamageEvent} — a zombie's swing, a skeleton's arrow, a creeper, another mod's
      *       spell and our own blades all pass through it.</li>
      *   <li><b>From every side</b> — but not what gets past a shield (magic, starving, a piercing arrow; a fall comes
-     *       from nowhere): Get Damage Angle's {@code guardable}.</li>
+     *       from nowhere): Is Damage Guardable.</li>
      *   <li><b>Blocked, all of it</b>, while her guard has anything left — and it pays the blow instead: its damage
      *       off her stamina, and none of it back for {@link AresMoves#GUARD_RECOVERY_DELAY}, nor while the block is
      *       up. The striker is pushed back as a raised shield pushes it; an arrow bounces off, which is Minecraft's
@@ -2355,8 +2359,8 @@ public final class AresWitherQueenExample {
         wire(model, deflect, "next", throwBack, "trigger");
         wire(model, throwBack, "next", sound(model, level, at, PARRY_SOUND, 0.6f, 1.8f, 1600, 450), "trigger");
 
-        // blocked, while there is guard left: pushed back as a shield pushes, and the guard pays. ⚠️ Its own read of
-        // the stamina, apart from the one after the payment below: a pure node answers once for the whole run
+        // blocked, while there is guard left: pushed back as a shield pushes, and the guard pays — the stamina read
+        // here and again after the payment below (a pure node is worked out again for each step that reads it)
         NodeModel before = attribute(model, AttributeSets.STAMINA, 780, 1000);
         NodeModel anyLeft = addNode(model, GreaterThanNode.class, new Vector2f(1040, 1000));
         wire(model, before, MemberNodes.RESULT, anyLeft, "a");
@@ -2580,7 +2584,7 @@ public final class AresWitherQueenExample {
      * client and the server, as the block's tag is; only her player's screen draws it.
      *
      * <pre>
-     * Tick ─► Branch(Has Tag(blocking))
+     * Tick ─► Branch(Has Matching Gameplay Tag(blocking))
      *   ├ yes ─► Set Component Enabled(the World UI, on) ─► LSS Set(fill, width, Format(stamina ÷ max × 100, "0%"))
      *   │        ─► Request Redraw
      *   └ no ──► Set Component Enabled(the World UI, off)

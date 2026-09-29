@@ -271,7 +271,7 @@ public final class AresWitherQueenInput {
      * [Block] Started    ─► Branch(a side held) ─yes─► Send Gameplay Event(event.ares.parry, magnitude = side)
      *                                          ─no──► Press Input ID(1)
      *         Completed  ─► Release Input ID(1)
-     *         Triggered  ─► Branch(Has Tag(acting)) ─no─► Press Input ID(1)
+     *         Triggered  ─► Branch(Has Matching Gameplay Tag(acting)) ─no─► Press Input ID(1)
      * [Confirm] Started  ─► Input Confirm      (left button, while an aimed move aims)
      * [Cancel]  Started  ─► Input Cancel       (right button, likewise)
      * </pre>

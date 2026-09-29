@@ -203,7 +203,7 @@ public final class CharacterExample {
      *
      * <p>The answer to "the recovery is too long and I have to wait to stand still before I can do
      * anything". Nothing here decides <i>what</i> may cut in; a script reads the window
-     * ({@code Montage In Window}) and decides — a light attack plays over it, a direction stops it.
+     * ({@code Is Montage Window Open}) and decides — a light attack plays over it, a direction stops it.
      *
      * <p>⚠️ Here rather than on one example because two of them write it and a third reads it, and
      * the name is the contract between the montage and the script. It moved here from
@@ -482,7 +482,26 @@ public final class CharacterExample {
         if (clip == null || clip.rootMotion() == null || clip.enableRootMotion()) {
             return ref;
         }
-        return writeAsset(ClipResource.INSTANCE, assetName, clip.withRootMotionEnabled(true));
+        return copiedFrom(ref, writeAsset(ClipResource.INSTANCE, assetName, clip.withRootMotionEnabled(true)));
+    }
+
+    /**
+     * Records that a clip copied out of a source's import previews on that source — the copy lives in the library, not
+     * in the source's cache, so nothing ties it to the model by its path any more, and a copy whose tracks do not match
+     * a rig closely enough previews on nothing. Said the way an author says it ({@code EditorMeta}), as a blueprint's
+     * Preview Source is: the clip editor, and every montage that borrows its first clip's subject, pose the model.
+     *
+     * @return {@code copyRef}
+     */
+    static String copiedFrom(String originalRef, String copyRef) {
+        var subject = com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubjects.sourceWithGeometry(
+                com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubjects.cacheUuidOf(
+                        com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.pathOf(ClipResource.INSTANCE, originalRef)));
+        var copy = com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.pathOf(ClipResource.INSTANCE, copyRef);
+        if (!subject.isEmpty() && copy != null) {
+            com.lowdragmc.entitystudio.gui.editor.preview.EditorMeta.setPreview(copy, subject, null);
+        }
+        return copyRef;
     }
 
     @Nullable

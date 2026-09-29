@@ -124,8 +124,8 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  * <h2>The graph</h2>
  *
  * <pre>
- * [Move].Triggered  ─► Branch(Montage In Window "CancelWindow"?)
- *        yes ─► Stop Montage(blendOut 0.08) ─┐
+ * [Move].Triggered  ─► Branch(Is Montage Window Open "CancelWindow"?)
+ *        yes ─► Montage Stop(blendOut 0.08) ─┐
  *        no  ─────────────────────────────────┴─► Set Character Input (Move ← value)
  * [Jump].Triggered  ─► Set Character Input (Jump)
  * [Look].Triggered  ─► Add Control Rotation(value)
