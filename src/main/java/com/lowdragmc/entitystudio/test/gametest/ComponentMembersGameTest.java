@@ -129,7 +129,7 @@ public final class ComponentMembersGameTest {
             NodeModel rate = set(model, index, AnimationComponent.class, "speed", 2f, 1400);
             NodeModel pause = call(model, rate, AnimationComponent.class, "pause", 1600);
             NodeModel scrub = call(model, pause, AnimationComponent.class, "setPosition", 1800);
-            GraphAuthoring.setInputConstant(scrub, "newTime", 0.5f);
+            GraphAuthoring.setInputConstant(scrub, "inPos", 0.5f);
             NodeModel item = GraphAuthoring.addGetter(model, ItemRendererComponent.class, "item", new Vector2f(2000, 200));
             NodeModel keptItem = keep(model, scrub, "item", item, MemberNodes.VALUE, 2000);
             NodeModel playing = GraphAuthoring.addFunction(model, AnimationComponent.class, "isPlaying",

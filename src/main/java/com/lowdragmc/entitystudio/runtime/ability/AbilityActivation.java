@@ -728,7 +728,8 @@ public final class AbilityActivation implements LatentHost {
      * straight in gives the calculation the part that body was struck in. The context names this ability and its level.
      *
      * <p>⚠️ Nobody is left out on purpose — not the caster either, as in Unreal: Filter Target Data with No Self does
-     * that. The server's: a client applies nothing.
+     * that. The server's — or the owning client's inside the ability's prediction window, which predicts it as Unreal's
+     * {@code ApplyGameplayEffectSpecToTarget} does.
      *
      * @param targetData          who
      * @param gameplayEffectClass the effect
@@ -802,15 +803,20 @@ public final class AbilityActivation implements LatentHost {
     }
 
     /**
-     * Tells the body this ability is running on that something happened — Unreal's {@code SendGameplayEvent}: what an
-     * ability triggers the next one of the body's by.
+     * Tells this ability's own Ability System component that something happened — Unreal's {@code SendGameplayEvent},
+     * which hands it to the ability's ASC rather than finding one on the body ({@code GameplayAbility.cpp:173-188}):
+     * what an ability triggers the next one of its body's by.
      *
      * @param eventTag what happened
-     * @param payload  everything to carry — Make Gameplay Event Data
+     * @param payload  everything to carry — Make Gameplay Event Data; unwired names this body as the instigator and
+     *                 the target (ours: Unreal passes an empty one on)
      */
     @ScriptCallable
     public void sendGameplayEvent(ScriptContext context, GameplayTag eventTag, @Nullable GameplayEventData payload) {
-        AbilitySystemLibrary.sendGameplayEventToActor(context, system.hostEntity(), eventTag, payload);
+        GameplayEventData event = AbilitySystemLibrary.eventFor(context, system.hostEntity(), eventTag, payload);
+        if (event != null) {
+            system.handleGameplayEvent(event);
+        }
     }
 
     /**

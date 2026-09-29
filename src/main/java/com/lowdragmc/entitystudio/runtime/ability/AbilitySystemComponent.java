@@ -3030,8 +3030,8 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * Puts an effect on another body, from this one, at a level — Unreal's {@code ApplyGameplayEffectToTarget}.
-     * Unwired, the target is the body the hit this run answers struck — what an On Hit is about — and with no hit, this
-     * body itself.
+     * Unwired, the target is the body the hit this run answers struck — what an On Hit is about; with no hit and no
+     * target nothing is applied, as Unreal's does nothing without one.
      *
      * <p>⚠️ Applying is the authority's — see Apply Gameplay Effect To Self. A body with no Ability System component
      * takes nothing, and that is said once.
@@ -3059,7 +3059,9 @@ public class AbilitySystemComponent extends ESComponent
      * Actor Array, then an ability's Apply Gameplay Effect To Target.
      *
      * <p>⚠️ Every body in the list, this one too, as Unreal's: the overlap and trace functions leave it out with Ignore
-     * Self, and a list that names it on purpose means it. The server's: a client applies nothing.
+     * Self, and a list that names it on purpose means it. The server's — or the owning client's inside an ability's
+     * prediction window, which predicts it as Unreal's {@code ApplyGameplayEffectSpecToTarget} does; anywhere else a
+     * client applies nothing.
      *
      * @param gameplayEffectClass the effect
      * @param targets             the bodies
@@ -3067,7 +3069,7 @@ public class AbilitySystemComponent extends ESComponent
      * @param stacks              how many stacks each body takes at once
      * @return how many bodies took it
      */
-    @ScriptCallable(category = "es_effects", side = ScriptSide.AUTHORITY_ONLY)
+    @ScriptCallable(category = "es_effects")
     public int applyGameplayEffectToTargets(ScriptContext context,
                                             @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID) String gameplayEffectClass,
                                             List<Entity> targets, @ScriptPin(defaultValue = "1") int level,
@@ -3127,7 +3129,7 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * Puts on another body a spec Make Outgoing Spec made — Unreal's {@code ApplyGameplayEffectSpecToTarget}. Unwired,
-     * the target is the body the hit this run answers struck, else this body — as Apply Gameplay Effect To Target's.
+     * the target is the body the hit this run answers struck, else nobody — as Apply Gameplay Effect To Target's.
      *
      * @param specHandle   the spec
      * @param targetEntity who receives it
@@ -3226,9 +3228,9 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Who an effect a script sends lands on: the entity named, else the body the hit this run answers struck, else this
-     * body. A body named that has no ability system is nobody — quietly applying to the sender because the target
-     * cannot take it is the worst of the wrong answers.
+     * Who an effect a script sends lands on: the entity named, else the body the hit this run answers struck, else
+     * nobody. A body named that has no ability system is nobody too — quietly applying to the sender because the target
+     * cannot take it, or is gone, is the worst of the wrong answers.
      */
     @Nullable
     private AbilitySystemComponent receiverOf(@Nullable ScriptContext context, @Nullable Entity named, String what) {
@@ -3238,7 +3240,11 @@ public class AbilitySystemComponent extends ESComponent
             named = hit == null ? null : hit.target();
         }
         if (named == null) {
-            return this;
+            // ⚠️ nobody, as Unreal's with no target (AbilitySystemComponent.cpp:611-615) — not this body: a target
+            // variable that emptied when its body died must not turn the effect on the one sending it
+            ESRpc.warnOnce("apply-effect-no-target:" + what, "{} had no target, and no hit this run answers — nothing "
+                    + "was applied; Apply Gameplay Effect To Self is the one for this body", what);
+            return null;
         }
         AbilitySystemComponent system = AbilitySystems.of(named);
         if (system == null) {

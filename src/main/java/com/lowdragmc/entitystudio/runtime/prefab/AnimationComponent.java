@@ -172,11 +172,28 @@ public class AnimationComponent extends PoseSourceComponent {
 
     /**
      * Jumps the playhead, in seconds, and poses the body there at once, playing or not — Unreal's {@code SetPosition}
-     * on a skeletal mesh. The notifies it jumps over do not fire, as Unreal's with Fire Notifies off.
+     * on a skeletal mesh ({@code AnimSingleNodeInstance.cpp:396}).
      *
-     * @param newTime where to, in seconds; below zero is the start
+     * <p>⚠️ With Fire Notifies the notifies it jumps over fire now, as Unreal's do — going forward only: a jump back
+     * fires none, where Unreal's plays the stretch backwards.
+     *
+     * @param inPos        where to, in seconds; below zero is the start
+     * @param fireNotifies whether the notifies between here and there fire
      */
-    @ScriptCallable(name = "setPosition", category = "es_animation_playback")
+    @ScriptCallable(category = "es_animation_playback")
+    public void setPosition(float inPos, @ScriptPin(defaultValue = "true") boolean fireNotifies) {
+        float previous = time;
+        setTime(inPos);
+        Clip resolved = resolvedClip;
+        if (fireNotifies && resolved != null && time > previous) {
+            notifyQueue.collectFrom(resolved, previous, time, false, 1f, true, 0, false);
+            // what sits exactly at the new time has fired with the rest: the next update goes on from it, not onto it
+            playheadJustSet = false;
+            dispatchNotifies(time - previous);
+        }
+    }
+
+    /** Scrub: jumps to a time and applies the pose immediately (works while paused). */
     public void setTime(float newTime) {
         resolveIfLive();
         time = Math.max(0, newTime);
@@ -227,26 +244,27 @@ public class AnimationComponent extends PoseSourceComponent {
     }
 
     /**
-     * Puts another clip on, from its start, playing or not as it was — Unreal's {@code SetAnimation} on a skeletal mesh.
-     * The same clip again changes nothing.
+     * Puts a clip on, stopped at its start, at a speed of 1 — Unreal's {@code SetAnimation} on a skeletal mesh, which
+     * resets the time and the play rate and stops playing ({@code SkeletalMeshComponent.cpp:4291-4304},
+     * {@code AnimSingleNodeInstanceProxy.cpp:213-217}) — the same clip again as well: that is how one is started over.
      *
-     * @param newAnimToPlay the clip
+     * @param newAnimToPlay the clip; none takes it off
      */
     @ScriptCallable(category = "es_animation_playback")
     public void setAnimation(@ScriptPin(kind = "asset:" + ESAssetKinds.CLIP_ID) String newAnimToPlay) {
-        if (newAnimToPlay == null || newAnimToPlay.equals(clip.ref())) {
-            return;
-        }
-        setClipName(newAnimToPlay);
+        setClipName(newAnimToPlay == null ? "" : newAnimToPlay);
         // the new clip resolved before the pose is put at its start: Apply Pose samples what is resolved
         resolve();
+        endNotifyStates();   // the clip it was in is left: its open windows close, as a rewind closes them
+        speed = 1f;
+        playing = false;
         setTime(0);
     }
 
     /**
      * Puts a clip on and plays it from its start — Unreal's {@code PlayAnimation} on a skeletal mesh: Set Animation,
-     * then Play. The same clip again plays on from where it is. Whether it loops is the clip's own setting, where
-     * Unreal's takes a Looping pin.
+     * then Play; the same clip again starts it over. Whether it loops is the clip's own setting, where Unreal's takes a
+     * Looping pin.
      *
      * @param newAnimToPlay the clip
      */
