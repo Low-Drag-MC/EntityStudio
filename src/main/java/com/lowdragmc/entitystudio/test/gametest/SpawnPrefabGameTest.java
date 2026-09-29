@@ -392,9 +392,8 @@ public final class SpawnPrefabGameTest {
     }
 
     /**
-     * ⭐ <b>Destroy Prefab takes a prefab standing by itself out of the world, and a worn one off its wearer</b> —
-     * Unreal's Destroy Actor, the object's own function: unwired, the script's own prefab; one some entity wears goes
-     * as its mount does, the entity staying.
+     * ⭐ <b>Destroy Prefab takes a prefab standing by itself out of the world, a worn one off its wearer, and a body's own
+     * with the body</b> — Unreal's Destroy Actor, the object's own function: unwired, the script's own prefab.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -412,14 +411,22 @@ public final class SpawnPrefabGameTest {
         assertTrue(helper, "the prefab standing by itself is gone", placed.isDestroyed());
 
         ESGameTestHelpers.buildFloor(helper);
-        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
+        // a pig wearing one: the mount comes off, the pig stays
+        net.minecraft.world.entity.animal.Pig pig = helper.spawn(net.minecraft.world.entity.EntityType.PIG,
+                new BlockPos(1, 2, 1));
+        MoverPrefabs.give(pig);
+        PrefabInstance onPig = ESEntityRuntime.instance(pig, MoverPrefabs.MOUNT);
+        assertTrue(helper, "the pig wears it", onPig != null && IESEntity.of(pig).esMount(MoverPrefabs.MOUNT) != null);
+        runBeginPlay(script, onPig.root());
+        assertTrue(helper, "a worn one is taken off", IESEntity.of(pig).esMount(MoverPrefabs.MOUNT) == null);
+        assertTrue(helper, "and its wearer stays", pig.isAlive());
+        pig.discard();
+
+        // a body's own — a StudioEntity's body mount — goes with the body, as an actor's root does
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 2, 1));
         MoverPrefabs.give(entity);
-        String worn = ESEntityRuntime.of(entity).mountIdOf(entity.movement().owner().tree());
-        assertTrue(helper, "the mover is worn", !worn.isEmpty() && IESEntity.of(entity).esMount(worn) != null);
         runBeginPlay(script, entity.movement().owner());
-        assertTrue(helper, "a worn one is taken off", IESEntity.of(entity).esMount(worn) == null);
-        assertTrue(helper, "and its wearer stays", entity.isAlive());
-        entity.discard();
+        assertTrue(helper, "the body went with it", !entity.isAlive());
         helper.succeed();
     }
 

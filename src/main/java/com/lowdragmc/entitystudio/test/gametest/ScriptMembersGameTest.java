@@ -510,7 +510,12 @@ public final class ScriptMembersGameTest {
             com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings.class,
             com.lowdragmc.entitystudio.core.movement.settings.StanceSettings.class,
             com.lowdragmc.entitystudio.core.movement.settings.FlightSettings.class,
-            com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings.class, Fixture.class, Parcel.class);
+            com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings.class,
+            com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent.class,
+            com.lowdragmc.entitystudio.runtime.entity.ESMount.class,
+            com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.class,
+            com.lowdragmc.entitystudio.runtime.ability.AbilitySystemLibrary.class,
+            com.lowdragmc.entitystudio.core.ability.GameplayEventData.class, Fixture.class, Parcel.class);
 
     /**
      * ⭐ Every table is found, nothing in it was refused a pin, and everything in it says what it does — the doc
