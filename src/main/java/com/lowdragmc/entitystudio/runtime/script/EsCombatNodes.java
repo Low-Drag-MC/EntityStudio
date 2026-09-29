@@ -919,6 +919,12 @@ public final class EsCombatNodes {
         /** In front, and nothing about it gets past a guard — see {@link EsDamage#bypassesGuard}. */
         @OutputPort
         public boolean blockable;
+        /**
+         * Known, and nothing about it gets past a guard, whichever way it came — what a guard that covers every
+         * side takes. {@code blockable} is this, in front.
+         */
+        @OutputPort
+        public boolean guardable;
 
         @Override
         public void evaluate(EvalContext ctx) {
@@ -939,8 +945,10 @@ public final class EsCombatNodes {
             boolean inFront = known && Math.abs(angle) < halfAngle;
             ctx.setOutput("angle", known ? angle : 0f);
             ctx.setOutput("known", known);
+            boolean guardable = known && !EsDamage.bypassesGuard(source);
             ctx.setOutput("inFront", inFront);
-            ctx.setOutput("blockable", inFront && !EsDamage.bypassesGuard(source));
+            ctx.setOutput("blockable", inFront && guardable);
+            ctx.setOutput("guardable", guardable);
         }
     }
 

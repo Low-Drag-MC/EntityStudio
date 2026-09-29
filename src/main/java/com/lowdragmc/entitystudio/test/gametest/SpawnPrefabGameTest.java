@@ -181,6 +181,120 @@ public final class SpawnPrefabGameTest {
         helper.succeed();
     }
 
+    // ---- mounting, and taking a mount off ----
+
+    private static final ResourceLocation WEARER = ResourceLocation.fromNamespaceAndPath("estest", "wearer");
+    private static final ResourceLocation WORN = ResourceLocation.fromNamespaceAndPath("estest", "worn");
+    private static final ResourceLocation ASKER = ResourceLocation.fromNamespaceAndPath("estest", "asker");
+    private static final String WEARER_SCRIPT = "estest:wearer_script";
+    private static final String WORN_SCRIPT = "estest:worn_script";
+    private static final String ASKER_SCRIPT = "estest:asker_script";
+
+    /** Prefabs of one script each, by id. */
+    private record Scripted(java.util.Map<ResourceLocation, String> prefabs, java.util.Map<String, CompoundTag> scripts)
+            implements AssetSource {
+
+        @Nullable
+        @Override
+        public <T> T find(ESAssetKind<T> kind, String ref) {
+            if (kind == ESAssetKinds.PREFAB) {
+                ResourceLocation id = ResourceLocation.tryParse(ref);
+                String script = id == null ? null : prefabs.get(id);
+                return script == null ? null : kind.cast(Library.scripted(id.getPath(), script));
+            }
+            return kind == ESAssetKinds.SCRIPT ? kind.cast(scripts.get(ref)) : null;
+        }
+    }
+
+    /** {@code Begin Play → Mount Prefab(this body, "worn", WORN) → mounted = its answer}. */
+    private static CompoundTag wearerScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        model.createVariable("mounted", boolean.class, false, VariableKind.LOCAL);
+        NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        NodeModel mount = GraphAuthoring.addNode(model, EsSpawnNodes.MountPrefab.class, new Vector2f(300, 0));
+        GraphAuthoring.setInputConstant(mount, "mountId", "worn");
+        GraphAuthoring.setInputConstant(mount, "prefab", WORN.toString());
+        GraphAuthoring.wire(model, begin, "next", mount, "trigger");
+        NodeModel keep = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(600, 0));
+        GraphAuthoring.setOption(keep, "varName", "mounted");
+        GraphAuthoring.wire(model, mount, "mounted", keep, "value");
+        GraphAuthoring.wire(model, mount, "next", keep, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /** {@code Begin Play → Destroy Prefab} — the worn prefab takes itself off the moment it begins. */
+    private static CompoundTag wornScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        NodeModel off = GraphAuthoring.addNode(model, EsSpawnNodes.DestroyPrefab.class, new Vector2f(300, 0));
+        GraphAuthoring.wire(model, begin, "next", off, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /** {@code Begin Play → spawnedFor = Get Instigator}. */
+    private static CompoundTag askerScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        model.createVariable("spawnedFor", net.minecraft.world.entity.Entity.class, null, VariableKind.LOCAL);
+        NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        NodeModel who = GraphAuthoring.addNode(model, EsSpawnNodes.GetInstigator.class, new Vector2f(200, 150));
+        NodeModel keep = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(400, 0));
+        GraphAuthoring.setOption(keep, "varName", "spawnedFor");
+        GraphAuthoring.wire(model, who, "instigator", keep, "value");
+        GraphAuthoring.wire(model, begin, "next", keep, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * ⭐⭐ <b>Mount Prefab puts a prefab on a body, and Destroy Prefab from inside it takes it off again</b> — the
+     * worn prefab's own Begin Play unmounting it, as a health bar that has shown for long enough would.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMountedPrefabIsWornAndDestroyPrefabTakesItOff(GameTestHelper helper) {
+        ESAssets.installServer(ESAssets.of(new Scripted(java.util.Map.of(WEARER, WEARER_SCRIPT, WORN, WORN_SCRIPT),
+                java.util.Map.of(WEARER_SCRIPT, wearerScript(), WORN_SCRIPT, wornScript()))));
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
+        try {
+            IESEntity.of(entity).addESMount(new ESMount("wearer", WEARER, ESMountFlags.CONTROL_ONLY));
+            ESLevelRuntime.tick(entity);
+            ScriptComponent wearer = ESEntityRuntime.instance(entity, "wearer").root().getComponent(ScriptComponent.class);
+            assertEq(helper, "the wearer's Begin Play mounted it", true, wearer.runner().variable("mounted"));
+            ESMount worn = IESEntity.of(entity).esMount("worn");
+            assertTrue(helper, "⭐ the body wears it, as the node said: " + worn, worn != null
+                    && WORN.equals(worn.prefab()) && worn.flags() == ESMountFlags.NONE);
+            ESLevelRuntime.tick(entity);
+            assertTrue(helper, "⭐ and its own Destroy Prefab took it off again", IESEntity.of(entity).esMount("worn") == null);
+            assertTrue(helper, "leaving the wearer on", IESEntity.of(entity).esMount("wearer") != null);
+        } finally {
+            entity.discard();
+        }
+        helper.succeed();
+    }
+
+    /** <b>Get Instigator answers who the prefab was spawned for</b> — read by its own Begin Play, so set before it. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void getInstigatorAnswersWhoItWasSpawnedFor(GameTestHelper helper) {
+        ESAssets.installServer(ESAssets.of(new Scripted(java.util.Map.of(ASKER, ASKER_SCRIPT),
+                java.util.Map.of(ASKER_SCRIPT, askerScript()))));
+        var pig = ESGameTestHelpers.pig(helper, new BlockPos(3, 2, 3));
+        StudioEntity body = StudioEntities.spawn(helper.getLevel(), ASKER, helper.absoluteVec(new Vec3(1.5, 2, 1.5)),
+                new Quaternionf(), StudioEntities.Options.DEFAULT, tree -> tree.setInstigator(pig));
+        try {
+            assertTrue(helper, "it spawned", body != null);
+            ScriptComponent script = ESEntityRuntime.instance(body, ESMount.BODY).root().getComponent(ScriptComponent.class);
+            assertEq(helper, "⭐ its Begin Play read the one it was spawned for", pig, script.runner().variable("spawnedFor"));
+        } finally {
+            if (body != null) {
+                body.discard();
+            }
+        }
+        helper.succeed();
+    }
+
     /** A prefab with a child a block up and two ahead, and nothing else. */
     private record Plain(ResourceLocation id) implements AssetSource {
 
