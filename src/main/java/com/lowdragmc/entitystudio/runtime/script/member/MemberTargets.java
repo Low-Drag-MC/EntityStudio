@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.script.member;
 
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
@@ -195,7 +196,8 @@ public final class MemberTargets {
      *
      * <p>⚠️ What the node was last aimed at is held until it is aimed elsewhere or its runner goes with its tree —
      * one of each per node, never more: an entity a script last aimed at stays reachable from here after it is
-     * removed, for that long and no longer.
+     * removed, for that long and no longer. A runner that is not a tree's — a notify's, shared by every entity playing
+     * the asset and outliving the world — {@link #clear clears} it after each run.
      */
     public static final class TargetCache {
         @Nullable
@@ -262,6 +264,20 @@ public final class MemberTargets {
             }
             return adapted;
         }
+
+        /** Forgets everything it found: the next call finds it again. */
+        public void clear() {
+            oneAt = null;
+            oneType = null;
+            one = null;
+            allAt = null;
+            allType = null;
+            all = NONE;
+            single = null;
+            singleArray = NONE;
+            adaptedFrom = null;
+            adapted = null;
+        }
     }
 
     private static final Map<Class<?>, Rule> REGISTERED = new ConcurrentHashMap<>();
@@ -313,8 +329,8 @@ public final class MemberTargets {
      * component at all takes only a component: there is no one kind to look for below an object.
      */
     public static boolean acceptsTreeReference(Class<?> destination, Class<?> source) {
-        if (source != ESObject.class && source != ESComponent.class && source != ESTarget.class
-                || destination == ESComponent.class) {
+        // any of the tree's, however exactly it is typed: Break Hit Result's Component is a ColliderComponent pin
+        if (!ESTarget.class.isAssignableFrom(source) || destination == ESComponent.class) {
             return false;
         }
         return ESComponent.class.isAssignableFrom(destination) || ruleFor(destination).takesTreeReferences();
@@ -552,6 +568,11 @@ public final class MemberTargets {
                 Entity body = wired instanceof Entity entity ? entity : wired == null ? ScriptTargets.bodyOf(context) : null;
                 if (body == null) {
                     Rule.super.warnNone(wired, context, owner, what);
+                    return;
+                }
+                if (ESEntityRuntime.of(body) == null) {
+                    // a body with no prefab at all — a vanilla zombie a hit struck — has none by nature, and no prefab
+                    // to add one to: answering nothing is the whole answer, as the tag nodes this replaced gave it
                     return;
                 }
                 String where = ScriptTargets.ownerName(context);

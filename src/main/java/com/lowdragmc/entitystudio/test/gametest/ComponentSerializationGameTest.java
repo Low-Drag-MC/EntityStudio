@@ -638,7 +638,7 @@ public final class ComponentSerializationGameTest {
     /**
      * The redraw counter is <b>not</b> part of the document.
      *
-     * <p>{@code requestRedraw()} is a message to whichever machine has a screen, not authored state.
+     * <p>{@code requestRenderUpdate()} is a message to whichever machine has a screen, not authored state.
      * Persisting it would put a number that changes every time a readout updates into the prefab
      * file, so opening an editor on a running world would show it permanently dirty.
      */
@@ -649,8 +649,8 @@ public final class ComponentSerializationGameTest {
         ESObject root = new ESObject("Anchor");
         WorldUIComponent ui = root.addComponent(new WorldUIComponent());
         CompoundTag before = ui.serialize();
-        ui.requestRedraw();
-        ui.requestRedraw();
+        ui.requestRenderUpdate();
+        ui.requestRenderUpdate();
         assertEq(helper, "the counter did move", 2, ui.redrawRequests());
         assertEq(helper, "but nothing was written", before, ui.serialize());
         helper.succeed();

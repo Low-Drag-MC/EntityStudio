@@ -128,8 +128,8 @@ public final class GameplayTagLibraryGameTest {
         // ⚠️ before the tag types had zeros, each of these was handed null and threw — and the first two still came
         // out right, as the zeros of a call not made: the warning is what tells the two apart
         for (String name : List.of("getTagName", "getNumGameplayTagsInContainer", "isTagQueryEmpty")) {
-            assertTrue(helper, name + " was handed a value and did not throw", !WarnOnce.said("member-threw:"
-                    + ScriptMembers.ref(GameplayTagLibrary.class, name) + ":java.lang.NullPointerException"));
+            assertTrue(helper, name + " was handed a value and threw nothing", !WarnOnce.saidAny("member-threw:"
+                    + ScriptMembers.ref(GameplayTagLibrary.class, name) + ":"));
         }
         assertTrue(helper, "and the script never gave up", !run.runner().hasFailed());
         helper.succeed();

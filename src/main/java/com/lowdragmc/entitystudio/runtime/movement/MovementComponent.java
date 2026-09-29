@@ -50,6 +50,7 @@ import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
 import com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles;
+import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.InputProducerComponent;
@@ -1522,8 +1523,8 @@ public abstract class MovementComponent extends ESComponent
 
     /**
      * <b>Overrides this body's gravity</b>, or goes back to the world's — Unreal's
-     * {@code SetGravityOverride} ({@code MoverComponent.h:432-435}). Up follows gravity unless it is
-     * overridden too.
+     * {@code SetGravityOverride} ({@code MoverComponent.h:430-431}); what a script calls is
+     * {@link #setGravityOverrideFrom}. Up follows gravity unless it is overridden too.
      *
      * <p>It takes hold on this copy's next tick — Unreal's at once, because its gravity is not simulation state and
      * ours is (see {@code GravityOverrides}) — and on this copy only: a body another machine simulates refuses it.
@@ -1535,9 +1536,7 @@ public abstract class MovementComponent extends ESComponent
      * predicting reaches that client as a correction; {@link #scheduleInstantEffectAsAuthority scheduling} the same
      * effect as the authority instead is what spares it one.
      */
-    @ScriptCallable
-    public boolean setGravityOverride(boolean overrideGravity,
-                                      @ScriptPin(defaultValue = "0, 0, 0") Vector3fc gravityAcceleration) {
+    public boolean setGravityOverride(boolean overrideGravity, Vector3fc gravityAcceleration) {
         var effect = com.lowdragmc.entitystudio.core.movement.instant.SetGravityEffect.cleared();
         effect.override = overrideGravity;
         effect.gravity.set(gravityAcceleration);
@@ -1545,17 +1544,42 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /**
+     * <b>Overrides this body's gravity</b>, or goes back to the world's — Unreal's {@code SetGravityOverride}
+     * ({@code MoverComponent.h:430-431}). Up follows gravity unless it is overridden too.
+     *
+     * <p>It takes hold on this copy's next tick — Unreal's at once, because its gravity is not simulation state and
+     * ours is — and on this copy only: a body another machine simulates refuses it. Not in answer to a hit this end
+     * does not decide, which would turn the body twice; hits are the server's, as the instant-effect nodes treat them.
+     *
+     * @param overrideGravity     true to use Gravity Acceleration, false to go back to the world's
+     * @param gravityAcceleration blocks per second squared, the way the body falls
+     * @return false for a copy that does not simulate its own movement, and in answer to another end's hit
+     */
+    @ScriptCallable(name = "setGravityOverride")
+    public boolean setGravityOverrideFrom(boolean overrideGravity,
+                                          @ScriptPin(defaultValue = "0, 0, 0") Vector3fc gravityAcceleration,
+                                          ScriptContext run) {
+        return !run.answersAHitDecidedElsewhere() && setGravityOverride(overrideGravity, gravityAcceleration);
+    }
+
+    /**
      * <b>Overrides which way is up for this body</b>, or goes back to the up gravity implies —
-     * Unreal's {@code SetUpDirectionOverride} ({@code MoverComponent.h:438-441}), the same way as
+     * Unreal's {@code SetUpDirectionOverride} ({@code MoverComponent.h:444-445}), the same way as
      * Set Gravity Override: on this copy, from its next tick.
      *
      * @param overrideUpDirection true to use Up Direction, false to go back to the up gravity implies
      * @param upDirection         which way is up; its length does not matter
-     * @return false for a copy that does not simulate its own movement
+     * @return false for a copy that does not simulate its own movement, and in answer to another end's hit
      */
-    @ScriptCallable
-    public boolean setUpDirectionOverride(boolean overrideUpDirection,
-                                          @ScriptPin(defaultValue = "0, 1, 0") Vector3fc upDirection) {
+    @ScriptCallable(name = "setUpDirectionOverride")
+    public boolean setUpDirectionOverrideFrom(boolean overrideUpDirection,
+                                              @ScriptPin(defaultValue = "0, 1, 0") Vector3fc upDirection,
+                                              ScriptContext run) {
+        return !run.answersAHitDecidedElsewhere() && setUpDirectionOverride(overrideUpDirection, upDirection);
+    }
+
+    /** {@link #setUpDirectionOverrideFrom}, for Java: no run to answer. */
+    public boolean setUpDirectionOverride(boolean overrideUpDirection, Vector3fc upDirection) {
         var effect = com.lowdragmc.entitystudio.core.movement.instant.SetUpDirectionEffect.cleared();
         effect.override = overrideUpDirection;
         effect.up.set(upDirection);

@@ -24,6 +24,10 @@ import java.util.OptionalLong;
  * a damped node inside one still gets the delta owed to this update. Without that seam the
  * capability could not have been offered at all: every ES node one level down would have answered
  * zero, silently.
+ *
+ * <p>⚠️ What it does not carry is a node's memory: a function's executor keeps no node state from one
+ * call to the next, as an Unreal function keeps no locals, so an Interp To or a Previous Value inside
+ * one starts from nothing on every call. One that has to remember goes in the graph itself.
  */
 public final class EsEvalEnvironment extends EvaluationEnvironment {
 

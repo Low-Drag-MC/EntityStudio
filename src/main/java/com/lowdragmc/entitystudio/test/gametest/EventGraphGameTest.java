@@ -172,11 +172,10 @@ public final class EventGraphGameTest {
     /**
      * A statement sees what the statement before it wrote.
      *
-     * <p>KilaGraph memoises a pulled port for the whole generation, which is right for a pure data
-     * graph and wrong across an assignment: a {@code Get} that was pulled before the {@code Set}
-     * would keep handing out the old value for the rest of the run. The old compiled Event Graph
-     * guaranteed statement order, so losing it here would be a silent behavioural regression —
-     * an author would find that order matters except when it doesn't.
+     * <p>A pure node is worked out again for each statement that reads it (KilaGraph, as Unreal), so a
+     * {@code Get} pulled before the {@code Set} is read afresh after it — and everything pure downstream
+     * of it with it. The old compiled Event Graph guaranteed statement order, so losing it here would be
+     * a silent behavioural regression: an author would find that order matters except when it doesn't.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -187,13 +186,13 @@ public final class EventGraphGameTest {
         NodeModel entry = blueprint.eventGraph().entryNode();
 
         // ONE Get node, used on both sides of the write. Two separate Get nodes would prove
-        // nothing: memoisation is per node, so the second one computes fresh either way — which is
-        // exactly how the first version of this test managed to pass with the fix removed.
+        // nothing: each is worked out for its own reader either way — which is exactly how the
+        // first version of this test managed to pass with the fix removed.
         NodeModel getEcho = addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-600, 0));
         setOption(getEcho, "var", "Echo");
 
-        // statement 1: park the pre-write value somewhere — this pulls, and memoises, BOTH the Get
-        // and the Add downstream of it
+        // statement 1: park the pre-write value somewhere — this pulls BOTH the Get and the Add
+        // downstream of it
         NodeModel echoPlusEcho = addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode.class,
                 new Vector2f(-450, -60));
         wire(event, getEcho, "out", echoPlusEcho, "in1");
@@ -209,10 +208,9 @@ public final class EventGraphGameTest {
         setInputConstant(writeEcho, "value", 7f);
         wire(event, before, "next", writeEcho, "trigger");
 
-        // statement 3: read it again — through the same Get, but THROUGH A PURE NODE. Wiring the
-        // Get straight into the Set is the one shape a single-node invalidation rescues, so a test
-        // built that way passes whether or not the downstream closure is invalidated. The Add makes
-        // the memoisation observable: it was already pulled for statement 1.
+        // statement 3: read it again — through the same Get, but THROUGH A PURE NODE: the Add was
+        // already pulled for statement 1, so what it answers now says whether a read goes stale
+        // between statements, all the way down, rather than only at the Get.
         NodeModel copy = addNode(event, EsEventNodes.SetVariable.class, new Vector2f(120, 0));
         setOption(copy, "var", "Speed");
         wire(event, echoPlusEcho, "out", copy, "value");
@@ -227,9 +225,7 @@ public final class EventGraphGameTest {
         instance.update(1f / 20f);
         assertEq(helper, "the statement before the write saw the OLD value",
                 0f, instance.getParam(instance.paramIndex("Target")), EPS);
-        // 7 + 7, read back through the SAME Add that statement 1 already pulled and memoised.
-        // Invalidating only the Get would leave that Add holding 0 for the rest of the run.
-        // Echo + Echo, through a KilaGraph Add that was already pulled before the write
+        // 7 + 7, read back through the SAME Add that statement 1 already pulled
         assertEq(helper, "a pure node downstream of the Get also saw the new value",
                 14f, instance.getParam(instance.paramIndex("Speed")), EPS);
         helper.succeed();
@@ -1030,6 +1026,12 @@ public final class EventGraphGameTest {
                 instance.getParam(instance.paramIndex("First")), EPS);
         assertEq(helper, "and so does the second, in the same update", 3f,
                 instance.getParam(instance.paramIndex("Second")), EPS);
+        // ...and the next update moves on by one — a memory that never stepped again after its first read would
+        // still be answering 3
+        instance.setFloat(instance.paramIndex("Target"), 11f);
+        instance.update(1f / 20f);
+        assertEq(helper, "the next update reads this one's", 7f, instance.getParam(instance.paramIndex("First")), EPS);
+        assertEq(helper, "both of its statements", 7f, instance.getParam(instance.paramIndex("Second")), EPS);
         helper.succeed();
     }
 

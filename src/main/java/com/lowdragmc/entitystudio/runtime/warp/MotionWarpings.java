@@ -14,6 +14,8 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
+import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
@@ -124,10 +126,12 @@ public final class MotionWarpings {
                                                         CompositeCondition.LogicOp logic,
                                                         @Nullable SwitchOffCondition b,
                                                         @ScriptPin(defaultValue = "true") boolean useWarpTarget,
-                                                        @Nullable Entity entity) {
+                                                        @Nullable Entity entity, ScriptContext run) {
         if (a == null || b == null) {
-            WarnOnce.warn("warp-composite-missing-side", "Create Switch Off Composite Condition needs both sides; it "
-                    + "made no condition");
+            // said once per script that does it, not once for all of them
+            String where = ScriptTargets.ownerName(run);
+            WarnOnce.warn("warp-composite-missing-side:" + where, "Create Switch Off Composite Condition on '{}' needs "
+                    + "both sides; it made no condition", where);
             return null;
         }
         return new CompositeCondition(effect, a, logic, b, useWarpTarget, idOf(entity));

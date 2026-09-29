@@ -265,7 +265,7 @@ public class EsScriptGraph extends BlueprintGraph {
      * Hides KilaGraph's own {@code EntryNode}, which would be a second start with no host behind it
      * — nothing would ever run it, and an author would reasonably expect otherwise.
      *
-     * <p>And the three member nodes, which are nothing until they name a member: the menu offers each
+     * <p>And the four member nodes, which are nothing until they name a member: the menu offers each
      * member as its own entry instead ({@code ScriptGraphView}), as Unreal's offers every function rather
      * than one {@code Call Function} with a list in it.
      */

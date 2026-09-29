@@ -59,7 +59,7 @@ public final class WorldUINodesGameTest {
     }
 
     /**
-     * Begin Play: widget = whether Get User Widget Object answered; Request Redraw; visible = Is Widget Visible;
+     * Begin Play: widget = whether Get User Widget Object answered; Request Render Update; visible = Is Widget Visible;
      * width, height = Get Current Draw Width / Height; setWidget = Set Widget's answer.
      */
     private static CompoundTag script() {
@@ -74,7 +74,8 @@ public final class WorldUINodesGameTest {
         NodeModel gotWidget = setFrom(model, "widget", answered, "out", 300, 0);
         GraphAuthoring.wire(model, begin, "next", gotWidget, "trigger");
 
-        NodeModel redraw = GraphAuthoring.addFunction(model, WorldUIComponent.class, "requestRedraw", new Vector2f(600, 0));
+        NodeModel redraw = GraphAuthoring.addFunction(model, WorldUIComponent.class, "requestRenderUpdate",
+                new Vector2f(600, 0));
         GraphAuthoring.wire(model, gotWidget, "next", redraw, "trigger");
 
         NodeModel visible = GraphAuthoring.addFunction(model, WorldUIComponent.class, "isWidgetVisible",
@@ -143,7 +144,7 @@ public final class WorldUINodesGameTest {
             WorldUIComponent ui = scripted.owner().getComponent(WorldUIComponent.class);
             assertEq(helper, "Get User Widget Object answers nothing: nothing is drawn here", false,
                     runner.variable("widget"));
-            assertEq(helper, "Request Redraw reached the component and asked it for exactly one redraw", 1,
+            assertEq(helper, "Request Render Update reached the component and asked it for exactly one redraw", 1,
                     ui.redrawRequests());
             assertEq(helper, "nothing is visible on a server", false, runner.variable("visible"));
             assertEq(helper, "the current draw size is the draw size while nothing laid it out", WIDTH,

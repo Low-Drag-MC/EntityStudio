@@ -188,9 +188,13 @@ public abstract class MeshRendererBase extends ESComponent {
     }
 
     /**
-     * What a named morph target's weight is right now — Unreal's {@code GetMorphTarget}, asked of the whole body the
-     * way Set Morph Weight reaches it: the first renderer at or below that has a weight for the name answers, with an
-     * animation curve's while one drives it, else what Set Morph Weight left.
+     * What a named morph target's weight is right now — named for Unreal's {@code GetMorphTarget}, asked of the whole
+     * body the way Set Morph Weight reaches it: the first renderer at or below that has a weight for the name answers,
+     * with an animation curve's while one drives it, else what Set Morph Weight left.
+     *
+     * <p>⚠️ Unreal's is the other way round: a weight set with {@code SetMorphTarget} overrides the animation's curve
+     * of the same name, and {@code GetMorphTarget} reads only what was set ({@code SkeletalMeshComponent.h:1774-1776},
+     * {@code SkeletalMeshComponent.cpp:4042-4054}). Here the curve wins (doc 31 §3.4), and this answers what is drawn.
      *
      * @param body  a renderer, or an object whose renderers to ask
      * @param morph the morph target's name

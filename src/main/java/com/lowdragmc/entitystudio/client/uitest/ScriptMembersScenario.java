@@ -49,8 +49,8 @@ import java.util.List;
  * <p>The game tests prove what the nodes do once placed; this is the half only the menu can show. That an author
  * typing finds the entries; that the panel beside the list is the method's javadoc; that choosing one places the
  * node it names; that a property offers a Get and — unless it is read-only — a Set; and that a wire dragged off an
- * object offers the members that can be called on it, and not a hand-written node whose component pin would
- * refuse the wire.
+ * object offers the members that can be called on it, and not one whose pin wants the component itself (Is
+ * Component Enabled, a member of every component) and would refuse the wire.
  */
 @LDLRegisterClient(name = "es_script_members", group = "entitystudio", registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)

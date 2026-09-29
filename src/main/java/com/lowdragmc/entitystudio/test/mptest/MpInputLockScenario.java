@@ -54,16 +54,32 @@ public class MpInputLockScenario implements MPScenario {
                 })
                 .settleMs(500));
 
-        s.server("lock the driver's walk and view, from the server", sc -> {
+        // one lock at a time, so each call is seen to send its own: the walk's alone first
+        s.server("lock the driver's walk, from the server", sc -> {
             ControllerComponent controller = EsMpStage.driverController(sc);
             sc.check("the walk's lock was sent", controller.clientIgnoreMoveInput(true));
-            sc.check("and the view's", controller.clientIgnoreLookInput(true));
             // ⭐ the server makes none of the driver's input: a lock held here is the one that gates nothing
             sc.check("the server's copy holds neither",
                     !controller.isMoveInputIgnored() && !controller.isLookInputIgnored());
         });
 
-        s.client(EsMpStage.DRIVER, "the driver's own copy holds them, and W goes nowhere", b -> b
+        s.client(EsMpStage.DRIVER, "the driver's own copy holds the walk's, and only that", b -> b
+                .timeoutMs(5_000)
+                .waitUntil("the walk is locked on this machine", ctx -> {
+                    ControllerComponent controller = EsMpClient.ownController(ctx);
+                    return controller != null && controller.isMoveInputIgnored();
+                })
+                .settleMs(500)
+                .check("the view is not", ctx -> !EsMpClient.ownController(ctx).isLookInputIgnored()));
+
+        s.server("and the view's", sc -> {
+            ControllerComponent controller = EsMpStage.driverController(sc);
+            sc.check("the view's lock was sent", controller.clientIgnoreLookInput(true));
+            sc.check("the server's copy still holds neither",
+                    !controller.isMoveInputIgnored() && !controller.isLookInputIgnored());
+        });
+
+        s.client(EsMpStage.DRIVER, "the driver's own copy holds both, and W goes nowhere", b -> b
                 .timeoutMs(5_000)
                 .waitUntil("the walk and the view are locked on this machine", ctx -> {
                     ControllerComponent controller = EsMpClient.ownController(ctx);

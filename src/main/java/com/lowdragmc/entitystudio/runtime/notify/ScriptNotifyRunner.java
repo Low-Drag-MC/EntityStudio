@@ -26,8 +26,10 @@ import java.util.List;
  * lives on the asset, so every entity playing it shares the runner — and its graph keeps no memory
  * per entity. Two sides, because a single-player world is one process holding a client and an
  * integrated server, each delivering notifies on its own thread, and an executor is not
- * thread-safe. Held on the notify, which lives on the asset: nothing static to leak an entity
- * through when a world unloads.
+ * thread-safe. Held on the notify, which lives on the asset — for as long as the game runs, so
+ * the runner holds nothing of a run past it: its memo and its member nodes' results go when the
+ * run ends, and what those nodes were aimed at too ({@link EsScriptRunner#forgetTargetsAfterEachRun}).
+ * Otherwise the last entity it ran for would keep its world after the world unloads.
  */
 final class ScriptNotifyRunner {
 
@@ -57,6 +59,9 @@ final class ScriptNotifyRunner {
             tag = current;
             attempted = true;
             runner = EsScriptRunner.of(current);
+            if (runner != null) {
+                runner.forgetTargetsAfterEachRun();
+            }
             EsScriptGraph graph = runner == null ? null : runner.graph();
             point = graph == null ? List.of() : graph.notifyEntries(NotifyPhase.POINT);
             begin = graph == null ? List.of() : graph.notifyEntries(NotifyPhase.BEGIN);

@@ -345,7 +345,7 @@ public final class GasExample {
         return root;
     }
 
-    /** Every tick: Set Text(the label, Literal(Format("'Mana '0 / 20", Get Attribute(mana)))) → Request Redraw. */
+    /** Every tick: Set Text(the label, Literal(Format("'Mana '0 / 20", Get Attribute(mana)))) → Request Render Update. */
     private static CompoundTag manaScript() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
@@ -367,7 +367,7 @@ public final class GasExample {
         wire(model, tick, "next", setText, "trigger");
         wire(model, select, "first", setText, "element");
         wire(model, text, "out", setText, "text");
-        NodeModel redraw = addFunction(model, WorldUIComponent.class, "requestRedraw", new Vector2f(1200, 0));
+        NodeModel redraw = addFunction(model, WorldUIComponent.class, "requestRenderUpdate", new Vector2f(1200, 0));
         wire(model, setText, "next", redraw, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }

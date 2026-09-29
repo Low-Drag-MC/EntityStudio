@@ -468,7 +468,7 @@ public final class PinTypes {
      * A type's zero — what an argument nobody gave is, and what a call that was not made hands back: Unreal's zeroed
      * parameters and outputs. A primitive's zero, an empty string, an enum's first entry, an empty list or set, a
      * vector of zeros, what {@link #registerZero} says for its types; null for any other object. Made once per type —
-     * but a vector, which a graph may change in place, and a registered zero are made each time.
+     * but a vector or a list, which a member may change in place as its own, and a registered zero are made each time.
      */
     @Nullable
     static Object zero(Class<?> type) {
@@ -476,6 +476,12 @@ public final class PinTypes {
             Class<?> vector = concreteVector(type);
             if (vector != null) {
                 return zeroVector(vector);
+            }
+            if (type == Set.class) {
+                return new LinkedHashSet<>();
+            }
+            if (type == List.class || type == Collection.class || type == Iterable.class) {
+                return new ArrayList<>();
             }
             Supplier<?> made = MADE_ZEROS.get(type);
             return made != null ? made.get() : ZEROS.get(type);
@@ -520,10 +526,7 @@ public final class PinTypes {
                 Object[] constants = type.getEnumConstants();
                 return constants.length == 0 ? null : constants[0];
             }
-            if (type == Set.class) {
-                return Set.of();
-            }
-            return type == List.class || type == Collection.class || type == Iterable.class ? List.of() : null;
+            return null;
         }
     };
 

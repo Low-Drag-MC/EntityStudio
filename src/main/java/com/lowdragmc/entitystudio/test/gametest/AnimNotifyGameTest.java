@@ -275,6 +275,46 @@ public final class AnimNotifyGameTest {
     }
 
     /**
+     * A notify is not another run: a node that remembers — Previous Value — answers a notify delivered after an
+     * update from what that update left, rather than stepping a second time in one frame. Stepped again, it would
+     * hand the notify this frame's value as "the one before", and an edge built on it would never fire.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aNotifyReadsAMemoryWithoutSteppingIt(GameTestHelper helper) {
+        AnimationBlueprint blueprint = playerBlueprint();
+        for (String name : List.of("Target", "InUpdate", "Seen")) {
+            blueprint.renameVariable(blueprint.addVariable(VarType.FLOAT), name);
+        }
+        var event = blueprint.eventGraph().graphModel;
+        NodeModel target = addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-900, 0));
+        setOption(target, "var", "Target");
+        NodeModel previous = addNode(event, EsEventNodes.PreviousValue.class, new Vector2f(-650, 0));
+        wire(event, target, "out", previous, "value");
+        NodeModel inUpdate = addNode(event, EsEventNodes.SetVariable.class, new Vector2f(-400, -100));
+        setOption(inUpdate, "var", "InUpdate");
+        wire(event, previous, "out", inUpdate, "value");
+        wire(event, blueprint.eventGraph().entryNode(), "next", inUpdate, "trigger");
+        NodeModel handler = addNode(event, EsEventNodes.OnAnimNotify.class, new Vector2f(-650, 300));
+        setOption(handler, "notify", "late");
+        NodeModel seen = addNode(event, EsEventNodes.SetVariable.class, new Vector2f(-400, 300));
+        setOption(seen, "var", "Seen");
+        wire(event, previous, "out", seen, "value");
+        wire(event, handler, "next", seen, "trigger");
+
+        AnimGraphInstance instance = running(helper, blueprint, "a notify reads a memory",
+                clipWithNotifies(named(1, 0.6f, "late")));
+        instance.setFloat(instance.paramIndex("Target"), 3f);
+        frame(instance, 0.4f);
+        instance.setFloat(instance.paramIndex("Target"), 7f);
+        frame(instance, 0.4f);   // crosses the notify
+        assertEq(helper, "the update read the frame before's", 3f, instance.getParam(instance.paramIndex("InUpdate")), EPS);
+        assertEq(helper, "and so did the notify delivered after it — the same frame, not a later one", 3f,
+                instance.getParam(instance.paramIndex("Seen")), EPS);
+        helper.succeed();
+    }
+
+    /**
      * Two notifies at one instant fire in <b>track</b> order — Unreal's {@code TrackIndex} is a
      * sort priority at runtime, not only a row in the editor.
      */

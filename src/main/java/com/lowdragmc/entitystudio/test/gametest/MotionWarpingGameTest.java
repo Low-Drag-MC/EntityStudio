@@ -388,6 +388,26 @@ public class MotionWarpingGameTest {
         helper.succeed();
     }
 
+    /**
+     * Remove All Warp Targets takes the targets' conditions with them, and only theirs: a condition waiting on a name
+     * no target has yet stays for when one is added — Unreal's {@code RemoveAllWarpTargets}
+     * ({@code MotionWarpingComponent.cpp:832-839}).
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void removingEveryTargetKeepsAConditionWaitingForOne(GameTestHelper helper) {
+        MotionWarpingComponent warping = new MotionWarpingComponent();
+        warping.addOrUpdateWarpTargetFromLocation("here", 1, 2, 3);
+        warping.addSwitchOffCondition("here", new DistanceCondition(SwitchOffEffect.PAUSE_ROOT_MOTION,
+                DistanceCondition.Op.LESS_THAN, DistanceCondition.Axes.IGNORE_VERTICAL, 1.5f));
+        warping.addSwitchOffCondition("later", new DistanceCondition(SwitchOffEffect.PAUSE_ROOT_MOTION,
+                DistanceCondition.Op.LESS_THAN, DistanceCondition.Axes.IGNORE_VERTICAL, 1.5f));
+        assertEq(helper, "one target removed", 1, warping.removeAllWarpTargets());
+        assertTrue(helper, "and its condition with it", warping.switchOffConditions().of("here").isEmpty());
+        assertEq(helper, "the one waiting for a target stays", 1, warping.switchOffConditions().of("later").size());
+        helper.succeed();
+    }
+
     /** A distance condition that pauses root motion within a block stops the body there. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

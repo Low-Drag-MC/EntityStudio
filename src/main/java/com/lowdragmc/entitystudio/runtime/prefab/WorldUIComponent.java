@@ -166,7 +166,8 @@ public class WorldUIComponent extends ESComponent {
     private boolean twoSided = true;
 
     /**
-     * Blocks past which it is not drawn at all.
+     * Blocks past which it is not drawn at all; 0 or less draws it at any distance, as Unreal's cull distance
+     * of 0 does ({@code SetCullDistance}, {@code PrimitiveComponent.h:341}).
      *
      * <p>Unreal gets this from the primitive it is ({@code LDMaxDrawDistance}); here it is stated,
      * because a chunk of Minecraft holds far more entities than a level of a shooter holds actors
@@ -196,7 +197,7 @@ public class WorldUIComponent extends ESComponent {
     /**
      * Redraws only when something asks — Unreal's {@code bManuallyRedraw}.
      *
-     * <p>The ask is {@link #requestRedraw()}. Stronger than a long {@link #redrawInterval}: a
+     * <p>The ask is {@link #requestRenderUpdate()}. Stronger than a long {@link #redrawInterval}: a
      * readout that changes twice a minute costs nothing in between rather than a little. The
      * interface keeps ticking meanwhile, so what it shows when asked is current.
      */
@@ -244,7 +245,7 @@ public class WorldUIComponent extends ESComponent {
     private int backgroundColor = 0x00000000;
 
     /**
-     * Bumped by {@link #requestRedraw()}; the client redraws when it differs from what it last drew.
+     * Bumped by {@link #requestRenderUpdate()}; the client redraws when it differs from what it last drew.
      *
      * <p>⚠️ Not saved, and deliberately carries no annotation for that reason: the serializer
      * ({@code PersistedParser}) writes only {@code @Configurable} and {@code @Persisted} fields.
@@ -434,7 +435,10 @@ public class WorldUIComponent extends ESComponent {
     }
 
     /**
-     * Unreal's {@code SetCylinderArcAngle}, in degrees, clamped to 1–180 as Unreal clamps it.
+     * Unreal's {@code SetCylinderArcAngle}, in degrees, clamped to 1–180.
+     *
+     * <p>⚠️ Stricter than Unreal, whose setter takes the number as it is ({@code WidgetComponent.h:371-374}) and
+     * whose 1–180 is the editor's field only ({@code :639}): a cylinder outside it cannot be drawn here.
      *
      * <p>⚠️ Only on a cylinder: the angle is the cylinder's own setting, so nothing is kept for later on any
      * other shape — where Unreal's component remembers it.
@@ -468,15 +472,15 @@ public class WorldUIComponent extends ESComponent {
     }
 
     /**
-     * Asks for one redraw — Unreal's {@code bManuallyRedraw} companion.
+     * Asks for one redraw — Unreal's {@code RequestRenderUpdate}, the {@code bManuallyRedraw} companion; its
+     * {@code RequestRedraw} is the deprecated name of the same ({@code WidgetComponent.h:258-263}).
      *
      * <p>Answered by the client; on a server it is a no-op, because there is nothing to redraw.
-     * Costs a counter, so calling it when nothing changed is merely wasteful rather than wrong. It is Unreal's
-     * {@code RequestRenderUpdate} too: here one request already brings a {@code DISABLED} interface up to date
-     * before it is drawn, which is the whole of what the second one adds.
+     * Costs a counter, so calling it when nothing changed is merely wasteful rather than wrong. One request brings a
+     * {@code DISABLED} interface up to date before it is drawn.
      */
     @ScriptCallable
-    public void requestRedraw() {
+    public void requestRenderUpdate() {
         redrawRequests++;
     }
 
@@ -493,7 +497,7 @@ public class WorldUIComponent extends ESComponent {
      * <p>What a script or a mod reaches into to change what the interface says: find an element,
      * set its text, bind it to something — from a script, its Root (MUI Info) into the UI nodes, Select By Id,
      * Set Text and the rest. It is the same object that is drawn, so a change shows at
-     * the next redraw — straight away for a running interface, after Request Redraw for a
+     * the next redraw — straight away for a running interface, after Request Render Update for a
      * {@code DISABLED} or manually redrawn one.
      *
      * <p>It lives as long as this component runs, as Unreal's widget lives from {@code BeginPlay} to
@@ -537,9 +541,11 @@ public class WorldUIComponent extends ESComponent {
     }
 
     /**
-     * Whether the interface was drawn on the last frame — Unreal's {@code IsWidgetVisible}, for a
-     * world widget. The frustum, Max Draw Distance and the entity being tracked at all are
-     * already in the answer, so a script can skip work nobody would see. Always false on a server.
+     * Whether the interface was drawn on the last frame. The frustum, Max Draw Distance and the entity being
+     * tracked at all are in the answer, so a script can skip work nobody would see. Always false on a server.
+     *
+     * <p>⚠️ Named for Unreal's {@code IsWidgetVisible}, which asks less: whether the component and its widget are
+     * set visible ({@code WidgetComponent.cpp:1074-1090}), not whether anything drew them.
      */
     @ScriptCallable(pure = true)
     public boolean isWidgetVisible() {

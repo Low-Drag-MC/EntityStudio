@@ -266,7 +266,7 @@ public class ControllerComponent extends ESComponent {
      * player taken on the server is Client Ignore Move Input.
      *
      * @param newMoveInput true takes a lock, false gives one back
-     * @implNote Unreal's arithmetic, term for term ({@code Controller.cpp:185-193}):
+     * @implNote Unreal's arithmetic, term for term ({@code Controller.cpp:175-178}):
      * {@code IgnoreMoveInput = Max(IgnoreMoveInput + (b ? +1 : -1), 0)}. It gates
      * {@code MovementComponent.addInputVector} and nothing else, as Unreal's gates {@code AddMovementInput}: one flag
      * for four decisions is how a stun ends up eating a mechanic nobody connected to it — which is what the boolean
@@ -347,9 +347,9 @@ public class ControllerComponent extends ESComponent {
      * @return whether it was taken or sent — false only for a player's body on another player's machine, where there
      * is nothing to do
      * @implNote Routed by {@code RpcKind.CLIENT}, to the owning player — the player themself. The one controller a
-     * client reads is its own player's ({@code ESClientInput}). Before any other body's lock was taken here, it was
-     * dropped with a warning and the Set Input Lock node made the choice instead. Unreal's is on
-     * {@code APlayerController} alone and not {@code BlueprintCallable}, so its callers make it.
+     * client reads is its own player's ({@code ESClientInput}); any other body's controller is read where it is, so its
+     * lock is taken here. Unreal's is on {@code APlayerController} alone and not {@code BlueprintCallable}, so its
+     * callers make that choice.
      */
     @ScriptCallable
     public boolean clientIgnoreMoveInput(boolean ignore) {

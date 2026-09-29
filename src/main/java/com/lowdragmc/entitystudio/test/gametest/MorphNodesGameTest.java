@@ -117,12 +117,16 @@ public final class MorphNodesGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aScriptReachesTheMorphWeights(GameTestHelper helper) {
+        // what the menu offers, not only what the table declared: a rule keeping the renderer out of script graphs
+        // would leave every function in the table and none of them placeable
+        java.util.List<com.lowdragmc.entitystudio.runtime.script.member.Member> offered = new java.util.ArrayList<>();
+        ScriptMembers.byCategory(EsScriptGraph.class).values().forEach(offered::addAll);
         var renderer = ScriptMembers.of(MeshRendererBase.class);
-        assertTrue(helper, "a renderer's Set Morph Weight is a script function",
-                renderer.function("setMorphWeight") != null);
-        assertTrue(helper, "and Get Morph Weight", renderer.function("getMorphWeight") != null);
-        assertTrue(helper, "a renderer's Clear Morph Weights is a script function",
-                renderer.function("clearMorphWeights") != null);
+        for (String name : java.util.List.of("setMorphWeight", "getMorphWeight", "clearMorphWeights")) {
+            var function = renderer.function(name);
+            assertTrue(helper, name + " is a renderer's script function", function != null);
+            assertTrue(helper, name + " is in the script graph's menu", offered.contains(function));
+        }
         helper.succeed();
     }
 
@@ -142,8 +146,8 @@ public final class MorphNodesGameTest {
     }
 
     /**
-     * ⭐ <b>A body of two renderers answers with the one that has the shape</b> — the first in the tree has no
-     * weight for it, so "the first renderer below" would read zero; the body's second, the face, is what answers.
+     * ⭐ <b>A body of two renderers answers with the first that has a weight for the shape</b> — the first in the tree
+     * has none, so "the first renderer below" would read zero; the body's second, the face, is what answers.
      */
     @GameTest(template = "empty", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)

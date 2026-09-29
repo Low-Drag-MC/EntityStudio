@@ -317,6 +317,17 @@ public final class ScriptMembersGameTest {
         }
 
         /**
+         * Adds one to the list it was handed and counts it — a member changing what it was given, its own to change.
+         *
+         * @param numbers the numbers; unwired, an empty list of its own
+         */
+        @ScriptCallable(pure = true)
+        public static int addedCount(List<Integer> numbers) {
+            numbers.add(1);
+            return numbers.size();
+        }
+
+        /**
          * How many of the list are objects — an element that is not one is none.
          *
          * @param objects the objects
@@ -500,7 +511,16 @@ public final class ScriptMembersGameTest {
         List<Class<?>> listed = new ArrayList<>();
         for (ScriptMembers.ClassMembers members : ScriptMembers.all()) {
             listed.add(members.owner());
+            // the list below is kept by hand, so a class annotated since is caught here rather than left unchecked
+            String name = members.owner().getName();
+            if (name.startsWith("com.lowdragmc.entitystudio.") && !name.contains(".test.")
+                    && !name.contains(".uitest.")) {
+                assertTrue(helper, name + " has a table and is in OURS, where the checks below reach it",
+                        OURS.contains(members.owner()));
+            }
         }
+        assertTrue(helper, "no class of ours was annotated and built without its table",
+                !WarnOnce.saidAny("script-table-missing:com.lowdragmc.entitystudio."));
         for (Class<?> owner : OURS) {
             assertTrue(helper, owner.getSimpleName() + " is among the tables the menu lists", listed.contains(owner));
             ScriptMembers.ClassMembers members = ScriptMembers.of(owner);
@@ -511,7 +531,9 @@ public final class ScriptMembersGameTest {
                 assertTrue(helper, member.ref() + " says what it does", !member.doc().isBlank());
                 if (member instanceof MemberFunction function && owner != Fixture.class) {
                     for (MemberFunction.MemberParam param : function.params()) {
-                        assertTrue(helper, member.ref() + "'s " + param.name() + " says what it is", !param.doc().isBlank());
+                        // the run handed over has no pin, and nothing to say to an author
+                        assertTrue(helper, member.ref() + "'s " + param.name() + " says what it is",
+                                param.runContext() || !param.doc().isBlank());
                     }
                 }
             }
@@ -987,6 +1009,8 @@ public final class ScriptMembersGameTest {
         // Unreal fills self in only for a pin with no link; a wire that brought nothing brings nothing
         assertEq(helper, "a DefaultToSelf pin wired to nothing is not the script's own", false,
                 run.read("nobodyIsOwner"));
+        assertTrue(helper, "and that is said, as a target's is", WarnOnce.said("member-arg-null:"
+                + ScriptMembers.ref(Fixture.class, "isOwner") + ":object:" + run.root().name()));
         assertEq(helper, "the call not made answers false, not nothing", false, run.read("collider"));
         assertEq(helper, "an empty string", "", run.read("profile"));
         assertEq(helper, "an empty list", List.of(), run.read("overlapping"));
@@ -1175,6 +1199,64 @@ public final class ScriptMembersGameTest {
         assertEq(helper, "it did nothing", 0, run.own().calls);
         assertEq(helper, "and the script went on past it to Say", "after", run.own().lastWord);
         assertTrue(helper, "without switching itself off", !run.runner().hasFailed());
+        helper.succeed();
+    }
+
+    /** ⭐ A Get and a Break whose member is gone say so when they are read, as a function does when it runs. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMissingGetOrBreakSaysSoToo(GameTestHelper helper) {
+        WarnOnce.forget();
+        CompoundTag script = script(chain -> {
+            chain.keep("label", GraphAuthoring.addGetter(chain.model, Fixture.class, "label", new Vector2f(0, 300)),
+                    MemberNodes.VALUE);
+            NodeModel parts = GraphAuthoring.addBreak(chain.model, Parcel.class, new Vector2f(0, 500));
+            chain.keep("parcelName", parts, "name");
+        });
+        String goneProperty = ScriptMembers.ref(Fixture.class, "vanishedLabel");
+        rename(script, ScriptMembers.ref(Fixture.class, "label"), goneProperty);
+        String goneStruct = ScriptMembers.ref(Fixture.class, MemberStruct.BREAK);
+        rename(script, ScriptMembers.ref(Parcel.class, MemberStruct.BREAK), goneStruct);
+
+        Run run = run(helper, script);
+        assertTrue(helper, "the Get said so", WarnOnce.said("member-missing:" + goneProperty));
+        assertTrue(helper, "and the Break", WarnOnce.said("member-missing:" + goneStruct));
+        assertTrue(helper, "without switching the script off", !run.runner().hasFailed());
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ An argument nobody gave is a zero of the member's own: a list it may add to. A shared empty list would throw
+     * the moment the member changed it, and the call would come to nothing.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anUnwiredListIsTheMembersOwnToChange(GameTestHelper helper) {
+        WarnOnce.forget();
+        CompoundTag script = script(chain -> chain.keep("added", chain.pure(Fixture.class, "addedCount"),
+                MemberNodes.RESULT));
+        Run run = run(helper, script);
+        assertEq(helper, "the member added to the list it was handed", 1, run.read("added"));
+        assertTrue(helper, "and did not throw doing it",
+                !WarnOnce.saidAny("member-threw:" + ScriptMembers.ref(Fixture.class, "addedCount") + ":"));
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ A pin of one kind of component takes any of the tree's, however exactly the wire is typed — a Break Hit
+     * Result's Component is a collider pin — and a pin of any component at all takes only a component.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aComponentPinTakesAnyOfTheTreesWires(GameTestHelper helper) {
+        assertTrue(helper, "a collider into a warping target",
+                MemberTargets.acceptsTreeReference(MotionWarpingComponent.class, ColliderComponent.class));
+        assertTrue(helper, "an object into a renderer's",
+                MemberTargets.acceptsTreeReference(MeshRendererBase.class, ESObject.class));
+        assertTrue(helper, "not an object into a pin of any component: there is no one kind to look for",
+                !MemberTargets.acceptsTreeReference(ESComponent.class, ESObject.class));
+        assertTrue(helper, "nor what is not of the tree at all",
+                !MemberTargets.acceptsTreeReference(MotionWarpingComponent.class, String.class));
         helper.succeed();
     }
 }

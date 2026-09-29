@@ -137,12 +137,16 @@ public final class CombatNodesGameTest {
         NodeModel borrow = GraphAuthoring.addFunction(model, ColliderComponent.class, "borrowCollision",
                 new Vector2f(300, 1300));
         GraphAuthoring.wire(model, disarmEvent, "next", borrow, "trigger");
+        // one Is Collision Enabled, read before the disarm and after it: worked out for each reader, it answers
+        // both ways — and "true" is the answer a dropped call could never give
+        NodeModel isOn = GraphAuthoring.addFunction(model, ColliderComponent.class, "isCollisionEnabled",
+                new Vector2f(900, 1500));
+        NodeModel lit = set(model, "borrowedOn", isOn, MemberNodes.RESULT, 450, 1150);
+        GraphAuthoring.wire(model, borrow, "next", lit, "trigger");
         NodeModel disarm = GraphAuthoring.addFunction(model, ColliderComponent.class, "setCollisionEnabled",
                 new Vector2f(600, 1300));
         GraphAuthoring.setInputConstant(disarm, "enabled", false);
-        GraphAuthoring.wire(model, borrow, "next", disarm, "trigger");
-        NodeModel isOn = GraphAuthoring.addFunction(model, ColliderComponent.class, "isCollisionEnabled",
-                new Vector2f(900, 1500));
+        GraphAuthoring.wire(model, lit, "next", disarm, "trigger");
         NodeModel disarmed = set(model, "disarmOn", isOn, MemberNodes.RESULT, 900, 1300);
         GraphAuthoring.wire(model, disarm, "next", disarmed, "trigger");
         NodeModel blunt = GraphAuthoring.addNode(model, EsCombatNodes.AttackOverlap.class, new Vector2f(1200, 1300));
@@ -601,9 +605,9 @@ public final class CombatNodesGameTest {
      * pig that wandered off all look like. And the third says the disarm lasted exactly as long as
      * the borrow it was written under — a switch that stuck for ever would be a different rule.
      *
-     * <p>⚠️ And it is the nodes under test, not the component: {@code found} says the pin resolved to
-     * a collider at all, which is the half that would be silently false if the target ladder stopped
-     * looking below the owner; the lease count says Return Collision gave the borrow back.
+     * <p>⚠️ And it is the nodes under test, not the component: Is Collision Enabled answering <b>true</b> right after
+     * the borrow says the pin resolved to the collider at all — a call dropped for want of a target answers false,
+     * the same as the disarm — and the lease count says Return Collision gave the borrow back.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -626,6 +630,8 @@ public final class CombatNodesGameTest {
 
         assertTrue(helper, "the disarmed swing runs", fight.script().callCustomScriptEvent("disarmedSmash"));
         frameThenTick(fight.attacker());
+        assertEq(helper, "Borrow Collision lit the blade, and Is Collision Enabled found it", true,
+                runner.variable("borrowedOn"));
         assertEq(helper, "Set Collision Enabled switched the borrowed volume off", false, runner.variable("disarmOn"));
         assertEq(helper, "⚠️ and the swing inside the borrow reached nobody", 0, runner.variable("disarmedHits"));
         assertEq(helper, "Return Collision gave the borrow back", 0, blade.leaseCount());

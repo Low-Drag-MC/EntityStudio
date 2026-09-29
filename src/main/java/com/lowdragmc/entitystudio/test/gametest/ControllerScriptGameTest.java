@@ -301,7 +301,9 @@ public final class ControllerScriptGameTest {
             return lock;
         }), null);
 
-        lookFor.accept(1.0);
+        // a block and a half: the centre travels as floats, which at a GameTest's far-out coordinates are a block
+        // apart — the script's own, two blocks off, is excluded by name whatever the radius
+        lookFor.accept(1.5);
         assertTrue(helper, "the body the graph found is locked", MoverPrefabs.controller(other).isLookInputIgnored());
         assertTrue(helper, "not the script's own", !MoverPrefabs.controller(self).isLookInputIgnored());
 

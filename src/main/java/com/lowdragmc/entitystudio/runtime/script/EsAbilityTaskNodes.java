@@ -354,7 +354,7 @@ public final class EsAbilityTaskNodes {
     public static class WaitOverlap extends AnnotatedNode {
         @ExecInputPort
         public ExecutionFlow trigger;
-        /** One volume of this body to watch — a Get ESComponent. Unwired is the whole body. */
+        /** One volume of this body to watch — a Get Component. Unwired is the whole body. */
         @InputPort
         public ESComponent volume;
         @ExecOutputPort

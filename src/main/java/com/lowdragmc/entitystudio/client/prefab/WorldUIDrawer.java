@@ -91,8 +91,9 @@ public final class WorldUIDrawer implements IComponentDrawer<WorldUIComponent> {
 
             Matrix4f viewInverse = RenderSystem.getModelViewMatrix().invert(new Matrix4f());
             Vector3f eye = viewInverse.getTranslation(new Vector3f());
+            // 0 or less — or no number at all — is no limit, as Unreal's 0 is (PrimitiveComponent.h:341)
             float max = component.maxDrawDistance();
-            if (eye.distanceSquared(pose.m30(), pose.m31(), pose.m32()) > max * max) {
+            if (max > 0 && Float.isFinite(max) && eye.distanceSquared(pose.m30(), pose.m31(), pose.m32()) > max * max) {
                 return;
             }
 

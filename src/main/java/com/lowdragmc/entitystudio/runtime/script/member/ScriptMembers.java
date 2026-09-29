@@ -229,6 +229,13 @@ public final class ScriptMembers {
                     e.toString());
             return ClassMembers.none(owner);
         }
+        if (table.owner() != owner) {
+            // a nested A.B and a class A_B have one table name; the build refuses to write both, but a table of another
+            // build can still be found by it
+            WarnOnce.warn("script-table-owner:" + tableName, "the script member table {} is {}'s, not {}'s — two "
+                    + "classes' tables share a name; rename one", tableName, table.owner().getName(), owner.getName());
+            return ClassMembers.none(owner);
+        }
         Sink sink = new Sink(owner, table.category());
         try {
             table.declare(sink);
@@ -275,6 +282,13 @@ public final class ScriptMembers {
      * such class when the menu is first built, and for one a saved node names when it is looked up.
      */
     private static void warnMissingTable(String owner) {
+        int dollar = owner.lastIndexOf('$');
+        if (dollar >= 0 && dollar + 1 < owner.length() && Character.isDigit(owner.charAt(dollar + 1))) {
+            // Outer$1, Outer$1Local: javac hands a processor no member of a class with no name
+            WarnOnce.warn("script-table-missing:" + owner, "{} is a local or anonymous class, whose members no build "
+                    + "can make script members of — move them to a named class", owner);
+            return;
+        }
         WarnOnce.warn("script-table-missing:" + owner, "{} has @ScriptCallable / @ScriptProperty members but no "
                 + "member table, so scripts cannot see them — its mod has to be built with entitystudio's script "
                 + "processor as an annotation processor (doc 47)", owner);

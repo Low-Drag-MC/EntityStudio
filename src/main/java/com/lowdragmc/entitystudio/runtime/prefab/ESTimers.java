@@ -47,7 +47,7 @@ public final class ESTimers {
     /**
      * A timer, by number. Numbers are never reused within one tree, so a handle kept past its
      * timer's end answers {@link #exists} false rather than naming a newer timer.
-     * {@link #NONE} is "no timer", which every query answers false / -1 to.
+     * {@link #NONE} is "no timer", which every query answers false / 0 to — and a handle past its timer, false / -1.
      */
     public record Handle(int id) {
         public static final Handle NONE = new Handle(0);
@@ -234,25 +234,32 @@ public final class ESTimers {
     }
 
     /**
-     * Seconds until it next fires, or -1 for no such timer — Unreal's {@code Get Timer Remaining Time by Handle},
-     * and its convention.
+     * Seconds until it next fires — Unreal's {@code Get Timer Remaining Time by Handle}, and its answers where there
+     * is none: 0 for a handle never set, -1 for a timer that is gone ({@code KismetSystemLibrary.cpp:1131-1143}, the
+     * timer manager's -1 behind it).
      *
      * @param handle what {@code Set Timer by Event} handed back
      */
     @ScriptCallable(name = "getTimerRemaining", pure = true)
     public float remaining(Handle handle) {
+        if (handle == null || !handle.isSet()) {
+            return 0f;
+        }
         Timer timer = find(handle);
         return timer == null ? -1f : Math.max(0f, timer.remaining);
     }
 
     /**
-     * Seconds since it was set or last fired, or -1 for no such timer — Unreal's
-     * {@code Get Timer Elapsed Time by Handle}.
+     * Seconds since it was set or last fired — Unreal's {@code Get Timer Elapsed Time by Handle}: 0 for a handle
+     * never set, -1 for a timer that is gone ({@code KismetSystemLibrary.cpp:1086-1098}, {@code TimerManager.cpp:949}).
      *
      * @param handle what {@code Set Timer by Event} handed back
      */
     @ScriptCallable(name = "getTimerElapsed", pure = true)
     public float elapsed(Handle handle) {
+        if (handle == null || !handle.isSet()) {
+            return 0f;
+        }
         Timer timer = find(handle);
         return timer == null ? -1f : timer.elapsed;
     }

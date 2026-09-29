@@ -1700,12 +1700,12 @@ public final class ScriptContextGameTest {
                     + GraphAuthoring.port(setSpeed, "value", true).getDataTypeHandle());
         }
         GraphAuthoring.setInputConstant(setSpeed, "value", 7f);
-        GraphAuthoring.wire(model, brain, MemberNodes.RESULT,setSpeed, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
+        GraphAuthoring.wire(model, brain, MemberNodes.RESULT, setSpeed, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
         GraphAuthoring.wire(model, tick, "next", setSpeed, "trigger");
         NodeModel setHidden = GraphAuthoring.addNode(model, EsScriptNodes.SetScriptVariable.class, new Vector2f(600, 0));
         GraphAuthoring.setOption(setHidden, EsScriptNodes.SCRIPT_OPTION, Library.BRAIN_REF);
         GraphAuthoring.setOption(setHidden, EsScriptNodes.VARIABLE_OPTION, "hidden");
-        GraphAuthoring.wire(model, brain, MemberNodes.RESULT,setHidden, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
+        GraphAuthoring.wire(model, brain, MemberNodes.RESULT, setHidden, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
         GraphAuthoring.wire(model, nine, "out", setHidden, "value");
         GraphAuthoring.wire(model, setSpeed, "next", setHidden, "trigger");
         NodeModel setHiddenOk = setFrom(model, "hiddenOk", setHidden, "ok", 900, 0);
@@ -1714,7 +1714,7 @@ public final class ScriptContextGameTest {
         NodeModel setWrong = GraphAuthoring.addNode(model, EsScriptNodes.SetScriptVariable.class, new Vector2f(600, 350));
         GraphAuthoring.setOption(setWrong, EsScriptNodes.SCRIPT_OPTION, SCRIPT_REF);
         GraphAuthoring.setOption(setWrong, EsScriptNodes.VARIABLE_OPTION, "speed");
-        GraphAuthoring.wire(model, brain, MemberNodes.RESULT,setWrong, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
+        GraphAuthoring.wire(model, brain, MemberNodes.RESULT, setWrong, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
         GraphAuthoring.wire(model, nine, "out", setWrong, "value");
         GraphAuthoring.wire(model, setHiddenOk, "next", setWrong, "trigger");
         NodeModel setCastOk = setFrom(model, "castOk", setWrong, "ok", 900, 350);
@@ -1725,7 +1725,7 @@ public final class ScriptContextGameTest {
         if (!TypeHandles.FLOAT.equals(GraphAuthoring.port(peek, "value", false).getDataTypeHandle())) {
             throw new IllegalStateException("naming the brain's script did not type Get Script Variable's value pin");
         }
-        GraphAuthoring.wire(model, brain, MemberNodes.RESULT,peek, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
+        GraphAuthoring.wire(model, brain, MemberNodes.RESULT, peek, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
         NodeModel setPeek = setFrom(model, "peek", peek, "value", 1200, 0);
         GraphAuthoring.wire(model, setCastOk, "next", setPeek, "trigger");
         // switchOff ? Set Component Enabled(Get Component(brain, "script"), false)
@@ -1736,7 +1736,7 @@ public final class ScriptContextGameTest {
         GraphAuthoring.wire(model, setPeek, "next", branch, "in");
         NodeModel getScript = GraphAuthoring.addFunction(model, ESObject.class, "getComponent", new Vector2f(1500, 350));
         GraphAuthoring.setInputConstant(getScript, "type", ScriptComponent.TYPE);
-        GraphAuthoring.wire(model, brain, MemberNodes.RESULT,getScript, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
+        GraphAuthoring.wire(model, brain, MemberNodes.RESULT, getScript, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
         NodeModel off = GraphAuthoring.addFunction(model, ESComponent.class, "setComponentEnabled",
                 new Vector2f(1800, 0));
         GraphAuthoring.setInputConstant(off, "enabled", false);

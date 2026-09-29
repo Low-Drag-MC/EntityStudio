@@ -96,4 +96,17 @@ public final class WarnOnce {
     public static boolean said(String key) {
         return WARNED.contains(key);
     }
+
+    /**
+     * Whether any key beginning with {@code prefix} has been warned about — for "nothing of this kind was said",
+     * where the key's end (an exception's class, a name) is whatever went wrong.
+     */
+    public static boolean saidAny(String prefix) {
+        for (String key : WARNED) {
+            if (key.startsWith(prefix)) {
+                return true;
+            }
+        }
+        return false;
+    }
 }

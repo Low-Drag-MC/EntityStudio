@@ -104,7 +104,7 @@ public final class MovementModifierNodesGameTest {
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void theModifierNodesCanActuallyBePlaced(GameTestHelper helper) {
+    public static void theModifierNodeAndFunctionsCanActuallyBePlaced(GameTestHelper helper) {
         var placeable = EsScriptGraph.NODE_REGISTRY.getNodeClasses();
         assertTrue(helper, "Queue Movement Modifier is in the script graph's menu, got "
                         + placeable.size() + " node kinds",

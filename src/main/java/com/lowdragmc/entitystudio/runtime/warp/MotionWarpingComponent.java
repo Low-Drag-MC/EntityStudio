@@ -192,14 +192,17 @@ public class MotionWarpingComponent extends ESComponent {
     }
 
     /**
-     * Removes every warp target and switch-off condition on the body — Unreal's {@code RemoveAllWarpTargets}.
+     * Removes every warp target on the body and their switch-off conditions — Unreal's {@code RemoveAllWarpTargets}.
+     * A condition attached to a name no target has yet stays, as there ({@code MotionWarpingComponent.cpp:832-839}).
      *
      * @return how many targets there were
      */
     @ScriptCallable
     public int removeAllWarpTargets() {
+        for (WarpTarget target : targets.all()) {
+            conditions.remove(target.name());
+        }
         int removed = targets.removeAll();
-        conditions.clear();
         if (removed > 0) {
             changed();
         }

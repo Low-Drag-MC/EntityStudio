@@ -11,8 +11,6 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.List;
-
 /**
  * Resolves a node's {@code target} pin the way Unreal resolves a {@code Target} pin — and then the
  * one step Unreal does not have to take, because our pin carries a place and the node acts through a
@@ -140,45 +138,6 @@ public final class ScriptTargets {
                 needed, context, node);
     }
 
-    /**
-     * As {@link #component}, without the warning — for a kind of component that is <b>legitimately</b>
-     * absent rather than missed. The FX players are the case and so far the only one: they are
-     * client-only, so on a server the slot holds an {@code UnknownComponent} and every FX node is a
-     * deliberate no-op. A warning there would fire on every server tick of a working prefab.
-     *
-     * <p>⚠️ A separate method rather than a flag: "may be absent" is a property of the component kind,
-     * so it belongs to the call that names that kind, where a reader can see it and ask why.
-     */
-    @Nullable
-    public static <T> T componentIfAny(ExecContext ctx, @Nullable ScriptContext context, String node, Class<T> needed) {
-        ESTarget aimed = aim(ctx.getNode(), ctx.getInput(PORT, ESTarget.class, null), context, node);
-        if (aimed == null) {
-            return null;
-        }
-        if (needed.isInstance(aimed)) {
-            return needed.cast(aimed);
-        }
-        ESObject object = aimed.targetObject();
-        return object == null ? null : object.getComponentInChildren(needed);
-    }
-
-    /**
-     * Every component of a kind at or below the target — the plural of {@link #component}, for the
-     * nodes that act on all of them (a morph weight reaches every renderer that carries that shape).
-     * Fills the given list, as {@code ESObject.getComponentsInChildren} does and for the same reason.
-     */
-    public static <T> List<T> components(ExecContext ctx, @Nullable ScriptContext context, String node,
-                                         Class<T> needed, List<T> into) {
-        return componentsOf(aim(ctx.getNode(), ctx.getInput(PORT, ESTarget.class, null), context, node),
-                needed, into, context, node);
-    }
-
-    public static <T> List<T> components(EvalContext ctx, @Nullable ScriptContext context, String node,
-                                         Class<T> needed, List<T> into) {
-        return componentsOf(aim(ctx.getNode(), ctx.getInput(PORT, ESTarget.class, null), context, node),
-                needed, into, context, node);
-    }
-
     /** What the pin names, before anything is looked up on it. */
     @Nullable
     private static ESTarget aim(@Nullable NodeModel node, @Nullable ESTarget arrived,
@@ -242,7 +201,7 @@ public final class ScriptTargets {
         if (aimed == null) {
             return null;
         }
-        // aimed straight at it — an exposed ESComponent variable, a Get ESComponent output
+        // aimed straight at it — an exposed ESComponent variable, a Get Component output
         if (needed.isInstance(aimed)) {
             return needed.cast(aimed);
         }
@@ -255,29 +214,6 @@ public final class ScriptTargets {
             warnNoComponent(what, needed, object);
         }
         return found;
-    }
-
-    private static <T> List<T> componentsOf(@Nullable ESTarget aimed, Class<T> needed, List<T> into,
-                                            @Nullable ScriptContext context, String what) {
-        if (aimed == null) {
-            return into;
-        }
-        if (needed.isInstance(aimed)) {
-            into.add(needed.cast(aimed));
-            return into;
-        }
-        ESObject object = objectOf(aimed, context, what);
-        if (object == null) {
-            return into;
-        }
-        object.getComponentsInChildren(needed, into);
-        if (into.isEmpty()) {
-            // ⚠️ Said for the plural too. "None of them" is the same authoring mistake as "not the
-            // one", and a morph weight set on a prefab with no renderer under it used to be the one
-            // failure in this family with neither a warning nor an output to read.
-            warnNoComponent(what, needed, object);
-        }
-        return into;
     }
 
     /** The script's owner object by name, for a warning; {@code ?} off a tree. */

@@ -527,7 +527,7 @@ public final class MovementNodesGameTest {
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void theInputLockNodesCanActuallyBePlaced(GameTestHelper helper) {
+    public static void theInputLockFunctionsCanActuallyBePlaced(GameTestHelper helper) {
         for (Class<?> graphType : java.util.List.of(com.lowdragmc.entitystudio.runtime.script.EsScriptGraph.class,
                 com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph.class)) {
             java.util.List<com.lowdragmc.entitystudio.runtime.script.member.Member> offered = new java.util.ArrayList<>();

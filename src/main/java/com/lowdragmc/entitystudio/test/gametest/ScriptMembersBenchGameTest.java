@@ -76,8 +76,20 @@ public final class ScriptMembersBenchGameTest {
     @PrefixGameTestTemplate(false)
     public static void reportsWhatAMemberCallCosts(GameTestHelper helper) {
         ScriptMembersGameTest.Run run = ScriptMembersGameTest.run(helper, script());
+        // ⚠️ every chain really calls what it names before anything is measured: a call dropped for want of a target
+        // allocates nothing either, and would pass the check below for the wrong reason
+        for (String event : EVENTS) {
+            assertTrue(helper, event + " runs", run.script().callCustomScriptEvent(event, (Map<String, Object>) null));
+        }
+        assertTrue(helper, "Twice answered", sinkAfter(run, "twice") instanceof Number n && n.floatValue() == 5f);
+        assertTrue(helper, "Get Actor Enable Collision found the body", Boolean.TRUE.equals(sinkAfter(run, "bodyEnabled")));
+        assertTrue(helper, "Get Time Since Creation found the tree's clock",
+                sinkAfter(run, "timeSinceCreation") instanceof Number n && n.floatValue() > 0f);
+
         Result[] results = measureCalls(run.script());
         Result noop = results[0];
+        assertTrue(helper, "this JVM counts what a thread allocates, which is what the check below reads",
+                noop.bytesPerRun() >= 0);
 
         EntityStudio.LOGGER.info("[es bench] ===== script members, per node, a Noop's cost taken off =====");
         StringBuilder allocating = new StringBuilder();
@@ -102,6 +114,12 @@ public final class ScriptMembersBenchGameTest {
                     (load.bytesPerRun() - empty.bytesPerRun()) / LOAD_NODES / 1024.0));
         }
         helper.succeed();
+    }
+
+    /** What the last Set Var of a pulled chain wrote, after running it. */
+    private static Object sinkAfter(ScriptMembersGameTest.Run run, String event) {
+        run.script().callCustomScriptEvent(event, (Map<String, Object>) null);
+        return run.read("sink");
     }
 
     private static String row(Result result, Result noop) {

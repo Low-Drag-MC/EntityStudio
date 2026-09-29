@@ -28,7 +28,7 @@ public enum WorldUITickMode implements StringRepresentable {
      *
      * <p>Not "invisible" — the last picture keeps being drawn, and it is kept while its component
      * runs, however long nobody looks at it. For something built once that never changes; a
-     * {@code requestRedraw()} still repaints it, brought up to date first.
+     * {@code requestRenderUpdate()} still repaints it, brought up to date first.
      */
     DISABLED("disabled"),
 

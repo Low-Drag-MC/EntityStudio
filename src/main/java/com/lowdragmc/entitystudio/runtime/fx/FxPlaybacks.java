@@ -60,8 +60,8 @@ public final class FxPlaybacks {
      * @param attached follow the object or the bone after spawning; off leaves it where it spawned
      * @param tag      a name to find it again by, with Get Tagged FX
      * @return the playback; nothing on a server, or when there is no such FX
-     * @implNote Unreal's attached spawn has no scale; its unattached one defaults it to one
-     * ({@code SpawnSystemAtLocation}), as this does.
+     * @implNote Unreal's Blueprint attached spawn has no scale (its C++ overload does); its unattached one defaults it
+     * to one ({@code SpawnSystemAtLocation}), as this does.
      */
     @Nullable
     @ScriptCallable(name = "spawnFX")

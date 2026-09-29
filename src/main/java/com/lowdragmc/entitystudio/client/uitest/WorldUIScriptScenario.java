@@ -227,7 +227,7 @@ public class WorldUIScriptScenario implements UIScenario {
 
     /**
      * Begin Play: Set Text(Select By Id(MUI Info(Get User Widget Object).root, "status").first, "SCRIPTED")
-     * → Request Redraw. Nothing after that touches the label again.
+     * → Request Render Update. Nothing after that touches the label again.
      */
     private static CompoundTag script() {
         EsScriptGraph graph = new EsScriptGraph();
@@ -244,7 +244,7 @@ public class WorldUIScriptScenario implements UIScenario {
         GraphAuthoring.wire(model, begin, "next", setText, "trigger");
         GraphAuthoring.wire(model, select, "first", setText, "element");
         GraphAuthoring.setInputConstant(setText, "text", Component.literal(SCRIPTED));
-        NodeModel redraw = GraphAuthoring.addFunction(model, WorldUIComponent.class, "requestRedraw",
+        NodeModel redraw = GraphAuthoring.addFunction(model, WorldUIComponent.class, "requestRenderUpdate",
                 new Vector2f(900, 0));
         GraphAuthoring.wire(model, setText, "next", redraw, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());

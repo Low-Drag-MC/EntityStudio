@@ -25,6 +25,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.AbstractNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.SubgraphNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import com.lowdragmc.lowdraglib2.syncdata.AccessorRegistries;
@@ -38,11 +39,11 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * <b>The three nodes every script member is placed as</b> — Unreal's {@code UK2Node_CallFunction},
- * {@code UK2Node_VariableGet} and {@code UK2Node_VariableSet}: one class each, whatever the member, which
- * store the member's name ({@code FMemberReference}, {@code K2Node_CallFunction.h:69-71}) and build their
- * pins from it every time they are defined. The node menu offers one entry per member
- * ({@code BlueprintActionDatabase.cpp:696-709, 775-778}), which is why these three are not in it themselves.
+ * <b>The four nodes every script member is placed as</b> — Unreal's {@code UK2Node_CallFunction},
+ * {@code UK2Node_VariableGet}, {@code UK2Node_VariableSet} and {@code UK2Node_BreakStruct}: one class each, whatever
+ * the member, which store the member's name ({@code FMemberReference}, {@code K2Node_CallFunction.h:69-71}) and
+ * build their pins from it every time they are defined. The node menu offers one entry per member
+ * ({@code BlueprintActionDatabase.cpp:696-709, 775-778}), which is why these four are not in it themselves.
  *
  * <p>⚠️ <b>A member that is gone keeps its node's pins.</b> Every node writes down the pins it was drawn with
  * ({@link #mirror}, as a spawn node and a move-graph caller do), and draws those when the member no longer
@@ -53,8 +54,8 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class MemberNodes {
 
     /**
-     * The three nodes' group, and the menu folder of every member whose class names none of its own —
-     * {@code es_members/<class>}. The three themselves are not in the menu: each member is, as its own entry.
+     * The four nodes' group, and the menu folder of every member whose class names none of its own —
+     * {@code es_members/<class>}. The four themselves are not in the menu: each member is, as its own entry.
      */
     public static final String GROUP = "es_members";
     /** The member, as {@link Member#ref}. */
@@ -85,6 +86,54 @@ public final class MemberNodes {
     /** The four classes — which a graph keeps out of its menu, since its members are there instead. */
     public static final List<Class<?>> CLASSES = List.of(CallFunction.class, GetProperty.class, SetProperty.class,
             BreakStruct.class);
+
+    // ---- what they hold past a call ----
+
+    /**
+     * What the member nodes of {@code graph} hold past a call — its functions' included — for a runner to let go of.
+     * Collected once: a graph that runs is never rewired, so letting go is a walk of an array.
+     */
+    public static Held heldBy(GraphModel graph) {
+        List<MemberCall> calls = new ArrayList<>();
+        collect(graph, calls, java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>()));
+        return new Held(calls.toArray(MemberCall[]::new));
+    }
+
+    private static void collect(GraphModel graph, List<MemberCall> calls, java.util.Set<GraphModel> seen) {
+        if (!seen.add(graph)) {
+            return;
+        }
+        for (var model : graph.getNodeModels()) {
+            if (model instanceof ICustomNodeModel custom && custom.getNode() instanceof MemberNode<?> node) {
+                calls.add(node.call);
+            } else if (model instanceof SubgraphNodeModel subgraph && subgraph.getSubgraphModel() instanceof GraphModel inner) {
+                collect(inner, calls, seen);
+            }
+        }
+    }
+
+    /** One runner's member nodes. */
+    public static final class Held {
+        private final MemberCall[] calls;
+
+        private Held(MemberCall[] calls) {
+            this.calls = calls;
+        }
+
+        /** What their exec calls handed back — the runner let the run's memo go, references and all. */
+        public void releaseResults() {
+            for (MemberCall call : calls) {
+                call.releaseResult();
+            }
+        }
+
+        /** What they were last aimed at — for a runner every entity playing an asset shares. */
+        public void forgetTargets() {
+            for (MemberCall call : calls) {
+                call.forgetTargets();
+            }
+        }
+    }
 
     // ---- placing one ----
 
@@ -211,7 +260,7 @@ public final class MemberNodes {
         };
     }
 
-    // ---- what the three share ----
+    // ---- what the four share ----
 
     /** A node standing for one member. */
     public abstract static class MemberNode<M extends Member> extends AnnotatedNode {
@@ -487,7 +536,7 @@ public final class MemberNodes {
         return param.pin().pin(value);
     }
 
-    // ---- the three ----
+    // ---- the four ----
 
     /**
      * <b>Call Function</b> — one {@code @ScriptCallable} method: its parameters as pins, its result as
@@ -544,14 +593,18 @@ public final class MemberNodes {
         @Override
         public void evaluate(EvalContext ctx) {
             MemberFunction function = member();
-            if (function == null || function.result() == null) {
+            if (function == null) {
+                warnMissing();
+                return;
+            }
+            if (function.result() == null) {
                 return;
             }
             if (function.pure()) {
                 call.evaluate(function, ctx);
             } else {
-                // what the call handed back when it ran, served to a pull after the run's cache was cleared — a
-                // loop's next iteration (KilaGraph CONVENTIONS §10)
+                // what the call handed back when it ran, served to a pull after the run's cache was cleared while
+                // something the run started is still pending (KilaGraph CONVENTIONS §10) — until its runner lets go
                 call.republish(ctx, RESULT, function.result().pin(), function.result().type());
             }
         }
@@ -601,7 +654,9 @@ public final class MemberNodes {
         @Override
         public void evaluate(EvalContext ctx) {
             MemberProperty property = member();
-            if (property != null) {
+            if (property == null) {
+                warnMissing();
+            } else {
                 call.get(property, ctx);
             }
         }
@@ -645,7 +700,8 @@ public final class MemberNodes {
         public void evaluate(EvalContext ctx) {
             MemberProperty property = member();
             if (property != null) {
-                // what the write left, served to a pull after the run's cache was cleared (KilaGraph CONVENTIONS §10)
+                // what the write left, served to a pull after the run's cache was cleared while something the run
+                // started is still pending (KilaGraph CONVENTIONS §10) — until its runner lets go
                 call.republish(ctx, OUTPUT, property.pin(), property.type());
             }
         }
@@ -712,7 +768,9 @@ public final class MemberNodes {
         @Override
         public void evaluate(EvalContext ctx) {
             MemberStruct struct = member();
-            if (struct != null) {
+            if (struct == null) {
+                warnMissing();
+            } else {
                 call.split(struct, ctx);
             }
         }

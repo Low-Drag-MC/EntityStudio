@@ -26,6 +26,12 @@ package com.lowdragmc.entitystudio.core.movement;
  * <p>⚠️ What a <b>modifier</b> changes is a per-tick <i>copy</i> of the whole collection, rebuilt
  * from the authored one every tick — see {@code MovementModifier}. That is why a modifier needs no
  * cleanup and why a rollback cannot leave one half-applied, and it is why {@link #copyFrom} exists.
+ *
+ * <p>⚠️ <b>A script may Set a field, and the write is authored data too</b>: not sent, not rolled back. Set on the
+ * one end alone — a client's input handler raising Max Speed — the two ends simulate different speeds from the same
+ * keys and the body is corrected back. Set it where both ends run (a montage's events, Begin Play, Tick), as
+ * Unreal's {@code UCommonLegacyMovementSettings} fields are Blueprint-writable with the same hazard; a change that
+ * has to be predicted is a modifier.
  */
 public interface MovementSettings {
 

@@ -41,6 +41,10 @@ class ESTimersTest {
         assertEquals(List.of("bang"), fired);
         assertFalse(timers.exists(handle), "a one-shot is gone once it fired");
         assertEquals(-1f, timers.remaining(handle), "and answers -1, as Unreal does");
+        assertEquals(-1f, timers.elapsed(handle), "both ways");
+        assertEquals(0f, timers.remaining(ESTimers.Handle.NONE), "a handle never set answers 0, as Unreal's Blueprint "
+                + "call does");
+        assertEquals(0f, timers.elapsed(ESTimers.Handle.NONE));
         ticks(20);
         assertEquals(List.of("bang"), fired, "and does not fire again");
     }

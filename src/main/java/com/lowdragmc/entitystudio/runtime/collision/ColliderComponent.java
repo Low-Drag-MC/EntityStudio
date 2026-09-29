@@ -714,10 +714,16 @@ public class ColliderComponent extends ESComponent {
     /**
      * Whether another volume is inside this one right now — Unreal's {@code IsOverlappingComponent}.
      *
-     * @param other the other volume — an overlap's Other Comp, a Get ESComponent
+     * @param other the other volume — an overlap's Other Comp, a Get Component
      */
     @ScriptCallable(name = "isOverlappingComponent", pure = true)
     public boolean isOverlapping(ColliderComponent other) {
+        // a contact with a body, not a volume, has no other volume, and nothing is not overlapping: every overlap
+        // Unreal keeps is with a component (PrimitiveComponent.cpp:3994-4004). End Overlap's Other Comp is nothing
+        // when a body left
+        if (other == null) {
+            return false;
+        }
         for (Contact contact : contacts) {
             if (contact.otherVolume == other) {
                 return true;
@@ -782,7 +788,7 @@ public class ColliderComponent extends ESComponent {
      * as Ignore Actor When Moving, for one part of a body rather than all of it. A pair already open
      * with it ends. Not saved. Should Ignore starts ticked on a script node, as Ignore Actor When Moving's does.
      *
-     * @param component    the volume to leave out, or see again — an overlap's Other Comp, a Get ESComponent
+     * @param component    the volume to leave out, or see again — an overlap's Other Comp, a Get Component
      * @param shouldIgnore false takes it back
      */
     @ScriptCallable(name = "ignoreComponentWhenMoving")

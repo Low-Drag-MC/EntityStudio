@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.script;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.input.MappingContexts;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
@@ -327,6 +328,16 @@ public final class ScriptContext {
             return type.cast(call);
         }
         return type.isInstance(call.payload()) ? type.cast(call.payload()) : null;
+    }
+
+    /**
+     * Whether this run answers a hit another end decides — a client hearing its own copy of one, on a different tick
+     * from the server's ({@link Hit#authority()}). Whatever moves a body in answer to it — an instant movement
+     * effect — would otherwise land twice, once from each end's copy; hits are the server's.
+     */
+    public boolean answersAHitDecidedElsewhere() {
+        Hit hit = extra(Hit.class);
+        return hit != null && !hit.authority();
     }
 
     /** The time a firing carries — an input frame's, a root-motion tick's — owed to the run it starts; 0 for any other. */

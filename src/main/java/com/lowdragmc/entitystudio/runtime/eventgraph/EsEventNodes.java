@@ -305,7 +305,7 @@ public final class EsEventNodes {
         @Option
         public String var = "";
 
-        /** Which variable this reads — public so {@link EsEventGraph} can find a write's readers. */
+        /** Which variable this reads. */
         public String variableName() {
             return optionValue("var", String.class, "");
         }
@@ -364,11 +364,10 @@ public final class EsEventNodes {
     /**
      * Writes an ABP variable — the statement the whole graph exists to produce.
      *
-     * <p><b>Invalidates the readers it just invalidated.</b> A pulled value is memoised per
-     * generation, so a {@code Get} of the same variable earlier in the same run would keep handing
-     * out the pre-write value. Today's compiled Event Graph guarantees a statement sees the
-     * statements before it, and that guarantee has a test with its name on it; dropping it here
-     * would be a silent behavioural regression rather than a visible one.
+     * <p>A statement after it reads the write, through any {@code Get} of the variable: a pure node is worked out
+     * again for each exec node that reads it (KilaGraph, as Unreal). The compiled Event Graph guarantees a statement
+     * sees the statements before it, and that guarantee has a test with its name on it. What still needs telling is
+     * the blackboard's copy ({@link EsEventGraph#variableWritten}).
      */
     @NodeAttribute(name = "es_set_variable", group = GROUP, graphTypes = EsEventGraph.class)
     public static class SetVariable extends AnnotatedNode {
@@ -793,23 +792,6 @@ public final class EsEventNodes {
     }
 
     // ---- shared helpers
-
-    /**
-     * A scratch array of at least {@code size} floats, owned by this node on this executor.
-     *
-     * <p>Per node <i>and</i> per executor, which is what makes it safe: an executor runs one entity
-     * on one thread, and a node's scratch is dead the moment its evaluation returns.
-     */
-    private static float[] scratch(EvalContext ctx, int size) {
-        Map<String, Object> state = ctx.getExecutor().nodeState(ctx.getNode().getUid());
-        Object held = state.get("scratch");
-        if (held instanceof float[] array && array.length >= size) {
-            return array;
-        }
-        float[] fresh = new float[size];
-        state.put("scratch", fresh);
-        return fresh;
-    }
 
 
     /** An unconnected vector pin has no embedded constant of its own shape; treat it as zero. */

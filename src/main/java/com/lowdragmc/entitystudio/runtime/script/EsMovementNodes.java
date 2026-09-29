@@ -76,8 +76,9 @@ import java.util.Map;
  * {@code MovementComponent}'s script functions (doc 47), aimed the way these nodes aim. What stays a node is what
  * a function cannot be: a move or a modifier whose pins come from the asset or kind picked on it, a prediction
  * with four results, and the instant effects — Teleport, Jump Impulse and Apply Velocity, Unreal's structs for
- * {@code QueueInstantMovementEffect}, and Queue Next Mode, which rides the same channel — held here to the one rule
- * a function has no run to apply ({@link #queueInstant}: not in answer to a hit this end does not decide).
+ * {@code QueueInstantMovementEffect}, and Queue Next Mode, which rides the same channel — whose pins are the
+ * effect's. They keep the rule the gravity and up overrides keep as functions ({@link #queueInstant}: not in answer
+ * to a hit this end does not decide).
  */
 public class EsMovementNodes {
 
@@ -615,8 +616,7 @@ public class EsMovementNodes {
             return false;
         }
         ScriptContext context = EsScriptEnv.contextOf(ctx);
-        Hit hit = context == null ? null : context.extra(Hit.class);
-        if (hit != null && !hit.authority()) {
+        if (context != null && context.answersAHitDecidedElsewhere()) {
             return false;
         }
         MovementComponent mover = DrivenEntities.drivingMover(entity);

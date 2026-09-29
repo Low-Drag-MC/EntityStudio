@@ -33,7 +33,7 @@ import org.joml.Vector3f;
  * picture while its data moves on — which looks exactly like a UI that is simply not very busy.
  * Gate too loosely and nothing looks wrong at all; the cost is a layout pass per interface per
  * frame that nobody asked for and no screenshot shows. So {@code DISABLED} is asserted to actually
- * freeze the picture, and {@code requestRedraw()} to actually unfreeze it.
+ * freeze the picture, and {@code requestRenderUpdate()} to actually unfreeze it.
  *
  * <p>⚠️ The settings are written on the <b>client's</b> copy of the tree, which is the honest thing
  * to do: none of them replicates, because none of them is anything but a drawing instruction.
@@ -112,7 +112,7 @@ public class WorldUIModesScenario implements UIScenario {
         s.step("ask for one redraw by hand", ctx -> {
                     WorldUIComponent ui = WorldUIFixture.component(ctx);
                     if (ui != null) {
-                        ui.requestRedraw();
+                        ui.requestRenderUpdate();
                     }
                 })
                 .settleMs(800)
@@ -120,7 +120,7 @@ public class WorldUIModesScenario implements UIScenario {
                 .check("an explicit request beats the gate", ctx -> {
                     int frozen = ctx.<Integer>get(FROZEN);
                     int now = WorldUIPixels.countBarRed(ctx);
-                    ctx.log("bar pixels after requestRedraw: " + now + " (was " + frozen + ")");
+                    ctx.log("bar pixels after requestRenderUpdate: " + now + " (was " + frozen + ")");
                     // Now it catches up with the health it missed: half.
                     double ratio = frozen == 0 ? 0 : (double) now / frozen;
                     return ratio > 0.40 && ratio < 0.60;

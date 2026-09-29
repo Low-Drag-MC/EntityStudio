@@ -24,14 +24,19 @@ import java.util.List;
  *
  * <p>⚠️ <b>Nothing is allocated per call.</b> Every call of every member node comes through here, so an argument is
  * read off its pin when the invoker asks for it — a number through the graph's unboxed lane — the result goes back
- * the same way, the target is looked up once per change of the tree ({@link MemberTargets.TargetCache}), and no text
- * is built unless something is actually said. The scripts' own benchmark holds this to zero bytes
- * ({@code ScriptMembersBenchGameTest}).
+ * the same way, a component found below an object is kept while the tree does not change
+ * ({@link MemberTargets.TargetCache}), and no text is built unless something is actually said. The scripts' own
+ * benchmark holds this to zero bytes ({@code ScriptMembersBenchGameTest}).
  *
  * <p>⚠️ <b>Re-entrant.</b> A member may run a script that runs this same node — a switch that ends an overlap whose
- * event this graph hears. Java reads a call's arguments before the method runs, the call is bound again before
- * every target of an {@code each} member, and the result is read the moment the invoker hands it over, so a nested
- * call through this node leaves nothing the outer one still needs.
+ * event this graph hears — and reading an argument may pull this node again, in a pure function that calls itself.
+ * Each call binds itself for as long as it runs and puts back what it found ({@link #call}), and the result is
+ * read the moment the invoker hands it over, so a nested call leaves nothing the outer one still needs.
+ *
+ * <p>⚠️ <b>Holds nothing after a run.</b> The call's binding is put back when it returns; a pull's result once it is
+ * published; an exec call's, kept for a pull after it, when its runner lets the run's memo go
+ * ({@link #releaseResult}); and what the node was aimed at when a runner shared by every entity is done with a run
+ * ({@link #forgetTargets}).
  *
  * <p>⚠️ <b>A member that throws drops that one call and says so once</b> — the node goes on. Every other node lets an
  * exception out and the runner switches the whole script off for its host; a script author cannot fix a Java
@@ -82,8 +87,21 @@ final class MemberCall implements ScriptCall {
         rule = null;
         targetPin = 0;
         wiredArgsKnown = false;
+        releaseResult();
+    }
+
+    /** Lets go of what the last exec call handed back — its runner let the run's memo go, references and all. */
+    void releaseResult() {
         lane = NO_RESULT;
         value = null;
+    }
+
+    /**
+     * Lets go of what the node was last aimed at: for a runner every entity playing an asset shares, which outlives
+     * the world it last ran in, and whose next run is most likely another entity's anyway.
+     */
+    void forgetTargets() {
+        cache.clear();
     }
 
     /**
@@ -136,7 +154,7 @@ final class MemberCall implements ScriptCall {
         }
     }
 
-    /** Calls a pure {@code function} for a pull, and publishes what it handed back. */
+    /** Calls a pure {@code function} for a pull, and publishes what it handed back — then holds none of it. */
     void evaluate(MemberFunction function, EvalContext ctx) {
         ScriptContext run = EsScriptEnv.contextOf(ctx);
         lane = NO_RESULT;
@@ -146,6 +164,7 @@ final class MemberCall implements ScriptCall {
         }
         MemberResult result = function.result();
         publish(ctx, MemberNodes.RESULT, result.pin(), result.type());
+        releaseResult();
     }
 
     /** What the last exec call handed back, for a pull after the run — KilaGraph's {@code CONVENTIONS} §10. */
@@ -153,8 +172,23 @@ final class MemberCall implements ScriptCall {
         publish(ctx, port, pin, type);
     }
 
+    /** {@link #callBound}, putting back the binding of a call on this node it was made inside — or none. */
     private void call(MemberFunction function, @Nullable ExecContext exec, @Nullable EvalContext eval,
                       @Nullable ScriptContext run) {
+        ExecContext outerExec = this.exec;
+        EvalContext outerEval = this.eval;
+        ScriptContext outerContext = this.context;
+        Member outerMember = this.member;
+        List<MemberParam> outerArgs = this.args;
+        try {
+            callBound(function, exec, eval, run);
+        } finally {
+            bind(outerExec, outerEval, outerContext, outerMember, outerArgs);
+        }
+    }
+
+    private void callBound(MemberFunction function, @Nullable ExecContext exec, @Nullable EvalContext eval,
+                           @Nullable ScriptContext run) {
         if (function.isStatic()) {
             bind(exec, eval, run, function, function.params());
             invoke(function, null);
@@ -207,6 +241,7 @@ final class MemberCall implements ScriptCall {
             read(property, target);
         }
         publish(ctx, MemberNodes.VALUE, property.pin(), property.type());
+        releaseResult();
     }
 
     /**
@@ -219,6 +254,11 @@ final class MemberCall implements ScriptCall {
         value = null;
         Object target = property.setter() == null ? null : propertyTarget(property, ctx, null, run);
         if (target != null) {
+            ExecContext outerExec = this.exec;
+            EvalContext outerEval = this.eval;
+            ScriptContext outerContext = this.context;
+            Member outerMember = this.member;
+            List<MemberParam> outerArgs = this.args;
             bind(ctx, null, run, property, property.argument());
             try {
                 property.setter().set(target, this);
@@ -229,6 +269,8 @@ final class MemberCall implements ScriptCall {
                 }
             } catch (RuntimeException | LinkageError e) {
                 warnThrew(property, e);
+            } finally {
+                bind(outerExec, outerEval, outerContext, outerMember, outerArgs);
             }
             read(property, target);
         }
@@ -277,6 +319,7 @@ final class MemberCall implements ScriptCall {
             }
             publish(ctx, field.name(), field.pin(), field.type());
         }
+        releaseResult();
     }
 
     // ---- the target pin ----
@@ -306,8 +349,9 @@ final class MemberCall implements ScriptCall {
 
     // ---- the arguments ----
 
+    /** Binds a call for as long as it runs. ⚠️ A binding is put back, never left: see {@link #call}. */
     private void bind(@Nullable ExecContext exec, @Nullable EvalContext eval, @Nullable ScriptContext run,
-                      Member member, List<MemberParam> args) {
+                      @Nullable Member member, List<MemberParam> args) {
         this.exec = exec;
         this.eval = eval;
         this.context = run;
@@ -333,8 +377,13 @@ final class MemberCall implements ScriptCall {
             return context != null ? context : ScriptContext.STANDALONE;
         }
         Object raw = raw(param.name());
-        if (raw == null && param.defaultToSelf() && !argWired(index)) {
-            raw = MemberTargets.selfFor(param.type(), context);
+        if (raw == null && param.defaultToSelf()) {
+            if (argWired(index)) {
+                // wired, and nothing came: passed as it is, as Unreal passes None — and said, as a target is
+                warnNothingArrived(param);
+            } else {
+                raw = MemberTargets.selfFor(param.type(), context);
+            }
         }
         Object converted = param.pin().java(raw);
         if (converted == null && raw != null) {
@@ -454,7 +503,8 @@ final class MemberCall implements ScriptCall {
                 case LONG -> ctx.setOutput(port, bits);
                 case FLOAT -> ctx.setOutput(port, Float.intBitsToFloat((int) bits));
                 case DOUBLE -> ctx.setOutput(port, Double.longBitsToDouble(bits));
-                default -> ctx.setOutput(port, value);
+                // a char, the one primitive with no lane: its zero is '\0', not nothing
+                default -> ctx.setOutput(port, lane == NO_RESULT ? PinTypes.zero(type) : value);
             }
         } else {
             ctx.setOutput(port, pin.pin(boxed(type)));
@@ -470,7 +520,8 @@ final class MemberCall implements ScriptCall {
                 case LONG -> ctx.setOutput(port, bits);
                 case FLOAT -> ctx.setOutput(port, Float.intBitsToFloat((int) bits));
                 case DOUBLE -> ctx.setOutput(port, Double.longBitsToDouble(bits));
-                default -> ctx.setOutput(port, value);
+                // a char, the one primitive with no lane: its zero is '\0', not nothing
+                default -> ctx.setOutput(port, lane == NO_RESULT ? PinTypes.zero(type) : value);
             }
         } else {
             ctx.setOutput(port, pin.pin(boxed(type)));
@@ -543,6 +594,17 @@ final class MemberCall implements ScriptCall {
         WarnOnce.warn("member-arg:" + member.ref() + ":" + param.name() + ":" + where, "{}'s {} on '{}' got a {} it "
                         + "cannot use as a {} — the call was made with nothing for it", MemberDocs.words(member.name()),
                 MemberDocs.words(param.name()), where, raw.getClass().getSimpleName(), param.type().getSimpleName());
+    }
+
+    /** A self pin — one that is the script's own when unwired — was wired, and nothing arrived on it. */
+    private void warnNothingArrived(MemberParam param) {
+        if (context == null || member == null) {
+            return;
+        }
+        String where = ScriptTargets.ownerName(context);
+        WarnOnce.warn("member-arg-null:" + member.ref() + ":" + param.name() + ":" + where, "{}'s {} on '{}' is wired "
+                        + "but nothing arrived on it — the call was made with nothing for it", MemberDocs.words(member.name()),
+                MemberDocs.words(param.name()), where);
     }
 
     private static void warnThrew(Member member, Throwable e) {
