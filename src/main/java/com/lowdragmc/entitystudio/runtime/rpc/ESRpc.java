@@ -108,8 +108,10 @@ public final class ESRpc {
         ESRpcSchema.Definition<ESComponent> definition = schema.get(index);
         Entity host = hostOf(component);
         if (host == null) {
-            // no entity behind the tree — the editor, a test's stub — is the standalone case:
-            // every kind runs here, as it would in a world with no server to defer to
+            // no entity behind the tree — the editor, a test's stub, a tree put in the level by itself — is
+            // replicated nowhere: every kind runs here. Unreal's for an actor with no remote role and no owner:
+            // a multicast runs locally only (Actor.cpp:5566), a call to its own side is local (:5585, :5592), and
+            // an authority with no owner runs the rest where it is called (:5627)
             return execute(component, definition, definition.args().read(encodeArgs(definition, args)),
                     RpcInvocation.local(definition.kind()));
         }
@@ -144,10 +146,10 @@ public final class ESRpc {
                     return false;
                 }
                 if (!(ESEntityRuntime.owningPlayer(host) instanceof ServerPlayer player)) {
-                    warnOnce("client-rpc-not-owned:" + component.type() + ":" + definition.name(),
-                            "client rpc '{}' on {} was dropped: no player owns that entity, so there "
-                                    + "is no connection to send it down", definition.name(), component.type());
-                    return false;
+                    // no player owns it — a mob, a thing the server spawned: the call runs here, on the server.
+                    // Unreal's "role authority object calling a client RPC locally (ie AI owned objects)"
+                    // (Actor.cpp:5627). It was dropped with a warning, which is stricter than Unreal
+                    return execute(component, definition, copy(definition, args), RpcInvocation.local(RpcKind.CLIENT));
                 }
                 byte[] message = encode(component, host, index, definition, args);
                 if (message == null) {

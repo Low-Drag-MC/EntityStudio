@@ -155,16 +155,19 @@ public final class ScriptContext {
     // ---- which copy ----
 
     /**
-     * Whose copy this is. No level at all — no entity, or a document — is the standalone case and
-     * answers {@link NetRole#AUTHORITY}, which is what a single-player world would answer too.
+     * Whose copy this is. A tree with no entity under it is nobody's copy — a document, a test's stub, or one
+     * put in the level by itself on either side — and answers {@link NetRole#AUTHORITY}: every actor Unreal
+     * spawns starts as its own authority ({@code SetRole(ROLE_Authority)}, {@code Actor.cpp:286}), and only one a
+     * connection sent has its roles swapped.
+     *
+     * <p>⚠️ One put in a client's level used to answer {@code AUTONOMOUS}, so that "am I the server" nodes would
+     * not do a server's work on a client's copy of a server's tree. That was stricter than Unreal, and such a
+     * copy no longer exists: what a server puts in the level for everyone rides an entity.
      */
     public NetRole role() {
         Entity host = hostEntity();
         if (host == null) {
-            // ⚠️ A placed tree is this machine's own and nobody else's — but on a client it is not the
-            // server's, and the nodes that ask "am I the server" must not do the server's work on it
-            Level level = level();
-            return level == null || !level.isClientSide() ? NetRole.AUTHORITY : NetRole.AUTONOMOUS;
+            return NetRole.AUTHORITY;
         }
         return NetRole.of(host.level().isClientSide(), host.isControlledByLocalInstance());
     }

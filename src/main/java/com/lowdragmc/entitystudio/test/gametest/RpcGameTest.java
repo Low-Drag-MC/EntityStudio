@@ -430,14 +430,18 @@ public final class RpcGameTest {
         helper.succeed();
     }
 
-    /** A client call on an entity that is not a player has no client to go to. */
+    /**
+     * A client call on an entity no player owns has no client to go to, and runs on the server — Unreal's
+     * "role authority object calling a client RPC locally (ie AI owned objects)" ({@code Actor.cpp:5627}). It
+     * was dropped, which was stricter than Unreal.
+     */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aClientCallOnANonPlayerIsDropped(GameTestHelper helper) {
+    public static void aClientCallOnANonPlayerRunsOnTheServer(GameTestHelper helper) {
         StudioEntity entity = mounted(helper, null);
         PingComponent ping = pingOf(helper, entity);
-        assertTrue(helper, "dropped", !ping.rpc("pong", "x"));
-        assertTrue(helper, "and not run here either", PingComponent.CALLS.isEmpty());
+        assertTrue(helper, "it went somewhere", ping.rpc("pong", "x"));
+        assertEq(helper, "and ran here, on the server, once", List.of("pong:x"), PingComponent.CALLS);
         helper.succeed();
     }
 
