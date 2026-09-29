@@ -493,10 +493,11 @@ public final class AresMoves {
      * Force pulls everything within {@code radius} but her toward its still eye ({@code eye}) at {@code pull}
      * blocks a second a second; and at {@code blastAt} the blast: radial damage from {@code blastDamage} at the
      * middle down to {@code blastMinimumDamage} at the edge, from {@code blastHeight} above the ground there, one
-     * shove of {@code blastImpulse} blocks a second outward, and the vortex gone.
+     * shove of {@code blastImpulse} blocks a second outward, and the vortex gone. It shows as {@code fx}, played
+     * where it stands for as long as it does.
      */
     public record Vortex(float pullAt, float blastAt, float radius, float eye, float pull, float blastDamage,
-                         float blastMinimumDamage, float blastImpulse, float blastHeight) {
+                         float blastMinimumDamage, float blastImpulse, float blastHeight, String fx) {
     }
 
     /** How far from her the ultimate may be aimed, blocks — the withered blast's reach. */
@@ -521,6 +522,8 @@ public final class AresMoves {
      * the ground — every body sheltered by the block it stands on.
      */
     public static final float BLAST_HEIGHT = 0.5f;
+    /** Its look, as the author put it on the vortex in the editor: an FX Player on its root, the rest as it comes. */
+    public static final String VORTEX_FX = "photon:ares_wither_queen/skillsx";
 
     /** The warp target the aimed point is set as. */
     public static final String WARP_TARGET = "Aim";
@@ -643,7 +646,7 @@ public final class AresMoves {
                                     new Warp(1.25f, 2.40f, true, false, true),
                                     new Warp(2.40f, 8.40f, true, false, false)),
                             new Vortex(2.40f, 8.40f, VORTEX_RADIUS, VORTEX_EYE, VORTEX_PULL, BLAST_DAMAGE,
-                                    BLAST_MINIMUM_DAMAGE, BLAST_IMPULSE, BLAST_HEIGHT))));
+                                    BLAST_MINIMUM_DAMAGE, BLAST_IMPULSE, BLAST_HEIGHT, VORTEX_FX))));
 
     // ---- the dodge ----
 

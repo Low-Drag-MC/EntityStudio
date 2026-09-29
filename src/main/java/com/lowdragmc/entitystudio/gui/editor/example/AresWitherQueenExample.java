@@ -1805,8 +1805,8 @@ public final class AresWitherQueenExample {
 
     /**
      * <b>The vortex</b> — what the ultimate raises where she aimed: a Radial Force pulling everything within its
-     * radius but her toward its still eye, and nothing else. Its look is the author's to add: an FX Player on it
-     * shows on every client that has it, as its pull acts on the server's.
+     * radius but her toward its still eye, and an FX Player showing it — on every client it is sent to, as its pull
+     * acts on the server's.
      */
     static ESObject vortex(AresMoves.Vortex vortex) {
         ESObject root = new ESObject("Vortex");
@@ -1815,6 +1815,9 @@ public final class AresWitherQueenExample {
                 .setInnerRadius(vortex.eye())
                 .setForceStrength(vortex.pull())
                 .setImpulseStrength(vortex.blastImpulse()));
+        var look = new com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent();
+        look.setFx(vortex.fx());
+        root.addComponent(look);
         return root;
     }
 
