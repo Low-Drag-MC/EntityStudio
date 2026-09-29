@@ -453,13 +453,16 @@ public class AresWitherQueenScenario implements UIScenario {
                             : ESAssets.client().get(ESAssetKinds.PREFAB, built(ctx).vortexRef().toString());
                     var force = vortex == null ? null
                             : vortex.getComponent(com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent.class);
+                    var look = vortex == null ? null
+                            : vortex.getComponent(com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent.class);
                     AresMoves.Vortex table = aimed.vortex();
                     ctx.log("seen " + seen + "; wrong " + wrong + "; vortex " + (force == null ? "missing"
                             : force.radius() + " eye " + force.innerRadius() + " pull " + force.forceStrength()
-                            + " shove " + force.impulseStrength()));
+                            + " shove " + force.impulseStrength()) + ", showing " + (look == null ? "nothing" : look.fx()));
                     return wrong.isEmpty() && windows == aimed.warps().size() && seen.size() == windows + 2
                             && force != null && force.radius() == table.radius() && force.innerRadius() == table.eye()
-                            && force.forceStrength() == table.pull() && force.impulseStrength() == table.blastImpulse();
+                            && force.forceStrength() == table.pull() && force.impulseStrength() == table.blastImpulse()
+                            && look != null && table.fx().equals(look.fx()) && look.playOnEnable() && !look.loop();
                 })
                 // ⭐ every FX as it was fitted in the editor: each row of the table, fired once or over its stretch,
                 // placed, scaled and paced as it says, on the move's vfx track
@@ -2690,9 +2693,15 @@ public class AresWitherQueenScenario implements UIScenario {
         return handovers(ctx, move, at -> at >= frame - 0.02f && at <= frame + 0.15f, "at " + frame);
     }
 
-    /** Whether the move before {@code move} had reached at least {@code frame}, on both sides, when it took over. */
+    /**
+     * Whether the move before {@code move} had reached at least {@code frame}, on both sides, when it took over.
+     *
+     * <p>⚠️ With the same reading's slack as {@link #handedOver}: the client's position is read on the frame the next
+     * move starts, and came back 5.5992 for a window that ends at 5.6 — one run in four red for eight tenths of a
+     * millisecond. What this tells apart is a move that waited from one that cut in seconds early.
+     */
     private static boolean waitedFor(TestContext ctx, String move, float frame) {
-        return handovers(ctx, move, at -> at >= frame, "no earlier than " + frame);
+        return handovers(ctx, move, at -> at >= frame - 0.02f, "no earlier than " + frame);
     }
 
     /** Whether {@code move} cut the move before it short of {@code frame}, on both sides. */
