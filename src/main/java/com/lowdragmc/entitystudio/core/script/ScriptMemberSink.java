@@ -10,10 +10,10 @@ package com.lowdragmc.entitystudio.core.script;
  */
 public interface ScriptMemberSink {
 
-    /** A {@link ScriptCallable} method, finished by {@link Function#invoker}. */
+    /** A {@link ScriptCallable} method, or a {@link ScriptStruct} record's Make; finished by {@link Function#invoker}. */
     Function function(String name);
 
-    /** A {@link ScriptProperty} field, finished by {@link Property#end}. */
+    /** A {@link ScriptProperty} field, or a method read as one; finished by {@link Property#end}. */
     Property property(String name, Class<?> type);
 
     interface Function {

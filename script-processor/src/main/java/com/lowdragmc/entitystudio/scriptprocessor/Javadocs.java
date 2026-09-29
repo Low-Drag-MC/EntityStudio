@@ -40,17 +40,19 @@ final class Javadocs {
             return Doc.EMPTY;
         }
         // the body, then one block per tag, each running to the next tag — javadoc's own rule: a line
-        // that starts with @ starts a block
+        // that starts with @ starts a block, unless it is inside an inline tag ({@code ...} over lines)
         StringBuilder body = new StringBuilder();
         List<StringBuilder> blocks = new ArrayList<>();
         StringBuilder current = body;
+        int open = 0;
         for (String line : raw.split("\\R", -1)) {
             String trimmed = line.strip();
-            if (trimmed.length() > 1 && trimmed.charAt(0) == '@' && Character.isLetter(trimmed.charAt(1))) {
+            if (open == 0 && trimmed.length() > 1 && trimmed.charAt(0) == '@' && Character.isLetter(trimmed.charAt(1))) {
                 current = new StringBuilder();
                 blocks.add(current);
             }
             current.append(line).append('\n');
+            open = inlineDepthAfter(line, open);
         }
         Map<String, String> params = new LinkedHashMap<>();
         String returns = "";
@@ -65,7 +67,53 @@ final class Javadocs {
                 returns = clean(text.substring("@return".length()));
             }
         }
+        if (returns.isEmpty()) {
+            // {@return x} says it in the body and is the result's doc as well
+            String inline = inlineReturn(body.toString());
+            if (inline != null) {
+                returns = clean(inline);
+            }
+        }
         return new Doc(clean(body.toString()), params, returns);
+    }
+
+    /**
+     * How deep inside an inline tag the comment is after {@code line}, from {@code depth} before it. Only braces
+     * inside a {@code {@...}} count: a brace in the prose opens nothing.
+     */
+    private static int inlineDepthAfter(String line, int depth) {
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (depth == 0) {
+                if (line.startsWith("{@", i)) {
+                    depth = 1;
+                    i++;
+                }
+            } else if (c == '{') {
+                depth++;
+            } else if (c == '}') {
+                depth--;
+            }
+        }
+        return depth;
+    }
+
+    /** What a {@code {@return ...}} in {@code text} says, or null. */
+    private static String inlineReturn(String text) {
+        int start = text.indexOf("{@return");
+        if (start < 0) {
+            return null;
+        }
+        int depth = 0;
+        for (int j = start; j < text.length(); j++) {
+            char c = text.charAt(j);
+            if (c == '{') {
+                depth++;
+            } else if (c == '}' && --depth == 0) {
+                return text.substring(start + "{@return".length(), j);
+            }
+        }
+        return null;
     }
 
     private static int firstWhitespace(String text) {
@@ -85,9 +133,7 @@ final class Javadocs {
         List<String> lifted = new ArrayList<>();
         String marked = liftInlineTags(text, lifted);
         String html = stripHtml(marked);
-        String entities = html.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"")
-                .replace("&#39;", "'").replace("&nbsp;", " ").replace("&amp;", "&");
-        String collapsed = collapse(entities);
+        String collapsed = collapse(decodeEntities(html));
         StringBuilder out = new StringBuilder(collapsed.length());
         for (int i = 0; i < collapsed.length(); i++) {
             char c = collapsed.charAt(i);
@@ -144,9 +190,63 @@ final class Javadocs {
 
     private static String inlineText(String tag, String content) {
         return switch (tag) {
-            case "link", "linkplain" -> linkText(content);
+            // {@value #MAX} names a constant: its name is what the text can say
+            case "link", "linkplain", "value" -> linkText(content);
             case "inheritDoc" -> "";
-            default -> collapse(content);   // code, literal, value, and anything unknown: its text
+            // javadoc's own rendering of it in a description
+            case "return" -> "Returns " + collapse(content) + ".";
+            default -> collapse(content);   // code, literal, and anything unknown: its text
+        };
+    }
+
+    /** The named entities a doc comment uses, and every numeric one ({@code &#64;}, {@code &#x2014;}). */
+    private static String decodeEntities(String text) {
+        if (text.indexOf('&') < 0) {
+            return text;
+        }
+        StringBuilder out = new StringBuilder(text.length());
+        int i = 0;
+        while (i < text.length()) {
+            char c = text.charAt(i);
+            int semi = c == '&' ? text.indexOf(';', i) : -1;
+            String decoded = semi > i && semi - i <= 10 ? entity(text.substring(i + 1, semi)) : null;
+            if (decoded != null) {
+                out.append(decoded);
+                i = semi + 1;
+            } else {
+                out.append(c);
+                i++;
+            }
+        }
+        return out.toString();
+    }
+
+    private static String entity(String name) {
+        if (name.startsWith("#")) {
+            try {
+                int code = name.length() > 1 && (name.charAt(1) == 'x' || name.charAt(1) == 'X')
+                        ? Integer.parseInt(name.substring(2), 16) : Integer.parseInt(name.substring(1));
+                return Character.isValidCodePoint(code) ? new String(Character.toChars(code)) : null;
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+        return switch (name) {
+            case "lt" -> "<";
+            case "gt" -> ">";
+            case "amp" -> "&";
+            case "quot" -> "\"";
+            case "apos" -> "'";
+            case "nbsp" -> " ";
+            case "mdash" -> String.valueOf((char) 0x2014);
+            case "ndash" -> String.valueOf((char) 0x2013);
+            case "hellip" -> String.valueOf((char) 0x2026);
+            case "times" -> String.valueOf((char) 0xD7);
+            case "le" -> String.valueOf((char) 0x2264);
+            case "ge" -> String.valueOf((char) 0x2265);
+            case "rarr" -> String.valueOf((char) 0x2192);
+            case "larr" -> String.valueOf((char) 0x2190);
+            default -> null;
         };
     }
 
@@ -219,13 +319,17 @@ final class Javadocs {
         return out.toString();
     }
 
+    /**
+     * Whether {@code <inside>} is a tag: a letter right after the {@code <} (or the {@code /}), as HTML has it. What
+     * a sentence says — {@code x < 10 and y > 5} — is not one, and stays.
+     */
     private static boolean isTag(String inside) {
-        String name = tagName(inside);
-        return !name.isEmpty() && name.chars().allMatch(Character::isLetterOrDigit);
+        int start = inside.startsWith("/") ? 1 : 0;
+        return inside.length() > start && Character.isLetter(inside.charAt(start));
     }
 
     private static String tagName(String inside) {
-        String tag = inside.strip();
+        String tag = inside;
         if (tag.startsWith("/")) {
             tag = tag.substring(1);
         }

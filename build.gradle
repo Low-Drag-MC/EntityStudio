@@ -412,8 +412,8 @@ dependencies {
 
     // Script reflection (doc 47): what makes an @ScriptCallable method a node. It writes one member table per
     // class at compile time, so nothing is reflected at run time. Without it the annotations are inert, and
-    // ScriptMembers says so for every annotated class it finds with no table. ⚠️ Not published yet, so another
-    // mod cannot add this line until it is (doc 47 §9).
+    // ScriptMembers says so for every annotated class it finds with no table. Published beside the mod as
+    // entitystudio-script-processor, so another mod adds the same line with the published coordinates (README).
     annotationProcessor project(':script-processor')
     // the processor's own tests compile snippets through it in-process
     testImplementation project(':script-processor')

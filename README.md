@@ -6,8 +6,9 @@ game.
 
 ## Java Integration
 
-EntityStudio is published to the FirstDark Maven snapshots repository. It is built on LDLib2, KilaGraph and
-Photon, which come with it as dependencies; the repositories below are the ones its dependencies live in.
+EntityStudio is published to the FirstDark Maven snapshots repository (from its first release on). It is built on
+LDLib2, KilaGraph and Photon, which come with it as dependencies; the repositories below are the ones its
+dependencies live in.
 
 ```gradle
 repositories {
@@ -92,7 +93,9 @@ each marked class the processor writes a `<Class>_ScriptMembers` table beside it
 tables through NeoForge's mod scan. What a script cannot use (a private member, an
 array, a checked exception, a parameter named like one of the node's own pins, …) is a compile error saying what
 to do instead. Without the processor the annotations still compile, but the members do not appear in scripts,
-and the log names each annotated class that has no table.
+and the log names each annotated class that has no table. Members of a local or anonymous class are never seen —
+javac hands a processor none — so mark a named class. If a `getter`/`setter` you name is written by Lombok, list
+Lombok's `annotationProcessor` first: processors run in the order they are declared.
 
 The annotations — `ScriptCallable`, `ScriptProperty`, `ScriptStruct`, `ScriptPin` and `ScriptClass` in
 `com.lowdragmc.entitystudio.core.script` — document every option.

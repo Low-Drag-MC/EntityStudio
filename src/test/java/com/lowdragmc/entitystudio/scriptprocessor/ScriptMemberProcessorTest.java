@@ -6,6 +6,14 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import com.lowdragmc.entitystudio.core.script.ScriptCall;
+import com.lowdragmc.entitystudio.core.script.ScriptGetter;
+import com.lowdragmc.entitystudio.core.script.ScriptInvoker;
+import com.lowdragmc.entitystudio.core.script.ScriptMemberSink;
+import com.lowdragmc.entitystudio.core.script.ScriptMemberTable;
+import com.lowdragmc.entitystudio.core.script.ScriptSetter;
+import org.jetbrains.annotations.Nullable;
+
 import javax.tools.Diagnostic;
 import javax.tools.DiagnosticCollector;
 import javax.tools.JavaCompiler;
@@ -14,15 +22,21 @@ import javax.tools.SimpleJavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
 import java.io.IOException;
+import java.lang.reflect.Proxy;
 import java.net.URI;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -47,6 +61,15 @@ class ScriptMemberProcessorTest {
 
     /** Compiles {@code source} as {@code className} with the processor, the generated tables included. */
     private static Compiled compile(String className, String source) throws IOException {
+        return compile(Map.of(className, source), List.of(), null);
+    }
+
+    /**
+     * Compiles each of {@code sources} (class name to source) with the processor and more javac {@code options}, and
+     * hands {@code run} a loader over what was compiled — the classes and their tables — before it is deleted.
+     */
+    private static Compiled compile(Map<String, String> sources, List<String> options,
+                                    @Nullable Consumer<ClassLoader> run) throws IOException {
         JavaCompiler javac = ToolProvider.getSystemJavaCompiler();
         Path out = Files.createTempDirectory("script-processor-test");
         try {
@@ -55,17 +78,18 @@ class ScriptMemberProcessorTest {
             DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
             try (StandardJavaFileManager files = javac.getStandardFileManager(diagnostics, Locale.ROOT,
                     StandardCharsets.UTF_8)) {
-                JavaFileObject unit = new SimpleJavaFileObject(
+                List<JavaFileObject> units = new ArrayList<>();
+                sources.forEach((className, source) -> units.add(new SimpleJavaFileObject(
                         URI.create("string:///" + className.replace('.', '/') + ".java"), JavaFileObject.Kind.SOURCE) {
                     @Override
                     public CharSequence getCharContent(boolean ignoreEncodingErrors) {
                         return source;
                     }
-                };
-                JavaCompiler.CompilationTask task = javac.getTask(null, files, diagnostics,
-                        List.of("-classpath", System.getProperty("java.class.path"), "-s", generated.toString(),
-                                "-d", classes.toString(), "-encoding", "UTF-8"),
-                        null, List.of(unit));
+                }));
+                List<String> arguments = new ArrayList<>(List.of("-classpath", System.getProperty("java.class.path"),
+                        "-s", generated.toString(), "-d", classes.toString(), "-encoding", "UTF-8"));
+                arguments.addAll(options);
+                JavaCompiler.CompilationTask task = javac.getTask(null, files, diagnostics, arguments, null, units);
                 task.setProcessors(List.of(new ScriptMemberProcessor()));
                 task.call();
             }
@@ -73,6 +97,12 @@ class ScriptMemberProcessorTest {
                     .filter(diagnostic -> diagnostic.getKind() == Diagnostic.Kind.ERROR)
                     .map(diagnostic -> diagnostic.getMessage(Locale.ROOT))
                     .toList();
+            if (run != null && errors.isEmpty()) {
+                try (URLClassLoader loader = new URLClassLoader(new URL[]{classes.toUri().toURL()},
+                        ScriptMemberProcessorTest.class.getClassLoader())) {
+                    run.accept(loader);
+                }
+            }
             Map<String, String> written = new TreeMap<>();
             try (Stream<Path> walk = Files.walk(generated)) {
                 for (Path file : walk.filter(Files::isRegularFile).toList()) {
@@ -91,6 +121,147 @@ class ScriptMemberProcessorTest {
     /** One public class {@code demo.Case} with {@code members} in it. */
     private static Compiled compileMembers(String members) throws IOException {
         return compile("demo.Case", "package demo;\n\n" + IMPORTS + "\npublic class Case {\n" + members + "\n}\n");
+    }
+
+    /** How a table reaches each member it declared, by name. */
+    private record Declared(Map<String, ScriptInvoker> invokers, Map<String, ScriptGetter> getters,
+                            Map<String, ScriptSetter> setters) {
+    }
+
+    /** Runs the table of {@code owner} (a binary name) into a sink that keeps how each member is reached. */
+    private static Declared declare(ClassLoader loader, String owner) {
+        Declared declared = new Declared(new HashMap<>(), new HashMap<>(), new HashMap<>());
+        String[] current = new String[1];
+        java.lang.reflect.InvocationHandler fluent = (proxy, method, args) -> {
+            switch (method.getName()) {
+                case "invoker" -> declared.invokers().put(current[0], (ScriptInvoker) args[0]);
+                case "getter" -> declared.getters().put(current[0], (ScriptGetter) args[0]);
+                case "setter", "fieldSetter" -> declared.setters().put(current[0], (ScriptSetter) args[0]);
+                default -> {
+                }
+            }
+            return method.getReturnType().isInstance(proxy) ? proxy : null;
+        };
+        ClassLoader ours = ScriptMemberSink.class.getClassLoader();
+        Object function = Proxy.newProxyInstance(ours, new Class<?>[]{ScriptMemberSink.Function.class}, fluent);
+        Object property = Proxy.newProxyInstance(ours, new Class<?>[]{ScriptMemberSink.Property.class}, fluent);
+        ScriptMemberSink sink = (ScriptMemberSink) Proxy.newProxyInstance(ours, new Class<?>[]{ScriptMemberSink.class},
+                (proxy, method, args) -> {
+                    current[0] = (String) args[0];
+                    return method.getName().equals("function") ? function : property;
+                });
+        try {
+            ((ScriptMemberTable) loader.loadClass(ScriptMemberTable.nameFor(owner)).getDeclaredConstructor()
+                    .newInstance()).declare(sink);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+        return declared;
+    }
+
+    /** A call with {@code args} for its arguments, keeping what it is handed back. */
+    private static final class FakeCall implements ScriptCall {
+        private final Object[] args;
+        Object result;
+
+        FakeCall(Object... args) {
+            this.args = args;
+        }
+
+        @Override
+        public Object get(int index) {
+            return args[index];
+        }
+
+        @Override
+        public boolean getBoolean(int index) {
+            return (Boolean) args[index];
+        }
+
+        @Override
+        public byte getByte(int index) {
+            return ((Number) args[index]).byteValue();
+        }
+
+        @Override
+        public short getShort(int index) {
+            return ((Number) args[index]).shortValue();
+        }
+
+        @Override
+        public char getChar(int index) {
+            return (Character) args[index];
+        }
+
+        @Override
+        public int getInt(int index) {
+            return ((Number) args[index]).intValue();
+        }
+
+        @Override
+        public long getLong(int index) {
+            return ((Number) args[index]).longValue();
+        }
+
+        @Override
+        public float getFloat(int index) {
+            return ((Number) args[index]).floatValue();
+        }
+
+        @Override
+        public double getDouble(int index) {
+            return ((Number) args[index]).doubleValue();
+        }
+
+        @Override
+        public void returnValue(Object value) {
+            result = value;
+        }
+
+        @Override
+        public void returnBoolean(boolean value) {
+            result = value;
+        }
+
+        @Override
+        public void returnInt(int value) {
+            result = value;
+        }
+
+        @Override
+        public void returnLong(long value) {
+            result = value;
+        }
+
+        @Override
+        public void returnFloat(float value) {
+            result = value;
+        }
+
+        @Override
+        public void returnDouble(double value) {
+            result = value;
+        }
+    }
+
+    private static Object field(Object self, String name) {
+        try {
+            var field = self.getClass().getDeclaredField(name);
+            field.setAccessible(true);
+            return field.get(self);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    private static Object instance(ClassLoader loader, String binaryName) {
+        try {
+            var constructor = loader.loadClass(binaryName).getDeclaredConstructor();
+            constructor.setAccessible(true);
+            return constructor.newInstance();
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
     }
 
     // ---- what it writes ----
@@ -347,6 +518,208 @@ class ScriptMemberProcessorTest {
         assertTrue(table.contains("((demo.Case) self).f((java.util.List<java.lang.Integer>) call.get(0))"), table);
     }
 
+    /**
+     * ⭐ What a table says it does, it does — run, not read: each invoker calls the member it names (the overload it
+     * is, not its neighbour; a static one with no self) with its arguments in order and hands back the result, and
+     * each property is read and written through what its annotation names — a setter's own {@code T} included.
+     */
+    @Test
+    void aTablesCallsReachTheirMembers() throws IOException {
+        boolean[] ran = new boolean[1];
+        Compiled compiled = compile(Map.of("demo.Case", "package demo;\n\n" + IMPORTS + """
+
+                public class Case {
+                    public String log = "";
+
+                    @ScriptCallable
+                    public float mix(float a, int b, String c) {
+                        return a * b + c.length();
+                    }
+
+                    @ScriptCallable
+                    public void f(java.util.List<Integer> numbers) {
+                        log += "list";
+                    }
+
+                    public void f(Iterable<String> names) {
+                        log += "iterable";
+                    }
+
+                    @ScriptCallable
+                    public static String twice(String s) {
+                        return s + s;
+                    }
+
+                    @ScriptProperty(getter = "name", setter = "rename")
+                    private String name = "";
+
+                    public String name() {
+                        return name;
+                    }
+
+                    public void rename(String name) {
+                        this.name = name;
+                        log += "rename";
+                    }
+
+                    @ScriptProperty
+                    public int count;
+
+                    public static class Box<T extends Number> {
+                        @ScriptProperty(getter = "value", setter = "store")
+                        private Number value = 0;
+
+                        public Number value() {
+                            return value;
+                        }
+
+                        public void store(T value) {
+                            this.value = value;
+                        }
+                    }
+                }
+                """), List.of(), loader -> {
+            Object self = instance(loader, "demo.Case");
+            Declared declared = declare(loader, "demo.Case");
+            FakeCall mix = new FakeCall(2f, 3, "ab");
+            declared.invokers().get("mix").invoke(self, mix);
+            assertEquals(8f, mix.result, "mix(2, 3, \"ab\") — its arguments in order, its float back");
+            declared.invokers().get("f").invoke(self, new FakeCall(List.of(1)));
+            FakeCall twice = new FakeCall("ab");
+            declared.invokers().get("twice").invoke(null, twice);
+            assertEquals("abab", twice.result, "a static one, with no self");
+            declared.setters().get("name").set(self, new FakeCall("lamp"));
+            FakeCall name = new FakeCall();
+            declared.getters().get("name").get(self, name);
+            assertEquals("lamp", name.result, "written through its setter, read through its getter");
+            assertEquals("listrename", field(self, "log"), "the overload it is, and the setter it names");
+            declared.setters().get("count").set(self, new FakeCall(5));
+            assertEquals(5, field(self, "count"), "a public field written straight in");
+
+            Object box = instance(loader, "demo.Case$Box");
+            declare(loader, "demo.Case$Box").setters().get("value").set(box, new FakeCall(2.5));
+            assertEquals(2.5, field(box, "value"), "a setter taking the class's T, handed its bound");
+            ran[0] = true;
+        });
+        assertEquals(List.of(), compiled.errors(), "the class and its tables compile");
+        assertTrue(ran[0], "and ran");
+    }
+
+    /**
+     * ⭐ A getter or setter is found as the owner sees it: a {@code T get()} inherited from a {@code Base<String>} returns
+     * a String here. And one the table cannot reach — protected, from another package — does not hide a public one
+     * by the same name that fits.
+     */
+    @Test
+    void anAccessorIsFoundAsTheOwnerSeesIt() throws IOException {
+        Compiled compiled = compile(Map.of("other.Base", """
+                package other;
+
+                public class Base<T> {
+                    private T held;
+
+                    public T get() {
+                        return held;
+                    }
+
+                    public void set(T value) {
+                        held = value;
+                    }
+
+                    protected void setLabel(String label) {
+                    }
+                }
+                """, "demo.Case", "package demo;\n\n" + IMPORTS + """
+
+                public class Case extends other.Base<String> {
+                    @ScriptProperty(getter = "get", setter = "set")
+                    private String name;
+
+                    @ScriptProperty(getter = "label", setter = "setLabel")
+                    private int label;
+
+                    public int label() {
+                        return label;
+                    }
+
+                    public void setLabel(int label) {
+                        this.label = label;
+                    }
+                }
+                """), List.of(), null);
+        assertEquals(List.of(), compiled.errors(), "the class and its table compile");
+        String table = compiled.generated().get("demo/Case_ScriptMembers.java");
+        assertNotNull(table, compiled.generated().keySet().toString());
+        assertTrue(table.contains(".setter((self, in) -> ((demo.Case) self).set((java.lang.String) in.get(0)))"), table);
+        assertTrue(table.contains(".setter((self, in) -> ((demo.Case) self).setLabel(in.getInt(0)))"), table);
+    }
+
+    /**
+     * A table is warning-free under the lints a mod may build with {@code -Werror}: calling a member deprecated for
+     * removal, and a cast to {@code Object}, say nothing.
+     */
+    @Test
+    void aTableBuildsWithWarningsAsErrors() throws IOException {
+        Compiled compiled = compile(Map.of("demo.Case", "package demo;\n\n" + IMPORTS + """
+
+                public class Case {
+                    /** Going away. */
+                    @Deprecated(forRemoval = true)
+                    @ScriptCallable
+                    public void old() {
+                    }
+
+                    /** Takes anything. @param value the value */
+                    @ScriptCallable
+                    public void any(Object value) {
+                    }
+                }
+                """), List.of("-Xlint:deprecation,removal,cast", "-Werror"), null);
+        assertEquals(List.of(), compiled.errors(), "the class and its table compile, no warning among them");
+    }
+
+    /** A collection class with no type parameters of its own still says what it holds, off the Iterable it is. */
+    @Test
+    void aCollectionClassOfItsOwnSaysWhatItHolds() throws IOException {
+        Compiled compiled = compileMembers("""
+                public static class Names extends java.util.ArrayList<String> {
+                }
+
+                /** The names. */
+                @ScriptCallable
+                public Names names() {
+                    return new Names();
+                }
+                """);
+        assertEquals(List.of(), compiled.errors(), "the class and its table compile");
+        String table = compiled.generated().get("demo/Case_ScriptMembers.java");
+        assertNotNull(table, compiled.generated().keySet().toString());
+        assertTrue(table.contains(".returnElement(java.lang.String.class)"), table);
+    }
+
+    /** A nested {@code Case.B} and a class {@code Case_B} would both write {@code Case_B_ScriptMembers}: said so. */
+    @Test
+    void twoTablesByOneNameAreSaid() throws IOException {
+        Compiled compiled = compile("demo.Case", "package demo;\n\n" + IMPORTS + """
+
+                public class Case {
+                    public static class B {
+                        @ScriptCallable
+                        public void a() {
+                        }
+                    }
+                }
+
+                class Case_B {
+                    @ScriptCallable
+                    public void a() {
+                    }
+                }
+                """);
+        assertTrue(compiled.errors().stream().anyMatch(error -> error.contains("which another class's table is already")),
+                String.valueOf(compiled.errors()));
+    }
+
     // ---- what it refuses ----
 
     static Stream<Arguments> refused() {
@@ -404,7 +777,27 @@ class ScriptMemberProcessorTest {
                 Arguments.of(STRUCT + "public record S(@ScriptProperty int x) { @ScriptCallable public static int "
                         + "makeS() { return 0; } }", "a struct's own Make is static and returns S"),
                 Arguments.of(STRUCT + "public record S(@ScriptProperty @ScriptPin(defaultValue = \"1\") int x) { "
-                        + "public S(@ScriptPin(defaultValue = \"2\") int x) { this.x = x; } }", "two different @ScriptPins"));
+                        + "public S(@ScriptPin(defaultValue = \"2\") int x) { this.x = x; } }", "two different @ScriptPins"),
+                // a checked exception wherever the table calls: a property's method, a getter, a setter
+                Arguments.of("@ScriptProperty public int a() throws java.io.IOException { return 0; }", "checked exception"),
+                Arguments.of("@ScriptProperty(getter = \"getA\", readOnly = true) private int a; "
+                        + "public int getA() throws java.io.IOException { return a; }", "checked exception"),
+                Arguments.of("@ScriptProperty(getter = \"getA\", setter = \"setA\") private int a; public int getA() "
+                        + "{ return a; } public void setA(int a) throws java.io.IOException {}", "checked exception"),
+                // a type parameter of the class, however deep
+                Arguments.of("public static class Box<T> { @ScriptCallable public void a(java.util.List<T> xs) {} }",
+                        "cannot depend on a type parameter"),
+                Arguments.of("public static class Box<T> { @ScriptCallable public void a(java.util.List<T[]> xs) {} }",
+                        "cannot depend on a type parameter"),
+                // a pin nothing reads is said, not dropped
+                Arguments.of("@ScriptProperty @ScriptPin(kind = \"color\") public int a() { return 0; }",
+                        "a property's name and kind are said on @ScriptProperty"),
+                Arguments.of("public void a(@ScriptPin(name = \"x\") int x) {}", "nothing reads it here"),
+                Arguments.of("@ScriptPin(name = \"x\") public int a() { return 0; }", "nothing reads it here"),
+                Arguments.of("public record R(@ScriptPin(name = \"x\") int x) {}", "nothing reads it here"),
+                // a component and its written-out accessor saying two different things
+                Arguments.of(STRUCT + "public record S(@ScriptProperty float x) { @ScriptProperty(name = \"why\") "
+                        + "public float x() { return x; } }", "said differently on the component"));
     }
 
     private static final String STRUCT = "@com.lowdragmc.entitystudio.core.script.ScriptStruct ";
@@ -729,6 +1122,25 @@ class ScriptMemberProcessorTest {
         assertEquals("Reads List<Entity> through the bar and Baz.qux.\n\nSecond & last:\n• one\n• two", doc.body());
         assertEquals(Map.of("x", "the x"), doc.params());
         assertEquals("the result", doc.returns());
+    }
+
+    /**
+     * What a comment says in its prose stays: a comparison is not a tag, an {@code @} opening a line inside a
+     * {@code {@code}} is not a block tag, a {@code {@value}} names its constant, a {@code {@return}} is the result's doc
+     * too, and a numeric or named entity is its character.
+     */
+    @Test
+    void aJavadocKeepsWhatItsProseSays() {
+        Javadocs.Doc doc = Javadocs.parse("""
+                 {@return the count} Kept while x < 10 and y > 5, capped at {@value #MAX}.
+                 Mark it {@code
+                 @Deprecated} &#64; &mdash; done.
+                 @param x the x
+                """);
+        assertEquals("Returns the count. Kept while x < 10 and y > 5, capped at MAX. Mark it @Deprecated @ "
+                + (char) 0x2014 + " done.", doc.body());
+        assertEquals("the count", doc.returns());
+        assertEquals(Map.of("x", "the x"), doc.params());
     }
 
     /** Everything outside printable ASCII is escaped, so the table reads the same in any encoding javac is given. */
