@@ -223,11 +223,11 @@ public final class AnimNotifyGameTest {
     /**
      * Two notifies in one update each report their <b>own</b> name on the handler's pins.
      *
-     * <p>This is the one that catches a memoisation bug. A pulled port keeps its value for the whole
-     * generation, so a pure node sitting between the handler and its consumer — here a
-     * {@code Contains} — would hand out the first notify's answer for the second one, with a wire
-     * that still looks connected and no error anywhere. Dropping the handler's own outputs is not
-     * enough on its own: the {@code Contains} is what is actually read.
+     * <p>This is the one that catches a memoisation bug. A pure node sitting between the handler and
+     * its consumer — here a {@code Contains} — kept for the whole update would hand out the first
+     * notify's answer for the second one, with a wire that still looks connected and no error
+     * anywhere; it is read fresh because a pure node is worked out again for each exec node that reads
+     * it. The handler's own outputs alone would not show it: the {@code Contains} is what is read.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

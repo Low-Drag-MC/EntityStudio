@@ -28,9 +28,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.function.Function;
 
 /**
@@ -139,29 +137,17 @@ public class EsEventGraph extends Graph {
     }
 
     /**
-     * Drops the memoised outputs of every {@code Get} of this variable, so a statement later in the
-     * same run reads what an earlier statement wrote.
+     * A statement wrote {@code varName}. What reads it through ES's {@code Get} needs nothing: a pure
+     * node is worked out again for each exec node that reads it (KilaGraph, as Unreal), so the statement
+     * after this one reads the write — this used to drop every {@code Get} and everything downstream of
+     * it by hand, when a pull was kept for the whole run.
      *
-     * <p>A pulled port keeps its value for the whole generation, which is exactly right for a pure
-     * data graph and exactly wrong across an assignment. The alternative — telling authors that
-     * order matters except when it doesn't — is the kind of rule that turns into a debugging
-     * session with a coin.
+     * <p>⚠️ The other family of readers does need telling. A blackboard node reads KilaGraph's
+     * VariableStore rather than the parameter block, so "this variable just changed" has to reach it as
+     * a republished value. It is also what lets the harvest tell a write that came from here from one
+     * that came from there (EventGraphVariables#harvest).
      */
-    static void invalidateReadersOf(GraphExecutor executor, String varName) {
-        if (!(executor.getGraph() instanceof EsEventGraph graph)) {
-            return;
-        }
-        for (NodeModel reader : graph.readersOf(varName)) {
-            // outputs, NOT the node's memory: invalidateNode also drops nodeState, which is where
-            // a damped value, a previous-frame edge, a Cache and a loop counter keep everything they
-            // know. Wiping that once per frame leaves them permanently at their first step.
-            executor.invalidateNodeOutputs(reader);
-        }
-        // ⚠️ The same job for the other family of readers. A blackboard node reads KilaGraph's
-        // VariableStore rather than the parameter block, so "this variable just changed" has to
-        // reach it as a republished value, not as a dropped memo. It is also what lets the harvest
-        // tell a write that came from here from one that came from there
-        // (EventGraphVariables#harvest).
+    static void variableWritten(GraphExecutor executor, String varName) {
         EsEvalEnvironment environment = EsEvalEnvironment.of(executor);
         var instance = environment == null ? null : environment.instance();
         if (instance != null) {
@@ -170,103 +156,15 @@ public class EsEventGraph extends Graph {
     }
 
     /**
-     * The {@code Get} nodes reading one variable, indexed once per graph.
-     *
-     * <p>This used to walk every node model on every write. That is a scan per statement per entity
-     * per frame — at a thousand characters it was one of the two things that made the Event Graph
-     * cost ten times what the compiled one did. The graph is shared and structural, so the index is
-     * built once and reused by every executor; it is dropped whenever the graph is redefined.
-     */
-    private List<NodeModel> readersOf(String varName) {
-        Map<String, List<NodeModel>> index = readerIndex;
-        if (index == null) {
-            index = new HashMap<>();
-            for (var model : graphModel.getNodeModels()) {
-                if (model instanceof ICustomNodeModel custom
-                        && custom.getNode() instanceof EsEventNodes.GetVariable getter
-                        && model instanceof NodeModel nodeModel) {
-                    index.computeIfAbsent(getter.variableName(), k -> new ArrayList<>())
-                            .addAll(withDownstream(nodeModel));
-                }
-            }
-            readerIndex = index;
-        }
-        return index.getOrDefault(varName, List.of());
-    }
-
-    /**
-     * A node and everything that pulls from it, transitively.
-     *
-     * <p><b>Why the whole closure and not just the reader.</b> {@code invalidateNode} clears one
-     * node's own output slots, and a pulled slot is valid for the whole generation — so a pure node
-     * sitting between the {@code Get} and its consumer keeps handing out the value it computed
-     * before the write. {@code Get(Echo) -> Add -> Set(Speed)} would read the pre-write value with
-     * no error anywhere, and the only shape a single-node invalidation rescues is a {@code Get}
-     * wired straight into the {@code Set} — which is exactly the shape the first version of the
-     * test used, so the test could not fail.
-     *
-     * <p>Computed once with the index, because it is a property of the graph, not of a run.
-     */
-    private List<NodeModel> withDownstream(NodeModel start) {
-        List<NodeModel> ordered = new ArrayList<>();
-        java.util.Set<NodeModel> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-        java.util.ArrayDeque<NodeModel> pending = new java.util.ArrayDeque<>();
-        pending.add(start);
-        seen.add(start);
-        while (!pending.isEmpty()) {
-            NodeModel at = pending.poll();
-            ordered.add(at);
-            for (var wire : graphModel.getWireModels()) {
-                if (wire.getFromPort() == null || wire.getToPort() == null
-                        || wire.getFromPort().getNodeModel() != at) {
-                    continue;
-                }
-                // Exec wires carry no value, so nothing downstream of one was memoised through it —
-                // and following them would drag the whole rest of the statement chain in, loops and
-                // caches included. This used to be a comment with no code under it.
-                if (com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.EXECUTION_FLOW
-                        .equals(wire.getFromPort().getDataTypeHandle())) {
-                    continue;
-                }
-                if (wire.getToPort().getNodeModel() instanceof NodeModel next && seen.add(next)) {
-                    // A node that remembers is not a pure function of its inputs: it steps ONCE per
-                    // update, at the moment it is pulled. Dropping its cached output would make the
-                    // end-of-run sweep run it a second time in the same frame — a curve that
-                    // converges to the right value along the wrong path, which is invisible unless
-                    // something samples mid-flight. So it is skipped entirely, not just walked past.
-                    if (isStateful(next)) {
-                        continue;
-                    }
-                    pending.add(next);
-                }
-            }
-        }
-        return ordered;
-    }
-
-    /** Built lazily, dropped when the graph changes shape. */
-    @Nullable
-    private volatile Map<String, List<NodeModel>> readerIndex;
-
-    /**
-     * One notify entry — {@code On Anim Notify}, or a state's begin / tick / end: where to start,
-     * which phase and which name it listens for, and what has to be forgotten before it runs.
-     *
-     * @param dataClosure the handler plus every pure node its {@code name}/{@code args} pins feed,
-     *                    transitively. A pulled port keeps its value for the whole generation, so
-     *                    without this the second notify of a frame would read the first one's id
-     *                    through any node sitting between them — the same trap {@link
-     *                    #withDownstream} was written for on the assignment side.
+     * One notify entry — {@code On Anim Notify}, or a state's begin / tick / end: where to start, and
+     * which phase and which name it listens for.
      */
     record NotifyHandler(NodeModel node, String filter,
-                         com.lowdragmc.entitystudio.core.notify.NotifyPhase phase,
-                         List<NodeModel> dataClosure) {
+                         com.lowdragmc.entitystudio.core.notify.NotifyPhase phase) {
     }
 
     /**
-     * The graph's notify handlers, indexed once.
-     *
-     * <p>Same reasoning as {@link #readersOf}: this is a property of the graph, the graph is shared
+     * The graph's notify handlers, indexed once: this is a property of the graph, the graph is shared
      * across a crowd, and walking every node model per notify per entity is how a footstep gets
      * expensive.
      */
@@ -278,8 +176,7 @@ public class EsEventGraph extends Graph {
                 if (model instanceof ICustomNodeModel custom
                         && custom.getNode() instanceof EsEventNodes.NotifyEntry handler
                         && model instanceof NodeModel nodeModel) {
-                    found.add(new NotifyHandler(nodeModel, handler.notifyFilter(), handler.phase(),
-                            withDownstream(nodeModel)));
+                    found.add(new NotifyHandler(nodeModel, handler.notifyFilter(), handler.phase()));
                 }
             }
             cached = List.copyOf(found);
@@ -302,7 +199,6 @@ public class EsEventGraph extends Graph {
      * same reason: without it a Get→Set pair on one variable is exactly the shape that strands.)
      */
     public void refreshVariableTypedNodes() {
-        readerIndex = null;   // names and node sets both move when nodes are redefined
         statefulOutputs = null;
         notifyHandlers = null;
         for (int pass = 0; pass < 2; pass++) {
@@ -342,7 +238,9 @@ public class EsEventGraph extends Graph {
      * its memory does not advance. For a damped value or a previous-frame edge that is wrong in a
      * way the name denies: land after two seconds airborne and {@code Previous Value} hands back the
      * value from two seconds ago, so every "did it just change" test downstream misfires. Pulling
-     * them once at the end of each run makes the memory track time, which is what they promise.
+     * them once at the end of each run makes the memory track time, which is what they promise; one a
+     * statement already read this run answers from its memory without stepping again
+     * ({@code EsEventNodes.Memory}).
      */
     java.util.List<com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel> statefulOutputs() {
         var cached = statefulOutputs;
@@ -366,12 +264,6 @@ public class EsEventGraph extends Graph {
 
     @Nullable
     private volatile java.util.List<com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel> statefulOutputs;
-
-    private static boolean isStateful(NodeModel model) {
-        return model instanceof ICustomNodeModel custom
-                && (custom.getNode() instanceof EsEventNodes.InterpTo
-                    || custom.getNode() instanceof EsEventNodes.PreviousValue);
-    }
 
     /** "Where does this start" is not something an author should be able to delete. */
     public void restoreFixedNodesAfterDeserialize() {

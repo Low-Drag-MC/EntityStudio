@@ -108,7 +108,8 @@ public final class EventGraphExecution implements EventGraphRunner {
             // Anything that remembers between updates advances every update, including on the
             // frames its branch was not taken — otherwise "the value last frame" silently means
             // "the value the last time this arm ran", which is a different and much less useful
-            // thing. Already-pulled nodes are memoised, so this costs nothing for those.
+            // thing. One a statement already read this run answers from its memory without stepping
+            // again (EsEventNodes.Memory).
             for (var port : graph.statefulOutputs()) {
                 executor.evaluate(port, Object.class);
             }
@@ -238,13 +239,11 @@ public final class EventGraphExecution implements EventGraphRunner {
      * thread that may. Unreal fires {@code AnimNotify_<Name>} from the same place
      * ({@code TriggerAnimNotifies}, game thread, after the parallel update).
      *
-     * <p><b>The memo table is deliberately not cleared.</b> {@code run} starts a generation because
-     * every input moved since last update; a notify is delivered <i>after</i> that same update, so
-     * the values it reads are this frame's and re-pulling them would be pure cost — and a
-     * {@code clearCache} here would make every stateful node the handler touches step a second time
-     * in one frame, which is the exact hazard {@code EsEventGraph.withDownstream} documents. What
-     * does get forgotten is the handler's own outputs and the pure nodes they feed, or two notifies
-     * in one frame would both report the first one's name.
+     * <p><b>The memo table is deliberately not cleared</b>, and a notify is not a new run
+     * ({@link EsEvalEnvironment#run}): it is delivered <i>after</i> the update that found it, so what
+     * it reads is this frame's, and a node that remembers answers it from memory rather than stepping
+     * twice in one frame. A second notify in the frame still reads its own name — each of its steps
+     * works its pure reads out again, the handler's outputs included.
      */
     @Override
     public void onNotify(AnimGraphInstance instance, NotifyFire fire) {
@@ -267,9 +266,6 @@ public final class EventGraphExecution implements EventGraphRunner {
             }
             environment.bindFire(fire);
             try {
-                for (var stale : handler.dataClosure()) {
-                    executor.invalidateNodeOutputs(stale);
-                }
                 executor.executeFrom(handler.node());
             } catch (Exception e) {
                 failed = true;

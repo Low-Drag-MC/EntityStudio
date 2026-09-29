@@ -919,14 +919,14 @@ public final class EventGraphGameTest {
      * A damped value that reads and writes the same variable keeps its memory.
      *
      * <p>The most natural self-smoothing graph an author writes: {@code Set(X, InterpTo(Get(X)))}.
-     * Writing X invalidates the readers downstream of {@code Get(X)} so the statement after it sees
-     * the new value — and the Interp To is one of those readers. Dropping its cached output is
-     * right; dropping its <b>memory</b> resets it to zero every frame, so it outputs
-     * {@code target x alpha} forever and never converges, with nothing logged.
+     * The statement after a write reads the new value, because a pure node is worked out again for
+     * each exec node that reads it — and the Interp To is read by more than one: its statement, and
+     * the end-of-run sweep. Losing its <b>memory</b> to any of that resets it to zero every frame, so it
+     * outputs {@code target x alpha} forever and never converges, with nothing logged.
      *
-     * <p>Also pins the other half: a node that remembers steps <b>once</b> per update. Recomputing
-     * it because something upstream was rewritten would step it twice a frame, which converges to
-     * the right value along the wrong curve — the kind of difference only a mid-flight sample sees.
+     * <p>Also pins the other half: a node that remembers steps <b>once</b> per update. Stepping it on
+     * every read would step it twice a frame here, which converges to the right value along the wrong
+     * curve — the kind of difference only a mid-flight sample sees.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -945,8 +945,8 @@ public final class EventGraphGameTest {
         wire(event, getTarget, "out", setSpeed, "value");
         wire(event, entry, "next", setSpeed, "trigger");
 
-        // statement 2: Smoothed = InterpTo(Speed). The Interp To is DOWNSTREAM of Get(Speed), so
-        // statement 1's write invalidates it — which is the whole point.
+        // statement 2: Smoothed = InterpTo(Speed). The Interp To is DOWNSTREAM of Get(Speed), so it
+        // reads statement 1's write — which is the whole point.
         NodeModel getSpeed = addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-900, 60));
         setOption(getSpeed, "var", "Speed");
         NodeModel getRate = addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-900, 210));
@@ -960,8 +960,8 @@ public final class EventGraphGameTest {
         wire(event, setSpeed, "next", setSmoothed, "trigger");
 
         // statement 3: write Speed AGAIN, after the damped node has already been pulled. This is the
-        // ordering that makes a second step observable: the write invalidates the Interp To that
-        // already ran this frame, and the end-of-run sweep would then run it a second time.
+        // ordering that makes a second step observable: the end-of-run sweep reads the Interp To again
+        // after a statement it did not belong to, and a node that stepped on every read would step twice.
         NodeModel setSpeedAgain = addNode(event, EsEventNodes.SetVariable.class, new Vector2f(0, -150));
         setOption(setSpeedAgain, "var", "Speed");
         wire(event, getTarget, "out", setSpeedAgain, "value");
@@ -981,9 +981,55 @@ public final class EventGraphGameTest {
         float smoothed = instance.getParam(instance.paramIndex("Smoothed"));
         // Sampled MID-FLIGHT, and against the analytic curve, because three different defects all
         // end somewhere plausible: memory wiped every frame parks it at target*alpha = 1.0; stepping
-        // twice a frame (re-evaluated after the write invalidated it) reaches 8.78; stepping once
+        // twice a frame (stepped again by the sweep's read) reaches about 8.7; stepping once
         // reaches 10*(1-0.9^10) = 6.51. Only the exact curve tells them apart.
         assertEq(helper, "it stepped exactly once per update", 6.513f, smoothed, 0.05f);
+        helper.succeed();
+    }
+
+    /**
+     * Previous Value read by two statements in one update hands both the value from the update before.
+     *
+     * <p>A second read in the same run is not a later run. A node that stepped on every read would hand
+     * the second statement this update's value — it had just remembered it — and every "did it just
+     * change" test built on the second read would never see a change.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void previousValueReadTwiceInOneUpdateIsTheUpdateBefores(GameTestHelper helper) {
+        AnimationBlueprint blueprint = blendBlueprint();
+        declare(blueprint, VarType.FLOAT, "First");
+        declare(blueprint, VarType.FLOAT, "Second");
+        var event = blueprint.eventGraph().graphModel;
+        NodeModel entry = blueprint.eventGraph().entryNode();
+
+        NodeModel getTarget = addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-900, 0));
+        setOption(getTarget, "var", "Target");
+        NodeModel previous = addNode(event, EsEventNodes.PreviousValue.class, new Vector2f(-600, 0));
+        wire(event, getTarget, "out", previous, "value");
+        NodeModel setFirst = addNode(event, EsEventNodes.SetVariable.class, new Vector2f(-300, -100));
+        setOption(setFirst, "var", "First");
+        wire(event, previous, "out", setFirst, "value");
+        wire(event, entry, "next", setFirst, "trigger");
+        NodeModel setSecond = addNode(event, EsEventNodes.SetVariable.class, new Vector2f(-300, 100));
+        setOption(setSecond, "var", "Second");
+        wire(event, previous, "out", setSecond, "value");
+        wire(event, setFirst, "next", setSecond, "trigger");
+
+        CompiledAnimGraph compiled = compile(helper, blueprint, "previous value read twice");
+        AnimGraphInstance instance = instantiate(compiled, constX("a", "spine", 1f, 1f, true),
+                constX("b", "spine", 3f, 1f, true));
+        instance.setEventGraph(EventGraphExecution.create(
+                SharedEventGraphs.deserializeStandalone(serializedEvent(blueprint), compiled.params()), true));
+
+        instance.setFloat(instance.paramIndex("Target"), 3f);
+        instance.update(1f / 20f);
+        instance.setFloat(instance.paramIndex("Target"), 7f);
+        instance.update(1f / 20f);
+        assertEq(helper, "the first statement reads the update before's value", 3f,
+                instance.getParam(instance.paramIndex("First")), EPS);
+        assertEq(helper, "and so does the second, in the same update", 3f,
+                instance.getParam(instance.paramIndex("Second")), EPS);
         helper.succeed();
     }
 

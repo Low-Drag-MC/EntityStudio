@@ -77,6 +77,19 @@ public final class EsEvalEnvironment extends EvaluationEnvironment {
     void bind(AnimGraphInstance instance, float deltaSeconds) {
         this.instance = instance;
         this.deltaSeconds = deltaSeconds;
+        run++;
+    }
+
+    private long run;
+
+    /**
+     * Which run this is: one number for every read within it, a new one each update — a notify is not
+     * a run ({@link #bindHost}). A node that remembers steps once per run by it, because a pure node is
+     * worked out again for each exec node that reads it (KilaGraph, as Unreal), and a memory stepped on
+     * every read would move twice in a frame that reads it twice. Read through the parent in a subgraph.
+     */
+    public long run() {
+        return eventSource != null ? eventSource.run() : run;
     }
 
     /**

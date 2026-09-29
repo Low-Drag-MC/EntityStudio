@@ -231,6 +231,14 @@ public final class ScriptMembersGameTest {
             return a + b;
         }
 
+        /** How many times it has been asked — a value that says how often a pure node was worked out. */
+        @ScriptCallable(pure = true)
+        public static int nextCount() {
+            return ++counted;
+        }
+
+        static int counted;
+
         /** Only where the copy has authority. */
         @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
         public void serverOnly() {
@@ -777,6 +785,33 @@ public final class ScriptMembersGameTest {
                 onItsBody.entity() == victim);
         assertEq(helper, "as the volume's kind of thing", hurt.objectType(), onItsBody.objectType());
         assertTrue(helper, "a part of the body, not the body's own box", !onItsBody.isBody());
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>A pure node is worked out again for each node on the flow that reads it</b>, and once for everything one
+     * of them reads — Unreal inlines an impure node's pure inputs in front of it, each once
+     * ({@code KismetCompiler.cpp:2816-2900}). So a value read after something changed it is the new one: Begin Play
+     * → keep {@code first} ← Next Count → keep {@code second} ← the same Next Count → keep {@code pair} ← Sum(Next
+     * Count, the same Next Count).
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPureNodeIsWorkedOutForEachNodeThatReadsIt(GameTestHelper helper) {
+        Fixture.counted = 0;
+        CompoundTag script = script(chain -> {
+            NodeModel count = chain.pure(Fixture.class, "nextCount");
+            chain.keep("first", count, MemberNodes.RESULT);
+            chain.keep("second", count, MemberNodes.RESULT);
+            NodeModel sum = chain.pure(Fixture.class, "sum");
+            GraphAuthoring.wire(chain.model, count, MemberNodes.RESULT, sum, "a");
+            GraphAuthoring.wire(chain.model, count, MemberNodes.RESULT, sum, "b");
+            chain.keep("pair", sum, MemberNodes.RESULT);
+        });
+        Run run = run(helper, script);
+        assertEq(helper, "the first read works it out", 1, run.read("first"));
+        assertEq(helper, "the second, on another node, works it out again", 2, run.read("second"));
+        assertEq(helper, "and a node reading it twice has it worked out once for both", 6, run.read("pair"));
         helper.succeed();
     }
 

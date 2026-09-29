@@ -137,8 +137,9 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  *               ─yes─► [advance the chain]
  *               ─no──► attackBuffer = 0.2      (the press was too early, or something else is playing)
  *
- * [advance the chain] = Montage Jump To Section(Light, stage + 1) ─► RPC "light"{section, jump:true}
- *                       (the jump leaves the tag window; nothing has to clear anything)
+ * [advance the chain] = RPC "light"{section: stage + 1, jump:true} ─► Montage Jump To Section(Light, stage + 1)
+ *                       (asked first: stage + 1 is worked out again for the jump, and after it would
+ *                       be one further; the jump leaves the tag window; nothing has to clear anything)
  *
  * [RMB].Started ─► the same, with Heavy; inside the first light stage's window, Play Montage(Heavy, "Finisher");
  *                  inside the HEAVY's own window, Montage Set Next Section(Heavy → Finisher) ─► RPC "heavy_next"
@@ -594,16 +595,19 @@ public final class SwordInputExample {
         NodeModel nextName = addNode(model, ToStringNode.class, new Vector2f(x - 180, y + 280));
         wire(model, whole, "out", nextName, "in");
 
-        NodeModel jump = InputExample.montageNode(model, EsMontageNodes.MontageJumpToSection.class,
-                montages.light(), x, y);
-        wire(model, nextName, "out", jump, "section");
-        wire(model, from, port, jump, "trigger");
-        // the jump leaves the stage's tag window, so the tag is let go of by the notify runtime
-        NodeModel askJump = callServer(model, jump, "next", RPC_LIGHT, x + 780, y);
+        // ⚠️ The server is asked BEFORE the jump here, and that order is the whole of it: the name is
+        // worked out from the stage playing now, and a pure chain is worked out again for each node that
+        // reads it — asked after the jump, it would name the stage after the next one.
+        NodeModel askJump = callServer(model, from, port, RPC_LIGHT, x, y);
         // no key: nothing was predicted here, the chain it jumps is already playing
         key(model, askJump, null);
         wire(model, nextName, "out", askJump, EventParams.portId(1));
         setInputConstant(askJump, EventParams.portId(2), true);
+        NodeModel jump = InputExample.montageNode(model, EsMontageNodes.MontageJumpToSection.class,
+                montages.light(), x + 780, y);
+        wire(model, nextName, "out", jump, "section");
+        // the jump leaves the stage's tag window, so the tag is let go of by the notify runtime
+        wire(model, askJump, "next", jump, "trigger");
     }
 
     /**

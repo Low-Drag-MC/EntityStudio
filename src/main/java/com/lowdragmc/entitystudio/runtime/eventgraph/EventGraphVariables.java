@@ -91,9 +91,9 @@ public final class EventGraphVariables {
     /**
      * Republishes one variable into the store, after something wrote it straight into the instance.
      *
-     * <p>Called from {@code EsEventGraph.invalidateReadersOf}, which is already "this variable
-     * changed, make everyone who cached it see the new value" — this is the same sentence for the
-     * readers that cache it in the other store rather than in a memo.
+     * <p>Called from {@code EsEventGraph.variableWritten}: a {@code Get} reads the write because it is
+     * worked out again for the next statement, and a reader that keeps the value in the other store
+     * sees it because it is put there.
      */
     public static void refresh(AnimGraphInstance instance, VariableStore store, String name) {
         ParameterTable params = instance.binding().graph().params();

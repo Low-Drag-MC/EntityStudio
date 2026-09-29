@@ -402,7 +402,7 @@ public final class EsEventNodes {
                     // pin is typed from the variable's own value class, and every reader casts, so
                     // a wrong object reads as nothing wherever it is used without a check here.
                     instance.setRef(refIndex, ctx.getInputRaw("value"));
-                    EsEventGraph.invalidateReadersOf(ctx.getExecutor(), name);
+                    EsEventGraph.variableWritten(ctx.getExecutor(), name);
                     ctx.flow("next");
                     return;
                 }
@@ -413,7 +413,7 @@ public final class EsEventNodes {
                     if (variable >= 0 && params.type(variable).widget() == VarType.Widget.BOOLEAN) {
                         // symmetric with GetVariable: the wire carries a Boolean, the block stores 0/1
                         instance.setParamRaw(slot, ctx.getBool("value", false) ? 1f : 0f);
-                        EsEventGraph.invalidateReadersOf(ctx.getExecutor(), name);
+                        EsEventGraph.variableWritten(ctx.getExecutor(), name);
                         ctx.flow("next");
                         return;
                     }
@@ -426,7 +426,7 @@ public final class EsEventNodes {
                     } else {
                         instance.setParamRaw(slot, ctx.getFloat("value", 0f));
                     }
-                    EsEventGraph.invalidateReadersOf(ctx.getExecutor(), name);
+                    EsEventGraph.variableWritten(ctx.getExecutor(), name);
                 }
             }
             ctx.flow("next");
@@ -489,12 +489,50 @@ public final class EsEventNodes {
     // ---- cross-frame state
 
     /**
+     * What a node that remembers keeps between runs, made once per node so a step allocates nothing.
+     *
+     * <p>⚠️ <b>It steps once per run, however many times it is read.</b> A pure node is worked out again
+     * for each exec node that reads it (KilaGraph, as Unreal), and the end-of-run sweep reads every one of
+     * these besides ({@code EsEventGraph.statefulOutputs}); a memory stepped on every read would move twice
+     * in a frame that read it twice — a curve that converges to the right value along the wrong path. So
+     * the first read of a run steps and keeps its answer, and every later read in that run gets the same.
+     * Memory lives in the executor's node state: per entity, and kept across {@code executeFrom} calls.
+     */
+    static final class Memory {
+        float value;
+        boolean seeded;
+        float out;
+        private long run = Long.MIN_VALUE;
+
+        static Memory of(EvalContext ctx, AnnotatedNode node) {
+            Map<String, Object> state = ctx.getExecutor().nodeState(node.getNodeModel().getUid());
+            if (state.get("memory") instanceof Memory memory) {
+                return memory;
+            }
+            Memory memory = new Memory();
+            state.put("memory", memory);
+            return memory;
+        }
+
+        /** Whether this is the run's first read, the one that steps; outside a run every read is. */
+        boolean firstReadOf(@org.jetbrains.annotations.Nullable EsEvalEnvironment env) {
+            if (env == null) {
+                return true;
+            }
+            long now = env.run();
+            if (run == now) {
+                return false;
+            }
+            run = now;
+            return true;
+        }
+    }
+
+    /**
      * Eases {@code current} toward {@code target} — Unreal's {@code FInterp To}.
      *
      * <p>The alpha is {@code clamp(rate × dt)}, so the accumulated delta of a run skipped by Update
-     * Rate Optimization lands on the same curve as running every frame. Memory lives in
-     * {@code ctx.state()}, which is per-executor and therefore per-entity, and survives across
-     * {@code executeFrom} calls.
+     * Rate Optimization lands on the same curve as running every frame. One step per run ({@link Memory}).
      */
     @NodeAttribute(name = "es_interp_to", group = GROUP, graphTypes = EsEventGraph.class)
     public static class InterpTo extends AnnotatedNode {
@@ -510,35 +548,39 @@ public final class EsEventNodes {
 
         @Override
         public void evaluate(EvalContext ctx) {
-            float target = ctx.getFloat("target", 0f);
-            float speed = ctx.getFloat("rate", 10f);
             EsEvalEnvironment env = EsEvalEnvironment.of(ctx.getExecutor());
-            float dt = env == null ? 0f : env.deltaSeconds();
-            Map<String, Object> state = ctx.getExecutor().nodeState(getNodeModel().getUid());
-            Object previous = state.get("v");
-            // Seeded at zero, not at the target. Seeding at the target makes the very first update
-            // land exactly on it and every later one stay there — a node that eases nothing, while
-            // every assertion of the form "it reached the target" passes. That is what the state
-            // slot did before this was a blueprint: it started at zero and eased up.
-            float current = previous instanceof Float f ? f : 0f;
-            float alpha = Math.min(1f, Math.max(0f, speed * dt));
-            float next = current + (target - current) * alpha;
-            // A NaN reaching the memory is permanent: every later frame computes from it and stays
-            // NaN, for this entity, forever — and a NaN target is one Divide-by-zero or one
-            // normalize of a zero vector upstream away. Holding the last good value degrades to
-            // "stopped easing" instead of "this character is broken until it despawns".
-            if (!Float.isFinite(next)) {
-                ctx.setOutput("out", current);
-                return;
+            Memory memory = Memory.of(ctx, this);
+            if (memory.firstReadOf(env)) {
+                float target = ctx.getFloat("target", 0f);
+                float speed = ctx.getFloat("rate", 10f);
+                float dt = env == null ? 0f : env.deltaSeconds();
+                // Seeded at zero, not at the target. Seeding at the target makes the very first update
+                // land exactly on it and every later one stay there — a node that eases nothing, while
+                // every assertion of the form "it reached the target" passes. That is what the state
+                // slot did before this was a blueprint: it started at zero and eased up.
+                float current = memory.seeded ? memory.value : 0f;
+                float alpha = Math.min(1f, Math.max(0f, speed * dt));
+                float next = current + (target - current) * alpha;
+                // A NaN reaching the memory is permanent: every later frame computes from it and stays
+                // NaN, for this entity, forever — and a NaN target is one Divide-by-zero or one
+                // normalize of a zero vector upstream away. Holding the last good value degrades to
+                // "stopped easing" instead of "this character is broken until it despawns".
+                if (Float.isFinite(next)) {
+                    memory.value = next;
+                    memory.seeded = true;
+                    memory.out = next;
+                } else {
+                    memory.out = current;
+                }
             }
-            state.put("v", next);
-            ctx.setOutput("out", next);
+            ctx.setOutput("out", memory.out);
         }
     }
 
     /**
      * The value this pin had on the previous run — the edge detector every "did it just change"
-     * question is built from.
+     * question is built from. One step per run ({@link Memory}): a second read in the same run is not a
+     * later run, and must not hand out what the first read just remembered.
      */
     @NodeAttribute(name = "es_previous_value", group = GROUP, graphTypes = EsEventGraph.class)
     public static class PreviousValue extends AnnotatedNode {
@@ -551,12 +593,14 @@ public final class EsEventNodes {
 
         @Override
         public void evaluate(EvalContext ctx) {
-            float value = ctx.getFloat("value", 0f);
-            Map<String, Object> state = ctx.getExecutor().nodeState(getNodeModel().getUid());
-            Object previous = state.get("v");
-            state.put("v", value);
-            float out = previous instanceof Float f ? f : value;
-            ctx.setOutput("out", out);
+            Memory memory = Memory.of(ctx, this);
+            if (memory.firstReadOf(EsEvalEnvironment.of(ctx.getExecutor()))) {
+                float value = ctx.getFloat("value", 0f);
+                memory.out = memory.seeded ? memory.value : value;
+                memory.value = value;
+                memory.seeded = true;
+            }
+            ctx.setOutput("out", memory.out);
         }
     }
 
