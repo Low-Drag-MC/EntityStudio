@@ -228,7 +228,7 @@ public final class SpawnPrefabGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
-        NodeModel off = GraphAuthoring.addNode(model, EsSpawnNodes.DestroyPrefab.class, new Vector2f(300, 0));
+        NodeModel off = GraphAuthoring.addFunction(model, ESObject.class, "destroyPrefab", new Vector2f(300, 0));
         GraphAuthoring.wire(model, begin, "next", off, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -391,14 +391,13 @@ public final class SpawnPrefabGameTest {
     }
 
     /**
-     * ⭐ <b>Destroy Prefab takes a prefab standing by itself out of the world, and leaves a mounted one</b> — Unreal's
-     * Destroy Actor, the object's own function: unwired, the script's own prefab; one on an entity goes with its mount,
-     * and the call says so and does nothing.
+     * ⭐ <b>Destroy Prefab takes a prefab standing by itself out of the world, and a worn one off its wearer</b> —
+     * Unreal's Destroy Actor, the object's own function: unwired, the script's own prefab; one some entity wears goes
+     * as its mount does, the entity staying.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void destroyPrefabTakesAPlacedPrefabAwayAndLeavesAMountedOne(GameTestHelper helper) {
-        com.lowdragmc.entitystudio.core.util.WarnOnce.forget();
+    public static void destroyPrefabTakesAPlacedPrefabAwayAndAWornOneOff(GameTestHelper helper) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
@@ -414,11 +413,11 @@ public final class SpawnPrefabGameTest {
         ESGameTestHelpers.buildFloor(helper);
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
         MoverPrefabs.give(entity);
-        PrefabInstance mounted = entity.movement().owner().tree();
+        String worn = ESEntityRuntime.of(entity).mountIdOf(entity.movement().owner().tree());
+        assertTrue(helper, "the mover is worn", !worn.isEmpty() && IESEntity.of(entity).esMount(worn) != null);
         runBeginPlay(script, entity.movement().owner());
-        assertTrue(helper, "a mounted one stays", !mounted.isDestroyed());
-        assertTrue(helper, "and it was said", com.lowdragmc.entitystudio.core.util.WarnOnce.said(
-                "destroy-prefab-mounted:" + mounted.prefabRef()));
+        assertTrue(helper, "a worn one is taken off", IESEntity.of(entity).esMount(worn) == null);
+        assertTrue(helper, "and its wearer stays", entity.isAlive());
         entity.discard();
         helper.succeed();
     }

@@ -92,26 +92,31 @@ import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.notify.TagWindowNotify;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.prefab.ServerPoseEvaluation;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIFacing;
+import com.lowdragmc.entitystudio.runtime.fx.FxPlayer;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityTaskNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsCombatNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsEffectNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsFxNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsPrefabNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsSpawnNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsTagNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsWorldUINodes;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
+import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
+import com.lowdragmc.kilagraph.blueprint.nodes.ui.ctx.UIContextNodes;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode;
@@ -167,6 +172,7 @@ import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.DIR
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.FACING;
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.SPEED;
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writeAsset;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.port;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.require;
@@ -1694,19 +1700,17 @@ public final class AresWitherQueenExample {
      * away, the ability is cancelled, having done nothing.
      */
     private static AimNodes aim(CustomGraphModelImpl model, NodeModel activate, Aiming aiming) {
-        NodeModel keysOn = addNode(model, com.lowdragmc.entitystudio.runtime.input.EsMappingContextNodes.AddMappingContext.class,
-                new Vector2f(0, -1400));
-        setInputConstant(keysOn, com.lowdragmc.entitystudio.runtime.input.EsMappingContextNodes.CONTEXT_PIN,
-                aiming.targetingRef());
+        NodeModel keysOn = addFunction(model, ScriptContext.class, "addMappingContext", new Vector2f(0, -1400));
+        setInputConstant(keysOn, "mappingContext", aiming.targetingRef());
         wire(model, activate, "next", keysOn, "trigger");
         NodeModel held = setFlag(model, keysOn, AIMING_VAR, true, 240, -1400);
 
-        NodeModel aimFrom = addNode(model, EsScriptNodes.GetObject.class, new Vector2f(240, -1100));
+        NodeModel aimFrom = addFunction(model, ESObject.class, "findObject", new Vector2f(240, -1100));
         setInputConstant(aimFrom, "path", AIM_ORIGIN);
         NodeModel from = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsTargetDataNodes.MakeTargetingLocation.class,
                 new Vector2f(480, -1100));
         setInputConstant(from, "locationType", com.lowdragmc.entitystudio.runtime.ability.TargetingLocation.Kind.OBJECT);
-        wire(model, aimFrom, "object", from, "sourceObject");
+        wire(model, aimFrom, MemberNodes.RESULT, from, "sourceObject");
 
         float radius = aiming.aimed().radius();
         NodeModel circle = addNode(model, EsAbilityTaskNodes.WaitTargetData.class, new Vector2f(720, -1400));
@@ -1722,18 +1726,14 @@ public final class AresWitherQueenExample {
         wire(model, from, "location", circle, "startLocation");
 
         // put down: the keys go back, and the point is where she is carried
-        NodeModel keysOff = addNode(model,
-                com.lowdragmc.entitystudio.runtime.input.EsMappingContextNodes.RemoveMappingContext.class,
-                new Vector2f(1080, -1500));
-        setInputConstant(keysOff, com.lowdragmc.entitystudio.runtime.input.EsMappingContextNodes.CONTEXT_PIN,
-                aiming.targetingRef());
+        NodeModel keysOff = addFunction(model, ScriptContext.class, "removeMappingContext", new Vector2f(1080, -1500));
+        setInputConstant(keysOff, "mappingContext", aiming.targetingRef());
         wire(model, circle, "validData", keysOff, "trigger");
         NodeModel released = setFlag(model, keysOff, AIMING_VAR, false, 1320, -1500);
         NodeModel point = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsTargetDataNodes.Get.class,
                 new Vector2f(1080, -1200));
         wire(model, circle, "data", point, "targetData");
-        NodeModel warp = addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsMotionWarpingNodes.AddWarpTargetFromLocation.class,
+        NodeModel warp = addFunction(model, MotionWarpingComponent.class, "addOrUpdateWarpTargetFromLocation",
                 new Vector2f(1560, -1500));
         setInputConstant(warp, "name", AresMoves.WARP_TARGET);
         wire(model, point, "endPoint", warp, "location");
@@ -1742,8 +1742,7 @@ public final class AresWitherQueenExample {
         NodeModel over = addNode(model, VectorNodes.Add.class, new Vector2f(1560, -1200));
         wire(model, point, "endPoint", over, "a");
         setInputConstant(over, "b", new Vector3f(0f, aiming.rise(), 0f));
-        NodeModel above = addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsMotionWarpingNodes.AddWarpTargetFromLocation.class,
+        NodeModel above = addFunction(model, MotionWarpingComponent.class, "addOrUpdateWarpTargetFromLocation",
                 new Vector2f(1800, -1500));
         setInputConstant(above, "name", AresMoves.WARP_TARGET_ABOVE);
         wire(model, over, "out", above, "location");
@@ -1769,8 +1768,8 @@ public final class AresWitherQueenExample {
                 new Vector2f(x + 480, y));
         setOption(raise, com.lowdragmc.entitystudio.runtime.script.SpawnClassPins.CLASS_OPTION, aiming.vortex().toString());
         wire(model, point, "endPoint", raise, "location");
-        NodeModel her = addNode(model, EsScriptNodes.GetHostEntity.class, new Vector2f(x + 240, y + 240));
-        wire(model, her, "entity", raise, "instigator");
+        NodeModel her = addFunction(model, ScriptContext.class, "getHostEntity", new Vector2f(x + 240, y + 240));
+        wire(model, her, MemberNodes.RESULT, raise, "instigator");
         wire(model, server, "authority", raise, "trigger");
     }
 
@@ -1793,11 +1792,8 @@ public final class AresWitherQueenExample {
         wire(model, after, PortIds.out(firstOut), stillAiming, "in");
         model.createWire(port(stillAiming, "cond", true),
                 model.createVariableNode(aimingFlag, new Vector2f(x - 240, y + 120), null, null).getOutputPort());
-        NodeModel keysOff = addNode(model,
-                com.lowdragmc.entitystudio.runtime.input.EsMappingContextNodes.RemoveMappingContext.class,
-                new Vector2f(x + 240, y));
-        setInputConstant(keysOff, com.lowdragmc.entitystudio.runtime.input.EsMappingContextNodes.CONTEXT_PIN,
-                aiming.targetingRef());
+        NodeModel keysOff = addFunction(model, ScriptContext.class, "removeMappingContext", new Vector2f(x + 240, y));
+        setInputConstant(keysOff, "mappingContext", aiming.targetingRef());
         wire(model, stillAiming, "trueExec", keysOff, "trigger");
     }
 
@@ -1847,9 +1843,9 @@ public final class AresWitherQueenExample {
         setInputConstant(ripen, "duration", vortex.blastAfter());
         wire(model, server, "authority", ripen, "trigger");
 
-        NodeModel here = addNode(model, EsPrefabNodes.GetTransform.class, new Vector2f(480, 240));
+        NodeModel here = addFunction(model, ESTransform.class, "getWorldPosition", new Vector2f(480, 240));
         NodeModel lifted = addNode(model, VectorNodes.Add.class, new Vector2f(720, 240));
-        wire(model, here, "worldPosition", lifted, "a");
+        wire(model, here, MemberNodes.RESULT, lifted, "a");
         setInputConstant(lifted, "b", new Vector3f(0f, vortex.blastHeight(), 0f));
         NodeModel raisedFor = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsSpawnNodes.GetInstigator.class,
                 new Vector2f(720, 400));
@@ -1865,19 +1861,17 @@ public final class AresWitherQueenExample {
         NodeModel shove = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsRadialForceNodes.FireImpulse.class,
                 new Vector2f(1200, 0));
         wire(model, burst, "next", shove, "trigger");
-        NodeModel pull = addNode(model, EsScriptNodes.GetComponent.class, new Vector2f(1200, 240));
-        setInputConstant(pull, EsScriptNodes.TYPE_PIN,
-                com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent.TYPE);
-        NodeModel still = addNode(model, EsScriptNodes.SetComponentEnabled.class, new Vector2f(1440, 0));
+        NodeModel pull = addFunction(model, ESObject.class, "getComponent", new Vector2f(1200, 240));
+        setInputConstant(pull, "type", com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent.TYPE);
+        NodeModel still = addFunction(model, ESComponent.class, "setComponentEnabled", new Vector2f(1440, 0));
         setInputConstant(still, "enabled", false);
-        wire(model, pull, "component", still, "component");
+        wire(model, pull, MemberNodes.RESULT, still, ScriptTargets.PORT);
         wire(model, shove, "next", still, "trigger");
         NodeModel fade = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.Delay.class,
                 new Vector2f(1680, 0));
         setInputConstant(fade, "duration", vortex.lifetime() - vortex.blastAfter());
         wire(model, still, "next", fade, "trigger");
-        NodeModel gone = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsSpawnNodes.DestroyPrefab.class,
-                new Vector2f(1920, 0));
+        NodeModel gone = addFunction(model, ESObject.class, "destroyPrefab", new Vector2f(1920, 0));
         wire(model, fade, "completed", gone, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -2294,10 +2288,10 @@ public final class AresWitherQueenExample {
         wire(model, server, "authority", recover, "trigger");
 
         // where she is, for the sounds: read as each plays
-        NodeModel level = addNode(model, EsPrefabNodes.GetLevel.class, new Vector2f(1600, 300));
-        NodeModel body = addNode(model, EsPrefabNodes.GetTransform.class, new Vector2f(1400, 400));
+        NodeModel level = addFunction(model, ScriptContext.class, "getLevel", new Vector2f(1600, 300));
+        NodeModel body = addFunction(model, ESTransform.class, "getWorldPosition", new Vector2f(1400, 400));
         NodeModel at = addNode(model, BlockPosNodes.FromVector.class, new Vector2f(1600, 400));
-        wire(model, body, "worldPosition", at, "in");
+        wire(model, body, MemberNodes.RESULT, at, "in");
 
         NodeModel incoming = GraphAuthoring.addEvent(model, Body.ON_DAMAGE_INCOMING, new Vector2f(0, 600));
         NodeModel guarding = addNode(model, EsTagNodes.HasAnyTags.class, new Vector2f(0, 900));
@@ -2391,7 +2385,7 @@ public final class AresWitherQueenExample {
     private static NodeModel sound(CustomGraphModelImpl model, NodeModel level, NodeModel at, String sound,
                                    float volume, float pitch, float x, float y) {
         NodeModel play = addNode(model, WorldEffectNodes.PlaySound.class, new Vector2f(x, y));
-        wire(model, level, "level", play, "level");
+        wire(model, level, MemberNodes.RESULT, play, "level");
         wire(model, at, "out", play, "pos");
         setInputConstant(play, "sound", ResourceLocation.parse(sound));
         setInputConstant(play, "volume", volume);
@@ -2432,13 +2426,13 @@ public final class AresWitherQueenExample {
         String hiddenPin = "falseExec";
         float x = 520;
         for (String bone : AresMoves.GHOST_TRAIL_BONES) {
-            NodeModel find = addNode(model, EsScriptNodes.GetObject.class, new Vector2f(x, 400));
+            NodeModel find = addFunction(model, ESObject.class, "findObject", new Vector2f(x, 400));
             setInputConstant(find, "path", bone);
-            NodeModel play = addNode(model, EsFxNodes.PlayFx.class, new Vector2f(x, -120));
-            wire(model, find, "object", play, "target");
+            NodeModel play = addFunction(model, FxPlayer.class, "playFX", new Vector2f(x, -120));
+            wire(model, find, MemberNodes.RESULT, play, ScriptTargets.PORT);
             wire(model, shown, shownPin, play, "trigger");
-            NodeModel stop = addNode(model, EsFxNodes.StopFx.class, new Vector2f(x, 160));
-            wire(model, find, "object", stop, "target");
+            NodeModel stop = addFunction(model, FxPlayer.class, "stopFX", new Vector2f(x, 160));
+            wire(model, find, MemberNodes.RESULT, stop, ScriptTargets.PORT);
             wire(model, hidden, hiddenPin, stop, "trigger");
             shown = play;
             hidden = stop;
@@ -2505,9 +2499,9 @@ public final class AresWitherQueenExample {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
-        NodeModel wearer = addNode(model, EsScriptNodes.GetHostEntity.class, new Vector2f(0, 300));
+        NodeModel wearer = addFunction(model, ScriptContext.class, "getHostEntity", new Vector2f(0, 300));
         NodeModel about = addNode(model, EntityInfoNode.class, new Vector2f(240, 300));
-        wire(model, wearer, "entity", about, "target");
+        wire(model, wearer, MemberNodes.RESULT, about, "target");
         NodeModel kind = GraphAuthoring.addBlock(model, about, EntityInfoBlocks.Type.class);
         NodeModel props = addNode(model, EntityTypeNodes.Props.class, new Vector2f(480, 300));
         wire(model, kind, "value", props, "in");
@@ -2516,7 +2510,7 @@ public final class AresWitherQueenExample {
         setInputConstant(over, "in2", TARGET_HEALTH_CLEARANCE);
         NodeModel where = addNode(model, VectorNodes.Make.class, new Vector2f(960, 300));
         wire(model, over, "out", where, "y");
-        NodeModel place = addNode(model, EsPrefabNodes.SetLocalPosition.class, new Vector2f(260, 0));
+        NodeModel place = addFunction(model, ESTransform.class, "setLocalPosition", new Vector2f(260, 0));
         wire(model, begin, "next", place, "trigger");
         wire(model, where, "out", place, "position");
 
@@ -2528,7 +2522,7 @@ public final class AresWitherQueenExample {
         wire(model, server, "authority", linger, "trigger");
         NodeModel struck = GraphAuthoring.addEvent(model, Body.ON_ANY_DAMAGE, new Vector2f(520, -300));
         wire(model, struck, "next", linger, "trigger");
-        NodeModel gone = addNode(model, EsSpawnNodes.DestroyPrefab.class, new Vector2f(1040, 0));
+        NodeModel gone = addFunction(model, ESObject.class, "destroyPrefab", new Vector2f(1040, 0));
         wire(model, linger, "completed", gone, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -2570,15 +2564,15 @@ public final class AresWitherQueenExample {
         NodeModel up = addNode(model, BranchNode.class, new Vector2f(260, 0));
         wire(model, tick, "next", up, "in");
         wire(model, blocking, "has", up, "cond");
-        NodeModel bar = addNode(model, EsScriptNodes.GetComponent.class, new Vector2f(260, 300));
-        setInputConstant(bar, EsScriptNodes.TYPE_PIN, WorldUIComponent.TYPE);
-        NodeModel show = addNode(model, EsScriptNodes.SetComponentEnabled.class, new Vector2f(520, -100));
+        NodeModel bar = addFunction(model, ESObject.class, "getComponent", new Vector2f(260, 300));
+        setInputConstant(bar, "type", WorldUIComponent.TYPE);
+        NodeModel show = addFunction(model, ESComponent.class, "setComponentEnabled", new Vector2f(520, -100));
         setInputConstant(show, "enabled", true);
-        wire(model, bar, "component", show, "component");
+        wire(model, bar, MemberNodes.RESULT, show, ScriptTargets.PORT);
         wire(model, up, "trueExec", show, "trigger");
-        NodeModel hide = addNode(model, EsScriptNodes.SetComponentEnabled.class, new Vector2f(520, 150));
+        NodeModel hide = addFunction(model, ESComponent.class, "setComponentEnabled", new Vector2f(520, 150));
         setInputConstant(hide, "enabled", false);
-        wire(model, bar, "component", hide, "component");
+        wire(model, bar, MemberNodes.RESULT, hide, ScriptTargets.PORT);
         wire(model, up, "falseExec", hide, "trigger");
 
         NodeModel stamina = addNode(model, EsEffectNodes.GetAttribute.class, new Vector2f(520, 400));
@@ -2594,16 +2588,18 @@ public final class AresWitherQueenExample {
         NodeModel width = addNode(model, NumberFormatNode.class, new Vector2f(1220, 400));
         setOption(width, "pattern", "0'%'");
         wire(model, percent, "out", width, "in");
-        NodeModel widget = addNode(model, EsWorldUINodes.GetUserWidgetObject.class, new Vector2f(780, 200));
+        NodeModel widget = addFunction(model, WorldUIComponent.class, "getUserWidgetObject", new Vector2f(560, 200));
+        NodeModel info = addNode(model, UIContextNodes.MuiInfo.class, new Vector2f(780, 200));
+        wire(model, widget, MemberNodes.RESULT, info, "mui");
         NodeModel fill = addNode(model, UIQueryNodes.SelectId.class, new Vector2f(1000, 200));
-        wire(model, widget, "root", fill, "root");
+        wire(model, info, "root", fill, "root");
         setInputConstant(fill, "id", GUARD_BAR_FILL);
         NodeModel size = addNode(model, UIStyleNodes.LssSet.class, new Vector2f(1220, -100));
         setOption(size, "property", "width");
         wire(model, show, "next", size, "trigger");
         wire(model, fill, "first", size, "element");
         wire(model, width, "out", size, "value");
-        NodeModel redraw = addNode(model, EsWorldUINodes.RequestRedraw.class, new Vector2f(1480, -100));
+        NodeModel redraw = addFunction(model, WorldUIComponent.class, "requestRenderUpdate", new Vector2f(1480, -100));
         wire(model, size, "next", redraw, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }

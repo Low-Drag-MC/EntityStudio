@@ -209,11 +209,9 @@ public final class ESTransform implements ITransform, IConfigurable {
     // near spawn, 6 cm a million blocks out, a whole block at eleven million — PrefabInstance.hostToWorld's limit.
     // An offset from this object's own reading keeps its precision where a typed-in absolute coordinate does not.
 
-    /** This object's matrix in the level: its place in the tree, then the tree's on its host. A fresh matrix. */
+    /** This object's matrix in the level — {@link ESObject#levelMatrix}, as of the last tick. A fresh matrix. */
     public Matrix4f levelMatrix() {
-        PrefabInstance tree = owner.tree();
-        Matrix4f inTree = new Matrix4f(localToWorld());
-        return tree == null ? inTree : tree.hostToWorld(new Matrix4f(), 1f).mul(inTree);
+        return owner.levelMatrix(new Matrix4f(), 1f);
     }
 
     /** The level's space undone as far as the tree's — what a level write is brought into the tree by. */
