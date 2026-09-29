@@ -16,7 +16,6 @@ import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
-import com.lowdragmc.entitystudio.runtime.script.EsTagNodes;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
@@ -61,13 +60,15 @@ public final class TagNodesGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
 
-        // Begin Play -> Add Loose Tag(boss.phase, replicated) -> added = ok -> Play Montage -> played = instanceId
+        // Begin Play -> Add Loose Gameplay Tag(boss.phase, replicated) -> added = its answer -> Play Montage
+        //     -> played = instanceId
         NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
-        NodeModel addPhase = addNode(model, EsTagNodes.AddLooseTag.class, new Vector2f(200, 0));
-        setInputConstant(addPhase, EsTagNodes.TAG_PIN, PHASE.name());
-        setInputConstant(addPhase, "replicated", true);
+        NodeModel addPhase = GraphAuthoring.addFunction(model, AbilitySystemComponent.class, "addLooseGameplayTag",
+                new Vector2f(200, 0));
+        setInputConstant(addPhase, "gameplayTag", PHASE.name());
+        setInputConstant(addPhase, "shouldReplicate", true);
         wire(model, begin, "next", addPhase, "trigger");
-        NodeModel setAdded = setFrom(model, "added", addPhase, "ok", 400, 0);
+        NodeModel setAdded = setFrom(model, "added", addPhase, MemberNodes.RESULT, 400, 0);
         wire(model, addPhase, "next", setAdded, "trigger");
         NodeModel play = addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(600, 0));
         setInputConstant(play, "montage", MONTAGE_REF);
@@ -80,20 +81,24 @@ public final class TagNodesGameTest {
         //         matches = Matches Tag(state.uncancelable, state) — the tag library's, Unreal's MatchesTag;
         //         hasAll = Has All Tags(state, boss)
         NodeModel tick = addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 300));
-        NodeModel has = addNode(model, EsTagNodes.HasTag.class, new Vector2f(200, 450));
-        setInputConstant(has, EsTagNodes.TAG_PIN, UNCANCELABLE.name());
-        NodeModel setHas = setFrom(model, "has", has, "has", 300, 300);
+        NodeModel has = GraphAuthoring.addFunction(model, AbilitySystemComponent.class, "hasMatchingGameplayTag",
+                new Vector2f(200, 450));
+        setInputConstant(has, "tagToCheck", UNCANCELABLE.name());
+        NodeModel setHas = setFrom(model, "has", has, MemberNodes.RESULT, 300, 300);
         wire(model, tick, "next", setHas, "trigger");
-        NodeModel count = addNode(model, EsTagNodes.GetTagCount.class, new Vector2f(400, 450));
-        setInputConstant(count, EsTagNodes.TAG_PIN, "state");
-        NodeModel setCount = setFrom(model, "stateCount", count, "count", 500, 300);
+        NodeModel count = GraphAuthoring.addFunction(model, AbilitySystemComponent.class, "getGameplayTagCount",
+                new Vector2f(400, 450));
+        setInputConstant(count, "gameplayTag", "state");
+        NodeModel setCount = setFrom(model, "stateCount", count, MemberNodes.RESULT, 500, 300);
         wire(model, setHas, "next", setCount, "trigger");
-        NodeModel owned = addNode(model, EsTagNodes.GetOwnedTags.class, new Vector2f(600, 450));
-        NodeModel setOwned = setFrom(model, "owned", owned, EsTagNodes.TAGS_PIN, 700, 300);
+        NodeModel owned = GraphAuthoring.addFunction(model, AbilitySystemComponent.class, "getOwnedGameplayTags",
+                new Vector2f(600, 450));
+        NodeModel setOwned = setFrom(model, "owned", owned, MemberNodes.RESULT, 700, 300);
         wire(model, setCount, "next", setOwned, "trigger");
-        NodeModel query = addNode(model, EsTagNodes.TagQuery.class, new Vector2f(800, 450));
-        setInputConstant(query, EsTagNodes.QUERY_PIN, "allOf(any(state), any(boss.phase))");
-        NodeModel setQuery = setFrom(model, "queryOk", query, "matches", 900, 300);
+        NodeModel query = GraphAuthoring.addFunction(model, AbilitySystemComponent.class, "matchesGameplayTagQuery",
+                new Vector2f(800, 450));
+        setInputConstant(query, "tagQuery", "allOf(any(state), any(boss.phase))");
+        NodeModel setQuery = setFrom(model, "queryOk", query, MemberNodes.RESULT, 900, 300);
         wire(model, setOwned, "next", setQuery, "trigger");
         NodeModel matches = GraphAuthoring.addFunction(model, GameplayTagLibrary.class, "matchesTag",
                 new Vector2f(1000, 450));
@@ -101,15 +106,16 @@ public final class TagNodesGameTest {
         setInputConstant(matches, "tagTwo", "state");
         NodeModel setMatches = setFrom(model, "matches", matches, MemberNodes.RESULT, 1100, 300);
         wire(model, setQuery, "next", setMatches, "trigger");
-        NodeModel hasAll = addNode(model, EsTagNodes.HasAllTags.class, new Vector2f(1200, 450));
-        setInputConstant(hasAll, EsTagNodes.TAGS_PIN, "state, boss");
-        NodeModel setHasAll = setFrom(model, "hasAll", hasAll, "has", 1300, 300);
+        NodeModel hasAll = GraphAuthoring.addFunction(model, AbilitySystemComponent.class,
+                "hasAllMatchingGameplayTags", new Vector2f(1200, 450));
+        setInputConstant(hasAll, "tagContainer", "state, boss");
+        NodeModel setHasAll = setFrom(model, "hasAll", hasAll, MemberNodes.RESULT, 1300, 300);
         wire(model, setMatches, "next", setHasAll, "trigger");
 
         // On Tag Changed(state) -> changedTag, changedCount, changedHeld
         NodeModel changed = addEvent(model, com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.ON_TAG_CHANGED, new Vector2f(0, 700));
         setFilter(changed, "tag", "state");
-        NodeModel setTag = setFrom(model, "changedTag", changed, EsTagNodes.TAG_PIN, 300, 700);
+        NodeModel setTag = setFrom(model, "changedTag", changed, "tag", 300, 700);
         wire(model, changed, "next", setTag, "trigger");
         NodeModel setChangedCount = setFrom(model, "changedCount", changed, "count", 500, 700);
         wire(model, setTag, "next", setChangedCount, "trigger");

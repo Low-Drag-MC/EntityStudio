@@ -7,12 +7,13 @@ import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemLibrary;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.combat.EsDamage;
 import com.lowdragmc.entitystudio.runtime.script.EsCombatNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsEffectNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.NegateNode;
 import com.lowdragmc.lowdraglib2.Platform;
@@ -79,20 +80,26 @@ public final class GuardGameTest {
         NodeModel keepPushed = setFrom(model, "pushed", push, "pushed", 1800, 0);
         wire(model, push, "next", keepPushed, "trigger");
 
-        NodeModel make = addNode(model, EsEffectNodes.MakeOutgoingSpec.class, new Vector2f(2100, 0));
-        setInputConstant(make, EsEffectNodes.EFFECT_PIN, COST_REF);
-        wire(model, keepPushed, "next", make, "trigger");
+        NodeModel make = addFunction(model, AbilitySystemComponent.class, "makeOutgoingSpec", new Vector2f(2100, 200));
+        setInputConstant(make, EFFECT_CLASS_PIN, COST_REF);
         NodeModel taken = addNode(model, NegateNode.class, new Vector2f(2100, 300));
         wire(model, incoming, "amount", taken, "in");
-        NodeModel assign = addNode(model, EsEffectNodes.AssignSetByCallerMagnitude.class, new Vector2f(2400, 0));
-        setInputConstant(assign, EsEffectNodes.AssignSetByCallerMagnitude.TAG_PIN, COST);
-        wire(model, make, "next", assign, "trigger");
-        wire(model, make, "spec", assign, "spec");
+        NodeModel assign = addFunction(model, AbilitySystemLibrary.class, "assignTagSetByCallerMagnitude",
+                new Vector2f(2400, 0));
+        setInputConstant(assign, "dataTag", COST);
+        wire(model, keepPushed, "next", assign, "trigger");
+        wire(model, make, MemberNodes.RESULT, assign, "specHandle");
         wire(model, taken, "out", assign, "magnitude");
-        NodeModel pay = addNode(model, EsEffectNodes.ApplyEffectSpec.class, new Vector2f(2700, 0));
+        NodeModel pay = addFunction(model, AbilitySystemComponent.class, "applyGameplayEffectSpecToSelf",
+                new Vector2f(2700, 0));
         wire(model, assign, "next", pay, "trigger");
-        wire(model, assign, "out", pay, "spec");
-        NodeModel keepPaid = setFrom(model, "paid", pay, "applied", 3000, 0);
+        wire(model, assign, MemberNodes.RESULT, pay, "specHandle");
+        // the handle it went on under; -1 when it did not
+        NodeModel paidHandle = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterEqualNode.class,
+                new Vector2f(3000, 200));
+        wire(model, pay, MemberNodes.RESULT, paidHandle, "a");
+        setInputConstant(paidHandle, "b", 0);
+        NodeModel keepPaid = setFrom(model, "paid", paidHandle, "out", 3000, 0);
         wire(model, pay, "next", keepPaid, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }

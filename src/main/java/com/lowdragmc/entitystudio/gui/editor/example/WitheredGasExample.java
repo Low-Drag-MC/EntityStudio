@@ -46,10 +46,9 @@ import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsAbilityNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsCombatNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityTaskNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsCollisionQueryNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsEffectNodes;
 import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
@@ -396,8 +395,9 @@ public final class WitheredGasExample {
         setInputConstant(reach, "radius", STRIKE_REACH);
         wire(model, onBlow, "trueExec", reach, "trigger");
 
-        NodeModel apply = addNode(model, EsEffectNodes.ApplyEffectToTargets.class, new Vector2f(1360, -180));
-        setInputConstant(apply, EsEffectNodes.EFFECT_PIN, effectRef);
+        NodeModel apply = addFunction(model, AbilitySystemComponent.class, "applyGameplayEffectToTargets",
+                new Vector2f(1360, -180));
+        setInputConstant(apply, "gameplayEffectClass", effectRef);
         wire(model, reach, "actors", apply, "targets");
         wire(model, reach, "next", apply, "trigger");
 
@@ -437,8 +437,9 @@ public final class WitheredGasExample {
         setInputConstant(overlap, "radius", radius);
         wire(model, play, "onBlendedIn", overlap, "trigger");
 
-        NodeModel apply = addNode(model, EsEffectNodes.ApplyEffectToTargets.class, new Vector2f(1120, -180));
-        setInputConstant(apply, EsEffectNodes.EFFECT_PIN, effectRef);
+        NodeModel apply = addFunction(model, AbilitySystemComponent.class, "applyGameplayEffectToTargets",
+                new Vector2f(1120, -180));
+        setInputConstant(apply, "gameplayEffectClass", effectRef);
         wire(model, overlap, "actors", apply, "targets");
         wire(model, overlap, "next", apply, "trigger");
 
@@ -524,7 +525,7 @@ public final class WitheredGasExample {
         wire(model, notSelf, "filter", around, "filter");
 
         NodeModel apply = addNode(model, EsAbilityGraphNodes.ApplyEffectToTarget.class, new Vector2f(2720, -200));
-        setInputConstant(apply, EsEffectNodes.EFFECT_PIN, effectRef);
+        setInputConstant(apply, EsCombatNodes.EFFECT_PIN, effectRef);
         wire(model, around, "validData", apply, "trigger");
         wire(model, around, "data", apply, "targetData");
 
@@ -727,18 +728,19 @@ public final class WitheredGasExample {
             float y = i * 320f;
             NodeModel key = addNode(model, EsInputNodes.InputActionEvent.class, new Vector2f(0, y));
             setOption(key, EsInputNodes.ACTION_OPTION, actions.get(i));
-            NodeModel activate = addNode(model, EsAbilityNodes.ActivateAbility.class, new Vector2f(360, y));
-            setInputConstant(activate, EsAbilityNodes.ABILITY_PIN, abilities.get(i));
+            NodeModel activate = addFunction(model, AbilitySystemComponent.class, "tryActivateAbilityByClass",
+                    new Vector2f(360, y));
+            setInputConstant(activate, "abilityToActivate", abilities.get(i));
             wire(model, key, "started", activate, "trigger");
         }
         float y = actions.size() * 320f;
         NodeModel confirmKey = addNode(model, EsInputNodes.InputActionEvent.class, new Vector2f(0, y));
         setOption(confirmKey, EsInputNodes.ACTION_OPTION, confirmAction);
-        NodeModel confirm = addNode(model, EsAbilityNodes.InputConfirm.class, new Vector2f(360, y));
+        NodeModel confirm = addFunction(model, AbilitySystemComponent.class, "inputConfirm", new Vector2f(360, y));
         wire(model, confirmKey, "started", confirm, "trigger");
         NodeModel cancelKey = addNode(model, EsInputNodes.InputActionEvent.class, new Vector2f(0, y + 320));
         setOption(cancelKey, EsInputNodes.ACTION_OPTION, cancelAction);
-        NodeModel cancel = addNode(model, EsAbilityNodes.InputCancel.class, new Vector2f(360, y + 320));
+        NodeModel cancel = addFunction(model, AbilitySystemComponent.class, "inputCancel", new Vector2f(360, y + 320));
         wire(model, cancelKey, "started", cancel, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }

@@ -22,11 +22,12 @@ import com.lowdragmc.entitystudio.runtime.input.triggers.ChordTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.HoldTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.PressedTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.TapTrigger;
-import com.lowdragmc.entitystudio.runtime.script.EsAbilityNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsEffectNodes;
+import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemLibrary;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
-import com.lowdragmc.entitystudio.runtime.script.EsTagNodes;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterEqualNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode;
@@ -47,6 +48,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
@@ -312,9 +314,8 @@ public final class AresWitherQueenInput {
         }
 
         NodeModel dodged = InputExample.event(model, dodge, y);
-        NodeModel toss = send(model, AresMoves.DODGE, 1100, y);
+        NodeModel toss = send(model, AresMoves.DODGE, dodgeDirection(model, 320, y + 60), "out", 1100, y);
         wire(model, dodged, "triggered", toss, "trigger");
-        wire(model, dodgeDirection(model, 320, y + 60), "out", toss, "magnitude");
         y += 600;
 
         NodeModel held = InputExample.event(model, block, y);
@@ -326,39 +327,54 @@ public final class AresWitherQueenInput {
         NodeModel which = addNode(model, BranchNode.class, new Vector2f(160, y));
         wire(model, held, "started", which, "in");
         wire(model, sideways, "out", which, "cond");
-        NodeModel parry = send(model, AresMoves.PARRY_EVENT, 1100, y - 140);
+        NodeModel parry = send(model, AresMoves.PARRY_EVENT, side, "out", 1100, y - 140);
         wire(model, which, "trueExec", parry, "trigger");
-        wire(model, side, "out", parry, "magnitude");
-        NodeModel raise = addNode(model, EsAbilityNodes.PressInputId.class, new Vector2f(320, y));
-        setInputConstant(raise, "inputId", AresMoves.BLOCK_INPUT);
+        NodeModel raise = addFunction(model, AbilitySystemComponent.class, "pressInputID", new Vector2f(320, y));
+        setInputConstant(raise, "inputID", AresMoves.BLOCK_INPUT);
         wire(model, which, "falseExec", raise, "trigger");
-        NodeModel lower = addNode(model, EsAbilityNodes.ReleaseInputId.class, new Vector2f(320, y + 140));
-        setInputConstant(lower, "inputId", AresMoves.BLOCK_INPUT);
+        NodeModel lower = addFunction(model, AbilitySystemComponent.class, "releaseInputID", new Vector2f(320, y + 140));
+        setInputConstant(lower, "inputID", AresMoves.BLOCK_INPUT);
         wire(model, held, "completed", lower, "trigger");
-        NodeModel busy = addNode(model, EsTagNodes.HasTag.class, new Vector2f(320, y + 420));
-        setInputConstant(busy, EsTagNodes.TAG_PIN, AresMoves.ACTING);
+        NodeModel busy = addFunction(model, AbilitySystemComponent.class, "hasMatchingGameplayTag",
+                new Vector2f(320, y + 420));
+        setInputConstant(busy, "tagToCheck", AresMoves.ACTING);
         NodeModel free = addNode(model, BranchNode.class, new Vector2f(560, y + 280));
         wire(model, held, "triggered", free, "in");
-        wire(model, busy, "has", free, "cond");
-        NodeModel again = addNode(model, EsAbilityNodes.PressInputId.class, new Vector2f(800, y + 280));
-        setInputConstant(again, "inputId", AresMoves.BLOCK_INPUT);
+        wire(model, busy, MemberNodes.RESULT, free, "cond");
+        NodeModel again = addFunction(model, AbilitySystemComponent.class, "pressInputID", new Vector2f(800, y + 280));
+        setInputConstant(again, "inputID", AresMoves.BLOCK_INPUT);
         wire(model, free, "falseExec", again, "trigger");
         y += 800;
 
         // an aimed move's circle: put down, taken away — whatever waits on the player's confirm hears it
         NodeModel confirmed = InputExample.event(model, confirm, y);
-        wire(model, confirmed, "started", addNode(model, EsAbilityNodes.InputConfirm.class, new Vector2f(320, y)),
-                "trigger");
+        wire(model, confirmed, "started",
+                addFunction(model, AbilitySystemComponent.class, "inputConfirm", new Vector2f(320, y)), "trigger");
         NodeModel cancelled = InputExample.event(model, cancel, y + 200);
-        wire(model, cancelled, "started", addNode(model, EsAbilityNodes.InputCancel.class,
-                new Vector2f(320, y + 200)), "trigger");
+        wire(model, cancelled, "started",
+                addFunction(model, AbilitySystemComponent.class, "inputCancel", new Vector2f(320, y + 200)), "trigger");
 
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
+    /** Send Gameplay Event To Actor({@code event}) — to this body. */
     private static NodeModel send(CustomGraphModelImpl model, String event, float x, float y) {
-        NodeModel node = addNode(model, EsEffectNodes.SendGameplayEvent.class, new Vector2f(x, y));
-        setInputConstant(node, EsEffectNodes.SendGameplayEvent.TAG_PIN, event);
+        NodeModel node = addFunction(model, AbilitySystemLibrary.class, "sendGameplayEventToActor", new Vector2f(x, y));
+        setInputConstant(node, "eventTag", event);
+        return node;
+    }
+
+    /**
+     * The same, carrying the number {@code from}'s {@code port} answers — as Unreal's payload carries it: Make Gameplay
+     * Event Data's Event Magnitude.
+     */
+    private static NodeModel send(CustomGraphModelImpl model, String event, NodeModel from, String port, float x,
+                                  float y) {
+        NodeModel node = send(model, event, x, y);
+        NodeModel payload = addFunction(model, GameplayEventData.class, "makeGameplayEventData",
+                new Vector2f(x - 240, y + 160));
+        wire(model, from, port, payload, "eventMagnitude");
+        wire(model, payload, MemberNodes.RESULT, node, "payload");
         return node;
     }
 

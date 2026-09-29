@@ -104,12 +104,10 @@ import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityTaskNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsCombatNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsEffectNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsSpawnNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsTagNodes;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
@@ -1560,8 +1558,7 @@ public final class AresWitherQueenExample {
         if (wakeRef != null) {
             NodeModel server = addNode(model, EsScriptNodes.SwitchHasAuthority.class, new Vector2f(480, -600));
             wire(model, fork, PortIds.out(3), server, "trigger");
-            NodeModel wake = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(720, -600));
-            setInputConstant(wake, EsEffectNodes.EFFECT_PIN, wakeRef);
+            NodeModel wake = applyToSelf(model, wakeRef, 720, -600);
             wire(model, server, "authority", wake, "trigger");
         }
 
@@ -1576,7 +1573,7 @@ public final class AresWitherQueenExample {
         if (turn.waits()) {
             NodeModel ready;
             if (flies) {
-                NodeModel lift = looseTag(model, EsTagNodes.AddLooseTag.class, AresMoves.FLYING, 480, -240);
+                NodeModel lift = looseTag(model, true, AresMoves.FLYING, 480, -240);
                 wire(model, fork, PortIds.out(1), lift, "trigger");
                 NodeModel fly = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsMovementNodes.QueueNextMode.class,
                         new Vector2f(960, -240));
@@ -1588,7 +1585,7 @@ public final class AresWitherQueenExample {
             }
             wire(model, ready, "trueExec", play, "trigger");
         } else {
-            NodeModel bridge = looseTag(model, EsTagNodes.AddLooseTag.class, turn.starting(), 480, 0);
+            NodeModel bridge = looseTag(model, true, turn.starting(), 480, 0);
             wire(model, fork, PortIds.out(1), bridge, "trigger");
             wire(model, setFlag(model, bridge, STARTING_VAR, true, 720, 0), "next", play, "trigger");
         }
@@ -1615,18 +1612,9 @@ public final class AresWitherQueenExample {
             NodeModel healing = addNode(model, BranchNode.class, new Vector2f(4160, -360));
             wire(model, notified, answers > 1 ? PortIds.out(++answer) : "onNotifyBegin", healing, "in");
             wire(model, named, "out", healing, "cond");
-            NodeModel make = addNode(model, EsEffectNodes.MakeOutgoingSpec.class, new Vector2f(4400, -360));
-            setInputConstant(make, EsEffectNodes.EFFECT_PIN, healRef);
-            wire(model, healing, "trueExec", make, "trigger");
-            NodeModel amount = addNode(model, EsEffectNodes.AssignSetByCallerMagnitude.class,
-                    new Vector2f(4640, -360));
-            setInputConstant(amount, EsEffectNodes.AssignSetByCallerMagnitude.TAG_PIN, AresMoves.HEAL_AMOUNT);
-            setInputConstant(amount, "magnitude", heal.amount());
-            wire(model, make, "next", amount, "trigger");
-            wire(model, make, "spec", amount, "spec");
-            NodeModel apply = addNode(model, EsEffectNodes.ApplyEffectSpec.class, new Vector2f(4880, -360));
-            wire(model, amount, "next", apply, "trigger");
-            wire(model, amount, "out", apply, "spec");
+            NodeModel[] healed = specToSelf(model, healRef, AresMoves.HEAL_AMOUNT, 4400, -360);
+            setInputConstant(healed[0], "magnitude", heal.amount());
+            wire(model, healing, "trueExec", healed[0], "trigger");
         }
 
         // Its window opening is what the starting tag was holding the place of
@@ -1634,7 +1622,7 @@ public final class AresWitherQueenExample {
         setInputConstant(opened, EsAbilityTaskNodes.WaitTagAdded.TAG_PIN, window);
         setInputConstant(opened, "onlyTriggerOnce", true);
         wire(model, fork, PortIds.out(2), opened, "trigger");
-        NodeModel handed = looseTag(model, EsTagNodes.RemoveLooseTag.class, turn.starting(), 720, 600);
+        NodeModel handed = looseTag(model, false, turn.starting(), 720, 600);
         wire(model, opened, "added", handed, "trigger");
         NodeModel unmark = setFlag(model, handed, STARTING_VAR, false, 960, 600);
 
@@ -1676,11 +1664,10 @@ public final class AresWitherQueenExample {
             NodeModel down = letGo(model, after, aimedEnds + marked + 2, flags.get(FLYING_VAR), AresMoves.FLYING,
                     480, 1680);
             // the last one out lands her
-            NodeModel stillUp = addNode(model, EsTagNodes.HasTag.class, new Vector2f(960, 1840));
-            setInputConstant(stillUp, EsTagNodes.TAG_PIN, AresMoves.FLYING);
+            NodeModel stillUp = hasTag(model, AresMoves.FLYING, 960, 1840);
             NodeModel last = addNode(model, BranchNode.class, new Vector2f(1200, 1680));
             wire(model, down, "next", last, "in");
-            wire(model, stillUp, "has", last, "cond");
+            wire(model, stillUp, MemberNodes.RESULT, last, "cond");
             NodeModel land = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsMovementNodes.QueueNextMode.class,
                     new Vector2f(1440, 1680));
             setInputConstant(land, "mode", MovementModes.FALLING);
@@ -1906,7 +1893,7 @@ public final class AresWitherQueenExample {
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
         NodeModel fork = sequence(model, activate, "next", 2, 240, 0);
         NodeModel ready = waitBehind(model, fork, PortIds.out(1), BLOCK_TURN, flags, 480, 0);
-        NodeModel raise = looseTag(model, EsTagNodes.AddLooseTag.class, AresMoves.BLOCKING, 2880, 0);
+        NodeModel raise = looseTag(model, true, AresMoves.BLOCKING, 2880, 0);
         wire(model, ready, "trueExec", raise, "trigger");
         NodeModel play = InputExample.montageNode(model, EsAbilityTaskNodes.PlayMontageAndWait.class,
                 montageRef, 3360, 0);
@@ -2008,7 +1995,7 @@ public final class AresWitherQueenExample {
      */
     private static NodeModel waitBehind(CustomGraphModelImpl model, NodeModel from, String fromPin, Turn turn,
                                         Map<String, VariableDeclarationModelBase> flags, float x, float y) {
-        NodeModel hold = looseTag(model, EsTagNodes.AddLooseTag.class, turn.marker(), x, y);
+        NodeModel hold = looseTag(model, true, turn.marker(), x, y);
         wire(model, from, fromPin, hold, "trigger");
         NodeModel mark = setFlag(model, hold, QUEUED_VAR, true, x + 240, y);
         NodeModel wait = addNode(model, EsAbilityTaskNodes.WaitTagRemoved.class, new Vector2f(x + 480, y));
@@ -2019,15 +2006,14 @@ public final class AresWitherQueenExample {
         model.createWire(port(waiting, "cond", true),
                 model.createVariableNode(flags.get(QUEUED_VAR), new Vector2f(x + 480, y + 160), null, null)
                         .getOutputPort());
-        NodeModel stillHeld = addNode(model, EsTagNodes.HasTag.class, new Vector2f(x + 720, y + 160));
-        setInputConstant(stillHeld, EsTagNodes.TAG_PIN, turn.behind());
+        NodeModel stillHeld = hasTag(model, turn.behind(), x + 720, y + 160);
         NodeModel clear = addNode(model, BranchNode.class, new Vector2f(x + 960, y));
         wire(model, waiting, "trueExec", clear, "in");
-        wire(model, stillHeld, "has", clear, "cond");
+        wire(model, stillHeld, MemberNodes.RESULT, clear, "cond");
 
-        NodeModel release = looseTag(model, EsTagNodes.RemoveLooseTag.class, turn.marker(), x + 1680, y);
+        NodeModel release = looseTag(model, false, turn.marker(), x + 1680, y);
         if (turn.starting() != null) {
-            NodeModel bridge = looseTag(model, EsTagNodes.AddLooseTag.class, turn.starting(), x + 1200, y);
+            NodeModel bridge = looseTag(model, true, turn.starting(), x + 1200, y);
             wire(model, clear, "falseExec", bridge, "trigger");
             wire(model, setFlag(model, bridge, STARTING_VAR, true, x + 1440, y), "next", release, "trigger");
         } else {
@@ -2056,7 +2042,7 @@ public final class AresWitherQueenExample {
         wire(model, sequence, PortIds.out(out), held, "in");
         model.createWire(port(held, "cond", true),
                 model.createVariableNode(flag, new Vector2f(x - 240, y + 120), null, null).getOutputPort());
-        NodeModel remove = looseTag(model, EsTagNodes.RemoveLooseTag.class, tag, x + 240, y);
+        NodeModel remove = looseTag(model, false, tag, x + 240, y);
         wire(model, held, "trueExec", remove, "trigger");
         return remove;
     }
@@ -2104,12 +2090,55 @@ public final class AresWitherQueenExample {
         return sequence;
     }
 
-    private static NodeModel looseTag(CustomGraphModelImpl model,
-                                      Class<? extends com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node> type,
-                                      String tag, float x, float y) {
-        NodeModel node = addNode(model, type, new Vector2f(x, y));
-        setInputConstant(node, EsTagNodes.TAG_PIN, tag);
+    /** Add Loose Gameplay Tag — or, {@code add} false, Remove Loose Gameplay Tag — of {@code tag}, once. */
+    private static NodeModel looseTag(CustomGraphModelImpl model, boolean add, String tag, float x, float y) {
+        NodeModel node = addFunction(model, AbilitySystemComponent.class,
+                add ? "addLooseGameplayTag" : "removeLooseGameplayTag", new Vector2f(x, y));
+        setInputConstant(node, "gameplayTag", tag);
         return node;
+    }
+
+    /** Has Matching Gameplay Tag({@code tag}) on this body. */
+    private static NodeModel hasTag(CustomGraphModelImpl model, String tag, float x, float y) {
+        NodeModel node = addFunction(model, AbilitySystemComponent.class, "hasMatchingGameplayTag", new Vector2f(x, y));
+        setInputConstant(node, "tagToCheck", tag);
+        return node;
+    }
+
+    /** Get Float Attribute({@code attribute}) on this body. */
+    private static NodeModel attribute(CustomGraphModelImpl model, String attribute, float x, float y) {
+        NodeModel node = addFunction(model, AbilitySystemComponent.class, "getFloatAttribute", new Vector2f(x, y));
+        setInputConstant(node, "attribute", attribute);
+        return node;
+    }
+
+    /** Apply Gameplay Effect To Self({@code effectRef}). */
+    private static NodeModel applyToSelf(CustomGraphModelImpl model, String effectRef, float x, float y) {
+        NodeModel node = addFunction(model, AbilitySystemComponent.class, "applyGameplayEffectToSelf",
+                new Vector2f(x, y));
+        setInputConstant(node, "gameplayEffectClass", effectRef);
+        return node;
+    }
+
+    /**
+     * {@code Make Outgoing Spec(effectRef) → Assign Tag Set By Caller Magnitude(tag) → Apply Gameplay Effect Spec To
+     * Self}, the magnitude left to the caller to wire into the returned assignment's {@code magnitude}, or set.
+     *
+     * @return the assignment and the apply after it: {@code trigger} goes into the first, {@code next} out of the second
+     */
+    private static NodeModel[] specToSelf(CustomGraphModelImpl model, String effectRef, String tag, float x, float y) {
+        NodeModel make = addFunction(model, AbilitySystemComponent.class, "makeOutgoingSpec",
+                new Vector2f(x, y + 200));
+        setInputConstant(make, "gameplayEffectClass", effectRef);
+        NodeModel assign = addFunction(model, com.lowdragmc.entitystudio.runtime.ability.AbilitySystemLibrary.class,
+                "assignTagSetByCallerMagnitude", new Vector2f(x + 260, y));
+        setInputConstant(assign, "dataTag", tag);
+        wire(model, make, MemberNodes.RESULT, assign, "specHandle");
+        NodeModel apply = addFunction(model, AbilitySystemComponent.class, "applyGameplayEffectSpecToSelf",
+                new Vector2f(x + 520, y));
+        wire(model, assign, "next", apply, "trigger");
+        wire(model, assign, MemberNodes.RESULT, apply, "specHandle");
+        return new NodeModel[]{assign, apply};
     }
 
     /**
@@ -2282,8 +2311,7 @@ public final class AresWitherQueenExample {
         NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
         NodeModel server = addNode(model, EsScriptNodes.SwitchHasAuthority.class, new Vector2f(260, 0));
         wire(model, begin, "next", server, "trigger");
-        NodeModel recover = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(520, 0));
-        setInputConstant(recover, EsEffectNodes.EFFECT_PIN, recoveryRef);
+        NodeModel recover = applyToSelf(model, recoveryRef, 520, 0);
         wire(model, server, "authority", recover, "trigger");
 
         // where she is, for the sounds: read as each plays
@@ -2293,20 +2321,20 @@ public final class AresWitherQueenExample {
         wire(model, body, MemberNodes.RESULT, at, "in");
 
         NodeModel incoming = GraphAuthoring.addEvent(model, Body.ON_DAMAGE_INCOMING, new Vector2f(0, 600));
-        NodeModel guarding = addNode(model, EsTagNodes.HasAnyTags.class, new Vector2f(0, 900));
-        setInputConstant(guarding, EsTagNodes.TAGS_PIN, AresMoves.PARRY + "," + AresMoves.BLOCKING);
+        NodeModel guarding = addFunction(model, AbilitySystemComponent.class, "hasAnyMatchingGameplayTags",
+                new Vector2f(0, 900));
+        setInputConstant(guarding, "tagContainer", AresMoves.PARRY + "," + AresMoves.BLOCKING);
         NodeModel up = addNode(model, BranchNode.class, new Vector2f(260, 600));
         wire(model, incoming, "next", up, "in");
-        wire(model, guarding, "has", up, "cond");
+        wire(model, guarding, MemberNodes.RESULT, up, "cond");
         NodeModel angle = addNode(model, EsCombatNodes.GetDamageAngle.class, new Vector2f(260, 900));
         NodeModel guardable = addNode(model, BranchNode.class, new Vector2f(520, 600));
         wire(model, up, "trueExec", guardable, "in");
         wire(model, angle, "guardable", guardable, "cond");
-        NodeModel parrying = addNode(model, EsTagNodes.HasTag.class, new Vector2f(780, 800));
-        setInputConstant(parrying, EsTagNodes.TAG_PIN, AresMoves.PARRY);
+        NodeModel parrying = hasTag(model, AresMoves.PARRY, 780, 800);
         NodeModel which = addNode(model, BranchNode.class, new Vector2f(780, 600));
         wire(model, guardable, "trueExec", which, "in");
-        wire(model, parrying, "has", which, "cond");
+        wire(model, parrying, MemberNodes.RESULT, which, "cond");
 
         // parried: thrown back twice as far, for nothing
         NodeModel deflect = addNode(model, EsCombatNodes.CancelDamage.class, new Vector2f(1040, 450));
@@ -2317,10 +2345,9 @@ public final class AresWitherQueenExample {
 
         // blocked, while there is guard left: pushed back as a shield pushes, and the guard pays. ⚠️ Its own read of
         // the stamina, apart from the one after the payment below: a pure node answers once for the whole run
-        NodeModel before = addNode(model, EsEffectNodes.GetAttribute.class, new Vector2f(780, 1000));
-        setInputConstant(before, "attribute", AttributeSets.STAMINA);
+        NodeModel before = attribute(model, AttributeSets.STAMINA, 780, 1000);
         NodeModel anyLeft = addNode(model, GreaterThanNode.class, new Vector2f(1040, 1000));
-        wire(model, before, "value", anyLeft, "a");
+        wire(model, before, MemberNodes.RESULT, anyLeft, "a");
         setInputConstant(anyLeft, "b", 0f);
         NodeModel holding = addNode(model, BranchNode.class, new Vector2f(1040, 700));
         wire(model, which, "falseExec", holding, "in");
@@ -2329,26 +2356,17 @@ public final class AresWitherQueenExample {
         wire(model, holding, "trueExec", refuse, "trigger");
         NodeModel pushBack = knockBack(model, incoming, AresMoves.BLOCK_PUSH, 1300, 700);
         wire(model, refuse, "next", pushBack, "trigger");
-        NodeModel make = addNode(model, EsEffectNodes.MakeOutgoingSpec.class, new Vector2f(1560, 700));
-        setInputConstant(make, EsEffectNodes.EFFECT_PIN, costRef);
-        wire(model, pushBack, "next", make, "trigger");
         NodeModel taken = addNode(model, NegateNode.class, new Vector2f(1560, 900));
         wire(model, incoming, "amount", taken, "in");
-        NodeModel assign = addNode(model, EsEffectNodes.AssignSetByCallerMagnitude.class, new Vector2f(1820, 700));
-        setInputConstant(assign, EsEffectNodes.AssignSetByCallerMagnitude.TAG_PIN, AresMoves.GUARD_COST);
-        wire(model, make, "next", assign, "trigger");
-        wire(model, make, "spec", assign, "spec");
-        wire(model, taken, "out", assign, "magnitude");
-        NodeModel pay = addNode(model, EsEffectNodes.ApplyEffectSpec.class, new Vector2f(2080, 700));
-        wire(model, assign, "next", pay, "trigger");
-        wire(model, assign, "out", pay, "spec");
-        NodeModel shake = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(2340, 700));
-        setInputConstant(shake, EsEffectNodes.EFFECT_PIN, shakenRef);
+        NodeModel[] cost = specToSelf(model, costRef, AresMoves.GUARD_COST, 1560, 700);
+        wire(model, pushBack, "next", cost[0], "trigger");
+        wire(model, taken, "out", cost[0], "magnitude");
+        NodeModel pay = cost[1];
+        NodeModel shake = applyToSelf(model, shakenRef, 2340, 700);
         wire(model, pay, "next", shake, "trigger");
-        NodeModel stamina = addNode(model, EsEffectNodes.GetAttribute.class, new Vector2f(2340, 900));
-        setInputConstant(stamina, "attribute", AttributeSets.STAMINA);
+        NodeModel stamina = attribute(model, AttributeSets.STAMINA, 2340, 900);
         NodeModel left = addNode(model, GreaterThanNode.class, new Vector2f(2600, 900));
-        wire(model, stamina, "value", left, "a");
+        wire(model, stamina, MemberNodes.RESULT, left, "a");
         setInputConstant(left, "b", 0f);
         NodeModel holds = addNode(model, BranchNode.class, new Vector2f(2600, 700));
         wire(model, shake, "next", holds, "in");
@@ -2393,8 +2411,9 @@ public final class AresWitherQueenExample {
     }
 
     private static NodeModel sendEvent(CustomGraphModelImpl model, String event, float x, float y) {
-        NodeModel send = addNode(model, EsEffectNodes.SendGameplayEvent.class, new Vector2f(x, y));
-        setInputConstant(send, EsEffectNodes.SendGameplayEvent.TAG_PIN, event);
+        NodeModel send = addFunction(model, com.lowdragmc.entitystudio.runtime.ability.AbilitySystemLibrary.class,
+                "sendGameplayEventToActor", new Vector2f(x, y));
+        setInputConstant(send, "eventTag", event);
         return send;
     }
 
@@ -2559,11 +2578,10 @@ public final class AresWitherQueenExample {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel tick = addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 0));
-        NodeModel blocking = addNode(model, EsTagNodes.HasTag.class, new Vector2f(0, 200));
-        setInputConstant(blocking, EsTagNodes.TAG_PIN, AresMoves.BLOCKING);
+        NodeModel blocking = hasTag(model, AresMoves.BLOCKING, 0, 200);
         NodeModel up = addNode(model, BranchNode.class, new Vector2f(260, 0));
         wire(model, tick, "next", up, "in");
-        wire(model, blocking, "has", up, "cond");
+        wire(model, blocking, MemberNodes.RESULT, up, "cond");
         NodeModel bar = addFunction(model, ESObject.class, "getComponent", new Vector2f(260, 300));
         setInputConstant(bar, "type", WorldUIComponent.TYPE);
         NodeModel show = addFunction(model, ESComponent.class, "setComponentEnabled", new Vector2f(520, -100));
@@ -2575,13 +2593,11 @@ public final class AresWitherQueenExample {
         wire(model, bar, MemberNodes.RESULT, hide, ScriptTargets.PORT);
         wire(model, up, "falseExec", hide, "trigger");
 
-        NodeModel stamina = addNode(model, EsEffectNodes.GetAttribute.class, new Vector2f(520, 400));
-        setInputConstant(stamina, "attribute", AttributeSets.STAMINA);
-        NodeModel most = addNode(model, EsEffectNodes.GetAttribute.class, new Vector2f(520, 550));
-        setInputConstant(most, "attribute", AttributeSets.MAX_STAMINA);
+        NodeModel stamina = attribute(model, AttributeSets.STAMINA, 520, 400);
+        NodeModel most = attribute(model, AttributeSets.MAX_STAMINA, 520, 550);
         NodeModel share = addNode(model, DivideNode.class, new Vector2f(780, 400));
-        wire(model, stamina, "value", share, "a");
-        wire(model, most, "value", share, "b");
+        wire(model, stamina, MemberNodes.RESULT, share, "a");
+        wire(model, most, MemberNodes.RESULT, share, "b");
         NodeModel percent = addNode(model, MultiplyNode.class, new Vector2f(1000, 400));
         wire(model, share, "out", percent, "in1");
         setInputConstant(percent, "in2", 100f);

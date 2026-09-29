@@ -18,7 +18,6 @@ import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityTaskNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsEffectNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.lowdraglib2.Platform;
@@ -177,8 +176,8 @@ public class AbilityGameTest {
             from = wait;
             pin = "completed";
         }
-        NodeModel hurt = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(800, 0));
-        setInputConstant(hurt, EsEffectNodes.EFFECT_PIN, DAMAGE_REF);
+        NodeModel hurt = addApplyEffectToSelf(model, new Vector2f(800, 0));
+        setInputConstant(hurt, EFFECT_CLASS_PIN, DAMAGE_REF);
         wire(model, from, pin, hurt, "trigger");
         if (endItself) {
             NodeModel end = addNode(model, EsAbilityGraphNodes.EndSelf.class, new Vector2f(1000, 0));
@@ -191,20 +190,20 @@ public class AbilityGameTest {
         // here, because nothing calls it.
         NodeModel event = addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 800));
         setOption(event, "name", EVENT_NAME);
-        NodeModel eventMark = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(300, 800));
-        setInputConstant(eventMark, EsEffectNodes.EFFECT_PIN, EVENT_MARK_REF);
+        NodeModel eventMark = addApplyEffectToSelf(model, new Vector2f(300, 800));
+        setInputConstant(eventMark, EFFECT_CLASS_PIN, EVENT_MARK_REF);
         wire(model, event, "next", eventMark, "trigger");
 
         NodeModel ended = addNode(model, EsAbilityGraphNodes.OnEnd.class, new Vector2f(0, 400));
-        NodeModel mark = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(300, 400));
-        setInputConstant(mark, EsEffectNodes.EFFECT_PIN, END_MARK_REF);
+        NodeModel mark = addApplyEffectToSelf(model, new Vector2f(300, 400));
+        setInputConstant(mark, EFFECT_CLASS_PIN, END_MARK_REF);
         wire(model, ended, "next", mark, "trigger");
         NodeModel branch = addNode(model,
                 com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(600, 400));
         wire(model, ended, "wasCancelled", branch, "cond");
         wire(model, mark, "next", branch, "in");
-        NodeModel cancelled = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(900, 400));
-        setInputConstant(cancelled, EsEffectNodes.EFFECT_PIN, CANCEL_MARK_REF);
+        NodeModel cancelled = addApplyEffectToSelf(model, new Vector2f(900, 400));
+        setInputConstant(cancelled, EFFECT_CLASS_PIN, CANCEL_MARK_REF);
         wire(model, branch, "trueExec", cancelled, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -788,16 +787,16 @@ public class AbilityGameTest {
                 com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(600, 0));
         wire(model, commit, "committed", paid, "cond");
         wire(model, commit, "next", paid, "in");
-        NodeModel hurt = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(800, 0));
-        setInputConstant(hurt, EsEffectNodes.EFFECT_PIN, DAMAGE_REF);
+        NodeModel hurt = addApplyEffectToSelf(model, new Vector2f(800, 0));
+        setInputConstant(hurt, EFFECT_CLASS_PIN, DAMAGE_REF);
         wire(model, paid, "trueExec", hurt, "trigger");
         NodeModel end = addNode(model, EsAbilityGraphNodes.EndSelf.class, new Vector2f(1000, 0));
         wire(model, hurt, "next", end, "trigger");
         wire(model, paid, "falseExec", end, "trigger");
 
         NodeModel ended = addNode(model, EsAbilityGraphNodes.OnEnd.class, new Vector2f(0, 300));
-        NodeModel mark = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(300, 300));
-        setInputConstant(mark, EsEffectNodes.EFFECT_PIN, END_MARK_REF);
+        NodeModel mark = addApplyEffectToSelf(model, new Vector2f(300, 300));
+        setInputConstant(mark, EFFECT_CLASS_PIN, END_MARK_REF);
         wire(model, ended, "next", mark, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -1044,8 +1043,8 @@ public class AbilityGameTest {
         setInputConstant(play, com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.MONTAGE_PIN,
                 MONTAGE_REF);
         wire(model, activate, "next", play, "trigger");
-        NodeModel hurt = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(600, 0));
-        setInputConstant(hurt, EsEffectNodes.EFFECT_PIN, DAMAGE_REF);
+        NodeModel hurt = addApplyEffectToSelf(model, new Vector2f(600, 0));
+        setInputConstant(hurt, EFFECT_CLASS_PIN, DAMAGE_REF);
         // ⚠️ From `onCompleted`, not from `next`: `next` fires the instant the montage is asked to
         // play, which is what an ability that did NOT wait would look like.
         wire(model, play, "onCompleted", hurt, "trigger");
@@ -1067,8 +1066,8 @@ public class AbilityGameTest {
                 MONTAGE_REF);
         setInputConstant(play, "stopWhenAbilityEnds", stopWhenAbilityEnds);
         wire(model, activate, "next", play, "trigger");
-        NodeModel hurt = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(600, 0));
-        setInputConstant(hurt, EsEffectNodes.EFFECT_PIN, DAMAGE_REF);
+        NodeModel hurt = addApplyEffectToSelf(model, new Vector2f(600, 0));
+        setInputConstant(hurt, EFFECT_CLASS_PIN, DAMAGE_REF);
         wire(model, play, "onCompleted", hurt, "trigger");
         NodeModel end = addNode(model, EsAbilityGraphNodes.EndSelf.class, new Vector2f(900, 0));
         wire(model, hurt, "next", end, "trigger");
@@ -1190,7 +1189,7 @@ public class AbilityGameTest {
         ticks(f.pig, 2);
         // a graph with nodes in it, but no way in
         EsAbilityGraph empty = new EsAbilityGraph();
-        addNode(empty.graphModel, EsEffectNodes.ApplyEffect.class, new Vector2f(0, 0));
+        addApplyEffectToSelf(empty.graphModel, new Vector2f(0, 0));
         int handle = f.system.grantAbility(
                 AbilityDef.of("estest:no_entry", empty.graphModel.serializeNBT(Platform.getFrozenRegistry())), 1);
 
@@ -1316,8 +1315,8 @@ public class AbilityGameTest {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel mark = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(300, 0));
-        setInputConstant(mark, EsEffectNodes.EFFECT_PIN, EVENT_MARK_REF);
+        NodeModel mark = addApplyEffectToSelf(model, new Vector2f(300, 0));
+        setInputConstant(mark, EFFECT_CLASS_PIN, EVENT_MARK_REF);
         wire(model, activate, "next", mark, "trigger");
         NodeModel end = addNode(model, EsAbilityGraphNodes.EndSelf.class, new Vector2f(600, 0));
         wire(model, mark, "next", end, "trigger");
@@ -1332,8 +1331,8 @@ public class AbilityGameTest {
         NodeModel wait = addNode(model, EsAbilityTaskNodes.WaitGameplayEvent.class, new Vector2f(200, 0));
         setInputConstant(wait, "tag", EVENT_TAG);
         wire(model, activate, "next", wait, "trigger");
-        NodeModel mark = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(400, 0));
-        setInputConstant(mark, EsEffectNodes.EFFECT_PIN, EVENT_MARK_REF);
+        NodeModel mark = addApplyEffectToSelf(model, new Vector2f(400, 0));
+        setInputConstant(mark, EFFECT_CLASS_PIN, EVENT_MARK_REF);
         wire(model, wait, "received", mark, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -1346,12 +1345,12 @@ public class AbilityGameTest {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel mark = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(300, 0));
-        setInputConstant(mark, EsEffectNodes.EFFECT_PIN, EVENT_MARK_REF);
+        NodeModel mark = addApplyEffectToSelf(model, new Vector2f(300, 0));
+        setInputConstant(mark, EFFECT_CLASS_PIN, EVENT_MARK_REF);
         wire(model, activate, "next", mark, "trigger");
         NodeModel ended = addNode(model, EsAbilityGraphNodes.OnEnd.class, new Vector2f(0, 400));
-        NodeModel endMark = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(300, 400));
-        setInputConstant(endMark, EsEffectNodes.EFFECT_PIN, END_MARK_REF);
+        NodeModel endMark = addApplyEffectToSelf(model, new Vector2f(300, 400));
+        setInputConstant(endMark, EFFECT_CLASS_PIN, END_MARK_REF);
         wire(model, ended, "next", endMark, "trigger");
         // ⚠️ The wasCancelled branch, as abilityGraph has it — without it `cancellations()` reads 0
         // whatever the ability was told, and an assertion about being cancelled could not fail.
@@ -1359,8 +1358,8 @@ public class AbilityGameTest {
                 com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(600, 400));
         wire(model, ended, "wasCancelled", branch, "cond");
         wire(model, endMark, "next", branch, "in");
-        NodeModel cancelled = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(900, 400));
-        setInputConstant(cancelled, EsEffectNodes.EFFECT_PIN, CANCEL_MARK_REF);
+        NodeModel cancelled = addApplyEffectToSelf(model, new Vector2f(900, 400));
+        setInputConstant(cancelled, EFFECT_CLASS_PIN, CANCEL_MARK_REF);
         wire(model, branch, "trueExec", cancelled, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -1458,8 +1457,8 @@ public class AbilityGameTest {
                 com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(300, 0));
         wire(model, activate, "next", branch, "in");
         wire(model, event, "triggered", branch, "cond");
-        NodeModel mark = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(600, 0));
-        setInputConstant(mark, EsEffectNodes.EFFECT_PIN, EVENT_MARK_REF);
+        NodeModel mark = addApplyEffectToSelf(model, new Vector2f(600, 0));
+        setInputConstant(mark, EFFECT_CLASS_PIN, EVENT_MARK_REF);
         wire(model, branch, "trueExec", mark, "trigger");
         NodeModel end = addNode(model, EsAbilityGraphNodes.EndSelf.class, new Vector2f(900, 0));
         wire(model, mark, "next", end, "trigger");
@@ -1629,8 +1628,8 @@ public class AbilityGameTest {
             setInputConstant(wait, "onlyTriggerOnce", true);
         }
         wire(model, activate, "next", wait, "trigger");
-        NodeModel mark = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(400, 0));
-        setInputConstant(mark, EsEffectNodes.EFFECT_PIN, EVENT_MARK_REF);
+        NodeModel mark = addApplyEffectToSelf(model, new Vector2f(400, 0));
+        setInputConstant(mark, EFFECT_CLASS_PIN, EVENT_MARK_REF);
         wire(model, wait, added ? "added" : "removed", mark, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -1647,8 +1646,8 @@ public class AbilityGameTest {
         // was right and the test was asking it to notice nothing happening.
         setInputConstant(wait, "attribute", AttributeSets.STAMINA);
         wire(model, activate, "next", wait, "trigger");
-        NodeModel mark = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(400, 0));
-        setInputConstant(mark, EsEffectNodes.EFFECT_PIN, EVENT_MARK_REF);
+        NodeModel mark = addApplyEffectToSelf(model, new Vector2f(400, 0));
+        setInputConstant(mark, EFFECT_CLASS_PIN, EVENT_MARK_REF);
         wire(model, wait, "changed", mark, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }

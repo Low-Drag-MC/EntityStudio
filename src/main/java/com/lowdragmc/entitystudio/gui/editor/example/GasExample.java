@@ -39,8 +39,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIFacing;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsAbilityNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsEffectNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
@@ -350,11 +348,11 @@ public final class GasExample {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel tick = addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 0));
-        NodeModel mana = addNode(model, EsEffectNodes.GetAttribute.class, new Vector2f(0, 200));
+        NodeModel mana = addFunction(model, AbilitySystemComponent.class, "getFloatAttribute", new Vector2f(0, 200));
         setInputConstant(mana, "attribute", MANA);
         NodeModel format = addNode(model, NumberFormatNode.class, new Vector2f(300, 200));
         setOption(format, "pattern", "'Mana '0' / " + (int) MAX_MANA + "'");
-        wire(model, mana, "value", format, "in");
+        wire(model, mana, MemberNodes.RESULT, format, "in");
         NodeModel text = addNode(model, TextNodes.Literal.class, new Vector2f(600, 200));
         wire(model, format, "out", text, "text");
         NodeModel widget = addFunction(model, WorldUIComponent.class, "getUserWidgetObject", new Vector2f(-300, 400));
@@ -511,8 +509,9 @@ public final class GasExample {
             applyPin = "completed";
         }
 
-        NodeModel apply = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(1360, 0));
-        setInputConstant(apply, EsEffectNodes.EFFECT_PIN, effectRef);
+        NodeModel apply = addFunction(model, AbilitySystemComponent.class, "applyGameplayEffectToSelf",
+                new Vector2f(1360, 0));
+        setInputConstant(apply, "gameplayEffectClass", effectRef);
         // ⚠️ The level the effect is applied at is the ability's, wired from the entry — Unreal's
         // MakeOutgoingSpec(class, GetAbilityLevel(), context). Wired rather than left at 1 because
         // "the same ability at level 5 hits harder" is the reason the pin exists at all.
@@ -598,8 +597,9 @@ public final class GasExample {
         wire(model, key, "elapsedSeconds", pressed, "value");
         wire(model, key, "started", pressed, "trigger");
 
-        NodeModel activate = addNode(model, EsAbilityNodes.ActivateAbility.class, new Vector2f(680, y));
-        setInputConstant(activate, EsAbilityNodes.ABILITY_PIN, abilityRef);
+        NodeModel activate = addFunction(model, AbilitySystemComponent.class, "tryActivateAbilityByClass",
+                new Vector2f(680, y));
+        setInputConstant(activate, "abilityToActivate", abilityRef);
         wire(model, pressed, "next", activate, "trigger");
     }
 }

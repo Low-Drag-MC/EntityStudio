@@ -63,7 +63,21 @@ public final class EsCombatNodes {
 
     public static final String GROUP = "es_combat";
 
+    /** The pin an attack's effect is picked on. */
+    public static final String EFFECT_PIN = "effect";
+
     private EsCombatNodes() {
+    }
+
+    /**
+     * The effect pin — an <b>input of the effect asset type</b>, so a variable or another node can feed it and the
+     * library picker is its editor while it is unwired: an asset an author chooses is a pin of that asset's type, never
+     * a String they have to type exactly.
+     */
+    static void defineEffectPin(IPortDefinitionContext ctx) {
+        ctx.addInputPort(EFFECT_PIN, EsAssetTypeHandles.of(com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.EFFECT))
+                .withDefaultValue("")
+                .build();
     }
 
     public static void init() {
@@ -569,7 +583,7 @@ public final class EsCombatNodes {
     /** The action pins, as the window's table: an effect, a Set By Caller row, the tags and the events. */
     private static com.lowdragmc.entitystudio.runtime.combat.AttackActions actionsOf(ExecContext ctx) {
         var actions = new com.lowdragmc.entitystudio.runtime.combat.AttackActions();
-        String effect = ctx.getInput(EsEffectNodes.EFFECT_PIN, String.class, "");
+        String effect = ctx.getInput(EFFECT_PIN, String.class, "");
         if (effect != null && !effect.isEmpty()) {
             actions.effect(effect);
         }
@@ -597,7 +611,7 @@ public final class EsCombatNodes {
 
     /** The action pins both attack nodes share — the picker pins, which are typed rather than Strings. */
     private static void defineActionPins(IPortDefinitionContext ctx) {
-        EsEffectNodes.defineEffectPin(ctx);
+        defineEffectPin(ctx);
         ctx.addInputPort(SET_BY_CALLER_PIN, EsTagTypeHandles.TAG).withDefaultValue("").build();
         ctx.addInputPort(ATTACK_TAGS_PIN, EsTagTypeHandles.TAG_CONTAINER).withDefaultValue("").build();
         ctx.addInputPort(EVENT_TO_INSTIGATOR_PIN, EsTagTypeHandles.TAG).withDefaultValue("").build();

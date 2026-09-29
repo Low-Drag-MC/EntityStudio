@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.core.ability;
 
 import com.lowdragmc.entitystudio.core.effects.EffectContext;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
+import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import net.minecraft.world.entity.Entity;
@@ -30,16 +32,17 @@ import org.jetbrains.annotations.Nullable;
  *                        {@code OptionalObject}
  * @param optionalObject2 a second one — Unreal's {@code OptionalObject2}
  */
-public record GameplayEventData(GameplayTag tag,
-                                @Nullable Entity instigator,
-                                @Nullable Entity target,
-                                float magnitude,
-                                GameplayTagContainer instigatorTags,
-                                GameplayTagContainer targetTags,
-                                EffectContext context,
-                                com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle targetData,
-                                @Nullable Object optionalObject,
-                                @Nullable Object optionalObject2) {
+@ScriptStruct
+public record GameplayEventData(@ScriptProperty(name = "eventTag") GameplayTag tag,
+                                @ScriptProperty @Nullable Entity instigator,
+                                @ScriptProperty @Nullable Entity target,
+                                @ScriptProperty(name = "eventMagnitude") float magnitude,
+                                @ScriptProperty GameplayTagContainer instigatorTags,
+                                @ScriptProperty GameplayTagContainer targetTags,
+                                @ScriptProperty(name = "contextHandle") EffectContext context,
+                                @ScriptProperty com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle targetData,
+                                @ScriptProperty @Nullable Object optionalObject,
+                                @ScriptProperty @Nullable Object optionalObject2) {
 
     public GameplayEventData {
         if (tag == null) {

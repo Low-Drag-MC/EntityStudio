@@ -32,7 +32,7 @@ import com.lowdragmc.entitystudio.runtime.input.InputMappingDef;
 import com.lowdragmc.entitystudio.runtime.input.InputValueType;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.script.EsAbilityNodes;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
@@ -272,8 +272,9 @@ public final class JavaGasExample {
         setOption(ask, "name", RPC_SWING);
         wire(model, key, "started", ask, "trigger");
 
-        NodeModel activate = addNode(model, EsAbilityNodes.ActivateAbility.class, new Vector2f(340, 320));
-        setInputConstant(activate, EsAbilityNodes.ABILITY_PIN, ABILITY);
+        NodeModel activate = GraphAuthoring.addFunction(model, AbilitySystemComponent.class,
+                "tryActivateAbilityByClass", new Vector2f(340, 320));
+        setInputConstant(activate, "abilityToActivate", ABILITY);
         wire(model, entry, "next", activate, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }

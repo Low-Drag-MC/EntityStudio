@@ -30,7 +30,6 @@ import com.lowdragmc.entitystudio.runtime.warp.MotionWarpings;
 import com.lowdragmc.entitystudio.core.warp.DistanceCondition;
 import com.lowdragmc.entitystudio.core.warp.OffsetDirection;
 import com.lowdragmc.entitystudio.core.warp.SwitchOffEffect;
-import com.lowdragmc.entitystudio.runtime.script.EsTagNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EventParams;
@@ -388,7 +387,7 @@ public final class SwordInputExample {
         // attackBlock's gate, and a direction cuts in here. Both read the same window and neither
         // needs the montage's permission for anything else.
         NodeModel cancelable = cancelable(model, 320, 260);
-        NodeModel recovering = branch(model, move, "triggered", cancelable, "has", 560, 0);
+        NodeModel recovering = branch(model, move, "triggered", cancelable, MemberNodes.RESULT, 560, 0);
         NodeModel cut = InputExample.montageNode(model, EsMontageNodes.StopMontage.class, "", 560, 120);
         // ⚠️⚠️ An explicit, SHORT blend-out — not the montage's own (−1). A cancel that fades over the
         // dodge's authored 0.15 s keeps playing the dodge, root motion included, for three ticks after
@@ -488,7 +487,7 @@ public final class SwordInputExample {
         float cy = y + 780;
         NodeModel chainable = addNode(model, AndNode.class, new Vector2f(0, cy + 80));
         wire(model, light.playing(), "playing", chainable, "in1");
-        wire(model, comboWindowOpen(model, -320, cy + 80), "has", chainable, "in2");
+        wire(model, comboWindowOpen(model, -320, cy + 80), MemberNodes.RESULT, chainable, "in2");
         NodeModel notLast = addNode(model, LessThanNode.class, new Vector2f(0, cy + 180));
         wire(model, light.stage(), "out", notLast, "a");
         setInputConstant(notLast, "b", (float) montages.lightStages());
@@ -670,7 +669,7 @@ public final class SwordInputExample {
         NodeModel heavyRecovering = InputExample.montageNode(model,
                 EsMontageNodes.MontageIsPlaying.class, montages.heavy(), 0, y + 320);
         NodeModel notCancelable = addNode(model, NotNode.class, new Vector2f(160, y + 240));
-        wire(model, cancelable(model, 0, y + 240), "has", notCancelable, "in");
+        wire(model, cancelable(model, 0, y + 240), MemberNodes.RESULT, notCancelable, "in");
         NodeModel blocked = addNode(model, AndNode.class, new Vector2f(480, y + 220));
         wire(model, anyPlaying, "playing", blocked, "in1");
         if (montages.finisher()) {
@@ -678,7 +677,7 @@ public final class SwordInputExample {
             // which is the heavy playing and its combo window still open
             NodeModel queueable = addNode(model, AndNode.class, new Vector2f(160, y + 360));
             wire(model, heavyRecovering, "playing", queueable, "in1");
-            wire(model, comboWindowOpen(model, 0, y + 400), "has", queueable, "in2");
+            wire(model, comboWindowOpen(model, 0, y + 400), MemberNodes.RESULT, queueable, "in2");
             NodeModel mineOrLocked = addNode(model, OrNode.class, new Vector2f(320, y + 280));
             wire(model, notCancelable, "out", mineOrLocked, "in1");
             wire(model, queueable, "out", mineOrLocked, "in2");
@@ -704,7 +703,7 @@ public final class SwordInputExample {
         float cy = y + 640;
         NodeModel chainable = addNode(model, AndNode.class, new Vector2f(0, cy + 80));
         wire(model, light.playing(), "playing", chainable, "in1");
-        wire(model, comboWindowOpen(model, -320, cy + 80), "has", chainable, "in2");
+        wire(model, comboWindowOpen(model, -320, cy + 80), MemberNodes.RESULT, chainable, "in2");
         NodeModel firstStage = addNode(model, LessThanNode.class, new Vector2f(0, cy + 180));
         wire(model, light.stage(), "out", firstStage, "a");
         setInputConstant(firstStage, "b", 1.5f);
@@ -740,7 +739,7 @@ public final class SwordInputExample {
                 montages.heavy(), -320, qy + 80);
         NodeModel canQueue = addNode(model, AndNode.class, new Vector2f(0, qy + 80));
         wire(model, heavyPlaying, "playing", canQueue, "in1");
-        wire(model, comboWindowOpen(model, -320, qy + 200), "has", canQueue, "in2");
+        wire(model, comboWindowOpen(model, -320, qy + 200), MemberNodes.RESULT, canQueue, "in2");
         NodeModel queue = branch(model, finish, "falseExec", canQueue, "out", 560, qy);
         NodeModel link = InputExample.montageNode(model, EsMontageNodes.MontageSetNextSection.class,
                 montages.heavy(), 820, qy);
@@ -996,10 +995,10 @@ public final class SwordInputExample {
         return hasTag(model, COMBO_WINDOW, x, y);
     }
 
-    /** {@code Has Tag(tag)} on the owner — the target pin unwired. */
+    /** {@code Has Matching Gameplay Tag(tag)} on the owner — the target pin unwired. */
     private static NodeModel hasTag(CustomGraphModelImpl model, GameplayTag tag, float x, float y) {
-        NodeModel node = addNode(model, EsTagNodes.HasTag.class, new Vector2f(x, y));
-        setInputConstant(node, EsTagNodes.TAG_PIN, tag.name());
+        NodeModel node = addFunction(model, AbilitySystemComponent.class, "hasMatchingGameplayTag", new Vector2f(x, y));
+        setInputConstant(node, "tagToCheck", tag.name());
         return node;
     }
 
@@ -1018,7 +1017,7 @@ public final class SwordInputExample {
                                          float x, float y) {
         NodeModel cancelable = cancelable(model, x, y + 200);
         NodeModel free = addNode(model, NotNode.class, new Vector2f(x + 160, y + 200));
-        wire(model, cancelable, "has", free, "in");
+        wire(model, cancelable, MemberNodes.RESULT, free, "in");
         NodeModel blocked = addNode(model, AndNode.class, new Vector2f(x + 160, y + 100));
         wire(model, anyPlaying, "playing", blocked, "in1");
         wire(model, free, "out", blocked, "in2");

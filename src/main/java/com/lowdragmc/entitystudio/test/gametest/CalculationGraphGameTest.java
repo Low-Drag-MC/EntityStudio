@@ -16,7 +16,6 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.script.EsCalculationGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsCalculationNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsEffectNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EventParams;
@@ -164,9 +163,10 @@ public class CalculationGraphGameTest {
                 com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers
                         .fromType(net.minecraft.world.entity.Entity.class)))));
 
-        NodeModel strike = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(300, 0));
-        setInputConstant(strike, EsEffectNodes.EFFECT_PIN, effectRef);
-        wire(model, event, EventParams.portId(0), strike, "entity");
+        NodeModel strike = addFunction(model, com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.class,
+                "applyGameplayEffectToTarget", new Vector2f(300, 0));
+        setInputConstant(strike, EFFECT_CLASS_PIN, effectRef);
+        wire(model, event, EventParams.portId(0), strike, "targetEntity");
         wire(model, event, "next", strike, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }

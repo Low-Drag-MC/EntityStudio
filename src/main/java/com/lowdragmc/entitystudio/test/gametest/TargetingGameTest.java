@@ -33,7 +33,7 @@ import com.lowdragmc.entitystudio.runtime.targeting.tasks.SortByDistance;
 import com.lowdragmc.entitystudio.runtime.targeting.tasks.SortTask;
 import com.lowdragmc.entitystudio.runtime.targeting.tasks.SourceActorSelection;
 import com.lowdragmc.entitystudio.runtime.targeting.tasks.TraceSelection;
-import com.lowdragmc.entitystudio.runtime.script.EsEffectNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsCombatNodes;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -414,8 +414,9 @@ public class TargetingGameTest {
             setInputConstant(search, "preset", PRESET_REF);
             setInputConstant(search, "useAsyncTargeting", async);
             wire(model, event, "next", search, "trigger");
-            NodeModel strike = addNode(model, EsEffectNodes.ApplyEffectToTargets.class, new Vector2f(400, row));
-            setInputConstant(strike, EsEffectNodes.EFFECT_PIN, MARK);
+            NodeModel strike = addFunction(model, com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.class,
+                    "applyGameplayEffectToTargets", new Vector2f(400, row));
+            setInputConstant(strike, EFFECT_CLASS_PIN, MARK);
             wire(model, search, "targeted", strike, "trigger");
             wire(model, search, "targets", strike, "targets");
             row += 300;
@@ -427,7 +428,8 @@ public class TargetingGameTest {
                 new Vector2f(200, row + 100));
         setInputConstant(payload, com.lowdragmc.entitystudio.runtime.script.EsTargetDataNodes.MakeEventData.TAG_PIN, PING);
         setInputConstant(payload, "eventMagnitude", 3f);
-        NodeModel tell = addNode(model, EsEffectNodes.SendGameplayEvent.class, new Vector2f(400, row));
+        NodeModel tell = addFunction(model, com.lowdragmc.entitystudio.runtime.ability.AbilitySystemLibrary.class,
+                "sendGameplayEventToActor", new Vector2f(400, row));
         wire(model, send, "next", tell, "trigger");
         wire(model, payload, "payload", tell, "payload");
         return model.serializeNBT(Platform.getFrozenRegistry());
@@ -489,7 +491,7 @@ public class TargetingGameTest {
         setInputConstant(search, "allowAsync", async);
         wire(model, activate, "next", search, "trigger");
         NodeModel strike = addNode(model, EsAbilityGraphNodes.ApplyEffectToTarget.class, new Vector2f(400, 0));
-        setInputConstant(strike, EsEffectNodes.EFFECT_PIN, MARK);
+        setInputConstant(strike, EsCombatNodes.EFFECT_PIN, MARK);
         wire(model, search, "onTargetReady", strike, "trigger");
         wire(model, search, "targetData", strike, "targetData");
         return model.serializeNBT(Platform.getFrozenRegistry());

@@ -18,13 +18,12 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.script.EsCollisionQueryNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsCombatNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsEffectNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsTagNodes;
 import com.lowdragmc.entitystudio.runtime.script.EventParams;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -151,8 +150,28 @@ public class EffectNodesGameTest {
                 .build();
     }
 
+    /** Apply Gameplay Effect To Self({@code effect}), on this body's own ability system. */
+    private static NodeModel applyToSelf(CustomGraphModelImpl model, String effect, float x, float y) {
+        NodeModel node = addFunction(model, AbilitySystemComponent.class, "applyGameplayEffectToSelf",
+                new Vector2f(x, y));
+        setInputConstant(node, "gameplayEffectClass", effect);
+        return node;
+    }
+
+    /** Get Gameplay Effect Count({@code effect}) — how many stacks of it this body carries. */
+    private static NodeModel effectCount(CustomGraphModelImpl model, String effect, float x, float y) {
+        NodeModel node = addFunction(model, AbilitySystemComponent.class, "getGameplayEffectCount", new Vector2f(x, y));
+        setInputConstant(node, "sourceGameplayEffect", effect);
+        return node;
+    }
+
+    /** Whether an apply's handle, as a variable holds it, says it went on: -1 is "did not apply". */
+    private static boolean applied(@org.jetbrains.annotations.Nullable Object handle) {
+        return handle instanceof Number number && number.intValue() >= 0;
+    }
+
     /**
-     * {@code Begin Play → Apply Effect(damage) → applied → Apply Effect(buff) → refused}, and a
+     * {@code Begin Play → Apply Gameplay Effect To Self(damage) → applied → Apply …(buff) → refused}, and a
      * {@code Tick} that reads health into a variable every frame.
      */
     private static CompoundTag script() {
@@ -160,30 +179,27 @@ public class EffectNodesGameTest {
         CustomGraphModelImpl model = graph.graphModel;
 
         NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
-        NodeModel hurt = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(200, 0));
-        setInputConstant(hurt, "effect", DAMAGE_REF);
+        NodeModel hurt = applyToSelf(model, DAMAGE_REF, 200, 0);
         wire(model, begin, "next", hurt, "trigger");
-        NodeModel setApplied = setFrom(model, "applied", hurt, "applied", 400, 0);
+        NodeModel setApplied = setFrom(model, "applied", hurt, MemberNodes.RESULT, 400, 0);
         wire(model, hurt, "next", setApplied, "trigger");
 
-        NodeModel buff = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(600, 0));
-        setInputConstant(buff, "effect", BUFF_REF);
+        NodeModel buff = applyToSelf(model, BUFF_REF, 600, 0);
         wire(model, setApplied, "next", buff, "trigger");
-        NodeModel setRefused = setFrom(model, "buffApplied", buff, "applied", 800, 0);
+        NodeModel setRefused = setFrom(model, "buffApplied", buff, MemberNodes.RESULT, 800, 0);
         wire(model, buff, "next", setRefused, "trigger");
 
         // ⚠️ And one naming an effect the library has not got — a typo, or an asset that was
         // renamed under a graph that still points at the old name
-        NodeModel missing = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(1000, 0));
-        setInputConstant(missing, "effect", MISSING_REF);
+        NodeModel missing = applyToSelf(model, MISSING_REF, 1000, 0);
         wire(model, setRefused, "next", missing, "trigger");
-        NodeModel setMissing = setFrom(model, "missingApplied", missing, "applied", 1200, 0);
+        NodeModel setMissing = setFrom(model, "missingApplied", missing, MemberNodes.RESULT, 1200, 0);
         wire(model, missing, "next", setMissing, "trigger");
 
         NodeModel tick = addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 300));
-        NodeModel read = addNode(model, EsEffectNodes.GetAttribute.class, new Vector2f(200, 450));
+        NodeModel read = addFunction(model, AbilitySystemComponent.class, "getFloatAttribute", new Vector2f(200, 450));
         setInputConstant(read, "attribute", AttributeSets.HEALTH);
-        NodeModel setHealth = setFrom(model, "health", read, "value", 400, 300);
+        NodeModel setHealth = setFrom(model, "health", read, MemberNodes.RESULT, 400, 300);
         wire(model, tick, "next", setHealth, "trigger");
 
         return model.serializeNBT(Platform.getFrozenRegistry());
@@ -205,17 +221,15 @@ public class EffectNodesGameTest {
 
         NodeModel previous = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
         for (int i = 0; i < 3; i++) {
-            NodeModel apply = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(200 + i * 300, 0));
-            setInputConstant(apply, EsEffectNodes.EFFECT_PIN, POISON_REF);
+            NodeModel apply = applyToSelf(model, POISON_REF, 200 + i * 300, 0);
             setInputConstant(apply, "level", 3);
             wire(model, previous, "next", apply, "trigger");
             previous = apply;
         }
 
         NodeModel tick = addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 300));
-        NodeModel count = addNode(model, EsEffectNodes.EffectStacks.class, new Vector2f(200, 450));
-        setInputConstant(count, EsEffectNodes.EFFECT_PIN, POISON_REF);
-        NodeModel setStacks = setFrom(model, "stacks", count, "stacks", 400, 300);
+        NodeModel count = effectCount(model, POISON_REF, 200, 450);
+        NodeModel setStacks = setFrom(model, "stacks", count, MemberNodes.RESULT, 400, 300);
         wire(model, tick, "next", setStacks, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -461,16 +475,14 @@ public class EffectNodesGameTest {
         CustomGraphModelImpl model = graph.graphModel;
 
         NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
-        NodeModel apply = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(200, 0));
-        setInputConstant(apply, EsEffectNodes.EFFECT_PIN, POISON_REF);
+        NodeModel apply = applyToSelf(model, POISON_REF, 200, 0);
         setInputConstant(apply, "level", 3);
         setInputConstant(apply, "stacks", 2);
         wire(model, begin, "next", apply, "trigger");
 
         NodeModel tick = addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 300));
-        NodeModel count = addNode(model, EsEffectNodes.EffectStacks.class, new Vector2f(200, 450));
-        setInputConstant(count, EsEffectNodes.EFFECT_PIN, POISON_REF);
-        NodeModel setStacks = setFrom(model, "stacks", count, "stacks", 400, 300);
+        NodeModel count = effectCount(model, POISON_REF, 200, 450);
+        NodeModel setStacks = setFrom(model, "stacks", count, MemberNodes.RESULT, 400, 300);
         wire(model, tick, "next", setStacks, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -521,34 +533,33 @@ public class EffectNodesGameTest {
         CustomGraphModelImpl model = graph.graphModel;
 
         NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
-        NodeModel buff = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(200, 0));
-        setInputConstant(buff, EsEffectNodes.EFFECT_PIN, BUFF_REF);
+        NodeModel buff = applyToSelf(model, BUFF_REF, 200, 0);
         wire(model, begin, "next", buff, "trigger");
 
-        NodeModel poison = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(500, 0));
-        setInputConstant(poison, EsEffectNodes.EFFECT_PIN, POISON_REF);
+        NodeModel poison = applyToSelf(model, POISON_REF, 500, 0);
         wire(model, buff, "next", poison, "trigger");
-        NodeModel setHandle = setFrom(model, "handle", poison, "handle", 700, -200);
+        NodeModel setHandle = setFrom(model, "handle", poison, MemberNodes.RESULT, 700, -200);
         wire(model, poison, "next", setHandle, "trigger");
 
-        NodeModel remove = addNode(model, EsEffectNodes.RemoveEffect.class, new Vector2f(900, 0));
+        NodeModel remove = addFunction(model, AbilitySystemComponent.class, "removeActiveGameplayEffect",
+                new Vector2f(900, 0));
         // ⚠️ Wired, not typed: the handle is a number the graph was handed, and a test that typed a
         // literal 1 would pass for a node that ignored the pin and took off the first thing it found.
-        wire(model, poison, "handle", remove, "handle");
+        wire(model, poison, MemberNodes.RESULT, remove, "handle");
         wire(model, setHandle, "next", remove, "trigger");
-        NodeModel setRemoved = setFrom(model, "removed", remove, "removed", 1100, -200);
+        NodeModel setRemoved = setFrom(model, "removed", remove, MemberNodes.RESULT, 1100, -200);
         wire(model, remove, "next", setRemoved, "trigger");
 
-        NodeModel cure = addNode(model, EsEffectNodes.RemoveEffectsMatching.class, new Vector2f(1300, 0));
-        setInputConstant(cure, EsTagNodes.QUERY_PIN, "any(" + POISON_TAG + ")");
+        NodeModel cure = addFunction(model, AbilitySystemComponent.class, "removeActiveEffectsMatchingQuery",
+                new Vector2f(1300, 0));
+        setInputConstant(cure, "query", "any(" + POISON_TAG + ")");
         wire(model, setRemoved, "next", cure, "trigger");
-        NodeModel setCured = setFrom(model, "cured", cure, "removed", 1500, -200);
+        NodeModel setCured = setFrom(model, "cured", cure, MemberNodes.RESULT, 1500, -200);
         wire(model, cure, "next", setCured, "trigger");
 
         NodeModel tick = addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 300));
-        NodeModel count = addNode(model, EsEffectNodes.EffectStacks.class, new Vector2f(200, 450));
-        setInputConstant(count, EsEffectNodes.EFFECT_PIN, POISON_REF);
-        NodeModel setStacks = setFrom(model, "stacks", count, "stacks", 400, 300);
+        NodeModel count = effectCount(model, POISON_REF, 200, 450);
+        NodeModel setStacks = setFrom(model, "stacks", count, MemberNodes.RESULT, 400, 300);
         wire(model, tick, "next", setStacks, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -559,17 +570,16 @@ public class EffectNodesGameTest {
         CustomGraphModelImpl model = graph.graphModel;
 
         NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
-        NodeModel poison = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(200, 0));
-        setInputConstant(poison, EsEffectNodes.EFFECT_PIN, POISON_REF);
+        NodeModel poison = applyToSelf(model, POISON_REF, 200, 0);
         wire(model, begin, "next", poison, "trigger");
-        NodeModel buff = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(500, 0));
-        setInputConstant(buff, EsEffectNodes.EFFECT_PIN, BUFF_REF);
+        NodeModel buff = applyToSelf(model, BUFF_REF, 500, 0);
         wire(model, poison, "next", buff, "trigger");
 
-        NodeModel cure = addNode(model, EsEffectNodes.RemoveEffectsMatching.class, new Vector2f(800, 0));
-        setInputConstant(cure, EsTagNodes.QUERY_PIN, "any(" + POISON_TAG + ")");
+        NodeModel cure = addFunction(model, AbilitySystemComponent.class, "removeActiveEffectsMatchingQuery",
+                new Vector2f(800, 0));
+        setInputConstant(cure, "query", "any(" + POISON_TAG + ")");
         wire(model, buff, "next", cure, "trigger");
-        NodeModel setCured = setFrom(model, "cured", cure, "removed", 1000, -200);
+        NodeModel setCured = setFrom(model, "cured", cure, MemberNodes.RESULT, 1000, -200);
         wire(model, cure, "next", setCured, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -598,11 +608,12 @@ public class EffectNodesGameTest {
                 com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers
                         .fromType(net.minecraft.world.entity.Entity.class)))));
 
-        NodeModel strike = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(300, 0));
-        setInputConstant(strike, EsEffectNodes.EFFECT_PIN, effectRef);
-        wire(model, event, EventParams.portId(0), strike, "entity");
+        NodeModel strike = addFunction(model, AbilitySystemComponent.class, "applyGameplayEffectToTarget",
+                new Vector2f(300, 0));
+        setInputConstant(strike, "gameplayEffectClass", effectRef);
+        wire(model, event, EventParams.portId(0), strike, "targetEntity");
         wire(model, event, "next", strike, "trigger");
-        NodeModel setApplied = setFrom(model, "applied", strike, "applied", 600, 0);
+        NodeModel setApplied = setFrom(model, "applied", strike, MemberNodes.RESULT, 600, 0);
         wire(model, strike, "next", setApplied, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -670,7 +681,7 @@ public class EffectNodesGameTest {
         ticks(f.pig, 4);
 
         assertTrue(helper, "Begin Play applied it",
-                Boolean.TRUE.equals(f.script.runner().variable("applied")));
+                applied(f.script.runner().variable("applied")));
         assertEq(helper, "and the body lost a health", 19f,
                 f.system.attribute(AttributeSets.HEALTH), EPS);
         assertEq(helper, "which Get Attribute reads back", 19f,
@@ -692,9 +703,9 @@ public class EffectNodesGameTest {
         ticks(f.pig, 4);
 
         assertTrue(helper, "the instant one applied",
-                Boolean.TRUE.equals(f.script.runner().variable("applied")));
+                applied(f.script.runner().variable("applied")));
         assertTrue(helper, "and so did the lasting one",
-                Boolean.TRUE.equals(f.script.runner().variable("buffApplied")));
+                applied(f.script.runner().variable("buffApplied")));
         assertEq(helper, "which raised the ceiling", 30f,
                 f.system.attribute(AttributeSets.MAX_HEALTH), EPS);
         assertEq(helper, "without touching its base", 20f,
@@ -716,9 +727,9 @@ public class EffectNodesGameTest {
         ticks(f.pig, 4);
 
         assertTrue(helper, "the real one applied",
-                Boolean.TRUE.equals(f.script.runner().variable("applied")));
+                applied(f.script.runner().variable("applied")));
         assertTrue(helper, "and the missing one did not",
-                Boolean.FALSE.equals(f.script.runner().variable("missingApplied")));
+                f.script.runner().variable("missingApplied") instanceof Number missing && missing.intValue() == -1);
         assertEq(helper, "so only one health was lost in the whole graph", 19f,
                 f.system.attribute(AttributeSets.HEALTH), EPS);
         helper.succeed();
@@ -825,7 +836,7 @@ public class EffectNodesGameTest {
 
         assertTrue(helper, "the strike went through", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
         assertTrue(helper, "and the node says it applied",
-                Boolean.TRUE.equals(attacker.script.runner().variable("applied")));
+                applied(attacker.script.runner().variable("applied")));
         assertEq(helper, "the victim lost the ATTACKER's attack power", 13f,
                 victim.system.attribute(AttributeSets.HEALTH), EPS);
         assertEq(helper, "and the attacker lost nothing at all", 20f,

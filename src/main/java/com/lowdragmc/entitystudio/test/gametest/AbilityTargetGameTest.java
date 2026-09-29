@@ -28,7 +28,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityTaskNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsEffectNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsCombatNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsTargetDataNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.DoOnceNode;
 import com.lowdragmc.lowdraglib2.Platform;
@@ -258,7 +258,7 @@ public class AbilityTargetGameTest {
         NodeModel payload = addNode(model, EsTargetDataNodes.BreakEventData.class, new Vector2f(200, 200));
         wire(model, wait, "payload", payload, "payload");
         NodeModel strike = addNode(model, EsAbilityGraphNodes.ApplyEffectToTarget.class, new Vector2f(400, 0));
-        setInputConstant(strike, EsEffectNodes.EFFECT_PIN, DAMAGE);
+        setInputConstant(strike, EsCombatNodes.EFFECT_PIN, DAMAGE);
         wire(model, wait, "received", strike, "trigger");
         wire(model, payload, "targetData", strike, "targetData");
         NodeModel once = addNode(model, DoOnceNode.class, new Vector2f(600, 0));
@@ -317,8 +317,8 @@ public class AbilityTargetGameTest {
                 com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(600, 0));
         wire(model, wait, "received", branch, "in");
         wire(model, context, "hasHitResult", branch, "cond");
-        NodeModel mark = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(800, 0));
-        setInputConstant(mark, EsEffectNodes.EFFECT_PIN, MARK);
+        NodeModel mark = addApplyEffectToSelf(model, new Vector2f(800, 0));
+        setInputConstant(mark, EFFECT_CLASS_PIN, MARK);
         wire(model, branch, "trueExec", mark, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -366,8 +366,8 @@ public class AbilityTargetGameTest {
         setInputConstant(wait, "onlyTriggerOnce", once);
         setInputConstant(wait, "onlyMatchExact", exact);
         wire(model, activate, "next", wait, "trigger");
-        NodeModel mark = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(400, 0));
-        setInputConstant(mark, EsEffectNodes.EFFECT_PIN, MARK);
+        NodeModel mark = addApplyEffectToSelf(model, new Vector2f(400, 0));
+        setInputConstant(mark, EFFECT_CLASS_PIN, MARK);
         wire(model, wait, "received", mark, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -427,8 +427,8 @@ public class AbilityTargetGameTest {
         NodeModel commit = addNode(model, EsAbilityGraphNodes.Commit.class, new Vector2f(200, 0));
         wire(model, activate, "next", commit, "trigger");
         NodeModel executed = addNode(model, EsAbilityGraphNodes.OnCommitExecute.class, new Vector2f(0, 300));
-        NodeModel mark = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(200, 300));
-        setInputConstant(mark, EsEffectNodes.EFFECT_PIN, MARK);
+        NodeModel mark = addApplyEffectToSelf(model, new Vector2f(200, 300));
+        setInputConstant(mark, EFFECT_CLASS_PIN, MARK);
         wire(model, executed, "next", mark, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -479,8 +479,8 @@ public class AbilityTargetGameTest {
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
         NodeModel wait = addNode(model, EsAbilityTaskNodes.WaitOverlap.class, new Vector2f(200, 0));
         wire(model, activate, "next", wait, "trigger");
-        NodeModel mark = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(400, 0));
-        setInputConstant(mark, EsEffectNodes.EFFECT_PIN, MARK);
+        NodeModel mark = addApplyEffectToSelf(model, new Vector2f(400, 0));
+        setInputConstant(mark, EFFECT_CLASS_PIN, MARK);
         wire(model, wait, "onOverlap", mark, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -595,7 +595,7 @@ public class AbilityTargetGameTest {
         setInputConstant(later, EsAbilityTaskNodes.WaitGameplayEvent.TAG_PIN, PING);
         wire(model, aim, "validData", later, "trigger");
         NodeModel mark = addNode(model, EsAbilityGraphNodes.ApplyEffectToTarget.class, new Vector2f(600, 0));
-        setInputConstant(mark, EsEffectNodes.EFFECT_PIN, MARK);
+        setInputConstant(mark, EsCombatNodes.EFFECT_PIN, MARK);
         wire(model, later, "received", mark, "trigger");
         wire(model, aim, "data", mark, "targetData");
         return model.serializeNBT(Platform.getFrozenRegistry());
@@ -622,7 +622,7 @@ public class AbilityTargetGameTest {
         setInputConstant(where, "literalPosition", new Vector3f((float) centre.x, (float) centre.y, (float) centre.z));
         wire(model, where, "location", wait, "startLocation");
         NodeModel mark = addNode(model, EsAbilityGraphNodes.ApplyEffectToTarget.class, new Vector2f(400, 0));
-        setInputConstant(mark, EsEffectNodes.EFFECT_PIN, MARK);
+        setInputConstant(mark, EsCombatNodes.EFFECT_PIN, MARK);
         wire(model, wait, "validData", mark, "trigger");
         wire(model, wait, "data", mark, "targetData");
         if (loop) {

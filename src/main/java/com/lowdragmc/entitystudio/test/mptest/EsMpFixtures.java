@@ -597,39 +597,39 @@ public final class EsMpFixtures {
         var model = graph.graphModel;
         var tick = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
                 com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.Tick.class, new org.joml.Vector2f(0, 0));
-        var dead = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsTagNodes.HasTag.class, new org.joml.Vector2f(200, 150));
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(dead,
-                com.lowdragmc.entitystudio.runtime.script.EsTagNodes.TAG_PIN, "state.dead");
-        var setDead = setVar(model, "dead", dead, "has", 300, 0);
+        String result = com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT;
+        var dead = tagFunction(model, "hasMatchingGameplayTag", "tagToCheck", "state.dead", 200);
+        var setDead = setVar(model, "dead", dead, result, 300, 0);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, tick, "next", setDead, "trigger");
-        var phase = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsTagNodes.HasTag.class, new org.joml.Vector2f(400, 150));
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(phase,
-                com.lowdragmc.entitystudio.runtime.script.EsTagNodes.TAG_PIN, "boss.phase2");
-        var setPhase = setVar(model, "phase", phase, "has", 500, 0);
+        var phase = tagFunction(model, "hasMatchingGameplayTag", "tagToCheck", "boss.phase2", 400);
+        var setPhase = setVar(model, "phase", phase, result, 500, 0);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, setDead, "next", setPhase, "trigger");
-        var stateCount = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsTagNodes.GetTagCount.class, new org.joml.Vector2f(600, 150));
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(stateCount,
-                com.lowdragmc.entitystudio.runtime.script.EsTagNodes.TAG_PIN, "state");
-        var setStateCount = setVar(model, "stateCount", stateCount, "count", 700, 0);
+        var stateCount = tagFunction(model, "getGameplayTagCount", "gameplayTag", "state", 600);
+        var setStateCount = setVar(model, "stateCount", stateCount, result, 700, 0);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, setPhase, "next", setStateCount, "trigger");
-        var phaseCount = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsTagNodes.GetTagCount.class, new org.joml.Vector2f(800, 150));
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(phaseCount,
-                com.lowdragmc.entitystudio.runtime.script.EsTagNodes.TAG_PIN, "boss.phase2");
-        var setPhaseCount = setVar(model, "phaseCount", phaseCount, "count", 900, 0);
+        var phaseCount = tagFunction(model, "getGameplayTagCount", "gameplayTag", "boss.phase2", 800);
+        var setPhaseCount = setVar(model, "phaseCount", phaseCount, result, 900, 0);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, setStateCount, "next", setPhaseCount, "trigger");
 
         var changed = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addEvent(model,
                 com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.ON_TAG_CHANGED,
                 new org.joml.Vector2f(0, 400));
-        var setLast = setVar(model, "last", changed, com.lowdragmc.entitystudio.runtime.script.EsTagNodes.TAG_PIN, 300, 400);
+        var setLast = setVar(model, "last", changed, "tag", 300, 400);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, changed, "next", setLast, "trigger");
         var setLastHeld = setVar(model, "lastHeld", changed, "held", 500, 400);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, setLast, "next", setLastHeld, "trigger");
         return model.serializeNBT(com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry());
+    }
+
+    /** One of the ability system's tag questions about this body, its one tag pin set. */
+    private static com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel tagFunction(
+            com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl model, String function,
+            String pin, String tag, float x) {
+        var node = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction(model,
+                com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.class, function,
+                new org.joml.Vector2f(x, 150));
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(node, pin, tag);
+        return node;
     }
 
     /** A mover, the input binding, and a script that reports where it runs — see {@link #roleScript}. */

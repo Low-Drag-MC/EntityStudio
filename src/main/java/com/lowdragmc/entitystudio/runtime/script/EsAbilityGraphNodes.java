@@ -313,7 +313,7 @@ public final class EsAbilityGraphNodes {
 
         @Override
         protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
-            EsEffectNodes.defineEffectPin(ctx);
+            EsCombatNodes.defineEffectPin(ctx);
         }
 
         @ExecInputPort
@@ -340,7 +340,7 @@ public final class EsAbilityGraphNodes {
             List<Integer> handles = new ArrayList<>(2);
             int applied = 0;
             TargetDataHandle targets = ctx.getInput("targetData", TargetDataHandle.class, null);
-            String ref = ctx.getInput(EsEffectNodes.EFFECT_PIN, String.class, "");
+            String ref = ctx.getInput(EsCombatNodes.EFFECT_PIN, String.class, "");
             if (activation != null && targets != null && ref != null && !ref.isEmpty()) {
                 AbilitySystemComponent system = activation.system();
                 EffectDef effect = GameplayAssets.get(ESAssetKinds.EFFECT, system, ref);
@@ -352,7 +352,7 @@ public final class EsAbilityGraphNodes {
                     Integer stacks = ctx.getInput("stacks", Integer.class, 1);
                     applied = system.applyEffectToTargets(targets, effect, level == null ? 1 : level,
                             stacks == null ? 1 : stacks,
-                            EsEffectNodes.contextFrom(system, EsScriptEnv.contextOf(ctx)), handles);
+                            system.scriptEffectContext(EsScriptEnv.contextOf(ctx)), handles);
                 }
             }
             ctx.setOutput("handles", handles);

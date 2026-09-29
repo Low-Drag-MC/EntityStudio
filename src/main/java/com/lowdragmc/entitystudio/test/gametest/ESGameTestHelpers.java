@@ -115,6 +115,24 @@ public final class ESGameTestHelpers {
         return GraphAuthoring.addNode(model, nodeClass, position);
     }
 
+    /** A script function's {@code Call Function} node — see {@link GraphAuthoring#addFunction}. */
+    public static NodeModel addFunction(CustomGraphModelImpl model, Class<?> owner, String name,
+                                        org.joml.Vector2f position) {
+        return GraphAuthoring.addFunction(model, owner, name, position);
+    }
+
+    /** The pin an Apply Gameplay Effect function names its effect on. */
+    public static final String EFFECT_CLASS_PIN = "gameplayEffectClass";
+
+    /**
+     * Apply Gameplay Effect To Self — the script's own body's ability system, applying to itself; the effect goes on
+     * its {@link #EFFECT_CLASS_PIN}. Its result is the active effect's handle, -1 when nothing went on.
+     */
+    public static NodeModel addApplyEffectToSelf(CustomGraphModelImpl model, org.joml.Vector2f position) {
+        return addFunction(model, com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.class,
+                "applyGameplayEffectToSelf", position);
+    }
+
     /** An {@code Event} entry for a declared event — see {@link GraphAuthoring#addEvent}. */
     public static NodeModel addEvent(CustomGraphModelImpl model,
                                      com.lowdragmc.entitystudio.runtime.event.ESEvent<?, ?> event,

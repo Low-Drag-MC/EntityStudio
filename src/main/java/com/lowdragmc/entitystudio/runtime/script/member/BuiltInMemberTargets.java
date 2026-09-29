@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.script.member;
 
 import com.lowdragmc.entitystudio.core.movement.MovementSettings;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.core.movement.MovementSettingsType;
 import com.lowdragmc.entitystudio.core.movement.MovementSettingsTypes;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
@@ -73,6 +75,10 @@ public final class BuiltInMemberTargets {
         // warp nodes always found it — Unreal's is on the actor, beside the character movement it bends
         MemberTargets.register(MotionWarpingComponent.class, MemberTargets.searched(MotionWarpings::of,
                 "add the Motion Warping component to the prefab"));
+        // a body's ability system the same way: a weapon's script asks its wearer's tags and applies its wearer's
+        // effects, as every ability, tag and effect node found it — Unreal's is on the actor
+        MemberTargets.register(AbilitySystemComponent.class, MemberTargets.searched(AbilitySystems::of,
+                "add the Ability System component to the prefab whose gameplay state this is meant to touch"));
         // the two questions a warp asks a script are answered by the run of the entry that asked them; anywhere
         // else there is nothing to answer, and saying so is the rule's own warning
         MemberTargets.register(WarpEvents.RootMotionCall.class,
