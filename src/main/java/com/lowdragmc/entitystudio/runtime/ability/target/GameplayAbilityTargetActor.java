@@ -173,12 +173,6 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
         }
     }
 
-    @Nullable
-    public Level level() {
-        PrefabInstance tree = tree();
-        return tree == null ? null : tree.level();
-    }
-
     /** Unreal's {@code InitializeTargetActor}: whose player aims it. */
     public void setPrimaryPC(@Nullable Player player) {
         this.primaryPC = player;

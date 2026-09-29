@@ -498,6 +498,19 @@ public final class PrefabInstance {
         return placedPosition;
     }
 
+    /**
+     * <b>Where this tree stands in the level</b>, in doubles: its entity's position, or the place it was put; the
+     * origin for a document. The point {@link #hostToWorld(Matrix4f, float, double, double, double)} is best
+     * measured from — see {@link ESObject#levelPosition(float)}.
+     */
+    public Vec3 levelOrigin(float partialTicks) {
+        Entity host = this.host;
+        if (host != null) {
+            return host.getPosition(partialTicks);
+        }
+        return placedLevel != null ? placedPosition : Vec3.ZERO;
+    }
+
     /** How a placed tree is turned — a copy. */
     public Quaternionf placedRotation() {
         return new Quaternionf(placedRotation);

@@ -649,8 +649,18 @@ public final class EsTargetDataNodes {
             if (source == null && context != null) {
                 source = context.hostEntity();
             }
-            TargetingSourceContext searching = new TargetingSourceContext(source,
-                    ctx.getInput("instigator", Entity.class, null), null, "", null);
+            Entity instigator = ctx.getInput("instigator", Entity.class, null);
+            Vec3 from = null;
+            var tree = context == null ? null : context.tree();
+            if (source == null && tree != null && tree.isPlaced()) {
+                // a tree put in the level by itself is no actor: it searches from where it stands, for whoever it
+                // was spawned for — the level comes from them, as Unreal's context has no world of its own
+                from = tree.levelOrigin(1f);
+                if (instigator == null) {
+                    instigator = tree.instigator();
+                }
+            }
+            TargetingSourceContext searching = new TargetingSourceContext(source, instigator, from, "", null);
             List<Entity> initial = ctx.getInput("initialTargets", List.class, null);
             TargetingPreset found = presetOf(context, ctx.getInput(PRESET_PIN, String.class, ""), "Perform Targeting");
             Boolean async = ctx.getInput("useAsyncTargeting", Boolean.class, false);

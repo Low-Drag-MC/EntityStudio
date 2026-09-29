@@ -240,17 +240,9 @@ public class RadialForceComponent extends ESComponent {
         return tree == null ? Vec3.ZERO : middle(tree);
     }
 
-    /**
-     * Where it stands in the level. ⚠️ Composed from its tree's own anchor — the body it rides, or where it was
-     * placed — in doubles, and only the small offset from there in floats: a float far out from spawn is off by a
-     * block ({@code PrefabInstance.hostToWorld}).
-     */
+    /** Where it stands in the level, in doubles ({@link ESObject#levelPosition()}). */
     private Vec3 middle(PrefabInstance tree) {
-        Entity host = tree.host();
-        Vec3 anchor = host != null ? host.position() : tree.placedPosition();
-        Vector3f offset = tree.hostToWorld(new Matrix4f(), 1f, anchor.x, anchor.y, anchor.z)
-                .mul(owner().transform().localToWorld()).getTranslation(new Vector3f());
-        return anchor.add(offset.x, offset.y, offset.z);
+        return owner().levelPosition();
     }
 
     private boolean reaches(Entity body) {

@@ -276,10 +276,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * A client, and an editor preview with no host at all, advance them by the frame.
      */
     private boolean montagesRunOnTick() {
-        ESObject root = owner();
-        var tree = root == null ? null : root.tree();
-        var host = tree == null ? null : tree.host();
-        return host != null && !host.level().isClientSide;
+        var level = level();
+        return level != null && !level.isClientSide;
     }
 
     /** Whether anything has drawn this tree's host recently — see {@link #tickMontages}. */
@@ -300,9 +298,10 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     private void tickMontages(float deltaSeconds) {
         ESObject root = owner();
         var tree = root == null ? null : root.tree();
-        if (tree == null || tree.host() == null) {
-            // ⚠️ No host: an editor preview, which drives this component itself through advance().
-            // Neither clock owns its montages and this must not add a second one.
+        if (tree == null || tree.level() == null) {
+            // ⚠️ In no level: an editor preview, which drives this component itself through advance().
+            // Neither clock owns its montages and this must not add a second one. (A tree put in the level
+            // by itself is in one, and on a server this clock is the only one it has.)
             return;
         }
         if (!montagesRunOnTick()) {
@@ -508,9 +507,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         // effect a montage plays there was silently dropped. And now that an open window is handed from
         // one clock to the other rather than begun again, what its begin decided on this side is what it
         // keeps: an effect begun here as a server's would have stayed unshown after the hand-over.
-        var tree = owner() == null ? null : owner().tree();
-        var host = tree == null ? null : tree.host();
-        tickNotifies.env().setClientSide(host != null && host.level().isClientSide());
+        var level = level();
+        tickNotifies.env().setClientSide(level != null && level.isClientSide());
         montages.setNotifySink(tickNotifies);
         montages.notifyQueue().setDedicatedServer(isDedicatedServer());
         montages.advance(deltaSeconds);
@@ -533,9 +531,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
 
     /** {@code GetNetMode() == NM_DEDICATED_SERVER}: nothing is drawn or heard where this runs. */
     private boolean isDedicatedServer() {
-        var tree = owner() == null ? null : owner().tree();
-        var host = tree == null ? null : tree.host();
-        return host != null && host.getServer() != null && host.getServer().isDedicatedServer();
+        var level = level();
+        return level != null && level.getServer() != null && level.getServer().isDedicatedServer();
     }
 
     /**
@@ -1649,7 +1646,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         // literal false here got wrong
         var tree = owner.tree();
         var host = tree == null ? null : tree.host();
-        var probe = groundProbeFor(host);
+        var probe = groundProbeFor(tree);
         current.instance().setGroundProbe(probe);
         if (probe instanceof com.lowdragmc.entitystudio.runtime.collision.BlockColumnProbe blocks && host != null) {
             // Unreal's IsMovingOnGround(): the mover's word, not vanilla's flag — see the setter
@@ -1659,7 +1656,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         current.instance().setNotifyEnvironment(liveIr != null || (tree != null && tree.isEditor()),
                 isDedicatedServer());
         var env = current.instance().notifyEnvironment();
-        env.setClientSide(host != null && host.level().isClientSide());
+        var level = tree == null ? null : tree.level();
+        env.setClientSide(level != null && level.isClientSide());
         // where the bones are, for a notify that attaches something to one, and whatever a preview
         // installed for its notifies — re-applied here because the instance, and so its environment,
         // is rebuilt whenever the blueprint is
@@ -2746,12 +2744,14 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         // the rig's place in its prefab — Unreal's Actor space, which a chain simulating in
         // "Actor" space keeps and which "World" space strips the entity's part off with
         animDynamicsModelToActor.set(rig.transform().localToWorld());
-        if (host == null) {
-            // a document or a preview: no entity, so the rig's own space is the only frame there
+        if (tree == null || tree.level() == null) {
+            // a document or a preview: in no level, so the rig's own space is the only frame there
             // is — and whatever moves it (a root motion preview) moves it per frame, so the frame IS
             // the motion sample
             animDynamicsMatrix.set(animDynamicsModelToActor);
         } else {
+            // on an entity, or where a tree put in the level by itself stands — which, with no entity to
+            // move per tick, is moved when it is moved: its frame is its motion sample, as a preview's is
             tree.hostToWorld(animDynamicsMatrix, FrameTime.partialTicks());
             animDynamicsMatrix.mul(animDynamicsModelToActor);
         }
@@ -2807,7 +2807,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     private static final com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe PREVIEW_GROUND =
             com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe.flat(0f);
     private transient com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe groundProbe;
-    private transient net.minecraft.world.entity.Entity groundProbeHost;
+    /** What {@link #groundProbe} was made for: the entity, or — for a tree put in the level by itself — the level. */
+    private transient Object groundProbeHost;
     /** What a graph with no entity under it stands on — the editor's Floor switch, or the plain floor line. */
     private transient java.util.function.Supplier<com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe> previewGround =
             () -> PREVIEW_GROUND;
@@ -2828,16 +2829,22 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * host, kept, so re-binding every update allocates nothing.
      */
     private com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe groundProbeFor(
-            @org.jetbrains.annotations.Nullable net.minecraft.world.entity.Entity host) {
-        if (host == null) {
+            @org.jetbrains.annotations.Nullable PrefabInstance tree) {
+        var level = tree == null ? null : tree.level();
+        if (level == null) {
             return previewGround.get();
         }
-        if (!host.level().isClientSide) {
+        if (!level.isClientSide) {
             return com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe.NONE;
         }
-        if (groundProbeHost != host || groundProbe == null) {
-            groundProbeHost = host;
-            groundProbe = new com.lowdragmc.entitystudio.runtime.collision.BlockColumnProbe(host);
+        net.minecraft.world.entity.Entity host = tree.host();
+        Object by = host != null ? host : level;
+        if (groundProbeHost != by || groundProbe == null) {
+            groundProbeHost = by;
+            // with no entity under it, it stands where its tree was put
+            groundProbe = host != null ? new com.lowdragmc.entitystudio.runtime.collision.BlockColumnProbe(host)
+                    : new com.lowdragmc.entitystudio.runtime.collision.BlockColumnProbe(level,
+                    () -> tree.levelOrigin(1f));
         }
         return groundProbe;
     }

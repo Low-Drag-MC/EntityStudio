@@ -208,8 +208,8 @@ public class MotionWarpingComponent extends ESComponent {
     // ---- the wire ----
 
     /**
-     * Whether this copy decides. A tree on no entity — the editor, a fixture — is its own
-     * authority, the same answer {@code AbilitySystemComponent} gives.
+     * Whether this copy decides: the server's, or a tree with no entity under it, which is nobody's copy — the
+     * same answer {@code AbilitySystemComponent} gives.
      */
     public boolean isAuthority() {
         PrefabInstance tree = owner() == null ? null : owner().tree();

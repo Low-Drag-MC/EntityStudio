@@ -245,6 +245,17 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     }
 
     /**
+     * The level this component's tree is in — its entity's, or the one it was put in by itself — or null in an
+     * editor. ⚠️ Ask this, not {@link #hostEntity()}, for a level or a side: a tree standing in the level with no
+     * entity under it has one.
+     */
+    @Nullable
+    public net.minecraft.world.level.Level level() {
+        PrefabInstance tree = tree();
+        return tree == null ? null : tree.level();
+    }
+
+    /**
      * Whether this component's tree is being <b>looked at</b> rather than played — the prefab
      * document, and every preview viewport ({@link PrefabInstance#isEditor()}).
      *

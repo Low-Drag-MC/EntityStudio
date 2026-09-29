@@ -183,10 +183,11 @@ public final class EsCollisionQueryNodes {
         return context == null ? null : context.hostEntity();
     }
 
+    /** The script's own level — its entity's, or the one its tree was put in by itself. */
     @Nullable
     private static Level level(ExecContext ctx) {
-        Entity self = self(ctx);
-        return self == null ? null : self.level();
+        ScriptContext context = EsScriptEnv.contextOf(ctx);
+        return context == null ? null : context.level();
     }
 
     private static Vec3 vec(ExecContext ctx, String port) {
@@ -265,8 +266,8 @@ public final class EsCollisionQueryNodes {
         }
         ESObject aimed = ScriptTargets.of(ctx, EsScriptEnv.contextOf(ctx), node);
         var tree = aimed == null ? null : aimed.tree();
-        Entity body = tree == null ? null : tree.host();
-        return body == null ? null : body.position();
+        // where the target stands: its entity's feet, or where its tree was put
+        return tree == null || tree.level() == null ? null : tree.levelOrigin(1f);
     }
 
     /** The {@code ...Overlap Actors} nodes: entities only, as the name says — blocks are not actors. */

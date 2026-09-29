@@ -243,6 +243,12 @@ public final class TargetDataTypes {
      * only what its kind reads, and so evaluated again on the receiver against its own copy of the body.
      */
     public static void writeLocation(TargetingLocation location, CompoundTag out) {
+        if (location.kind() == TargetingLocation.Kind.OBJECT && location.object() != null
+                && location.object().tree() != null && location.object().tree().host() == null) {
+            // an object of a tree with no entity under it has nothing the receiver could find it by: the place it
+            // is now, as a literal one
+            location = TargetingLocation.literal(location.location(), location.rotation());
+        }
         out.putByte("kind", (byte) location.kind().ordinal());
         switch (location.kind()) {
             case LITERAL -> {

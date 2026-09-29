@@ -12,11 +12,11 @@ import org.joml.Matrix4f;
  *
  * <p>Two compositions, the same ones the renderer makes. In the tree: {@code rig.world ×
  * modelPose.matrix(joint)}, exactly {@link ESTransform#localToWorld()} for a driven bone. From the
- * tree to the world, when the tree rides an entity: {@link PrefabInstance#hostToWorld} — the
- * entity's position, then the three operations {@code ESMountRenderer.drawMounts} pushes before it
- * draws, in that order (the body orientation {@link IESEntity#esOrientation}, the half turn
- * Minecraft's models need, the host scale); the renderer takes the position from the pose stack it
- * is handed. An editor preview's tree rides nothing, and its tree space is the scene's world.
+ * tree to the level: {@link ESObject#levelMatrix} — on an entity, the entity's position, then the
+ * three operations {@code ESMountRenderer.drawMounts} pushes before it draws, in that order (the
+ * body orientation {@link IESEntity#esOrientation}, the half turn Minecraft's models need, the host
+ * scale); for a tree put in the level by itself, where it was put. An editor preview's tree is in
+ * no level, and its tree space is the scene's world.
  *
  * <p>Answers off the <b>last evaluated</b> pose. A notify fires after the update that crossed it,
  * so that pose is the one the frame is about to draw; asking mid-update would be asking a worker.
@@ -24,7 +24,6 @@ import org.joml.Matrix4f;
 public final class PoseBoneLocator implements BoneLocator {
 
     private final IPoseSource source;
-    private final Matrix4f hostMatrix = new Matrix4f();
 
     public PoseBoneLocator(IPoseSource source) {
         this.source = source;
@@ -57,11 +56,9 @@ public final class PoseBoneLocator implements BoneLocator {
         if (joint < 0 || joint >= pose.size()) {
             return false;
         }
-        dest.set(rig.transform().localToWorld()).mul(pose.matrix(joint));
-        PrefabInstance tree = rig.tree();
-        if (tree != null && tree.host() != null) {
-            tree.hostToWorld(hostMatrix, partialTicks, originX, originY, originZ).mul(dest, dest);
-        }
+        // the rig's own level matrix, then the joint under it: on an entity, in the level by itself, or a
+        // preview's own space — one answer for all three
+        rig.levelMatrix(dest, partialTicks, originX, originY, originZ).mul(pose.matrix(joint));
         return true;
     }
 }

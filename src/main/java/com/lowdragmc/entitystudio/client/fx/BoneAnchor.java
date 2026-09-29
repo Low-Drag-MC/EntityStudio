@@ -26,7 +26,6 @@ public final class BoneAnchor implements FxAnchor {
     private final Entity host;
     @Nullable
     private final ESObject body;
-    private final Matrix4f scratch = new Matrix4f();
 
     /**
      * @param bones the pose to ask
@@ -70,7 +69,7 @@ public final class BoneAnchor implements FxAnchor {
         if (!bone.isEmpty() && bones.boneWorld(bone, dest, partialTicks)) {
             return true;
         }
-        if (body != null && ObjectAnchor.worldOf(body, dest, scratch, partialTicks)) {
+        if (body != null && ObjectAnchor.worldOf(body, dest, partialTicks)) {
             return true;
         }
         if (host != null) {

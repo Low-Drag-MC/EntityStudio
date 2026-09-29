@@ -412,6 +412,40 @@ public final class CollisionQueryGameTest {
     }
 
     /**
+     * ⭐⭐ <b>A volume on a prefab put in the level by itself is in the collision world, where it stands</b> — found
+     * by a query there, with no entity behind it. ⚠️ It took its level from the entity under its tree, and had
+     * none: every tick it let go of its volume, and nothing ever found it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aVolumeOnAPrefabStandingByItselfIsFoundWhereItStands(GameTestHelper helper) {
+        var root = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("standing");
+        var carrier = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("Volume");
+        ColliderComponent collider = ColliderComponent.hurtBox(EsShape.sphere(0.5f));
+        carrier.transform().localPosition().set(0f, 1f, 0f);
+        carrier.addComponent(collider);
+        root.addChild(carrier);
+        Vec3 at = helper.absoluteVec(new Vec3(2.5, 2, 2.5));
+        var tree = com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs.spawn(helper.getLevel(), root, at,
+                new Quaternionf(), null);
+        try {
+            tree.updateTick();
+            List<OverlapResult> found = Collision.overlap(helper.getLevel(), EsShape.sphere(0.3f), UPRIGHT,
+                    at.add(0, 1, 0)).byChannel(CollisionChannels.ATTACK_ID).world(false).multi();
+            assertTrue(helper, "⭐ a query where it stands finds the volume: " + found,
+                    found.stream().anyMatch(r -> r.volume() == collider));
+            assertTrue(helper, "one with no entity behind it",
+                    found.stream().filter(r -> r.volume() == collider).allMatch(r -> r.entity() == null));
+            assertTrue(helper, "and none a block and a half away does", Collision.overlap(helper.getLevel(),
+                    EsShape.sphere(0.3f), UPRIGHT, at.add(0, 2.5, 0)).byChannel(CollisionChannels.ATTACK_ID)
+                    .world(false).multi().stream().noneMatch(r -> r.volume() == collider));
+        } finally {
+            com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs.destroy(tree);
+        }
+        helper.succeed();
+    }
+
+    /**
      * <b>A volume that ignores the asking channel is not in the answer at all</b> — not reported,
      * and not blocking either.
      */

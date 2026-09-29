@@ -210,6 +210,9 @@ public final class ESTransform implements ITransform, IConfigurable {
      *
      * <p>With nothing animating, a bone falls back to its own local TRS — which is its reference
      * pose, and editable.
+     *
+     * <p>⚠️ "World" here is the tree's own, as a scene is Unity's — not the level. Where the object is in the
+     * level is {@link ESObject#levelMatrix} / {@link ESObject#levelPosition}.
      */
     public Matrix4f localToWorld() {
         ModelPose pose = livePose();

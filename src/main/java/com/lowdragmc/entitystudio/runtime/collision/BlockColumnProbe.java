@@ -9,10 +9,12 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 
 /**
  * <b>The ground under a foot, read off the blocks</b> — Foot Placement's {@link GroundProbe} in a
@@ -64,7 +66,10 @@ public final class BlockColumnProbe implements GroundProbe {
     private static final ConcurrentHashMap<BlockState, float[]> TOPS = new ConcurrentHashMap<>();
     private static final float NOTHING = Float.NEGATIVE_INFINITY;
 
+    /** The body the probe stands for; null for a prefab put in the level by itself, which only has {@link #feet}. */
+    @Nullable
     private final Entity entity;
+    private final Supplier<Vec3> feet;
     private final Level level;
     private final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
     /** See {@link #setGrounded}: written by the game thread once a frame, read by the worker. */
@@ -72,8 +77,20 @@ public final class BlockColumnProbe implements GroundProbe {
 
     public BlockColumnProbe(Entity entity) {
         this.entity = entity;
+        this.feet = entity::position;
         this.level = entity.level();
         this.grounded = entity.onGround();
+    }
+
+    /**
+     * The blocks of {@code level} for a body with no entity under it — a prefab put in the level by itself, which
+     * stands at {@code feet}, on the ground, and does not move of its own accord.
+     */
+    public BlockColumnProbe(Level level, Supplier<Vec3> feet) {
+        this.entity = null;
+        this.feet = feet;
+        this.level = level;
+        this.grounded = true;
     }
 
     /**
@@ -257,7 +274,8 @@ public final class BlockColumnProbe implements GroundProbe {
     @Override
     public boolean floorLocation(Vector3f dest) {
         // the entity's feet — what the capsule stands on, as Unreal's CurrentFloor.ImpactPoint is
-        dest.set((float) entity.getX(), (float) entity.getY(), (float) entity.getZ());
+        Vec3 at = feet.get();
+        dest.set((float) at.x, (float) at.y, (float) at.z);
         return true;
     }
 
@@ -268,7 +286,7 @@ public final class BlockColumnProbe implements GroundProbe {
 
     @Override
     public Vector3f velocity(Vector3f dest) {
-        Vec3 perTick = entity.getDeltaMovement();
+        Vec3 perTick = entity == null ? Vec3.ZERO : entity.getDeltaMovement();
         return dest.set((float) perTick.x * 20f, (float) perTick.y * 20f, (float) perTick.z * 20f);
     }
 

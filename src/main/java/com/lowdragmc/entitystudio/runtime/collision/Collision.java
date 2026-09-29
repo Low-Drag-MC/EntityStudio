@@ -58,7 +58,7 @@ public final class Collision {
     public static TraceQuery sweepVolume(ColliderComponent volume, Vec3 from, Vec3 to) {
         volume.syncNow();
         Entity host = volume.host();
-        Level level = host == null || !volume.isInWorld() ? null : host.level();
+        Level level = volume.isInWorld() ? volume.level() : null;
         TraceQuery query = new TraceQuery(level, volume.worldShape(new EsShape()), volume.worldRotation(), from, to,
                 volume).byVolume(volume);
         volume.ignoringWhatItIgnores(query);
@@ -73,8 +73,7 @@ public final class Collision {
      */
     public static OverlapQuery overlapVolume(ColliderComponent volume) {
         volume.syncNow();
-        Entity host = volume.host();
-        Level level = host == null || !volume.isInWorld() ? null : host.level();
+        Level level = volume.isInWorld() ? volume.level() : null;
         return volume.ignoringWhatItIgnores(new OverlapQuery(level, volume.worldShape(new EsShape()),
                 volume.worldRotation(), volume.worldPositionAbsolute(), volume).byVolume(volume));
     }

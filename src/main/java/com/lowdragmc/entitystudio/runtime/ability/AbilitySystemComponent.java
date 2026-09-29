@@ -563,8 +563,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Whether this copy decides. A tree on no entity — the editor, a fixture — is its own
-     * authority, the same answer {@code ScriptContext} gives a tree with no host.
+     * Whether this copy decides: the server's, or a tree with no entity under it — the editor, a fixture, one put
+     * in the level by itself — which is nobody's copy and its own authority, as {@code ScriptContext.role()} says.
      */
     public boolean isAuthority() {
         PrefabInstance tree = owner() == null ? null : owner().tree();
@@ -1031,8 +1031,8 @@ public class AbilitySystemComponent extends ESComponent
      * with the server's itself, so both sides read the same number here. 0 with no world, where nothing replicates.
      */
     private long gameTick() {
-        Entity host = hostEntity();
-        return host == null ? 0L : host.level().getGameTime();
+        net.minecraft.world.level.Level level = level();
+        return level == null ? 0L : level.getGameTime();
     }
 
     /**
@@ -2331,9 +2331,7 @@ public class AbilitySystemComponent extends ESComponent
     @Override
     @Nullable
     public net.minecraft.world.level.Level level() {
-        PrefabInstance tree = owner() == null ? null : owner().tree();
-        Entity host = tree == null ? null : tree.host();
-        return host == null ? null : host.level();
+        return super.level();
     }
 
     // ---- health, where Minecraft owns it ------------------------------------------------------

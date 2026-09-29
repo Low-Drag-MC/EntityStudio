@@ -89,25 +89,14 @@ public record TargetingLocation(Kind kind, Vec3 literalPosition, Quaternionf lit
         };
     }
 
+    /** Where the object is in the level ({@link ESObject#levelPosition()}); the level's zero for one in none. */
     private static Vec3 objectLocation(@Nullable ESObject object) {
         PrefabInstance tree = object == null ? null : object.tree();
-        Entity host = tree == null ? null : tree.host();
-        if (host == null) {
-            return Vec3.ZERO;
-        }
-        // measured from the host, as every level-space reading of a tree is (PrefabInstance.hostToWorld)
-        Vec3 origin = host.position();
-        Vector3f at = tree.hostToWorld(new Matrix4f(), 1f, origin.x, origin.y, origin.z)
-                .mul(object.transform().localToWorld()).getTranslation(new Vector3f());
-        return origin.add(at.x, at.y, at.z);
+        return tree == null || tree.level() == null ? Vec3.ZERO : object.levelPosition();
     }
 
     private static Quaternionf objectRotation(@Nullable ESObject object) {
         PrefabInstance tree = object == null ? null : object.tree();
-        if (tree == null || tree.host() == null) {
-            return new Quaternionf();
-        }
-        return tree.hostToWorld(new Matrix4f(), 1f).mul(object.transform().localToWorld())
-                .getUnnormalizedRotation(new Quaternionf()).normalize();
+        return tree == null || tree.level() == null ? new Quaternionf() : object.levelRotation();
     }
 }

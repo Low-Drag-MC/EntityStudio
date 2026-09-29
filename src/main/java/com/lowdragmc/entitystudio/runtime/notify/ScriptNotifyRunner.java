@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -96,8 +97,9 @@ final class ScriptNotifyRunner {
         if (tree == null || script.isEmpty()) {
             return;
         }
-        Entity host = tree.host();
-        boolean clientSide = host == null || host.level().isClientSide();
+        // a preview, in no level, is a client; any tree in a level is on the side its level is
+        Level level = tree.level();
+        boolean clientSide = level == null || level.isClientSide();
         Side side = clientSide ? client : server;
         side.follow(tree.assets().get(ESAssetKinds.SCRIPT, script.ref()));
         EsScriptRunner runner = side.runner;

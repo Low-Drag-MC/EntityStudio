@@ -707,8 +707,10 @@ public class ColliderComponent extends ESComponent {
      */
     private void pruneIgnored() {
         ignoredEntities.removeIf(ColliderComponent::goneForGood);
-        // a volume whose tree was released rides nothing any more
-        ignoredVolumes.removeIf(volume -> volume.discarded || volume.host() == null || goneForGood(volume.host()));
+        // a volume whose tree was released is nowhere any more; one on a tree put in the level by itself has no
+        // entity to be gone with, and stays until its tree goes
+        ignoredVolumes.removeIf(volume -> volume.discarded || volume.tree() == null
+                || volume.host() != null && goneForGood(volume.host()));
     }
 
     /**
@@ -815,7 +817,7 @@ public class ColliderComponent extends ESComponent {
      */
     public static final ESEvent<PrefabInstance, Overlap> ON_COMPONENT_BEGIN_OVERLAP = overlapEvent(
             "entitystudio:collider/begin_overlap", "es.event.collider.begin_overlap", "kg.node.es_on_overlap_begin",
-            (body, listener) -> body.onComponentBeginOverlap(listener))
+            true, (body, listener) -> body.onComponentBeginOverlap(listener))
             .replay(tree -> {
                 List<Overlap> open = new ArrayList<>(0);
                 for (ColliderComponent volume : tree.root().getComponentsInChildren(ColliderComponent.class,
@@ -829,17 +831,33 @@ public class ColliderComponent extends ESComponent {
     /** <b>It stopped</b> — Unreal's {@code OnComponentEndOverlap}. */
     public static final ESEvent<PrefabInstance, Overlap> ON_COMPONENT_END_OVERLAP = overlapEvent(
             "entitystudio:collider/end_overlap", "es.event.collider.end_overlap", "kg.node.es_on_overlap_end",
-            (body, listener) -> body.onComponentEndOverlap(listener))
+            false, (body, listener) -> body.onComponentEndOverlap(listener))
             .closes(ON_COMPONENT_BEGIN_OVERLAP)
             .build();
 
+    /**
+     * A tree with no entity under it has no volume-level stream to hear: its own volumes are asked one by one —
+     * each tells its own delegates whatever it rides ({@link #sendComponentEvent}). The volumes it has when the
+     * script subscribes; a volume added to it later is not heard.
+     */
+    private static Subscription ownVolumes(PrefabInstance tree, Consumer<? super Overlap> listener, boolean begin) {
+        List<Subscription> each = new ArrayList<>(2);
+        for (ColliderComponent volume : tree.root().getComponentsInChildren(ColliderComponent.class,
+                new ArrayList<>(2))) {
+            Consumer<Overlap> hear = listener::accept;
+            each.add(begin ? volume.onBeginOverlap(hear) : volume.onEndOverlap(hear));
+        }
+        return each.isEmpty() ? Subscription.NONE : () -> each.forEach(Subscription::close);
+    }
+
     private static ESEvent.Builder<PrefabInstance, Overlap> overlapEvent(
-            String id, String label, String docs, BiFunction<Body, Consumer<Overlap>, Subscription> subscribe) {
+            String id, String label, String docs, boolean begin,
+            BiFunction<Body, Consumer<Overlap>, Subscription> subscribe) {
         return ESEvent.builder(id, label, PrefabInstance.class, Overlap.class)
                 .docs(docs)
                 .category("es.event.category.collision")
                 .providedBy("es.event.provider.collider")
-                .subscriber((tree, listener) -> tree.host() == null ? Subscription.NONE
+                .subscriber((tree, listener) -> tree.host() == null ? ownVolumes(tree, listener, begin)
                         : subscribe.apply(Body.of(tree.host()), overlap -> {
                             // the volume's tree, not its object's: a window's Shape is on this tree and on no object
                             if (overlap.volume() != null && overlap.volume().tree() == tree) {
@@ -1543,9 +1561,10 @@ public class ColliderComponent extends ESComponent {
             wantMask = ~0L;
         }
         CollisionWorld world = CollisionWorld.of(level);
-        Entity host = host();
-        if (host != null) {
-            world.anchorNear(host.getX(), host.getY(), host.getZ());
+        PrefabInstance tree = tree();
+        if (tree != null) {
+            Vec3 at = tree.levelOrigin(1f);
+            world.anchorNear(at.x, at.y, at.z);
         }
         Vector3f wantScale = worldScale(new Vector3f());
         boolean sameScale = registeredScale.x > 0f && close(wantScale.x, registeredScale.x)
@@ -1584,7 +1603,7 @@ public class ColliderComponent extends ESComponent {
         shape.scaled(wantScale, placedShape);
         shape.scaled(1f, registeredShape);
         writtenPosition.set(Float.NaN, Float.NaN, Float.NaN);
-        Body.volumesChanged(host);
+        Body.volumesChanged(host());
     }
 
     /**
@@ -1769,7 +1788,7 @@ public class ColliderComponent extends ESComponent {
     private boolean placeInWorld(Matrix4f dest, float partialTicks) {
         ESObject owner = owner();
         PrefabInstance tree = tree();
-        if (tree == null || tree.host() == null || owner == null && placement == null) {
+        if (tree == null || tree.level() == null || owner == null && placement == null) {
             return false;
         }
         if (owner != null && owner.transform().isBoundToJoint() && !owner.transform().isDrivenByPose()) {
@@ -1785,7 +1804,7 @@ public class ColliderComponent extends ESComponent {
                 return false;
             }
         } else {
-            tree.hostToWorld(dest, partialTicks, ox, oy, oz).mul(owner.transform().localToWorld());
+            owner.levelMatrix(dest, partialTicks, ox, oy, oz);
         }
         turn(localTurn);
         local.translationRotateScale(offset.x, offset.y, offset.z,
@@ -1836,11 +1855,6 @@ public class ColliderComponent extends ESComponent {
         return tree == null ? null : tree.host();
     }
 
-    @Nullable
-    private Level level() {
-        Entity host = host();
-        return host == null ? null : host.level();
-    }
 
     @Override
     public void onDisable() {

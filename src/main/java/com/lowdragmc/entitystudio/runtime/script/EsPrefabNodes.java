@@ -319,16 +319,14 @@ public final class EsPrefabNodes {
     }
 
     /**
-     * The object's place in level space: its place in the tree, then the tree's on its host.
-     * {@code localToWorld()} alone stops at the tree's root — it does not know the entity.
+     * The object's place in level space ({@link ESObject#levelMatrix}): its place in the tree, then the tree's in
+     * the level. {@code localToWorld()} alone stops at the tree's root.
      *
      * <p>Every world-space answer in this file comes through here, so position, rotation, scale and
      * the three axes cannot end up describing different spaces from each other.
      */
     private static Matrix4f worldMatrixOf(ESObject object) {
-        Matrix4f local = new Matrix4f(object.transform().localToWorld());
-        PrefabInstance tree = object.tree();
-        return tree == null ? local : tree.hostToWorld(new Matrix4f(), 1f).mul(local);
+        return object.levelMatrix(new Matrix4f(), 1f);
     }
 
     /** The inverse of {@link #worldMatrixOf}'s host half — what a world-space write is undone by. */

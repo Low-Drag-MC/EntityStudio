@@ -219,8 +219,9 @@ public final class WorldUIs {
         if (tree == null) {
             return false;
         }
-        Entity host = tree.host();
-        return host != null ? host.level().isClientSide() : tree.isEditor();
+        // a tree in a level — on an entity or put there by itself — draws on the client; one in none, in an editor
+        var level = tree.level();
+        return level != null ? level.isClientSide() : tree.isEditor();
     }
 
     /**

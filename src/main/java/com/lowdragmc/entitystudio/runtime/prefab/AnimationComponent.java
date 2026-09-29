@@ -404,16 +404,17 @@ public class AnimationComponent extends PoseSourceComponent {
     /** What is true of this player at the moment it delivers: the host, and whether this is a preview. */
     private void bindNotifyEnvironment() {
         var tree = owner == null ? null : owner.tree();
-        var host = tree == null ? null : tree.host();
+        var level = tree == null ? null : tree.level();
         notifyDispatcher.setHost(owner);
         notifyDispatcher.env().setEditorPreview(liveClip != null || (tree != null && tree.isEditor()));
-        notifyDispatcher.env().setClientSide(host == null || host.level().isClientSide());
+        // a preview, in no level, draws and plays here; any tree in a level is on the side its level is
+        notifyDispatcher.env().setClientSide(level == null || level.isClientSide());
         // ⚠️ THE QUEUE, not the environment. The dedicated-server opt-out is applied at the moment
         // of crossing (NotifyQueue.add), which is the only place that reads this flag; the copy this
         // used to set on the environment was never read, so a dedicated server ran every notify that
         // had opted out of it. AnimGraphInstance and AnimationBlueprintComponent bind the queue too.
-        notifyQueue.setDedicatedServer(host != null && host.getServer() != null
-                && host.getServer().isDedicatedServer());
+        notifyQueue.setDedicatedServer(level != null && level.getServer() != null
+                && level.getServer().isDedicatedServer());
     }
 
     /** Answers a bone's world matrix off this player's last evaluated pose, for a notify that attaches to one. */

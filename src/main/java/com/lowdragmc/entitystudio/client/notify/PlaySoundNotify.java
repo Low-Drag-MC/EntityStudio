@@ -194,12 +194,13 @@ public final class PlaySoundNotify extends ConfiguredInstantNotify
             return;
         }
         Entity host = hostOf(ctx);
-        if (follow && host != null) {
-            sounds.play(new Following(event, category, volume, pitch, host, ctx.bones(), bone.name()));
+        ESObject body = bodyOf(ctx);
+        if (follow && (host != null || body != null)) {
+            sounds.play(new Following(event, category, volume, pitch, host, body, ctx.bones(), bone.name()));
             return;
         }
         Vector3f at = new Vector3f();
-        sounds.play(locate(ctx.bones(), bone.name(), host, at) ? at(event, at) : flat(event));
+        sounds.play(locate(ctx.bones(), bone.name(), host, body, at) ? at(event, at) : flat(event));
     }
 
     private SimpleSoundInstance flat(SoundEvent event) {
@@ -215,7 +216,7 @@ public final class PlaySoundNotify extends ConfiguredInstantNotify
     /** A preview that wants attenuation plays at the bone if the preview knows it, else at the origin the model stands on. */
     private Vector3f previewAnchor(NotifyContext ctx) {
         Vector3f at = new Vector3f();
-        locate(ctx.bones(), bone.name(), null, at);
+        locate(ctx.bones(), bone.name(), null, null, at);
         return at;
     }
 
@@ -229,11 +230,20 @@ public final class PlaySoundNotify extends ConfiguredInstantNotify
         return null;
     }
 
+    /** The animated object, when it is in a level — on an entity, or in a tree put there by itself. */
+    @Nullable
+    private static ESObject bodyOf(NotifyContext ctx) {
+        return ctx.host() instanceof ESObject object && object.tree() != null && object.tree().level() != null
+                ? object : null;
+    }
+
     /**
      * Where the sound is: the named bone when the pose knows it, else the body's centre — Unreal
-     * falls back to the component when the socket is missing. False when there is nowhere at all.
+     * falls back to the component when the socket is missing; a body with no entity under it, where its
+     * animated object stands. False when there is nowhere at all.
      */
-    static boolean locate(BoneLocator bones, String bone, @Nullable Entity host, Vector3f out) {
+    static boolean locate(BoneLocator bones, String bone, @Nullable Entity host, @Nullable ESObject body,
+                          Vector3f out) {
         if (!bone.isEmpty()) {
             Matrix4f world = new Matrix4f();
             if (bones.boneWorld(bone, world)) {
@@ -246,22 +256,31 @@ public final class PlaySoundNotify extends ConfiguredInstantNotify
             out.set((float) centre.x, (float) centre.y, (float) centre.z);
             return true;
         }
+        if (body != null && body.tree() != null) {
+            Vec3 at = body.levelPosition();
+            out.set((float) at.x, (float) at.y, (float) at.z);
+            return true;
+        }
         return false;
     }
 
     /** {@code bFollow}: re-placed every tick at the bone (or the body) until it ends or the body is gone. */
     static final class Following extends AbstractTickableSoundInstance {
+        @Nullable
         private final Entity host;
+        @Nullable
+        private final ESObject body;
         private final BoneLocator bones;
         private final String bone;
         private final Vector3f at = new Vector3f();
 
-        Following(SoundEvent event, SoundSource source, float volume, float pitch, Entity host,
-                  BoneLocator bones, String bone) {
+        Following(SoundEvent event, SoundSource source, float volume, float pitch, @Nullable Entity host,
+                  @Nullable ESObject body, BoneLocator bones, String bone) {
             super(event, source, SoundInstance.createUnseededRandom());
             this.volume = volume;
             this.pitch = pitch;
             this.host = host;
+            this.body = body;
             this.bones = bones;
             this.bone = bone;
             place();
@@ -269,7 +288,8 @@ public final class PlaySoundNotify extends ConfiguredInstantNotify
 
         @Override
         public void tick() {
-            if (host.isRemoved()) {
+            // gone with its entity, or — with none — with its tree
+            if (host != null ? host.isRemoved() : body == null || body.tree() == null) {
                 stop();
             } else {
                 place();
@@ -277,7 +297,7 @@ public final class PlaySoundNotify extends ConfiguredInstantNotify
         }
 
         private void place() {
-            if (locate(bones, bone, host, at)) {
+            if (locate(bones, bone, host, body, at)) {
                 x = at.x;
                 y = at.y;
                 z = at.z;

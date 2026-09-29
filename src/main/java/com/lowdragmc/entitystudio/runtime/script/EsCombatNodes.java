@@ -353,7 +353,22 @@ public final class EsCombatNodes {
             }
             ScriptContext context = EsScriptEnv.contextOf(ctx);
             Entity self = context == null ? null : context.hostEntity();
-            return self == null ? null : self.getBoundingBox().getCenter();
+            if (self != null) {
+                return self.getBoundingBox().getCenter();
+            }
+            // a tree put in the level by itself has no body to take the middle of: where the script's object stands
+            ESObject owner = context == null ? null : context.owner();
+            return owner == null || context.level() == null ? null : owner.levelPosition();
+        }
+
+        /** The level the blast is in: the causer's, or — a tree put in the level by itself — the script's own. */
+        @Nullable
+        static Level levelOf(ExecContext ctx, @Nullable Entity causer) {
+            if (causer != null) {
+                return causer.level();
+            }
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
+            return context == null ? null : context.level();
         }
 
         @SuppressWarnings("unchecked")
@@ -426,7 +441,7 @@ public final class EsCombatNodes {
         public void execute(ExecContext ctx) {
             Vec3 at = epicentre(ctx);
             Entity causer = orSelf(ctx, "causer");
-            Level level = causer != null ? causer.level() : null;
+            Level level = levelOf(ctx, causer);
             List<Entity> victims = List.of();
             // an ability's client run leaves it to its server run, without the "on a client" warning
             if (at != null && level != null
@@ -487,7 +502,7 @@ public final class EsCombatNodes {
         public void execute(ExecContext ctx) {
             Vec3 at = epicentre(ctx);
             Entity causer = orSelf(ctx, "causer");
-            Level level = causer != null ? causer.level() : null;
+            Level level = levelOf(ctx, causer);
             List<Entity> victims = List.of();
             if (at != null && level != null
                     && !com.lowdragmc.entitystudio.runtime.ability.AbilityActivation.isClientRun(EsScriptEnv.contextOf(ctx))) {
@@ -965,8 +980,11 @@ public final class EsCombatNodes {
                 from = context.hostEntity();
             }
             Float strength = ctx.getInput("strength", Float.class, 0.4f);
-            boolean pushed = EsDamage.knockBack(target, strength == null ? 0f : strength,
-                    from == null ? null : from.position());
+            // unwired, from here: this body, or where a tree put in the level by itself stands
+            Vec3 source = from != null ? from.position()
+                    : context != null && context.tree() != null && context.level() != null
+                    ? context.tree().levelOrigin(1f) : null;
+            boolean pushed = EsDamage.knockBack(target, strength == null ? 0f : strength, source);
             if (!pushed && target != null && target.level().isClientSide()
                     && !com.lowdragmc.entitystudio.runtime.ability.AbilityActivation.isClientRun(context)) {
                 WarnOnce.warn("knock-back-client", "[es] Knock Back ran on a client and did nothing: a push "

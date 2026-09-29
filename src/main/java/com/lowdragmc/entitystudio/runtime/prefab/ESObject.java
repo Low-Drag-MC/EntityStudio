@@ -7,8 +7,11 @@ import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabLink;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -272,6 +275,56 @@ public class ESObject implements ESTarget {
     @Nullable
     public PrefabInstance tree() {
         return tree;
+    }
+
+    // ---- where it is in the level ----
+
+    /**
+     * <b>This object's matrix in the level</b>: its {@link ESTransform#localToWorld() tree-space} matrix, lifted
+     * through where the tree is — the entity it rides, or the place it was put ({@link PrefabInstance#hostToWorld}).
+     * A tree in no level (an editor's document, a preview) answers in its own space.
+     *
+     * <p>⚠️ The one composition of the two. Written out at each caller, it was written "only when there is an
+     * entity" often enough that a prefab put in the level by itself played its effects at the level's origin and
+     * never registered its colliders.
+     */
+    public Matrix4f levelMatrix(Matrix4f dest, float partialTicks) {
+        return levelMatrix(dest, partialTicks, 0.0, 0.0, 0.0);
+    }
+
+    /**
+     * The same, <b>measured from {@code origin}</b>: far from the level's zero a float cannot say where a thing is
+     * to the block, and a caller that measures near it keeps its precision — see
+     * {@link PrefabInstance#hostToWorld(Matrix4f, float, double, double, double)}.
+     */
+    public Matrix4f levelMatrix(Matrix4f dest, float partialTicks, double originX, double originY, double originZ) {
+        Matrix4f local = transform.localToWorld();
+        PrefabInstance owner = tree;
+        return owner == null ? dest.set(local)
+                : owner.hostToWorld(dest, partialTicks, originX, originY, originZ).mul(local);
+    }
+
+    /** Where this object is in the level, in doubles — precise however far out the tree stands. */
+    public Vec3 levelPosition(float partialTicks) {
+        PrefabInstance owner = tree;
+        Vec3 origin = owner == null ? Vec3.ZERO : owner.levelOrigin(partialTicks);
+        Vector3f offset = levelMatrix(new Matrix4f(), partialTicks, origin.x, origin.y, origin.z)
+                .getTranslation(new Vector3f());
+        return origin.add(offset.x, offset.y, offset.z);
+    }
+
+    /** {@link #levelPosition(float)} as of the last tick — what a server, which has no frames, always asks. */
+    public Vec3 levelPosition() {
+        return levelPosition(1f);
+    }
+
+    /** How this object is turned in the level — a fresh quaternion. */
+    public Quaternionf levelRotation(float partialTicks) {
+        return levelMatrix(new Matrix4f(), partialTicks).getUnnormalizedRotation(new Quaternionf()).normalize();
+    }
+
+    public Quaternionf levelRotation() {
+        return levelRotation(1f);
     }
 
     /**
@@ -728,8 +781,9 @@ public class ESObject implements ESTarget {
      * be loaded says nothing in a single-player game, where one process holds both sides.
      */
     private boolean onAServerTree() {
-        net.minecraft.world.entity.Entity host = tree == null ? null : tree.host();
-        return host != null && !host.level().isClientSide();
+        // the tree's level, as the constructor's demotion asks: a tree put in a server level by itself is a server's
+        net.minecraft.world.level.Level level = tree == null ? null : tree.level();
+        return level != null && !level.isClientSide();
     }
 
     /**
